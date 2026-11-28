@@ -4,15 +4,26 @@
 //! claims each note for its file by folder, title and body (`identity::adopt`), which is how a
 //! note created before its row is found after a crash, so the consumer stays the one writer of
 //! rows.
+//!
+//! The claim compares the note's body, serialized, with the file's text. The template's files
+//! are the serializer's text, but replacing a template id with a longer minted one widens a
+//! table cell, and the serializer pads the whole table to it (#3557 40f). So each note file is
+//! first rewritten as the serializer writes its body, as Electron's generator wrote it.
 
+use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
+use memry_core::api::note_files::NoteFiles;
 use memry_core::api::vault::Vault;
+use memry_core::crdt::registry::DocumentRegistry;
 use memry_core::domain::external_feed::{FeedInput, FirstBody};
 use memry_core::domain::notes::identity::{FileNote, Origin};
 use memry_core::domain::notes::new_files::NewFileNote;
+use memry_core::markdown::convert::api::Converter;
+use memry_core::markdown::convert::canonical::BODY_FRAGMENT;
+use memry_core::markdown::convert::restore::SerializeOptions;
 use memry_core::seams::secure_store::SecureStore;
 use memry_core::storage::OpenOptions;
 
@@ -57,12 +68,20 @@ pub(super) fn create(
     for batch in notes.chunks(BATCH) {
         let mut read: Vec<(&NewNote, NoteFile, FirstBody)> = Vec::with_capacity(batch.len());
         for note in batch {
-            let file = read_note(root, &note.path)
-                .map_err(|error| core_error(&error))?
-                .ok_or_else(|| not_created(note))?;
+            let read_file = || {
+                read_note(root, &note.path)
+                    .map_err(|error| core_error(&error))?
+                    .ok_or_else(|| not_created(note))
+            };
+            let mut file = read_file()?;
             // A large-file note's body is never authored up front; the template has none.
             if large_file_class(&file.raw).is_some() {
                 return Err(not_created(note));
+            }
+            if let Some(canonical) = canonical_text(&converter, root, &files, note, &file) {
+                let path = root.join(&note.path);
+                fs::write(&path, canonical).map_err(|error| super::io_error(&path, &error))?;
+                file = read_file()?;
             }
             let split = file.split();
             let embeds = Resolved::of_markdown(root, &files, split.body, &note.path);
@@ -106,4 +125,37 @@ pub(super) fn create(
         }
     }
     Ok(())
+}
+
+/// The file's text with its body as the serializer writes it, when that differs from the file.
+fn canonical_text(
+    converter: &Converter,
+    root: &Path,
+    files: &NoteFiles,
+    note: &NewNote,
+    file: &NoteFile,
+) -> Option<String> {
+    let split = file.split();
+    let embeds = Resolved::of_markdown(root, files, split.body, &note.path);
+    let document = DocumentRegistry::new("sandbox", Arc::new(|_: &str, _: &[u8]| {}))
+        .get_or_open(&note.id)
+        .ok()?;
+    if !converter.seed_body(
+        &document,
+        split.body,
+        Some(&note.path),
+        writing_of(file),
+        &embeds,
+    ) {
+        return None;
+    }
+    let options = SerializeOptions {
+        note_path: Some(&note.path),
+        embeds: Some(&embeds),
+        ..SerializeOptions::default()
+    };
+    let body = converter
+        .serialize_note_body(&document, BODY_FRAGMENT, &options)?
+        .markdown;
+    (body != split.body).then(|| format!("{}{body}", split.block.unwrap_or_default()))
 }
