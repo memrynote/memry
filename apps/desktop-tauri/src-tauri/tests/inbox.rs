@@ -3,16 +3,11 @@
 //! lands with its tags and is announced, a duplicate answers the live one, a schema refusal
 //! rejects without writing, and the list filters, sorts and pages as desktop's query does.
 
-#[allow(
-    dead_code,
-    reason = "only the open, session and invoke of the harness are used"
-)]
-mod support;
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::support::{MemoryStore, Mocked, WAIT};
 use memry_core::api::errors::SyncError;
 use memry_core::crypto::sodium;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
@@ -35,7 +30,6 @@ use memry_desktop::sync::signals::AuthSignals;
 use memry_desktop::sync::supervisor::{SupervisorParts, SyncSupervisor};
 use memry_tauri::events::InboxCapturedEvent;
 use serde_json::{Value, json};
-use support::{MemoryStore, Mocked, WAIT};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
 use tauri_specta::{Event, collect_commands};
