@@ -80,6 +80,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         account.clone(),
         keychain_recovered.clone(),
         reachability.as_ref(),
+        Arc::new({
+            let app = app.clone();
+            move |status| broadcast(&app, SyncStatusChangedEvent(status.clone()))
+        }),
     )));
 
     let billing = billing::manage(app, runtime.clone(), account.clone(), session.clone());

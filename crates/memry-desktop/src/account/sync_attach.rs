@@ -4,8 +4,9 @@
 //! corrupt and pushes data no other device can read.
 //!
 //! An answer that cannot be had now holds the attach instead of skipping the check: a keychain
-//! that does not answer waits for `KeyringStore::subscribe_recovered` (Electron pauses on it and
-//! restarts the runtime, `sync/runtime.ts:452-458`), and a verifier that cannot be fetched waits
+//! that does not answer shows the `keychain_unavailable` status and is read again on the
+//! `KEYCHAIN_RETRY` ladder or at `KeyringStore::subscribe_recovered`, whichever comes first
+//! (Electron's `pauseForKeychain`, `keychain-retry.ts:93-104`, `sync/runtime.ts:452-458`), and a verifier that cannot be fetched waits
 //! for the network to return or [`VERIFIER_RETRY`]. A retry runs the runtime-start check, as
 //! Electron's restart does; only the launch attempt runs the integrity sign-out.
 
@@ -17,6 +18,12 @@ use tokio::sync::{broadcast, watch};
 
 use super::{AccountKeyCheck, AccountService};
 use crate::session::Session;
+use crate::sync::gate::{GateDecision, SyncNotStartedReason};
+use crate::sync::status::{self, StatusFacts, SyncStatus};
+use crate::sync::triggers::keychain_retry;
+
+/// Told each status the held attach shows (`sync:status-changed`).
+pub type OnStatus = Arc<dyn Fn(&SyncStatus) + Send + Sync>;
 
 /// How long a held attach waits for a verifier while the network looks up.
 pub const VERIFIER_RETRY: Duration = Duration::from_secs(60);
@@ -36,6 +43,7 @@ pub struct SyncAttach {
     keychain_recovered: broadcast::Sender<()>,
     online: broadcast::Sender<()>,
     latest: watch::Sender<u64>,
+    on_status: OnStatus,
 }
 
 struct OnlineSignal(broadcast::Sender<()>);
@@ -54,6 +62,7 @@ impl SyncAttach {
         account: Arc<AccountService>,
         keychain_recovered: broadcast::Sender<()>,
         reachability: &dyn Reachability,
+        on_status: OnStatus,
     ) -> Self {
         let online = broadcast::Sender::new(4);
         reachability.observe(Arc::new(OnlineSignal(online.clone())));
@@ -62,6 +71,7 @@ impl SyncAttach {
             keychain_recovered,
             online,
             latest: watch::Sender::new(0),
+            on_status,
         }
     }
 
@@ -80,6 +90,7 @@ impl SyncAttach {
         });
         let mut superseded = self.latest.subscribe();
         let mut trigger = trigger;
+        let mut keychain_attempt = 0;
         loop {
             // Subscribed before the check, so a signal during it is not missed.
             let mut keychain = self.keychain_recovered.subscribe();
@@ -97,11 +108,21 @@ impl SyncAttach {
                 // `Transition` never comes from these checks: both wait for `key_op`.
                 Ok(AccountKeyCheck::Mismatch | AccountKeyCheck::Transition) => return,
                 Ok(AccountKeyCheck::KeychainUnreadable) => {
-                    tracing::warn!(scope = "Sync", "sync held: the keychain did not answer");
+                    tracing::warn!(
+                        scope = "Sync",
+                        attempt = keychain_attempt,
+                        "sync held: the keychain did not answer"
+                    );
+                    (self.on_status)(&keychain_unavailable());
+                    let retry = keychain_retry(keychain_attempt);
+                    keychain_attempt = keychain_attempt.saturating_add(1);
                     tokio::select! {
                         _ = keychain.recv() => {}
+                        () = tokio::time::sleep(retry) => {}
                         _ = superseded.changed() => return,
                     }
+                    // The next status is the check's: a supervisor's, or idle if none starts.
+                    (self.on_status)(&status::idle());
                 }
                 Ok(AccountKeyCheck::VerifierUnreachable) => {
                     tracing::warn!(
@@ -131,4 +152,20 @@ impl SyncAttach {
             .await
             .unwrap_or(false)
     }
+}
+
+/// `KEYCHAIN_UNAVAILABLE_STATUS` with no supervisor running.
+fn keychain_unavailable() -> SyncStatus {
+    status::derive(&StatusFacts {
+        gate: GateDecision::NotStarted(SyncNotStartedReason::Unavailable),
+        paused: false,
+        online: true,
+        syncing: false,
+        engine: None,
+        last_error: None,
+        last_sync_at: None,
+        pending: 0,
+        offline_since: None,
+        keychain_unavailable: true,
+    })
 }

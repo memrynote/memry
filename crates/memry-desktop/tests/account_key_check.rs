@@ -13,6 +13,8 @@ use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reacha
 use memry_core::seams::secure_store::SecureStoreKey;
 use memry_desktop::account::sync_attach::{AttachTrigger, SyncAttach};
 use memry_desktop::account::{AccountKeyCheck, VaultRecoveryReason};
+use memry_desktop::sync::error_category::SyncErrorCategory;
+use memry_desktop::sync::status::SyncStatus;
 use serde_json::{Value, json};
 use tokio::sync::broadcast;
 use tokio::task::JoinHandle;
@@ -264,21 +266,26 @@ struct Attach {
     recovered: broadcast::Sender<()>,
     net: Arc<Net>,
     attaches: Arc<AtomicUsize>,
+    statuses: Arc<Mutex<Vec<SyncStatus>>>,
 }
 
 impl Attach {
     fn new(s: &Signed) -> Self {
         let recovered = broadcast::Sender::new(4);
         let net = Arc::new(Net::default());
+        let statuses = Arc::new(Mutex::new(Vec::new()));
+        let sink = statuses.clone();
         Self {
             gate: Arc::new(SyncAttach::new(
                 s.account.clone(),
                 recovered.clone(),
                 net.as_ref(),
+                Arc::new(move |status: &SyncStatus| sink.lock().unwrap().push(status.clone())),
             )),
             recovered,
             net,
             attaches: Arc::default(),
+            statuses,
         }
     }
 
@@ -460,4 +467,36 @@ async fn an_unreachable_verifier_holds_sync_until_the_network_returns_then_a_wro
         vec![VaultRecoveryReason::VaultKeyMismatch]
     );
     assert_eq!(cached_verifier(&s), Some(json!(verifier([1; 32]))));
+}
+
+/// Nothing else reads the keychain and no recovered signal comes: the hold shows the
+/// `keychain_unavailable` status and its own retry ladder reads the key again
+/// (`keychain-retry.ts:93-104`), so sync attaches once the keychain answers.
+#[tokio::test(start_paused = true)]
+async fn a_held_keychain_is_retried_on_its_own_timer_and_shows_the_status() {
+    let s = signed_in();
+    set_sync(
+        &s,
+        json!({ "email": "a@b.c", "deviceId": "server-device", "accountKeyVerifier": verifier(MASTER) }),
+    );
+    s.keychain.master_unreadable.store(true, Ordering::SeqCst);
+    let attach = Attach::new(&s);
+
+    let run = attach.run(&s, AttachTrigger::Launch);
+    attach
+        .held_until(|| !attach.statuses.lock().unwrap().is_empty())
+        .await;
+    let held = attach.statuses.lock().unwrap()[0].clone();
+    assert_eq!(
+        held.error_category,
+        Some(SyncErrorCategory::KeychainUnavailable)
+    );
+    s.keychain.master_unreadable.store(false, Ordering::SeqCst);
+    // Virtual time: the bound is past the whole ladder, never a wall-clock limit.
+    tokio::time::timeout(Duration::from_secs(3600), run)
+        .await
+        .expect("the hold never retried the keychain")
+        .unwrap();
+
+    assert_eq!(attach.attaches(), 1);
 }
