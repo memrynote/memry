@@ -74,19 +74,23 @@ impl TasksService {
         input: ProjectCreateInput,
     ) -> Result<ProjectWritten, StorageError> {
         let statuses = input.statuses.as_deref().map(status_inputs).transpose()?;
-        let created = self.store.create_project(NewProject {
-            id: None,
-            name: &input.name,
-            description: input.description.as_deref(),
-            color: input.color.as_deref(),
-            icon: input.icon.as_deref(),
-            statuses: statuses.as_deref(),
-        })?;
-        let project = ProjectWithStatusesView::from(created);
-        Ok(TaskWritten {
-            events: vec![TaskEvent::ProjectCreated(project.project.id.clone())],
-            mutation: ProjectMutation::ok(Some(project)),
-        })
+        let created = self
+            .store
+            .create_project(new_project(&input, statuses.as_deref()))?;
+        Ok(project_created(created))
+    }
+
+    /// The domain's `createProject` as Electron's importers call it: a list, file or kanban
+    /// column name past the command bounds lands as the export wrote it.
+    pub fn create_project_unchecked(
+        &self,
+        input: ProjectCreateInput,
+    ) -> Result<ProjectWritten, StorageError> {
+        let statuses = input.statuses.as_deref().map(status_inputs).transpose()?;
+        let created = self
+            .store
+            .create_project_as_written(new_project(&input, statuses.as_deref()))?;
+        Ok(project_created(created))
     }
 
     /// `tasks:project-update`: metadata and statuses in one write; a rename then reaches every
@@ -305,6 +309,28 @@ fn refused(refusal: ProjectRefusal, inbox: &str) -> ProjectMutation {
 fn link_type(item_type: &str) -> Result<LinkItemType, StorageError> {
     LinkItemType::parse(item_type)
         .ok_or_else(|| invalid("itemType must be note, calendar_event or file"))
+}
+
+fn new_project<'a>(
+    input: &'a ProjectCreateInput,
+    statuses: Option<&'a [StatusInput<'a>]>,
+) -> NewProject<'a> {
+    NewProject {
+        id: None,
+        name: &input.name,
+        description: input.description.as_deref(),
+        color: input.color.as_deref(),
+        icon: input.icon.as_deref(),
+        statuses,
+    }
+}
+
+fn project_created(created: impl Into<ProjectWithStatusesView>) -> ProjectWritten {
+    let project: ProjectWithStatusesView = created.into();
+    TaskWritten {
+        events: vec![TaskEvent::ProjectCreated(project.project.id.clone())],
+        mutation: ProjectMutation::ok(Some(project)),
+    }
 }
 
 /// `StatusInputSchema` / `StatusUpsertSchema`: the type enum, `order` at least 0 and the colour

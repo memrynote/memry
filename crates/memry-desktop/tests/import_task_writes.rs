@@ -220,12 +220,8 @@ fn a_todoist_export_lands_whole_beside_the_projects_and_tasks_the_vault_holds() 
         before,
         "the vault's own task is untouched"
     );
-    for task in [plan, book] {
-        assert!(
-            env.fx.outbox(&task.id) > 0,
-            "{} is queued for sync",
-            task.title
-        );
+    for id in [&plan.id, &book.id, &plan.project_id] {
+        assert_eq!(env.fx.outbox(id), 1, "{id} is queued for sync once");
     }
     let events = env.events.lock().unwrap();
     assert!(
@@ -297,6 +293,9 @@ fn a_ticktick_backup_lands_statuses_completion_repeat_tags_and_reminders() {
         })
         .collect();
     assert_eq!(reminders.len(), 1);
+    for id in [&milk.id, &paid.id, &reminders[0].id] {
+        assert_eq!(env.fx.outbox(id), 1, "{id} is queued for sync once");
+    }
     assert_eq!(
         (
             reminders[0].target_id.as_str(),
@@ -408,5 +407,79 @@ fn an_obsidian_task_line_lands_with_its_fields_linked_to_its_note_and_done() {
     assert_eq!(task.linked_note_ids, ["note-1"]);
     assert!(task.completed_at.is_some());
     assert_eq!(task.completed_at, obsidian.completed_at);
-    assert!(env.fx.outbox(&id) > 0);
+    assert_eq!(
+        env.fx.outbox(&id),
+        1,
+        "the create and the completion share one row"
+    );
+}
+
+#[test]
+fn project_and_status_names_past_the_command_bounds_import_as_written() {
+    let env = Env::new();
+    let dir = tempfile::tempdir().unwrap();
+    let list = "l".repeat(120);
+    let column = "c".repeat(60);
+    let ticktick_path = write(
+        dir.path(),
+        "TickTick.csv",
+        &backup(&[
+            row(&[
+                ("List Name", &list),
+                ("Title", "One"),
+                ("Column Name", &column),
+            ]),
+            row(&[
+                ("List Name", &list),
+                ("Title", "Two"),
+                ("Column Name", "Done"),
+            ]),
+        ]),
+    );
+    let todoist_path = dir.path().join(format!("{}.csv", "t".repeat(120)));
+    std::fs::write(
+        &todoist_path,
+        format!("{TODOIST_HEADER}\ntask,Three,,1,1,,,\n"),
+    )
+    .unwrap();
+    let todoist = TodoistImporter {
+        today: chrono::NaiveDate::from_ymd_opt(2026, 1, 14),
+        ..TodoistImporter::default()
+    };
+
+    let ticktick_summary = env.run(&ticktick(), &[ticktick_path]);
+    let todoist_summary = env.run(&todoist, &[todoist_path]);
+
+    assert_eq!(
+        (ticktick_summary.imported, ticktick_summary.failed.len()),
+        (2, 0)
+    );
+    assert_eq!(
+        (todoist_summary.imported, todoist_summary.failed.len()),
+        (1, 0)
+    );
+    let created = env.created();
+    let [one, two, three] = created.as_slice() else {
+        panic!("three tasks, got {created:?}")
+    };
+    assert_eq!(one.project_id, two.project_id);
+    let project = env.fx.service.project(&one.project_id).unwrap().unwrap();
+    assert_eq!(project.project.name, list);
+    let status = project
+        .statuses
+        .iter()
+        .find(|s| s.name == column)
+        .expect("the long column");
+    assert_eq!(one.status_id.as_deref(), Some(status.id.as_str()));
+    let todoist_project = env.fx.service.project(&three.project_id).unwrap().unwrap();
+    assert_eq!(todoist_project.project.name, "t".repeat(120));
+    for id in [
+        &one.id,
+        &two.id,
+        &three.id,
+        &one.project_id,
+        &three.project_id,
+    ] {
+        assert_eq!(env.fx.outbox(id), 1, "{id} is queued for sync once");
+    }
 }

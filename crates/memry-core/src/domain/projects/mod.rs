@@ -92,8 +92,9 @@ pub use statuses::{
     NewStatus, StatusPatch, create_status, delete_status, reorder_statuses, update_status,
 };
 pub use write::{
-    DEFAULT_PROJECT_COLOR, INBOX_ID, NewProject, ProjectEdit, create, ensure_inbox, reorder,
-    seed_unclocked, set_archived, set_home_note, update, update_leaving_notes,
+    DEFAULT_PROJECT_COLOR, INBOX_ID, NewProject, ProjectEdit, create, create_as_written,
+    ensure_inbox, reorder, seed_unclocked, set_archived, set_home_note, update,
+    update_leaving_notes,
 };
 
 /// The `(type, _)` half of every key this module reads and writes.

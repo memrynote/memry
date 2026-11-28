@@ -5,7 +5,8 @@
 //! an import adds projects and tasks and never writes over one the vault holds.
 //!
 //! Like Electron's importers, these skip the `tasks:*` commands' zod bounds and keep the
-//! domain's project and parent refusals: an export's dates land as it wrote them
+//! domain's project and parent refusals: an export's dates, and its list, file and kanban
+//! column names past the project and status name bounds, land as it wrote them
 //! (`imported-note.ts`, `todoist-importer.ts`, `ticktick/apply-plan.ts`).
 
 use memry_core::api::errors::StorageError;
@@ -220,7 +221,11 @@ impl ImportTaskWrites {
     }
 
     fn project(&self, input: ProjectCreateInput) -> Result<String, SinkError> {
-        let created = self.publish(self.tasks.create_project(input).map_err(storage)?);
+        let created = self.publish(
+            self.tasks
+                .create_project_unchecked(input)
+                .map_err(storage)?,
+        );
         match created.project {
             Some(project) => Ok(project.project.id),
             None => Err(SinkError(
