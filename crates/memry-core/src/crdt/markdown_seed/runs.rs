@@ -353,35 +353,38 @@ fn repair_text(text: &mut String, opens_line: bool, breaks: &[String]) -> bool {
     emptied
 }
 
+/// `inlineContentToNodes` for one run's text: split on `\n` into hard breaks,
+/// empty pieces dropped.
+pub(super) fn push_text(out: &mut Vec<SeedInline>, text: &str, marks: &SeedMarks) {
+    for (index, piece) in text.split('\n').enumerate() {
+        if index > 0 {
+            out.push(SeedInline::HardBreak {
+                marks: marks.clone(),
+            });
+        }
+        if !piece.is_empty() {
+            out.push(SeedInline::Text {
+                text: piece.to_owned(),
+                marks: marks.clone(),
+            });
+        }
+    }
+}
+
 /// `inlineContentToNodes`: text split on `\n` into hard breaks, empty pieces
 /// dropped, a link's mark added to its text.
 pub(super) fn expand(runs: Vec<Run>) -> Vec<SeedInline> {
     let mut out = Vec::new();
-    let split = |out: &mut Vec<SeedInline>, text: &str, marks: &SeedMarks| {
-        for (index, piece) in text.split('\n').enumerate() {
-            if index > 0 {
-                out.push(SeedInline::HardBreak {
-                    marks: marks.clone(),
-                });
-            }
-            if !piece.is_empty() {
-                out.push(SeedInline::Text {
-                    text: piece.to_owned(),
-                    marks: marks.clone(),
-                });
-            }
-        }
-    };
     for run in runs {
         match run {
-            Run::Text(text, marks) => split(&mut out, &text, &marks),
+            Run::Text(text, marks) => push_text(&mut out, &text, &marks),
             Run::Link(href, content) => {
                 for (text, marks) in content {
                     let marks = SeedMarks {
                         link: Some(href.clone()),
                         ..marks
                     };
-                    split(&mut out, &text, &marks);
+                    push_text(&mut out, &text, &marks);
                 }
             }
             Run::Node(node) => out.push(node),

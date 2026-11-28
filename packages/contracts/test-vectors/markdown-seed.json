@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 231
+    "caseCount": 232
   },
   "cases": [
     {
@@ -1007,6 +1007,12 @@
       "pins": "a code span keeps the link as code, and an escaped bracket makes no link: both stay text",
       "markdown": "`[](u)` \\[](v)",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[](u)\" code={}\n3 text \" [](v)\""
+    },
+    {
+      "name": "comment: %% crossing lines inside a code span",
+      "pins": "a comment that crosses lines inside a span is the span's own bytes as code, each newline a hard break between code runs, never a node that ends the span; a comment on a line of its own inside a span reads as the parser reads the span, its lines joined by a space",
+      "markdown": "Run `%% c\nd %%` now.\n\n`a %% b\nc %% d` tail\n\n`a\n%% c %%\nb`\n\n- `%% e\nf %%`\n\n**`%% g\nh %%`**",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Run \"\n3 text \"%% c\" code={}\n3 element hardBreak\n3 text \"d %%\" code={}\n3 text \" now.\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a %% b\" code={}\n3 element hardBreak\n3 text \"c %% d\" code={}\n3 text \" tail\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a %% c %% b\" code={}\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"%% e\" code={}\n3 element hardBreak\n3 text \"f %%\" code={}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"%% g\" code={}\n3 element hardBreak\n3 text \"h %%\" code={}"
     },
     {
       "name": "empty-label link across lines: in a line of text",

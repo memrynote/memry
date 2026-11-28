@@ -77,6 +77,15 @@ describe('markdown masks leave no placeholder in the document', () => {
     expect(canonical.match(/MEMRY\w*/)?.[0]).toBeUndefined()
   })
 
+  // The note's splitter strips the tab that made the first line code, so the
+  // parse's own comment scan reads a comment from that line that holds the
+  // token of one the first scan masked (fz501-9125).
+  it('a comment around a masked comment keeps the inner one as its bytes', async () => {
+    const canonical = await seeded('\t``````<!--[``\n- <!-- c --> ` -->```x')
+    expect(canonical.match(/MEMRY\w*/)?.[0]).toBeUndefined()
+    expect(canonical).toContain('<!-- c -->')
+  })
+
   it('an address across a hard break is the address BlockNote reads with no mask', async () => {
     expect(await seeded('[a](u  \nv)')).toContain('link={"href":"u"}')
   })
