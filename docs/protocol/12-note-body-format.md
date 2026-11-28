@@ -147,11 +147,15 @@ takes the tilde fence as it takes any other.
   closes on the next run of exactly its length; with none, the parser retries from each later
   backtick of the run against the shorter run left, longest first, so ` a`x b`c `` is `a`, the
   span `x b`, then `c`. A run of three or more that opens a line is a fence's and pairs only
-  with a run of its own length. Every scan that has to agree with the parser follows the same
+  with a run of its own length. A fence opens on any such line, a backtick in its info string
+  included (`` ```a`b ``), and what is inside it is code to its closer, where CommonMark would
+  read the line as text and the closer as an opener. A span crosses lines within its paragraph or its
+  quote, and stops at a heading, a list item's first line, a table row and any line that starts
+  a block. Every scan that has to agree with the parser follows the same
   rule: the comment walk and a cell's pipe, the cell's blanks, and the empty-label link scan
   (`packages/shared/src/markdown-code.ts:423`, `:506`;
   `packages/editor-schema/src/inline/cell-code-spans.ts:152`;
-  `packages/editor-schema/src/inline/code-mask.ts:45`;
+  `packages/editor-schema/src/inline/code-mask.ts:35`, `:184`;
   `crates/memry-core/src/crdt/markdown_seed/backtick_runs.rs:68`, `:90`, `:112`). So
   `` \`%%x%%\` `is a backtick, a comment node and a backtick, and` a``%%x%%b`c `` holds the
   comment in its span as the bytes `%%x%%b`. A row's blanks in a code span are kept unless the
@@ -177,7 +181,7 @@ takes the tilde fence as it takes any other.
   address with its parentheses closed is still the link, whole (BBF-109). Desktop escapes the
   brackets before it masks the empty-label links, reading a code span as BlockNote does, across a
   line (`packages/editor-schema/src/inline/unwritable-links.ts:45`,
-  `packages/editor-schema/src/inline/code-mask.ts:17`,
+  `packages/editor-schema/src/inline/code-mask.ts:35`,
   `packages/editor-schema/src/parse-markdown.ts:399`); the core reads the same text
   (`crates/memry-core/src/crdt/markdown_seed/links.rs:34`,
   `crates/memry-core/src/crdt/markdown_seed/inline.rs:188`, `:285`). Seed, write, seed builds the
@@ -346,7 +350,12 @@ takes the tilde fence as it takes any other.
   `<span>` or `</span>` as `\<span>` and `\</span>`, inside a coloured or underlined run too, so
   the next read keeps it as text: a `</span>` typed in a run does not end its colour, and a
   `<span>` left open does not take the run's closing tag, which a note saved twice used to gain
-  once more each time.
+  once more each time. A backslash run before a tag the writer adds is the author's text, so the
+  writer doubles its last backslash when the run is odd: `C:\` in a coloured run is written
+  `C:\\</span>`, where `C:\</span>` would read as an escaped, textual tag, and the same holds
+  before the `<span …>` that opens a run after plain text ending in a backslash, and for an
+  underlined run (`packages/shared/src/inline-colors.ts:302-312`; the reader that takes an odd run as
+  an escape is `:394`). The core writes no colour or underline span.
   Which handled tags count against the nesting cap is what the HTML parse that reads them holds
   open, not how many the text spells, because that parse recurses once per open element (4000
   unclosed `<b>` took 5 s there, 4000 `<ul><li>` 50 s, and 8000 overflowed the stack). A tag
@@ -399,7 +408,7 @@ takes the tilde fence as it takes any other.
   `packages/editor-schema/src/inline/html-nesting.ts:133`, `:187`, `:209`,
   `packages/editor-schema/src/parse-markdown.ts:417`, `:210`,
   `packages/editor-schema/src/inline/markdown-escapes.ts:123`, `:297`, `:322`, `:362`,
-  `packages/shared/src/inline-colors.ts:317`;
+  `packages/shared/src/inline-colors.ts:325`;
   `crates/memry-core/src/crdt/markdown_seed/handled.rs:14`, `:265`, `:280`, `:305`,
   `crates/memry-core/src/crdt/markdown_seed/html_nesting.rs:113`, `:167`, `:201`,
   `crates/memry-core/src/crdt/markdown_seed/nesting.rs:9`,
@@ -1869,6 +1878,15 @@ only inside desktop main's `yDocToMarkdown`. The core never calls them.
   (`apps/desktop/src/main/sync/blocknote-converter.ts:209-218`,
   `packages/editor-schema/src/parse-markdown.ts:364-367`, `:427`, `:447`,
   `packages/editor-schema/src/note-markdown.ts:284`).
+  An older build reading a record a newer build wrote takes `source` and the flags it names and
+  ignores any other field, `literalHtml` among them
+  (`packages/shared/src/markdown-source.ts:220-229`; the comment on the record says it at
+  `:169-172`: "Older builds read only the fields they know"). It reads `source` its own way, so the
+  canonical form it makes of `source` differs from the one of the document the newer build
+  wrote, the merge of the two never proves, and the build writes the whole note in its own house
+  style (`packages/shared/src/markdown-source.ts:75-86`). What it loses is the file's own
+  spelling, not a character: the document holds every tag and every link as text, and house
+  style writes it.
   The write is skipped when the value is already identical, so no spurious Y
   update (`packages/shared/src/markdown-source.ts:201-208`). Recording is budgeted at
   `MARKDOWN_SOURCE_SNAPSHOT_BUDGET_BYTES = floor(NOTE_SYNC_MAX_BYTES / 2)`
