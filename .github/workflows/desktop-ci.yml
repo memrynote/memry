@@ -2,9 +2,15 @@ name: Desktop CI
 
 on:
   pull_request:
+    # Skip Desktop CI when every changed file sits in a tree the Electron app
+    # neither bundles nor tests: docs, landing, the iOS app, the Rust core, and
+    # its generated Swift bindings.
     paths-ignore:
       - 'apps/docs/**'
       - 'apps/landing/**'
+      - 'apps/ios/**'
+      - 'crates/**'
+      - 'packages/swift/**'
   push:
     branches:
       - main

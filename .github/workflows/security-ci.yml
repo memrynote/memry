@@ -71,8 +71,35 @@ jobs:
         with:
           fail-on-severity: high
 
+  codeql-paths:
+    name: CodeQL paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      changed: ${{ steps.paths.outputs.changed }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github/actions/paths-changed
+
+      # CodeQL only analyzes javascript-typescript. Skip it on PRs whose changes
+      # sit entirely in trees with no shipped JS/TS code; push, schedule, and
+      # manual dispatch still output true.
+      - name: Detect JS/TS tree changes
+        id: paths
+        uses: ./.github/actions/paths-changed
+        with:
+          token: ${{ github.token }}
+          exclude: '^(apps/docs/|apps/landing/|apps/ios/|crates/|packages/swift/)'
+
   codeql:
     name: CodeQL
+    needs: codeql-paths
+    if: needs.codeql-paths.outputs.changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
