@@ -10,6 +10,7 @@ use chrono::{DateTime, SecondsFormat};
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::api::inbox::Inbox;
 use memry_core::api::inbox_records::InboxItemRecord;
+use memry_core::api::search::Search;
 use memry_core::api::settings::Settings;
 use memry_core::seams::secure_store::SecureStore;
 use serde::{Deserialize, Serialize};
@@ -465,6 +466,7 @@ fn list(
 /// The open vault's inbox with what shapes its rows: the vault folder and the stale threshold.
 pub struct InboxItems {
     inbox: Arc<Inbox>,
+    search: Arc<Search>,
     vault: PathBuf,
     stale_days: i64,
 }
@@ -475,6 +477,7 @@ impl InboxItems {
         let settings = open.vault.settings(store.clone())?;
         Ok(Self {
             inbox: open.vault.inbox(store)?,
+            search: open.search.clone(),
             vault: open.path.clone(),
             stale_days: stale_days(&settings),
         })
@@ -488,9 +491,17 @@ impl InboxItems {
         }
     }
 
-    /// `captureText` after [`check_capture_text`].
+    /// `captureText` after [`check_capture_text`]. A new capture goes into search at once, as
+    /// desktop's `inbox.upserted` projection does; a failed index write is logged, since the
+    /// capture landed and the next reindex pass indexes it.
     pub fn capture_text(&self, input: CaptureTextInput) -> CaptureResponse {
-        capture_text(&self.inbox, &self.shape(), input)
+        let response = capture_text(&self.inbox, &self.shape(), input);
+        if let Some(item) = &response.item
+            && let Err(error) = self.search.refresh_inbox_item(&item.id)
+        {
+            tracing::warn!(scope = "Inbox", %error, "a capture landed but is not in search yet");
+        }
+        response
     }
 
     /// `handleList`.

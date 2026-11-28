@@ -24,8 +24,10 @@ use memry_core::sync::policy::ServerClock;
 use memry_core::sync::socket::HintSink;
 use memry_core::sync::socket_run::TerminalLatch;
 use memry_core::sync::state::PassTrigger;
+use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
 use memry_desktop::session::OpenVault;
+use memry_desktop::settings::SettingsService;
 use memry_desktop::sync::backend::{SyncBackend, SyncPasses};
 use memry_desktop::sync::gate::{AuthFacts, Entitlement, SyncStartGate, VaultBinding};
 use memry_desktop::sync::realtime::{RealtimeSocket, SocketEnd};
@@ -33,7 +35,7 @@ use memry_desktop::sync::signals::AuthSignals;
 use memry_desktop::sync::supervisor::{SupervisorParts, SyncSupervisor};
 use memry_tauri::events::InboxCapturedEvent;
 use serde_json::{Value, json};
-use support::{Mocked, WAIT};
+use support::{MemoryStore, Mocked, WAIT};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
 use tauri_specta::{Event, collect_commands};
@@ -60,6 +62,7 @@ fn commands() -> tauri_specta::Builder<MockRuntime> {
             memry_tauri::commands::inbox::inbox_capture_text::<MockRuntime>,
             memry_tauri::commands::inbox::inbox_get::<MockRuntime>,
             memry_tauri::commands::inbox::inbox_list::<MockRuntime>,
+            memry_tauri::commands::search::search_query::<MockRuntime>,
         ])
 }
 
@@ -79,6 +82,10 @@ fn opened() -> Fixture {
         .unwrap();
     let app = mocked.webview.app_handle().clone();
     app.manage(store);
+    app.manage(SettingsService::new(
+        Arc::new(MemoryStore::default()),
+        Arc::new(AppConfig::load(keys.path().join("memry-config.json"))),
+    ));
     let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
     let sink = Arc::clone(&heard);
     app.listen_any(InboxCapturedEvent::NAME, move |event| {
@@ -367,4 +374,26 @@ fn a_capture_requests_a_push() {
     wait_until("the capture requested no push", || {
         passes.load(Ordering::SeqCst) >= 2
     });
+}
+
+/// `inbox.upserted` -> `upsertInboxItem` (`search-projector.ts`): a capture is in `fts_inbox`
+/// when the capture answers, so the palette finds it before the next reindex pass.
+#[test]
+fn a_capture_is_found_by_search_at_once() {
+    let f = opened();
+    let answer = f.capture(json!({ "content": "Plain body.", "title": "Quokka Ledger" }));
+    let id = answer["item"]["id"].as_str().unwrap().to_owned();
+
+    let found = f.ok(
+        "search_query",
+        json!({ "input": { "text": "Quokka", "types": ["inbox"] } }),
+    );
+    let ids: Vec<&str> = found["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|group| group["results"].as_array().unwrap())
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, [id.as_str()]);
 }
