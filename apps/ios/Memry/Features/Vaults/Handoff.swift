@@ -139,7 +139,7 @@ enum HandoffMissing: Hashable, Identifiable {
     /// The item's page is turned off on this device (Settings › Features).
     case pageOff(VaultTab)
     /// This device cannot create a note or capture in this vault.
-    case writeUnavailable
+    case writeUnavailable(AppLinkWriteKind)
 
     var id: Self { self }
 }
@@ -147,6 +147,11 @@ enum HandoffMissing: Hashable, Identifiable {
 /// Destinations beyond Handoff's three that can belong to another vault.
 enum AppLinkMissingKind: String, Hashable, Sendable {
     case project, inbox, calendar, vault
+}
+
+/// Write destinations that refuse when the vault has no writer or capture path.
+enum AppLinkWriteKind: String, Hashable, Sendable {
+    case newNote, capture
 }
 
 /// A continued activity that arrives before the vault shell exists (sign-in,
@@ -273,9 +278,9 @@ struct HandoffMissingView: View {
                     } description: {
                         Text(HandoffCopy.pageOffDetail)
                     }
-                case .writeUnavailable:
+                case let .writeUnavailable(kind):
                     ContentUnavailableView {
-                        Label(HandoffCopy.writeUnavailableTitle, systemImage: "pencil.slash")
+                        Label(HandoffCopy.writeUnavailableTitle(kind), systemImage: "pencil.slash")
                     } description: {
                         Text(HandoffCopy.writeUnavailableDetail)
                     }
@@ -316,7 +321,12 @@ enum HandoffCopy {
     static var otherVaultDetail: String { "Switch vaults to open it on this \(ThisDevice.noun)." }
     static func pageOffTitle(_ page: VaultTab) -> String { "\(page.title) is off on this \(ThisDevice.noun)" }
     static let pageOffDetail = "Turn it on in Settings › Features to open it."
-    static let writeUnavailableTitle = "New notes are not available here"
+    static func writeUnavailableTitle(_ kind: AppLinkWriteKind) -> String {
+        switch kind {
+        case .newNote: "New notes are not available here"
+        case .capture: "Quick capture is not available here"
+        }
+    }
     static var writeUnavailableDetail: String { "This \(ThisDevice.noun) cannot write to this vault." }
     static let done = "Done"
 }

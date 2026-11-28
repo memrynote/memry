@@ -1,4 +1,5 @@
 import Foundation
+import MemryCore
 import Testing
 
 @testable import Memry
@@ -174,7 +175,7 @@ struct AppLinkParsingTests {
             "memry://new",
             "memry://new/project",
             "memry://new/task/extra",
-            "memry://task/bad%ZZescape"
+            "memry://task/%FF"
         ]
 
         for raw in rejected {
@@ -365,9 +366,9 @@ struct AppLinkRoutingTests {
         #expect(AppLink(destination: .capture(kind: .inbox)).open(in: fixture.shell) == .pageOff(.inbox))
         #expect(AppLink(destination: .capture(kind: .task)).open(in: fixture.shell) == .pageOff(.tasks))
         #expect(AppLink(destination: .capture(kind: .journal)).open(in: fixture.shell) == .pageOff(.journal))
-        #expect(AppLink(destination: .capture(kind: .note)).open(in: fixture.shell) == .writeUnavailable)
-        #expect(AppLink(destination: .capture(kind: nil)).open(in: fixture.shell) == .writeUnavailable)
-        #expect(AppLink(destination: .newNote).open(in: fixture.shell) == .writeUnavailable)
+        #expect(AppLink(destination: .capture(kind: .note)).open(in: fixture.shell) == .writeUnavailable(.capture))
+        #expect(AppLink(destination: .capture(kind: nil)).open(in: fixture.shell) == .writeUnavailable(.capture))
+        #expect(AppLink(destination: .newNote).open(in: fixture.shell) == .writeUnavailable(.newNote))
 
         #expect(fixture.tasks.selectedTab == .home)
         #expect(prepared == 0)

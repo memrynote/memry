@@ -123,6 +123,7 @@ private struct VaultOutlineList: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .restoresScroll("notes.root")
+        .accessibilityIdentifier("notes.list")
         .environment(\.defaultMinListRowHeight, Tokens.Size.minimumHitArea)
         .calmAnimation(.fast, value: expanded)
     }

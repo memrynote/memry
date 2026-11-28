@@ -100,9 +100,9 @@ extension AppLink {
             if let kind, !shell.isShown(kind.captureKind.page) {
                 return .pageOff(kind.captureKind.page)
             }
-            return shell.canCapture ? nil : .writeUnavailable
+            return shell.canCapture ? nil : .writeUnavailable(.capture)
         case .newNote:
-            return shell.canCreateNote ? nil : .writeUnavailable
+            return shell.canCreateNote ? nil : .writeUnavailable(.newNote)
         case .note, .notes, .search:
             return nil
         }

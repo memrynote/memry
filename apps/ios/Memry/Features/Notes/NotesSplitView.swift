@@ -82,6 +82,9 @@ struct NotesSplitView: View {
         .onChange(of: notesLinks.pending, initial: true) {
             if let id = notesLinks.take() { router.reveal(id, in: model.outline) }
         }
+        .onChange(of: notesLinks.popToRootRequested, initial: true) {
+            if notesLinks.takePopToRoot() { router.show(.root) }
+        }
         .onChange(of: model.phase, initial: true) { _, phase in
             switch phase {
             case let .ready(outline): router.prune(keeping: Set(outline.allNotes.map(\.id)))
