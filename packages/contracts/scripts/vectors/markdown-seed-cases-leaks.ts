@@ -80,6 +80,12 @@ export const MARKDOWN_SEED_LEAK_CASES: ReadonlyArray<{
     pins: 'a line and the equals signs under it are one heading, so the fence indented one to three spaces after them opens a code block whose lines are kept as written, an unwritable link and an empty-label link included'
   },
   {
+    name: 'a fence line indented into a paragraph',
+    markdown:
+      '1.  \n      ```[a](x(y\nz) w)\n\n)\n   ```][a](x(y\nz) w)\n\nx\n\t```[](u\nv)b\n\n> x ``` [](u\nv)\n> y ```',
+    pins: 'a fence line under a paragraph line, indented by any blanks or under a list marker a hard break ends, is a line of the paragraph: an unwritable link and an empty-label link on it stay text; a quote after a lazy line is a quote of its own'
+  },
+  {
     name: 'comment between escaped backticks',
     markdown:
       '\\`%%x%%\\`\n\na \\`%%y%%\\` b\n\n\\\\`%%z%%`\n\n| a |\n|---|\n| \\`%%x%%\\` |\n\n<details>\n<summary>\\`<!-- c -->\\`</summary>\n\nx\n\n</details>',

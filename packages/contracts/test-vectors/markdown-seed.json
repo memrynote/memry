@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 230
+    "caseCount": 231
   },
   "cases": [
     {
@@ -1379,6 +1379,12 @@
       "pins": "a line and the equals signs under it are one heading, so the fence indented one to three spaces after them opens a code block whose lines are kept as written, an unwritable link and an empty-label link included",
       "markdown": "a\n===\n  ```js\n[b](x(y\nz) w)\n[](u\nv)\n```\nend\n\nb\nc\n===\n ```\n[](u\nv)",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element codeBlock language=\"js\"\n3 text \"[b](x(y\\nz) w)\\n[](u\\nv)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"end\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"c\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"[](u\\nv)\""
+    },
+    {
+      "name": "a fence line indented into a paragraph",
+      "pins": "a fence line under a paragraph line, indented by any blanks or under a list marker a hard break ends, is a line of the paragraph: an unwritable link and an empty-label link on it stay text; a quote after a lazy line is a quote of its own",
+      "markdown": "1.  \n      ```[a](x(y\nz) w)\n\n)\n   ```][a](x(y\nz) w)\n\nx\n\t```[](u\nv)b\n\n> x ``` [](u\nv)\n> y ```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"1.\"\n3 element hardBreak\n3 element hardBreak\n3 text \"```[a](x(y\"\n3 element hardBreak\n3 text \"z) w)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \")\"\n3 element hardBreak\n3 text \"```][a](x(y\"\n3 element hardBreak\n3 text \"z) w)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n3 element hardBreak\n3 text \"```[](u\"\n3 element hardBreak\n3 text \"v)b\"\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"x ``` [](u\"\n3 element hardBreak\n3 text \"v)\"\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"y ```\""
     },
     {
       "name": "comment between escaped backticks",
