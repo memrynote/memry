@@ -12,6 +12,7 @@ mod note_sync;
 mod read_help;
 mod read_inbox;
 mod read_journal;
+mod read_note;
 mod read_notes;
 mod read_tasks;
 
@@ -76,6 +77,19 @@ impl VaultToolHost for DesktopToolHost {
                 let now = now_ms();
                 tokio::task::spawn_blocking(move || {
                     read_inbox::call(&tool, &args, &open, identity, now)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            read_note::TOOL => {
+                let open = self.open_vault()?;
+                let eligible = sync_eligible(&self.session);
+                tokio::task::spawn_blocking(move || {
+                    let mut items = [read_note::call(&args, &open)?];
+                    note_sync::with_note_sync(&open, eligible, &mut items, |_| true);
+                    let [note] = items;
+                    Ok(note)
                 })
                 .await
                 .map_err(internal)?
