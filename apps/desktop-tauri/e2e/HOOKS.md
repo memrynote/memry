@@ -276,19 +276,19 @@ Without a file the instance runs in `<temp dir>/memry-e2e/default-<port>` as dev
 
 ## Porting a spec
 
-| Playwright                                       | Tauri harness                                       |
-| ------------------------------------------------ | --------------------------------------------------- |
-| `import { test, expect } from '../fixtures'`     | `import { test, expect } from '../../harness/test'` |
-| `electronApp`                                    | `app` (`TauriApp`)                                  |
-| `electronAppA`, `electronAppB`                   | `app`, `appB` (multiremote config)                  |
-| `pageA`, `pageB`                                 | `page`, `pageB`                                     |
-| `vaultPathA`, `vaultPathB`                       | `testVaultPath`, `vaultPathB`                       |
-| `electronApp.evaluate(...)`                      | `invokeTest(app, 'e2e_...')`                        |
-| `launchElectronWithWindow`, `destroyElectronApp` | `fresh`, `dispose`                                  |
-| relaunch                                         | `restart(app)`                                      |
-| `waitForMainLog`                                 | `waitForMainLog` (`harness/wait.ts`)                |
-| `webContents.send`                               | `e2e_emit(event, payload)`                          |
-| `page.addInitScript`                             | runs the function now, then reloads                 |
+| Playwright                                       | Tauri harness                                         |
+| ------------------------------------------------ | ----------------------------------------------------- |
+| `import { test, expect } from '../fixtures'`     | `import { test, expect } from '../../harness/test'`   |
+| `electronApp`                                    | `app` (`TauriApp`)                                    |
+| `electronAppA`, `electronAppB`                   | `app`, `appB` (multiremote config)                    |
+| `pageA`, `pageB`                                 | `page`, `pageB`                                       |
+| `vaultPathA`, `vaultPathB`                       | `testVaultPath`, `vaultPathB`                         |
+| `electronApp.evaluate(...)`                      | `invokeTest(app, 'e2e_...')`                          |
+| `launchElectronWithWindow`, `destroyElectronApp` | `fresh`, `dispose`                                    |
+| relaunch                                         | `restart(app)`                                        |
+| `waitForMainLog`                                 | `waitForMainLog` (`harness/wait.ts`)                  |
+| `webContents.send`                               | `e2e_emit(event, payload)`                            |
+| `page.addInitScript`                             | runs the function now and on `pagehide`, then reloads |
 
 Mouse input is the W3C Actions endpoint. The macOS WKWebView driver dispatches synthetic
 `mousemove`, `mousedown`, `mouseup` and `click` events only, so `pw-compat` adds the pointer
