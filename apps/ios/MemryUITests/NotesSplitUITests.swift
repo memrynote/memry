@@ -290,6 +290,34 @@ final class NotesSplitUITests: XCTestCase {
         deleteNotes([source, target])
     }
 
+    /// With the keys up, a list row level with the keyboard toolbar, beside
+    /// it, opens its note: the toolbar's strip ran across the window and
+    /// took the tap.
+    func testAListRowBesideTheKeyboardToolbarOpensItsNote() throws {
+        try openNotes()
+        var titles: [String] = []
+        var beside: String?
+        // Enough rows that one sits level with the toolbar.
+        for index in 1 ... 16 where beside == nil {
+            let title = "[agent] \(run) row \(index)"
+            makeNote(title)
+            titles.append(title)
+            XCTAssertTrue(keyboardToolbar.waitForExistence(timeout: 10), "the body has no keyboard toolbar")
+            let toolbar = keyboardToolbar.frame
+            beside = titles.dropLast().first { title in
+                let frame = row(title).frame
+                return frame.maxX <= toolbar.minX && toolbar.minY + 4 < frame.midY && frame.midY < toolbar.maxY - 4
+            }
+        }
+        let target = try XCTUnwrap(beside, "no list row came level with the keyboard toolbar")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keys are down")
+        attach("row-beside-toolbar")
+
+        row(target).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(page(target).waitForExistence(timeout: 10), "the row beside the keyboard toolbar did not open its note")
+        deleteNotes(titles)
+    }
+
     /// A property added while the body holds the caret takes the caret, as
     /// on desktop, and shows above the keys and the keyboard toolbar. On an
     /// iPad mini in landscape the new row landed under the toolbar, where a

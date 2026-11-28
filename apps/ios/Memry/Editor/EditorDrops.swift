@@ -66,14 +66,35 @@ extension EditorSuggestions {
     }
 }
 
+/// Notes dropped for a line that has not taken the caret yet: a row the
+/// page has not drawn, or one not yet in the window (`takesCaretOnArrival`).
+/// They go in as it takes the caret, so ⌘Z after them reaches them.
+struct PendingNoteDrop {
+    let blockId: String
+    let links: [EditorSuggestion.Kind]
+    /// UTF-16 in the line, or its end.
+    let location: Int?
+}
+
+/// Where a note dropped on the page off its lines goes.
+enum PageNoteDrop {
+    /// The line with the caret, or the one that had it until the drag took
+    /// it, at the caret.
+    case caret(BlockField, location: Int)
+    /// The note's last line that takes a link, at its end.
+    case end(blockId: String)
+}
+
 extension EditorSession {
-    /// A wiki link to each dropped note, at `location` (UTF-16) in `field`,
-    /// through the `[[` menu's insert, with the caret after them so the
-    /// toolbar's undo and ⌘Z can take them back: the drag took the caret
-    /// away. Typing not yet committed in the block is written first. A note
-    /// this vault does not list, or one the drag could not hand over, is
-    /// skipped, and the editor's alert says so.
-    func dropNotes(_ providers: [NSItemProvider], at location: Int, in field: BlockField) async {
+    /// Lines a link can go in: text a code block keeps literal does not.
+    private static func takesLinks(_ kind: String) -> Bool {
+        BlockActionTarget.textKinds.contains(kind) && kind != "codeBlock"
+    }
+
+    /// The `[[` menu's link for each dropped note. A note this vault does not
+    /// list, or one the drag could not hand over, is skipped, and the
+    /// editor's alert says so.
+    private func links(for providers: [NSItemProvider]) async -> [EditorSuggestion.Kind] {
         let payloads = await NoteDrag.payloads(from: providers)
         let links = payloads.compactMap { EditorSuggestions.link(to: $0.noteId, in: linkNotes) }
         let dragged = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.memryNote.identifier) }.count
@@ -81,10 +102,27 @@ extension EditorSession {
             Log.storage.error("a note drop skipped notes this vault does not list", .count(dragged - links.count))
             failure = ErrorMapping.notesNotLinked(dragged - links.count)
         }
+        return links
+    }
+
+    /// A wiki link to each dropped note, at `location` (UTF-16) in `field`,
+    /// or at its end, through the `[[` menu's insert, with the caret after
+    /// them so the toolbar's undo and ⌘Z can take them back: the drag took
+    /// the caret away. Typing not yet committed in the block is written
+    /// first.
+    func dropNotes(_ providers: [NSItemProvider], at location: Int?, in field: BlockField) async {
+        let links = await links(for: providers)
         guard !links.isEmpty else { return }
         if !field.textView.isFirstResponder { takeCaret(field, atEnd: false) }
+        if pendingFocus == field.blockId, !field.textView.isFirstResponder {
+            return pendingDrop = PendingNoteDrop(blockId: field.blockId, links: links, location: location)
+        }
+        place(links, at: location, in: field)
+    }
+
+    private func place(_ links: [EditorSuggestion.Kind], at location: Int?, in field: BlockField) {
         let storage = field.textView.textStorage
-        var at = min(max(0, location), storage.length)
+        var at = min(max(0, location ?? storage.length), storage.length)
         // After a word, a space first, as the `@` button does (`startTrigger`).
         let before = at > 0 ? (storage.string as NSString).character(at: at - 1) : 32
         if ![32, 9, 10, 0xA0, 0xFFFC].contains(before) {
@@ -94,35 +132,91 @@ extension EditorSession {
         insertInline(links, replacing: NSRange(location: at, length: 0), in: field)
     }
 
-    /// Notes dropped on the page off its lines: linked where the caret is,
-    /// or was until the drag took it, else at the end of the last line
-    /// drawn. `false` when no line on the page takes a link.
-    func dropNotesOnPage(_ providers: [NSItemProvider]) -> Bool {
-        let takesLinks = { (field: BlockField) in field.block.kind != "codeBlock" }
-        let target: (field: BlockField, location: Int)? = if let field, drawnRow(field.blockId) === field, takesLinks(field) {
-            (field, NSMaxRange(field.textView.selectedRange))
-        } else {
-            blocks().reversed().lazy.compactMap { $0.id.flatMap(self.drawnRow) }.first(where: takesLinks)
-                .map { ($0, $0.textView.textStorage.length) }
+    /// The notes waiting for a line (`PendingNoteDrop`), as `field` takes
+    /// the caret: into it when it is their line, else not at all, and the
+    /// editor's alert says so.
+    func placePendingDrop(in field: BlockField) {
+        guard let drop = pendingDrop else { return }
+        pendingDrop = nil
+        guard drop.blockId == field.blockId else {
+            Log.interface.error("a note drop's line did not take the caret", .count(drop.links.count))
+            failure = ErrorMapping.noteDropMissedItsLine(drop.links.count)
+            return
         }
-        guard model != nil, let target else { return false }
-        Task { await dropNotes(providers, at: target.location, in: target.field) }
+        // After the caret has settled in the line.
+        DispatchQueue.main.async { [weak self] in self?.place(drop.links, at: drop.location, in: field) }
+    }
+
+    /// Where a note dropped on the page off its lines goes, or `nil` where
+    /// none can: a page that takes no such drop (the journal keeps its
+    /// line-only drop), no editor model, or no line that takes a link.
+    func pageNoteDrop() -> PageNoteDrop? {
+        guard takesPageDrops, model != nil else { return nil }
+        if let field, drawnRow(field.blockId) === field, field.textView.window != nil, Self.takesLinks(field.block.kind) {
+            return .caret(field, location: NSMaxRange(field.textView.selectedRange))
+        }
+        // The page's own rows, without a closed toggle's body or a table's
+        // cells, whatever the page has built: it builds rows as they scroll
+        // into view (#5507).
+        let last = NoteBlockList.rows(of: blocks()).last { Self.takesLinks($0.block.kind) && $0.block.id != nil }
+        return last?.block.id.map { .end(blockId: $0) }
+    }
+
+    /// Notes dropped on the page off its lines (`pageNoteDrop`). `false`
+    /// when they cannot go anywhere.
+    func dropNotesOnPage(_ providers: [NSItemProvider]) -> Bool {
+        switch pageNoteDrop() {
+        case let .caret(field, location):
+            Task { await dropNotes(providers, at: location, in: field) }
+        case let .end(blockId):
+            Task { await dropNotesAtEnd(providers, of: blockId) }
+        case nil:
+            return false
+        }
         return true
+    }
+
+    /// At the end of `blockId`. A row the page has not built takes the
+    /// caret, and the links, once the page has scrolled to it.
+    private func dropNotesAtEnd(_ providers: [NSItemProvider], of blockId: String) async {
+        if let row = drawnRow(blockId), row.textView.window != nil {
+            return await dropNotes(providers, at: nil, in: row)
+        }
+        let links = await links(for: providers)
+        guard !links.isEmpty else { return }
+        pendingDrop = PendingNoteDrop(blockId: blockId, links: links, location: nil)
+        focus(blockId)
+        let shown = blocks().lazy.compactMap { $0.id.flatMap(self.drawnRow) }.first { $0.textView.window != nil }
+        guard let page = shown.flatMap({ Self.page(holding: $0.textView) }) else { return }
+        let end = page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height
+        page.setContentOffset(CGPoint(x: page.contentOffset.x, y: max(-page.adjustedContentInset.top, end)), animated: true)
     }
 }
 
 /// The note page's drop: a note dropped anywhere on it that no line takes.
-struct NotePageDrop: ViewModifier {
+/// Refused where it cannot go (`pageNoteDrop`).
+struct NotePageDrop: ViewModifier, DropDelegate {
     let session: EditorSession
 
     func body(content: Content) -> some View {
-        content.onDrop(of: [.memryNote], isTargeted: nil) { session.dropNotesOnPage($0) }
+        content
+            .onDrop(of: [.memryNote], delegate: self)
+            .onAppear { session.takesPageDrops = true }
+    }
+
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: [.memryNote]) && session.pageNoteDrop() != nil
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        session.dropNotesOnPage(info.itemProviders(for: [.memryNote]))
     }
 }
 
 /// The page's drop on the keyboard toolbar, which floats over the page in
 /// the keyboard's window: on an iPad mini it covers the lines nearest the
-/// keys, and a note held there reached no drop at all.
+/// keys, and a note held there reached no drop at all. Only where the page
+/// takes such a drop, and refused where it cannot go (`pageNoteDrop`).
 final class ToolbarNoteDrop: NSObject, UIDropInteractionDelegate {
     private weak var session: EditorSession?
 
@@ -131,11 +225,11 @@ final class ToolbarNoteDrop: NSObject, UIDropInteractionDelegate {
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
-        session.hasItemsConforming(toTypeIdentifiers: [UTType.memryNote.identifier])
+        self.session?.takesPageDrops == true && session.hasItemsConforming(toTypeIdentifiers: [UTType.memryNote.identifier])
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
-        UIDropProposal(operation: .copy)
+        UIDropProposal(operation: self.session?.pageNoteDrop() == nil ? .forbidden : .copy)
     }
 
     func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {

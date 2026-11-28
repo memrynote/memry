@@ -13,6 +13,8 @@ import UIKit
 /// the sidebar or the list under it.
 final class AccessoryStrip: UIView {
     private let toolbar: UIView
+    // Left and right, not leading and trailing: `keep(to:)` places the
+    // toolbar at physical screen x, which right-to-left does not mirror.
     private lazy var left = toolbar.leftAnchor.constraint(equalTo: leftAnchor)
     private lazy var right = rightAnchor.constraint(equalTo: toolbar.rightAnchor)
 
@@ -62,12 +64,14 @@ final class AccessoryStrip: UIView {
         return hit === self ? nil : hit
     }
 
-    /// Puts the toolbar over `column`, a span of the screen's x, or across
-    /// the strip with none.
+    /// Puts the toolbar over the part of `column`, a span of the screen's
+    /// x, that the strip spans, or across the strip with none or no part.
     func keep(to column: ClosedRange<CGFloat>?) {
         guard let screen = window?.screen else { return }
         let strip = convert(bounds, to: screen.coordinateSpace)
-        let inset = column.map { (max(0, $0.lowerBound - strip.minX), max(0, strip.maxX - $0.upperBound)) } ?? (0, 0)
+        let span = strip.minX ... strip.maxX
+        let shared = column.map { $0.clamped(to: span) }.flatMap { $0.upperBound > $0.lowerBound ? $0 : nil }
+        let inset = shared.map { ($0.lowerBound - strip.minX, strip.maxX - $0.upperBound) } ?? (0, 0)
         guard left.constant != inset.0 || right.constant != inset.1 else { return }
         left.constant = inset.0
         right.constant = inset.1
@@ -86,19 +90,12 @@ extension EditorSession {
     /// or no page around it. Inside its safe area: the page runs on under
     /// the sidebar and the list, which float over its edge.
     private func pageColumn() -> ClosedRange<CGFloat>? {
-        guard let textView = field?.textView, textView.isFirstResponder, let screen = textView.window?.screen
+        guard let textView = field?.textView, textView.isFirstResponder, let screen = textView.window?.screen,
+              let page = Self.page(holding: textView)
         else { return nil }
-        var ancestor = textView.superview
-        while let view = ancestor, !Self.scrollsVertically(view) { ancestor = view.superview }
-        guard let page = ancestor else { return nil }
         let insets = page.safeAreaInsets
         let visible = page.bounds.inset(by: UIEdgeInsets(top: 0, left: insets.left, bottom: 0, right: insets.right))
         let frame = page.convert(visible, to: screen.coordinateSpace)
         return frame.minX ... frame.maxX
-    }
-
-    private static func scrollsVertically(_ view: UIView) -> Bool {
-        guard let scrollView = view as? UIScrollView else { return false }
-        return scrollView.alwaysBounceVertical || scrollView.contentSize.height > scrollView.bounds.height
     }
 }
