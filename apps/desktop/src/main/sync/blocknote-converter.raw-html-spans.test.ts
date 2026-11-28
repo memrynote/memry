@@ -119,3 +119,81 @@ describe('a closing span tag in a later block than its open', () => {
     expect(twice).toBe(once)
   })
 })
+
+/**
+ * A backslash before the `<` of a tag the editor handles escapes it, so
+ * `\</span>` is the text, and the writer spells a colour with `<span style>` and
+ * `</span>`. A run that ends in a backslash was written as it stood, which put
+ * that backslash in front of the tag the writer adds: the next read took the
+ * tag for text, and the colour spread past the run.
+ */
+describe('a backslash before a span tag the writer adds', () => {
+  async function writesOf(markdown: string, times: number): Promise<string[]> {
+    const out: string[] = []
+    let current = markdown
+    for (let i = 0; i < times; i++) {
+      current = (await yDocToCanonicalMarkdown(await seed(current))) ?? ''
+      out.push(current)
+    }
+    return out
+  }
+
+  const colour = (run: Run): [string | undefined, unknown] => [run.text, run.styles?.textColor]
+
+  it.each([
+    [
+      'a colour',
+      String.raw`<span style="color:red">C:\\</span> tail`,
+      [['C:\\', 'red'], [' tail']]
+    ],
+    [
+      'an underline',
+      String.raw`<span style="text-decoration:underline">C:\\</span> t`,
+      [['C:\\'], [' t']]
+    ],
+    [
+      'two backslashes',
+      String.raw`<span style="color:red">C:\\\\</span> tail`,
+      [['C:\\\\', 'red'], [' tail']]
+    ],
+    [
+      'three backslashes',
+      String.raw`<span style="color:red">C:\\\\\\</span> tail`,
+      [['C:\\\\\\', 'red'], [' tail']]
+    ],
+    [
+      'a colour with an underline in it',
+      String.raw`<span style="color:red"><span style="text-decoration:underline">C:\\</span></span> z`,
+      [['C:\\', 'red'], [' z']]
+    ],
+    [
+      'two coloured runs',
+      String.raw`<span style="color:red">a\\</span><span style="color:blue">b\\</span>x`,
+      [['a\\', 'red'], ['b\\', 'blue'], ['x']]
+    ],
+    [
+      'a list item',
+      String.raw`- <span style="color:red">C:\\</span> li`,
+      [['C:\\', 'red'], [' li']]
+    ],
+    ['a heading', String.raw`# <span style="color:red">C:\\</span> h`, [['C:\\', 'red'], [' h']]],
+    [
+      'text before a colour',
+      String.raw`C:\\<span style="color:red">x</span> t`,
+      [['C:\\'], ['x', 'red'], [' t']]
+    ],
+    [
+      'text before an underline',
+      String.raw`C:\\<span style="text-decoration:underline">x</span> t`,
+      [['C:\\'], ['x'], [' t']]
+    ]
+  ])('%s keeps its runs and its bytes over four writes', async (_name, markdown, runs) => {
+    expect((await runsOf(markdown)).map(colour)).toEqual(runs.map(([text, color]) => [text, color]))
+    expect(await writesOf(markdown, 4)).toEqual([markdown, markdown, markdown, markdown])
+  })
+
+  it('keeps the bytes of a link that holds the run over four writes', async () => {
+    const markdown = String.raw`[<span style="color:red">C:\\</span>](u) t`
+    expect(await writesOf(markdown, 4)).toEqual([markdown, markdown, markdown, markdown])
+  })
+})
