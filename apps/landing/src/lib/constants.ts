@@ -17,7 +17,7 @@ import {
 
 export const GITHUB_URL = 'https://github.com/memrynote/memry'
 export const REDDIT_URL = 'https://www.reddit.com/r/MemryNote/'
-export const DISCORD_URL = 'https://discord.gg/NkCvW3uE75'
+export const DISCORD_URL = 'https://discord.gg/ZrBv4kZeqk'
 export const YOUTUBE_URL = 'https://www.youtube.com/@memrynote'
 const DOCS_URL = 'https://docs.memrynote.com'
 export const TWITTER_DEV_URL = 'https://x.com/h4yfans'
