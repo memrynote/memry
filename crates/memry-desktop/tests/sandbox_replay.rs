@@ -587,3 +587,53 @@ fn a_non_yaml_fence_is_kept_as_body_text() {
         assert_eq!(core_notes(&mini.target()).len(), 1);
     }
 }
+
+/// Electron keeps a note's attachments in `attachments/<note id>/` (#3557 40f): the demo
+/// template's kitchen-sink note with its folder named by its own id. The replay renames the
+/// folder with the minted id, which widens a table cell that embeds from it; the first open still
+/// claims the note for its file instead of writing a second one.
+#[test]
+fn a_note_whose_attachments_folder_is_named_by_its_own_id_is_indexed() {
+    let demo = crate_dir().join("../xtask/seed-data/demo/vault");
+    let (old, own) = ("p3h56icp44ni", "note_AAAAAAAAAAAA");
+    let text = fs::read_to_string(demo.join("notes/iOS Parity Test.md"))
+        .unwrap()
+        .replace(old, own);
+    let mini = Mini::new("notes/Parity.md", &text);
+    for entry in fs::read_dir(demo.join("attachments").join(old)).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        mini.file(
+            &format!("attachments/{own}/{name}"),
+            &fs::read(entry.path()).unwrap(),
+        );
+    }
+    let template = Template::load(
+        &mini.dir.path().join("tpl"),
+        &mini.dir.path().join("assets"),
+    )
+    .unwrap();
+    let mut e = env_named("Sandbox", |store| Some(NotesIdentity::new(store)));
+    replay(
+        &template,
+        &e.vault,
+        &options(false),
+        device_key::with_device_key(),
+    )
+    .unwrap();
+    let created = core_notes(&e.vault);
+    assert_eq!(created.len(), 1);
+    let (id, _, _) = created.iter().next().unwrap().clone();
+    assert!(files(&e.vault).contains(&format!("attachments/{id}/parity-cell.png")));
+
+    e.drain();
+    e.open();
+    e.facts_until(indexed);
+    let rows: BTreeSet<(String, String)> = e.rows().into_iter().collect();
+    assert_eq!(
+        rows,
+        BTreeSet::from([(id.clone(), "notes/Parity.md".to_owned())]),
+        "the open did not claim the replayed note for its file"
+    );
+    e.close();
+}
