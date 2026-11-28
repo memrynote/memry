@@ -40,9 +40,15 @@ const TOKEN_REGEX = new RegExp(`${TOKEN_PREFIX}([0-9a-f]*)X`, 'g')
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
+/**
+ * A token carries the comment's bytes, never another token: a scan that runs
+ * twice can read a comment around one the first scan masked, and one decode
+ * would leave the inner token in the document.
+ */
 export function encodeHtmlCommentToken(source: string): string {
   let hex = ''
-  for (const byte of encoder.encode(source)) hex += byte.toString(16).padStart(2, '0')
+  for (const byte of encoder.encode(decodeHtmlCommentTokens(source)))
+    hex += byte.toString(16).padStart(2, '0')
   return `${TOKEN_PREFIX}${hex}X`
 }
 
