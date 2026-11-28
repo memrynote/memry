@@ -168,4 +168,47 @@ mod tests {
         );
         assert_eq!(source_lines(&encode("%%a\nb%%")), vec!["%%a", "b%%"]);
     }
+
+    #[test]
+    fn a_comment_crossing_lines_in_a_span_or_a_label_is_split_at_each_break() {
+        let code = SeedMarks {
+            code: true,
+            ..SeedMarks::default()
+        };
+        let broken = |marks: &SeedMarks| SeedInline::HardBreak {
+            marks: marks.clone(),
+        };
+        let run = format!("x {} y", encode("%%a\nb%%"));
+        assert_eq!(
+            nodes_in(vec![text(&run, code.clone())], false),
+            vec![
+                text("x %%a", code.clone()),
+                broken(&code),
+                text("b%% y", code.clone())
+            ]
+        );
+        let link = SeedMarks {
+            link: Some("u".to_owned()),
+            ..SeedMarks::default()
+        };
+        let run = encode("%%a\n\nb%%");
+        assert_eq!(
+            nodes_in(vec![text(&run, link.clone())], false),
+            vec![
+                text("%%a", link.clone()),
+                broken(&link),
+                broken(&link),
+                text("b%%", link)
+            ]
+        );
+    }
+
+    #[test]
+    fn a_comment_crossing_lines_in_a_code_block_keeps_its_newlines_in_the_text() {
+        let run = format!("x {}", encode("%%a\nb%%"));
+        assert_eq!(
+            nodes_in(vec![text(&run, SeedMarks::default())], true),
+            vec![text("x %%a\nb%%", SeedMarks::default())]
+        );
+    }
 }
