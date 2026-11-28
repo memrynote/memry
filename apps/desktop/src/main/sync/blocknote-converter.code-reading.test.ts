@@ -186,6 +186,11 @@ describe('a fence line indented inside a paragraph', () => {
       'tildes after a line with an escaped backtick',
       '\\`$$]$$`\n  ~~~~\n[](u\nv)a',
       '`$$]$$`\n~~~~\n[](u\nv)a'
+    ],
+    [
+      'under a list marker a hard break ends',
+      '1.  \n      ```[a](x(y\nz) w)',
+      '1.\n\n```[a](x(y\nz) w)'
     ]
   ])(
     'is text, so a link in it that markdown cannot write back stays text: %s',
