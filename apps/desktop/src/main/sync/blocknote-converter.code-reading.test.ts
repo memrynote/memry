@@ -12,7 +12,11 @@
  *   paragraph, and a run no later run matches retries from its next backtick,
  *   whatever another line's own spans would have taken.
  * - A paragraph ends where BlockNote ends one, at a heading, a list item and the
- *   rest, so a span never closes in the block after it.
+ *   rest, so a span never closes in the block after it. A fence indented up to
+ *   three spaces ends it too when the next line underlines it, and opens a block.
+ * - The parser reads a paragraph from left to right, so a backtick that falls
+ *   inside a strike, bold or italic run, or a link, that opened before it opens
+ *   no span: the run's text is read on its own, up to the run's closer.
  *
  * The core's seed builds the same documents (`markdown-seed` vectors).
  */
@@ -29,7 +33,9 @@ import {
 interface Run {
   type: string
   text?: string
+  props?: { source?: string }
   styles?: Record<string, unknown>
+  content?: Run[]
 }
 
 async function seed(markdown: string): Promise<Y.Doc> {
@@ -37,6 +43,14 @@ async function seed(markdown: string): Promise<Y.Doc> {
   expect(await markdownToYFragment(markdown, doc.getXmlFragment(CRDT_FRAGMENT_NAME))).toBe(true)
   return doc
 }
+
+/** A run's text: a link's label, or a comment node's source. */
+const textOf = (run: Run): string =>
+  run.type === 'htmlComment'
+    ? (run.props?.source ?? '')
+    : run.type === 'link'
+      ? (run.content ?? []).map(textOf).join('')
+      : (run.text ?? '')
 
 /** Each block as its type, its text and the text of its code runs. */
 async function read(markdown: string): Promise<Array<[string, string, string[]]>> {
@@ -47,7 +61,7 @@ async function read(markdown: string): Promise<Array<[string, string, string[]]>
     const runs = Array.isArray(block.content) ? (block.content as unknown as Run[]) : []
     return [
       block.type,
-      runs.map((run) => run.text ?? '').join(''),
+      runs.map(textOf).join(''),
       runs.filter((run) => run.styles?.code === true).map((run) => run.text ?? '')
     ]
   })
@@ -98,6 +112,56 @@ describe('a code span that crosses lines', () => {
       ['heading', 'h `a', []],
       ['paragraph', '[](u\nv) b` c', []]
     ])
+  })
+})
+
+describe('a backtick inside a span that opened before it', () => {
+  it.each([
+    ['a strike', '~~a ` b [](u)~~ c ` d', 'a ` b [](u) c ` d', []],
+    ['a bold run', '**a ` b [](u)** c ` d`', 'a ` b [](u) c  d', [' d']],
+    ['an italic run', '*a ` b [](u)* c ` d', 'a ` b [](u) c ` d', []],
+    ['a link label', '[a ` b](u) [](u) c ` d', 'a ` b [](u) c ` d', []]
+  ])(
+    'opens no code span in %s, so the empty link after it is kept',
+    async (_name, md, text, code) => {
+      expect(await read(md)).toEqual([['paragraph', text, code]])
+    }
+  )
+
+  it('keeps a link cut inside a parenthesis as text after an italic run that holds the backtick', async () => {
+    expect(await read('_`_ [a](x(y\nz) w) `x`')).toEqual([
+      ['paragraph', '` [a](x(y\nz) w) x', ['x']]
+    ])
+  })
+
+  it.each([
+    [
+      'a strike over two lines',
+      '</details>~~~a`b\n [[w]][](u)- [ ] t## ((date:2024-01-01))~~- ```a`b\n  [[w]] ```\n'
+    ],
+    [
+      'an italic run before a link cut inside a parenthesis',
+      '*_`_[a](x(y\nz) w)```js\n`**## [[w]]- ```a`b\n  > [!tip]\n> body\n'
+    ]
+  ])('keeps what %s holds as the author wrote it', async (_name, md) => {
+    const [[, text]] = await read(md)
+    expect(text).toContain(md.includes('[](u)') ? '[](u)' : '[a](x(y\nz) w)')
+  })
+})
+
+describe('a fence after a paragraph that a setext underline ends', () => {
+  it.each([
+    ['after a plain line', 'q\nv))===\n ```js\n===\n[](u\nv)~~~\n'],
+    [
+      'after a link cut across lines',
+      '[ ](u\nv "t")[](u)- ```a`b\n  [b]([](u\nv))===\n ```js\n===\n# <br>> [!tip]\n> body\n[](u\nv)~~~\n'
+    ]
+  ])('keeps the code as written %s', async (_name, md) => {
+    const blocks = await read(md)
+    const code = blocks.at(-1)
+    expect(code?.[0]).toBe('codeBlock')
+    expect(code?.[1].endsWith('\n[](u\nv)~~~')).toBe(true)
+    expect(code?.[1]).not.toContain('\\')
   })
 })
 
