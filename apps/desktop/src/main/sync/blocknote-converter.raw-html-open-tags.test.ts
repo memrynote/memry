@@ -86,6 +86,14 @@ describe('a note that leaves handled tags open without nesting', () => {
   })
 })
 
+/**
+ * How much longer the attributes read may take than its twin. Measured at 250, 500
+ * and 1000 paragraphs it takes 7.9, 10.4 and 10.6 times as long.
+ */
+const RATIO = 40
+/** Absolute slack, so a twin of a few ms leaves room for timer noise. */
+const SLACK_MS = 100
+
 describe('a note that nests handled tags past the cap', () => {
   // Wide of what a read costs, which is a second or two here: the bound is on a
   // stack overflow and on the minutes the parse takes when the tags pile up.
@@ -102,10 +110,20 @@ describe('a note that nests handled tags past the cap', () => {
     expect(await seedTime(numbered(1000, () => open, '\n\n'))).toBeLessThan(LIMIT_MS)
   })
 
-  it('reads 1000 paragraphs of a <b> that each carry other attributes', async () => {
-    // The parse keeps three of any identical `<b>` and every different one, and
-    // makes them again, nested, under each paragraph's text.
-    const markdown = numbered(1000, (i) => `<b data-n="${i}">x`, '\n\n')
-    expect(await seedTime(markdown, 1)).toBeLessThan(LIMIT_MS)
-  })
+  it(
+    'reads 1000 paragraphs of a <b> that each carry other attributes',
+    async () => {
+      // The parse keeps three of any identical `<b>` and every different one, and
+      // makes them again, nested, under each paragraph's text. The read is timed
+      // against the same paragraphs of one identical `<b>`: 3.7 s of CPU against
+      // 0.35 s here. A loaded runner slows the two alike, where it stretched the
+      // 30 s of wall time a bound of 15 s CPU had.
+      const attributes = numbered(1000, (i) => `<b data-n="${i}">x`, '\n\n')
+      const identical = numbered(1000, (i) => `<b>x${i}`, '\n\n')
+      const twin = await seedTime(identical)
+      expect(await seedTime(attributes, 1)).toBeLessThan(RATIO * twin + SLACK_MS)
+    },
+    // Both reads run under coverage on CI, and under load on a developer's machine.
+    300_000
+  )
 })
