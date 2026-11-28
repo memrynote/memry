@@ -3,18 +3,15 @@
 //! `notes:get-similar`, `notes:get-tag-suggestions` and `notes:cluster`,
 //! `ipc/notes-handlers.ts:512-530`, `similarity/index.ts`).
 
-#[allow(dead_code, reason = "only the open and invoke of the harness are used")]
-mod support;
-
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::support::{MemoryStore, Mocked, WAIT};
 use memry_core::storage::vec::EMBEDDING_DIMENSION;
 use memry_desktop::ai::features::{self, AiSettingsPatch};
 use memry_desktop::registry::AppConfig;
 use memry_desktop::settings::SettingsService;
 use serde_json::{Value, json};
-use support::{MemoryStore, Mocked, WAIT};
 use tauri::Manager;
 use tauri::test::MockRuntime;
 use tauri_specta::collect_commands;
