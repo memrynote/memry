@@ -47,6 +47,22 @@ impl TasksService {
         })
     }
 
+    /// `getInboxProject`'s id; `None` when the vault has no Inbox.
+    pub fn inbox_project_id(&self) -> Result<Option<String>, StorageError> {
+        let today = (self.now)().date().to_string();
+        Ok(self
+            .store
+            .projects(&today)?
+            .into_iter()
+            .find(|(stored, _)| stored.project.is_inbox)
+            .map(|(stored, _)| stored.project.id))
+    }
+
+    /// The `tasks.nestedSubtasks` setting: whether a subtask may parent a task.
+    pub fn nested_subtasks(&self) -> Result<bool, StorageError> {
+        self.store.nested_subtasks()
+    }
+
     /// `tasks:project-get`.
     pub fn project(&self, id: &str) -> Result<Option<ProjectWithStatusesView>, StorageError> {
         Ok(self.store.project(id)?.map(Into::into))
