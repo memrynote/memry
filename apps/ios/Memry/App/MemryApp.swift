@@ -11,11 +11,11 @@ struct MemryApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                // `memry://calendar?...` (spec 007 CL022). Held until the vault
-                // shell exists, which may be after sign-in or unlock.
+                // `memry://...` (#4919). Held until the vault shell exists,
+                // which may be after sign-in or unlock.
                 .onOpenURL { url in
                     DeepLinkTelemetry.opened(url)
-                    if let link = CalendarLink(url: url) { CalendarLinks.shared.request(link) }
+                    if let link = AppLink(url: url) { AppLinks.shared.request(link) }
                 }
                 // Handoff from another device (#4381), held the same way.
                 .onContinueUserActivity(HandoffActivity.type) { HandoffLinks.shared.request($0) }

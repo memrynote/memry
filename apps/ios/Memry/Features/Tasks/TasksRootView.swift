@@ -39,12 +39,31 @@ struct TasksRootView: View {
         .repeatPrompts(store: store)
         .task {
             await store.load()
-            await store.openOnDefaultView()
+            if router.requestedTab == nil, router.requestedSavedFilterId == nil {
+                await store.openOnDefaultView()
+            }
+            await applyPendingListRequest()
+        }
+        .onChange(of: router.requestedTab) {
+            guard store.result != nil else { return }
+            Task { await applyPendingListRequest() }
+        }
+        .onChange(of: router.requestedSavedFilterId) {
+            guard store.result != nil else { return }
+            Task { await applyPendingListRequest() }
         }
         // A task ticked in a note, or opened from search, changed the vault
         // while another tab showed: coming back re-reads it.
         .onChange(of: router.selectedTab) { _, tab in
             if tab == .tasks { Task { await store.refresh() } }
+        }
+    }
+
+    private func applyPendingListRequest() async {
+        if let tab = router.takeTabRequest() {
+            await store.openTabLink(tab)
+        } else if let filterId = router.takeSavedFilterRequest() {
+            await store.openSavedFilterLink(filterId)
         }
     }
 }

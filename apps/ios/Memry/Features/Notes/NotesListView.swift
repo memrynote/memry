@@ -193,6 +193,9 @@ struct NotesListView: View {
                 .onChange(of: notesLinks.pending, initial: true) {
                     if let id = notesLinks.take() { path = NavigationPath([NoteRoute(id: id)]) }
                 }
+                .onChange(of: notesLinks.popToRootRequested, initial: true) {
+                    if notesLinks.takePopToRoot() { path = NavigationPath() }
+                }
                 // A title still holding the caret commits as its page leaves,
                 // after the re-read on Back. The split view re-reads after
                 // every write instead (`NotesDetailColumn`).

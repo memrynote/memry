@@ -1,6 +1,12 @@
 import MemryCore
 import SwiftUI
 
+extension EnvironmentValues {
+    /// True once `VaultSettingsScope` has built `browse` and `capture` (or
+    /// determined the vault cannot build them). Defaults to `true` outside it.
+    @Entry var vaultSettingsReady = true
+}
+
 // Spec 006 ST20/ST22. Builds the Settings context once per opened vault, next
 // to the tasks store, and keeps it fresh: synced settings re-read after every
 // sync pass and on each return to the foreground.
@@ -8,14 +14,20 @@ struct VaultSettingsScope<Content: View>: View {
     let vault: Vault
     let model: VaultSelectionViewModel
     let tasks: TasksStore?
+    var tasksFailed = false
     @ViewBuilder let content: (SettingsContext?, VaultBrowseViewModel?) -> Content
     @Environment(\.scenePhase) private var scenePhase
     @State private var context: SettingsContext?
     @State private var browse: VaultBrowseViewModel?
     @State private var capture: QuickCapture?
+    @State private var readyVaultId: String?
     @Environment(\.inboxStore) private var inboxStore
     @Environment(\.semanticSearch) private var semanticSearch
     @State private var billingRouter = BillingRouter.shared
+
+    private var isReady: Bool {
+        readyVaultId == vault.id() || model.secureStore == nil || tasksFailed
+    }
 
     var body: some View {
         content(context, browse)
@@ -23,6 +35,7 @@ struct VaultSettingsScope<Content: View>: View {
             .environment(\.vaultBrowse, browse)
             .environment(\.settingsContext, context)
             .environment(\.quickCapture, capture)
+            .environment(\.vaultSettingsReady, isReady)
             .memryAppearance()
             .task(id: tasks?.vaultId) { await make() }
             // Asked for from Settings, or before a sign-in that has now
@@ -75,9 +88,11 @@ struct VaultSettingsScope<Content: View>: View {
             browse = madeBrowse
             capture = QuickCapture(vault: vault, secureStore: secureStore, tasks: tasks, inbox: inboxStore, browse: madeBrowse)
             context = made
+            readyVaultId = vault.id()
             await store.load()
             await account.load()
         } catch {
+            readyVaultId = vault.id()
             let mapped = ErrorMapping.userFacing(error)
             Log.core.error("settings could not be opened for this vault", .code(mapped.code))
         }

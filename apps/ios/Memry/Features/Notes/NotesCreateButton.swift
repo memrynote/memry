@@ -200,13 +200,28 @@ enum NotesCreateCopy {
 final class NotesLinks {
     static let shared = NotesLinks()
     private(set) var pending: String?
+    /// `memry://notes` asked the Notes stack to pop back to the list root.
+    private(set) var popToRootRequested = false
     @ObservationIgnored private let seeds: NewNoteSeeds
 
     init(seeds: NewNoteSeeds = .shared) {
         self.seeds = seeds
     }
 
-    func open(_ id: String) { pending = id }
+    func open(_ id: String) {
+        popToRootRequested = false
+        pending = id
+    }
+
+    func openRoot() {
+        pending = nil
+        popToRootRequested = true
+    }
+
+    func takePopToRoot() -> Bool {
+        defer { popToRootRequested = false }
+        return popToRootRequested
+    }
 
     func take() -> String? {
         defer { pending = nil }

@@ -82,7 +82,7 @@ struct VaultListView: View {
         VaultTasksScope(vault: vault, secureStore: model.secureStore, filler: filler) { tasksStore, tasksFailure in
             VaultCalendarScope(vault: vault, secureStore: model.secureStore, filler: filler, tasks: tasksStore) {
             VaultInboxScope(vault: vault, secureStore: model.secureStore, filler: filler) {
-                VaultSettingsScope(vault: vault, model: model, tasks: tasksStore) { settings, browse in
+                VaultSettingsScope(vault: vault, model: model, tasks: tasksStore, tasksFailed: tasksFailure != nil) { settings, browse in
                 VaultJournalScope(
                     vault: vault,
                     secureStore: model.secureStore,

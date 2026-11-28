@@ -123,6 +123,29 @@ extension TasksStore {
 
     // MARK: Saved filters
 
+    /// `memry://tasks?filter=`: clears any active project and applies the
+    /// saved filter idempotently (re-opening the same link keeps it applied).
+    func openSavedFilterLink(_ id: String) async {
+        var filter = savedFilters.first { $0.id == id }
+        if filter == nil {
+            await refresh()
+            filter = savedFilters.first { $0.id == id }
+        }
+        guard let filter else { return }
+        let config = SavedFilterConfig.decode(filter.configJson)
+        let expression = FilterJSON.decode(filter.expressionJson).flatMap {
+            $0.object == nil ? nil : TaskFilterNode(json: $0)
+        }
+        await update { state in
+            state.tab = .all
+            state.projectId = nil
+            state.filters = config.filters
+            state.filters.expression = expression
+            if let sort = config.sort { state.sort = sort }
+        }
+        scratch[Self.activeSavedFilterKey] = filter.id
+    }
+
     /// Applies a saved filter's filters and sort to the page; applying the
     /// one already applied clears the filters (`handleApplySavedFilter`).
     func applySavedFilter(_ filter: SavedFilterItem) async {
