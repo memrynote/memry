@@ -138,6 +138,8 @@ mod calendar_caldav_sync;
 mod calendar_eventkit;
 #[path = "calendar_feeds.rs"]
 mod calendar_feeds;
+#[path = "calendar_google.rs"]
+mod calendar_google;
 #[path = "calendar_ics_fetch.rs"]
 mod calendar_ics_fetch;
 #[path = "calendar_settings.rs"]
