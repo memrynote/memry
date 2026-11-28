@@ -177,6 +177,41 @@ describe('a fence after a heading a setext underline makes', () => {
   })
 })
 
+describe('a fence line indented inside a paragraph', () => {
+  it.each([
+    ['one to three spaces', ')\n   ```][a](x(y\nz) w)', ')\n```][a](x(y\nz) w)'],
+    ['four spaces', ')\n    ~~~[a](x(y\nz) w)', ')\n~~~[a](x(y\nz) w)'],
+    ['a tab', 'x\n\t```[](u\nv)b', 'x\n```[](u\nv)b'],
+    [
+      'tildes after a line with an escaped backtick',
+      '\\`$$]$$`\n  ~~~~\n[](u\nv)a',
+      '`$$]$$`\n~~~~\n[](u\nv)a'
+    ]
+  ])(
+    'is text, so a link in it that markdown cannot write back stays text: %s',
+    async (_name, md, text) => {
+      expect(await read(md)).toEqual([['paragraph', text, []]])
+    }
+  )
+})
+
+describe('a quote after the lazy lines of another, and a rule among them', () => {
+  it('is a quote of its own, so a backtick run in it closes nothing in the one before', async () => {
+    expect(await read('> x ``` [](u\nv)\n> y ```')).toEqual([
+      ['quote', 'x ``` [](u\nv)', []],
+      ['quote', 'y ```', []]
+    ])
+  })
+
+  it('ends its lazy lines at a rule, so a backtick after the rule closes nothing in it', async () => {
+    expect(await read('> ` a [](u)\n---\n` b')).toEqual([
+      ['quote', '` a [](u)', []],
+      ['divider', '', []],
+      ['paragraph', '` b', []]
+    ])
+  })
+})
+
 describe('what the seed writes back for code it kept', () => {
   it.each(['```a`b\n[](u\nv)\n```', '``a [](u\nv) ```x`y'])(
     'settles on the code as written: %s',
