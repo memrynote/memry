@@ -58,12 +58,12 @@ env:
   HUSKY: 0
   NODE_OPTIONS: --max-old-space-size=4096
   CARGO_TERM_COLOR: always
-  # Line tables keep file:line in panics and backtraces of the debug builds this workflow uploads;
-  # full debug info only made every link slower and the cargo cache larger.
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
-  # Swatinem/rust-cache exported this in every job that ran it. No job here caches cargo any more (its
-  # 11 entries were 13 GB per full push against the repo's 10 GB cap), and incremental data would only
-  # grow a target dir nothing saves.
+  # Skip debug info in CI builds to match rust-ci.yml's shared cargo cache (`*-checks-lint-and-test`)
+  # so Static checks, Build debug and Build e2e on linux-x64 and windows-x64 restore precompiled
+  # crates read-only without adding extra cache entries.
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  # Swatinem/rust-cache exported this in every job that ran it. Jobs here restore rust-ci.yml's
+  # cache read-only (`save-if: false`), so incremental data would only bloat target/.
   CARGO_INCREMENTAL: 0
 
 jobs:
@@ -164,6 +164,10 @@ jobs:
     if: ${{ !cancelled() && (needs.plan.outputs.post_merge || 'false') == 'false' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 40
+    env:
+      RUSTFLAGS: -D warnings
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -227,6 +231,30 @@ jobs:
         timeout-minutes: 5
         with:
           toolchain: '1.98.1'
+
+      - name: Install mold (Linux x64)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      # Restore rust-ci.yml's shared Ubuntu cargo cache read-only so `pnpm ipc:check` (export-bindings)
+      # reuses precompiled crates instead of compiling ~680 crates from scratch on a Turbo cache miss.
+      - name: Cache cargo
+        id: cargo-cache
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ubuntu-22.04-checks-lint-and-test
+          add-job-id-key: false
+          save-if: false
+
+      - name: Drop a partial cargo cache
+        if: steps.cargo-cache.outcome == 'failure'
+        run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -342,8 +370,9 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.build_matrix || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"debug"}]}') }}
     env: &build-env
       VITE_MEMRY_DEV_API_PROXY: '1'
+      RUSTFLAGS: ${{ contains(fromJSON('["linux-x64","windows-x64"]'), matrix.platform) && '-D warnings' || '' }}
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
     defaults:
       run:
         shell: bash
@@ -441,6 +470,26 @@ jobs:
         if: steps.prebuilt.outputs.hit != 'true'
         uses: ./.github/actions/libsodium-dist
 
+      # Restore rust-ci.yml's shared cargo cache read-only on native x64 hosts (which omit
+      # `--target` below so cargo builds directly into `crates/target/debug`, reusing the cached crates).
+      - name: Cache cargo
+        id: cargo-cache
+        if: steps.prebuilt.outputs.hit != 'true' && contains(fromJSON('["linux-x64","windows-x64"]'), matrix.platform)
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ${{ matrix.os }}-checks-lint-and-test
+          add-job-id-key: false
+          save-if: false
+
+      - name: Drop a partial cargo cache
+        if: steps.prebuilt.outputs.hit != 'true' && steps.cargo-cache.outcome == 'failure'
+        run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
       # install (Windows ARM spent 6.5 minutes installing).
@@ -451,13 +500,23 @@ jobs:
 
       - name: Build (debug)
         if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'debug'
-        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --target ${{ matrix.triple }}
+        run: |
+          target_args=()
+          if [ "${{ matrix.platform }}" != linux-x64 ] && [ "${{ matrix.platform }}" != windows-x64 ]; then
+            target_args=(--target "${{ matrix.triple }}")
+          fi
+          pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle "${target_args[@]}"
 
       - name: Build (e2e)
         if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'e2e'
         env:
           VITE_MEMRY_E2E: '1'
-        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --target ${{ matrix.triple }}
+        run: |
+          target_args=()
+          if [ "${{ matrix.platform }}" != linux-x64 ] && [ "${{ matrix.platform }}" != windows-x64 ]; then
+            target_args=(--target "${{ matrix.triple }}")
+          fi
+          pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json "${target_args[@]}"
 
       # File text (#3542 Step 25): the arm64 e2e legs also build the `memry-ml-worker` sidecar (pdf
       # and ocr, without the embedding model, so no ONNX Runtime), fetch pdfium and ship both with
@@ -489,7 +548,11 @@ jobs:
             macOS) name=MemryNote ;;
             *) name=memrynote ;;
           esac
-          bin="crates/target/${{ matrix.triple }}/debug/$name"
+          if [ "${{ matrix.platform }}" = linux-x64 ] || [ "${{ matrix.platform }}" = windows-x64 ]; then
+            bin="crates/target/debug/$name"
+          else
+            bin="crates/target/${{ matrix.triple }}/debug/$name"
+          fi
           echo "path=$bin" >> "$GITHUB_OUTPUT"
 
       - name: Launch smoke
