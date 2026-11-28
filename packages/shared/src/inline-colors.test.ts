@@ -517,6 +517,61 @@ describe('maskInlineColorSpans / applyInlineColorTokens (parse side)', () => {
   })
 })
 
+describe('a backslash before a closing span tag (maskInlineColorSpans)', () => {
+  /** How many `\\</span>` the mask takes as the close of a run. */
+  const closes = (markdown: string): number =>
+    maskInlineColorSpans(markdown).spans.filter((span) => span.closes).length
+
+  it.each([
+    ['a run an older build closed', String.raw`<span style="color:red">C:\</span> t`, 1],
+    [
+      'the inner run of two, closed that way',
+      String.raw`<span style="color:red"><span style="text-decoration:underline">C:\</span></span>`,
+      1
+    ],
+    [
+      'two runs on one line',
+      String.raw`<span style="color:red">a\</span> <span style="color:blue">b\</span>`,
+      2
+    ],
+    [
+      'a run and a later run that a tag closes',
+      String.raw`<span style="color:red">a\</span> <span style="color:blue">b</span>`,
+      1
+    ],
+    [
+      'a run in each of two paragraphs',
+      String.raw`<span style="color:red">a\</span>` +
+        '\n\n' +
+        String.raw`<span style="color:red">b\</span>`,
+      2
+    ]
+  ])('closes the run in %s', (_name, markdown, expected) => {
+    expect(closes(markdown)).toBe(expected)
+  })
+
+  it.each([
+    ['a run a tag closes further on', String.raw`<span style="color:red">a \</span> b</span> c`],
+    [
+      'two of them in a run a tag closes',
+      String.raw`<span style="color:red">a \</span>b\</span>c</span>`
+    ],
+    [
+      'a run and a plain span a tag closes',
+      String.raw`<span style="color:red">a \</span>b <span>c</span> d</span>`
+    ],
+    ['a span the text opened', String.raw`<span style="color:red">a \<span>b\</span> c`],
+    ['no run', String.raw`a \</span> b`],
+    [
+      'a run in another paragraph',
+      String.raw`<span style="color:red">a` + '\n\n' + String.raw`b \</span> c`
+    ],
+    ['a code span', String.raw`<span style="color:red">a</span> ` + '`C:\\</span>`']
+  ])('leaves the tag as text after %s', (_name, markdown) => {
+    expect(closes(markdown)).toBe(0)
+  })
+})
+
 describe('stripInlineStyleSpanTags', () => {
   it('drops style span tags and keeps the text inside', () => {
     expect(

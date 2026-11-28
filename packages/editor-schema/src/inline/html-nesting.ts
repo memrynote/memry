@@ -205,23 +205,37 @@ export class HtmlNesting {
     else seqs.push(++this.seq)
   }
 
-  /** Closes the innermost open `name`, or says it was text or closed nothing. */
-  close(name: string): CloseResult {
+  /**
+   * Where a `</name>` would close: the formatting entry or the stack index it
+   * takes, and whether the text twin of an earlier `<name>` takes it instead.
+   */
+  private locate(name: string): { listed: Listed | null; at: number; literal: boolean } {
     const literal = this.literal.get(name)
     const literalSeq =
       literal !== undefined && literal.length > 0 ? literal[literal.length - 1] : -1
-    const formatting = FORMATTING.has(name)
     let listed: Listed | null = null
     let at = -1
-    if (formatting) {
+    if (FORMATTING.has(name)) {
       for (let i = this.active.length - 1; i >= 0 && listed === null; i--) {
         if (this.active[i].name === name) listed = this.active[i]
       }
     }
     if (listed === null) at = this.find(name)
     const openSeq = listed !== null ? listed.seq : at >= 0 ? this.stack[at].seq : -1
-    if (literalSeq > openSeq) {
-      literal?.pop()
+    return { listed, at, literal: literalSeq > openSeq }
+  }
+
+  /** Whether a `</name>` would close an open `name`, which it leaves as it is. */
+  wouldClose(name: string): boolean {
+    const found = this.locate(name)
+    return !found.literal && (found.listed !== null || found.at >= 0)
+  }
+
+  /** Closes the innermost open `name`, or says it was text or closed nothing. */
+  close(name: string): CloseResult {
+    const { listed, at, literal } = this.locate(name)
+    if (literal) {
+      this.literal.get(name)?.pop()
       return 'literal'
     }
     if (listed !== null) {
@@ -231,7 +245,7 @@ export class HtmlNesting {
     if (at < 0) return 'stray'
     // A formatting element is taken out of its place and what it held stays; the
     // rest close what is inside them.
-    if (formatting) this.removeAt(at)
+    if (FORMATTING.has(name)) this.removeAt(at)
     else this.popTo(at)
     return 'closed'
   }

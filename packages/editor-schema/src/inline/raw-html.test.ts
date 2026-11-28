@@ -272,7 +272,21 @@ describe('a backslash before a handled tag', () => {
     ['\\<kq x', [['<', false]]],
     ['\\<b a="|">', [['<', true]]],
     ['`\\<b>`', []],
-    ['```\n\\<b>\n```', []]
+    ['```\n\\<b>\n```', []],
+    // A closing tag that closes an open one is the close an older build read: the backslash is its own.
+    ['<u>C:\\</u> t', []],
+    ['<a href="u">C:\\</a>', []],
+    ['<u>C:\\\\</u>', []],
+    ['<b>x</b>\\</b>', [['</b>', true]]],
+    ['<u>x\\</u>\\</u>', [['</u>', true]]],
+    ['<b>\n\n\\</b>', []],
+    [
+      '<u>a\\</u>\\<br>\\</br>',
+      [
+        ['<br>', true],
+        ['</br>', true]
+      ]
+    ]
   ] as Array<[string, Array<[string, boolean]>]>)('hides the tag in %j', (markdown, expected) => {
     expect(ranges(markdown)).toEqual(expected)
   })

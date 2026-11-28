@@ -317,6 +317,18 @@ fn a_backslash_before_a_handled_tag_hides_the_tag_as_escaped() {
     case("\\<b a=\"|\">", &[("<", true)]);
     case("`\\<b>`", &[]);
     case("```\n\\<b>\n```", &[]);
+    // A closing tag that closes an open one is the close an older build read:
+    // the backslash is its own.
+    case("<u>C:\\</u> t", &[]);
+    case("<a href=\"u\">C:\\</a>", &[]);
+    case("<u>C:\\\\</u>", &[]);
+    case("<b>x</b>\\</b>", &[("</b>", true)]);
+    case("<u>x\\</u>\\</u>", &[("</u>", true)]);
+    case("<b>\n\n\\</b>", &[]);
+    case(
+        "<u>a\\</u>\\<br>\\</br>",
+        &[("<br>", true), ("</br>", true)],
+    );
     let many = "\\<b>".repeat(5 * MAX_NESTING);
     assert_eq!(scan(&many, true).len(), 5 * MAX_NESTING);
     assert_eq!(hidden(&format!("{many}<b>x</b>")).len(), 5 * MAX_NESTING);

@@ -197,16 +197,16 @@ impl HtmlNesting {
             .push(self.seq);
     }
 
-    /// Closes the innermost open `name`, or says it was text or closed nothing.
-    pub(super) fn close(&mut self, name: &str) -> Close {
+    /// Where a `</name>` would close: the formatting entry or the stack index
+    /// it takes, and whether the text twin of an earlier `<name>` takes it.
+    fn locate(&self, name: &str) -> (Option<usize>, Option<usize>, bool) {
         let literal_seq = self
             .literal
             .get(name)
             .and_then(|seqs| seqs.last())
             .copied()
             .unwrap_or(0);
-        let formatting = FORMATTING.contains(&name);
-        let listed = if formatting {
+        let listed = if FORMATTING.contains(&name) {
             self.active.iter().rposition(|entry| entry.name == name)
         } else {
             None
@@ -221,7 +221,19 @@ impl HtmlNesting {
             (None, Some(index)) => self.stack[index].seq,
             (None, None) => 0,
         };
-        if literal_seq > open_seq {
+        (listed, at, literal_seq > open_seq)
+    }
+
+    /// Whether a `</name>` would close an open `name`, which it leaves as it is.
+    pub(super) fn would_close(&self, name: &str) -> bool {
+        let (listed, at, literal) = self.locate(name);
+        !literal && (listed.is_some() || at.is_some())
+    }
+
+    /// Closes the innermost open `name`, or says it was text or closed nothing.
+    pub(super) fn close(&mut self, name: &str) -> Close {
+        let (listed, at, literal) = self.locate(name);
+        if literal {
             if let Some(seqs) = self.literal.get_mut(name) {
                 seqs.pop();
             }
@@ -236,7 +248,7 @@ impl HtmlNesting {
         };
         // A formatting element is taken out of its place and what it held
         // stays; the rest close what is inside them.
-        if formatting {
+        if FORMATTING.contains(&name) {
             self.remove_at(index);
         } else {
             self.pop_to(index);

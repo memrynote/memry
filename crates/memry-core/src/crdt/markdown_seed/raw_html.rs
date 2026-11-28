@@ -29,8 +29,11 @@ use std::borrow::Cow;
 use std::sync::LazyLock;
 
 use super::SeedBlock;
-use super::handled::{Scan, is_handled, names_handled_tag, opens_within_cap, reads_as_markup};
-use super::html_tag::{Closers, Line, is_blank, opens_construct, read_construct};
+use super::handled::{
+    Scan, VOID, is_handled, names_handled_tag, opens_within_cap, reads_as_markup,
+};
+use super::html_nesting::HtmlNesting;
+use super::html_tag::{Closers, Line, Tag, is_blank, opens_construct, read_construct};
 use super::markers::FenceTracker;
 use super::mask_word::mask_word;
 use super::mentions;
@@ -110,6 +113,16 @@ fn code_span_end(chars: &[char], at: usize) -> usize {
         from = end;
     }
     run
+}
+
+/// Whether `tag` is the `</name>` of a tag `model` holds open. A `<span>` is
+/// read with the colours, which the core's seed leaves to the fallback, and a
+/// void tag holds nothing.
+fn closes_open_tag(tag: &Tag, model: &HtmlNesting) -> bool {
+    tag.closing
+        && tag.name != "span"
+        && !VOID.contains(&tag.name.as_str())
+        && model.would_close(&tag.name)
 }
 
 fn scan_line(
@@ -195,6 +208,17 @@ fn scan_line(
                         && let Some(tag) = &found.tag
                         && reads_as_markup(tag)
                     {
+                        // A closing tag after a backslash that closes an open
+                        // tag is the close an older build read, with the
+                        // backslash its own: left to the parse.
+                        if !chars[at + 1..found.end].contains(&'|')
+                            && let Some(model) = scan.model.as_mut()
+                            && closes_open_tag(tag, model)
+                        {
+                            model.close(&tag.name);
+                            at = found.end;
+                            continue;
+                        }
                         if chars[at + 1..found.end].contains(&'|') {
                             spans.push(Span::escaped(base + at + 1, base + at + 2));
                             at += 2;

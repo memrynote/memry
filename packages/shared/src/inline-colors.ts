@@ -318,6 +318,12 @@ export function restoreInlineColorTokens(
 export interface MaskedColorSpan {
   styles: InlineColorStyles
   source: string
+  /**
+   * Not an open but the `</span>` that closes the run an older build wrote with a
+   * backslash before the tag (`C:\</span>`): the backslash stays in the text, and
+   * the token takes the tag's place.
+   */
+  closes?: true
 }
 
 // A `<span style="…">` first, which may become a token, then any other `<span>`
@@ -368,9 +374,31 @@ function parseColorDecls(style: string): InlineColorStyles | null {
   return colors.textColor || colors.backgroundColor || colors.underline ? colors : null
 }
 
+/** `line` with `onSegment` applied to what lies outside its inline code spans. */
+function mapLine(line: string, onSegment: (segment: string) => string): string {
+  // Skip inline code segments so literal span text inside backticks survives.
+  let out = ''
+  let last = 0
+  for (const [start, end] of inlineCodeSpans(line)) {
+    out += onSegment(line.slice(last, start)) + line.slice(start, end)
+    last = end
+  }
+  return out + onSegment(line.slice(last))
+}
+
 /**
  * `legacy.html` reads every `</span>` as closing a coloured span, as builds
  * before raw HTML stayed text did, whatever span it closes.
+ *
+ * A backslash before a `</span>` is the escape the writer spells the tag as text
+ * with, but an older build wrote a run that ends in a backslash as `C:\</span>`:
+ * the backslash is the run's own and the tag closes it, and a device with no
+ * record of the note reads those bytes. The two spellings are the same bytes, so
+ * a `\</span>` closes the run it follows only when the paragraph has no other
+ * close for it: this build's writer closes every run it opens with a tag no
+ * backslash escapes, so a run its `</span>` text sits in is closed further on,
+ * and an older build's run is not. A `\</span>` that closes a `\<span>` the text
+ * itself opened, or that follows no coloured run, is text.
  */
 export function maskInlineColorSpans(
   markdown: string,
@@ -383,37 +411,66 @@ export function maskInlineColorSpans(
 
   const spans: MaskedColorSpan[] = []
   // The `<span>` tags still open across the note, innermost last: whether each
-  // became a token. A `</span>` closes the innermost one, and is a token only
-  // when that one is: a plain span's close, and one that closes nothing, are
-  // text, as the HTML parse reads them. A backslash before the `<` is the
-  // escape the writer spells text that holds a span with: no tag at all.
-  const open: boolean[] = []
+  // became a token, and how many `\<span>` the text opened inside it that a
+  // `\</span>` has yet to close. A `</span>` closes the innermost one, and is a
+  // token only when that one is: a plain span's close, and one that closes
+  // nothing, are text, as the HTML parse reads them.
+  const open: Array<{ token: boolean; text: number }> = []
+  // The paragraph being read: how many tags it opens and closes in all and so
+  // far, and how many of `open` were open before it.
+  let opens = 0
+  let closes = 0
+  let seenOpens = 0
+  let seenCloses = 0
+  let before = 0
+
+  const isEscaped = (segment: string, at: number): boolean =>
+    !legacy.html && isBackslashEscaped(segment, at)
+
+  const countSegment = (segment: string): string =>
+    segment.replace(SPAN_TAG_REGEX, (tag, _style: string | undefined, at: number) => {
+      if (isEscaped(segment, at)) return tag
+      if (tag === '</span>') closes++
+      else if (!tag.endsWith('/>')) opens++
+      return tag
+    })
 
   const maskSegment = (segment: string): string =>
     segment.replace(SPAN_TAG_REGEX, (tag, style: string | undefined, at: number) => {
-      if (!legacy.html && isBackslashEscaped(segment, at)) return tag
-      if (tag === '</span>') return open.pop() || legacy.html ? CLOSE_TOKEN : tag
+      if (isEscaped(segment, at)) {
+        const run = open.at(-1)
+        if (run === undefined) return tag
+        if (tag !== '</span>') {
+          if (!tag.endsWith('/>')) run.text++
+        } else if (run.text > 0) {
+          run.text--
+        } else if (run.token && open.length - before + (opens - seenOpens) > closes - seenCloses) {
+          open.pop()
+          spans.push({ styles: {}, source: tag, closes: true })
+          return openToken(spans.length - 1)
+        }
+        return tag
+      }
+      if (tag === '</span>') {
+        seenCloses++
+        const run = open.pop()
+        before = Math.min(before, open.length)
+        return run?.token || legacy.html ? CLOSE_TOKEN : tag
+      }
+      if (!tag.endsWith('/>')) seenOpens++
       const styles = style === undefined ? null : parseColorDecls(style)
-      if (!tag.endsWith('/>')) open.push(styles !== null)
+      if (!tag.endsWith('/>')) open.push({ token: styles !== null, text: 0 })
       if (!styles) return tag
       spans.push({ styles, source: tag })
       return openToken(spans.length - 1)
     })
 
-  const maskLine = (line: string): string => {
-    // Skip inline code segments so literal span text inside backticks survives.
-    let out = ''
-    let last = 0
-    for (const [start, end] of inlineCodeSpans(line)) {
-      out += maskSegment(line.slice(last, start)) + line.slice(start, end)
-      last = end
-    }
-    return out + maskSegment(line.slice(last))
-  }
-
+  const lines = markdown.split('\n')
+  // A line is masked unless a fence holds it; a paragraph is the masked lines
+  // between two that are blank or held.
   let insideFence = false
   let fenceMarker = ''
-  const lines = markdown.split('\n').map((line) => {
+  const masked = lines.map((line) => {
     const fenceMatch = line.trimStart().match(/^(```+|~~~+)/)
     if (fenceMatch) {
       if (!insideFence) {
@@ -422,10 +479,27 @@ export function maskInlineColorSpans(
       } else if (fenceMatch[1][0] === fenceMarker) {
         insideFence = false
       }
-      return line
+      return false
     }
-    return insideFence ? line : maskLine(line)
+    return !insideFence && line.trim() !== ''
   })
+
+  const readParagraph = (from: number, to: number): void => {
+    opens = 0
+    closes = 0
+    seenOpens = 0
+    seenCloses = 0
+    before = open.length
+    for (let at = from; at < to; at++) mapLine(lines[at], countSegment)
+    for (let at = from; at < to; at++) lines[at] = mapLine(lines[at], maskSegment)
+  }
+
+  let from = 0
+  for (let at = 0; at <= lines.length; at++) {
+    if (at < lines.length && masked[at]) continue
+    if (at > from) readParagraph(from, at)
+    from = at + 1
+  }
 
   // Close tags only matter paired with a masked open; a document with no
   // color-span opens keeps its original text.
@@ -483,15 +557,21 @@ export function applyInlineColorTokens(
       let last = 0
       TOKEN_REGEX.lastIndex = 0
       for (const match of item.text.matchAll(TOKEN_REGEX)) {
-        const plain = item.text.slice(last, match.index)
+        let plain = item.text.slice(last, match.index)
+        const openIndex = match[1]
+        const span = openIndex === undefined ? undefined : spans[Number(openIndex)]
+        // A `\</span>` that closes no run open in this block is the tag as text, and its
+        // backslash the escape; where one is open, the backslash is the run's own.
+        if (span?.closes && active.length === 0 && plain.endsWith('\\')) plain = plain.slice(0, -1)
         if (plain) {
           out.push({ ...item, text: plain, styles: mergeActive(item.styles, active) })
         }
         last = match.index + match[0].length
-        const openIndex = match[1]
         if (openIndex !== undefined) {
-          const span = spans[Number(openIndex)]
-          if (span) {
+          if (span?.closes) {
+            if (active.length > 0) active.pop()
+            else out.push({ ...item, text: span.source, styles: mergeActive(item.styles, active) })
+          } else if (span) {
             active.push(span.styles)
           } else {
             // No matching masked span: the text happened to look like a token.

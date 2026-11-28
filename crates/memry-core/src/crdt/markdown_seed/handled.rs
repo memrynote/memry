@@ -54,7 +54,7 @@ const HANDLED: [&str; 39] = [
 ];
 
 /// The handled tags that hold nothing, so they never nest.
-const VOID: [&str; 6] = ["br", "img", "hr", "source", "col", "input"];
+pub(super) const VOID: [&str; 6] = ["br", "img", "hr", "source", "col", "input"];
 
 /// The handled tags `isHtmlBlockStart` (`markdownToHtml.ts`) takes a line for
 /// an HTML block of: the ones in its block-tag list.

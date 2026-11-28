@@ -410,6 +410,20 @@ function readsAsMarkup(tag: Tag): boolean {
   }
 }
 
+/**
+ * Whether `tag` is the `</name>` of a tag `model` holds open. A `<span>` is read
+ * with the colours (`maskInlineColorSpans`), and a void tag holds nothing.
+ */
+function closesOpenTag(tag: Tag, model: HtmlNesting | null): model is HtmlNesting {
+  return (
+    model !== null &&
+    tag.closing &&
+    tag.name !== 'span' &&
+    !VOID_TAGS.has(tag.name) &&
+    model.wouldClose(tag.name)
+  )
+}
+
 /** Whether a tag that closes on a later line is within the cap. */
 function opensWithinCap(named: { name: string; closing: boolean }, scan: Scan): boolean {
   const { model } = scan
@@ -480,6 +494,16 @@ function scanLine(
         const tag = at + 1 !== address && opensConstruct(line, at + 1)
         const found = tag ? readConstruct(line, at + 1, closers) : null
         if (found?.tag != null && readsAsMarkup(found.tag)) {
+          // A closing tag after a backslash that closes an open tag is the close an
+          // older build read, with the backslash its own: left to the parse.
+          if (
+            closesOpenTag(found.tag, scan.model) &&
+            !line.slice(at + 1, found.end).includes('|')
+          ) {
+            scan.model.close(found.tag.name)
+            at = found.end - 1
+            continue
+          }
           const whole = !line.slice(at + 1, found.end).includes('|')
           spans.push({
             start: base + at + 1,

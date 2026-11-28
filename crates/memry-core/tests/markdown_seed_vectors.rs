@@ -257,3 +257,25 @@ fn unsupported_constructs_keep_their_text_as_literal_paragraphs() {
         .collect();
     assert_eq!(texts, ["<div>html</div>", "after"]);
 }
+
+/// An older build writes a colour or underline run that ends in a backslash with
+/// the backslash before the closing tag (`<span style="color:red">C:\</span>`),
+/// and reads the tag as the run's close. Desktop reads those bytes that way on a
+/// device with no record of the note (`blocknote-converter.old-run-bytes.test.ts`),
+/// and the core builds neither the run nor its marks, so the line stays literal
+/// for desktop's read.
+#[test]
+fn a_run_an_older_build_closed_after_a_backslash_is_left_to_desktop() {
+    for markdown in [
+        r#"<span style="color:red">C:\</span> tail"#,
+        r#"<span style="text-decoration:underline">C:\\\</span> tail"#,
+        r#"<span style="color:red"><span style="text-decoration:underline">C:\</span></span> tail"#,
+        r"<u>C:\</u> tail",
+        r"<b>C:\</b> tail",
+        r#"<a href="x">C:\</a> tail"#,
+    ] {
+        let planned = plan(markdown);
+        assert_eq!(planned.fallbacks.len(), 1, "{markdown}");
+        assert_eq!(planned.fallbacks[0].lines, [markdown], "{markdown}");
+    }
+}
