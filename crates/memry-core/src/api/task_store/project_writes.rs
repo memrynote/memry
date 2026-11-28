@@ -18,6 +18,11 @@ use crate::domain::projects::{
 };
 use crate::domain::tasks::{self, Removed, TaskWrite};
 use crate::storage::repositories::{StoredPayload, instants, sync_items};
+use crate::sync::outbox::Durable;
+
+/// `projects::create` or `projects::create_as_written`.
+type CreateProject =
+    fn(&Connection, &NewProject<'_>, &str, i64) -> Result<Durable<String>, StorageError>;
 
 /// Why a project write did not land, answered by desktop as `{ success: false, error }`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,8 +92,25 @@ impl TaskStore {
         &self,
         project: NewProject<'_>,
     ) -> Result<(StoredProject, Vec<Status>), StorageError> {
+        self.created_project(project, projects::create)
+    }
+
+    /// [`Self::create_project`] as Electron's importers call `createProject`: names past the
+    /// command bounds land as written ([`projects::create_as_written`]).
+    pub fn create_project_as_written(
+        &self,
+        project: NewProject<'_>,
+    ) -> Result<(StoredProject, Vec<Status>), StorageError> {
+        self.created_project(project, projects::create_as_written)
+    }
+
+    fn created_project(
+        &self,
+        project: NewProject<'_>,
+        create: CreateProject,
+    ) -> Result<(StoredProject, Vec<Status>), StorageError> {
         self.project_write(move |conn, device, now| {
-            let id = projects::create(conn, &project, device, now)?.acknowledge();
+            let id = create(conn, &project, device, now)?.acknowledge();
             with_statuses(conn, &id)?.ok_or_else(|| StorageError::Failed {
                 what: format!("project {id} not found after create"),
             })
