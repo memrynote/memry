@@ -1,5 +1,8 @@
 //! The journal read tools: `journal.getByDate` and `journal.listInRange` of Electron's
 //! `tools/journal-handles.ts`, over the journal the `journal:*` commands read.
+//!
+//! Precondition: both tools open the journal with the device signing key (`Journal::over`), so
+//! on a device with no key they answer INTERNAL, as the `journal_*` commands do.
 
 use std::sync::Arc;
 
@@ -39,8 +42,10 @@ fn entry(args: &Value, open: &OpenVault, journal: &Journal) -> Result<Vec<Value>
         .collect())
 }
 
-/// Newest first, as Electron orders its index rows by date. A day's title is its file's name, as
-/// Electron's index titles a day file; a day with no file yet is titled by its date.
+/// Newest first, as Electron orders its index rows by date. Only a day with a file lists, as
+/// Electron's index lists only day files and `getByDate` reads that file: a day synced without a
+/// file yet is not listed, because `vault_get_journal_entry` would answer `null` for it. A day's
+/// title is its file's name, as Electron's index titles a day file.
 fn list(args: &Value, journal: &Journal) -> Result<Vec<Value>, ToolError> {
     let (from, to) = (
         arg(args, "from").unwrap_or_default(),
@@ -50,15 +55,13 @@ fn list(args: &Value, journal: &Journal) -> Result<Vec<Value>, ToolError> {
     Ok(days
         .into_iter()
         .rev()
-        .map(|day| {
-            let title = match &day.held {
-                DayHeld::File(path) => {
-                    let name = path.rsplit('/').next().unwrap_or(path);
-                    name.strip_suffix(".md").unwrap_or(name).to_owned()
-                }
-                DayHeld::Record { .. } => day.date.clone(),
+        .filter_map(|day| {
+            let DayHeld::File(path) = &day.held else {
+                return None;
             };
-            json!({ "id": day.id, "date": day.date, "title": title })
+            let name = path.rsplit('/').next().unwrap_or(path);
+            let title = name.strip_suffix(".md").unwrap_or(name);
+            Some(json!({ "id": day.id, "date": day.date, "title": title }))
         })
         .collect())
 }

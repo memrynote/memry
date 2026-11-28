@@ -4,7 +4,10 @@
 
 use std::sync::Arc;
 
+use memry_core::crdt::body_edit::BlockEdit;
+use memry_core::domain::journal_ops::reads::DayHeld;
 use memry_core::domain::search::LinkChanges;
+use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::mcp::{CallContext, ToolRegistry};
 use memry_desktop::agent::tools::{DesktopToolHost, VAULT_CLOSED};
 use serde_json::{Value, json};
@@ -16,6 +19,7 @@ use crate::vault_settings::opened_noticing;
 struct App {
     e: Env,
     registry: ToolRegistry,
+    store: Arc<dyn SecureStore>,
 }
 
 fn app() -> App {
@@ -35,10 +39,11 @@ fn app() -> App {
         .reindex_until(&|| false, &mut LinkChanges::default())
         .unwrap();
     let vault_id = open.vault_id;
-    let host = DesktopToolHost::new(e.session.clone(), vault_id, store);
+    let host = DesktopToolHost::new(e.session.clone(), vault_id, store.clone());
     App {
         e,
         registry: ToolRegistry::new(Arc::new(host)),
+        store,
     }
 }
 
@@ -181,6 +186,48 @@ async fn journal_reads_answer_the_day_and_the_range_newest_first() {
     assert_eq!(days[0]["title"], json!("2025-01-05"));
 }
 
+/// A day that synced in without a file is not listed, and every listed day reads its content.
+#[tokio::test(flavor = "multi_thread")]
+async fn journal_list_skips_a_day_with_no_file_and_every_listed_day_reads() {
+    let app = app();
+    let open = app.e.session.current().unwrap();
+    let journal = open.vault.journal(app.store.clone()).unwrap();
+    let edit = BlockEdit::InsertParagraph {
+        after_block_id: None,
+        text: "Synced in.".into(),
+        new_block_id: "b-synced".into(),
+    };
+    journal.edit_day("2025-01-03".into(), edit).unwrap();
+    assert!(
+        journal
+            .calendar_days("2025-01-03", "2025-01-03")
+            .unwrap()
+            .iter()
+            .any(|day| matches!(day.held, DayHeld::Record { .. })),
+        "the day is a record with no file"
+    );
+
+    let days = app
+        .ok(
+            "vault_list_journal_entries",
+            json!({ "from": "2025-01-01", "to": "2025-01-31" }),
+        )
+        .await;
+    let dates: Vec<&Value> = days
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| &d["date"])
+        .collect();
+    assert_eq!(dates, [&json!("2025-01-05"), &json!("2025-01-02")]);
+    for day in days.as_array().unwrap() {
+        let read = app
+            .ok("vault_get_journal_entry", json!({ "date": day["date"] }))
+            .await;
+        assert!(read["content_markdown"].is_string(), "{day}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn note_reads_after_a_switch_never_read_the_other_vault() {
     let app = app();
@@ -191,6 +238,10 @@ async fn note_reads_after_a_switch_never_read_the_other_vault() {
         ("vault_search_notes", json!({ "query": "zebracorn" })),
         ("vault_list_folder", json!({})),
         ("vault_get_journal_entry", json!({ "date": "2025-01-02" })),
+        (
+            "vault_list_journal_entries",
+            json!({ "from": "2025-01-01", "to": "2025-01-31" }),
+        ),
     ] {
         let (refused, error) = app.reply(tool, args).await;
         assert!(refused, "{tool}");
