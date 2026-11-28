@@ -127,7 +127,7 @@ final class RecordingExchange: @unchecked Sendable {
     }
 }
 
-private let tokenResponse = #"{"access_token":"at","id_token":"header.payload.signature"}"#
+let tokenResponse = #"{"access_token":"at","id_token":"header.payload.signature"}"#
 
 // MARK: - Configuration
 
