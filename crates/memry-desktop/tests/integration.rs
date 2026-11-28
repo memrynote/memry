@@ -44,6 +44,8 @@ mod agent_mcp;
 mod agent_mcp_http;
 #[path = "agent_mcp_parts.rs"]
 mod agent_mcp_parts;
+#[path = "agent_read_notes.rs"]
+mod agent_read_notes;
 #[path = "agent_read_tools.rs"]
 mod agent_read_tools;
 #[path = "agent_store.rs"]
