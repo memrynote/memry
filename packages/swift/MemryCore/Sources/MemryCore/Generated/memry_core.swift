@@ -38935,43 +38935,43 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_vaults() != 30010) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_mark_revoked() != 32053) {
+    if (uniffi_memry_core_checksum_method_authsession_mark_revoked() != 28804) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_refresh() != 15955) {
+    if (uniffi_memry_core_checksum_method_authsession_refresh() != 11026) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_register_device() != 11111) {
+    if (uniffi_memry_core_checksum_method_authsession_register_device() != 12437) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_renew_setup_token() != 52922) {
+    if (uniffi_memry_core_checksum_method_authsession_renew_setup_token() != 16027) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_request_email_code() != 33217) {
+    if (uniffi_memry_core_checksum_method_authsession_request_email_code() != 54316) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_resend_email_code() != 49631) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_sign_out() != 11383) {
+    if (uniffi_memry_core_checksum_method_authsession_sign_out() != 49629) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_state() != 9316) {
+    if (uniffi_memry_core_checksum_method_authsession_state() != 29155) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_verify_email_code() != 43431) {
+    if (uniffi_memry_core_checksum_method_authsession_verify_email_code() != 61347) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_abandon_provider_sign_in() != 26731) {
+    if (uniffi_memry_core_checksum_method_authsession_abandon_provider_sign_in() != 6630) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_begin_provider_sign_in() != 25627) {
+    if (uniffi_memry_core_checksum_method_authsession_begin_provider_sign_in() != 44730) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_complete_provider_sign_in() != 35896) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_restore() != 2414) {
+    if (uniffi_memry_core_checksum_method_authsession_restore() != 45222) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_billing_portal_url() != 59389) {

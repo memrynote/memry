@@ -57,11 +57,13 @@ async fn an_offline_refresh_reports_offline_not_signed_out() {
     assert_eq!(transport.calls_to("/auth/refresh").len(), 4);
 }
 
+/// A 401 on refresh that carries neither of the server's verdicts, as an edge
+/// proxy might answer, gets the latch's windows (chapter 02 §2.10).
 #[tokio::test(start_paused = true)]
 async fn a_refresh_held_by_the_rejection_latch_reports_the_wait_not_signed_out() {
     let transport = FakeTransport::new(vec![
         error_response(401, "AUTH_TOKEN_EXPIRED", "expired"),
-        error_response(401, "AUTH_INVALID_TOKEN", "refresh refused"),
+        response(401, ""),
     ]);
     let client = session_client(transport.clone());
 
@@ -102,6 +104,31 @@ async fn an_expired_refresh_token_reports_signed_out_at_once() {
     assert_eq!(transport.calls_to("/auth/refresh").len(), 1);
 }
 
+/// The server refused the refresh token itself: a token it no longer holds
+/// live, after which it revoked every token of the device (chapter 02 §2.9).
+/// No later attempt can succeed. Latching it for a window told the user to
+/// slow down, and the window reset on every launch, so the phone never asked
+/// for a sign-in.
+#[tokio::test(start_paused = true)]
+async fn a_refused_refresh_token_reports_signed_out_at_once() {
+    let transport = FakeTransport::new(vec![
+        error_response(401, "AUTH_TOKEN_EXPIRED", "expired"),
+        error_response(401, "AUTH_INVALID_TOKEN", "Invalid refresh token"),
+        error_response(401, "AUTH_TOKEN_EXPIRED", "expired"),
+    ]);
+    let client = session_client(transport.clone());
+
+    let first = client.send(changes()).await.unwrap_err();
+    let second = client.send(changes()).await.unwrap_err();
+
+    assert!(matches!(first, ApiError::Unauthorized { .. }), "{first:?}");
+    assert!(
+        matches!(second, ApiError::Unauthorized { .. }),
+        "{second:?}"
+    );
+    assert_eq!(transport.calls_to("/auth/refresh").len(), 1);
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_permanently_refused_refresh_still_reports_signed_out() {
     let transport = FakeTransport::new(vec![]);
@@ -109,7 +136,7 @@ async fn a_permanently_refused_refresh_still_reports_signed_out() {
     let mut script = Vec::new();
     for _ in 0..3 {
         script.push(error_response(401, "AUTH_TOKEN_EXPIRED", "expired"));
-        script.push(error_response(401, "AUTH_INVALID_TOKEN", "refresh refused"));
+        script.push(response(401, ""));
     }
     for item in script {
         transport.push(item);

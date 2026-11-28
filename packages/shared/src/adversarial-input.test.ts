@@ -69,6 +69,14 @@ const longListItems: Array<[string, (count: number) => string, number]> = [
   ]
 ]
 
+// Each `<span` reads on to the end of the line for a `>` that never comes. These time how the cost grows
+// rather than one size against the limit, as the list items below do: 16 times the tags cost about 16 times
+// as much read once each, and 256 times read to the end from each.
+const unfinishedSpans: Array<[string, (count: number) => string, number]> = [
+  ['plain', (count) => `${'<span '.repeat(count)}</span>`, 3125],
+  ['coloured', (count) => `${'<span style="'.repeat(count)}</span>`, 1875]
+]
+
 const elapsed = (run: () => unknown): number => {
   const start = performance.now()
   run()
@@ -95,6 +103,13 @@ describe('adversarial markdown input', () => {
   it.each(cases)('%s runs in linear time', (_name, run) => {
     expect(elapsed(run)).toBeLessThan(LIMIT_MS)
   })
+
+  it.each(unfinishedSpans)(
+    'a line of unfinished %s span tags is masked in linear time',
+    (_name, line, count) => {
+      expect(growth(maskInlineColorSpans, line(count), line(count * 16))).toBeLessThan(64)
+    }
+  )
 
   it.each(longListItems)('a list item of %s is masked in linear time', (_name, item, count) => {
     expect(growth(maskHardBreaks, item(count), item(count * 16))).toBeLessThan(64)

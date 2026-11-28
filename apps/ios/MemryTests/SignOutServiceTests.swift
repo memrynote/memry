@@ -317,7 +317,7 @@ struct RevocationWatchTests {
     @Test("a revocation wipes this device before the error reaches the caller")
     func theWipeHappensBeforeTheErrorIsRethrown() async throws {
         let wiped = Flag()
-        let watch = RevocationWatch(session: RevokingSession()) {
+        let watch = RevocationWatch(session: RevokingSession(), onSessionExpired: {}) {
             wiped.raise()
             return true
         }
@@ -334,7 +334,7 @@ struct RevocationWatchTests {
     func anOrdinaryFailureDeletesNothing() async throws {
         let wiped = Flag()
         let refusal = ApiError.Unauthorized(code: "AUTH_INVALID_TOKEN", message: "no")
-        let watch = RevocationWatch(session: RevokingSession(error: refusal)) {
+        let watch = RevocationWatch(session: RevokingSession(error: refusal), onSessionExpired: {}) {
             wiped.raise()
             return true
         }
@@ -350,7 +350,7 @@ struct RevocationWatchTests {
     @Test("many calls meeting one revocation wipe once")
     func oneWipePerRevocation() async throws {
         let wipes = Counter()
-        let watch = RevocationWatch(session: RevokingSession()) {
+        let watch = RevocationWatch(session: RevokingSession(), onSessionExpired: {}) {
             wipes.increment()
             return true
         }
@@ -368,7 +368,7 @@ struct RevocationWatchTests {
     @Test("a wipe that did not run is retried on the next refusal")
     func aFailedWipeDoesNotLatch() async throws {
         let attempts = Counter()
-        let watch = RevocationWatch(session: RevokingSession()) {
+        let watch = RevocationWatch(session: RevokingSession(), onSessionExpired: {}) {
             attempts.increment()
             return false
         }
@@ -379,11 +379,50 @@ struct RevocationWatchTests {
         #expect(attempts.count == 2)
     }
 
+    /// A refused refresh ends the session in the core, and the phone must ask
+    /// for a sign-in instead of showing the call's failure over a session no
+    /// call can use (chapter 02 §2.10). Published before the error is rethrown,
+    /// and nothing is deleted for it.
+    @Test("a session the core ended is published before the error is rethrown")
+    func anExpiredSessionIsPublished() async throws {
+        let published = Flag()
+        let wiped = Flag()
+        let refusal = ApiError.Unauthorized(code: "AUTH_INVALID_TOKEN", message: "no")
+        let watch = RevocationWatch(
+            session: RevokingSession(error: refusal, state: .sessionExpired),
+            onSessionExpired: { published.raise() }
+        ) {
+            wiped.raise()
+            return true
+        }
+
+        await #expect(throws: ApiError.self) { try await watch.vaults() }
+
+        #expect(published.isRaised)
+        #expect(!wiped.isRaised)
+    }
+
+    /// A wait is not a verdict: a refresh the latch is holding back, or one
+    /// that never reached the server, leaves the session registered and the
+    /// screen where it is.
+    @Test("a failure that leaves the session registered publishes nothing")
+    func aWaitPublishesNothing() async throws {
+        let published = Flag()
+        let wait = ApiError.RateLimited(retryAfterS: 60, message: "refresh is blocked")
+        let watch = RevocationWatch(session: RevokingSession(error: wait), onSessionExpired: { published.raise() }) {
+            true
+        }
+
+        await #expect(throws: ApiError.self) { try await watch.vaults() }
+
+        #expect(!published.isRaised)
+    }
+
     /// The watch decides nothing about what the user sees: `ErrorMapping` is
     /// still the only place a sentence is made (Constitution II).
     @Test("the original error is rethrown unchanged")
     func theErrorIsRethrownUnchanged() async throws {
-        let watch = RevocationWatch(session: RevokingSession()) { true }
+        let watch = RevocationWatch(session: RevokingSession(), onSessionExpired: {}) { true }
 
         var raised: (any Error)?
         do {
@@ -448,9 +487,11 @@ private final class Counter: Sendable {
 /// A session whose every network call fails the same way.
 private final class RevokingSession: AuthSessionProtocol, @unchecked Sendable {
     private let error: any Error
+    private let current: AuthState
 
-    init(error: any Error = ApiError.DeviceRevoked(message: "revoked")) {
+    init(error: any Error = ApiError.DeviceRevoked(message: "revoked"), state: AuthState = .registered) {
         self.error = error
+        current = state
     }
 
     func vaults() async throws -> [VaultSummary] { throw error }
@@ -461,7 +502,7 @@ private final class RevokingSession: AuthSessionProtocol, @unchecked Sendable {
     }
     func refresh() async throws -> AuthState { throw error }
 
-    func state() -> AuthState { .registered }
+    func state() -> AuthState { current }
     func markRevoked() throws -> AuthState { .revoked }
     func signOut() async throws -> AuthState { .signedOut }
     func registerDevice() async throws -> AuthState { throw error }
