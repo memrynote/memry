@@ -4,7 +4,7 @@
 #[path = "../build_env.rs"]
 mod build_env;
 
-use build_env::{Inputs, environment, parse_env_file, resolve};
+use self::build_env::{Inputs, environment, parse_env_file, resolve};
 
 fn run(
     profile: &str,

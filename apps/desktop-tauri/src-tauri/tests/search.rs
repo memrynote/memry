@@ -4,20 +4,16 @@
 //! semantic leg with a fake text model and raw `vec_notes` rows, and the `search_performed` event.
 //! The text model's settings actions are in `search_model.rs`.
 
-#[allow(dead_code, reason = "search_model.rs uses the rest")]
-mod search_support;
-#[allow(dead_code, reason = "only the open and invoke of the harness are used")]
-mod support;
-
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use crate::search_support::{
+    self, Model, garden_near_everything, note_id, note_ids, opened, query, set_ai, until,
+    with_model,
+};
 use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::service::{Context, Sender};
-use search_support::{
-    Model, garden_near_everything, note_id, note_ids, opened, query, set_ai, until, with_model,
-};
 use serde_json::{Value, json};
 use tauri::Manager;
 

@@ -1,15 +1,10 @@
 //! Sign-out through the IPC a renderer calls (`sync_logout`), on a mock app over a real
 //! `AccountService`, `BillingService` and `memry-config.json`, with the server scripted.
 
-#[allow(
-    dead_code,
-    reason = "only the open, invoke and memory keychain of the harness are used"
-)]
-mod support;
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
 
+use crate::support::{MemoryStore, Mocked, WAIT};
 use memry_core::api::errors::TransportError;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::seams::transport::{
@@ -20,7 +15,6 @@ use memry_desktop::billing::{BillingService, OpenFailed, UrlOpener};
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::registry::AppConfig;
 use serde_json::{Value, json};
-use support::{MemoryStore, Mocked, WAIT};
 use tauri::Manager;
 use tauri::test::MockRuntime;
 use tauri_specta::collect_commands;

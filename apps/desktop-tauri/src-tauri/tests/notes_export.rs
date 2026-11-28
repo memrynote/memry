@@ -6,15 +6,13 @@
 //! is rejected and writes nothing. Its save dialog needs a native dialog; the e2e build's dialog
 //! queue drives it.
 
-mod support;
-
 use std::fs;
 use std::path::Path;
 
+use crate::support::Mocked;
 use memry_core::seams::secure_store::SecureStoreKey;
 use memry_tauri::commands::export::{ExportNoteInput, export_html_to};
 use serde_json::{Value, json};
-use support::Mocked;
 use tauri::Manager;
 use tauri_specta::collect_commands;
 

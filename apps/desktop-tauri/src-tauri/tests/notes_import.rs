@@ -2,16 +2,13 @@
 //! a real vault: a folder the call refuses reads no file and takes no pick, so the same picked
 //! file imports on the retry.
 
-#[allow(dead_code, reason = "only the open and invoke of the harness are used")]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::support::Mocked;
 use memry_desktop::import::source_paths::ImportGrants;
 use serde_json::json;
-use support::Mocked;
 use tauri::Manager;
 use tauri::test::MockRuntime;
 use tauri_specta::collect_commands;
