@@ -19,6 +19,10 @@ export type Bindings = {
   RESEND_API_KEY: string
   FEEDBACK_RECIPIENT: string
   OTP_HMAC_KEY: string
+  // Staging/dev-only fixed OTP for automated test sign-ins (never set in
+  // production, and ignored whenever ENVIRONMENT is not staging/development).
+  STAGING_TEST_OTP_EMAIL?: string
+  STAGING_TEST_OTP_CODE?: string
   GOOGLE_CLIENT_ID: string
   GOOGLE_CLIENT_SECRET: string
   GOOGLE_REDIRECT_URI: string
