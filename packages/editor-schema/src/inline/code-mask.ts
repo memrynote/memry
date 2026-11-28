@@ -153,11 +153,12 @@ export function maskCodeAcrossLines(markdown: string): string {
   // `maskMarkdownCode` reads indented code and the rest of what a line holds. The fill is no
   // blank, which at a line's start would read as an indented code block; and a backtick or a tilde
   // left is text (this walk has blanked every fence), so it is no run for that pass to close on one
-  // past a span, and a fence line indented in a paragraph opens no fence there.
+  // past a span, and a fence line indented in a paragraph opens no fence there. The mask keeps
+  // each length, so a placeholder it left is the note's own character at that place, which a
+  // control character the note holds is too.
   return maskMarkdownCode((out + fenced.slice(last)).replaceAll('`', TICK).replaceAll('~', TILDE))
     .replaceAll(SPAN_FILL, ' ')
-    .replaceAll(TICK, '`')
-    .replaceAll(TILDE, '~')
+    .replace(PLACEHOLDERS, (_placeholder, at: number) => blanked[at])
 }
 
 /**
@@ -191,6 +192,7 @@ const RULE = /^\s{0,3}([-*_])\s*(?:\1\s*){2,}$/
 const SPAN_FILL = '\u0000'
 const TICK = '\u0001'
 const TILDE = '\u0002'
+const PLACEHOLDERS = new RegExp(`[${TICK}${TILDE}]`, 'g')
 
 /** Whether `line` underlines the one above it as a setext heading. */
 const isUnderlined = (line: string | undefined): boolean =>
