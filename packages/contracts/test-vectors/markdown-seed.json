@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 227
+    "caseCount": 229
   },
   "cases": [
     {
@@ -1361,6 +1361,18 @@
       "pins": "BlockNote opens a backtick fence on a line whose info string holds a backtick, so a link inside it is code to the end of the fence, and the line after the closer reads as text again; a span with no closer of its length retries against the shorter run, across lines, and a heading line takes no span past itself",
       "markdown": "```a`b\n[](u\nv)\n[x](y(z\nw) q)\n```\n[a](u)\n\n``[](u\nv) ```a`b\n\n# h `x\n\ny` [](u\nv)",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"a`b\"\n3 text \"[](u\\nv)\\n[x](y(z\\nw) q)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\" link={\"href\":\"u\"}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\"\n3 text \"[](u v) ```a\" code={}\n3 text \"b\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"h `x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"y` [](u\"\n3 element hardBreak\n3 text \"v)\""
+    },
+    {
+      "name": "a backtick inside a span that opened before it",
+      "pins": "the parser reads a paragraph from left to right, so a strike, a bold or italic run or a link that opens before a backtick takes its text first and the backtick opens no span: the empty-label link after it is a node and the link cut inside a parenthesis is the text it was, where a span paired with a later backtick would have hidden both",
+      "markdown": "~~a ` b [](u)~~ c ` d\n\n**a ` b [](u)** c ` d`\n\n*a ` b [](u)* c ` d\n\n[a ` b](u) [](u) c ` d\n\n_`_ [a](x(y\nz) w) `x`\n\n</details>~~~a`b\n [[w]][](u)- [ ] t## ((date:2024-01-01))~~- ```a`b\n  [[w]] ```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a ` b \" strike={}\n3 element htmlComment source=\"[](u)\"\n3 text \" c ` d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a ` b \" bold={}\n3 element htmlComment source=\"[](u)\"\n3 text \" c \"\n3 text \" d\" code={}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a ` b \" italic={}\n3 element htmlComment source=\"[](u)\"\n3 text \" c ` d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a ` b\" link={\"href\":\"u\"}\n3 text \" \"\n3 element htmlComment source=\"[](u)\"\n3 text \" c ` d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\" italic={}\n3 text \" [a](x(y\"\n3 element hardBreak\n3 text \"z) w) \"\n3 text \"x\" code={}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n3 text \"~a`b\" strike={}\n3 element hardBreak\n3 text \"[[w]]\" strike={}\n3 element htmlComment source=\"[](u)\"\n3 text \"- [ ] t## ((date:2024-01-01))\" strike={}\n3 text \"- \"\n3 text \"a`b [[w]] \" code={}"
+    },
+    {
+      "name": "a fence an indented line opens after a paragraph a setext underline ends",
+      "pins": "a fence indented one to three spaces ends the paragraph above it when the next line underlines it, so the code block holds its lines as written and no bracket in it is escaped",
+      "markdown": "q\nv))===\n ```js\n===\n[](u\nv)~~~\n",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"q\"\n3 element hardBreak\n3 text \"v))===\"\n1 element blockContainer\n2 element codeBlock language=\"js\"\n3 text \"===\\n[](u\\nv)~~~\""
     },
     {
       "name": "comment between escaped backticks",

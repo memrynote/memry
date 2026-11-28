@@ -64,6 +64,17 @@ export const MARKDOWN_SEED_LEAK_CASES: ReadonlyArray<{
     pins: 'BlockNote opens a backtick fence on a line whose info string holds a backtick, so a link inside it is code to the end of the fence, and the line after the closer reads as text again; a span with no closer of its length retries against the shorter run, across lines, and a heading line takes no span past itself'
   },
   {
+    name: 'a backtick inside a span that opened before it',
+    markdown:
+      '~~a ` b [](u)~~ c ` d\n\n**a ` b [](u)** c ` d`\n\n*a ` b [](u)* c ` d\n\n[a ` b](u) [](u) c ` d\n\n_`_ [a](x(y\nz) w) `x`\n\n</details>~~~a`b\n [[w]][](u)- [ ] t## ((date:2024-01-01))~~- ```a`b\n  [[w]] ```',
+    pins: 'the parser reads a paragraph from left to right, so a strike, a bold or italic run or a link that opens before a backtick takes its text first and the backtick opens no span: the empty-label link after it is a node and the link cut inside a parenthesis is the text it was, where a span paired with a later backtick would have hidden both'
+  },
+  {
+    name: 'a fence an indented line opens after a paragraph a setext underline ends',
+    markdown: 'q\nv))===\n ```js\n===\n[](u\nv)~~~\n',
+    pins: 'a fence indented one to three spaces ends the paragraph above it when the next line underlines it, so the code block holds its lines as written and no bracket in it is escaped'
+  },
+  {
     name: 'comment between escaped backticks',
     markdown:
       '\\`%%x%%\\`\n\na \\`%%y%%\\` b\n\n\\\\`%%z%%`\n\n| a |\n|---|\n| \\`%%x%%\\` |\n\n<details>\n<summary>\\`<!-- c -->\\`</summary>\n\nx\n\n</details>',
