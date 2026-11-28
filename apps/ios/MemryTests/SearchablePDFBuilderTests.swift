@@ -117,8 +117,17 @@ struct SearchablePDFBuilderTests {
         #expect(document.pageCount == 5)
 
         // One shared Base-14 reference font with CTM X/Y scaling keeps 75 distinct-height
-        // OCR lines across 5 white pages compact (well under 200 KB vs >1 MB with per-height subsets).
-        #expect(pdfData.count < 200_000)
+        // OCR lines across 5 white pages compact (~24 KB and <= 2 /BaseFont entries vs
+        // ~191 KB and 60 /BaseFont subsets with per-height font embedding).
+        #expect(pdfData.count < 60_000)
+        let baseFontMarker = Data("/BaseFont".utf8)
+        var baseFontCount = 0
+        var searchStart = pdfData.startIndex
+        while let range = pdfData.range(of: baseFontMarker, in: searchStart..<pdfData.endIndex) {
+            baseFontCount += 1
+            searchStart = range.upperBound
+        }
+        #expect(baseFontCount >= 1 && baseFontCount <= 2)
 
         for pageIndex in 0..<5 {
             let pdfPage = try #require(document.page(at: pageIndex))
