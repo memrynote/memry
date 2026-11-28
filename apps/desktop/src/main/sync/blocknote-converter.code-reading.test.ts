@@ -165,6 +165,18 @@ describe('a fence after a paragraph that a setext underline ends', () => {
   })
 })
 
+describe('a fence after a heading a setext underline makes', () => {
+  it.each([
+    ['an equals underline', 'a\n===\n  ```js\n[b](x(y\nz) w)\n', '[b](x(y\nz) w)'],
+    ['an equals underline, closed', 'a\n===\n  ```js\n[](u\nv)\n```\nafter', '[](u\nv)'],
+    ['a dashed underline', 'a\n---\n  ```js\n[b](x(y\nz) w)\n', '[b](x(y\nz) w)'],
+    ['a heading of two lines', 'a\nb\n===\n  ```js\n[b](x(y\nz) w)\n', '[b](x(y\nz) w)']
+  ])('opens the code block at the indented fence, %s', async (_name, md, code) => {
+    const blocks = await read(md)
+    expect(blocks.find((block) => block[0] === 'codeBlock')?.[1]).toBe(code)
+  })
+})
+
 describe('what the seed writes back for code it kept', () => {
   it.each(['```a`b\n[](u\nv)\n```', '``a [](u\nv) ```x`y'])(
     'settles on the code as written: %s',
