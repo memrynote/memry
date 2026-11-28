@@ -53,15 +53,8 @@ struct EditorAttachmentSources: ViewModifier {
                 .ignoresSafeArea()
             }
             .fullScreenCover(isPresented: showing(.scan)) {
-                NoteDocumentScanner { pages in
-                    Task {
-                        // Drawing every page into a PDF is too slow for the main thread.
-                        guard let payload = await Task.detached(operation: { AttachmentPayload.scan(pages) }).value
-                        else { return }
-                        await upload(payload)
-                    }
-                }
-                .ignoresSafeArea()
+                NoteDocumentScanner(scanned: handleScannedPages)
+                    .ignoresSafeArea()
             }
             .safeAreaInset(edge: .top) { progress }
             .alert(
@@ -110,6 +103,20 @@ struct EditorAttachmentSources: ViewModifier {
             get: { source.map(which.contains) ?? false },
             set: { if !$0, let source, which.contains(source) { self.source = nil } }
         )
+    }
+
+    private func handleScannedPages(_ pages: [UIImage]) {
+        guard !pages.isEmpty else { return }
+        composer.beginReading()
+        Task {
+            // OCR and PDF rendering run off the main actor inside SearchablePDFBuilder.
+            guard let payload = await AttachmentPayload.searchableScan(pages) else {
+                Log.capture.error("scanned pdf could not be built", .code("lens.pdf.buildFailed"))
+                composer.endReading()
+                return
+            }
+            await upload(payload)
+        }
     }
 
     private func upload(_ payload: AttachmentPayload) async {
