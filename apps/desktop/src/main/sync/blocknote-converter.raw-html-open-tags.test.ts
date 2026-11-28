@@ -117,11 +117,12 @@ describe('a note that nests handled tags past the cap', () => {
       // makes them again, nested, under each paragraph's text. The read is timed
       // against the same paragraphs of one identical `<b>`: 3.7 s of CPU against
       // 0.35 s here. A loaded runner slows the two alike, where it stretched the
-      // 30 s of wall time a bound of 15 s CPU had.
+      // 30 s of wall time a bound of 15 s CPU had. Each is the faster of two reads,
+      // so a pause in one of them skews neither.
       const attributes = numbered(1000, (i) => `<b data-n="${i}">x`, '\n\n')
       const identical = numbered(1000, (i) => `<b>x${i}`, '\n\n')
       const twin = await seedTime(identical)
-      expect(await seedTime(attributes, 1)).toBeLessThan(RATIO * twin + SLACK_MS)
+      expect(await seedTime(attributes)).toBeLessThan(RATIO * twin + SLACK_MS)
     },
     // Both reads run under coverage on CI, and under load on a developer's machine.
     300_000
