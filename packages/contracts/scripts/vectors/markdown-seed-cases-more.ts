@@ -2,7 +2,8 @@
  * More inputs for the `markdown-seed.json` class, in
  * [`MARKDOWN_SEED_CASES`](./markdown-seed-cases.ts): the writer's escapes and
  * spellings that decide a callout or a quote (`writer:`), an empty to-do under
- * any line, a lazy line after a quote, and math above a setext heading.
+ * any line, a lazy line after a quote, math above a setext heading, and a
+ * comment inside a code span.
  */
 
 export const MARKDOWN_SEED_MORE_CASES: ReadonlyArray<{
@@ -254,5 +255,11 @@ export const MARKDOWN_SEED_MORE_CASES: ReadonlyArray<{
     name: 'empty-label link: in a code span and after an escape',
     markdown: '`[](u)` \\[](v)',
     pins: 'a code span keeps the link as code, and an escaped bracket makes no link: both stay text'
+  },
+  {
+    name: 'comment: %% crossing lines inside a code span',
+    markdown:
+      'Run `%% c\nd %%` now.\n\n`a %% b\nc %% d` tail\n\n`a\n%% c %%\nb`\n\n- `%% e\nf %%`\n\n**`%% g\nh %%`**',
+    pins: "a comment that crosses lines inside a span is the span's own bytes in one code run, newlines kept, never a node that ends the span; a comment on a line of its own inside a span reads as the parser reads the span, its lines joined by a space"
   }
 ]
