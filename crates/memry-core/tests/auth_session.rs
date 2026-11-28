@@ -18,11 +18,15 @@ use memry_core::protocol::auth::{
     DeviceFormFactor, DevicePlatform, REFRESH_REJECT_BACKOFF_MS, TokenClaims, TokenManager,
     device_challenge_message, fallback_retry_worthwhile, refresh_delay_ms, refresh_delay_ms_with,
 };
-use memry_core::protocol::http::{ClientIdentity, HttpClient};
+use memry_core::protocol::http::{ApiRequest, Auth, ClientIdentity, HttpClient};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use serde_json::json;
 
 const BASE: &str = "https://sync.example.com";
+
+fn changes() -> ApiRequest {
+    ApiRequest::get("/sync/changes").auth(Auth::Session)
+}
 
 fn descriptor() -> DeviceDescriptor {
     DeviceDescriptor {
@@ -557,12 +561,14 @@ async fn a_refresh_replaces_the_pair_and_returns_to_registered() {
     );
 }
 
+/// A 401 that carries neither of the server's verdicts on the token, as an
+/// edge proxy might answer.
 #[tokio::test(start_paused = true)]
 async fn three_401s_latch_refresh_permanently() {
     let (session, transport, _store) = registered(vec![
-        error_response(401, "AUTH_INVALID_TOKEN", "no"),
-        error_response(401, "AUTH_INVALID_TOKEN", "no"),
-        error_response(401, "AUTH_INVALID_TOKEN", "no"),
+        response(401, ""),
+        response(401, ""),
+        response(401, ""),
     ])
     .await;
     let before = transport.call_count();
@@ -607,6 +613,45 @@ async fn three_401s_latch_refresh_permanently() {
         AuthError::SessionExpired
     );
     assert_eq!(transport.call_count(), before + 3);
+}
+
+/// Most refreshes are demand-driven, inside the HTTP client, and never pass
+/// through `AuthSession::refresh`. A refusal there still ends the session the
+/// shell reads, so the phone asks for a sign-in instead of showing a session
+/// no call can use, and signing out from it starts over.
+#[tokio::test(start_paused = true)]
+async fn a_refused_demand_driven_refresh_expires_the_session() {
+    let (session, transport, _store) = registered(vec![
+        error_response(401, "AUTH_TOKEN_EXPIRED", "expired"),
+        error_response(401, "AUTH_INVALID_TOKEN", "Invalid refresh token"),
+    ])
+    .await;
+
+    let error = session.http().send(changes()).await.unwrap_err();
+
+    assert!(matches!(error, ApiError::Unauthorized { .. }), "{error:?}");
+    assert_eq!(session.state(), AuthState::SessionExpired);
+    assert_eq!(transport.calls_to("/auth/refresh").len(), 1);
+    assert_eq!(session.sign_out().await.unwrap(), AuthState::SignedOut);
+}
+
+/// Only a verdict ends the session: a refresh that never reached the server,
+/// or a 401 the latch is still giving room, leaves it registered.
+#[tokio::test(start_paused = true)]
+async fn a_refresh_without_a_verdict_keeps_the_session() {
+    let mut script = vec![error_response(401, "AUTH_TOKEN_EXPIRED", "expired")];
+    script.extend((0..4).map(|_| error_response(503, "UNAVAILABLE", "down")));
+    script.push(error_response(401, "AUTH_TOKEN_EXPIRED", "expired"));
+    script.push(response(401, ""));
+    let (session, _transport, _store) = registered(script).await;
+
+    let error = session.http().send(changes()).await.unwrap_err();
+    assert!(!matches!(error, ApiError::Unauthorized { .. }), "{error:?}");
+    assert_eq!(session.state(), AuthState::Registered);
+
+    let error = session.http().send(changes()).await.unwrap_err();
+    assert!(matches!(error, ApiError::RateLimited { .. }), "{error:?}");
+    assert_eq!(session.state(), AuthState::Registered);
 }
 
 #[tokio::test(start_paused = true)]
