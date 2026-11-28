@@ -248,6 +248,10 @@ jobs:
       # Linux and Windows legs: the merge queue runs those on the same change before it lands (RCA #5221
       # item 11). The queue has no macOS leg, so a PR's macOS leg keeps them.
       LIVE_SEAMS: ${{ !(github.event_name == 'pull_request' && github.base_ref == 'feat/tauri-v2') || startsWith(matrix.os, 'macos') }}
+      # Use clang + mold on Linux x64 (clang is preinstalled on ubuntu-22.04; mold is installed below).
+      # Target-scoped rustflags replace RUSTFLAGS on this triple, so `-D warnings` is carried here too.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
 
     steps:
       - name: Checkout
@@ -650,7 +654,7 @@ jobs:
         env:
           CARGO_PROFILE_RELEASE_LTO: 'false'
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
-        run: mold -run cargo test -p memry-desktop --release --test editor_perf --no-run
+        run: cargo test -p memry-desktop --release --test editor_perf --no-run
 
       - name: Editor host budgets (memry-desktop, release)
         if: matrix.perf
@@ -689,7 +693,7 @@ jobs:
           MEMRY_ENV: development
           MEMRY_PERF_ENFORCE: '1'
           MEMRY_PERF_FACTOR: '3'
-        run: mold -run cargo test -p memry-tauri --release --test calendar --no-run
+        run: cargo test -p memry-tauri --release --test calendar --no-run
 
       - name: Calendar range budget (memry-tauri, release)
         if: matrix.budget
@@ -1052,6 +1056,9 @@ jobs:
     if: ${{ !cancelled() && (needs.plan.outputs.partitions_linux != '[]' || needs.plan.result == 'failure') && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 65
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
     strategy:
       fail-fast: false
       matrix:
@@ -1139,12 +1146,9 @@ jobs:
 
       # The test binaries, the binaries they run (CARGO_BIN_EXE_*) and the build scripts' runtime
       # outputs, with the markdown feature on for memry-core as in lint-and-test's Test step.
-      # `mold -run` replaces GNU ld on Linux without touching RUSTFLAGS (so cargo caches stay shared).
       - name: Build the nextest archive
         run: |
-          run_cmd=()
-          if [ "${{ runner.os }}" = Linux ]; then run_cmd=(mold -run); fi
-          "${run_cmd[@]}" cargo nextest archive -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
+          cargo nextest archive -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
           ls -l "$RUNNER_TEMP/nextest-archive.tar.zst"
 
       # Already zstd: no second compression. A rerun of this job replaces the archive of the attempt
