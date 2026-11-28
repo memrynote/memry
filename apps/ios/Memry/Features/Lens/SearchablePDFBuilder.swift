@@ -14,6 +14,10 @@ enum SearchablePDFBuilder {
     static let maxImagePixelLongEdge: CGFloat = 2400
     /// JPEG compression quality embedded via `/DCTDecode` passthrough.
     static let jpegCompressionQuality: CGFloat = 0.82
+    /// One fixed Base-14 reference font scaled per line via CTM so multi-page
+    /// scans do not embed a separate `.SFUI` font subset per distinct height.
+    private static let referenceFont: UIFont =
+        UIFont(name: "Helvetica", size: 12) ?? UIFont.systemFont(ofSize: 12)
 
     private struct PageEntry {
         let index: Int
@@ -23,7 +27,9 @@ enum SearchablePDFBuilder {
 
     /// Synchronously builds a PDF from scanned images and precomputed OCR pages.
     /// Pages with missing or empty OCR lines are emitted as image-only pages.
+    /// Returns `nil` when `pages` has no valid images or the current task is cancelled.
     static func build(pages: [UIImage], ocrPages: [LensOCRPage]) -> Data? {
+        guard !Task.isCancelled else { return nil }
         let validPages: [PageEntry] = pages.enumerated().compactMap { index, image in
             guard let bounds = pageBounds(for: image) else { return nil }
             return PageEntry(index: index, image: image, bounds: bounds)
@@ -36,28 +42,39 @@ enum SearchablePDFBuilder {
             ocrByIndex[ocrPage.pageIndex] = ocrPage
         }
 
+        var cancelled = false
         let renderer = UIGraphicsPDFRenderer(bounds: first.bounds)
-        return renderer.pdfData { rendererContext in
+        let pdfData = renderer.pdfData { rendererContext in
             for entry in validPages {
+                if Task.isCancelled {
+                    cancelled = true
+                    return
+                }
                 autoreleasepool {
                     rendererContext.beginPage(withBounds: entry.bounds, pageInfo: [:])
                     let cgContext = rendererContext.cgContext
-                    cgContext.saveGState()
-                    // Convert from UIGraphicsPDFRenderer's flipped UIKit space into
-                    // native PDF space (bottom-left origin, Y pointing up) so both
-                    // CGImage drawing and CoreText/Vision bounding boxes align directly.
-                    cgContext.translateBy(x: 0, y: entry.bounds.height)
-                    cgContext.scaleBy(x: 1, y: -1)
                     if let cgImage = compressedJPEGImage(for: entry.image) {
+                        cgContext.saveGState()
+                        // Native PDF coordinates (bottom-left origin, Y pointing up).
+                        cgContext.translateBy(x: 0, y: entry.bounds.height)
+                        cgContext.scaleBy(x: 1, y: -1)
                         cgContext.draw(cgImage, in: entry.bounds)
+                        cgContext.restoreGState()
+                    } else {
+                        // Fallback in UIGraphicsPDFRenderer's flipped UIKit coordinates.
+                        entry.image.draw(in: entry.bounds)
                     }
                     if let ocrPage = ocrByIndex[entry.index], !ocrPage.lines.isEmpty {
+                        cgContext.saveGState()
+                        cgContext.translateBy(x: 0, y: entry.bounds.height)
+                        cgContext.scaleBy(x: 1, y: -1)
                         drawInvisibleText(ocrPage.lines, in: entry.bounds, context: cgContext)
+                        cgContext.restoreGState()
                     }
-                    cgContext.restoreGState()
                 }
             }
         }
+        return cancelled ? nil : pdfData
     }
 
     /// Runs OCR and builds a searchable PDF off the main actor.
@@ -188,33 +205,26 @@ enum SearchablePDFBuilder {
         )
         guard lineRect.width > 0, lineRect.height > 0 else { return }
 
-        let fittedFont = fontFittingHeight(lineRect.height)
         let attributed = NSAttributedString(
             string: trimmed,
-            attributes: [.font: fittedFont]
+            attributes: [.font: referenceFont]
         )
         let ctLine = CTLineCreateWithAttributedString(attributed)
         var ascent: CGFloat = 0
         var descent: CGFloat = 0
         var leading: CGFloat = 0
         let measuredWidth = CGFloat(CTLineGetTypographicBounds(ctLine, &ascent, &descent, &leading))
-        guard measuredWidth > 0 else { return }
+        let glyphHeight = ascent + descent
+        guard measuredWidth > 0, glyphHeight > 0 else { return }
 
-        let scaleX = min(max(lineRect.width / measuredWidth, 0.1), 10)
-        let baselineY = lineRect.minY + descent
+        let scaleY = min(max(lineRect.height / glyphHeight, 0.05), 200)
+        let scaleX = min(max(lineRect.width / measuredWidth, 0.1 * scaleY), 10 * scaleY)
+        let baselineY = lineRect.minY + descent * scaleY
         context.saveGState()
         context.translateBy(x: lineRect.minX, y: baselineY)
-        context.scaleBy(x: scaleX, y: 1)
+        context.scaleBy(x: scaleX, y: scaleY)
         context.textMatrix = .identity
         CTLineDraw(ctLine, context)
         context.restoreGState()
-    }
-
-    private static func fontFittingHeight(_ targetHeight: CGFloat) -> UIFont {
-        let probe = UIFont.systemFont(ofSize: max(targetHeight, 1))
-        let lineHeight = probe.ascender - probe.descender
-        guard lineHeight > 0 else { return probe }
-        let scaledSize = max(probe.pointSize * (targetHeight / lineHeight), 1)
-        return UIFont.systemFont(ofSize: scaledSize)
     }
 }

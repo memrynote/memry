@@ -143,6 +143,30 @@ struct LensOCRTests {
         }
     }
 
+    @Test func recognizePDFThrowsUnreadablePDFForPasswordLockedDocument() async throws {
+        let sample = Self.renderTextImage(
+            lines: ["Confidential Page"],
+            size: CGSize(width: 800, height: 400)
+        )
+        let rawData = try #require(SearchablePDFBuilder.build(pages: [sample], ocrPages: []))
+        let sourceDoc = try #require(PDFDocument(data: rawData))
+        let lockedURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("lens-ocr-locked-\(UUID().uuidString).pdf")
+        let wrote = sourceDoc.write(to: lockedURL, withOptions: [
+            .userPasswordOption: "memry-secret",
+            .ownerPasswordOption: "memry-owner"
+        ])
+        #expect(wrote)
+        defer { try? FileManager.default.removeItem(at: lockedURL) }
+
+        let reopened = try #require(PDFDocument(url: lockedURL))
+        #expect(reopened.isLocked)
+
+        await #expect(throws: LensOCRError.unreadablePDF) {
+            try await VisionLensOCR().recognize(pdfAt: lockedURL)
+        }
+    }
+
     @Test func cancellingRecognitionThrowsCancellationError() async {
         let pages = (0..<5).map { index in
             Self.renderTextImage(

@@ -136,7 +136,7 @@ struct VisionLensOCR: LensTextRecognizing {
             if let maxPages, maxPages <= 0 {
                 return []
             }
-            guard let document = PDFDocument(url: url) else {
+            guard let document = PDFDocument(url: url), !document.isLocked else {
                 Log.capture.error("lens ocr could not open pdf", .code("lens.ocr.unreadablePdf"))
                 throw LensOCRError.unreadablePDF
             }

@@ -91,6 +91,50 @@ struct SearchablePDFBuilderTests {
         #expect(footerPixel.red >= 250 && footerPixel.green >= 250 && footerPixel.blue >= 250)
     }
 
+    @Test func varyingHeightOCRLinesAvoidFontSubsetBloatAndKeepAccurateBounds() throws {
+        let pageSize = CGSize(width: 600, height: 800)
+        let pages = (0..<5).map { _ in Self.solidImage(color: .white, size: pageSize) }
+        let ocrPages: [LensOCRPage] = (0..<5).map { pageIndex in
+            // 15 lines per page with distinct heights so per-height font embedding
+            // would emit dozens of separate font subsets and balloon PDF size.
+            let lines: [LensOCRLine] = (0..<15).map { lineIndex in
+                let height = 0.015 + CGFloat(lineIndex) * 0.0033 + CGFloat(pageIndex) * 0.0007
+                let minY = 0.05 + CGFloat(lineIndex) * 0.06
+                return LensOCRLine(
+                    text: "Page\(pageIndex)Line\(lineIndex) UniqueToken\(pageIndex)_\(lineIndex)",
+                    boundingBox: CGRect(x: 0.08, y: minY, width: 0.72, height: height)
+                )
+            }
+            return LensOCRPage(
+                pageIndex: pageIndex,
+                lines: lines,
+                fullText: lines.map(\.text).joined(separator: "\n")
+            )
+        }
+
+        let pdfData = try #require(SearchablePDFBuilder.build(pages: pages, ocrPages: ocrPages))
+        let document = try #require(PDFDocument(data: pdfData))
+        #expect(document.pageCount == 5)
+
+        // One shared Base-14 reference font with CTM X/Y scaling keeps 75 distinct-height
+        // OCR lines across 5 white pages compact (well under 200 KB vs >1 MB with per-height subsets).
+        #expect(pdfData.count < 200_000)
+
+        for pageIndex in 0..<5 {
+            let pdfPage = try #require(document.page(at: pageIndex))
+            let token = "UniqueToken\(pageIndex)_12"
+            let matches = document.findString(token, withOptions: .caseInsensitive)
+            let selection = try #require(matches.first)
+            #expect(selection.pages.first == pdfPage)
+            let bounds = selection.bounds(for: pdfPage)
+            let expectedLine = ocrPages[pageIndex].lines[12].boundingBox
+            let expectedMinY = expectedLine.minY * pageSize.height
+            let expectedMaxY = expectedLine.maxY * pageSize.height
+            #expect(bounds.midY >= expectedMinY - 15 && bounds.midY <= expectedMaxY + 15)
+            #expect(bounds.minX >= 0 && bounds.maxX <= pageSize.width)
+        }
+    }
+
     @Test func embeddedPageImageRendersRightSideUpAndHandlesRotatedScan() async throws {
         let twoTone = Self.twoToneImage(
             top: .red,
@@ -195,17 +239,17 @@ struct SearchablePDFBuilderTests {
         )
         #expect(cancelled == nil)
     }
+}
 
-    // MARK: - Helpers
-
-    private struct RGBA {
+private extension SearchablePDFBuilderTests {
+    struct RGBA {
         let red: UInt8
         let green: UInt8
         let blue: UInt8
         let alpha: UInt8
     }
 
-    private static func renderTextImage(lines: [String], size: CGSize) -> UIImage {
+    static func renderTextImage(lines: [String], size: CGSize) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -222,7 +266,7 @@ struct SearchablePDFBuilderTests {
         }
     }
 
-    private static func solidImage(color: UIColor, size: CGSize) -> UIImage {
+    static func solidImage(color: UIColor, size: CGSize) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -232,7 +276,7 @@ struct SearchablePDFBuilderTests {
         }
     }
 
-    private static func twoToneImage(top: UIColor, bottom: UIColor, size: CGSize) -> UIImage {
+    static func twoToneImage(top: UIColor, bottom: UIColor, size: CGSize) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -244,7 +288,7 @@ struct SearchablePDFBuilderTests {
         }
     }
 
-    private static func rotatedRightImage(from upright: UIImage) -> UIImage? {
+    static func rotatedRightImage(from upright: UIImage) -> UIImage? {
         let size = upright.size
         let rawSize = CGSize(width: size.height, height: size.width)
         let format = UIGraphicsImageRendererFormat()
@@ -261,7 +305,7 @@ struct SearchablePDFBuilderTests {
         return UIImage(cgImage: cgImage, scale: 1, orientation: .right)
     }
 
-    private static func scannedDocumentImage(size: CGSize, seed: Int) -> UIImage {
+    static func scannedDocumentImage(size: CGSize, seed: Int) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -297,7 +341,7 @@ struct SearchablePDFBuilderTests {
         }
     }
 
-    private static func renderPDFPage(_ page: PDFPage, size: CGSize) -> UIImage? {
+    static func renderPDFPage(_ page: PDFPage, size: CGSize) -> UIImage? {
         guard let cgPage = page.pageRef else { return nil }
         let pageBounds = page.bounds(for: .mediaBox)
         guard pageBounds.width > 0, pageBounds.height > 0 else { return nil }
@@ -319,7 +363,7 @@ struct SearchablePDFBuilderTests {
         }
     }
 
-    private static func pixelRGBA(in image: UIImage, at point: CGPoint) -> RGBA? {
+    static func pixelRGBA(in image: UIImage, at point: CGPoint) -> RGBA? {
         guard let cgImage = image.cgImage else { return nil }
         let pixelX = Int(point.x)
         let pixelY = Int(point.y)

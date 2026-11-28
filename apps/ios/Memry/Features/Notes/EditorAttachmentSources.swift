@@ -111,6 +111,7 @@ struct EditorAttachmentSources: ViewModifier {
         Task {
             // OCR and PDF rendering run off the main actor inside SearchablePDFBuilder.
             guard let payload = await AttachmentPayload.searchableScan(pages) else {
+                Log.capture.error("scanned pdf could not be built", .code("lens.pdf.buildFailed"))
                 composer.endReading()
                 return
             }
