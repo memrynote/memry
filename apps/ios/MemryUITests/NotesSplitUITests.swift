@@ -299,7 +299,8 @@ final class NotesSplitUITests: XCTestCase {
         var beside: String?
         // Enough rows that one sits level with the toolbar.
         for index in 1 ... 16 where beside == nil {
-            let title = "[agent] \(run) row \(index)"
+            // Two digits: `row` matches by CONTAINS, and "row 1" is in "row 10".
+            let title = "[agent] \(run) row \(String(format: "%02d", index))"
             makeNote(title)
             titles.append(title)
             XCTAssertTrue(keyboardToolbar.waitForExistence(timeout: 10), "the body has no keyboard toolbar")
