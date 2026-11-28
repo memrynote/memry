@@ -1101,6 +1101,11 @@ export const commands = {
 	tasksProjectSetLinkPinned: (input: ProjectSetLinkPinnedInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_set_link_pinned", { input }),
 	tasksProjectUnlinkItem: (input: ProjectLinkItemInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_unlink_item", { input }),
 	tasksProjectUpdate: (input: ProjectUpdateInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_update", { input }),
+	savedFiltersCreate: (input: SavedFilterCreateInput) => __TAURI_INVOKE<SavedFilterMutation>("saved_filters_create", { input }),
+	savedFiltersDelete: (id: string) => __TAURI_INVOKE<SavedFilterResult>("saved_filters_delete", { id }),
+	savedFiltersList: () => __TAURI_INVOKE<SavedFilterListView>("saved_filters_list"),
+	savedFiltersReorder: (input: SavedFilterReorderInput) => __TAURI_INVOKE<SavedFilterResult>("saved_filters_reorder", { input }),
+	savedFiltersUpdate: (input: SavedFilterUpdateInput) => __TAURI_INVOKE<SavedFilterMutation>("saved_filters_update", { input }),
 	/**  Bookmarks each item not bookmarked yet and answers how many it made. */
 	bookmarksBulkCreate: (items: BookmarkItemInput[]) => __TAURI_INVOKE<number>("bookmarks_bulk_create", { items }),
 	/**  Removes each bookmark of `bookmark_ids` and answers how many it removed. */
@@ -1291,6 +1296,9 @@ export const events = {
 	reminderDueEvent: makeEvent<ReminderDueEvent, ReminderDueEvent>("reminder-due-event"),
 	reminderSnoozedEvent: makeEvent<ReminderSnoozedEvent, ReminderSnoozedEvent>("reminder-snoozed-event"),
 	reminderUpdatedEvent: makeEvent<ReminderUpdatedEvent, ReminderUpdatedEvent>("reminder-updated-event"),
+	savedFilterCreatedEvent: makeEvent<SavedFilterCreatedEvent, SavedFilterCreatedEvent>("saved-filter-created-event"),
+	savedFilterDeletedEvent: makeEvent<SavedFilterDeletedEvent, SavedFilterDeletedEvent>("saved-filter-deleted-event"),
+	savedFilterUpdatedEvent: makeEvent<SavedFilterUpdatedEvent, SavedFilterUpdatedEvent>("saved-filter-updated-event"),
 	settingsChangedEvent: makeEvent<SettingsChangedEvent, SettingsChangedEvent>("settings-changed-event"),
 	settingsOpenSectionEvent: makeEvent<SettingsOpenSectionEvent, SettingsOpenSectionEvent>("settings-open-section-event"),
 	stickyDraftsChangedEvent: makeEvent<StickyDraftsChangedEvent, StickyDraftsChangedEvent>("sticky-drafts-changed-event"),
@@ -5166,6 +5174,79 @@ export type SameDayEntryView = {
 export type SandboxInfo = {
 	path: string,
 	exists: boolean,
+};
+
+/**  `SavedFilterCreateSchema`. */
+export type SavedFilterCreateInput = {
+	name: string,
+	config: Value,
+	expression?: Value | null,
+};
+
+/**  A saved filter was made (`saved-filters:created`). */
+export type SavedFilterCreatedEvent = {
+	savedFilter: SavedFilterView,
+};
+
+/**  A saved filter was deleted (`saved-filters:deleted`). */
+export type SavedFilterDeletedEvent = {
+	id: string,
+};
+
+/**  `SavedFilterListResponse`. */
+export type SavedFilterListView = {
+	savedFilters: SavedFilterView[],
+};
+
+/**  The envelope of a create or update: `{ success, savedFilter, error? }`. */
+export type SavedFilterMutation = {
+	success: boolean,
+	savedFilter: SavedFilterView | null,
+	error?: string | null,
+};
+
+/**  `SavedFilterReorderSchema`. */
+export type SavedFilterReorderInput = {
+	ids: string[],
+	positions: number[],
+};
+
+/**  The envelope of a delete or reorder: `{ success, error? }`. */
+export type SavedFilterResult = {
+	success: boolean,
+	error?: string | null,
+};
+
+/**
+ *  `SavedFilterUpdateSchema`. A JSON `null` `expression` clears the advanced rules; an absent
+ *  one leaves them alone.
+ */
+export type SavedFilterUpdateInput = {
+	id: string,
+	name?: string | null,
+	config?: Value | null,
+	starred?: boolean | null,
+	expression?: Value | null,
+	position?: number | null,
+};
+
+/**  A saved filter's name, config, star, rules or position changed (`saved-filters:updated`). */
+export type SavedFilterUpdatedEvent = {
+	id: string,
+	savedFilter: SavedFilterView,
+};
+
+/**
+ *  `SavedFilter`. `config` and `expression` are the stored JSON, verbatim; `createdAt` is empty
+ *  for a filter that carries none.
+ */
+export type SavedFilterView = {
+	id: string,
+	name: string,
+	config: Value,
+	expression: Value | null,
+	position: number,
+	createdAt: string,
 };
 
 /**

@@ -10,6 +10,7 @@ mod projects;
 pub mod reminder_contract;
 pub mod reminder_service;
 pub mod reminders;
+pub mod saved_filters;
 pub mod service;
 pub mod write_contract;
 mod writes;
