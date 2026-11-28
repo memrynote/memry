@@ -1,10 +1,14 @@
-# Splits tauri-builds.jq's matrix for Desktop Tauri CI's three build jobs. A leg without `shard` runs
-# in build (debug builds, the unsharded e2e platforms). A sharded platform builds once in e2e_build
-# (its `shard: 1` leg without the shard) and runs each `shard` of `shards` in e2e. e2e_any says
-# whether e2e_build has a leg: a job with an empty matrix fails. scripts/ci-tier.test.mjs runs it.
+# Splits tauri-builds.jq's matrix for Desktop Tauri CI's build jobs and per-OS sharded e2e chains.
+# A leg without `shard` or `multi` runs in `build` (debug builds, unsharded e2e platforms). Each
+# sharded platform (`linux-x64`, `windows-x64`) gets its own `e2e_build_<os>` and `e2e_<os>` pair
+# so Linux e2e shards start immediately when Linux finishes building instead of waiting for Windows.
+# scripts/ci-tier.test.mjs runs it.
 {
-  build: {include: [.include[] | select(.shard == null)]},
-  e2e_build: {include: [.include[] | select(.shard == 1) | del(.shard)]},
-  e2e: {include: [.include[] | select(.shard != null)]},
-  e2e_any: any(.include[]; .shard != null)
+  build: {include: [.include[] | select(.shard == null and .multi == null)]},
+  e2e_build_linux: {include: [.include[] | select(.platform == "linux-x64" and .shard == 1) | del(.shard)]},
+  e2e_linux: {include: [.include[] | select(.platform == "linux-x64" and (.shard != null or .multi == true))]},
+  e2e_linux_any: any(.include[]; .platform == "linux-x64" and .shard != null),
+  e2e_build_windows: {include: [.include[] | select(.platform == "windows-x64" and .shard == 1) | del(.shard)]},
+  e2e_windows: {include: [.include[] | select(.platform == "windows-x64" and (.shard != null or .multi == true))]},
+  e2e_windows_any: any(.include[]; .platform == "windows-x64" and .shard != null)
 }
