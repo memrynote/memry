@@ -414,13 +414,15 @@ impl TokenManager {
         (until > now).then(|| (until - now).as_millis() as u64)
     }
 
-    /// Records a 401 and arms the next window. The window gives a transient
-    /// 401 room to clear, and `AUTH_TOKEN_EXPIRED` is never transient: the
-    /// refresh token's own `exp` passed, so it latches permanently at once.
+    /// Records a 401 and arms the next window, which gives a transient 401
+    /// room to clear. The server's two verdicts on the token latch
+    /// permanently at once (chapter 02 §2.10): `AUTH_TOKEN_EXPIRED` is its own
+    /// `exp` passing, and `AUTH_INVALID_TOKEN` a token the server no longer
+    /// holds live, after which it revoked every token of the device (§2.9).
     fn reject(&self, code: &str) -> AuthError {
         let mut latch = self.latch.lock().unwrap_or_else(|e| e.into_inner());
         latch.count += 1;
-        if code == "AUTH_TOKEN_EXPIRED" {
+        if matches!(code, "AUTH_TOKEN_EXPIRED" | "AUTH_INVALID_TOKEN") {
             latch.count = REFRESH_REJECT_TERMINAL_ATTEMPTS;
         }
         if latch.count >= REFRESH_REJECT_TERMINAL_ATTEMPTS {
