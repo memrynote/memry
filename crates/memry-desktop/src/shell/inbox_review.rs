@@ -158,7 +158,7 @@ impl SnoozeDueItem {
 
 /// `resolveAttachmentUrl`: the URL of a vault-relative file that exists. The path is synced
 /// from peers, so one that leaves the vault (`..`, absolute) has no URL.
-fn file_url(vault: &Path, relative: &str) -> Option<String> {
+pub(crate) fn file_url(vault: &Path, relative: &str) -> Option<String> {
     let relative = Path::new(relative);
     let inside = relative
         .components()

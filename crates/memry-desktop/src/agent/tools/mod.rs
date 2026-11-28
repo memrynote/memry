@@ -10,12 +10,14 @@
 
 mod note_sync;
 mod read_help;
+mod read_inbox;
 mod read_journal;
 mod read_notes;
 mod read_tasks;
 
 use std::fmt::Display;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use memry_core::seams::secure_store::SecureStore;
@@ -67,6 +69,18 @@ impl VaultToolHost for DesktopToolHost {
                     .map_err(internal)?
                     .map(ToolReply::new)
             }
+            _ if read_inbox::TOOLS.contains(&tool) => {
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                let now = now_ms();
+                tokio::task::spawn_blocking(move || {
+                    read_inbox::call(&tool, &args, &open, identity, now)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
             _ if read_notes::TOOLS.contains(&tool) || read_journal::TOOLS.contains(&tool) => {
                 let open = self.open_vault()?;
                 let eligible = sync_eligible(&self.session);
@@ -112,6 +126,14 @@ fn note_reads(
 
 fn arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+        })
 }
 
 fn internal(error: impl Display) -> ToolError {
