@@ -22,7 +22,8 @@ import { scanRawHtml } from './raw-html'
  * what `tokenize` hands the inline parser as one block: a paragraph, up to a
  * blank line or the line a block starts on (`endsParagraphBefore`), or the
  * lines of a quote and the lazy lines after them. A heading, a list item, a
- * table row and a setext heading are one line. The text is read left to right
+ * table row and a setext heading are one line, and a heading's equals-sign
+ * underline starts no block. The text is read left to right
  * as `parseInline` reads it (`code-spans.ts`): a backtick inside a strike, a
  * bold or an italic run, or a link, that opened before it, is that run's text
  * and not a span's opener. The text between the runs a span pairs, line breaks
@@ -46,6 +47,8 @@ export function maskCodeAcrossLines(markdown: string): string {
     if (text) texts.push([text.from, text.to])
     text = null
   }
+  /** Whether the line being read is the underline of the heading above it, which starts no block. */
+  let underline = false
   let offset = 0
   for (let index = 0; index < lines.length; index++) {
     const raw = lines[index]
@@ -53,6 +56,10 @@ export function maskCodeAcrossLines(markdown: string): string {
     const start = offset
     const end = start + line.length
     offset += raw.length + 1
+    if (underline) {
+      underline = false
+      continue
+    }
     if (line.trim() === '') {
       if (fence) fenceLines.add(index)
       else flush()
@@ -113,8 +120,11 @@ export function maskCodeAcrossLines(markdown: string): string {
       }
       texts.push([start, end])
     } else if (QUOTE_LINE.test(line)) text = { from: start, to: end, quote: true }
-    else if (RULE.test(line) || endsParagraphBefore(line, next)) texts.push([start, end])
-    else text = { from: start, to: end, quote: false }
+    else if (RULE.test(line) || endsParagraphBefore(line, next)) {
+      texts.push([start, end])
+      // `tokenize` takes a line and the equals signs under it as one heading, so they start no paragraph.
+      underline = !RULE.test(line) && !ATX_HEADING.test(line) && SETEXT_UNDERLINE.test(next ?? '')
+    } else text = { from: start, to: end, quote: false }
   }
   flush()
   const blanked =
@@ -159,6 +169,10 @@ function withoutTagTicks(text: string): string {
 /** `tokenize`'s fence opener and closer: the run, then the info string. */
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/
 const QUOTE_LINE = /^\s{0,3}>/
+/** `tokenize`'s ATX heading, which it reads before a setext one. */
+const ATX_HEADING = /^#{1,6}\s+./
+/** `tokenize`'s setext heading underline: it takes `=` signs only, a dashed one is a rule. */
+const SETEXT_UNDERLINE = /^=+\s*$/
 /** A list item's line: its indent, marker, the blanks after it, a task box and what follows. */
 const ITEM_LINE = /^(\s*)([-*+]|\d+[.)])(\s+)(?!\s)(\[[ xX]\] )?(.*)$/
 /** `tokenize`'s thematic break, a dashed one included, which `endsParagraphBefore` leaves to a setext underline. */

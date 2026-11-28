@@ -11,13 +11,13 @@
  * ``` ~~a ` b~~ c ` d ``` opens no span: the strike took it first, and its text
  * holds no other backtick.
  *
- * `parseInline` is `findClosingBracket`, `findClosingParen` and `parseDelimited`
- * from each opener, which costs a scan to the end of the text per opener that no
- * closer matches. Each of those scans steps over a backslash and the character
- * after it, so from any position after a character that is no backslash it
- * pairs what a single pass from the start of the text pairs. One pass per text
- * answers every opener in it, as the core's seed answers them
- * (`crates/memry-core/src/crdt/markdown_seed/closers.rs`).
+ * Run from each opener, `findClosingBracket`, `findClosingParen` and
+ * `parseDelimited` scan to the end of the text when no closer matches, which
+ * costs a scan per opener in a text of unclosed ones. Each steps over a
+ * backslash and the character after it, so from any position after a character
+ * that is no backslash it pairs what a single pass from the start of the text
+ * pairs. One pass per text answers every opener in it, as the core's seed
+ * answers them (`crates/memry-core/src/crdt/markdown_seed/closers.rs`).
  */
 
 /** What a backslash escapes in `parseInline`, besides a line break. */
