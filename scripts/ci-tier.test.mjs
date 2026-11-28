@@ -230,6 +230,7 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
       macos: true,
       ...noOsLegs,
       rust_linux_arm64: false,
+      rust_models: false,
       post_merge: false
     })
   })
@@ -725,6 +726,9 @@ function rustLegEntries(out, warm = false) {
       'mac',
       out.rust_macos,
       '--arg',
+      'models',
+      String(out.rust_models),
+      '--arg',
       'event',
       out.event,
       '--arg',
@@ -849,17 +853,19 @@ describe('ci matrices', () => {
   const shell = 'crates/memry-desktop/src/shell/paths.rs'
   const pr = (...lines) => tier({ files: [shell], patches: { [shell]: hunk(...lines) } })
 
-  it('runs the model steps in one job per OS on the full tier, in their own job on windows-11-arm', () => {
+  it('runs the model steps in their own job on Linux/Windows and path-gates them in the merge queue', () => {
     const out = tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] })
     assert.deepEqual(modelLegs(out), [
-      'ubuntu-22.04 seams',
+      'ubuntu-22.04 models',
       'macos-15 all',
       'macos-15-intel all',
-      'windows-2022 seams',
+      'windows-2022 models',
       'windows-11-arm models'
     ])
     const queue = tier({ event: 'merge_group', base: '', files: [shell] })
-    assert.deepEqual(modelLegs(queue), ['ubuntu-22.04 seams', 'windows-2022 seams'])
+    assert.deepEqual(modelLegs(queue), [])
+    const queueMl = tier({ event: 'merge_group', base: '', files: ['crates/memry-ml/src/lib.rs'] })
+    assert.deepEqual(modelLegs(queueMl), ['ubuntu-22.04 models', 'windows-2022 models'])
   })
 
   it('runs no model steps on the fast tier', () => {
@@ -918,8 +924,10 @@ describe('ci matrices', () => {
     ]) {
       assert.deepEqual(rustLegs(out), [
         ...linuxRust,
+        'ubuntu-22.04 models',
         ...mac,
         ...windowsRust,
+        'windows-2022 models',
         ...armRust,
         ...perfRust
       ])
@@ -954,9 +962,11 @@ describe('ci matrices', () => {
     const out = tier({ base: 'main', files: [shell], patches: {} })
     assert.deepEqual(rustLegs(out), [
       ...linuxRust,
+      'ubuntu-22.04 models',
       'macos-15 all',
       'macos-15-intel all',
       ...windowsRust,
+      'windows-2022 models',
       ...armRust,
       ...perfRust
     ])
@@ -979,9 +989,11 @@ describe('ci matrices', () => {
     const out = tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] })
     assert.deepEqual(rustLegs(out), [
       ...linuxRust,
+      'ubuntu-22.04 models',
       'macos-15 all',
       'macos-15-intel all',
       ...windowsRust,
+      'windows-2022 models',
       ...armRust,
       ...perfRust
     ])
@@ -1195,6 +1207,7 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
       macos: true,
       ...allOsLegs,
       rust_linux_arm64: true,
+      rust_models: true,
       post_merge: false
     })
   })
@@ -1234,8 +1247,19 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     assert.equal(out.swift, true)
     assert.equal(out.intel, false)
     assert.equal(out.rust_linux_arm64, false)
-    assert.deepEqual(rustLegs(out), ['macos-15 all', ...armRust, ...perfRust])
-    assert.deepEqual(modelLegs(out), ['macos-15 all', 'windows-11-arm models'])
+    assert.deepEqual(rustLegs(out), [
+      'macos-15 all',
+      ...armRust,
+      'ubuntu-22.04 models',
+      'windows-2022 models',
+      ...perfRust
+    ])
+    assert.deepEqual(modelLegs(out), [
+      'macos-15 all',
+      'windows-11-arm models',
+      'ubuntu-22.04 models',
+      'windows-2022 models'
+    ])
     assert.deepEqual(tauriBuilds(out), [
       'macos-arm64 debug',
       'macos-arm64 e2e',
@@ -1569,6 +1593,8 @@ describe('ci tier cache-warm legs', () => {
     assert.deepEqual(rustLegs(scheduled(false), true), [
       'macos-15 all',
       ...armRust,
+      'ubuntu-22.04 models',
+      'windows-2022 models',
       ...perfRust,
       ...warmed
     ])
@@ -1599,7 +1625,13 @@ describe('ci tier cache-warm legs', () => {
 
   it('adds nothing to a run that is not the warm run', () => {
     assert.deepEqual(rustLegs(scheduled(true)), [])
-    assert.deepEqual(rustLegs(scheduled(false)), ['macos-15 all', ...armRust, ...perfRust])
+    assert.deepEqual(rustLegs(scheduled(false)), [
+      'macos-15 all',
+      ...armRust,
+      'ubuntu-22.04 models',
+      'windows-2022 models',
+      ...perfRust
+    ])
   })
 
   it('names a cron that rust-ci.yml schedules', () => {

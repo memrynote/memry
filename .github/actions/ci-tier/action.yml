@@ -69,6 +69,9 @@ outputs:
   rust_linux_arm64:
     description: The Linux arm64 memry-ml-worker leg runs (full tier, the merge queue included, or a fast-tier PR that touches the worker, its native inputs, the vectors and tessdata its tests read, or their CI)
     value: ${{ steps.tier.outputs.rust_linux_arm64 }}
+  rust_models:
+    description: The memry-ml / memry-ml-worker model and smoke legs run on Linux and Windows (every full push/schedule/dispatch/full-ci, and a merge queue group that touches ML, the worker, media, native inputs, vectors, tessdata, Cargo or rust-ci)
+    value: ${{ steps.tier.outputs.rust_models }}
   post_merge:
     description: >-
       `covered` for a push to feat/tauri-v2 whose SHA passed this workflow in the merge queue and
