@@ -291,16 +291,24 @@ export function extractInlineColorRuns(blocks: BlockNode[]): {
   return { blocks: wrapBlocks(blocks), replacements }
 }
 
+/**
+ * `markdown` with each token spelled as the tag it stands for. A backslash
+ * before a token is the text's own: the writer escapes one only where an escape
+ * would have meaning, and the token's first character has none. Before the tag
+ * that stands in its place an odd run of backslashes is an escape, which the
+ * reader (`maskInlineColorSpans`) takes the tag to be text for, so the run's
+ * last backslash is doubled: `C:\` ends a coloured run as `C:\\</span>`.
+ */
 export function restoreInlineColorTokens(
   markdown: string,
   replacements: Map<string, string>
 ): string {
   if (replacements.size === 0) return markdown
-  let out = markdown
-  for (const [token, html] of replacements) {
-    out = out.split(token).join(html)
-  }
-  return out
+  return markdown.replace(TOKEN_REGEX, (token, _open: string | undefined, at: number) => {
+    const html = replacements.get(token)
+    if (html === undefined) return token
+    return isBackslashEscaped(markdown, at) ? `\\${html}` : html
+  })
 }
 
 // ---------------------------------------------------------------------------
