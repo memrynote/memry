@@ -193,8 +193,18 @@ Usage Metrics. The batch's `appVersion` is the marketing version plus the build 
 (`0.1.0+1017`), since every TestFlight build shares one marketing version, so a new build emits
 `app_update_installed` with the previous value as `from_version`. Error- and fault-level `Log`
 lines become `app_error_seen`, and MetricKit's crash
-diagnostics become `app_crashed` on the next launch, coded by Mach exception and signal
-(`EXC_BAD_ACCESS:SIGSEGV`). Symbolicated stacks stay in TestFlight and Xcode Organizer.
+diagnostics become `app_crashed` on the next launch, coded by Mach exception and signal, then
+the termination namespace and code when MetricKit gives one
+(`EXC_CRASH:SIGKILL:FRONTBOARD:0x8badf00d`). A hang becomes `app_error_seen` with the code
+`APP_HANG`. Both carry up to 24 frames of the crashed or hung thread as `binary+offset` in
+`error.stack`, with no binary UUID, because the server's redaction replaces any UUID.
+
+The same diagnostic also goes to the on-device diagnostic log, which in-app feedback attaches
+when the user opts in: one `metrickit` summary line, then up to 64 `metrickit frame` lines of
+binary name, binary UUID and offset (`apps/ios/Memry/Core/DiagnosticLog.swift`). Neither copy
+holds MetricKit's own text, such as the termination reason or an exception message. Each
+TestFlight run keeps the build's dSYMs as a workflow artifact, and `atos` turns a frame into a
+symbol; `apps/ios/AGENTS.md` has the command.
 
 ### What Ships
 
