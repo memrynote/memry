@@ -1214,8 +1214,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.partitions_linux || '[{"os":"ubuntu-22.04","part":"tests","partition":"1/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"2/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"3/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"4/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"5/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"6/6","tests":true}]') }}
     defaults: *test-archive-defaults
-    env: &test-partition-env
-      # Retries in the merge queue, as in lint-and-test.
+    env: &test-partition-env # Retries in the merge queue, as in lint-and-test.
       NEXTEST_PROFILE: ${{ github.event_name == 'merge_group' && 'merge-queue' || 'default' }}
     steps: &test-partition-steps
       - name: Checkout
