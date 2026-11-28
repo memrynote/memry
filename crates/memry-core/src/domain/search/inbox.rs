@@ -18,9 +18,11 @@ use std::collections::BTreeMap;
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::file_text::{self, FileTextOwner};
+use crate::storage::nested_tx;
 
 use super::failed;
-use super::maintenance::{Reindexed, Stamps, merged, stamped};
+use super::maintenance::{Reindexed, Stamps, join_content, merged, stamped};
 
 /// `index_meta` key: the `fts_inbox` watermark.
 pub const INBOX_WATERMARK_KEY: &str = "watermark.fts_inbox";
@@ -111,6 +113,8 @@ pub(super) fn index_item(
     else {
         return Ok(());
     };
+    let extracted = file_text::extracted_text_for(index, &FileTextOwner::inbox(id))?;
+    let body = join_content(content.unwrap_or_default(), extracted);
     index
         .execute(
             "INSERT INTO fts_inbox (id, title, content, transcription, source_title)
@@ -118,7 +122,7 @@ pub(super) fn index_item(
             params![
                 id,
                 title.unwrap_or_default(),
-                content.unwrap_or_default(),
+                body,
                 transcription.unwrap_or_default(),
                 source_title.unwrap_or_default(),
             ],
@@ -126,4 +130,18 @@ pub(super) fn index_item(
         .map_err(failed)?;
     done.inbox_indexed += 1;
     Ok(())
+}
+
+/// Refreshes one inbox capture's `fts_inbox` row in place without moving
+/// `index_meta` watermarks, so newly extracted attachment text becomes
+/// searchable immediately.
+pub fn refresh_inbox_fts(
+    data: &Connection,
+    index: &Connection,
+    id: &str,
+) -> Result<(), StorageError> {
+    file_text::validate_owner(&FileTextOwner::inbox(id))?;
+    let tx = nested_tx::begin(index).map_err(failed)?;
+    index_item(data, &tx, id, &mut Reindexed::default())?;
+    tx.commit().map_err(failed)
 }

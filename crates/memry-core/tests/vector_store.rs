@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use memry_core::api::errors::StorageError;
-use memry_core::storage::migrations::user_version;
+use memry_core::storage::migrations::{INDEX_MIGRATIONS, latest_version, user_version};
 use memry_core::storage::vector_db::{
     self, Attempt, NoteState, VECTOR_BYTES, VectorBytes, VectorStore,
 };
@@ -357,7 +357,7 @@ fn scan_and_counts_skip_another_vector_key() {
 }
 
 #[test]
-fn a_vault_with_vectors_keeps_index_db_at_version_3() {
+fn a_vault_with_vectors_keeps_index_db_at_its_schema_version() {
     let scratch = Scratch::new("vault");
     let data = open_data(&scratch.0.join("data.db")).expect("data.db");
     let index = open_index(&scratch.0.join("index.db")).expect("index.db");
@@ -367,7 +367,10 @@ fn a_vault_with_vectors_keeps_index_db_at_version_3() {
     let reopened = open_index(&scratch.0.join("index.db")).expect("reopen index.db");
 
     assert!(reopened.rebuild_reason.is_none());
-    assert_eq!(with(&reopened.db, user_version), 3);
+    assert_eq!(
+        with(&reopened.db, user_version),
+        latest_version(INDEX_MIGRATIONS)
+    );
     assert!(with(&data, user_version) >= 17);
 }
 

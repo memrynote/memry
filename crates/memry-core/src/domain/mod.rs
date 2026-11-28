@@ -21,6 +21,8 @@ pub mod calendar;
 pub mod calendar_items;
 pub mod canvas;
 pub mod embedding_input;
+pub mod file_text;
+pub mod file_text_attachments;
 pub mod folders;
 pub mod inbox;
 pub mod journal;

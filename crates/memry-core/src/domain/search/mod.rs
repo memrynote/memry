@@ -67,6 +67,7 @@ use std::collections::HashSet;
 use rusqlite::{Connection, OptionalExtension as _, ToSql, params};
 
 use crate::api::errors::StorageError;
+use crate::domain::file_text::FileTextOwner;
 
 mod body_cache;
 mod filter;
@@ -85,10 +86,25 @@ pub(crate) mod source;
 
 pub(crate) use body_cache::body_version;
 pub use filter::{ModifiedRange, SearchFilter, SearchType};
-pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY};
+pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY, refresh_inbox_fts};
 pub use maintenance::{
-    DATA_VERSION_KEY, NOTES_WATERMARK_KEY, Reindexed, STAMPS_KEY, TASKS_WATERMARK_KEY, reindex,
+    DATA_VERSION_KEY, NOTES_WATERMARK_KEY, Reindexed, STAMPS_KEY, TASKS_WATERMARK_KEY,
+    refresh_note_fts, reindex,
 };
+
+/// Refreshes a single note/journal or inbox capture's FTS row without touching
+/// `index_meta` watermarks.
+pub fn refresh_owner_fts(
+    data: &Connection,
+    index: &Connection,
+    owner: &FileTextOwner,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    match owner {
+        FileTextOwner::Note { id } => refresh_note_fts(data, index, id, now_ms),
+        FileTextOwner::Inbox { id } => refresh_inbox_fts(data, index, id),
+    }
+}
 pub use pass::{CATCH_UP_ROUNDS, PASS_KEY, REINDEX_BATCH, ReindexPass, ReindexStep};
 pub use snippet::SnippetSegment;
 
