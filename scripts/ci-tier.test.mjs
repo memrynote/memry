@@ -1102,6 +1102,77 @@ describe('paths-changed', () => {
     assert.equal(pathsChanged(largeDiff('apps/docs/x.md', 3000), '^crates/'), 'true')
     assert.equal(pathsChanged(largeDiff('apps/docs/x.md'), '^crates/'), 'false')
   })
+
+  it('diffs a merge_group range against origin, counts renames and fails open on errors', () => {
+    const bare = join(scratch, 'mq-origin.git')
+    const work = join(scratch, 'mq-work')
+    const clone = join(scratch, 'mq-clone')
+    const git = (cwd, args) => {
+      const r = spawnSync('git', args, { cwd, encoding: 'utf8' })
+      assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
+      return r.stdout.trim()
+    }
+    git(scratch, ['init', '--bare', bare])
+    git(bare, ['config', 'uploadpack.allowFilter', 'true'])
+    git(bare, ['config', 'uploadpack.allowAnySHA1InWant', 'true'])
+    git(scratch, ['clone', bare, work])
+    git(work, ['config', 'user.email', 'ci@example.com'])
+    git(work, ['config', 'user.name', 'CI'])
+
+    writeTree(work, {
+      'apps/docs/readme.md': 'v1\n',
+      'crates/memry-core/src/lib.rs': 'pub fn a() {}\n'
+    })
+    git(work, ['add', '.'])
+    git(work, ['commit', '-m', 'base'])
+    const baseSha = git(work, ['rev-parse', 'HEAD'])
+
+    // Docs-only commit
+    writeTree(work, { 'apps/docs/readme.md': 'v2\n' })
+    git(work, ['add', '.'])
+    git(work, ['commit', '-m', 'docs'])
+    const docsSha = git(work, ['rev-parse', 'HEAD'])
+
+    // Rename out of crates/ into apps/docs/
+    git(work, ['mv', 'crates/memry-core/src/lib.rs', 'apps/docs/old-lib.rs'])
+    git(work, ['commit', '-m', 'rename out of crates'])
+    const renameSha = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['push', 'origin', 'HEAD:refs/heads/feat/tauri-v2'])
+
+    // Shallow sparse clone, mirroring actions/checkout@v6 sparse-checkout: .github
+    git(scratch, ['clone', '--depth=1', '--filter=blob:none', `file://${bare}`, clone])
+
+    const runRange = (env) => {
+      const r = spawnSync('bash', [join(pathsAction, 'range.sh')], {
+        cwd: clone,
+        env: { PATH: process.env.PATH, INCLUDE: '^crates/', EXCLUDE: '^$', ...env },
+        encoding: 'utf8'
+      })
+      assert.equal(r.status, 0, r.stderr)
+      return r.stdout.trim()
+    }
+
+    assert.equal(runRange({ MQ_BASE_SHA: baseSha, MQ_HEAD_SHA: docsSha }), 'false')
+    assert.equal(
+      runRange({
+        MQ_BASE_SHA: baseSha,
+        MQ_HEAD_SHA: docsSha,
+        INCLUDE: '.',
+        EXCLUDE: '^apps/docs/'
+      }),
+      'false'
+    )
+    assert.equal(runRange({ MQ_BASE_SHA: docsSha, MQ_HEAD_SHA: renameSha }), 'true')
+    assert.equal(runRange({ MQ_BASE_SHA: '', MQ_HEAD_SHA: docsSha }), 'true')
+    assert.equal(
+      runRange({ MQ_BASE_SHA: '0000000000000000000000000000000000000000', MQ_HEAD_SHA: docsSha }),
+      'true'
+    )
+    assert.equal(
+      runRange({ MQ_BASE_SHA: baseSha, MQ_HEAD_SHA: 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef' }),
+      'true'
+    )
+  })
 })
 
 describe('ci tier outside PRs into feat/tauri-v2', () => {
