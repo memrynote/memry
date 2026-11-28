@@ -1,5 +1,4 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { createMockApi } from '@tests/setup-dom'
 import {
   savedFiltersService,
   onSavedFilterCreated,
@@ -7,50 +6,125 @@ import {
   onSavedFilterDeleted
 } from './saved-filters-service'
 
+const commands = vi.hoisted(() => ({
+  savedFiltersList: vi.fn(),
+  savedFiltersCreate: vi.fn(),
+  savedFiltersUpdate: vi.fn(),
+  savedFiltersDelete: vi.fn(),
+  savedFiltersReorder: vi.fn()
+}))
+type Listener = (event: { payload: unknown }) => void
+const listeners = vi.hoisted(() => new Map<string, Listener>())
+const events = vi.hoisted(() => {
+  const event = (name: string) => ({
+    listen: vi.fn((handler: Listener) => {
+      listeners.set(name, handler)
+      return Promise.resolve(() => listeners.delete(name))
+    })
+  })
+  return {
+    savedFilterCreatedEvent: event('created'),
+    savedFilterUpdatedEvent: event('updated'),
+    savedFilterDeletedEvent: event('deleted')
+  }
+})
+
+vi.mock('../../../generated/bindings', () => ({ commands, events }))
+
+const config = {
+  filters: {
+    search: '',
+    projectIds: [],
+    priorities: [],
+    tags: ['x'],
+    dueDate: { type: 'any' as const },
+    statusIds: [],
+    completion: 'active' as const,
+    repeatType: 'all' as const,
+    hasTime: 'all' as const
+  },
+  starred: true
+}
+const view = {
+  id: 'f1',
+  name: 'Mine',
+  config,
+  expression: { match: 'all', rules: [] },
+  position: 0,
+  createdAt: '2026-01-01T00:00:00.000Z'
+}
+const filter = {
+  id: 'f1',
+  name: 'Mine',
+  config,
+  position: 0,
+  createdAt: '2026-01-01T00:00:00.000Z'
+}
+
+beforeEach(() => {
+  for (const command of Object.values(commands)) command.mockReset()
+  listeners.clear()
+})
+
 describe('saved-filters-service', () => {
-  let api: any
+  it('answers list, create and update in the saved-filters channel shapes', async () => {
+    commands.savedFiltersList.mockResolvedValue({ savedFilters: [view] })
+    commands.savedFiltersCreate.mockResolvedValue({ success: true, savedFilter: view })
+    commands.savedFiltersUpdate.mockResolvedValue({ success: true, savedFilter: view })
 
-  beforeEach(() => {
-    api = createMockApi()
-    api.savedFilters.list = vi.fn().mockResolvedValue({ savedFilters: [] })
-    api.savedFilters.create = vi.fn().mockResolvedValue({ success: true, savedFilter: null })
-    api.savedFilters.update = vi.fn().mockResolvedValue({ success: true, savedFilter: null })
-    api.savedFilters.delete = vi.fn().mockResolvedValue({ success: true })
-    api.savedFilters.reorder = vi.fn().mockResolvedValue({ success: true })
-
-    api.onSavedFilterCreated = vi.fn().mockReturnValue(() => {})
-    api.onSavedFilterUpdated = vi.fn().mockReturnValue(() => {})
-    api.onSavedFilterDeleted = vi.fn().mockReturnValue(() => {})
-    ;(window as Window & { api: unknown }).api = api
+    expect(await savedFiltersService.list()).toEqual({ savedFilters: [filter] })
+    expect(await savedFiltersService.create({ name: 'Mine', config })).toEqual({
+      success: true,
+      savedFilter: filter
+    })
+    expect(commands.savedFiltersCreate).toHaveBeenCalledWith({ name: 'Mine', config })
+    expect(await savedFiltersService.update({ id: 'f1', name: 'Mine' })).toEqual({
+      success: true,
+      savedFilter: filter
+    })
+    expect(commands.savedFiltersUpdate).toHaveBeenCalledWith({ id: 'f1', name: 'Mine' })
   })
 
-  it('forwards saved filter CRUD and reorder operations', async () => {
-    await savedFiltersService.list()
-    expect(api.savedFilters.list).toHaveBeenCalled()
+  it('keeps the not-found envelope and lets a rejection reject', async () => {
+    const notFound = 'errors:savedFilter.notFound'
+    commands.savedFiltersUpdate.mockResolvedValue({
+      success: false,
+      savedFilter: null,
+      error: notFound
+    })
+    commands.savedFiltersDelete.mockResolvedValue({ success: false, error: notFound })
+    commands.savedFiltersReorder.mockRejectedValue({ kind: 'invalid', code: 'invalid_input' })
 
-    const createInput = { name: 'My Filter', config: { filters: {}, sort: undefined } }
-    await savedFiltersService.create(createInput)
-    expect(api.savedFilters.create).toHaveBeenCalledWith(createInput)
-
-    const updateInput = { id: 'filter-1', name: 'Updated' }
-    await savedFiltersService.update(updateInput)
-    expect(api.savedFilters.update).toHaveBeenCalledWith(updateInput)
-
-    await savedFiltersService.delete('filter-1')
-    expect(api.savedFilters.delete).toHaveBeenCalledWith('filter-1')
-
-    await savedFiltersService.reorder(['filter-1', 'filter-2'], [0, 1])
-    expect(api.savedFilters.reorder).toHaveBeenCalledWith(['filter-1', 'filter-2'], [0, 1])
+    expect(await savedFiltersService.update({ id: 'gone', config })).toEqual({
+      success: false,
+      savedFilter: null,
+      error: notFound
+    })
+    expect(commands.savedFiltersUpdate).toHaveBeenCalledWith({ id: 'gone', config })
+    expect(await savedFiltersService.delete('gone')).toEqual({ success: false, error: notFound })
+    expect(commands.savedFiltersDelete).toHaveBeenCalledWith('gone')
+    await expect(savedFiltersService.reorder(['f1'], [])).rejects.toMatchObject({
+      kind: 'invalid'
+    })
+    expect(commands.savedFiltersReorder).toHaveBeenCalledWith({ ids: ['f1'], positions: [] })
   })
 
-  it('registers saved filter event subscriptions', () => {
-    const unsubscribe = vi.fn()
-    api.onSavedFilterCreated = vi.fn(() => unsubscribe)
-    api.onSavedFilterUpdated = vi.fn(() => unsubscribe)
-    api.onSavedFilterDeleted = vi.fn(() => unsubscribe)
+  it('delivers the saved filter events with the filter until unsubscribed', async () => {
+    const created = vi.fn()
+    const updated = vi.fn()
+    const deleted = vi.fn()
+    const offCreated = onSavedFilterCreated(created)
+    onSavedFilterUpdated(updated)
+    onSavedFilterDeleted(deleted)
 
-    expect(onSavedFilterCreated(vi.fn())).toBe(unsubscribe)
-    expect(onSavedFilterUpdated(vi.fn())).toBe(unsubscribe)
-    expect(onSavedFilterDeleted(vi.fn())).toBe(unsubscribe)
+    listeners.get('created')?.({ payload: { savedFilter: view } })
+    listeners.get('updated')?.({ payload: { id: 'f1', savedFilter: view } })
+    listeners.get('deleted')?.({ payload: { id: 'f1' } })
+    offCreated()
+    listeners.get('created')?.({ payload: { savedFilter: view } })
+
+    expect(created.mock.calls).toEqual([[{ savedFilter: filter }]])
+    expect(updated).toHaveBeenCalledWith({ id: 'f1', savedFilter: filter })
+    expect(deleted).toHaveBeenCalledWith({ id: 'f1' })
   })
 })

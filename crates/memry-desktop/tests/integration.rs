@@ -455,6 +455,8 @@ mod sanitize_svg_inert;
 mod sanitize_svg_untrusted;
 #[path = "sanitize_svg_vectors.rs"]
 mod sanitize_svg_vectors;
+#[path = "saved_filters_service.rs"]
+mod saved_filters_service;
 #[path = "seams_tls.rs"]
 mod seams_tls;
 #[path = "seams_transport.rs"]
