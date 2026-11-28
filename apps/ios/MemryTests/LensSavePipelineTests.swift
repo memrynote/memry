@@ -1,268 +1,15 @@
 import Foundation
 import MemryCore
+import SwiftUI
 import Synchronization
 import Testing
+import UIKit
 
 @testable import Memry
 
 // Lens step 04 (#5977). Verifies the 4-mode x 5-destination save matrix,
 // partial-failure rollback, validation refusals, disabled-module visibility,
-// note-picker filtering, and real-vault journal-by-date addressing.
-
-private struct UploadedCall: Equatable, Sendable {
-    let noteId, filename, mimeType: String
-    let byteCount: Int
-}
-
-private struct RecordedBlock: Equatable, Sendable {
-    let kind, detail: String
-    let after: String?
-}
-
-private struct CreatedNote: Equatable, Sendable {
-    let id, title: String
-    let folder: String?
-}
-
-private struct InboxFileCall: Equatable, Sendable {
-    let filename, mimeType, source: String
-    let byteCount: Int
-}
-
-private struct InboxTextCall: Equatable, Sendable {
-    let text, source: String
-    let force: Bool
-}
-
-@MainActor
-private final class FakeLiveEditor: LensNoteAttaching {
-    let noteId: String
-    var uploads: [UploadedCall] = []
-    var detached: [String] = []
-    var inserted: [RecordedBlock] = []
-    var failUploadAt: Int?
-    var failInsertAt: Int?
-
-    init(noteId: String) { self.noteId = noteId }
-
-    func upload(_ payload: AttachmentPayload) async -> Result<LensUploadedAttachment, UserFacingError> {
-        let index = uploads.count
-        if failUploadAt == index { return .failure(ErrorMapping.locked) }
-        uploads.append(UploadedCall(
-            noteId: noteId, filename: payload.filename, mimeType: payload.mimeType, byteCount: payload.bytes.count
-        ))
-        let block = AttachmentBlock.make(
-            noteId: noteId, filename: payload.filename, mimeType: payload.mimeType, size: payload.bytes.count
-        )
-        return .success(LensUploadedAttachment(attachmentId: "live-att-\(index + 1)", block: block))
-    }
-
-    func detach(attachmentId: String) async { detached.append(attachmentId) }
-
-    func insertAttachment(_ block: AttachmentBlock, after blockId: String?) async -> Result<String, UserFacingError> {
-        let index = inserted.count
-        if failInsertAt == index { return .failure(ErrorMapping.lensEditorInsertFailed) }
-        let url = block.props.first { $0.name == "url" }?.value ?? ""
-        inserted.append(RecordedBlock(kind: block.kind, detail: url, after: blockId))
-        return .success("live-blk-\(index + 1)")
-    }
-
-    func insertParagraph(_ text: String, after blockId: String?) async -> Result<String, UserFacingError> {
-        inserted.append(RecordedBlock(kind: "paragraph", detail: text, after: blockId))
-        return .success("live-blk-\(inserted.count)")
-    }
-}
-
-private final class FakeNoteWriter: LensNoteWriting, @unchecked Sendable {
-    struct State {
-        var created: [CreatedNote] = []
-        var deleted: [String] = []
-        var uploads: [UploadedCall] = []
-        var detached: [String] = []
-        var edits: [(noteId: String, edit: BlockEdit)] = []
-        var failUploadAt, failEditAt: Int?
-    }
-
-    let state = Mutex(State())
-
-    func createNote(title: String, folderPath: String?) async throws -> String {
-        state.withLock { box in
-            let id = "new-note-\(box.created.count + 1)"
-            box.created.append(CreatedNote(id: id, title: title, folder: folderPath))
-            return id
-        }
-    }
-
-    func deleteNote(id: String) async throws { state.withLock { $0.deleted.append(id) } }
-
-    func uploadAttachment(noteId: String, filename: String, mimeType: String, bytes: Data) async throws -> String {
-        try state.withLock { box in
-            if box.failUploadAt == box.uploads.count { throw SyncError.Locked }
-            box.uploads.append(UploadedCall(
-                noteId: noteId, filename: filename, mimeType: mimeType, byteCount: bytes.count
-            ))
-            return "note-att-\(box.uploads.count)"
-        }
-    }
-
-    func detachAttachment(noteId: String, attachmentId: String) async throws {
-        state.withLock { $0.detached.append(attachmentId) }
-    }
-
-    func editBlock(noteId: String, _ edit: BlockEdit) async throws -> Bool {
-        try state.withLock { box in
-            if box.failEditAt == box.edits.count { throw SyncError.Locked }
-            box.edits.append((noteId, edit))
-            return true
-        }
-    }
-}
-
-private final class FakeJournalWriter: LensJournalWriting, @unchecked Sendable {
-    struct State {
-        var existingId: String?
-        var edits: [(date: String, edit: BlockEdit)] = []
-        var deletedDates: [String] = []
-        var uploads: [UploadedCall] = []
-        var detached: [String] = []
-        var finishedDates: [String] = []
-        var failUploadAt: Int?
-    }
-
-    let state: Mutex<State>
-    init(existingId: String? = "legacy-desktop-day-42") { state = Mutex(State(existingId: existingId)) }
-    func entryId(date: String) async throws -> String? { state.withLock { $0.existingId } }
-
-    func editDay(date: String, edit: BlockEdit) async throws -> JournalEditResult {
-        state.withLock { box in
-            let created = box.existingId == nil
-            let dayId = box.existingId ?? "core-day-new"
-            box.existingId = dayId
-            box.edits.append((date, edit))
-            return JournalEditResult(id: dayId, created: created, revived: false, changed: true)
-        }
-    }
-
-    func deleteDay(date: String) async throws { state.withLock { $0.deletedDates.append(date) } }
-
-    func uploadAttachment(noteId: String, filename: String, mimeType: String, bytes: Data) async throws -> String {
-        try state.withLock { box in
-            if box.failUploadAt == box.uploads.count { throw SyncError.Locked }
-            box.uploads.append(UploadedCall(
-                noteId: noteId, filename: filename, mimeType: mimeType, byteCount: bytes.count
-            ))
-            return "jrnl-att-\(box.uploads.count)"
-        }
-    }
-
-    func detachAttachment(noteId: String, attachmentId: String) async throws {
-        state.withLock { $0.detached.append(attachmentId) }
-    }
-
-    func finishWrite(date: String) async { state.withLock { $0.finishedDates.append(date) } }
-}
-
-@MainActor
-private final class FakeInboxCapturer: LensInboxCapturing {
-    var files: [InboxFileCall] = []
-    var texts: [InboxTextCall] = []
-    var contents: [(itemId: String, content: String)] = []
-
-    func captureFile(
-        data: Data, filename: String, mimeType: String, source: String
-    ) async -> Result<String, UserFacingError> {
-        files.append(InboxFileCall(filename: filename, mimeType: mimeType, source: source, byteCount: data.count))
-        return .success("inbox-file-\(files.count)")
-    }
-
-    func captureText(_ text: String, force: Bool, source: String) async -> Result<String, UserFacingError> {
-        texts.append(InboxTextCall(text: text, source: source, force: force))
-        return .success("inbox-text-\(texts.count)")
-    }
-
-    func setContent(itemId: String, content: String) async -> Result<Void, UserFacingError> {
-        contents.append((itemId, content))
-        return .success(())
-    }
-}
-
-private final class RecordingFiller: VaultFilling, @unchecked Sendable {
-    let uploads = Mutex<[UploadedCall]>([])
-    func isFirstSyncComplete() async throws -> Bool { true }
-    func firstSync(
-        progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
-    ) async throws -> FirstSyncSummary { .none }
-    func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
-        BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
-    }
-    func uploadAttachment(noteId: String, filename: String, mimeType: String, bytes: Data) async throws -> String {
-        uploads.withLock { box in
-            box.append(UploadedCall(noteId: noteId, filename: filename, mimeType: mimeType, byteCount: bytes.count))
-            return "real-att-\(box.count)"
-        }
-    }
-}
-
-@MainActor
-private final class LensHarness {
-    let live: FakeLiveEditor?
-    let notes = FakeNoteWriter()
-    let journal: FakeJournalWriter
-    let inbox = FakeInboxCapturer()
-    var defaultFolder: String? = "Scans"
-    var journalNotifies = 0, syncs = 0, reindexes = 0
-
-    init(liveNoteId: String? = "cur-1", journalDayId: String? = "legacy-desktop-day-42") {
-        live = liveNoteId.map(FakeLiveEditor.init)
-        journal = FakeJournalWriter(existingId: journalDayId)
-    }
-
-    var pipeline: LensSavePipeline {
-        LensSavePipeline(
-            currentEditor: live, notes: notes, journal: journal, inbox: inbox,
-            defaultNewNotesFolder: { [weak self] in self?.defaultFolder },
-            notifyJournalWrite: { [weak self] in self?.journalNotifies += 1 },
-            sync: { [weak self] in self?.syncs += 1 }, reindex: { [weak self] in self?.reindexes += 1 }
-        )
-    }
-
-    static func payload(for mode: LensOutputMode) -> LensPreparedPayload {
-        let pdf = AttachmentPayload(filename: "scan.pdf", mimeType: "application/pdf", bytes: Data([1, 2, 3, 4]))
-        let imgs = [
-            AttachmentPayload(filename: "p1.jpg", mimeType: "image/jpeg", bytes: Data([5, 6])),
-            AttachmentPayload(filename: "p2.jpg", mimeType: "image/jpeg", bytes: Data([7, 8, 9]))
-        ]
-        return switch mode {
-        case .searchablePDF: LensPreparedPayload(mode: mode, attachments: [pdf], paragraphs: [], suggestedTitle: "Doc")
-        case .images: LensPreparedPayload(mode: mode, attachments: imgs, paragraphs: [], suggestedTitle: "Pages")
-        case .ocrText:
-            LensPreparedPayload(mode: mode, attachments: [], paragraphs: ["First", "Second"], suggestedTitle: "OCR")
-        case .documentAndText:
-            LensPreparedPayload(mode: mode, attachments: [pdf], paragraphs: ["First", "Second"], suggestedTitle: "Doc")
-        }
-    }
-
-    static func destination(for kind: LensDestination.Kind) -> LensDestination {
-        switch kind {
-        case .currentNote: .currentNote(id: "cur-1", title: "Current")
-        case .existingNote: .existingNote(id: "ext-9", title: "Existing")
-        case .newNote: .newNote(title: "Invoice", folderPath: "Finance")
-        case .journal: .journal(date: "2099-06-15")
-        case .inbox: .inbox
-        }
-    }
-}
-
-private func blockKindsAndOrder(_ edits: [BlockEdit]) -> [RecordedBlock] {
-    edits.compactMap { edit in
-        switch edit {
-        case let .insertBlock(kind, afterBlockId, text, _): RecordedBlock(kind: kind, detail: text, after: afterBlockId)
-        case let .insertParagraph(afterBlockId, text, _):
-            RecordedBlock(kind: "paragraph", detail: text, after: afterBlockId)
-        default: nil
-        }
-    }
-}
+// note-picker filtering, picker seeding, and real-vault adapters.
 
 @MainActor
 @Suite("Lens save pipeline", .serialized)
@@ -293,10 +40,10 @@ struct LensSavePipelineTests {
             let state = harness.notes.state.withLock { $0 }
             let targetId = kind == .newNote ? "new-note-1" : "ext-9"
             if kind == .newNote {
-                #expect(state.created.first == CreatedNote(id: "new-note-1", title: "Invoice", folder: "Finance"))
+                #expect(state.created.first == LensCreatedNote(id: "new-note-1", title: "Invoice", folder: "Finance"))
             }
             #expect(state.uploads.count == attCount && state.uploads.allSatisfy { $0.noteId == targetId })
-            let blocks = blockKindsAndOrder(state.edits.map(\.edit))
+            let blocks = lensBlockKindsAndOrder(state.edits.map(\.edit))
             #expect(blocks.count == attCount + paraCount)
             #expect(blocks.prefix(attCount).allSatisfy { $0.kind == attKind })
             #expect(blocks.dropFirst(attCount).map(\.detail) == expectedTexts)
@@ -307,7 +54,7 @@ struct LensSavePipelineTests {
             let dayMatches = state.uploads.allSatisfy { $0.noteId == "legacy-desktop-day-42" }
             #expect(state.uploads.count == attCount && dayMatches)
             #expect(state.edits.allSatisfy { $0.date == "2099-06-15" })
-            let blocks = blockKindsAndOrder(state.edits.map(\.edit))
+            let blocks = lensBlockKindsAndOrder(state.edits.map(\.edit))
             #expect(blocks.count == attCount + paraCount && blocks.prefix(attCount).allSatisfy { $0.kind == attKind })
             #expect(state.finishedDates == ["2099-06-15"] && harness.journalNotifies == 1)
             let expectedReceipt = CaptureReceipt(kind: .journal, id: "2099-06-15", message: receipt.message)
@@ -316,7 +63,8 @@ struct LensSavePipelineTests {
             #expect(harness.inbox.files.count == attCount && harness.inbox.files.allSatisfy { $0.source == "lens" })
             #expect(harness.inbox.texts.count == (mode == .ocrText ? 1 : 0))
             if mode == .ocrText {
-                #expect(harness.inbox.texts[0] == InboxTextCall(text: "First\n\nSecond", source: "lens", force: true))
+                let expected = LensInboxTextCall(text: "First\n\nSecond", source: "lens", force: true)
+                #expect(harness.inbox.texts[0] == expected)
             }
             if mode == .documentAndText { #expect(harness.inbox.contents.first?.content == "First\n\nSecond") }
             if mode == .images { #expect(receipt.message == "Added 2 items to Inbox") }
@@ -390,6 +138,92 @@ struct LensSavePipelineTests {
         #expect(noteHarness.notes.state.withLock(\.detached) == ["note-att-2"] && noteHarness.syncs == 0)
     }
 
+    @Test("setProp failure deletes partial attachment block and detaches uploaded blob in note and journal")
+    func setPropFailureRollsBackPartialAttachmentBlock() async throws {
+        let pdf = LensHarness.payload(for: .searchablePDF)
+
+        let noteHarness = LensHarness()
+        // Index 0 is insertBlock; index 1 is setProp("url", ...).
+        noteHarness.notes.state.withLock { $0.failEditAt = 1 }
+        let noteRes = await noteHarness.pipeline.save(pdf, to: .existingNote(id: "ext-9", title: "E"))
+        guard case .failure = noteRes else { Issue.record("expected note setProp failure"); return }
+        let noteState = noteHarness.notes.state.withLock { $0 }
+        let insertedNoteBlockId = try #require(lensFirstInsertedBlockId(noteState.edits.map(\.edit)))
+        #expect(noteState.detached == ["note-att-1"])
+        #expect(noteState.edits.contains { $0.edit == .delete(blockId: insertedNoteBlockId) })
+        #expect(noteHarness.syncs == 0 && noteHarness.reindexes == 0)
+
+        let jrnlHarness = LensHarness(journalDayId: "existing-day-1")
+        jrnlHarness.journal.state.withLock { $0.failEditAt = 1 }
+        let jrnlRes = await jrnlHarness.pipeline.save(pdf, to: .journal(date: "2099-06-19"))
+        guard case .failure = jrnlRes else { Issue.record("expected journal setProp failure"); return }
+        let jrnlState = jrnlHarness.journal.state.withLock { $0 }
+        let insertedJrnlBlockId = try #require(lensFirstInsertedBlockId(jrnlState.edits.map(\.edit)))
+        #expect(jrnlState.detached == ["jrnl-att-1"])
+        #expect(jrnlState.edits.contains { $0.edit == .delete(blockId: insertedJrnlBlockId) })
+        #expect(jrnlState.finishedDates.isEmpty && jrnlHarness.syncs == 0)
+    }
+
+    @Test("inbox rolls back earlier captured items on mid-batch captureFile or setContent failure")
+    func inboxFailureRollsBackCapturedItems() async {
+        let batchHarness = LensHarness()
+        batchHarness.inbox.failFileAt = 1
+        let batchRes = await batchHarness.pipeline.save(LensHarness.payload(for: .images), to: .inbox)
+        guard case .failure = batchRes else { Issue.record("expected mid-batch inbox failure"); return }
+        #expect(batchHarness.inbox.deletedIds == ["inbox-file-1"])
+        #expect(batchHarness.syncs == 0 && batchHarness.reindexes == 0)
+
+        let contentHarness = LensHarness()
+        contentHarness.inbox.failSetContent = true
+        let contentRes = await contentHarness.pipeline.save(LensHarness.payload(for: .documentAndText), to: .inbox)
+        guard case .failure = contentRes else { Issue.record("expected setContent failure"); return }
+        #expect(contentHarness.inbox.deletedIds == ["inbox-file-1"])
+        #expect(contentHarness.syncs == 0 && contentHarness.reindexes == 0)
+    }
+
+    @Test("journal rollback handles new ocrText day, concurrent seed cleanup, and pre-existing partial sync")
+    func journalRollbackConsistencyEdgeCases() async throws {
+        // 1. New journal day created by .ocrText paragraph 1; paragraph 2 fails -> delete day.
+        let newOcr = LensHarness(journalDayId: nil)
+        newOcr.journal.state.withLock { $0.failEditAt = 1 }
+        let newOcrRes = await newOcr.pipeline.save(
+            LensHarness.payload(for: .ocrText), to: .journal(date: "2099-06-20")
+        )
+        guard case .failure = newOcrRes else { Issue.record("expected ocrText paragraph 2 failure"); return }
+        let newOcrState = newOcr.journal.state.withLock { $0 }
+        #expect(newOcrState.deletedDates == ["2099-06-20"])
+        #expect(newOcrState.finishedDates.isEmpty && newOcr.journalNotifies == 0 && newOcr.syncs == 0)
+
+        // 2. Concurrent day creation: entryId returns nil, seed edit lands on existing day (created == false),
+        // then upload fails -> preserve day, detach earlier upload, and delete stray seed block.
+        let concurrent = LensHarness(journalDayId: nil)
+        concurrent.journal.state.withLock {
+            $0.concurrentlyCreatedId = "concurrent-day-7"
+            $0.failUploadAt = 1
+        }
+        let concurrentRes = await concurrent.pipeline.save(
+            LensHarness.payload(for: .images), to: .journal(date: "2099-06-21")
+        )
+        guard case .failure = concurrentRes else { Issue.record("expected concurrent upload failure"); return }
+        let concState = concurrent.journal.state.withLock { $0 }
+        let seedBlockId = try #require(lensFirstInsertedBlockId(concState.edits.map(\.edit)))
+        #expect(concState.deletedDates.isEmpty)
+        #expect(concState.detached == ["jrnl-att-1"])
+        #expect(concState.edits.contains { $0.edit == .delete(blockId: seedBlockId) })
+
+        // 3. Pre-existing day with .ocrText: paragraph 1 succeeds, paragraph 2 fails -> preserve day and refresh/sync.
+        let existingOcr = LensHarness(journalDayId: "existing-day-9")
+        existingOcr.journal.state.withLock { $0.failEditAt = 1 }
+        let existingRes = await existingOcr.pipeline.save(
+            LensHarness.payload(for: .ocrText), to: .journal(date: "2099-06-22")
+        )
+        guard case .failure = existingRes else { Issue.record("expected existing-day paragraph 2 failure"); return }
+        let existingState = existingOcr.journal.state.withLock { $0 }
+        #expect(existingState.deletedDates.isEmpty)
+        #expect(existingState.finishedDates == ["2099-06-22"])
+        #expect(existingOcr.journalNotifies == 1 && existingOcr.syncs == 1 && existingOcr.reindexes == 1)
+    }
+
     @Test("validation rejects empty payloads, blank note ids, and invalid journal dates")
     func validationRefusals() async {
         let harness = LensHarness()
@@ -431,7 +265,7 @@ struct LensSavePipelineTests {
     @Test("real JournalStore adapter opens a new day by date, writes file + OCR blocks, and removes seed block")
     func realVaultJournalByDateSave() async throws {
         let vault = try JournalTestVault(today: "2099-06-18")
-        let filler = RecordingFiller()
+        let filler = LensRecordingFiller()
         var syncs = 0, reindexes = 0
         let pipeline = LensSavePipeline(
             notes: FakeNoteWriter(), journal: LensJournalStoreAdapter(store: vault.store, filler: filler),
@@ -447,5 +281,58 @@ struct LensSavePipelineTests {
         #expect(blocks[0].props.first { $0.name == "url" }?.value.hasPrefix("attachments/\(dayId)/") == true)
         #expect(vault.store.cachedDay("2099-06-18")?.id == dayId)
         #expect(receipt.targetId == "2099-06-18" && syncs == 1 && reindexes == 1)
+    }
+
+    @Test("real InboxStore rolls back earlier captured files when a multi-file batch fails mid-way")
+    func realInboxMidBatchFailureRollsBackEarlierFiles() async throws {
+        let vault = try InboxTestVault()
+        var syncs = 0, reindexes = 0
+        let pipeline = LensSavePipeline(
+            notes: FakeNoteWriter(), journal: FakeJournalWriter(),
+            inbox: LensInboxStoreAdapter(store: vault.store),
+            sync: { syncs += 1 }, reindex: { reindexes += 1 }
+        )
+        let badBatch = LensPreparedPayload(
+            mode: .images,
+            attachments: [
+                AttachmentPayload(
+                    filename: "p1.pdf", mimeType: "application/pdf", bytes: Data([0x25, 0x50, 0x44, 0x46])
+                ),
+                AttachmentPayload(
+                    filename: "p2.bin", mimeType: "application/x-lens-invalid", bytes: Data([1, 2, 3])
+                )
+            ],
+            paragraphs: [], suggestedTitle: "Batch"
+        )
+        let res = await pipeline.save(badBatch, to: .inbox)
+        guard case .failure = res else { Issue.record("expected mid-batch inbox failure"); return }
+        #expect(vault.store.items.isEmpty)
+        let inboxDir = vault.directory.appendingPathComponent("attachments/inbox", isDirectory: true)
+        let remainingDirs = (try? FileManager.default.contentsOfDirectory(atPath: inboxDir.path)) ?? []
+        #expect(remainingDirs.isEmpty)
+        #expect(syncs == 0 && reindexes == 0)
+    }
+
+    @Test("LensDestinationPicker seeds suggestedTitle into empty newNote destination binding on appear")
+    func pickerSeedsSuggestedTitleIntoEmptyNewNoteBinding() async throws {
+        var destination: LensDestination = .newNote(title: "", folderPath: nil)
+        let binding = Binding<LensDestination>(get: { destination }, set: { destination = $0 })
+        let picker = LensDestinationPicker(
+            destination: binding, currentNote: nil, suggestedTitle: "Quarterly Invoice",
+            folders: [], notes: [], today: "2099-06-15", defaultFolder: nil, isFeatureOn: { _ in true }
+        )
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: picker)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        for _ in 0 ..< 40 {
+            if case .newNote(title: "Quarterly Invoice", _) = destination { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(destination == .newNote(title: "Quarterly Invoice", folderPath: nil))
+        let textField = lensFindTextField(in: window)
+        #expect(textField?.text == "Quarterly Invoice")
     }
 }

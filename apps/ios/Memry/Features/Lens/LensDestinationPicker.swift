@@ -118,6 +118,7 @@ struct LensDestinationPicker: View {
                 .font(Tokens.Typography.body.font)
                 .foregroundStyle(Tokens.Text.primary.color)
                 .padding(.horizontal, Tokens.Space.medium)
+                .padding(.vertical, Tokens.Space.tight)
                 .frame(minHeight: Tokens.Size.minimumHitArea)
                 .background(Tokens.Canvas.surface.color, in: RoundedRectangle(cornerRadius: Tokens.Radius.control))
                 .overlay {
@@ -139,6 +140,7 @@ struct LensDestinationPicker: View {
                         .foregroundStyle(Tokens.Text.tertiary.color).accessibilityHidden(true)
                 }
                 .padding(.horizontal, Tokens.Space.medium)
+                .padding(.vertical, Tokens.Space.tight)
                 .frame(minHeight: Tokens.Size.minimumHitArea)
                 .background(Tokens.Canvas.surface.color, in: RoundedRectangle(cornerRadius: Tokens.Radius.control))
                 .contentShape(.rect)
@@ -188,6 +190,7 @@ struct LensDestinationPicker: View {
                     .font(Tokens.Typography.supporting.font.weight(.medium))
                     .foregroundStyle(isToday ? Tokens.Canvas.background.color : Tokens.Text.primary.color)
                     .padding(.horizontal, Tokens.Space.medium)
+                    .padding(.vertical, Tokens.Space.tight)
                     .frame(minHeight: Tokens.Size.minimumHitArea)
                     .background(isToday ? Tokens.Text.primary.color : Tokens.Canvas.surface.color, in: .capsule)
             }
@@ -202,18 +205,22 @@ struct LensDestinationPicker: View {
                 }
                 .foregroundStyle(isToday ? Tokens.Text.primary.color : Tokens.Canvas.background.color)
                 .padding(.horizontal, Tokens.Space.medium)
+                .padding(.vertical, Tokens.Space.tight)
                 .frame(minHeight: Tokens.Size.minimumHitArea)
                 .background(isToday ? Tokens.Canvas.surface.color : Tokens.Text.primary.color, in: .capsule)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(isToday ? LensCopy.pickDate : "Journal date \(date)")
+            .accessibilityAddTraits(isToday ? .isButton : [.isButton, .isSelected])
             .accessibilityIdentifier("lens.destination.journal.pickDate")
 
             Spacer(minLength: 0)
         }
     }
+}
 
-    private var folderSheet: some View {
+private extension LensDestinationPicker {
+    var folderSheet: some View {
         NavigationStack {
             List {
                 folderRow(label: LensCopy.vaultRoot, path: nil, systemImage: "tray")
@@ -229,11 +236,13 @@ struct LensDestinationPicker: View {
         }
     }
 
-    private func folderRow(label: String, path: String?, systemImage: String) -> some View {
+    func folderRow(label: String, path: String?, systemImage: String) -> some View {
         let isSelected = effectiveFolder == path
         return Button {
+            let title = currentNewNoteTitle
+            draftTitle = title
             draftFolder = path ?? ""
-            destination = .newNote(title: draftTitle, folderPath: path ?? "")
+            destination = .newNote(title: title, folderPath: path ?? "")
             showingFolderPicker = false
         } label: {
             HStack(spacing: Tokens.Space.small) {
@@ -250,14 +259,14 @@ struct LensDestinationPicker: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var noteSheet: some View {
+    var noteSheet: some View {
         LensExistingNoteSheet(notes: notes) { picked in
             pickedExisting = (picked.id, picked.title)
             destination = .existingNote(id: picked.id, title: picked.title)
         }
     }
 
-    private var dateSheet: some View {
+    var dateSheet: some View {
         let current = if case let .journal(date) = destination { date } else { today }
         return JournalGoToDateSheet(date: current, today: today) { picked in
             pickedDate = picked
@@ -265,29 +274,48 @@ struct LensDestinationPicker: View {
         }
     }
 
-    private var titleBinding: Binding<String> {
+    var currentNewNoteTitle: String {
+        if case let .newNote(title, _) = destination { return title }
+        return draftTitle
+    }
+
+    var currentNewNoteFolder: String? {
+        if case let .newNote(_, folderPath) = destination { return folderPath }
+        return draftFolder
+    }
+
+    var titleBinding: Binding<String> {
         Binding(
-            get: { if case let .newNote(title, _) = destination { return title }; return draftTitle },
-            set: { updated in draftTitle = updated; destination = .newNote(title: updated, folderPath: draftFolder) }
+            get: { currentNewNoteTitle },
+            set: { updated in
+                let folder = currentNewNoteFolder
+                draftTitle = updated
+                draftFolder = folder
+                destination = .newNote(title: updated, folderPath: folder)
+            }
         )
     }
 
-    private var effectiveFolder: String? {
-        let raw: String? = if case let .newNote(_, folderPath) = destination { folderPath } else { draftFolder }
-        switch raw {
+    var effectiveFolder: String? {
+        switch currentNewNoteFolder {
         case let .some(path) where path.isEmpty: return nil
         case let .some(path): return path
         case .none: return defaultFolder
         }
     }
 
-    private var folderDisplayName: String { effectiveFolder ?? LensCopy.vaultRoot }
+    var folderDisplayName: String { effectiveFolder ?? LensCopy.vaultRoot }
 
-    private func seedDraftsIfNeeded() {
+    func seedDraftsIfNeeded() {
         guard !seeded else { return }
         seeded = true
         if case let .newNote(title, folder) = destination {
-            draftTitle = title.isEmpty ? suggestedTitle : title
+            if title.isEmpty, !suggestedTitle.isEmpty {
+                draftTitle = suggestedTitle
+                destination = .newNote(title: suggestedTitle, folderPath: folder)
+            } else {
+                draftTitle = title
+            }
             draftFolder = folder
         } else {
             draftTitle = suggestedTitle
@@ -297,7 +325,7 @@ struct LensDestinationPicker: View {
         if case let .journal(date) = destination { pickedDate = date } else { pickedDate = today }
     }
 
-    private func select(_ kind: LensDestination.Kind) {
+    func select(_ kind: LensDestination.Kind) {
         seedDraftsIfNeeded()
         switch kind {
         case .currentNote:
@@ -315,73 +343,6 @@ struct LensDestinationPicker: View {
             destination = .journal(date: pickedDate.isEmpty ? today : pickedDate)
         case .inbox:
             destination = .inbox
-        }
-    }
-}
-
-/// Searchable vault note list for picking an `.existingNote` destination.
-struct LensExistingNoteSheet: View {
-    let notes: [NoteSummary]
-    let onPick: (NoteSummary) -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-
-    static func filtered(_ notes: [NoteSummary], query: String) -> [NoteSummary] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return notes }
-        return notes.filter {
-            $0.title.localizedStandardContains(trimmed)
-                || ($0.folderPath?.localizedStandardContains(trimmed) ?? false)
-        }
-    }
-
-    var body: some View {
-        let results = Self.filtered(notes, query: query)
-        NavigationStack {
-            List(results, id: \.id) { note in
-                Button {
-                    onPick(note)
-                    dismiss()
-                } label: {
-                    HStack(spacing: Tokens.Space.small) {
-                        Group {
-                            if let emoji = ProjectIconValue.emoji(note.emoji) {
-                                Text(emoji)
-                            } else {
-                                Image(systemName: "doc.text").foregroundStyle(Tokens.Text.secondary.color)
-                            }
-                        }
-                        .frame(width: Tokens.Space.inset)
-                        .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(note.title.isEmpty ? LensCopy.untitledNote : note.title)
-                                .font(Tokens.Typography.body.font)
-                                .foregroundStyle(Tokens.Text.primary.color)
-                                .lineLimit(1)
-                            if let folder = note.folderPath, !folder.isEmpty {
-                                Text(folder)
-                                    .font(Tokens.Typography.caption.font)
-                                    .foregroundStyle(Tokens.Text.secondary.color)
-                                    .lineLimit(1)
-                            }
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .frame(minHeight: Tokens.Size.minimumHitArea)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-            }
-            .overlay { if results.isEmpty { ContentUnavailableView.search(text: query) } }
-            .searchable(
-                text: $query,
-                placement: .navigationBarDrawer(displayMode: .always),
-                prompt: LensCopy.searchNotesPrompt
-            )
-            .navigationTitle(LensCopy.chooseNoteTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(LensCopy.cancel) { dismiss() } } }
         }
     }
 }

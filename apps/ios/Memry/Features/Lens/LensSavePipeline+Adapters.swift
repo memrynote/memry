@@ -186,4 +186,20 @@ final class LensInboxStoreAdapter: LensInboxCapturing {
         guard updated != nil else { return .failure(store.failure ?? ErrorMapping.lensInboxCaptureFailed) }
         return .success(())
     }
+
+    func deleteItem(id: String) async {
+        guard let store else { return }
+        if let item = store.item(id) {
+            await store.deletePermanently(item)
+            return
+        }
+        if let fetched = await store.fetch(id) {
+            await store.deletePermanently(fetched)
+            return
+        }
+        guard await store.writeRemoving([id], { try $0.deletePermanently(id: id) }) != nil else { return }
+        if let directory = store.vaultDirectory?.appendingPathComponent("attachments/inbox/\(id)", isDirectory: true) {
+            try? FileManager.default.removeItem(at: directory)
+        }
+    }
 }

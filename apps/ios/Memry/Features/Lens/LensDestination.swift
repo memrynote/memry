@@ -215,6 +215,7 @@ protocol LensInboxCapturing: AnyObject {
     ) async -> Result<String, UserFacingError>
     func captureText(_ text: String, force: Bool, source: String) async -> Result<String, UserFacingError>
     func setContent(itemId: String, content: String) async -> Result<Void, UserFacingError>
+    func deleteItem(id: String) async
 }
 
 /// Live dependencies bundled for `LensSavePipeline.live(_:)`.

@@ -197,35 +197,26 @@ struct LensSavePipeline {
     }
 }
 
-private struct OpenedJournalDay {
-    let dayId: String
-    let created: Bool
-    let seedBlockId: String?
-}
-
 private extension LensSavePipeline {
     func saveToJournal(
         date: String, payload: LensPreparedPayload
     ) async -> Result<LensReceipt, UserFacingError> {
         let attachments = payload.mode.includesAttachments ? payload.attachments : []
         let paragraphs = payload.mode.includesText ? payload.nonEmptyParagraphs : []
-        var opened: OpenedJournalDay?
-        var uploaded: [LensUploadedAttachment] = []
-        var inserted = 0
+        var state = JournalRollbackState()
         do {
             if !attachments.isEmpty {
                 let target = try await resolveJournalDay(date: date)
-                opened = target
-                uploaded = try await uploadAll(
+                state.opened = target
+                state.createdDay = target.created
+                state.uploaded = try await uploadAll(
                     noteId: target.dayId, attachments: attachments,
                     upload: { try await journal.uploadAttachment(noteId: $0, filename: $1, mimeType: $2, bytes: $3) },
                     detach: { try? await journal.detachAttachment(noteId: $0, attachmentId: $1) }
                 )
             }
-            try await appendToJournal(
-                date: date, after: opened?.seedBlockId, uploaded: uploaded, paragraphs: paragraphs, inserted: &inserted
-            )
-            if let seedBlockId = opened?.seedBlockId {
+            try await appendToJournal(date: date, paragraphs: paragraphs, state: &state)
+            if let seedBlockId = state.opened?.seedBlockId {
                 _ = try? await journal.editDay(date: date, edit: .delete(blockId: seedBlockId))
             }
             await journal.finishWrite(date: date)
@@ -233,25 +224,13 @@ private extension LensSavePipeline {
             let destination = LensDestination.journal(date: date)
             return .success(LensReceipt(
                 destination: destination, targetId: date,
-                attachmentIds: uploaded.map(\.attachmentId),
+                attachmentIds: state.uploaded.map(\.attachmentId),
                 message: LensCopy.savedMessage(for: destination)
             ))
         } catch {
-            await rollbackJournal(date: date, opened: opened, uploaded: uploaded, inserted: inserted)
+            await rollbackJournal(date: date, state: state)
             return .failure(ErrorMapping.userFacing(error))
         }
-    }
-
-    func rollbackJournal(
-        date: String, opened: OpenedJournalDay?, uploaded: [LensUploadedAttachment], inserted: Int
-    ) async {
-        let toDetach = opened?.created == true ? uploaded[...] : uploaded.dropFirst(inserted)
-        if let dayId = opened?.dayId {
-            for item in toDetach {
-                try? await journal.detachAttachment(noteId: dayId, attachmentId: item.attachmentId)
-            }
-        }
-        if opened?.created == true { try? await journal.deleteDay(date: date) }
     }
 
     func resolveJournalDay(date: String) async throws -> OpenedJournalDay {
@@ -288,24 +267,29 @@ private extension LensSavePipeline {
         return uploaded
     }
 
-    func appendToJournal(
-        date: String, after initial: String?, uploaded: [LensUploadedAttachment],
-        paragraphs: [String], inserted: inout Int
-    ) async throws {
-        var lastBlockId = initial
-        for item in uploaded {
+    func appendToJournal(date: String, paragraphs: [String], state: inout JournalRollbackState) async throws {
+        var lastBlockId = state.opened?.seedBlockId
+        for item in state.uploaded {
             let (blockId, edits) = Self.blockEdits(for: item.block, after: lastBlockId)
             for (step, edit) in edits.enumerated() {
-                _ = try await journal.editDay(date: date, edit: edit)
-                if step == 0 { inserted += 1 }
+                do {
+                    let result = try await journal.editDay(date: date, edit: edit)
+                    if result.created || result.revived { state.createdDay = true }
+                } catch {
+                    if step > 0 { _ = try? await journal.editDay(date: date, edit: .delete(blockId: blockId)) }
+                    throw error
+                }
             }
+            state.inserted += 1
             lastBlockId = blockId
         }
         for paragraph in paragraphs {
             let blockId = UUID().uuidString.lowercased()
-            _ = try await journal.editDay(
+            let result = try await journal.editDay(
                 date: date, edit: .insertParagraph(afterBlockId: lastBlockId, text: paragraph, newBlockId: blockId)
             )
+            if result.created || result.revived { state.createdDay = true }
+            state.insertedParagraphs += 1
             lastBlockId = blockId
         }
     }
@@ -327,12 +311,15 @@ private extension LensSavePipeline {
             )
             switch result {
             case let .success(itemId): capturedIds.append(itemId)
-            case let .failure(error): return .failure(error)
+            case let .failure(error):
+                await rollbackInboxItems(capturedIds)
+                return .failure(error)
             }
         }
         guard let primaryId = capturedIds.first else { return .failure(ErrorMapping.lensEmptyPayload) }
         if payload.mode == .documentAndText, !payload.joinedText.isEmpty {
             if case let .failure(error) = await inbox.setContent(itemId: primaryId, content: payload.joinedText) {
+                await rollbackInboxItems(capturedIds)
                 return .failure(error)
             }
         }
@@ -360,9 +347,17 @@ private extension LensSavePipeline {
         for item in uploaded {
             let (blockId, edits) = Self.blockEdits(for: item.block, after: lastBlockId)
             for (step, edit) in edits.enumerated() {
-                guard try await notes.editBlock(noteId: noteId, edit) else { return false }
-                if step == 0 { inserted += 1 }
+                do {
+                    guard try await notes.editBlock(noteId: noteId, edit) else {
+                        if step > 0 { _ = try? await notes.editBlock(noteId: noteId, .delete(blockId: blockId)) }
+                        return false
+                    }
+                } catch {
+                    if step > 0 { _ = try? await notes.editBlock(noteId: noteId, .delete(blockId: blockId)) }
+                    throw error
+                }
             }
+            inserted += 1
             lastBlockId = blockId
         }
         guard payload.mode.includesText else { return true }
@@ -373,10 +368,6 @@ private extension LensSavePipeline {
             lastBlockId = blockId
         }
         return true
-    }
-
-    func detachNoteAttachments(noteId: String, ids: [String]) async {
-        for attachmentId in ids { try? await notes.detachAttachment(noteId: noteId, attachmentId: attachmentId) }
     }
 
     static func blockEdits(for block: AttachmentBlock, after blockId: String?) -> (String, [BlockEdit]) {
