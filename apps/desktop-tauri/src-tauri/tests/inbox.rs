@@ -9,11 +9,28 @@
 )]
 mod support;
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use memry_core::api::errors::SyncError;
 use memry_core::crypto::sodium;
+use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::sync::driver::ApplyObserver;
+use memry_core::sync::driver::progress::InitialSyncSink;
+use memry_core::sync::engine::PassReport;
+use memry_core::sync::policy::ServerClock;
+use memry_core::sync::socket::HintSink;
+use memry_core::sync::socket_run::TerminalLatch;
+use memry_core::sync::state::PassTrigger;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
+use memry_desktop::session::OpenVault;
+use memry_desktop::sync::backend::{SyncBackend, SyncPasses};
+use memry_desktop::sync::gate::{AuthFacts, Entitlement, SyncStartGate, VaultBinding};
+use memry_desktop::sync::realtime::{RealtimeSocket, SocketEnd};
+use memry_desktop::sync::signals::AuthSignals;
+use memry_desktop::sync::supervisor::{SupervisorParts, SyncSupervisor};
 use memry_tauri::events::InboxCapturedEvent;
 use serde_json::{Value, json};
 use support::{Mocked, WAIT};
@@ -213,4 +230,141 @@ fn the_list_filters_sorts_and_pages_as_desktop() {
         .invoke("inbox_list", json!({ "input": { "limit": 0 } }))
         .expect_err("limit 0");
     assert_eq!(refused["kind"], "invalid");
+}
+
+/// Signed in and keyed; every pass is counted and does nothing.
+#[derive(Default)]
+struct CountedPasses(Arc<AtomicUsize>);
+
+#[async_trait::async_trait]
+impl SyncBackend for CountedPasses {
+    async fn auth_facts(&self) -> AuthFacts {
+        AuthFacts {
+            signed_in: true,
+            key_verified: true,
+            recovery_confirmed: true,
+            keychain_unavailable: false,
+        }
+    }
+    async fn open(
+        &self,
+        _observers: Vec<Arc<dyn ApplyObserver>>,
+    ) -> Result<Arc<dyn SyncPasses>, SyncError> {
+        Ok(Arc::new(Counted(Arc::clone(&self.0))))
+    }
+    fn refresh_refused(&self) -> bool {
+        false
+    }
+    fn close(&self) {}
+}
+
+struct Counted(Arc<AtomicUsize>);
+
+#[async_trait::async_trait]
+impl SyncPasses for Counted {
+    async fn run_pass(&self, _trigger: PassTrigger) -> Option<PassReport> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        None
+    }
+    async fn wake(&self, _cursor: Option<i64>) -> Option<PassReport> {
+        None
+    }
+    async fn needs_first_sync(&self) -> Result<bool, SyncError> {
+        Ok(false)
+    }
+    async fn first_sync(
+        &self,
+        _progress: Arc<dyn InitialSyncSink>,
+    ) -> Result<Option<PassReport>, SyncError> {
+        Ok(None)
+    }
+    fn realtime(
+        &self,
+        _sink: Arc<dyn HintSink>,
+        _latch: Arc<TerminalLatch>,
+        _on_connected: Arc<dyn Fn() + Send + Sync>,
+    ) -> Arc<dyn RealtimeSocket> {
+        Arc::new(Silent)
+    }
+    fn pause(&self) {}
+    fn resume(&self) {}
+    fn set_entitled(&self, _entitled: bool) {}
+    fn server_clock(&self) -> Option<ServerClock> {
+        None
+    }
+}
+
+/// A socket that never opens a frame: only a push can start a pass.
+struct Silent;
+
+#[async_trait::async_trait]
+impl RealtimeSocket for Silent {
+    async fn run(&self) -> SocketEnd {
+        std::future::pending().await
+    }
+    fn stop(&self) {}
+}
+
+struct Online;
+
+impl Reachability for Online {
+    fn current(&self) -> Reachable {
+        Reachable::Wifi
+    }
+    fn observe(&self, _observer: Arc<dyn ReachabilityObserver>) {}
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + WAIT;
+    while !done() {
+        assert!(Instant::now() < deadline, "{what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// `emitCapturedAndSync` -> `syncInboxCreate`: a capture asks the supervisor for a push, so the
+/// outbox row leaves now instead of at the next 60 s tick (every sibling inbox write does).
+#[test]
+fn a_capture_requests_a_push() {
+    let f = opened();
+    let passes = Arc::new(AtomicUsize::new(0));
+    let backend = Arc::new(CountedPasses(Arc::clone(&passes)));
+    let session = f.mocked.session().inner().clone();
+    let runtime = tauri::async_runtime::handle().inner().clone();
+    session.attach_sync(Arc::new(move |open: &OpenVault, signals: &AuthSignals| {
+        let gate = Arc::new(SyncStartGate::default());
+        gate.set_binding(VaultBinding::Bound);
+        gate.set_entitlement(Entitlement::Entitled);
+        Some(SyncSupervisor::start(
+            &runtime,
+            SupervisorParts {
+                backend: backend.clone(),
+                gate,
+                reachability: Arc::new(Online),
+                power: None,
+                keychain_recovered: None,
+                db: open.vault.db_handle(),
+                telemetry: None,
+                signals: signals.clone(),
+                on_status: Arc::new(|_| {}),
+                on_event: Arc::new(|_| {}),
+            },
+        ))
+    }));
+    wait_until("the start pass never ran", || {
+        passes.load(Ordering::SeqCst) == 1
+    });
+    // The tick is 60 s away: no other trigger starts a pass inside this test.
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(
+        passes.load(Ordering::SeqCst),
+        1,
+        "nothing but the start pass ran"
+    );
+
+    let answer = f.capture(json!({ "content": "Sync this capture now." }));
+    assert_eq!(answer["success"], true);
+    wait_until("the capture requested no push", || {
+        passes.load(Ordering::SeqCst) >= 2
+    });
 }

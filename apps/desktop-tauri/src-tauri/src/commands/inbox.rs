@@ -10,6 +10,7 @@ use memry_desktop::services::inbox_items::{
     self, CaptureResponse, CaptureTextInput, InboxItemView, InboxItems, InboxListInput,
     InboxListResponse,
 };
+use memry_desktop::session::Session;
 use memry_desktop::telemetry::Service;
 use tauri::{AppHandle, Manager, Runtime};
 
@@ -50,6 +51,10 @@ pub async fn inbox_capture_text<R: Runtime>(
         let response = items.capture_text(input);
         track(&app, "text", response.success);
         if let Some(item) = &response.item {
+            // `emitCapturedAndSync`: the outbox row goes out now, not at the next 60 s tick.
+            if let Some(supervisor) = app.state::<Session>().sync_supervisor() {
+                supervisor.request_push();
+            }
             match items.list_item(item.id.clone()) {
                 Ok(Some(item)) => broadcast(&app, InboxCapturedEvent { item }),
                 Ok(None) => {}
