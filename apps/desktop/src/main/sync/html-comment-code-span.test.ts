@@ -10,7 +10,7 @@
  * the core's seed built the code run, so the two documents differed.
  *
  * A source an earlier build recorded sits beside the document that build
- * wrote, with the node. It is read the old way (`literalCodeComments: false`),
+ * wrote, with the node. It is read the old way (`literalHtml: false`),
  * or it would no longer match its own document and the file would lose its
  * bytes.
  */
@@ -148,9 +148,9 @@ describe('a source an earlier build recorded', () => {
     })
   }) as unknown as MarkdownParsingEditor
 
-  async function parsedDoc(source: string, literalCodeComments: boolean): Promise<Y.Doc> {
+  async function parsedDoc(source: string, literalHtml: boolean): Promise<Y.Doc> {
     const blocks = await parseMarkdownToBlocksRepaired<Block>(editor, source, {
-      literalCodeComments
+      literalHtml
     })
     const doc = new Y.Doc()
     expect(blocksToYFragment(blocks, doc.getXmlFragment(CRDT_FRAGMENT_NAME))).toBe(true)
@@ -170,6 +170,13 @@ describe('a source an earlier build recorded', () => {
 
       expect(written.some((run) => run.type === 'htmlComment')).toBe(true)
       expect(await runsOf(await parsedDoc(source, false))).toEqual(written)
+    }
+  )
+
+  it.each(OLD_COMMENT_SPAN_NOTES)(
+    'writes $name back as its recorded source',
+    async ({ source, update }) => {
+      expect(await yDocToMarkdown(load(update))).toBe(source)
     }
   )
 

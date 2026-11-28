@@ -9,6 +9,11 @@ name: React Doctor
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths-ignore:
+      - 'apps/docs/**'
+      - 'apps/ios/**'
+      - 'crates/**'
+      - 'packages/swift/**'
   # Scans `main` on every push so you get a health-score trend on the
   # default branch — useful for tracking the overall number commit-by-commit
   # and catching regressions that slipped past PR review. PR-specific steps
@@ -16,6 +21,11 @@ on:
   # Comment this block out if you only want PR-time scans.
   push:
     branches: [main]
+    paths-ignore:
+      - 'apps/docs/**'
+      - 'apps/ios/**'
+      - 'crates/**'
+      - 'packages/swift/**'
 
 permissions:
   # `actions/checkout` needs this to read the repo source.

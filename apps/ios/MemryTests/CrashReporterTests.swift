@@ -6,12 +6,17 @@ import Testing
 // background-task kill and to find the frame again, and nothing MetricKit
 // wrote as text (bundle ids, pids, paths, exception messages).
 
+private let binaryUUID = "70B89F27-1634-3580-A695-57CDB41D7743"
+
 /// `MXCallStackTree.jsonRepresentation()`, innermost frame at the root.
-private func callStack(attributed: [(String, Int)], other: [(String, Int)] = [("libsystem_kernel.dylib", 4096)]) -> Data {
+/// `documented` nests it under `callStackTree`, as Apple's documentation shows.
+private func callStack(
+    attributed: [(String, Int)], other: [(String, Int)] = [("libsystem_kernel.dylib", 4096)], documented: Bool = false
+) -> Data {
     func chain(_ frames: [(String, Int)]) -> [[String: Any]] {
         guard let (binary, offset) = frames.first else { return [] }
         return [[
-            "binaryUUID": "70B89F27-1634-3580-A695-57CDB41D7743",
+            "binaryUUID": binaryUUID,
             "binaryName": binary,
             "offsetIntoBinaryTextSegment": offset,
             "address": 7_203_916_472,
@@ -26,7 +31,13 @@ private func callStack(attributed: [(String, Int)], other: [(String, Int)] = [("
             ["threadAttributed": true, "callStackRootFrames": chain(attributed)]
         ]
     ]
-    return (try? JSONSerialization.data(withJSONObject: tree)) ?? Data()
+    let root: [String: Any] = documented ? ["callStackTree": tree] : tree
+    return (try? JSONSerialization.data(withJSONObject: root)) ?? Data()
+}
+
+private func temporaryLog() -> DiagnosticLog {
+    DiagnosticLog(directory: FileManager.default.temporaryDirectory
+        .appendingPathComponent("crash-reporter-tests-\(UUID().uuidString)"))
 }
 
 /// `SafeDimensionValueSchema` in `packages/contracts/src/telemetry-api.ts`.
@@ -101,6 +112,42 @@ struct CrashReporterTests {
         }
         #expect(error.message == "EXC_BREAKPOINT:SIGTRAP termination=SPRINGBOARD:0xdead10cc reason=file_lock_suspended objc=NSInvalidArgumentException build=1017")
         #expect(error.stack == "    at unknown+0x1 (unknown)")
+
+        let log = temporaryLog()
+        CrashReporter.logCrash(crash, to: log)
+        let contents = log.contents()
+        for leaked in ["/", "@", "Divorce", "1B4E28BA", "beta"] { #expect(!contents.contains(leaked)) }
+        #expect(contents.contains("metrickit frame 0 unknown \(binaryUUID) 0x1\n"))
+    }
+
+    @Test func aCrashAndAHangWriteTheirTokensAndFramesToTheDiagnosticLog() throws {
+        let log = temporaryLog()
+        let date = try Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse("2026-11-28T09:00:00.000Z")
+        let crash = CrashReporter.Crash(
+            exception: 10, code: 0, signal: 9,
+            terminationReason: "Namespace FRONTBOARD, Code 0x8badf00d scene-update watchdog transgression: app<com.memrynote.app(1234)>",
+            build: "1017", callStack: callStack(attributed: [("Memry", 0x2b_3c4d), ("UIKitCore", 0x99)])
+        )
+
+        CrashReporter.logCrash(crash, to: log, at: date)
+        CrashReporter.logHang(durationMs: 4200, build: "1017", callStack: nil, to: log, at: date)
+
+        let summary = "crash EXC_CRASH:SIGKILL termination=FRONTBOARD:0x8badf00d reason=watchdog kind=scene_update"
+            + " code=0x0 build=1017 frames=2"
+        #expect(log.contents() == """
+            2026-11-28T09:00:00.000Z metrickit \(summary)
+            2026-11-28T09:00:00.000Z metrickit frame 0 Memry \(binaryUUID) 0x2b3c4d
+            2026-11-28T09:00:00.000Z metrickit frame 1 UIKitCore \(binaryUUID) 0x99
+            2026-11-28T09:00:00.000Z metrickit hang APP_HANG duration=4200ms build=1017 frames=0
+
+            """)
+    }
+
+    @Test func theDocumentedNestedShapeReadsLikeTheTreesOwn() {
+        let frames = [("Memry", 0x10), ("UIKitCore", 0x99)]
+        let nested = CrashReporter.frames(callStack(attributed: frames, documented: true))
+        #expect(nested.map(\.name) == ["Memry+0x10", "UIKitCore+0x99"])
+        #expect(nested == CrashReporter.frames(callStack(attributed: frames)))
     }
 
     @Test func anUnreadableTerminationReasonKeepsTheExceptionCode() {
@@ -126,7 +173,14 @@ struct CrashReporterTests {
         let deep = callStack(attributed: (0..<100).map { ("Memry", $0) })
         let frames = CrashReporter.frames(deep)
         #expect(frames.count == CrashReporter.frameLimit)
-        #expect(frames.first == CrashReporter.Frame(binary: "Memry", offset: 0))
+        #expect(frames.first == CrashReporter.Frame(binary: "Memry", uuid: UUID(uuidString: binaryUUID), offset: 0))
+
+        let log = temporaryLog()
+        CrashReporter.logCrash(CrashReporter.Crash(exception: 1, signal: 11, callStack: deep), to: log)
+        let lines = log.contents().split(separator: "\n")
+        #expect(lines.count == 1 + CrashReporter.logFrameLimit)
+        #expect(lines.first?.hasSuffix("frames=\(CrashReporter.logFrameLimit)") == true)
+        #expect(lines.last?.hasSuffix("frame 63 Memry \(binaryUUID) 0x3f") == true)
     }
 
     @Test func theDetailEncodesAsTheContractNamesIt() throws {

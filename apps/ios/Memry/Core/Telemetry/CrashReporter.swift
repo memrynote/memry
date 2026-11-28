@@ -17,6 +17,10 @@ import MetricKit
 ///   the build's dSYM symbolicates (`atos -l`), in the `at fn (file)` shape the
 ///   server turns into Error Tracking frames.
 ///
+/// The same tokens and up to `logFrameLimit` frames, each with its binary's
+/// UUID, also go to `DiagnosticLog`, so a feedback report holds a stack that
+/// symbolicates even when telemetry is off.
+///
 /// Nothing MetricKit writes as text leaves the device. The termination reason
 /// names the bundle and a pid, and an Objective-C exception's message can
 /// carry user content: only the tokens parsed out of them below are sent.
@@ -32,9 +36,16 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
         var callStack: Data?
     }
 
+    private let log: DiagnosticLog
+
+    init(log: DiagnosticLog = .shared) {
+        self.log = log
+    }
+
     nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
         let app = Bundle.main.executableURL?.lastPathComponent ?? "Memry"
         var events: [TelemetryEvent] = []
+        var logged = 0
         for payload in payloads {
             for crash in payload.crashDiagnostics ?? [] {
                 let facts = Crash(
@@ -47,14 +58,18 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
                     callStack: crash.callStackTree.jsonRepresentation()
                 )
                 events.append(Self.crashEvent(facts, app: app))
+                if logged < Self.logDiagnosticLimit { Self.logCrash(facts, to: log) }
+                logged += 1
             }
             for hang in payload.hangDiagnostics ?? [] {
-                events.append(Self.hangEvent(
-                    durationMs: hang.hangDuration.converted(to: .milliseconds).value,
-                    build: hang.metaData.applicationBuildVersion,
-                    callStack: hang.callStackTree.jsonRepresentation(),
-                    app: app
-                ))
+                let durationMs = hang.hangDuration.converted(to: .milliseconds).value
+                let build = hang.metaData.applicationBuildVersion
+                let callStack = hang.callStackTree.jsonRepresentation()
+                events.append(Self.hangEvent(durationMs: durationMs, build: build, callStack: callStack, app: app))
+                if logged < Self.logDiagnosticLimit {
+                    Self.logHang(durationMs: durationMs, build: build, callStack: callStack, to: log)
+                }
+                logged += 1
             }
         }
         guard !events.isEmpty else { return }
@@ -66,21 +81,9 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
     static func crashEvent(_ crash: Crash, app: String) -> TelemetryEvent {
         var event = TelemetryEvent.make(.appCrashed, surface: .app, action: "unclean_shutdown", result: .failed)
         event.source = "metrickit"
-        let code = code(exception: crash.exception, signal: crash.signal)
-        let termination = crash.terminationReason.flatMap(Termination.init)
-        event.errorCode = [code, termination?.code].compactMap(\.self).joined(separator: ":")
-        let frames = frames(crash.callStack)
-        var tokens = [code]
-        if let termination {
-            tokens.append("termination=\(termination.code)")
-            if let reason = termination.reason { tokens.append("reason=\(reason)") }
-            if let kind = termination.kind { tokens.append("kind=\(kind)") }
-        } else if crash.terminationReason != nil {
-            tokens.append("termination=unparsed")
-        }
-        if let value = crash.code { tokens.append("code=0x\(String(UInt64(bitPattern: value), radix: 16))") }
-        if let name = crash.objcException.map({ token($0, limit: 32) }), !name.isEmpty { tokens.append("objc=\(name)") }
-        event.error = detail(tokens, build: crash.build, frames: frames, app: app)
+        let (errorCode, tokens) = summary(crash)
+        event.errorCode = errorCode
+        event.error = detail(tokens, build: crash.build, frames: frames(crash.callStack), app: app)
         return event
     }
 
@@ -93,11 +96,52 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
         return event
     }
 
+    /// At most this many diagnostics of one delivery go to the log, so a day
+    /// of hangs cannot push every other line out of it.
+    static let logDiagnosticLimit = 8
+    static let logFrameLimit = 64
+
+    static func logCrash(_ crash: Crash, to log: DiagnosticLog, at date: Date = .now) {
+        let tokens = summary(crash).tokens + buildToken(crash.build)
+        log.appendDiagnostic("crash " + tokens.joined(separator: " "),
+                             frames: frames(crash.callStack, limit: logFrameLimit), at: date)
+    }
+
+    static func logHang(
+        durationMs: Double, build: String?, callStack: Data?, to log: DiagnosticLog, at date: Date = .now
+    ) {
+        let tokens = ["APP_HANG", "duration=\(String(format: "%.0f", durationMs))ms"] + buildToken(build)
+        log.appendDiagnostic("hang " + tokens.joined(separator: " "),
+                             frames: frames(callStack, limit: logFrameLimit), at: date)
+    }
+
+    /// The `errorCode` and the leading message tokens of a crash.
+    private static func summary(_ crash: Crash) -> (errorCode: String, tokens: [String]) {
+        let code = code(exception: crash.exception, signal: crash.signal)
+        let termination = crash.terminationReason.flatMap(Termination.init)
+        let errorCode = [code, termination?.code].compactMap(\.self).joined(separator: ":")
+        var tokens = [code]
+        if let termination {
+            tokens.append("termination=\(termination.code)")
+            if let reason = termination.reason { tokens.append("reason=\(reason)") }
+            if let kind = termination.kind { tokens.append("kind=\(kind)") }
+        } else if crash.terminationReason != nil {
+            tokens.append("termination=unparsed")
+        }
+        if let value = crash.code { tokens.append("code=0x\(String(UInt64(bitPattern: value), radix: 16))") }
+        if let name = crash.objcException.map({ token($0, limit: 32) }), !name.isEmpty { tokens.append("objc=\(name)") }
+        return (errorCode, tokens)
+    }
+
+    private static func buildToken(_ build: String?) -> [String] {
+        guard let build = build.map({ token($0, limit: 16) }), !build.isEmpty else { return [] }
+        return ["build=\(build)"]
+    }
+
     private static func detail(
         _ tokens: [String], build: String?, frames: [Frame], app: String
     ) -> TelemetryErrorDetail {
-        var tokens = tokens
-        if let build = build.map({ token($0, limit: 16) }), !build.isEmpty { tokens.append("build=\(build)") }
+        var tokens = tokens + buildToken(build)
         if let top = frames.first(where: { $0.binary == token(app, limit: 32) }) { tokens.append("top=\(top.name)") }
         let stack = frames.map { "    at \($0.name) (\($0.binary))" }.joined(separator: "\n")
         return TelemetryErrorDetail(message: tokens.joined(separator: " "), stack: stack.isEmpty ? nil : stack)
@@ -172,9 +216,11 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
         ]
     }
 
-    /// One stack frame: its binary and the offset into the binary's text.
+    /// One stack frame: its binary, the binary's UUID (which picks the dSYM),
+    /// and the offset into the binary's text.
     struct Frame: Equatable {
         let binary: String
+        let uuid: UUID?
         let offset: UInt64
 
         var name: String { "\(binary)+0x\(String(offset, radix: 16))" }
@@ -184,22 +230,55 @@ final class CrashReporter: NSObject, MXMetricManagerSubscriber {
 
     /// The frames of `MXCallStackTree.jsonRepresentation()`, innermost first:
     /// the attributed thread's (the crashed or hung one), else the first.
-    static func frames(_ json: Data?) -> [Frame] {
+    static func frames(_ json: Data?, limit: Int = frameLimit) -> [Frame] {
         guard let json,
-              let tree = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
-              let stacks = tree["callStacks"] as? [[String: Any]],
-              let stack = stacks.first(where: { $0["threadAttributed"] as? Bool == true }) ?? stacks.first,
-              var frame = (stack["callStackRootFrames"] as? [[String: Any]])?.first
+              let stacks = try? JSONDecoder().decode(CallStackTree.self, from: json).callStacks,
+              let stack = stacks.first(where: { $0.threadAttributed == true }) ?? stacks.first,
+              var frame = stack.callStackRootFrames?.first
         else { return [] }
         var frames: [Frame] = []
-        while frames.count < frameLimit {
-            let binary = token(frame["binaryName"] as? String ?? "", limit: 32)
-            let offset = (frame["offsetIntoBinaryTextSegment"] as? NSNumber)?.uint64Value ?? 0
-            frames.append(Frame(binary: binary.isEmpty ? "unknown" : binary, offset: offset))
-            guard let next = (frame["subFrames"] as? [[String: Any]])?.first else { break }
+        while frames.count < limit {
+            let binary = token(frame.binaryName ?? "", limit: 32)
+            frames.append(Frame(
+                binary: binary.isEmpty ? "unknown" : binary,
+                uuid: frame.binaryUUID.flatMap(UUID.init(uuidString:)),
+                offset: frame.offsetIntoBinaryTextSegment ?? 0
+            ))
+            guard let next = frame.subFrames?.first else { break }
             frame = next
         }
         return frames
+    }
+
+    /// The keys of `MXCallStackTree.jsonRepresentation()` this file reads.
+    /// Apple's documentation nests the stacks under a top-level
+    /// `callStackTree`; the tree's own representation puts them at the top.
+    /// Both decode.
+    private struct CallStackTree: Decodable {
+        struct Stack: Decodable {
+            let threadAttributed: Bool?
+            let callStackRootFrames: [Node]?
+        }
+
+        struct Node: Decodable {
+            let binaryName: String?
+            let binaryUUID: String?
+            let offsetIntoBinaryTextSegment: UInt64?
+            let subFrames: [Node]?
+        }
+
+        let callStacks: [Stack]
+
+        private enum Key: String, CodingKey { case callStackTree, callStacks }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: Key.self)
+            if let nested = try container.decodeIfPresent(CallStackTree.self, forKey: .callStackTree) {
+                self = nested
+            } else {
+                callStacks = try container.decodeIfPresent([Stack].self, forKey: .callStacks) ?? []
+            }
+        }
     }
 
     /// The leading run of ASCII letters, digits, `.`, `_` and `-`: a name
