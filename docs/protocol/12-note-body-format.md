@@ -151,11 +151,20 @@ takes the tilde fence as it takes any other.
   included (`` ```a`b ``), and what is inside it is code to its closer, where CommonMark would
   read the line as text and the closer as an opener. A span crosses lines within its paragraph or its
   quote, and stops at a heading, a list item's first line, a table row and any line that starts
-  a block. Every scan that has to agree with the parser follows the same
+  a block. The parser reads that text from left to right, and a strike, a bold or an italic run or
+  a link takes its text to its closer before a later token is read, so a backtick inside one that
+  opened before it is that text and opens no span, and a link's address is read as written: an
+  empty-label link after such a backtick is a node whatever backtick follows it
+  (`packages/editor-schema/src/inline/code-spans.ts:218`;
+  `crates/memry-core/src/crdt/markdown_seed/inline.rs:119`, `:155`). A fence indented one to three
+  spaces ends the paragraph above it when the next line underlines it, and opens a block there
+  (`packages/editor-schema/src/inline/code-mask.ts:82-95`;
+  `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:85`). Every scan that has to agree with
+  the parser follows the same
   rule: the comment walk and a cell's pipe, the cell's blanks, and the empty-label link scan
   (`packages/shared/src/markdown-code.ts:423`, `:506`;
   `packages/editor-schema/src/inline/cell-code-spans.ts:152`;
-  `packages/editor-schema/src/inline/code-mask.ts:35`, `:184`;
+  `packages/editor-schema/src/inline/code-mask.ts:36`, `packages/editor-schema/src/inline/code-spans.ts:247`;
   `crates/memry-core/src/crdt/markdown_seed/backtick_runs.rs:68`, `:90`, `:112`). So
   `` \`%%x%%\` `is a backtick, a comment node and a backtick, and` a``%%x%%b`c `` holds the
   comment in its span as the bytes `%%x%%b`. A row's blanks in a code span are kept unless the
@@ -181,7 +190,7 @@ takes the tilde fence as it takes any other.
   address with its parentheses closed is still the link, whole (BBF-109). Desktop escapes the
   brackets before it masks the empty-label links, reading a code span as BlockNote does, across a
   line (`packages/editor-schema/src/inline/unwritable-links.ts:45`,
-  `packages/editor-schema/src/inline/code-mask.ts:35`,
+  `packages/editor-schema/src/inline/code-mask.ts:36`,
   `packages/editor-schema/src/parse-markdown.ts:399`); the core reads the same text
   (`crates/memry-core/src/crdt/markdown_seed/links.rs:34`,
   `crates/memry-core/src/crdt/markdown_seed/inline.rs:188`, `:285`). Seed, write, seed builds the
