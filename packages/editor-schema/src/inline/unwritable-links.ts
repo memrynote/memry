@@ -1,6 +1,6 @@
 import { maskHardBreaks } from '@memry/shared/hard-breaks'
 import { maskCodeAcrossLines } from './code-mask'
-import { bracketPartners, FENCE_OPENER, parenPartners } from './empty-links'
+import { bracketPartners, parenPartners } from './empty-links'
 import { keptWhole, linkDestination } from './link-destinations'
 
 /**
@@ -51,8 +51,6 @@ export function escapeUnwritableLinks(markdown: string): string {
   const asWritten = new Uint8Array(markdown.length)
   const escapes: number[] = []
   let bang = false
-  let lineEnd = -1
-  let fenceEnd = -1
   for (let at = 0; at < markdown.length; at++) {
     const ch = markdown[at]
     if (ch === '\\') {
@@ -71,14 +69,6 @@ export function escapeUnwritableLinks(markdown: string): string {
     if (labelEnd === undefined || markdown[labelEnd + 1] !== '(') continue
     const close = partners.get(labelEnd + 1)
     if (close === undefined) continue
-    if (lineEnd < at) {
-      const found = markdown.indexOf('\n', at)
-      lineEnd = found < 0 ? markdown.length : found
-      FENCE_OPENER.lastIndex = markdown.lastIndexOf('\n', at - 1) + 1
-      fenceEnd = FENCE_OPENER.test(markdown) ? FENCE_OPENER.lastIndex : -1
-    }
-    // A fence's info string holds no link, whatever its structure.
-    if (fenceEnd >= 0 && at >= fenceEnd) continue
     // A hard break is a token by the time the parse ends the address, not a line break.
     const raw = markdown.slice(labelEnd + 2, close)
     if (!image && keptWhole(raw)) {

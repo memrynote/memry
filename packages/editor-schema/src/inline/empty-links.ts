@@ -31,14 +31,6 @@ import { maskCodeAcrossLines } from './code-mask'
 const OPENS_EMPTY_LABEL = /\[[ \t]*\]\(/
 
 /**
- * A fence opener at the start of a line, after the indent, quote and list
- * markers it can sit behind: what follows it on the line is the fence's info
- * string, which a link cannot be in. Block structure is not read here, so a
- * fence in a list item can look like indented code to `maskMarkdownCode`.
- */
-export const FENCE_OPENER = /[ \t>*+\-\d.)]*(?:`{3,}|~{3,})/y
-
-/**
  * Each `(` with the `)` that brings its depth back to zero, as
  * `findClosingParen` finds it, in one pass: a backslash and the character
  * after it are stepped over, and an opener no closer matches has none.
@@ -102,8 +94,6 @@ export function maskEmptyLinks(markdown: string, legacy: LegacyReading = {}): st
   let last = 0
   let bang = false
   let lineEnd = -1
-  /** Where the fence opener on this line ends, or -1 when it has none. */
-  let fenceEnd = -1
   for (let at = 0; at < markdown.length; at++) {
     const ch = markdown[at]
     if (ch === '\\') {
@@ -133,15 +123,11 @@ export function maskEmptyLinks(markdown: string, legacy: LegacyReading = {}): st
     if (lineEnd < at) {
       const found = markdown.indexOf('\n', at)
       lineEnd = found < 0 ? markdown.length : found
-      FENCE_OPENER.lastIndex = markdown.lastIndexOf('\n', at - 1) + 1
-      fenceEnd = FENCE_OPENER.test(markdown) ? FENCE_OPENER.lastIndex : -1
     }
     const close = partners.get(at + opener[0].length - 1)
     if (close === undefined) continue
     if (close > lineEnd) {
       if (legacy.html) continue
-      // A fence's info string holds no link, whatever its structure.
-      if (fenceEnd >= 0 && at >= fenceEnd) continue
       // Both brackets, so the pair stays neutral to an enclosing label's `]`.
       // Escaped, its `]` closes nothing, and what follows is no address.
       const label = at + opener[0].length - 2
