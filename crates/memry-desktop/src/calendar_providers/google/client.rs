@@ -178,7 +178,10 @@ impl GoogleCalendarClient {
             if let Some(body) = &call.body {
                 request = request.body(body.to_string());
             }
-            let response = request.send().await.map_err(GoogleError::Network)?;
+            let response = request
+                .send()
+                .await
+                .map_err(|e| GoogleError::Network(e.without_url()))?;
             if response.status().as_u16() != 401 || retried {
                 return Ok(response);
             }

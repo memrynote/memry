@@ -322,7 +322,7 @@ impl GoogleOAuth {
             .bearer_auth(access)
             .send()
             .await
-            .map_err(GoogleError::Network)?;
+            .map_err(|e| GoogleError::Network(e.without_url()))?;
         read_api(response, operation).await
     }
 

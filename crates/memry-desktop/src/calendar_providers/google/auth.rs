@@ -248,8 +248,9 @@ impl TokenAnswer {
             Some(_) => Some(text("refresh_token").ok_or(GoogleError::InvalidResponse)?),
         };
         let expires_in = json["expires_in"]
-            .as_i64()
-            .filter(|n| *n > 0)
+            .as_f64()
+            .filter(|n| *n > 0.0 && n.fract() == 0.0 && *n <= i64::MAX as f64)
+            .map(|n| n as i64)
             .ok_or(GoogleError::InvalidResponse)?;
         text("token_type").ok_or(GoogleError::InvalidResponse)?;
         let scope = match text("scope") {
@@ -288,7 +289,7 @@ pub(super) async fn post_form(
         .body(body.as_bytes().to_vec())
         .send()
         .await
-        .map_err(GoogleError::Network)?;
+        .map_err(|e| GoogleError::Network(e.without_url()))?;
     let status = response.status().as_u16();
     let body = read_capped(response, MAX_TOKEN_BODY)
         .await
@@ -314,6 +315,9 @@ mod tests {
         assert_eq!(answer.access.as_str(), "a");
         assert_eq!(answer.refresh.as_deref().map(String::as_str), Some("r"));
         assert_eq!((answer.expires_in, answer.scope.as_str()), (3599, "s t"));
+
+        let float = br#"{"access_token":"a","expires_in":3599.0,"token_type":"Bearer"}"#;
+        assert_eq!(TokenAnswer::parse(float, false).unwrap().expires_in, 3599);
 
         let refresh = br#"{"access_token":"a","expires_in":10,"token_type":"Bearer"}"#;
         assert!(

@@ -692,3 +692,34 @@ async fn an_answer_is_bounded_in_time_size_and_depth() {
     let deep = client.list_calendars().await.unwrap_err();
     assert!(matches!(deep, GoogleError::InvalidResponse), "{deep:?}");
 }
+
+#[tokio::test]
+async fn a_network_error_never_shows_the_calendar_id_or_cursor() {
+    let fake = Fake::new(None, |_: &Seen| Reply::Stall).await;
+    fake.seed(Some("t"), Some("r"));
+    let auth = GoogleAuth::with_timeout(
+        GoogleClientConfig::default(),
+        fake.harness.builder().build().unwrap(),
+        Arc::new(ProviderCredentials::new(fake.secrets.clone(), None)),
+        Duration::from_millis(300),
+    );
+    let client = GoogleCalendarClient::new(auth, EMAIL).unwrap();
+    let error = client
+        .list_events(&ListEvents {
+            calendar_id: EMAIL.into(),
+            sync_cursor: Some("secretSyncCursor".into()),
+            ..ListEvents::default()
+        })
+        .await
+        .unwrap_err();
+    assert!(matches!(&error, GoogleError::Network(_)), "{error:?}");
+    let mut text = format!("{error} {error:?}");
+    let mut source = std::error::Error::source(&error);
+    while let Some(inner) = source {
+        text.push_str(&format!(" {inner} {inner:?}"));
+        source = inner.source();
+    }
+    for secret in ["example.com", "syncToken", "secretSyncCursor"] {
+        assert!(!text.contains(secret), "{secret} leaked: {text}");
+    }
+}
