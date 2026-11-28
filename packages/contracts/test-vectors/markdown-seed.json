@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 226
+    "caseCount": 227
   },
   "cases": [
     {
@@ -1355,6 +1355,12 @@
       "pins": "the formula holds the tag as written; the summary link keeps its spaced address whole, with no placeholder in it",
       "markdown": "$$\n<details>\n$$\n\n<details>\n<summary>[a](<1 v>)</summary>\n\nx\n\n</details>",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element mathBlock latex=\"<details>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>\"\n3 text \"a\" link={\"href\":\"<1 v>\"}\n3 text \"</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\""
+    },
+    {
+      "name": "a fence whose info string holds a backtick, and a span across lines",
+      "pins": "BlockNote opens a backtick fence on a line whose info string holds a backtick, so a link inside it is code to the end of the fence, and the line after the closer reads as text again; a span with no closer of its length retries against the shorter run, across lines, and a heading line takes no span past itself",
+      "markdown": "```a`b\n[](u\nv)\n[x](y(z\nw) q)\n```\n[a](u)\n\n``[](u\nv) ```a`b\n\n# h `x\n\ny` [](u\nv)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"a`b\"\n3 text \"[](u\\nv)\\n[x](y(z\\nw) q)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\" link={\"href\":\"u\"}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\"\n3 text \"[](u v) ```a\" code={}\n3 text \"b\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"h `x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"y` [](u\"\n3 element hardBreak\n3 text \"v)\""
     },
     {
       "name": "comment between escaped backticks",
