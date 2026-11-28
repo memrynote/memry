@@ -32,8 +32,10 @@ import {
   openCrdtPersistence,
   readOnlyStore,
   type CrdtPersistence,
-  type CrdtStoreReader
+  type CrdtStoreReader,
+  type LateCrdtStore
 } from './crdt-persistence'
+import { forksFrom, writeNote } from './crdt-late-store'
 import {
   readSnapshotWatermark,
   writeSnapshotWatermark,
@@ -43,14 +45,14 @@ import {
 import { getCrdtInMemorySessions, recordCrdtPersistenceOutcome } from '../store'
 import { prepareVaultCrdtStore } from './crdt-store-path'
 import { reconcileCrdtStoreEpoch } from './crdt-store-epoch'
-import { clearOwedFileBody, owesFileBody } from './crdt-owed-file-body'
+import { clearOwedFileBody, owesFileBody, recordOwedFileBody } from './crdt-owed-file-body'
 import { getVaultRoot } from '../vault/notes-io'
 import { refusesCaseTwinFile } from '../vault/note-sync'
 import { openVaultFile } from '../lib/paths'
 import { completeWithin, SHUTDOWN_CLOSE_VAULT_RESERVE_MS } from '../shutdown-sequence'
 import { OutsideVaultError } from '../lib/errors'
 import { parseNote } from '../vault/frontmatter'
-import { holdsUnstoredFile, recordBaseline } from './writeback-baseline'
+import { holdsUnstoredFile, recordBaseline, takesUnstoredFile } from './writeback-baseline'
 import { isBinaryNote } from './note-body-apply'
 import { loadBlockNoteConverter } from './blocknote-converter-loader'
 import { seedFragment } from './converter-worker-bridge'
@@ -82,6 +84,10 @@ interface IpcOrigin {
 
 const ORIGIN_NETWORK = 'network'
 export const ORIGIN_LOCAL = 'local'
+/** The store's state of a note, applied to its live doc by a late store's switch (`adoptLateStore`). */
+const ORIGIN_LATE_STORE = 'late-store'
+/** This device's updates still queued for the server, applied to a stored doc (`applyQueuedUpdates`). */
+const ORIGIN_OUTBOX = 'outbox'
 /** Store meta key of the seed-duplicate repair's per-note marker (#5289). */
 const SEED_REPAIR_META_KEY = 'seedDuplicateRepairedAt'
 /**
@@ -277,8 +283,10 @@ interface ActiveDoc {
   /**
    * Opened unseeded with no store, and neither a remote update, a seed nor
    * `takeFileAfterMerge` has reached it yet. A body fed into such a doc shares
-   * no Yjs items with the server body (#2536, #2646). An editor bound to it
-   * shows its loading state until it ends (`crdt:doc-loaded`, #5290).
+   * no Yjs items with the server body (#2536, #2646). With a store, loaded
+   * older than a file a launch with no store wrote, until `takeFileAfterMerge`
+   * decides that file (`takeOfflineEdit`). An editor bound to it shows its
+   * loading state until it ends (`crdt:doc-loaded`, #5290).
    */
   awaitingMerge: boolean
   /**
@@ -291,6 +299,17 @@ interface ActiveDoc {
    * none does (`settleStoreBeforeDestroy`, `recordDocFile`, #5698).
    */
   storedWaiters: Array<() => void>
+}
+
+/** The store the open's probe timed out on, while the session waits for it (`adoptLateStore`). */
+interface LateStoreWait {
+  store: LateCrdtStore
+  /** Resolves once the wait has switched the session, given up or been cancelled, and closed what it did not adopt. */
+  settled: Promise<void>
+  /** The last state of each doc closed meanwhile, for the switch to store. */
+  closed: Map<string, Uint8Array>
+  /** Notes purged meanwhile, for the switch to clear from the store. */
+  purged: Set<string>
 }
 
 export class CrdtProvider {
@@ -308,6 +327,10 @@ export class CrdtProvider {
   /** Docs whose close landed a store of their whole state before destroying them. */
   private storedAtClose = new WeakSet<Y.Doc>()
   private persistence: CrdtPersistence | null = null
+  /** See `LateStoreWait`. Null once the session switched to it, gave up on it, or was destroyed. */
+  private lateStore: LateStoreWait | null = null
+  /** Counts `destroy()` calls, so an open that outlived one cancels its late store. */
+  private destroys = 0
   /** See `storeId`. Minted on every successful open, dropped on `destroy()`. */
   private storeIdentity: string | null = null
   private persistenceReady = false
@@ -324,7 +347,7 @@ export class CrdtProvider {
   private deferSnapshot: ((noteId: string) => void) | null = null
   /** Answers whether the owe is durable (#2421). */
   private oweRemoteMerge:
-    | ((noteId: string, reason: 'local_only' | 'compaction') => boolean)
+    | ((noteId: string, reason: 'local_only' | 'compaction' | 'unstored_file') => boolean)
     | null = null
   /** See `setRemoteMerge`. */
   private mergeRemote: ((noteId: string) => Promise<boolean>) | null = null
@@ -462,7 +485,7 @@ export class CrdtProvider {
    * change feed skipped its bodies without flagging it.
    */
   setOweRemoteMerge(
-    owe: ((noteId: string, reason: 'local_only' | 'compaction') => boolean) | null
+    owe: ((noteId: string, reason: 'local_only' | 'compaction' | 'unstored_file') => boolean) | null
   ): void {
     this.oweRemoteMerge = owe
     if (owe) void this.oweStoredCompactions(owe)
@@ -686,7 +709,8 @@ export class CrdtProvider {
    */
   async initPersistence(vaultPath?: string): Promise<void> {
     // Never retry a settled init: a failed probe means the native binding is
-    // broken for this process — re-probing would just re-pay the timeout.
+    // broken for this process — re-probing would just re-pay the timeout. A
+    // probe that only timed out keeps waiting in the background (`adoptLateStore`).
     if (this.persistenceReady) {
       return
     }
@@ -734,8 +758,13 @@ export class CrdtProvider {
     }
 
     // Preflight, quarantine and probe live in crdt-persistence.ts; null means
-    // the store could not be trusted and this provider runs in-memory.
-    this.persistence = await openCrdtPersistence(target.storagePath)
+    // the store could not be trusted and this provider runs in-memory. Taken at
+    // once, so a destroy during the wait cancels it.
+    const destroys = this.destroys
+    this.persistence = await openCrdtPersistence(target.storagePath, (store) => {
+      if (this.destroys !== destroys) return store.cancel()
+      this.lateStore = { store, settled: Promise.resolve(), closed: new Map(), purged: new Set() }
+    })
     if (!this.persistence && stalledStoreAtClose !== null) {
       log.warn('A store call stalled at the last vault close; this session runs in memory', {
         stalledFlushNoteId: stalledStoreAtClose
@@ -775,6 +804,136 @@ export class CrdtProvider {
     // resolve, so a renderer's IPC round-trip can never beat it.
     broadcastToAllWindows(CRDT_EVENTS.PROVIDER_READY, { vaultPath: readyVaultPath })
     log.info('CRDT provider ready, asked stranded editors to rebind')
+    // After the in-memory init settled: the switch replaces what it set.
+    const late = this.lateStore
+    if (late) late.settled = this.settleLateStore(late)
+  }
+
+  /**
+   * Switches the session to the store once it answers (`adoptLateStore`). A
+   * store that answers after a destroy, or that the switch could not take, is
+   * closed: a second handle on its directory would fight it for the lock.
+   */
+  private async settleLateStore(late: LateStoreWait): Promise<void> {
+    const persistence = await late.store.ready
+    try {
+      if (!persistence) return
+      if (this.lateStore === late && (await this.adoptLateStore(late, persistence))) return
+      const closed = Promise.resolve()
+        .then(() => persistence.destroy())
+        .catch((err: unknown) => log.warn('Failed to close a late CRDT store', { error: err }))
+      await completeWithin(closed, STORE_CALL_CLOSE_WAIT_MS)
+    } finally {
+      if (this.lateStore === late) this.lateStore = null
+    }
+  }
+
+  /**
+   * Switches this in-memory session to a store that opened late, without a
+   * restart. Every note the session holds a doc of, open or closed since the
+   * open, takes these steps:
+   *  1. Its whole state is written into the store (`writeNote`). A stored copy
+   *     that shares no history with it is cleared first: the session seeded
+   *     the doc from the file, and merging the two would show the body twice.
+   *  2. The store's state is applied to the live doc, which then holds what an
+   *     open with the store would have loaded beside what this session wrote.
+   *  3. Once every doc took 1 and 2, the store is attached in one synchronous
+   *     step, which also stores what each doc took after its write.
+   * Until 3 the session runs in memory as before and nothing else reaches the
+   * store, so no doc is attached without its write. Opens and closes in flight
+   * finish before 3, and a doc opened or closed meanwhile takes 1 and 2 too.
+   * Resolves false, with nothing attached, after a destroy or a store failure.
+   */
+  private async adoptLateStore(
+    late: LateStoreWait,
+    persistence: CrdtPersistence
+  ): Promise<boolean> {
+    let unreconciled = false
+    const written = new Map<string, { doc: Y.Doc; sv: Uint8Array }>()
+    const replaced: string[] = []
+    try {
+      // Before anything can push from this store (#2299), as at open.
+      try {
+        await reconcileCrdtStoreEpoch(persistence, getDatabase())
+      } catch (err) {
+        unreconciled = true
+        log.warn('Could not reconcile the CRDT store epoch; claims withheld until the next open', {
+          error: err
+        })
+      }
+      for (;;) {
+        if (this.lateStore !== late) return false
+        const busy = [...this.openLocks.values(), ...this.closeLocks.values()]
+        if (busy.length > 0) {
+          await Promise.allSettled(busy)
+          continue
+        }
+        const [purged] = late.purged
+        if (purged !== undefined) {
+          late.purged.delete(purged)
+          await persistence.clearDocument(purged)
+          continue
+        }
+        const open = [...this.docs].find(
+          ([noteId, entry]) => written.get(noteId)?.doc !== entry.doc
+        )
+        if (open) {
+          const [noteId, { doc }] = open
+          const note = await writeNote(persistence, noteId, doc)
+          // A seed that landed after the write forks from the stored copy: the
+          // next turn writes the doc again.
+          if (this.docs.get(noteId)?.doc === doc && !forksFrom(note.stored, doc)) {
+            Y.applyUpdate(doc, Y.encodeStateAsUpdate(note.stored), ORIGIN_LATE_STORE)
+            holdOpenRoots(doc)
+            written.set(noteId, { doc, sv: note.written })
+            if (note.replaced) replaced.push(noteId)
+          }
+          note.stored.destroy()
+          continue
+        }
+        const closed = [...late.closed].find(([noteId]) => !this.docs.has(noteId))
+        if (closed) {
+          const [noteId, state] = closed
+          const doc = new Y.Doc()
+          Y.applyUpdate(doc, state)
+          const note = await writeNote(persistence, noteId, doc).finally(() => doc.destroy())
+          note.stored.destroy()
+          if (late.closed.get(noteId) === state) late.closed.delete(noteId)
+          if (note.replaced) replaced.push(noteId)
+          continue
+        }
+        break
+      }
+    } catch (err) {
+      log.error(
+        'A CRDT store opened late, but the switch to it failed; the session stays in memory',
+        {
+          error: err
+        }
+      )
+      return false
+    }
+
+    // 3. No await since the loop's last check: every open doc is in `written`.
+    this.persistence = persistence
+    this.storeIdentity = crypto.randomUUID()
+    this.storeUnreconciled = unreconciled
+    for (const [noteId, { doc, sv }] of written) {
+      const entry = this.docs.get(noteId)
+      if (entry?.doc !== doc) continue
+      // What the doc took after its write, while nothing stored its updates.
+      this.persistUpdate(noteId, Y.encodeStateAsUpdate(doc, sv))
+      // The store held its body: an open with the store would not have waited.
+      if (doc.getXmlFragment(CRDT_FRAGMENT_NAME).length > 0) this.endAwaitingMerge(noteId, entry)
+    }
+    recordSessionPersistenceOutcome(true, true)
+    if (this.oweRemoteMerge) void this.oweStoredCompactions(this.oweRemoteMerge)
+    log.info('CRDT store opened late; the session now persists', {
+      elapsedMs: Date.now() - late.store.openedAt,
+      docs: written.size,
+      replacedNoteIds: replaced
+    })
+    return true
   }
 
   isInitialized(): boolean {
@@ -949,7 +1108,11 @@ export class CrdtProvider {
     if (existing && !existing.closing) {
       if (windowId) existing.windowIds.add(windowId)
       this.touchDoc(existing)
-      if (!options?.skipSeed) {
+      // With a store, a doc waits for its server body after a late store's
+      // switch (`adoptLateStore`) or over a file a launch with no store wrote
+      // (`takeOfflineEdit`), and the wait is what keeps a seed from landing
+      // beside that body. It ends as it does with no store.
+      if (!options?.skipSeed && !(this.persistence && existing.awaitingMerge)) {
         await this.seedFromMarkdown(noteId, existing.doc)
       }
       await this.evictInactiveDocsIfNeeded()
@@ -963,7 +1126,7 @@ export class CrdtProvider {
         if (windowId) entry.windowIds.add(windowId)
         this.touchDoc(entry)
       }
-      if (!options?.skipSeed) {
+      if (!options?.skipSeed && !(this.persistence && entry?.awaitingMerge)) {
         await this.seedFromMarkdown(noteId, doc)
       }
       await this.evictInactiveDocsIfNeeded()
@@ -1016,7 +1179,14 @@ export class CrdtProvider {
     mergeRemote: ((noteId: string) => Promise<boolean>) | null,
     timeoutMs: number = EDITOR_OPEN_MERGE_TIMEOUT_MS
   ): Promise<Y.Doc> {
-    if (this.persistence) return this.open(noteId, windowId)
+    if (this.persistence) {
+      const stored = await this.open(noteId, windowId)
+      // A stored doc older than its file merges first (`takeOfflineEdit`).
+      if (this.isAwaitingMerge(noteId)) {
+        await this.settleEditorDoc(noteId, stored, mergeRemote ?? this.mergeRemote, timeoutMs)
+      }
+      return stored
+    }
 
     const doc = await this.open(noteId, windowId, { skipSeed: true })
     if (doc.getXmlFragment(CRDT_FRAGMENT_NAME).length > 0) return doc
@@ -1056,13 +1226,16 @@ export class CrdtProvider {
     const entry = this.docs.get(noteId)
     if (entry?.doc !== doc) return
     const empty = doc.getXmlFragment(CRDT_FRAGMENT_NAME).length === 0
-    if (empty && this.waitsForRemoteBody(noteId, merged, true)) {
+    // A stored body older than its file (`takeOfflineEdit`) waits until a merge completes.
+    const stale = this.persistence !== null && !empty
+    if ((empty || (stale && !merged)) && this.waitsForRemoteBody(noteId, merged, true)) {
       // Still waiting even if something ended the wait without filling the doc.
       entry.awaitingMerge = true
-      log.info('Editor opened empty until the server body merges', { noteId, merged })
+      log.info('Editor opened until the server body merges', { noteId, merged, empty })
       return
     }
-    if (merged) await this.takeFileAfterMerge(noteId, doc)
+    // Unmerged, a stored body takes its file now: the server holds none of it.
+    if (merged || stale) await this.takeFileAfterMerge(noteId, doc)
     else if (empty) await this.seedFromMarkdownPublic(noteId)
   }
 
@@ -1071,10 +1244,11 @@ export class CrdtProvider {
    * for the sync runtime once it wires its merge and once the network is back
    * (#5290). A note the server never saw seeds here, since no pull would ever
    * name it. With no merge wired, a doc seeds only once the runtime's start
-   * settled that this install does not sync (`waitsForRemoteBody`).
+   * settled that this install does not sync (`waitsForRemoteBody`). With a
+   * store, a late store's switch (`adoptLateStore`) and a file a launch with
+   * no store wrote (`takeOfflineEdit`) leave a doc waiting.
    */
   async resumeWaitingEditorDocs(): Promise<void> {
-    if (this.persistence) return
     const merge = this.mergeRemote
     const waiting = [...this.docs].filter(
       ([, entry]) => entry.awaitingMerge && !entry.closing && entry.windowIds.size > 0
@@ -1214,6 +1388,16 @@ export class CrdtProvider {
         log.warn('The vault file a note owes does not exist; nothing is left to take', { noteId })
         return true
       }
+      // A file a launch with no store wrote (`takeOfflineEdit`): the merged
+      // doc already holds what of it reached the server. Taken whole only when
+      // it holds more.
+      if (
+        holdsUnstoredFile(cached) &&
+        !takesUnstoredFile(getIndexDatabase(), noteId, cached, raw, doc)
+      ) {
+        clearOwedFileBody(noteId)
+        return true
+      }
       // Loaded on first use: the external feed reads this provider back, so a
       // static import is a cycle. This path is already async I/O.
       const { takeOwedFile } = await import('./crdt-external-feed')
@@ -1291,7 +1475,7 @@ export class CrdtProvider {
       this.onDocUpdate(noteId, update, origin)
     })
 
-    if (loaded) await this.takeOfflineEdit(noteId, doc)
+    if (loaded) await this.takeOfflineEdit(noteId, doc, entry)
 
     await this.evictInactiveDocsIfNeeded()
 
@@ -1310,19 +1494,62 @@ export class CrdtProvider {
    * not only the first: the store this doc was read from may lack the file's
    * bytes, in this session too, once an earlier doc of the note closed with
    * a store that failed (#5698).
+   *
+   * A launch with no store marks every file it writes (`holdsDoc`), and its
+   * edits are in the file, in the outbox until pushed, and on the server once
+   * pushed, but never in the store. The doc first takes the outbox's updates
+   * (`applyQueuedUpdates`). When it still lacks the file's text and the server
+   * may hold that text as Yjs items, taking the file in now would add it a
+   * second time, which every device shows once both merge. The file is then
+   * owed (no write-back writes over it), the note owes a pull, and the doc
+   * waits (`awaitingMerge`) until `takeFileAfterMerge` decides the file
+   * against the merged doc. A note the server never held, or an install that
+   * does not sync, takes the file in now (`waitsForRemoteBody`).
    */
-  private async takeOfflineEdit(noteId: string, doc: Y.Doc): Promise<void> {
+  private async takeOfflineEdit(noteId: string, doc: Y.Doc, entry: ActiveDoc): Promise<void> {
     if (this.offlineEditChecked.has(noteId) && !this.holdsUnstoredFile(noteId)) return
     if (doc.getXmlFragment(CRDT_FRAGMENT_NAME).length === 0) return
     this.offlineEditChecked.add(noteId)
     try {
-      await crdtWriteback().ingestOfflineEdit(noteId, doc)
+      const queued = this.holdsUnstoredFile(noteId) && this.applyQueuedUpdates(noteId, doc)
+      const waits = await crdtWriteback().ingestOfflineEdit(noteId, doc, () =>
+        this.waitsForRemoteBody(noteId, false, true)
+      )
+      if (waits) {
+        recordOwedFileBody(noteId)
+        entry.awaitingMerge = true
+        this.oweRemoteMerge?.(noteId, 'unstored_file')
+        log.info('A file written with no store waits for the server body', { noteId })
+      } else if (queued) {
+        // The outbox's updates may run ahead of the file.
+        crdtWriteback().scheduleWriteback(noteId, doc, 'local')
+      }
     } catch (err) {
       log.warn('Could not check the file for an edit made while the app was closed', {
         noteId,
         error: err
       })
     }
+  }
+
+  /**
+   * Applies the note's updates queued in the outbox to `doc`, read from the
+   * store; true when the doc took any. A launch with no store queued them
+   * without storing them, and a store that holds them takes nothing new. The
+   * origin keeps them out of the outbox a second time.
+   */
+  private applyQueuedUpdates(noteId: string, doc: Y.Doc): boolean {
+    const rows = new SyncQueueManager(getDatabase()).takeNoteBodyRows(
+      noteId,
+      Number.MAX_SAFE_INTEGER
+    )
+    const updates = rows
+      .filter((row) => row.payload !== NOTE_BODY_FULL_STATE_PAYLOAD)
+      .map((row) => Buffer.from(row.payload, 'base64'))
+    if (updates.length === 0) return false
+    const before = Y.encodeStateVector(doc)
+    Y.applyUpdate(doc, Y.mergeUpdates(updates), ORIGIN_OUTBOX)
+    return !Buffer.from(before).equals(Y.encodeStateVector(doc))
   }
 
   /**
@@ -1475,6 +1702,10 @@ export class CrdtProvider {
     // A pass that ran meanwhile may have fed the doc; it is stored only once
     // nothing of it is storing.
     if (stored && this.holdsDoc(noteId, entry.doc)) this.storedAtClose.add(entry.doc)
+    // Its file holds what it held, and a late store's switch stores that too.
+    if (this.lateStore && !this.persistence && !entry.purging) {
+      this.lateStore.closed.set(noteId, Y.encodeStateAsUpdate(entry.doc))
+    }
 
     entry.doc.destroy()
     // An open inside the note's write-back turn replaced the entry meanwhile,
@@ -1603,6 +1834,10 @@ export class CrdtProvider {
     }
 
     await this.close(noteId)
+    if (this.lateStore && !this.persistence) {
+      this.lateStore.closed.delete(noteId)
+      this.lateStore.purged.add(noteId)
+    }
     await this.persistence?.clearDocument(noteId).catch((err: unknown) => {
       log.warn('Failed to clear persisted CRDT doc during purge', { noteId, error: err })
     })
@@ -1668,7 +1903,12 @@ export class CrdtProvider {
     // bound to the empty doc would type a second body beside the server's
     // (#5290). With nothing pending, an empty fragment is the server's body.
     const { pendingStructs } = entry.doc.store
-    if (entry.doc.getXmlFragment(CRDT_FRAGMENT_NAME).length > 0 || pendingStructs === null) {
+    // A stored doc older than its file waits for `takeFileAfterMerge`.
+    const decidesFile = this.persistence !== null && entry.awaitingMerge && owesFileBody(noteId)
+    if (
+      !decidesFile &&
+      (entry.doc.getXmlFragment(CRDT_FRAGMENT_NAME).length > 0 || pendingStructs === null)
+    ) {
       this.endAwaitingMerge(noteId, entry)
     }
     return true
@@ -1798,6 +2038,16 @@ export class CrdtProvider {
     // Read before the map is cleared below: after that the count is gone, and
     // the reset that follows destroy() is where it has to be reported.
     this.attachedDocsAtDestroy = this.strandedEditorDocCount
+    this.destroys++
+    const late = this.lateStore
+    this.lateStore = null
+    if (late) {
+      late.store.cancel()
+      // Its handle closes first, so the next open finds the directory unlocked.
+      if (!(await completeWithin(late.settled, STORE_CALL_CLOSE_WAIT_MS))) {
+        log.warn('A late CRDT store did not close before the vault closed')
+      }
+    }
     this.beginClose()
     // The note whose store call stalled. y-leveldb runs every store call
     // through one queue, so each later call waits behind it: the close stops
@@ -2497,7 +2747,11 @@ export class CrdtProvider {
     // is exactly true here. Suppressing the debt would make the guards below
     // read as redundant when they are the only thing holding the body back.
     entry.accumulatedBytes += update.byteLength
-    if (origin !== ORIGIN_NETWORK) {
+    // Neither a remote update, the state a late store's switch applies, nor
+    // the outbox's own updates is a local edit the server is owed again.
+    const local =
+      origin !== ORIGIN_NETWORK && origin !== ORIGIN_LATE_STORE && origin !== ORIGIN_OUTBOX
+    if (local) {
       entry.pendingSnapshotBytes += update.byteLength
     }
 
@@ -2519,7 +2773,7 @@ export class CrdtProvider {
     // refuses for the same notes (`seedUnclockedNotes`, `offline-clock`).
     // Recording a full-state row is skipped for the same reason the push is:
     // that row exists to get a body to the server.
-    if (origin !== ORIGIN_NETWORK && this.sendsBody(entry)) {
+    if (local && this.sendsBody(entry)) {
       if (this.updateQueue) {
         this.updateQueue.enqueue(noteId, update)
       } else {
@@ -2667,9 +2921,12 @@ export class CrdtProvider {
    * Whether the store holds every update `doc`, an instance of the note's doc,
    * has made so far: it is the open doc and nothing of it is storing, or its
    * close landed a store of its whole state. Any other instance is unknown to
-   * the store's side, so a store of the note says nothing about it.
+   * the store's side, so a store of the note says nothing about it. With no
+   * store, none: the next launch with one reads an older doc, so every file
+   * this session writes carries the unstored mark (`takeOfflineEdit`).
    */
   holdsDoc(noteId: string, doc: Y.Doc): boolean {
+    if (!this.persistence) return false
     if (this.storedAtClose.has(doc)) return true
     return this.docs.get(noteId)?.doc === doc && !this.isStoring(noteId)
   }
@@ -2682,12 +2939,14 @@ export class CrdtProvider {
    * store that missed this one's updates) never answers unless its close
    * stored it. Never rejects. Never resolves while the store keeps failing or
    * after the store is torn down (`ActiveDoc.storedWaiters`, `recordDocFile`,
-   * #5698).
+   * #5698). With no store it is never answered and never queued, so a session
+   * of write-backs keeps no waiter: a late store's switch stores the whole
+   * doc, and the next write-back or open clears the mark.
    */
   whenStored(noteId: string, doc: Y.Doc): Promise<void> {
     if (this.holdsDoc(noteId, doc)) return Promise.resolve()
     const entry = this.docs.get(noteId)
-    if (entry?.doc !== doc) return new Promise(() => {})
+    if (!this.persistence || entry?.doc !== doc) return new Promise(() => {})
     return new Promise((resolve) => entry.storedWaiters.push(resolve))
   }
 
@@ -3219,9 +3478,12 @@ let sessionOutcomeRecorded = false
  * path. The one transient-shaped cause — a utility process that cannot boot —
  * already gets its retry inside a single `openCrdtPersistence` call, on the
  * Chromium-free transport.
+ *
+ * `lateStore` records a store that opened after this launch was counted in
+ * memory (`adoptLateStore`): the launch has a store after all.
  */
-function recordSessionPersistenceOutcome(healthy: boolean): void {
-  if (sessionOutcomeRecorded) return
+function recordSessionPersistenceOutcome(healthy: boolean, lateStore = false): void {
+  if (sessionOutcomeRecorded && !lateStore) return
   sessionOutcomeRecorded = true
   try {
     const sessions = recordCrdtPersistenceOutcome(healthy)
