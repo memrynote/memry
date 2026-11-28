@@ -87,9 +87,11 @@ env:
   RUSTFLAGS: -D warnings
   # Fixed proptest seed on PR, merge_group and push runs; the nightly workflow uses a random one.
   PROPTEST_RNG_SEED: '20261027'
-  # Line tables keep file:line in panics and backtraces. Full debug info made the 280 test binaries
-  # tens of GB (the Ubuntu disk ran out, #3638), slowed every link and doubled the cargo cache.
-  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # Skip debug info in Rust CI dev/test builds: cuts the Linux nextest archive from ~5.8 GB to a
+  # fraction of that (eliminating ~5.5 min of archive decompression per shard) and shrinks the
+  # shared cargo caches. Symbol names stay in backtraces; Desktop Tauri CI keeps line-tables-only
+  # for uploaded debug app builds.
+  CARGO_PROFILE_DEV_DEBUG: '0'
 
 jobs:
   # Tiering: a PR whose base is not main (feat/tauri-v2 or a stacked PR's branch) runs the fast
@@ -115,8 +117,10 @@ jobs:
       macos: ${{ steps.tier.outputs.macos }}
       linux_arm64: ${{ steps.tier.outputs.rust_linux_arm64 }}
       legs: ${{ steps.matrix.outputs.legs }}
-      archives: ${{ steps.matrix.outputs.archives }}
-      partitions: ${{ steps.matrix.outputs.partitions }}
+      partitions_linux: ${{ steps.matrix.outputs.partitions_linux }}
+      partitions_windows: ${{ steps.matrix.outputs.partitions_windows }}
+      partitions_windows_arm: ${{ steps.matrix.outputs.partitions_windows_arm }}
+      partitions_macos: ${{ steps.matrix.outputs.partitions_macos }}
       warm: ${{ steps.matrix.outputs.warm }}
       paths: ${{ steps.paths.outputs.changed }}
     steps:
@@ -155,20 +159,26 @@ jobs:
           INTEL: ${{ steps.tier.outputs.intel }}
           WINDOWS_LEGS: ${{ steps.tier.outputs.rust_windows }}
           MACOS_LEGS: ${{ steps.tier.outputs.rust_macos }}
+          MODELS: ${{ steps.tier.outputs.rust_models }}
           POST_MERGE: ${{ github.event_name == 'workflow_dispatch' && inputs.warm && 'covered' || steps.tier.outputs.post_merge }}
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.base_ref }}
           WARM: ${{ (github.event_name == 'schedule' && github.event.schedule == '27 3 * * *') || (github.event_name == 'workflow_dispatch' && inputs.warm) }}
         run: |
-          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg event "$EVENT" --arg base "$BASE" --arg warm "$WARM" \
+          all=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" --arg models "$MODELS" --arg event "$EVENT" --arg base "$BASE" --arg warm "$WARM" \
             -f .github/actions/ci-tier/rust-legs.jq)
           legs=$(jq -c 'map(select(.partition | not))' <<<"$all")
           partitions=$(jq -c 'map(select(.partition))' <<<"$all")
-          archives=$(jq -c 'map(.os) | unique | map({os: .})' <<<"$partitions")
+          partitions_linux=$(jq -c 'map(select(.os == "ubuntu-22.04"))' <<<"$partitions")
+          partitions_windows=$(jq -c 'map(select(.os == "windows-2022"))' <<<"$partitions")
+          partitions_windows_arm=$(jq -c 'map(select(.os == "windows-11-arm"))' <<<"$partitions")
+          partitions_macos=$(jq -c 'map(select(.os == "macos-15"))' <<<"$partitions")
           {
             echo "legs=$legs"
-            echo "partitions=$partitions"
-            echo "archives=$archives"
+            echo "partitions_linux=$partitions_linux"
+            echo "partitions_windows=$partitions_windows"
+            echo "partitions_windows_arm=$partitions_windows_arm"
+            echo "partitions_macos=$partitions_macos"
             echo "warm=$WARM"
           } >> "$GITHUB_OUTPUT"
           echo "Legs: $legs"
@@ -238,6 +248,10 @@ jobs:
       # Linux and Windows legs: the merge queue runs those on the same change before it lands (RCA #5221
       # item 11). The queue has no macOS leg, so a PR's macOS leg keeps them.
       LIVE_SEAMS: ${{ !(github.event_name == 'pull_request' && github.base_ref == 'feat/tauri-v2') || startsWith(matrix.os, 'macos') }}
+      # Use clang + mold on Linux x64 (clang is preinstalled on ubuntu-22.04; mold is installed below).
+      # Target-scoped rustflags replace RUSTFLAGS on this triple, so `-D warnings` is carried here too.
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
 
     steps:
       - name: Checkout
@@ -413,6 +427,12 @@ jobs:
       - name: Clippy (semantic feature)
         if: matrix.lint && runner.os == 'Linux'
         run: cargo clippy -p memry-core --all-targets --features semantic -- -D warnings
+
+      - name: Install mold (Linux)
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
 
       # One nextest run over the three crates, with the markdown feature on for memry-core (memry-desktop
       # already turns it on, so the unified build is the same one). nextest skips doctests.
@@ -1027,33 +1047,27 @@ jobs:
         working-directory: .
         run: node scripts/check-uniffi-not-gated.mjs
 
-  # The nextest suite of the Linux and Windows legs, and of the Apple Silicon leg of a PR into a base
-  # other than main (rust-legs.jq), compiled once per OS. Each test partition used
-  # to build the whole workspace itself, about 12 of a windows-2022 partition's 32 minutes (run
-  # 45763658725), which made that partition the merge queue's critical path. This job builds the
-  # suite into a `cargo nextest archive` (about 1.1 GB on Windows, 5.2 GB on Linux, whose binaries
-  # carry their line tables), and test-partitions runs it with no compile.
-  test-archive:
+  # The nextest suite of each OS compiled once into a `cargo nextest archive`, with each OS in its
+  # own archive -> partitions chain so Linux shards start as soon as the Linux archive finishes
+  # instead of waiting for Windows or macOS to build.
+  test-archive-linux:
     name: Rust tests build (${{ matrix.os }})
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.partitions != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') }}
+    if: ${{ !cancelled() && (needs.plan.outputs.partitions_linux != '[]' || needs.plan.result == 'failure') && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') }}
     runs-on: ${{ matrix.os }}
-    # windows-11-arm restores no cargo cache and builds BoringSSL from scratch (see lint-and-test).
-    # macos-15 restores an entry of its own (see Cache cargo): cold, its suite build took 21 to 26
-    # minutes (runs 45986308547, 46094183409).
-    timeout-minutes: ${{ matrix.os == 'windows-11-arm' && 90 || 65 }}
+    timeout-minutes: 65
+    env:
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
     strategy:
       fail-fast: false
       matrix:
-        # The OSes of the plan job's test partitions. The fallback is the fast tier's, for a plan job
-        # that failed.
-        include: ${{ fromJSON(needs.plan.outputs.archives || '[{"os":"ubuntu-22.04"}]') }}
-    defaults:
+        os: [ubuntu-22.04]
+    defaults: &test-archive-defaults
       run:
         shell: bash
         working-directory: crates
-
-    steps:
+    steps: &test-archive-steps
       - name: Checkout
         uses: actions/checkout@v6
         with: *lean-checkout
@@ -1119,6 +1133,12 @@ jobs:
         with:
           token: ${{ github.token }}
 
+      - name: Install mold (Linux)
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
       - name: Install cargo-nextest
         uses: taiki-e/install-action@v2
         with:
@@ -1143,33 +1163,60 @@ jobs:
           overwrite: true
           retention-days: 3
 
-  # The nextest suite of the Linux and Windows legs in six slices, macos-15's in four (nextest deals the tests of every
-  # binary round-robin; `count:` dealt per binary and put each one-test binary in partition 1), each
-  # run from its OS's archive, with no compile. The checkout is the workspace the tests read their fixtures from, and the archive unpacks
-  # into crates/target, the path the build compiled into CARGO_BIN_EXE_*.
-  test-partitions:
-    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
-    needs: [plan, test-archive]
-    # An OS whose archive failed fails at the download; the other OSes still run.
-    if: ${{ !cancelled() && needs.test-archive.result != 'skipped' }}
+  test-archive-windows:
+    name: Rust tests build (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partitions_windows != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && needs.plan.outputs.paths == 'true' }}
     runs-on: ${{ matrix.os }}
-    # A windows-2022 slice runs about 6 minutes, a macos-15 one about 8 (a quarter of the 31-minute
-    # suite run of run 45986308547); nextest kills a hung test after 5
-    # (15 for markdown_depth, crates/.config/nextest.toml).
-    timeout-minutes: ${{ matrix.os == 'windows-11-arm' && 45 || 30 }}
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.partitions || '[{"os":"ubuntu-22.04","part":"tests","partition":"1/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"2/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"3/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"4/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"5/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"6/6","tests":true}]') }}
-    defaults:
-      run:
-        shell: bash
-        working-directory: crates
-    env:
-      # Retries in the merge queue, as in lint-and-test.
-      NEXTEST_PROFILE: ${{ github.event_name == 'merge_group' && 'merge-queue' || 'default' }}
+        os: [windows-2022]
+    defaults: *test-archive-defaults
+    steps: *test-archive-steps
 
-    steps:
+  test-archive-windows-arm:
+    name: Rust tests build (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partitions_windows_arm != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && needs.plan.outputs.paths == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm]
+    defaults: *test-archive-defaults
+    steps: *test-archive-steps
+
+  test-archive-macos:
+    name: Rust tests build (${{ matrix.os }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.partitions_macos != '[]' && (needs.plan.outputs.post_merge != 'covered' || needs.plan.outputs.warm == 'true') && needs.plan.outputs.paths == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15]
+    defaults: *test-archive-defaults
+    steps: *test-archive-steps
+
+  # The nextest suite slices per OS, each waiting only for its own OS's archive build.
+  test-partitions-linux:
+    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
+    needs: [plan, test-archive-linux]
+    if: ${{ !cancelled() && needs.test-archive-linux.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.partitions_linux || '[{"os":"ubuntu-22.04","part":"tests","partition":"1/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"2/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"3/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"4/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"5/6","tests":true},{"os":"ubuntu-22.04","part":"tests","partition":"6/6","tests":true}]') }}
+    defaults: *test-archive-defaults
+    env: &test-partition-env # Retries in the merge queue, as in lint-and-test.
+      NEXTEST_PROFILE: ${{ github.event_name == 'merge_group' && 'merge-queue' || 'default' }}
+    steps: &test-partition-steps
       - name: Checkout
         uses: actions/checkout@v6
         with: *lean-checkout
@@ -1233,6 +1280,48 @@ jobs:
           path: crates/target/nextest/merge-queue/junit.xml
           if-no-files-found: ignore
           retention-days: 7
+
+  test-partitions-windows:
+    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
+    needs: [plan, test-archive-windows]
+    if: ${{ !cancelled() && needs.test-archive-windows.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.partitions_windows) }}
+    defaults: *test-archive-defaults
+    env: *test-partition-env
+    steps: *test-partition-steps
+
+  test-partitions-windows-arm:
+    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
+    needs: [plan, test-archive-windows-arm]
+    if: ${{ !cancelled() && needs.test-archive-windows-arm.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.partitions_windows_arm) }}
+    defaults: *test-archive-defaults
+    env: *test-partition-env
+    steps: *test-partition-steps
+
+  test-partitions-macos:
+    name: Rust tests ${{ matrix.partition }} (${{ matrix.os }})
+    needs: [plan, test-archive-macos]
+    if: ${{ !cancelled() && needs.test-archive-macos.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.partitions_macos) }}
+    defaults: *test-archive-defaults
+    env: *test-partition-env
+    steps: *test-partition-steps
 
   # memry-ml-worker on Linux arm64, a release target (#4775): the cmake build of Tesseract and
   # Leptonica, the ORT static archive of that triple, pdfium, OCR, the linked libraries and the real
@@ -1576,8 +1665,15 @@ jobs:
   # tolerates failure: logging a flake never ejects a PR.
   flaky-report:
     name: Report flaky tests
-    needs: [lint-and-test, test-partitions]
-    if: ${{ !cancelled() && github.event_name == 'merge_group' }}
+    needs:
+      [
+        lint-and-test,
+        test-partitions-linux,
+        test-partitions-windows,
+        test-partitions-windows-arm,
+        test-partitions-macos
+      ]
+    if: ${{ !cancelled() && github.event_name == 'merge_group' && (needs.lint-and-test.result != 'skipped' || needs.test-partitions-linux.result != 'skipped' || needs.test-partitions-windows.result != 'skipped') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 5
     permissions:
@@ -1614,8 +1710,14 @@ jobs:
       [
         plan,
         lint-and-test,
-        test-archive,
-        test-partitions,
+        test-archive-linux,
+        test-partitions-linux,
+        test-archive-windows,
+        test-partitions-windows,
+        test-archive-windows-arm,
+        test-partitions-windows-arm,
+        test-archive-macos,
+        test-partitions-macos,
         ml-worker-linux-arm64,
         article-extract-oracle-fresh,
         swift-bindings-fresh
@@ -1638,8 +1740,10 @@ jobs:
           DETECT_RESULT: ${{ needs.plan.result }}
           EVENT: ${{ github.event_name }}
           CHANGED: ${{ needs.plan.outputs.paths }}
-          # lint-and-test, test-archive and test-partitions: the Rust legs.
-          RUST_RESULTS: ${{ needs.lint-and-test.result }} ${{ needs.test-archive.result }} ${{ needs.test-partitions.result }}
+          # lint-and-test and the Linux archive+partitions: always run on a PR or merge group whose paths changed.
+          RUST_RESULTS: ${{ needs.lint-and-test.result }} ${{ needs.test-archive-linux.result }} ${{ needs.test-partitions-linux.result }}
+          WINDOWS_RESULTS: ${{ needs.test-archive-windows.result }} ${{ needs.test-partitions-windows.result }}
+          ARCHIVE_PAIRS: ${{ needs.test-archive-linux.result }}:${{ needs.test-partitions-linux.result }} ${{ needs.test-archive-windows.result }}:${{ needs.test-partitions-windows.result }} ${{ needs.test-archive-windows-arm.result }}:${{ needs.test-partitions-windows-arm.result }} ${{ needs.test-archive-macos.result }}:${{ needs.test-partitions-macos.result }}
         run: |
           if [ "$MIRROR" = true ]; then
             # A run that has not finished yet reports its own gate later, which supersedes this one.
@@ -1650,16 +1754,27 @@ jobs:
             echo "::error::No passed Rust CI gate of a real run on this commit to report."
             exit 1
           fi
-          echo "needed job results: $RESULTS, Rust CI path changed: $CHANGED, Rust legs: $RUST_RESULTS"
+          echo "needed job results: $RESULTS, Rust CI path changed: $CHANGED, Rust legs: $RUST_RESULTS, Windows tests: $WINDOWS_RESULTS"
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
           if [ "$DETECT_RESULT" != success ]; then echo "::error::plan job result was $DETECT_RESULT"; exit 1; fi
           case "$CHANGED" in true | false) ;; *) echo "::error::the plan job reported no paths decision"; exit 1 ;; esac
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
+          # Any OS whose test archive passed must also pass its test partitions.
+          for pair in $ARCHIVE_PAIRS; do
+            if [ "${pair%%:*}" = success ] && [ "${pair#*:}" != success ]; then
+              echo "::error::An OS test archive passed but its partitions did not ($pair)."
+              exit 1
+            fi
+          done
           # Tiers skip legs on purpose, and a push the merge queue passed skips the Rust legs. A pull
           # request or merge group that changes a Rust CI path always runs them, so there a skip is no
           # pass (#5613).
           if { [ "$EVENT" = pull_request ] || [ "$EVENT" = merge_group ]; } && [ "$CHANGED" = true ] && [ "$RUST_RESULTS" != 'success success success' ]; then
             echo "::error::A Rust CI path changed but the Rust legs did not pass ($RUST_RESULTS)."
+            exit 1
+          fi
+          if [ "$EVENT" = merge_group ] && [ "$CHANGED" = true ] && [ "$WINDOWS_RESULTS" != 'success success' ]; then
+            echo "::error::A Rust CI path changed in merge_group but Windows tests did not pass ($WINDOWS_RESULTS)."
             exit 1
           fi
 

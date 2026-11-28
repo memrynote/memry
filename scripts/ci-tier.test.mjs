@@ -230,8 +230,52 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
       macos: true,
       ...noOsLegs,
       rust_linux_arm64: false,
+      rust_models: false,
+      e2e_only: false,
       post_merge: false
     })
+  })
+
+  it('marks e2e_only only when every changed file lives under apps/desktop-tauri/e2e/', () => {
+    assert.equal(
+      tier({ files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'], patches: {} }).e2e_only,
+      true
+    )
+    assert.equal(
+      tier({
+        event: 'merge_group',
+        base: '',
+        files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts']
+      }).e2e_only,
+      true
+    )
+    assert.equal(
+      tier({
+        files: [
+          'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts',
+          'apps/desktop-tauri/src/renderer/src/App.tsx'
+        ],
+        patches: {}
+      }).e2e_only,
+      false
+    )
+    assert.equal(
+      tier({
+        labels: 'full-ci',
+        files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'],
+        patches: {}
+      }).e2e_only,
+      false
+    )
+    assert.equal(
+      tier({
+        event: 'push',
+        ref: 'refs/heads/feat/tauri-v2',
+        base: '',
+        files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts']
+      }).e2e_only,
+      false
+    )
   })
 
   it('builds the Tauri app when its code, a bundled package or the lockfile changes', () => {
@@ -725,6 +769,9 @@ function rustLegEntries(out, warm = false) {
       'mac',
       out.rust_macos,
       '--arg',
+      'models',
+      String(out.rust_models),
+      '--arg',
       'event',
       out.event,
       '--arg',
@@ -785,7 +832,7 @@ function tauriMatrix(out, queue = false) {
 
 const tauriBuilds = (out, queue = false) =>
   JSON.parse(tauriMatrix(out, queue)).include.map(
-    (b) => `${b.platform} ${b.variant}${b.shard ? ` ${b.shard}` : ''}`
+    (b) => `${b.platform} ${b.variant}${b.multi ? ' multi' : b.shard ? ` ${b.shard}` : ''}`
   )
 
 // Desktop Tauri CI's build, e2e_build and e2e matrices (tauri-split.jq).
@@ -841,25 +888,30 @@ const armRust = [
   'windows-11-arm tests 6/6',
   'windows-11-arm models'
 ]
-// linux-x64 and windows-x64 run their e2e specs in four shards of one build (tauri-builds.jq).
-const e2eShards = (platform) => [1, 2, 3, 4].map((shard) => `${platform} e2e ${shard}`)
+// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards plus a parallel multi leg.
+const e2eShards = (platform) => [
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => `${platform} e2e ${shard}`),
+  `${platform} e2e multi`
+]
 const linuxTauri = ['linux-x64 debug', ...e2eShards('linux-x64')]
 
 describe('ci matrices', () => {
   const shell = 'crates/memry-desktop/src/shell/paths.rs'
   const pr = (...lines) => tier({ files: [shell], patches: { [shell]: hunk(...lines) } })
 
-  it('runs the model steps in one job per OS on the full tier, in their own job on windows-11-arm', () => {
+  it('runs the model steps in their own job on Linux/Windows and path-gates them in the merge queue', () => {
     const out = tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] })
     assert.deepEqual(modelLegs(out), [
-      'ubuntu-22.04 seams',
+      'ubuntu-22.04 models',
       'macos-15 all',
       'macos-15-intel all',
-      'windows-2022 seams',
+      'windows-2022 models',
       'windows-11-arm models'
     ])
     const queue = tier({ event: 'merge_group', base: '', files: [shell] })
-    assert.deepEqual(modelLegs(queue), ['ubuntu-22.04 seams', 'windows-2022 seams'])
+    assert.deepEqual(modelLegs(queue), [])
+    const queueMl = tier({ event: 'merge_group', base: '', files: ['crates/memry-ml/src/lib.rs'] })
+    assert.deepEqual(modelLegs(queueMl), ['ubuntu-22.04 models', 'windows-2022 models'])
   })
 
   it('runs no model steps on the fast tier', () => {
@@ -918,8 +970,10 @@ describe('ci matrices', () => {
     ]) {
       assert.deepEqual(rustLegs(out), [
         ...linuxRust,
+        'ubuntu-22.04 models',
         ...mac,
         ...windowsRust,
+        'windows-2022 models',
         ...armRust,
         ...perfRust
       ])
@@ -954,21 +1008,22 @@ describe('ci matrices', () => {
     const out = tier({ base: 'main', files: [shell], patches: {} })
     assert.deepEqual(rustLegs(out), [
       ...linuxRust,
+      'ubuntu-22.04 models',
       'macos-15 all',
       'macos-15-intel all',
       ...windowsRust,
+      'windows-2022 models',
       ...armRust,
       ...perfRust
     ])
   })
 
-  it('builds no Mac, no windows-11-arm Rust leg and no windows-arm64 e2e in the merge queue', () => {
+  it('builds no Mac, no windows-11-arm Rust leg and no windows-arm64 legs in the merge queue', () => {
     const out = tier({ event: 'merge_group', base: '', files: [shell] })
     assert.deepEqual(rustLegs(out), [...linuxRust, ...windowsRust])
     assert.deepEqual(tauriBuilds(out, true), [
       'windows-x64 debug',
       ...e2eShards('windows-x64'),
-      'windows-arm64 debug',
       ...linuxTauri,
       'linux-arm64 debug',
       'linux-arm64 e2e'
@@ -979,9 +1034,11 @@ describe('ci matrices', () => {
     const out = tier({ event: 'push', ref: 'refs/heads/main', base: '', listed: false, files: [] })
     assert.deepEqual(rustLegs(out), [
       ...linuxRust,
+      'ubuntu-22.04 models',
       'macos-15 all',
       'macos-15-intel all',
       ...windowsRust,
+      'windows-2022 models',
       ...armRust,
       ...perfRust
     ])
@@ -1195,6 +1252,8 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
       macos: true,
       ...allOsLegs,
       rust_linux_arm64: true,
+      rust_models: true,
+      e2e_only: false,
       post_merge: false
     })
   })
@@ -1234,11 +1293,23 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     assert.equal(out.swift, true)
     assert.equal(out.intel, false)
     assert.equal(out.rust_linux_arm64, false)
-    assert.deepEqual(rustLegs(out), ['macos-15 all', ...armRust, ...perfRust])
-    assert.deepEqual(modelLegs(out), ['macos-15 all', 'windows-11-arm models'])
+    assert.deepEqual(rustLegs(out), [
+      'macos-15 all',
+      ...armRust,
+      'ubuntu-22.04 models',
+      'windows-2022 models',
+      ...perfRust
+    ])
+    assert.deepEqual(modelLegs(out), [
+      'macos-15 all',
+      'windows-11-arm models',
+      'ubuntu-22.04 models',
+      'windows-2022 models'
+    ])
     assert.deepEqual(tauriBuilds(out), [
       'macos-arm64 debug',
       'macos-arm64 e2e',
+      'windows-arm64 debug',
       'windows-arm64 e2e'
     ])
     const again = scheduled(true)
@@ -1569,6 +1640,8 @@ describe('ci tier cache-warm legs', () => {
     assert.deepEqual(rustLegs(scheduled(false), true), [
       'macos-15 all',
       ...armRust,
+      'ubuntu-22.04 models',
+      'windows-2022 models',
       ...perfRust,
       ...warmed
     ])
@@ -1599,7 +1672,13 @@ describe('ci tier cache-warm legs', () => {
 
   it('adds nothing to a run that is not the warm run', () => {
     assert.deepEqual(rustLegs(scheduled(true)), [])
-    assert.deepEqual(rustLegs(scheduled(false)), ['macos-15 all', ...armRust, ...perfRust])
+    assert.deepEqual(rustLegs(scheduled(false)), [
+      'macos-15 all',
+      ...armRust,
+      'ubuntu-22.04 models',
+      'windows-2022 models',
+      ...perfRust
+    ])
   })
 
   it('names a cron that rust-ci.yml schedules', () => {
@@ -1625,45 +1704,78 @@ describe('tauri e2e split', () => {
   }
 
   for (const [name, [out, queue]] of Object.entries(tiers)) {
-    it(`puts every leg of a ${name} in build or e2e_build once, and runs each shard once`, () => {
+    it(`puts every leg of a ${name} in build or per-OS e2e_build once, and runs each shard and multi once`, () => {
       const matrix = tauriMatrix(out, queue)
       const split = tauriSplit(matrix)
       const byName = (a, b) => a.localeCompare(b)
       const planned = [...new Set(JSON.parse(matrix).include.map(key))].toSorted(byName)
-      const built = [...split.build.include, ...split.e2e_build.include].map(key).toSorted(byName)
+      const e2eBuilds = [...split.e2e_build_linux.include, ...split.e2e_build_windows.include]
+      const e2eRuns = [...split.e2e_linux.include, ...split.e2e_windows.include]
+      const built = [...split.build.include, ...e2eBuilds].map(key).toSorted(byName)
       assert.deepEqual(built, planned)
-      assert.ok(split.build.include.every((b) => b.shard === undefined && b.shards === undefined))
-      assert.ok(split.e2e_build.include.length > 0)
-      assert.equal(split.e2e_any, true)
-      for (const b of split.e2e_build.include) {
+      assert.ok(
+        split.build.include.every(
+          (b) => b.shard === undefined && b.shards === undefined && b.multi === undefined
+        )
+      )
+      assert.equal(split.e2e_linux_any, true)
+      assert.equal(split.e2e_windows_any, true)
+      for (const b of e2eBuilds) {
         assert.equal(b.shard, undefined)
-        const shards = split.e2e.include.filter((e) => e.platform === b.platform)
+        const platformLegs = e2eRuns.filter((e) => e.platform === b.platform)
+        const shards = platformLegs.filter((e) => e.shard !== undefined)
+        const multis = platformLegs.filter((e) => e.multi === true)
         assert.deepEqual(
           shards.map((e) => e.shard),
           Array.from({ length: b.shards }, (_, i) => i + 1)
         )
-        assert.ok(shards.every((e) => e.shards === b.shards && e.variant === 'e2e'))
+        assert.equal(multis.length, 1)
+        assert.ok(platformLegs.every((e) => e.shards === b.shards && e.variant === 'e2e'))
       }
     })
   }
 
-  it('builds a one-shard platform once and runs its one shard', () => {
-    const e2e = { platform: 'p', os: 'o', variant: 'e2e', shards: 1, shard: 1 }
+  it('splits linux-x64 and windows-x64 into independent e2e build/run chains', () => {
+    const linuxE2e = {
+      platform: 'linux-x64',
+      os: 'ubuntu-22.04',
+      variant: 'e2e',
+      shards: 1,
+      shard: 1
+    }
+    const linuxMulti = {
+      platform: 'linux-x64',
+      os: 'ubuntu-22.04',
+      variant: 'e2e',
+      shards: 1,
+      multi: true
+    }
     const split = tauriSplit(
-      JSON.stringify({ include: [{ platform: 'p', variant: 'debug' }, e2e] })
+      JSON.stringify({
+        include: [{ platform: 'linux-x64', variant: 'debug' }, linuxE2e, linuxMulti]
+      })
     )
-    assert.deepEqual(split.build.include, [{ platform: 'p', variant: 'debug' }])
-    assert.deepEqual(split.e2e_build.include, [
-      { platform: 'p', os: 'o', variant: 'e2e', shards: 1 }
+    assert.deepEqual(split.build.include, [{ platform: 'linux-x64', variant: 'debug' }])
+    assert.deepEqual(split.e2e_build_linux.include, [
+      { platform: 'linux-x64', os: 'ubuntu-22.04', variant: 'e2e', shards: 1 }
     ])
-    assert.deepEqual(split.e2e.include, [e2e])
+    assert.deepEqual(split.e2e_linux.include, [linuxE2e, linuxMulti])
+    assert.equal(split.e2e_linux_any, true)
+    assert.deepEqual(split.e2e_build_windows.include, [])
+    assert.deepEqual(split.e2e_windows.include, [])
+    assert.equal(split.e2e_windows_any, false)
   })
 
   it('has no e2e leg when nothing is sharded', () => {
-    const split = tauriSplit(JSON.stringify({ include: [{ platform: 'p', variant: 'e2e' }] }))
-    assert.deepEqual(split.e2e_build.include, [])
-    assert.deepEqual(split.e2e.include, [])
-    assert.equal(split.e2e_any, false)
+    const split = tauriSplit(
+      JSON.stringify({ include: [{ platform: 'macos-arm64', variant: 'e2e' }] })
+    )
+    assert.deepEqual(split.e2e_build_linux.include, [])
+    assert.deepEqual(split.e2e_linux.include, [])
+    assert.equal(split.e2e_linux_any, false)
+    assert.deepEqual(split.e2e_build_windows.include, [])
+    assert.deepEqual(split.e2e_windows.include, [])
+    assert.equal(split.e2e_windows_any, false)
   })
 
   // The gate's rule for e2e-build and its e2e shards (e2e-gate.sh).
@@ -1682,4 +1794,115 @@ describe('tauri e2e split', () => {
       assert.equal(gate(build, specs), status)
     })
   }
+
+  it('reuses a prebuilt e2e artifact only when its commit matches base outside e2e/ and docs/', () => {
+    const bare = join(scratch, 'prebuilt-origin.git')
+    const work = join(scratch, 'prebuilt-work')
+    const clone = join(scratch, 'prebuilt-clone')
+    const stubBin = join(scratch, 'prebuilt-stub-bin')
+    const zipFixture = join(scratch, 'prebuilt-fixture.zip')
+    const binPayload = join(scratch, 'prebuilt-payload')
+    mkdirSync(stubBin, { recursive: true })
+    mkdirSync(binPayload, { recursive: true })
+    writeFileSync(join(binPayload, 'memrynote'), '#!/bin/sh\necho ok\n')
+    const zipRes = spawnSync('zip', ['-j', zipFixture, join(binPayload, 'memrynote')], {
+      encoding: 'utf8'
+    })
+    assert.equal(zipRes.status, 0, zipRes.stderr)
+
+    const git = (cwd, args) => {
+      const r = spawnSync('git', args, { cwd, encoding: 'utf8' })
+      assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
+      return r.stdout.trim()
+    }
+    git(scratch, ['init', '--bare', bare])
+    git(bare, ['config', 'uploadpack.allowFilter', 'true'])
+    git(bare, ['config', 'uploadpack.allowAnySHA1InWant', 'true'])
+    git(scratch, ['clone', bare, work])
+    git(work, ['config', 'user.email', 'ci@example.com'])
+    git(work, ['config', 'user.name', 'CI'])
+
+    writeTree(work, {
+      'apps/desktop-tauri/src/app.tsx': 'export const v = 1\n',
+      'apps/desktop-tauri/e2e/specs/a.e2e.ts': 'test("a", () => {})\n'
+    })
+    git(work, ['add', '.'])
+    git(work, ['commit', '-m', 'base'])
+    const sha1 = git(work, ['rev-parse', 'HEAD'])
+
+    writeTree(work, { 'apps/desktop-tauri/e2e/specs/a.e2e.ts': 'test("a2", () => {})\n' })
+    git(work, ['add', '.'])
+    git(work, ['commit', '-m', 'e2e only'])
+    const sha2 = git(work, ['rev-parse', 'HEAD'])
+
+    writeTree(work, { 'apps/desktop-tauri/src/app.tsx': 'export const v = 2\n' })
+    git(work, ['add', '.'])
+    git(work, ['commit', '-m', 'app change'])
+    const sha3 = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['push', 'origin', 'HEAD:refs/heads/feat/tauri-v2'])
+
+    git(scratch, ['clone', '--depth=1', '--filter=blob:none', `file://${bare}`, clone])
+
+    const runPrebuilt = (artifactSha, baseSha, failApi = false) => {
+      const ghStub = join(stubBin, 'gh')
+      const response = JSON.stringify({
+        artifacts: artifactSha
+          ? [
+              {
+                id: 999,
+                expired: false,
+                workflow_run: { head_branch: 'feat/tauri-v2', head_sha: artifactSha }
+              }
+            ]
+          : []
+      })
+      writeFileSync(
+        ghStub,
+        `#!/usr/bin/env bash
+if [ "${failApi ? '1' : '0'}" = 1 ]; then exit 1; fi
+if [[ "$2" == *"/zip" ]]; then
+  cat '${zipFixture}'
+  exit 0
+fi
+jq -r "$4" <<'JSON'
+${response}
+JSON
+`,
+        { mode: 0o755 }
+      )
+      const outDir = mkdtempSync(join(scratch, 'prebuilt-out-'))
+      const r = spawnSync('bash', [join(tierDir, 'prebuilt-e2e.sh')], {
+        cwd: clone,
+        env: {
+          PATH: `${stubBin}:${process.env.PATH}`,
+          GH_TOKEN: 'stub',
+          REPO: 'memrynote/memry',
+          PLATFORM: 'linux-x64',
+          RUNNER_OS: 'Linux',
+          BASE_SHA: baseSha,
+          OUT_DIR: outDir
+        },
+        encoding: 'utf8'
+      })
+      assert.equal(r.status, 0, r.stderr)
+      return Object.fromEntries(
+        r.stdout
+          .trim()
+          .split('\n')
+          .map((line) => line.split('='))
+      )
+    }
+
+    // Exact SHA match -> hit
+    const exact = runPrebuilt(sha1, sha1)
+    assert.equal(exact.hit, 'true')
+    assert.ok(existsSync(exact.path))
+    // Only e2e/ changed between artifact and base -> hit
+    assert.equal(runPrebuilt(sha1, sha2).hit, 'true')
+    // App code changed between artifact and base -> miss (safe fallback to fresh build)
+    assert.equal(runPrebuilt(sha1, sha3).hit, 'false')
+    // Missing artifact or API error -> miss
+    assert.equal(runPrebuilt(null, sha1).hit, 'false')
+    assert.equal(runPrebuilt(sha1, sha1, true).hit, 'false')
+  })
 })

@@ -8,6 +8,7 @@ publish = false
 workspace = "../../../crates"
 description = "MemryNote desktop shell on Tauri v2"
 default-run = "memry-tauri"
+autotests = false
 
 [lib]
 name = "memry_tauri"
@@ -182,3 +183,18 @@ tao = "0.37"
 # tauri-build's static VC runtime among them. Windows only: there the runtime of the archive and
 # the app's must agree, and every Windows test build has ORT_LIB_LOCATION (crates/AGENTS.md).
 memry-ml = { path = "../../../crates/memry-ml" }
+
+# Integration tests: one binary for every file that runs in a shared process
+# (tests/integration.rs), and a target of its own for each file that needs one.
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"
+
+[[test]]
+name = "calendar"
+path = "tests/calendar.rs"
+
+[[test]]
+name = "ml_link"
+path = "tests/ml_link.rs"

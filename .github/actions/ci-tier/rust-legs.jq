@@ -38,10 +38,14 @@
 # `checks` leg lint and seams.
 #
 # The ML model steps (golden vectors, real embeds, the release smoke) run on the full tier only, in
-# the one job per OS marked `models: true` (the `seams` job). windows-11-arm runs them in a job of its
-# own, part `models`: they took 16 of the 41-43 minutes of its old checks job (#3517).
+# the one job per OS marked `models: true`. On Linux, Windows x64 and Windows ARM64 they run in a
+# separate `part: "models"` job in parallel with `seams` (in `seams` they added ~12.5 min on
+# windows-2022 and ~4.5 min on ubuntu-22.04). In the merge queue, `ubuntu-22.04` and `windows-2022`
+# models run only when `$models == "true"` (ML/worker/media/vectors/Cargo/rust-ci changed); the
+# 6-hourly post-merge schedule runs them for every SHA so queue + schedule covers a full push.
 def lint($os): {os: $os, part: "lint", lint: true};
 def seams($os): {os: $os, part: "seams", seams: true};
+def models($os): {os: $os, part: "models", models: true};
 def budget($os): if $os == "ubuntu-22.04" then {os: $os, part: "budget", budget: true} else empty end;
 def split_mac: $event == "pull_request" and (($ARGS.named.base // "") | . != "" and . != "main");
 def partitions($os; $n): range(1; $n + 1) | {os: $os, part: "tests", partition: "\(.)/\($n)", tests: true};
@@ -49,8 +53,11 @@ def mac_partitions: partitions("macos-15"; 4);
 def leg($os): if $os == "macos-15" and split_mac then (lint($os), seams($os), mac_partitions)
   elif ($os | startswith("macos")) then {os: $os, part: "all", lint: true, seams: true, tests: true}
   else (lint($os), seams($os), budget($os), partitions($os; 6)) end;
-def full_leg($os): if $os == "windows-11-arm" then (leg($os), {os: $os, part: "models", models: true})
-  else leg($os) | if .part == "seams" or .part == "all" then . + {models: true} else . end end;
+def with_models: ($ARGS.named.models // "true") == "true";
+def full_leg($os): if ($os | startswith("macos")) then
+    leg($os) | if .part == "seams" or .part == "all" then . + {models: true} else . end
+  elif $os == "windows-11-arm" or with_models then (leg($os), models($os))
+  else leg($os) end;
 def perf_leg: {os: "ubuntu-22.04", part: "perf", perf: true};
 def off_queue: $event != "merge_group";
 def warm_legs: [(["ubuntu-22.04", "windows-2022"])[] | full_leg(.)]
@@ -59,7 +66,8 @@ def warm_legs: [(["ubuntu-22.04", "windows-2022"])[] | full_leg(.)]
 (if $post_merge == "covered" then
   []
 elif $post_merge == "true" then
-  [((if $macos == "true" then ["macos-15"] else [] end) + ["windows-11-arm"])[] | full_leg(.)] + [perf_leg]
+  [((if $macos == "true" then ["macos-15"] else [] end) + ["windows-11-arm"])[] | full_leg(.)]
+  + [models("ubuntu-22.04"), models("windows-2022"), perf_leg]
 elif $full == "true" then
   [(["ubuntu-22.04"]
     + (if $macos == "true" then ["macos-15"] else [] end)
