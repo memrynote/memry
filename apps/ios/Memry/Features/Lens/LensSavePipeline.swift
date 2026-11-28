@@ -43,21 +43,6 @@ struct LensSavePipeline {
         self.reindex = reindex
     }
 
-    static func live(_ deps: LensLiveDependencies) -> LensSavePipeline {
-        let liveEditor = deps.session.flatMap { session in
-            deps.composer.map { LensLiveEditorAdapter(session: session, composer: $0) }
-        }
-        return LensSavePipeline(
-            currentEditor: liveEditor,
-            notes: LensVaultNoteWriter(writer: deps.writer, editor: deps.editor, filler: deps.filler),
-            journal: LensJournalStoreAdapter(store: deps.journalStore, filler: deps.filler),
-            inbox: LensInboxStoreAdapter(store: deps.inboxStore),
-            notifyJournalWrite: deps.notifyJournalWrite,
-            sync: { deps.requestSync?() },
-            reindex: { deps.searchIndex?.schedule() }
-        )
-    }
-
     func save(
         _ payload: LensPreparedPayload,
         to destination: LensDestination
@@ -142,10 +127,12 @@ struct LensSavePipeline {
         _ editor: any LensNoteAttaching, uploaded: [LensUploadedAttachment], paragraphs: [String]
     ) async -> Result<Void, UserFacingError> {
         var lastBlockId: String?
-        for item in uploaded {
+        for (index, item) in uploaded.enumerated() {
             switch await editor.insertAttachment(item.block, after: lastBlockId) {
             case let .success(blockId): lastBlockId = blockId
-            case let .failure(error): return .failure(error)
+            case let .failure(error):
+                for remaining in uploaded[index...] { await editor.detach(attachmentId: remaining.attachmentId) }
+                return .failure(error)
             }
         }
         for paragraph in paragraphs {
@@ -158,7 +145,7 @@ struct LensSavePipeline {
     }
 
     private func saveToExistingNote(
-        id: String, destination: LensDestination, payload: LensPreparedPayload
+        id: String, destination: LensDestination, payload: LensPreparedPayload, detachAllOnFailure: Bool = false
     ) async -> Result<LensReceipt, UserFacingError> {
         let uploaded: [LensUploadedAttachment]
         do {
@@ -166,9 +153,11 @@ struct LensSavePipeline {
         } catch {
             return .failure(ErrorMapping.userFacing(error))
         }
+        var inserted = 0
         do {
-            guard try await appendToNote(id: id, uploaded: uploaded, payload: payload) else {
-                await detachNoteAttachments(noteId: id, ids: uploaded.map(\.attachmentId))
+            guard try await appendToNote(id: id, uploaded: uploaded, payload: payload, inserted: &inserted) else {
+                let toDetach = detachAllOnFailure ? uploaded[...] : uploaded.dropFirst(inserted)
+                await detachNoteAttachments(noteId: id, ids: toDetach.map(\.attachmentId))
                 return .failure(ErrorMapping.unknownNote)
             }
             return .success(LensReceipt(
@@ -177,7 +166,8 @@ struct LensSavePipeline {
                 message: LensCopy.savedMessage(for: destination)
             ))
         } catch {
-            await detachNoteAttachments(noteId: id, ids: uploaded.map(\.attachmentId))
+            let toDetach = detachAllOnFailure ? uploaded[...] : uploaded.dropFirst(inserted)
+            await detachNoteAttachments(noteId: id, ids: toDetach.map(\.attachmentId))
             return .failure(ErrorMapping.userFacing(error))
         }
     }
@@ -199,7 +189,9 @@ struct LensSavePipeline {
             return .failure(ErrorMapping.userFacing(error))
         }
         let destination = LensDestination.newNote(title: resolvedTitle, folderPath: resolvedFolder)
-        let saved = await saveToExistingNote(id: noteId, destination: destination, payload: payload)
+        let saved = await saveToExistingNote(
+            id: noteId, destination: destination, payload: payload, detachAllOnFailure: true
+        )
         if case .failure = saved { try? await notes.deleteNote(id: noteId) }
         return saved
     }
@@ -219,14 +211,19 @@ private extension LensSavePipeline {
         let paragraphs = payload.mode.includesText ? payload.nonEmptyParagraphs : []
         var opened: OpenedJournalDay?
         var uploaded: [LensUploadedAttachment] = []
+        var inserted = 0
         do {
             if !attachments.isEmpty {
                 let target = try await resolveJournalDay(date: date)
                 opened = target
-                uploaded = try await uploadAllToJournal(dayId: target.dayId, attachments: attachments)
+                uploaded = try await uploadAll(
+                    noteId: target.dayId, attachments: attachments,
+                    upload: { try await journal.uploadAttachment(noteId: $0, filename: $1, mimeType: $2, bytes: $3) },
+                    detach: { try? await journal.detachAttachment(noteId: $0, attachmentId: $1) }
+                )
             }
             try await appendToJournal(
-                date: date, after: opened?.seedBlockId, uploaded: uploaded, paragraphs: paragraphs
+                date: date, after: opened?.seedBlockId, uploaded: uploaded, paragraphs: paragraphs, inserted: &inserted
             )
             if let seedBlockId = opened?.seedBlockId {
                 _ = try? await journal.editDay(date: date, edit: .delete(blockId: seedBlockId))
@@ -240,16 +237,17 @@ private extension LensSavePipeline {
                 message: LensCopy.savedMessage(for: destination)
             ))
         } catch {
-            await rollbackJournal(date: date, opened: opened, uploaded: uploaded)
+            await rollbackJournal(date: date, opened: opened, uploaded: uploaded, inserted: inserted)
             return .failure(ErrorMapping.userFacing(error))
         }
     }
 
     func rollbackJournal(
-        date: String, opened: OpenedJournalDay?, uploaded: [LensUploadedAttachment]
+        date: String, opened: OpenedJournalDay?, uploaded: [LensUploadedAttachment], inserted: Int
     ) async {
+        let toDetach = opened?.created == true ? uploaded[...] : uploaded.dropFirst(inserted)
         if let dayId = opened?.dayId {
-            for item in uploaded {
+            for item in toDetach {
                 try? await journal.detachAttachment(noteId: dayId, attachmentId: item.attachmentId)
             }
         }
@@ -267,24 +265,23 @@ private extension LensSavePipeline {
         return OpenedJournalDay(dayId: result.id, created: result.created || result.revived, seedBlockId: seed)
     }
 
-    func uploadAllToJournal(
-        dayId: String, attachments: [AttachmentPayload]
+    func uploadAll(
+        noteId: String,
+        attachments: [AttachmentPayload],
+        upload: (String, String, String, Data) async throws -> String,
+        detach: (String, String) async -> Void
     ) async throws -> [LensUploadedAttachment] {
         var uploaded: [LensUploadedAttachment] = []
         for item in attachments {
             let filename = AttachmentFilename.unique(item.filename)
             do {
-                let attachmentId = try await journal.uploadAttachment(
-                    noteId: dayId, filename: filename, mimeType: item.mimeType, bytes: item.bytes
-                )
+                let attachmentId = try await upload(noteId, filename, item.mimeType, item.bytes)
                 let block = AttachmentBlock.make(
-                    noteId: dayId, filename: filename, mimeType: item.mimeType, size: item.bytes.count
+                    noteId: noteId, filename: filename, mimeType: item.mimeType, size: item.bytes.count
                 )
                 uploaded.append(LensUploadedAttachment(attachmentId: attachmentId, block: block))
             } catch {
-                for prev in uploaded {
-                    try? await journal.detachAttachment(noteId: dayId, attachmentId: prev.attachmentId)
-                }
+                for prev in uploaded { await detach(noteId, prev.attachmentId) }
                 throw error
             }
         }
@@ -292,12 +289,16 @@ private extension LensSavePipeline {
     }
 
     func appendToJournal(
-        date: String, after initial: String?, uploaded: [LensUploadedAttachment], paragraphs: [String]
+        date: String, after initial: String?, uploaded: [LensUploadedAttachment],
+        paragraphs: [String], inserted: inout Int
     ) async throws {
         var lastBlockId = initial
         for item in uploaded {
             let (blockId, edits) = Self.blockEdits(for: item.block, after: lastBlockId)
-            for edit in edits { _ = try await journal.editDay(date: date, edit: edit) }
+            for (step, edit) in edits.enumerated() {
+                _ = try await journal.editDay(date: date, edit: edit)
+                if step == 0 { inserted += 1 }
+            }
             lastBlockId = blockId
         }
         for paragraph in paragraphs {
@@ -345,33 +346,22 @@ private extension LensSavePipeline {
         id noteId: String, payload: LensPreparedPayload
     ) async throws -> [LensUploadedAttachment] {
         guard payload.mode.includesAttachments else { return [] }
-        var uploaded: [LensUploadedAttachment] = []
-        for item in payload.attachments {
-            let filename = AttachmentFilename.unique(item.filename)
-            do {
-                let attachmentId = try await notes.uploadAttachment(
-                    noteId: noteId, filename: filename, mimeType: item.mimeType, bytes: item.bytes
-                )
-                let block = AttachmentBlock.make(
-                    noteId: noteId, filename: filename, mimeType: item.mimeType, size: item.bytes.count
-                )
-                uploaded.append(LensUploadedAttachment(attachmentId: attachmentId, block: block))
-            } catch {
-                await detachNoteAttachments(noteId: noteId, ids: uploaded.map(\.attachmentId))
-                throw error
-            }
-        }
-        return uploaded
+        return try await uploadAll(
+            noteId: noteId, attachments: payload.attachments,
+            upload: { try await notes.uploadAttachment(noteId: $0, filename: $1, mimeType: $2, bytes: $3) },
+            detach: { try? await notes.detachAttachment(noteId: $0, attachmentId: $1) }
+        )
     }
 
     func appendToNote(
-        id noteId: String, uploaded: [LensUploadedAttachment], payload: LensPreparedPayload
+        id noteId: String, uploaded: [LensUploadedAttachment], payload: LensPreparedPayload, inserted: inout Int
     ) async throws -> Bool {
         var lastBlockId: String?
         for item in uploaded {
             let (blockId, edits) = Self.blockEdits(for: item.block, after: lastBlockId)
-            for edit in edits {
+            for (step, edit) in edits.enumerated() {
                 guard try await notes.editBlock(noteId: noteId, edit) else { return false }
+                if step == 0 { inserted += 1 }
             }
             lastBlockId = blockId
         }

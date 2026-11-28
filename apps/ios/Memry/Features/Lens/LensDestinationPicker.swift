@@ -60,6 +60,7 @@ struct LensDestinationPicker: View {
             }
             .foregroundStyle(isSelected ? Tokens.Canvas.background.color : Tokens.Text.primary.color)
             .padding(.horizontal, Tokens.Space.medium)
+            .padding(.vertical, Tokens.Space.tight)
             .frame(minHeight: Tokens.Size.minimumHitArea)
             .background(isSelected ? Tokens.Text.primary.color : Tokens.Canvas.surface.color, in: .capsule)
             .overlay {
@@ -100,10 +101,11 @@ struct LensDestinationPicker: View {
             Text(title.isEmpty ? LensCopy.untitledNote : title)
                 .font(Tokens.Typography.body.font)
                 .foregroundStyle(Tokens.Text.primary.color)
-                .lineLimit(1)
+                .lineLimit(2)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Tokens.Space.medium)
+        .padding(.vertical, Tokens.Space.tight)
         .frame(minHeight: Tokens.Size.minimumHitArea)
         .background(Tokens.Canvas.surface.color, in: RoundedRectangle(cornerRadius: Tokens.Radius.control))
         .accessibilityElement(children: .combine)
@@ -154,12 +156,13 @@ struct LensDestinationPicker: View {
                 Image(systemName: "doc.text").foregroundStyle(Tokens.Text.secondary.color).accessibilityHidden(true)
                 Text(label).font(Tokens.Typography.body.font)
                     .foregroundStyle(hasSelection ? Tokens.Text.primary.color : Tokens.Text.secondary.color)
-                    .lineLimit(1)
+                    .lineLimit(2)
                 Spacer(minLength: Tokens.Space.small)
                 Image(systemName: "chevron.forward").font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.tertiary.color).accessibilityHidden(true)
             }
             .padding(.horizontal, Tokens.Space.medium)
+            .padding(.vertical, Tokens.Space.tight)
             .frame(minHeight: Tokens.Size.minimumHitArea)
             .background(Tokens.Canvas.surface.color, in: RoundedRectangle(cornerRadius: Tokens.Radius.control))
             .overlay {

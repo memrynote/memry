@@ -5,6 +5,23 @@ import MemryCore
 // to Memry's canonical writers (`EditorSession`, `NoteAttachmentComposer`,
 // `NotesWriting`, `BlockEditing`, `VaultFilling`, `JournalStore`, `InboxStore`).
 
+extension LensSavePipeline {
+    static func live(_ deps: LensLiveDependencies) -> LensSavePipeline {
+        let liveEditor = deps.session.flatMap { session in
+            deps.composer.map { LensLiveEditorAdapter(session: session, composer: $0) }
+        }
+        return LensSavePipeline(
+            currentEditor: liveEditor,
+            notes: LensVaultNoteWriter(writer: deps.writer, editor: deps.editor, filler: deps.filler),
+            journal: LensJournalStoreAdapter(store: deps.journalStore, filler: deps.filler),
+            inbox: LensInboxStoreAdapter(store: deps.inboxStore),
+            notifyJournalWrite: deps.notifyJournalWrite,
+            sync: { deps.requestSync?() },
+            reindex: { deps.searchIndex?.schedule() }
+        )
+    }
+}
+
 @MainActor
 final class LensLiveEditorAdapter: LensNoteAttaching {
     private let session: EditorSession
