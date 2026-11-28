@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 229
+    "caseCount": 230
   },
   "cases": [
     {
@@ -1373,6 +1373,12 @@
       "pins": "a fence indented one to three spaces ends the paragraph above it when the next line underlines it, so the code block holds its lines as written and no bracket in it is escaped",
       "markdown": "q\nv))===\n ```js\n===\n[](u\nv)~~~\n",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"q\"\n3 element hardBreak\n3 text \"v))===\"\n1 element blockContainer\n2 element codeBlock language=\"js\"\n3 text \"===\\n[](u\\nv)~~~\""
+    },
+    {
+      "name": "a fence an indented line opens under a setext heading",
+      "pins": "a line and the equals signs under it are one heading, so the fence indented one to three spaces after them opens a code block whose lines are kept as written, an unwritable link and an empty-label link included",
+      "markdown": "a\n===\n  ```js\n[b](x(y\nz) w)\n[](u\nv)\n```\nend\n\nb\nc\n===\n ```\n[](u\nv)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element codeBlock language=\"js\"\n3 text \"[b](x(y\\nz) w)\\n[](u\\nv)\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"end\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"c\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"[](u\\nv)\""
     },
     {
       "name": "comment between escaped backticks",

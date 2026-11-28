@@ -75,6 +75,11 @@ export const MARKDOWN_SEED_LEAK_CASES: ReadonlyArray<{
     pins: 'a fence indented one to three spaces ends the paragraph above it when the next line underlines it, so the code block holds its lines as written and no bracket in it is escaped'
   },
   {
+    name: 'a fence an indented line opens under a setext heading',
+    markdown: 'a\n===\n  ```js\n[b](x(y\nz) w)\n[](u\nv)\n```\nend\n\nb\nc\n===\n ```\n[](u\nv)',
+    pins: 'a line and the equals signs under it are one heading, so the fence indented one to three spaces after them opens a code block whose lines are kept as written, an unwritable link and an empty-label link included'
+  },
+  {
     name: 'comment between escaped backticks',
     markdown:
       '\\`%%x%%\\`\n\na \\`%%y%%\\` b\n\n\\\\`%%z%%`\n\n| a |\n|---|\n| \\`%%x%%\\` |\n\n<details>\n<summary>\\`<!-- c -->\\`</summary>\n\nx\n\n</details>',
