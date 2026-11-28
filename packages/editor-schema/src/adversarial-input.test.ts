@@ -230,6 +230,35 @@ const scaling: Array<[string, (size: number) => () => unknown, number, number]> 
     6250,
     100_000
   ],
+  // The scan reads each paragraph left to right, and a strike, a run or a link that opens before a backtick
+  // takes its text first. Each opener asks where its closer is, which one pass over the text answers.
+  [
+    'a paragraph of strikes no `~~` closes, each followed by a backtick',
+    (size) => {
+      const text = '~~a ` '.repeat(size)
+      return () => maskCodeAcrossLines(text)
+    },
+    1250,
+    20_000
+  ],
+  [
+    'a paragraph of italics no `*` closes, each followed by a backtick',
+    (size) => {
+      const text = '*a ` '.repeat(size)
+      return () => maskCodeAcrossLines(text)
+    },
+    1250,
+    20_000
+  ],
+  [
+    'a paragraph of links no parenthesis closes, each label holding a backtick',
+    (size) => {
+      const text = '[a `](b '.repeat(size)
+      return () => maskCodeAcrossLines(text)
+    },
+    1250,
+    20_000
+  ],
   // The line walk of the shared scan asks the same of its backticks.
   [
     'one line of single backticks, walked by the shared scan',

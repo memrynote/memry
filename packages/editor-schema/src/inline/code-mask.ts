@@ -1,5 +1,6 @@
 import { maskMarkdownCode } from '@memry/shared/markdown-code'
 import { endsParagraphBefore } from '../blocks/block-starts'
+import { codeSpansIn } from './code-spans'
 import { scanRawHtml } from './raw-html'
 
 /**
@@ -21,11 +22,11 @@ import { scanRawHtml } from './raw-html'
  * what `tokenize` hands the inline parser as one block: a paragraph, up to a
  * blank line or the line a block starts on (`endsParagraphBefore`), or the
  * lines of a quote and the lazy lines after them. A heading, a list item, a
- * table row and a setext heading are one line. In a text each run of backticks
- * takes the first later run of its length, or of the shorter length the parser
- * retries with, as `parseInlineCode` does, and the text between them, line
- * breaks kept, becomes blanks. A backslash before the run's first backtick
- * escapes it. One pass over the runs, a pointer for each length.
+ * table row and a setext heading are one line. The text is read left to right
+ * as `parseInline` reads it (`code-spans.ts`): a backtick inside a strike, a
+ * bold or an italic run, or a link, that opened before it, is that run's text
+ * and not a span's opener. The text between the runs a span pairs, line breaks
+ * kept, becomes blanks.
  *
  * The runs are read as the note has them, not as a pass over each line leaves
  * them: a line that closed a span of its own took a run the parser pairs with
@@ -77,18 +78,10 @@ export function maskCodeAcrossLines(markdown: string): string {
       continue
     }
     const opener = FENCE.exec(line)
-    if (opener && (text === null || /^[`~]/.test(line))) {
-      flush()
-      fenceLines.add(index)
-      fence = {
-        char: opener[1][0],
-        length: opener[1].length,
-        item: item && indentOf(line) >= item.content ? item : null
-      }
-      continue
-    }
     const next = lines[index + 1]
-    if (text) {
+    let opens = opener !== null && (text === null || /^[`~]/.test(line))
+    if (opens) flush()
+    else if (text) {
       // A fence indented one to three spaces is text here: a paragraph stops only for one at the line's start.
       const stops = FENCE.test(line) ? isUnderlined(next) : endsParagraphBefore(line, next)
       const ends = text.quote ? !QUOTE_LINE.test(line) && stops : stops
@@ -96,7 +89,18 @@ export function maskCodeAcrossLines(markdown: string): string {
         text.to = end
         continue
       }
+      // The paragraph an indented fence ends by underlining it is over, and the fence opens its block.
+      opens = opener !== null && !text.quote
       flush()
+    }
+    if (opens && opener) {
+      fenceLines.add(index)
+      fence = {
+        char: opener[1][0],
+        length: opener[1].length,
+        item: item && indentOf(line) >= item.content ? item : null
+      }
+      continue
     }
     const head = RULE.test(line) ? null : ITEM_LINE.exec(line)
     if (head) {
@@ -121,7 +125,7 @@ export function maskCodeAcrossLines(markdown: string): string {
           .join('\n')
   const fenced = withoutTagTicks(blanked)
   const spans: Array<[number, number]> = []
-  if (fenced.includes('`')) for (const [from, to] of texts) spansIn(fenced, from, to, spans)
+  if (fenced.includes('`')) for (const [from, to] of texts) codeSpansIn(fenced, from, to, spans)
   let out = ''
   let last = 0
   for (const [start, end] of spans) {
@@ -178,54 +182,4 @@ const indentOf = (line: string): number => line.length - line.trimStart().length
 function belongsTo(item: Item, line: string): boolean {
   const indent = indentOf(line)
   return indent >= item.content || (indent > item.indent && /^\s*(?:[-*+]|\d+[.)])\s+/.test(line))
-}
-
-/** The spans of `code[from, to)`, pushed in order. */
-function spansIn(code: string, from: number, to: number, spans: Array<[number, number]>): void {
-  const runs: Array<{ start: number; length: number }> = []
-  for (const run of code.slice(from, to).matchAll(/`+/g)) {
-    runs.push({ start: from + run.index, length: run[0].length })
-  }
-  if (runs.length < 2) return
-  const byLength = new Map<number, number[]>()
-  runs.forEach((run, index) => {
-    const same = byLength.get(run.length)
-    if (same) same.push(index)
-    else byLength.set(run.length, [index])
-  })
-  const pointer = new Map<number, number>()
-  /** The first run of `width` backticks after run `k`, as an index into `runs`. */
-  const closerOf = (width: number, k: number): number | undefined => {
-    const same = byLength.get(width)
-    if (!same) return undefined
-    let at = pointer.get(width) ?? 0
-    while (at < same.length && same[at] <= k) at++
-    pointer.set(width, at)
-    return at === same.length ? undefined : same[at]
-  }
-  for (let k = 0; k < runs.length; k++) {
-    let { start, length } = runs[k]
-    if (isEscaped(code, start)) {
-      start++
-      length--
-      if (length === 0) continue
-    }
-    // With no closer of its length the parser retries from each later
-    // backtick of the run against the shorter run left.
-    for (let width = length; width >= 1; width--) {
-      const closer = closerOf(width, k)
-      if (closer === undefined) continue
-      const close = runs[closer]
-      spans.push([start + length - width, close.start + close.length])
-      k = closer
-      break
-    }
-  }
-}
-
-/** Whether an odd number of backslashes sits right before `at`. */
-function isEscaped(text: string, at: number): boolean {
-  let slashes = 0
-  while (at - slashes > 0 && text[at - slashes - 1] === '\\') slashes++
-  return slashes % 2 === 1
 }
