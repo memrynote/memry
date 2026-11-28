@@ -211,12 +211,7 @@ test.describe('Sidebar section order', () => {
       .toBe(['tags', 'collections', 'projects', 'bookmarks', 'canvases'].join(','))
   })
 
-  // Needs #5947: the sidebar's Projects list reads `tasksService`, still on the not-ported
-  // `window.api.tasks` on feat/tauri-v2, so a project made through `tasks_project_create` is not
-  // listed and the seed never shows.
-  test.fixme('a drag still lands with the sections expanded over project rows', async ({
-    page
-  }) => {
+  test('a drag still lands with the sections expanded over project rows', async ({ page }) => {
     // The sidebar shares its DndContext with the tasks board, and project rows are the one other
     // dnd-kit droppable inside the sidebar itself. With the Projects section open, a section
     // dragged past those rows must still resolve to a section.
@@ -258,12 +253,7 @@ test.describe('Sidebar section order', () => {
       .toBe(['projects', 'bookmarks', 'canvases', 'tags', 'collections'].join(','))
   })
 
-  // Needs #5947: the sidebar's Projects list reads `tasksService`, still on the not-ported
-  // `window.api.tasks` on feat/tauri-v2, so a project made through `tasks_project_create` is not
-  // listed and the seed never shows.
-  test.fixme('the dragged label keeps following the pointer over a project row', async ({
-    page
-  }) => {
+  test('the dragged label keeps following the pointer over a project row', async ({ page }) => {
     // dnd-kit nulls a sortable's transform the moment `over` is not one of the sortable's own
     // items, and the shared collision detection answers "project" for any drag whose pointer is
     // inside a project row, so mid-drag the section used to snap back to where it started.
