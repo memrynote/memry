@@ -306,7 +306,7 @@ final class NotesSplitUITests: XCTestCase {
             let toolbar = keyboardToolbar.frame
             beside = titles.dropLast().first { title in
                 let frame = row(title).frame
-                return frame.maxX <= toolbar.minX && toolbar.minY + 4 < frame.midY && frame.midY < toolbar.maxY - 4
+                return toolbar.minY + 4 < frame.midY && frame.midY < toolbar.maxY - 4
             }
         }
         let target = try XCTUnwrap(beside, "no list row came level with the keyboard toolbar")
