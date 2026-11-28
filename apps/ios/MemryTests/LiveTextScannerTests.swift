@@ -233,6 +233,92 @@ struct LiveTextScannerTests {
         #expect(model.buildScannedText()?.plainText == "Captured before stop")
     }
 
+    @Test("notDetermined starts in checking state and refreshAvailability clears prior scanner failure")
+    func notDeterminedStartsCheckingAndResetsScannerFailure() async {
+        let probe = MockLiveTextAvailability(
+            supported: true,
+            available: false,
+            status: .notDetermined,
+            accessResult: true,
+            statusAfterRequest: .authorized,
+            availableAfterRequest: true
+        )
+        let model = LiveTextScannerModel(availability: probe)
+        #expect(model.availabilityState == .checking)
+
+        model.reportScannerFailure()
+        #expect(model.scannerFailed)
+
+        await model.refreshAvailability(requestIfNotDetermined: true)
+        #expect(model.availabilityState == .ready)
+        #expect(!model.scannerFailed)
+    }
+
+    @Test("orderRecognizedLines satisfies strict weak ordering on 3-item tilted cycle across all permutations")
+    func orderRecognizedLinesHandlesTiltedCycle() {
+        let itemA = LiveTextPositionedLine(yPos: 0, xPos: 100, text: "A")
+        let itemB = LiveTextPositionedLine(yPos: 8, xPos: 50, text: "B")
+        let itemC = LiveTextPositionedLine(yPos: 16, xPos: 0, text: "C")
+
+        let permutations: [[LiveTextPositionedLine]] = [
+            [itemA, itemB, itemC],
+            [itemA, itemC, itemB],
+            [itemB, itemA, itemC],
+            [itemB, itemC, itemA],
+            [itemC, itemA, itemB],
+            [itemC, itemB, itemA]
+        ]
+
+        for input in permutations {
+            #expect(LiveTextScannerModel.orderRecognizedLines(input) == ["B", "A", "C"])
+        }
+    }
+
+    @Test("returning from Settings via didBecomeActive refreshes denied state to ready without re-prompting")
+    func didBecomeActiveRefreshesDeniedToReady() async {
+        let probe = MockLiveTextAvailability(supported: true, available: false, status: .denied)
+        let model = LiveTextScannerModel(availability: probe)
+        #expect(model.availabilityState == .denied)
+
+        let center = NotificationCenter()
+        let watcher = Task { await model.watchAppDidBecomeActive(center) }
+        await Task.yield()
+
+        probe.status = .authorized
+        probe.isScannerAvailable = true
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        for _ in 0..<10 where model.availabilityState != .ready {
+            await Task.yield()
+        }
+
+        watcher.cancel()
+        await watcher.value
+
+        #expect(model.availabilityState == .ready)
+        #expect(probe.requestCount == 0)
+    }
+
+    @Test("clearing bufferedText inside editor keeps editing mode active until explicit clearBuffer")
+    func clearingBufferedTextKeepsEditingModeActive() {
+        let model = LiveTextScannerModel(availability: MockLiveTextAvailability())
+        #expect(!model.isEditingBuffer)
+
+        model.updateLiveRecognizedLines(["Captured line"])
+        #expect(model.captureCurrentLiveText())
+        #expect(model.captureCount == 1)
+        #expect(model.isEditingBuffer)
+
+        // Simulates user selecting all and deleting text inside TextEditor.
+        model.bufferedText = ""
+        #expect(!model.hasBufferedText)
+        #expect(model.captureCount == 1)
+        #expect(model.isEditingBuffer)
+
+        model.clearBuffer()
+        #expect(model.captureCount == 0)
+        #expect(!model.isEditingBuffer)
+    }
+
     // MARK: - CameraTextCapture helper
 
     @Test("CameraTextCapture enforces permissions, builds edit menu action, and routes fallback")
@@ -305,5 +391,16 @@ struct LiveTextScannerTests {
                 .environment(\.dynamicTypeSize, .accessibility5)
                 .environment(\.layoutDirection, .rightToLeft)
         )
+
+        // Checking state (notDetermined) and cleared-while-editing state mount cleanly.
+        verifyMount(
+            LiveTextScannerSheet(
+                availability: MockLiveTextAvailability(supported: true, available: false, status: .notDetermined),
+                onChoosePhotoForOCR: {},
+                onComplete: { _ in }
+            )
+        )
+        buffered.bufferedText = ""
+        verifyMount(LiveTextScannerSheet(model: buffered, onChoosePhotoForOCR: {}, onComplete: { _ in }))
     }
 }

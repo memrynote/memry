@@ -1,123 +1,6 @@
-import Observation
 import SwiftUI
 import UIKit
 import VisionKit
-
-/// Camera and hardware readiness for `LiveTextScannerSheet`.
-/// `.restricted` (MDM / Screen Time, no Settings link) stays strictly separate
-/// from `.denied` (user denied, Settings link), matching `Camera.swift`.
-enum LiveTextAvailabilityState: Equatable, Sendable {
-    case ready, unsupported, denied, restricted
-}
-
-/// Hardware and permission probe for `DataScannerViewController`.
-/// Injected in tests because simulators lack camera hardware and `.restricted`.
-@MainActor
-protocol LiveTextScanningAvailability {
-    var isDeviceSupported: Bool { get }
-    var isScannerAvailable: Bool { get }
-    func authorizationStatus() -> CaptureAuthorizationStatus
-    func requestCameraAccess() async -> Bool
-}
-
-@MainActor
-struct SystemLiveTextScanningAvailability: LiveTextScanningAvailability {
-    private let authorization: any CaptureAuthorizing
-
-    init(authorization: any CaptureAuthorizing = SystemCaptureAuthorization()) {
-        self.authorization = authorization
-    }
-
-    var isDeviceSupported: Bool { DataScannerViewController.isSupported }
-    var isScannerAvailable: Bool { DataScannerViewController.isAvailable }
-    func authorizationStatus() -> CaptureAuthorizationStatus { authorization.status() }
-    func requestCameraAccess() async -> Bool { await authorization.requestAccess() }
-}
-
-/// State machine backing `LiveTextScannerSheet`: availability checks, live
-/// frame text updates, continuous capture/append buffering, clear, and insert.
-@MainActor
-@Observable
-final class LiveTextScannerModel {
-    private let availability: any LiveTextScanningAvailability
-    private(set) var availabilityState: LiveTextAvailabilityState
-    private(set) var liveText = ""
-    var bufferedText = ""
-    private(set) var captureCount = 0
-    private(set) var scannerFailed = false
-
-    init(availability: any LiveTextScanningAvailability = SystemLiveTextScanningAvailability()) {
-        self.availability = availability
-        availabilityState = Self.resolveState(from: availability)
-    }
-
-    var canCaptureLiveText: Bool { !liveText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var hasBufferedText: Bool { !bufferedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var hasInsertableText: Bool { hasBufferedText || canCaptureLiveText }
-
-    /// Re-evaluates camera support and authorization. When `requestIfNotDetermined`
-    /// is true and status is `.notDetermined`, asks for access and re-reads
-    /// `authorizationStatus` (never mapping the `Bool`, so `.restricted` stays
-    /// distinct from `.denied`).
-    func refreshAvailability(requestIfNotDetermined: Bool = false) async {
-        guard availability.isDeviceSupported else { availabilityState = .unsupported; return }
-        if requestIfNotDetermined, availability.authorizationStatus() == .notDetermined {
-            _ = await availability.requestCameraAccess()
-        }
-        availabilityState = Self.resolveState(from: availability)
-    }
-
-    func updateLiveRecognizedLines(_ lines: [String]) {
-        liveText = lines.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }.joined(separator: "\n")
-    }
-
-    @discardableResult
-    func captureCurrentLiveText() -> Bool { appendText(liveText) }
-
-    @discardableResult
-    func appendText(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        let existing = bufferedText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let formatted = LensTextFormatter.format(existing.isEmpty ? trimmed : "\(existing)\n\n\(trimmed)")
-        guard !formatted.isEmpty else { return false }
-        bufferedText = formatted.plainText
-        captureCount += 1
-        Log.capture.info("live text captured", .count(captureCount))
-        return true
-    }
-
-    func clearBuffer() {
-        bufferedText = ""
-        captureCount = 0
-    }
-
-    /// Formats the editable buffer when non-empty, or falls back to the current
-    /// live frame for single-tap insertion.
-    func buildScannedText() -> LensScannedText? {
-        let result = LensTextFormatter.format(hasBufferedText ? bufferedText : liveText)
-        guard !result.isEmpty else { return nil }
-        Log.capture.info("live text scan completed", .count(result.paragraphs.count))
-        return result
-    }
-
-    func reportScannerFailure() {
-        scannerFailed = true
-        liveText = ""
-        Log.capture.error("live text scanner unavailable")
-    }
-
-    private static func resolveState(from availability: any LiveTextScanningAvailability) -> LiveTextAvailabilityState {
-        guard availability.isDeviceSupported else { return .unsupported }
-        switch availability.authorizationStatus() {
-        case .restricted: return .restricted
-        case .denied, .unrecognized: return .denied
-        case .authorized: return availability.isScannerAvailable ? .ready : .unsupported
-        case .notDetermined: return .ready
-        }
-    }
-}
 
 /// `UIViewControllerRepresentable` wrapping VisionKit's `DataScannerViewController`.
 struct LiveTextScannerView: UIViewControllerRepresentable {
@@ -136,27 +19,39 @@ struct LiveTextScannerView: UIViewControllerRepresentable {
         return controller
     }
 
-    func updateUIViewController(_: DataScannerViewController, context _: Context) {}
-    static func dismantleUIViewController(_ uiViewController: DataScannerViewController, coordinator _: Coordinator) {
+    func updateUIViewController(_: DataScannerViewController, context: Context) {
+        context.coordinator.parent = self
+    }
+
+    static func dismantleUIViewController(_ uiViewController: DataScannerViewController, coordinator: Coordinator) {
+        coordinator.cancelPendingUnavailable()
+        uiViewController.delegate = nil
         uiViewController.stopScanning()
     }
+
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     @MainActor
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        private struct RecognizedLine { let yPos: CGFloat; let xPos: CGFloat; let text: String }
-        private let parent: LiveTextScannerView
+        var parent: LiveTextScannerView
+        private var unavailableTask: Task<Void, Never>?
+
         init(_ parent: LiveTextScannerView) { self.parent = parent }
 
         func startIfAvailable(_ controller: DataScannerViewController) {
             guard DataScannerViewController.isSupported, DataScannerViewController.isAvailable else {
-                parent.onUnavailable()
+                notifyUnavailableDeferred()
                 return
             }
             do { try controller.startScanning() } catch {
                 Log.capture.error("live text scanner failed to start")
-                parent.onUnavailable()
+                notifyUnavailableDeferred()
             }
+        }
+
+        func cancelPendingUnavailable() {
+            unavailableTask?.cancel()
+            unavailableTask = nil
         }
 
         func dataScanner(_: DataScannerViewController, didAdd _: [RecognizedItem], allItems: [RecognizedItem]) {
@@ -176,13 +71,24 @@ struct LiveTextScannerView: UIViewControllerRepresentable {
             becameUnavailableWithError _: DataScannerViewController.ScanningUnavailable
         ) { parent.onUnavailable() }
 
-        private func emit(_ items: [RecognizedItem]) {
-            let lines: [RecognizedLine] = items.compactMap { item in
-                guard case let .text(rec) = item else { return nil }
-                return RecognizedLine(yPos: rec.bounds.topLeft.y, xPos: rec.bounds.topLeft.x, text: rec.transcript)
+        private func notifyUnavailableDeferred() {
+            unavailableTask?.cancel()
+            unavailableTask = Task { @MainActor [weak self] in
+                guard let self, !Task.isCancelled else { return }
+                self.parent.onUnavailable()
             }
-            let sorted = lines.sorted { abs($0.yPos - $1.yPos) > 10 ? $0.yPos < $1.yPos : $0.xPos < $1.xPos }
-            parent.onLiveLines(sorted.map(\.text))
+        }
+
+        private func emit(_ items: [RecognizedItem]) {
+            let lines: [LiveTextPositionedLine] = items.compactMap { item in
+                guard case let .text(rec) = item else { return nil }
+                return LiveTextPositionedLine(
+                    yPos: rec.bounds.topLeft.y,
+                    xPos: rec.bounds.topLeft.x,
+                    text: rec.transcript
+                )
+            }
+            parent.onLiveLines(LiveTextScannerModel.orderRecognizedLines(lines))
         }
     }
 }
@@ -195,6 +101,7 @@ struct LiveTextScannerSheet: View {
     let onCancel: (() -> Void)?
 
     @State private var model: LiveTextScannerModel
+    @FocusState private var isEditorFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -219,19 +126,30 @@ struct LiveTextScannerSheet: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { cancel() } }
-                    if model.availabilityState == .ready, model.hasBufferedText {
+                    if model.availabilityState == .ready, model.isEditingBuffer {
                         ToolbarItem(placement: .topBarTrailing) { Button("Clear") { clear() } }
+                    }
+                    if isEditorFocused {
+                        ToolbarItemGroup(placement: .keyboard) {
+                            Spacer()
+                            Button("Done") { isEditorFocused = false }
+                        }
                     }
                 }
         }
         .task { await model.refreshAvailability(requestIfNotDetermined: true) }
+        .task { await model.watchAppDidBecomeActive() }
         .calmAnimation(.fast, value: model.availabilityState)
-        .calmAnimation(.fast, value: model.hasBufferedText)
+        .calmAnimation(.fast, value: model.isEditingBuffer)
     }
 
     @ViewBuilder
     private var content: some View {
         switch model.availabilityState {
+        case .checking:
+            ProgressView { Text("Checking camera access") }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Tokens.Canvas.background.color)
         case .ready: readyContent
         case .unsupported:
             fallbackNotice(
@@ -256,12 +174,13 @@ struct LiveTextScannerSheet: View {
 
     private var readyContent: some View {
         VStack(spacing: 0) {
-            if model.scannerFailed, model.hasBufferedText {
+            if model.scannerFailed, model.isEditingBuffer {
                 ScrollView {
                     ErrorNotice(error: Self.scannerStoppedError, code: nil)
                         .padding(Tokens.Space.inset)
                         .measuredColumn(Tokens.Size.reading)
                 }
+                .scrollDismissesKeyboard(.interactively)
             } else if model.scannerFailed {
                 fallbackNotice(
                     symbol: "exclamationmark.triangle", title: "The camera scanner could not start.",
@@ -276,7 +195,7 @@ struct LiveTextScannerSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Tokens.Canvas.surface.color)
             }
-            if !model.scannerFailed || model.hasBufferedText { previewTray }
+            if !model.scannerFailed || model.isEditingBuffer { previewTray }
         }
         .background(Tokens.Canvas.background.color)
     }
@@ -295,7 +214,7 @@ struct LiveTextScannerSheet: View {
             : AnyLayout(HStackLayout(spacing: Tokens.Space.small))
         return VStack(alignment: .leading, spacing: Tokens.Space.medium) {
             headerLayout {
-                Text(model.hasBufferedText ? "Captured text" : "Live preview")
+                Text(model.isEditingBuffer ? "Captured text" : "Live preview")
                     .font(Tokens.Typography.caption.font).foregroundStyle(Tokens.Text.secondary.color)
                 if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 if model.captureCount > 0 {
@@ -313,10 +232,12 @@ struct LiveTextScannerSheet: View {
 
     @ViewBuilder
     private var trayEditor: some View {
-        if model.hasBufferedText {
+        if model.isEditingBuffer {
             VStack(alignment: .leading, spacing: Tokens.Space.small) {
                 trayBox {
                     TextEditor(text: $model.bufferedText)
+                        .focused($isEditorFocused)
+                        .scrollDismissesKeyboard(.interactively)
                         .font(Tokens.Typography.body.font).foregroundStyle(Tokens.Text.primary.color)
                         .scrollContentBackground(.hidden).padding(Tokens.Space.small)
                         .frame(minHeight: 88, maxHeight: 160).accessibilityLabel("Scanned text")
@@ -386,11 +307,13 @@ struct LiveTextScannerSheet: View {
         if model.appendText(text) { UIAccessibility.post(notification: .announcement, argument: "Text captured") }
     }
     private func clear() {
+        isEditorFocused = false
         model.clearBuffer()
         UIAccessibility.post(notification: .announcement, argument: "Captured text cleared")
     }
     private func insertText() {
         guard let result = model.buildScannedText() else { return }
+        isEditorFocused = false
         onComplete(result)
         dismiss()
     }
