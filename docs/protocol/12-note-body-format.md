@@ -157,8 +157,10 @@ takes the tilde fence as it takes any other.
   empty-label link after such a backtick is a node whatever backtick follows it
   (`packages/editor-schema/src/inline/code-spans.ts:218`;
   `crates/memry-core/src/crdt/markdown_seed/inline.rs:119`, `:155`). A fence indented one to three
-  spaces ends the paragraph above it when the next line underlines it, and opens a block there
-  (`packages/editor-schema/src/inline/code-mask.ts:82-95`;
+  spaces ends the paragraph above it when the next line underlines it, and opens a block there; the
+  equals signs under a line are that line's heading, and start no paragraph, so a fence indented
+  after them opens a block too
+  (`packages/editor-schema/src/inline/code-mask.ts:59`, `:100`, `:126`;
   `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:85`). Every scan that has to agree with
   the parser follows the same
   rule: the comment walk and a cell's pipe, the cell's blanks, and the empty-label link scan
@@ -263,7 +265,7 @@ takes the tilde fence as it takes any other.
   after the raw-HTML tag that held it, as desktop's `restoreMasks` does
   (`packages/editor-schema/src/parse-markdown.ts:133`;
   `crates/memry-core/src/crdt/markdown_seed/props.rs:25`,
-  `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:372`). The `date mention:`
+  `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:399`). The `date mention:`
   and `link mention:` cases of the `markdown-seed` vectors pin the document
   (`packages/contracts/scripts/vectors/markdown-seed-cases-mentions.ts:40-121`).
 - **An image's `url` is the DOM's `img.src`.** An absolute address is written in the WHATWG
@@ -404,7 +406,24 @@ takes the tilde fence as it takes any other.
   as the text `<b>x` (the `</b>` after it closes nothing, and the HTML parse drops it as it drops
   any stray closing tag, where `\</b>` is kept) and writes `\<b>x`, which reads back as the same
   text. A note that holds a bare `<b>` is read as a mark, as before. An escaped
-  tag counts for nothing against the nesting cap. A tag whose characters a mark boundary cuts
+  tag counts for nothing against the nesting cap. A backslash before a closing tag that closes an
+  open run is the run's own, not an escape: a build before this rule wrote a coloured or
+  underlined run that ends in a backslash with it before the closing tag
+  (`<span style="color:red">C:\</span> tail`), and read the tag as the close, so a read of those
+  bytes with no record of the note (a new device, a re-index) closes the run and keeps the
+  backslash as text. For a `</span>` the reader tells the two spellings of the same bytes by the
+  paragraph: this build closes every run it writes with a tag no backslash escapes, so a
+  `\</span>` closes the run it follows only when the paragraph has no other close for it, and a
+  `\</span>` that closes a `\<span>` the text opened, or follows no run, is text. The tag is a
+  close where a run is open in the block, and the tag's text where none is. Any other handled
+  closing tag (`</u>`, `</b>`, `</a>`) that closes a tag the note holds open is read the same way;
+  the core's scan leaves it unhidden, and a block holding the run falls back to desktop as it did
+  (`packages/shared/src/inline-colors.ts:403`, `:565`;
+  `packages/editor-schema/src/inline/raw-html.ts:420`, `:503`;
+  `packages/editor-schema/src/inline/html-nesting.ts:229`;
+  `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:124`, `:219`;
+  `crates/memry-core/src/crdt/markdown_seed/html_nesting.rs:228`;
+  `apps/desktop/src/main/sync/blocknote-converter.old-run-bytes.test.ts`). A tag whose characters a mark boundary cuts
   through (`<kq a="` in plain text, `*` in bold, `">` in plain text) is written whole, with no
   mark on the characters inside it, since the reader keeps what is in a tag as text and the
   delimiters would become characters of the tag; the marks outside it stay. The core builds no
@@ -412,16 +431,16 @@ takes the tilde fence as it takes any other.
   that backtracks. The core builds a line holding a handled tag as literal text, as before, and a
   line with a `<` it cannot place (a `<` before a letter, `/`, `!` or `?` outside code that the
   scan does not cover), or a hidden tag that holds a `<!--`, the same way
-  (`packages/editor-schema/src/inline/raw-html.ts:85`, `:330`, `:362`, `:400`, `:429`, `:624`,
-  `:632`,
-  `packages/editor-schema/src/inline/html-nesting.ts:133`, `:187`, `:209`,
+  (`packages/editor-schema/src/inline/raw-html.ts:88`, `:333`, `:365`, `:403`, `:446`, `:651`,
+  `:659`,
+  `packages/editor-schema/src/inline/html-nesting.ts:133`, `:187`, `:235`,
   `packages/editor-schema/src/parse-markdown.ts:417`, `:210`,
   `packages/editor-schema/src/inline/markdown-escapes.ts:123`, `:297`, `:322`, `:362`,
-  `packages/shared/src/inline-colors.ts:325`;
+  `packages/shared/src/inline-colors.ts:331`;
   `crates/memry-core/src/crdt/markdown_seed/handled.rs:14`, `:265`, `:280`, `:305`,
-  `crates/memry-core/src/crdt/markdown_seed/html_nesting.rs:113`, `:167`, `:201`,
+  `crates/memry-core/src/crdt/markdown_seed/html_nesting.rs:113`, `:167`, `:234`,
   `crates/memry-core/src/crdt/markdown_seed/nesting.rs:9`,
-  `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:21`, `:115`, `:268`, `:302`,
+  `crates/memry-core/src/crdt/markdown_seed/raw_html.rs:24`, `:131`, `:295`, `:329`,
   `crates/memry-core/src/crdt/markdown_seed/blocks.rs:53`, `:191`,
   `crates/memry-core/src/crdt/markdown_seed/escapes.rs:111`, `:174`).
 - **`<details>` markup behind quote markers or a heading's `#`s is text.** A lossless parse hides
@@ -1894,8 +1913,9 @@ only inside desktop main's `yDocToMarkdown`. The core never calls them.
   canonical form it makes of `source` differs from the one of the document the newer build
   wrote, the merge of the two never proves, and the build writes the whole note in its own house
   style (`packages/shared/src/markdown-source.ts:75-86`). What it loses is the file's own
-  spelling, not a character: the document holds every tag and every link as text, and house
-  style writes it.
+  spelling, and a tag's text with it: the document holds every tag and every link as text, and
+  house style writes the text `<b>x` or `</span>` bare, as that build always wrote it, so the
+  next read of the file takes it for a tag.
   The write is skipped when the value is already identical, so no spurious Y
   update (`packages/shared/src/markdown-source.ts:201-208`). Recording is budgeted at
   `MARKDOWN_SOURCE_SNAPSHOT_BUDGET_BYTES = floor(NOTE_SYNC_MAX_BYTES / 2)`

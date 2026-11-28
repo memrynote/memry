@@ -16,7 +16,10 @@
 //! ([`super::handled::reads_as_markup`]) escapes it: the tag is text, the
 //! backslash is no part of it, and it counts for nothing against the nesting
 //! cap. The writer spells text that holds such a tag that way
-//! ([`super::escapes`]). A backslash before any other tag is text, as ever.
+//! ([`super::escapes`]). A backslash before any other tag is text, as ever, and
+//! one before a closing tag that closes a tag the note holds open is the
+//! backslash of the run it closes (`<u>C:\</u>`, as an older build read it), so
+//! the tag is left to the parse.
 //!
 //! A tag that holds a `<!--` comment is left alone too: desktop reads the comment
 //! as one token inside the tag (and keeps a comment on one line as the tag's own

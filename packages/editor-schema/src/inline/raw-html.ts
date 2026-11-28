@@ -62,7 +62,10 @@ export { RAW_HTML_MAX_NESTING }
  * it: the tag is text, the backslash is no part of it, and it counts for nothing
  * against the cap. The writer spells text that holds such a tag that way, so a
  * `<b>x</b>` typed, or left as text by the cap, is read back as the characters
- * it was. A backslash before a tag the editor does not handle is text, as ever.
+ * it was. A backslash before a tag the editor does not handle is text, as ever,
+ * and one before a closing tag that closes a tag the note holds open is the
+ * backslash of the run it closes (`<u>C:\</u>`, as an older build read it), so
+ * the tag is left to the parse.
  *
  * The core's seed hides the same `<` the same way
  * (`crates/memry-core/src/crdt/markdown_seed/raw_html.rs`); chapter 12 states
