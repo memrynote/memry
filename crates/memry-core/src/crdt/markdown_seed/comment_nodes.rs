@@ -4,11 +4,15 @@
 //! Text holds an `htmlComment` node, so each token in a run of text becomes
 //! one, keeping the run's marks on the text around it. Literal text cannot
 //! hold a node, and neither can a link's label, so a token in a code span, a
-//! link label or a code block becomes the comment's own bytes again.
+//! link label or a code block becomes the comment's own bytes again. A comment
+//! that crosses lines leaves a `\n` in those bytes: a code block keeps it in
+//! its text, and a span or a label holds it as a hard break, which is what
+//! desktop's `inlineContentToNodes` makes of a `\n` once the blocks exist.
 
 use crate::domain::journal_rules::js_trim;
 
 use super::comments::token_prefix;
+use super::runs::push_text;
 use super::{SeedBlock, SeedInline, SeedKind};
 
 pub(super) fn has_token(text: &str) -> bool {
@@ -103,11 +107,13 @@ fn nodes_in(content: Vec<SeedInline>, literal: bool) -> Vec<SeedInline> {
         };
         if !has_token(&text) {
             out.push(SeedInline::Text { text, marks });
-        } else if literal || marks.code || marks.link.is_some() {
+        } else if literal {
             out.push(SeedInline::Text {
                 text: decode(&text),
                 marks,
             });
+        } else if marks.code || marks.link.is_some() {
+            push_text(&mut out, &decode(&text), &marks);
         } else {
             for part in split(&text) {
                 out.push(match part {

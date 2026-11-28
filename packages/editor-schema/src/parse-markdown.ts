@@ -202,11 +202,21 @@ interface StyledRun extends InlineRun {
 /**
  * Each HTML comment token turned into an `htmlComment` node (AF-015).
  *
- * Literal text cannot hold a node, and neither can a link's label, so a token
- * there becomes the comment's own text again: the bytes the author wrote, kept
- * as code or as part of the label. No token is ever left in the document.
+ * Literal text cannot hold a node, and neither can a code span or a link's
+ * label, so a token there becomes the comment's own text again: the bytes the
+ * author wrote, kept as code or as part of the label. No token is ever left in
+ * the document.
+ *
+ * A comment reaches a code span when it crosses lines: the comment scan reads a
+ * span within one line, and the parser pairs the backticks across the whole
+ * paragraph. `literalCodeComments: false` is how builds before this read it, as
+ * a node between the span's runs, which ends the span.
  */
-function withHtmlCommentNodes(runs: InlineRun[], code: boolean): InlineRun[] {
+function withHtmlCommentNodes(
+  runs: InlineRun[],
+  code: boolean,
+  literalCodeComments: boolean
+): InlineRun[] {
   if (!runs.some((run) => hasHtmlCommentToken(JSON.stringify(run) ?? ''))) return runs
   const out: InlineRun[] = []
   for (const run of runs as StyledRun[]) {
@@ -222,7 +232,7 @@ function withHtmlCommentNodes(runs: InlineRun[], code: boolean): InlineRun[] {
       out.push(run)
       continue
     }
-    if (code) {
+    if (code || (literalCodeComments && run.styles?.code === true)) {
       out.push({ ...run, text: decodeHtmlCommentTokens(run.text) })
       continue
     }
@@ -263,7 +273,7 @@ const LITERAL_TEXT_BLOCK_TYPES: ReadonlySet<string> = new Set(['codeBlock', 'dia
  * note holding `<pre><code>A  \nB</code></pre>` came back with `MEMRYHBK;`
  * written into the code fence, and stayed that way on every later save.
  */
-function repairBlocks(blocks: BlockLike[], masks: Masks): void {
+function repairBlocks(blocks: BlockLike[], masks: Masks, literalCodeComments: boolean): void {
   for (const block of blocks) {
     const code = LITERAL_TEXT_BLOCK_TYPES.has(block.type ?? '')
     // An image's alt text is a prop, not a run: it gets the author's spelling back.
@@ -275,7 +285,7 @@ function repairBlocks(blocks: BlockLike[], masks: Masks): void {
     )
     if (Array.isArray(block.content)) {
       repairRuns(block.content, code, masks)
-      block.content = withHtmlCommentNodes(block.content, code)
+      block.content = withHtmlCommentNodes(block.content, code, literalCodeComments)
     } else if (block.content && typeof block.content === 'object') {
       // A table: its runs live two levels down, in the cells.
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- block.content is `unknown`; a table's content is the TableContent shape and `?? []` already tolerates a missing rows
@@ -285,14 +295,14 @@ function repairBlocks(blocks: BlockLike[], masks: Masks): void {
           const runs = cellRuns(cell)
           if (!runs) continue
           repairRuns(runs, false, masks)
-          const expanded = withHtmlCommentNodes(runs, false)
+          const expanded = withHtmlCommentNodes(runs, false, literalCodeComments)
           if (Array.isArray(cell)) cells[index] = expanded
           // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cellRuns returned runs for a non-array cell, so it is an object with a `content` array
           else (cell as { content: unknown }).content = expanded
         }
       }
     }
-    if (Array.isArray(block.children)) repairBlocks(block.children, masks)
+    if (Array.isArray(block.children)) repairBlocks(block.children, masks, literalCodeComments)
   }
 }
 
@@ -342,15 +352,23 @@ function restoreStringProps(node: BlockLike, restore: (value: string) => string)
  * comment, and `losslessBlocks: false` as builds before lossless blocks did,
  * splitting a table row on a code span's pipe, cutting it to its header's
  * width, dropping a list item's images and reading an empty list item or
- * heading as text, for reading a source the way an older build read it.
+ * heading as text, and `literalCodeComments: false` as builds before a comment
+ * inside a code span stayed the span's bytes did, a node among its runs, for
+ * reading a source the way an older build read it.
+ *
+ * `literalCodeComments` follows the source record's `literalHtml` flag, which
+ * PR #5939 adds: a record without it was written by a build that made a node of
+ * the comment, so its source is read that way. Until that flag exists, no
+ * caller outside the tests passes `false`.
  */
 export async function parseMarkdownToBlocksRepaired<T>(
   editor: MarkdownParsingEditor,
   markdown: string,
   {
     htmlComments = true,
-    losslessBlocks = true
-  }: { htmlComments?: boolean; losslessBlocks?: boolean } = {}
+    losslessBlocks = true,
+    literalCodeComments = true
+  }: { htmlComments?: boolean; losslessBlocks?: boolean; literalCodeComments?: boolean } = {}
 ): Promise<T[]> {
   // A `[[target|alias]]` already in a vault table has to be escaped before the
   // parse or 0.51's table parser splits the row on it and drops the alias.
@@ -403,7 +421,7 @@ export async function parseMarkdownToBlocksRepaired<T>(
   const parsed = (await (repaired === null || repaired === html
     ? editor.tryParseMarkdownToBlocks(withTokensMasked)
     : editor.tryParseHTMLToBlocks(repaired))) as BlockLike[]
-  repairBlocks(parsed, { breaks, tokens, codeChars, destinations })
+  repairBlocks(parsed, { breaks, tokens, codeChars, destinations }, literalCodeComments)
   if (losslessBlocks) {
     dropEmptyBlockPlaceholders(parsed)
     trimBlockEmphasisEdges(parsed)

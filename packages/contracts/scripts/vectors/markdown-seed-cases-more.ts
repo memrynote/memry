@@ -260,6 +260,6 @@ export const MARKDOWN_SEED_MORE_CASES: ReadonlyArray<{
     name: 'comment: %% crossing lines inside a code span',
     markdown:
       'Run `%% c\nd %%` now.\n\n`a %% b\nc %% d` tail\n\n`a\n%% c %%\nb`\n\n- `%% e\nf %%`\n\n**`%% g\nh %%`**',
-    pins: "a comment that crosses lines inside a span is the span's own bytes in one code run, newlines kept, never a node that ends the span; a comment on a line of its own inside a span reads as the parser reads the span, its lines joined by a space"
+    pins: "a comment that crosses lines inside a span is the span's own bytes as code, each newline a hard break between code runs, never a node that ends the span; a comment on a line of its own inside a span reads as the parser reads the span, its lines joined by a space"
   }
 ]

@@ -129,17 +129,22 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   word into a node once the blocks exist, in the block's marks, and back into its bytes inside a
   code span, a link label and a code block
   (`crates/memry-core/src/crdt/markdown_seed/comments.rs:101`, `:275`;
-  `crates/memry-core/src/crdt/markdown_seed/comment_nodes.rs:84`;
-  `packages/editor-schema/src/parse-markdown.ts:209`, `:278`, `:288`). A `%%` that never closes,
-  or sits in code, is text. Desktop serializes a comment back as its source, so it decides
-  a callout or a quote whose body holds one by a proof the core does not run: a body of
-  one paragraph stays a flat quote, any other keeps its lines as literal text
+  `crates/memry-core/src/crdt/markdown_seed/comment_nodes.rs:88`, `:101`;
+  `packages/editor-schema/src/parse-markdown.ts:215`, `:288`, `:298`). A `%%` that never closes,
+  or sits in code, is text. The scan reads a code span within one line and BlockNote pairs the
+  backticks across the paragraph, so a comment that crosses lines inside a span is masked before
+  the span is read and comes back as the span's bytes. Its `\n` becomes a hard break between two
+  runs that keep the span's or the label's marks, as `inlineContentToNodes` makes of any `\n` in a
+  run, and a code block keeps the `\n` in its text
+  (`crates/memry-core/src/crdt/markdown_seed/runs.rs:356`). Desktop serializes a comment back as
+  its source, so it decides a callout or a quote whose body holds one by a proof the core does not
+  run: a body of one paragraph stays a flat quote, any other keeps its lines as literal text
   (`crates/memry-core/src/crdt/markdown_seed/claims.rs:213-219`).
 - **A link with no label is an `htmlComment` node (§12.7).** Desktop masks `[](u)`, a blank label
   and a title included, to a comment's token after the pipe escape, outside code, an image and an
   escape, and only when the whole link is on one line
   (`packages/editor-schema/src/inline/empty-links.ts:42`,
-  `packages/editor-schema/src/parse-markdown.ts:368`). The core reads the link where its parse
+  `packages/editor-schema/src/parse-markdown.ts:386`). The core reads the link where its parse
   finds it and writes the same node; one whose address crosses a line keeps its lines as literal
   text (`crates/memry-core/src/crdt/markdown_seed/inline.rs:198`, `:200`).
 - **A `<!--` comment is not built.** It keeps the block-level fallback above, and a `<!--`
@@ -155,7 +160,7 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   §12.1.1.2).** Desktop hides each token outside a fence behind a placeholder before the parse,
   so no `_` or `*` in a payload reads as emphasis, and puts it back in every run
   (`packages/editor-schema/src/inline/token-masking.ts:64`, `:90`, called from
-  `packages/editor-schema/src/parse-markdown.ts:379`, `:182`). The core does the same with a
+  `packages/editor-schema/src/parse-markdown.ts:397`, `:182`). The core does the same with a
   word that carries the token's bytes in hex (`MEMRYTKN<word><hex>X`)
   (`crates/memry-core/src/crdt/markdown_seed/mentions.rs:77`, `:104`, called from
   `crates/memry-core/src/crdt/markdown_seed/blocks.rs:48` and
@@ -210,7 +215,7 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   stays text, and never inside a fence; an empty to-do has no box to be a setext underline, so it
   counts after any line (`# H\n- [ ]`, `one\n- [x]`). Desktop gives each such line a placeholder word for the
   parser and takes it back out (`packages/editor-schema/src/empty-blocks.ts:24-30`, `:37-53`,
-  `:63-78`, `:29`, `:37`, called from `packages/editor-schema/src/parse-markdown.ts:387`, `:407`), and strips
+  `:63-78`, `:29`, `:37`, called from `packages/editor-schema/src/parse-markdown.ts:405`, `:425`), and strips
   any it left inside text, so the last
   line of `1. \n2. ` is an empty numbered item, not a paragraph; the core does the same
   (`crates/memry-core/src/crdt/markdown_seed/empty_blocks.rs:28`, `:140`, `:54`,
@@ -225,7 +230,7 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   code span and a link are not trimmed, a space beside a comment stays, and a code block's
   text is left alone
   (`packages/editor-schema/src/inline/emphasis-runs.ts:462`,
-  `packages/editor-schema/src/parse-markdown.ts:303`, `:409`;
+  `packages/editor-schema/src/parse-markdown.ts:313`, `:427`;
   `crates/memry-core/src/crdt/markdown_seed/emphasis_edges.rs:51`, `:82`, `:144`, `:154`, called from
   `crates/memry-core/src/crdt/markdown_seed/blocks.rs:99`).
 - **A quoted callout, a quote and a `$$` math block are claimed where the parser opens a
@@ -268,7 +273,7 @@ fence's info string,`""`for an untagged fence or an indented run, never BlockNot
   (`packages/editor-schema/src/blocks/block-starts.ts:31-33`,
   `packages/editor-schema/src/blocks/markdown.ts:706`, `:752`,
   `packages/editor-schema/src/blocks/quote.ts:126`,
-  `packages/editor-schema/src/parse-markdown.ts:371`;
+  `packages/editor-schema/src/parse-markdown.ts:389`;
   `crates/memry-core/tests/markdown_seed_vectors.rs:55-71`).
 - **A block nesting marker, or a run indented under a list item, keeps the whole source
   literal.** A `<!-- memry:block-nesting-level=N -->` line sets the nesting level of the text
@@ -1395,7 +1400,7 @@ The parse rebuilds the span from its code: the shortest backtick fence no run
 in it matches, with one space on each side when the code opens or closes with
 a backtick or with a space on both ends
 (`packages/editor-schema/src/inline/link-code-spans.ts:16`, `:25`,
-`packages/editor-schema/src/parse-markdown.ts:401`;
+`packages/editor-schema/src/parse-markdown.ts:419`;
 `crates/memry-core/src/crdt/markdown_seed/runs.rs:148`, `:175`). House style
 writes each code-span-shaped run of link text without escapes, so
 ``[`a*b`](u)`` comes back as written
@@ -1408,7 +1413,7 @@ field for a title. The destination counts only when it has no leading or
 trailing whitespace, no newline and no backtick, and the link mark accepts both
 it and its address half; anything else keeps BlockNote's address half
 (`packages/editor-schema/src/inline/link-destinations.ts:86`, `:129`,
-`packages/editor-schema/src/parse-markdown.ts:376`;
+`packages/editor-schema/src/parse-markdown.ts:394`;
 `crates/memry-core/src/crdt/markdown_seed/links.rs:26`). House style writes an
 `href` with whitespace back unescaped, so the bytes survive every save
 (`packages/editor-schema/src/inline/emphasis-runs.ts:224`). A reader that opens
@@ -1697,7 +1702,7 @@ only inside desktop main's `yDocToMarkdown`. The core never calls them.
   only after a blank line and never inside a list item. So desktop reads a record
   without it the same way, and a cut row or a flat quote keeps the file's bytes
   (`apps/desktop/src/main/sync/blocknote-converter.ts:204-210`,
-  `packages/editor-schema/src/parse-markdown.ts:341-344`, `:387`, `:407`,
+  `packages/editor-schema/src/parse-markdown.ts:351-354`, `:405`, `:425`,
   `packages/editor-schema/src/note-markdown.ts:274`).
   The write is skipped when the value is already identical, so no spurious Y
   update (`packages/shared/src/markdown-source.ts:196`). Recording is budgeted at
