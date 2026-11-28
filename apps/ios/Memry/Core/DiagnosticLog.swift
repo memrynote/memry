@@ -8,9 +8,22 @@ import os
 //
 // Every line comes from `Log`, whose messages are compile-time literals plus a
 // closed set of numbers and error codes (`Log.swift`), so nothing written here
-// can carry note text, a title, a key, a token or the recovery phrase. The one
-// line this file writes itself, the launch marker, holds only the app version,
-// the OS version and the device model.
+// can carry note text, a title, a key, a token or the recovery phrase. This
+// file writes two other kinds of line itself:
+//
+// - The launch marker holds only the app version, the OS version and the
+//   device model.
+// - A MetricKit crash or hang from an earlier launch (`CrashReporter`) is a
+//   `metrickit` summary line of the tokens `CrashReporter` parses (the
+//   exception and signal, the exception code, the termination namespace and
+//   code, the watchdog kind, an Objective-C exception's name, the build, a
+//   hang's duration), then one `metrickit frame` line per frame of the crashed
+//   or hung thread: index, binary name, binary UUID, offset into the binary's
+//   text. None of MetricKit's text is copied: no termination reason, exception
+//   message, path or pid.
+//
+// `metrickit frame 0 Memry 70B89F27-1634-3580-A695-57CDB41D7743 0x2b3c4d`
+// symbolicates against the build's dSYM with `atos -l` (`apps/ios/AGENTS.md`).
 //
 // Bounded: two files of at most `fileLimit` bytes each. When the current file
 // passes the limit it becomes the previous one, replacing it. Writes happen on
@@ -51,6 +64,18 @@ final class DiagnosticLog: @unchecked Sendable {
     /// and the next began, and which build wrote what follows.
     func markLaunch(_ facts: DeviceFacts, at date: Date = .now) {
         write("\(Self.stamp(date)) --- launch \(facts.appVersion) (\(facts.appBuild)) \(facts.platform) \(facts.osVersion) \(facts.deviceModel) ---\n")
+    }
+
+    /// A MetricKit diagnostic: its summary, then its frames, innermost first,
+    /// in one write so no other line lands between them.
+    func appendDiagnostic(_ summary: String, frames: [CrashReporter.Frame], at date: Date = .now) {
+        let stamp = Self.stamp(date)
+        var text = "\(stamp) metrickit \(summary) frames=\(frames.count)\n"
+        for (index, frame) in frames.enumerated() {
+            let uuid = frame.uuid?.uuidString ?? "-"
+            text += "\(stamp) metrickit frame \(index) \(frame.binary) \(uuid) 0x\(String(frame.offset, radix: 16))\n"
+        }
+        write(text)
     }
 
     /// Everything on disk, oldest first, after every write queued before it.

@@ -81,6 +81,7 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
+          echo "BUILD_NUMBER=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
           xcodebuild archive \
             -project apps/ios/Memry.xcodeproj \
             -scheme Memry \
@@ -106,6 +107,17 @@ jobs:
             -authenticationKeyPath "$ASC_KEY_PATH" \
             -authenticationKeyID "$ASC_KEY_ID" \
             -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      # A MetricKit frame in the diagnostic log or in app_crashed is a binary
+      # and an offset; only this build's dSYMs turn it into a symbol. App Store
+      # Connect offers no download of them, so keep them here.
+      - name: Keep dSYMs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Memry-${{ env.BUILD_NUMBER }}-dSYMs
+          path: ${{ runner.temp }}/Memry.xcarchive/dSYMs
+          if-no-files-found: error
+          retention-days: 90
 
       # Cloud signing mints an "Apple Development: Created via API" certificate
       # on every run, and the ephemeral runner never reuses it. Apple stops

@@ -76,7 +76,7 @@ describe('SidebarFeedbackButton', () => {
     expect(open.mock.calls.map((call) => call[0])).toEqual([
       'https://github.com/memrynote/memry/issues/new?template=bug.yml',
       'https://github.com/memrynote/memry/issues/new?template=feature.yml',
-      'https://discord.gg/NkCvW3uE75',
+      'https://discord.gg/ZrBv4kZeqk',
       'https://x.com/memrynote',
       'https://www.reddit.com/r/MemryNote/',
       'https://github.com/memrynote/memry'

@@ -172,7 +172,7 @@ describe('buildAppMenu', () => {
     findMenuItem('Follow on X')?.click?.()
     findMenuItem('Reddit community')?.click?.()
     expect(openExternal.mock.calls.map((call) => call[0])).toEqual([
-      'https://discord.gg/NkCvW3uE75',
+      'https://discord.gg/ZrBv4kZeqk',
       'https://x.com/memrynote',
       'https://www.reddit.com/r/MemryNote/'
     ])
