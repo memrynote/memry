@@ -145,7 +145,12 @@ describe('Rust CI gate', () => {
     assert.equal(runGate(covered), 0)
     assert.equal(runGate({ ...pr, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
     // A merge group that changes a Rust CI path runs every Rust leg, so a skip is no pass.
+    // A merge group that touches no Rust CI path (docs, e2e specs) skips them and passes.
     const queued = { ...pr, EVENT: 'merge_group' }
+    assert.equal(
+      runGate({ ...queued, CHANGED: 'false', RUST_RESULTS: rustSkipped, RESULTS: skipped }),
+      0
+    )
     assert.equal(runGate({ ...queued, RUST_RESULTS: rustSkipped, RESULTS: skipped }), 1)
     assert.equal(
       runGate({ ...queued, RUST_RESULTS: 'success success skipped', RESULTS: skipped }),
