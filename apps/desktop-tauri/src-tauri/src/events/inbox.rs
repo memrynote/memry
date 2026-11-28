@@ -2,9 +2,16 @@
 //! (`inbox:updated`, `inbox:metadata-complete` and `inbox:processing-error` of `jobs.ts`), from
 //! `memry_desktop::services::inbox_jobs`.
 
+use memry_desktop::services::inbox_items::InboxListItemView;
 use memry_desktop::services::inbox_jobs::ItemChanges;
 use memry_desktop::shell::inbox_review::SnoozeDueItem;
 use serde::Serialize;
+
+/// A capture was written (`inbox:captured`): the item as the inbox list shows it.
+#[derive(Debug, Clone, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event)]
+pub struct InboxCapturedEvent {
+    pub item: InboxListItemView,
+}
 
 /// Open an inbox item (`inbox-open-item-event`): `memry://open?item=<id>` and, with Step 27
 /// (#3544), a clicked inbox notification.

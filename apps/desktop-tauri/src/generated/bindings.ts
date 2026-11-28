@@ -1052,6 +1052,15 @@ export const commands = {
 	/**  `calendar:update-source-selection`. It sends no calendar event, as the handler sent none. */
 	calendarUpdateSourceSelection: (input: CalendarSourceSelectionInput) => __TAURI_INVOKE<CalendarSourceMutationView>("calendar_update_source_selection", { input }),
 	/**
+	 *  `inbox:captureText`: a schema refusal rejects; a write the core refuses answers
+	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
+	 */
+	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
+	/**  `inbox:get`: one live capture, or `null`. */
+	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
+	/**  `inbox:list`. */
+	inboxList: (input: InboxListInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list", { input }),
+	/**
 	 *  Shows the inbox review notification now (Settings > Inbox), so the user can check that the
 	 *  system shows it and, on macOS, answer the permission prompt (`sendTestReviewNotification`).
 	 */
@@ -1254,6 +1263,7 @@ export const events = {
 	homePageDeletedEvent: makeEvent<HomePageDeletedEvent, HomePageDeletedEvent>("home-page-deleted-event"),
 	homePageUpdatedEvent: makeEvent<HomePageUpdatedEvent, HomePageUpdatedEvent>("home-page-updated-event"),
 	importReadwiseStatusChangedEvent: makeEvent<ImportReadwiseStatusChangedEvent, ImportReadwiseStatusChangedEvent>("import-readwise-status-changed-event"),
+	inboxCapturedEvent: makeEvent<InboxCapturedEvent, InboxCapturedEvent>("inbox-captured-event"),
 	inboxMetadataCompleteEvent: makeEvent<InboxMetadataCompleteEvent, InboxMetadataCompleteEvent>("inbox-metadata-complete-event"),
 	inboxOpenItemEvent: makeEvent<InboxOpenItemEvent, InboxOpenItemEvent>("inbox-open-item-event"),
 	inboxProcessingErrorEvent: makeEvent<InboxProcessingErrorEvent, InboxProcessingErrorEvent>("inbox-processing-error-event"),
@@ -2403,6 +2413,24 @@ export type CaptionRect = {
 	height: number | null,
 };
 
+/**  `CaptureResponse`. */
+export type CaptureResponse = {
+	success: boolean,
+	item: InboxItemView | null,
+	error?: string | null,
+	duplicate?: boolean | null,
+	existingItem?: DuplicateMatchView | null,
+};
+
+/**  `CaptureTextSchema`. */
+export type CaptureTextInput = {
+	content: string,
+	title?: string | null,
+	tags?: string[] | null,
+	force?: boolean | null,
+	source?: string | null,
+};
+
 /**  A category's slot after a drag. */
 export type CategoryOrderInput = {
 	id: string,
@@ -2699,6 +2727,13 @@ export type DiscoveredCalendarView = {
 	id: string,
 	title: string,
 	color: string | null,
+};
+
+/**  `DuplicateMatch`. */
+export type DuplicateMatchView = {
+	id: string,
+	title: string,
+	createdAt: string,
 };
 
 /**  The types `notes:ensure-property-definition` creates. */
@@ -3239,6 +3274,11 @@ export type ImportedFileInfo = {
 	fileType: FileType,
 };
 
+/**  A capture was written (`inbox:captured`): the item as the inbox list shows it. */
+export type InboxCapturedEvent = {
+	item: InboxListItemView,
+};
+
 /**
  *  The capture fields a job wrote (`Partial<InboxItem>`). A field the job did not write is
  *  absent; Electron sent `processingError: null` and `thumbnailPath: null` on a success.
@@ -3250,12 +3290,92 @@ export type InboxItemChanges = {
 	content?: string | null,
 };
 
+/**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
+export type InboxItemView = {
+	id: string,
+	type: string,
+	title: string,
+	content: string | null,
+	createdAt: string,
+	modifiedAt: string,
+	filedAt: string | null,
+	filedTo: string | null,
+	filedAction: string | null,
+	snoozedUntil: string | null,
+	snoozeReason: string | null,
+	viewedAt: string | null,
+	archivedAt: string | null,
+	processingStatus: string,
+	/**
+	 *  The core keeps no processing error on the row; a job's error reaches the renderer as
+	 *  `InboxProcessingErrorEvent`.
+	 */
+	processingError: string | null,
+	metadata: Value | null,
+	attachmentPath: string | null,
+	attachmentUrl: string | null,
+	thumbnailPath: string | null,
+	thumbnailUrl: string | null,
+	transcription: string | null,
+	transcriptionStatus: string | null,
+	sourceUrl: string | null,
+	sourceTitle: string | null,
+	captureSource: string | null,
+	tags: string[],
+	isStale: boolean,
+};
+
 /**  The link preview `inbox:metadata-complete` carries. */
 export type InboxLinkPreview = {
 	title: string | null,
 	description: string | null,
 	image: string | null,
 	thumbnailPath: string | null,
+};
+
+/**  `InboxListSchema`; an absent field takes desktop's default. */
+export type InboxListInput = {
+	type?: string | null,
+	includeSnoozed?: boolean | null,
+	/**  `created` (default), `modified` or `title`. */
+	sortBy?: string | null,
+	/**  `desc` (default) or `asc`. */
+	sortOrder?: string | null,
+	/**  1..=200, default 50. */
+	limit?: number | null,
+	offset?: number | null,
+};
+
+/**  Desktop's `InboxItemListItem`: the optional fields are absent when the row has none. */
+export type InboxListItemView = {
+	id: string,
+	type: string,
+	title: string,
+	content: string | null,
+	createdAt: string,
+	thumbnailUrl: string | null,
+	sourceUrl: string | null,
+	tags: string[],
+	isStale: boolean,
+	processingStatus: string,
+	duration?: number | null,
+	excerpt?: string | null,
+	pageCount?: number | null,
+	transcription: string | null,
+	transcriptionStatus: string | null,
+	snoozedUntil?: string | null,
+	snoozeReason?: string | null,
+	viewedAt?: string | null,
+	captureSource: string | null,
+	/**  A reminder's `ReminderMetadata`; absent for every other type. */
+	metadata?: Value | null,
+};
+
+/**  `InboxListResponse`. */
+export type InboxListResponse = {
+	items: InboxListItemView[],
+	total: number,
+	hasMore: boolean,
 };
 
 /**  `InboxMetadataCompleteEvent`: the link preview of capture `id` is stored. */

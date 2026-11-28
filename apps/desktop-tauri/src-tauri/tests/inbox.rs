@@ -1,0 +1,216 @@
+//! The `inbox_capture_text`, `inbox_list` and `inbox_get` commands through the IPC a renderer
+//! calls, over a real vault (Electron's `inbox:captureText`, `inbox:list`, `inbox:get`): a capture
+//! lands with its tags and is announced, a duplicate answers the live one, a schema refusal
+//! rejects without writing, and the list filters, sorts and pages as desktop's query does.
+
+#[allow(
+    dead_code,
+    reason = "only the open, session and invoke of the harness are used"
+)]
+mod support;
+
+use std::sync::{Arc, Mutex};
+
+use memry_core::crypto::sodium;
+use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
+use memry_tauri::events::InboxCapturedEvent;
+use serde_json::{Value, json};
+use support::{Mocked, WAIT};
+use tauri::test::MockRuntime;
+use tauri::{Listener, Manager};
+use tauri_specta::{Event, collect_commands};
+
+/// One in-memory keychain, shared by every build.
+struct Keychain(Store);
+
+impl StoreFactory for Keychain {
+    fn build(&self) -> keyring_core::Result<Store> {
+        Ok(self.0.clone())
+    }
+}
+
+struct Fixture {
+    mocked: Mocked,
+    _keys: tempfile::TempDir,
+    heard: Arc<Mutex<Vec<Value>>>,
+}
+
+fn commands() -> tauri_specta::Builder<MockRuntime> {
+    tauri_specta::Builder::<MockRuntime>::new()
+        .error_handling(tauri_specta::ErrorHandlingMode::Throw)
+        .commands(collect_commands![
+            memry_tauri::commands::inbox::inbox_capture_text::<MockRuntime>,
+            memry_tauri::commands::inbox::inbox_get::<MockRuntime>,
+            memry_tauri::commands::inbox::inbox_list::<MockRuntime>,
+        ])
+}
+
+fn opened() -> Fixture {
+    let mocked = Mocked::open(&[], commands());
+    let keys = tempfile::tempdir().unwrap();
+    let keychain = Keychain(keyring_core::mock::Store::new().unwrap());
+    let keyring = Arc::new(KeyringStore::with_factory(keychain, None, WAIT));
+    let store = Arc::new(DeviceIdentityStore::with_probe(
+        &keyring,
+        keys.path(),
+        || false,
+    ));
+    let (_, secret) = sodium::sign_seed_keypair(&[9u8; 32]).unwrap();
+    store
+        .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
+        .unwrap();
+    let app = mocked.webview.app_handle().clone();
+    app.manage(store);
+    let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let sink = Arc::clone(&heard);
+    app.listen_any(InboxCapturedEvent::NAME, move |event| {
+        sink.lock()
+            .unwrap()
+            .push(serde_json::from_str(event.payload()).unwrap());
+    });
+    Fixture {
+        mocked,
+        _keys: keys,
+        heard,
+    }
+}
+
+impl Fixture {
+    fn invoke(&self, cmd: &str, args: Value) -> Result<Value, Value> {
+        self.mocked.invoke(cmd, args)
+    }
+
+    fn ok(&self, cmd: &str, args: Value) -> Value {
+        self.invoke(cmd, args)
+            .unwrap_or_else(|error| panic!("{cmd}: {error}"))
+    }
+
+    fn capture(&self, input: Value) -> Value {
+        self.ok("inbox_capture_text", json!({ "input": input }))
+    }
+
+    fn heard(&self) -> Vec<Value> {
+        std::mem::take(&mut *self.heard.lock().unwrap())
+    }
+
+    fn list(&self, input: Value) -> Value {
+        self.ok("inbox_list", json!({ "input": input }))
+    }
+
+    fn titles(&self, input: Value) -> Vec<String> {
+        self.list(input)["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["title"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+#[test]
+fn a_text_capture_lands_with_its_tags_is_announced_and_reads_back() {
+    let f = opened();
+    let answer = f.capture(json!({
+        "content": "Inbox item for search coverage.",
+        "title": "Search Inbox",
+        "tags": ["e2e", "E2E", "later"],
+        "source": "api",
+    }));
+    assert_eq!(answer["success"], true);
+    assert!(answer.get("duplicate").is_none());
+    let item = &answer["item"];
+    let id = item["id"].as_str().unwrap().to_owned();
+    assert_eq!(item["type"], "note");
+    assert_eq!(item["title"], "Search Inbox");
+    assert_eq!(item["captureSource"], "api");
+    assert_eq!(item["processingStatus"], "complete");
+    assert_eq!(item["isStale"], false);
+    assert!(item["createdAt"].as_str().unwrap().ends_with('Z'));
+    let mut tags: Vec<&str> = item["tags"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tag| tag.as_str().unwrap())
+        .collect();
+    tags.sort_unstable();
+    assert_eq!(tags, ["e2e", "later"]);
+
+    let heard = f.heard();
+    assert_eq!(heard.len(), 1);
+    assert_eq!(heard[0]["item"]["id"], id.as_str());
+    assert_eq!(heard[0]["item"]["title"], "Search Inbox");
+
+    assert_eq!(f.ok("inbox_get", json!({ "id": id })), *item);
+    assert_eq!(f.ok("inbox_get", json!({ "id": "missing" })), Value::Null);
+    let list = f.list(json!({}));
+    assert_eq!(list["total"], 1);
+    assert_eq!(list["hasMore"], false);
+    assert_eq!(list["items"][0]["id"], id.as_str());
+}
+
+#[test]
+fn a_duplicate_answers_the_live_capture_unless_forced() {
+    let f = opened();
+    let content = "Pick up the cable before Friday, please";
+    let first = f.capture(json!({ "content": content }));
+    f.heard();
+    let again = f.capture(json!({ "content": content }));
+    assert_eq!(again["success"], true);
+    assert_eq!(again["item"], Value::Null);
+    assert_eq!(again["duplicate"], true);
+    assert_eq!(again["existingItem"]["id"], first["item"]["id"]);
+    assert_eq!(again["existingItem"]["title"], first["item"]["title"]);
+    assert!(f.heard().is_empty(), "a duplicate writes nothing");
+
+    let forced = f.capture(json!({ "content": content, "force": true }));
+    assert_ne!(forced["item"]["id"], first["item"]["id"]);
+    assert_eq!(f.list(json!({}))["total"], 2);
+}
+
+#[test]
+fn a_schema_refusal_rejects_and_writes_nothing() {
+    let f = opened();
+    for input in [
+        json!({ "content": "" }),
+        json!({ "content": "x", "title": "" }),
+        json!({ "content": "x", "source": "cli" }),
+        json!({ "content": "x", "tags": vec!["t"; 21] }),
+    ] {
+        let refused = f
+            .invoke("inbox_capture_text", json!({ "input": input }))
+            .expect_err("refused");
+        assert_eq!(refused["kind"], "invalid", "{refused}");
+    }
+    assert!(f.heard().is_empty());
+    assert_eq!(f.list(json!({}))["total"], 0);
+}
+
+#[test]
+fn the_list_filters_sorts_and_pages_as_desktop() {
+    let f = opened();
+    for title in ["b", "c", "a"] {
+        f.capture(json!({ "content": format!("body {title}"), "title": title }));
+    }
+    // Newest first by default.
+    assert_eq!(f.titles(json!({})), ["a", "c", "b"]);
+    assert_eq!(
+        f.titles(json!({ "sortBy": "title", "sortOrder": "asc" })),
+        ["a", "b", "c"]
+    );
+    let page = f.list(json!({ "sortBy": "title", "limit": 2, "offset": 0 }));
+    assert_eq!(page["total"], 3);
+    assert_eq!(page["hasMore"], true);
+    assert_eq!(
+        f.titles(json!({ "sortBy": "title", "limit": 2, "offset": 2 })),
+        ["a"]
+    );
+    assert!(f.titles(json!({ "type": "link" })).is_empty());
+    assert_eq!(f.titles(json!({ "type": "note" })).len(), 3);
+    // No input at all is desktop's `input || {}`.
+    assert_eq!(f.ok("inbox_list", json!({}))["total"], 3);
+    let refused = f
+        .invoke("inbox_list", json!({ "input": { "limit": 0 } }))
+        .expect_err("limit 0");
+    assert_eq!(refused["kind"], "invalid");
+}

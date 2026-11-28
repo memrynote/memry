@@ -212,6 +212,31 @@ pub fn capture_text(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Captured, StorageError> {
+    capture_text_tagged(
+        conn,
+        content,
+        title,
+        capture_source,
+        &[],
+        force,
+        device_id,
+        now_ms,
+    )
+}
+
+/// [`capture_text`] with desktop's `tags`, written in the capture's transaction
+/// (`insertItemWithTags`).
+#[allow(clippy::too_many_arguments)]
+pub fn capture_text_tagged(
+    conn: &Connection,
+    content: &str,
+    title: Option<&str>,
+    capture_source: Option<&str>,
+    tags: &[String],
+    force: bool,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Captured, StorageError> {
     if content.trim().is_empty() {
         return Err(StorageError::Invalid {
             what: "a text capture needs content".to_owned(),
@@ -232,6 +257,7 @@ pub fn capture_text(
             content: Some(content.to_owned()),
             capture_source: capture_source.map(str::to_owned),
             processing_status: "complete".to_owned(),
+            tags: tags.to_vec(),
             ..NewCapture::default()
         },
         device_id,
