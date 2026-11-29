@@ -62,6 +62,8 @@ mod agent_store;
 mod agent_view_file;
 #[path = "agent_write_gate.rs"]
 mod agent_write_gate;
+#[path = "agent_write_notes.rs"]
+mod agent_write_notes;
 #[path = "ai_catalog.rs"]
 mod ai_catalog;
 #[path = "ai_features.rs"]
