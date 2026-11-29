@@ -130,12 +130,12 @@ takes the tilde fence as it takes any other.
 - **`%% … %%` comments are `htmlComment` nodes (§12.7).** Desktop masks every comment outside
   code before any line is split (`apps/desktop/src/main/sync/blocknote-converter.ts:486-488`,
   `packages/shared/src/html-comments.ts:173`, boundaries from `walkMarkdown`,
-  `packages/shared/src/markdown-code.ts:182`, including a comment that crosses a table cell end
-  as text and a code span's pipe as part of the cell, `:364`), and again on each chunk it parses.
+  `packages/shared/src/markdown-code.ts:201`, including a comment that crosses a table cell end
+  as text and a code span's pipe as part of the cell, `:383`), and again on each chunk it parses.
   The core walks the text the same way and masks each `%%` comment to one word, then turns the
   word into a node once the blocks exist, in the block's marks, and back into its bytes inside a
   code span, a link label and a code block, and in a prop
-  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:103`, `:311`;
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:106`, `:314`;
   `crates/memry-core/src/crdt/markdown_seed/comment_nodes.rs:88`;
   `packages/editor-schema/src/parse-markdown.ts:239`, `:311`, `:321`). A `%%` that never closes,
   or sits in code, is text. The scan reads a code span within one line and BlockNote pairs the
@@ -157,9 +157,12 @@ takes the tilde fence as it takes any other.
   read the line as text and the closer as an opener. The comment scan opens such a fence where the
   parser does, flush left or up to three spaces in at a block start, so its info string ends with
   its line: a comment opened there that does not close on it is text, and a comment in the lines
-  after it is code (`packages/shared/src/markdown-code.ts:143`, `:217`, `:399`;
-  `crates/memry-core/src/crdt/markdown_seed/comments.rs:143`, `:342`;
-  `crates/memry-core/src/crdt/markdown_seed/comment_closes.rs:43`, `:90`). A span crosses lines within its paragraph or its
+  after it is code. A block starts on the first line and after a blank line, a heading (`#` alone
+  included), a fence's closing line or a thematic break, read from the line above as written; the
+  comment walk and the search for a comment's close share that test
+  (`packages/shared/src/markdown-code.ts:148`, `:236`, `:418`;
+  `crates/memry-core/src/crdt/markdown_seed/comments.rs:146`, `:351`;
+  `crates/memry-core/src/crdt/markdown_seed/comment_closes.rs:42`, `:89`). A span crosses lines within its paragraph or its
   quote, and stops at a heading, a list item's first line, a table row and any line that starts
   a block. The parser reads that text from left to right, and a strike, a bold or an italic run or
   a link takes its text to its closer before a later token is read, so a backtick inside one that
@@ -180,7 +183,7 @@ takes the tilde fence as it takes any other.
   `crates/memry-core/src/crdt/markdown_seed/tokens.rs:63`). Every scan that has to agree with
   the parser follows the same
   rule: the comment walk and a cell's pipe, the cell's blanks, and the empty-label link scan
-  (`packages/shared/src/markdown-code.ts:433`, `:516`;
+  (`packages/shared/src/markdown-code.ts:452`, `:535`;
   `packages/editor-schema/src/inline/cell-code-spans.ts:152`;
   `packages/editor-schema/src/inline/code-mask.ts:38`, `packages/editor-schema/src/inline/code-spans.ts:247`;
   `crates/memry-core/src/crdt/markdown_seed/backtick_runs.rs:68`, `:90`, `:112`). So
@@ -216,11 +219,11 @@ takes the tilde fence as it takes any other.
   (`apps/desktop/src/main/sync/writeback-fixed-point.test.ts`).
 - **A `<!--` comment is not built.** It keeps the block-level fallback above, and a `<!--`
   comment that spans lines sends every line to it, because desktop reads the lines around it
-  as one word (`crates/memry-core/src/crdt/markdown_seed/comments.rs:288`).
+  as one word (`crates/memry-core/src/crdt/markdown_seed/comments.rs:291`).
   The one place a `<!--` comment is built is the `<summary>` line of a `<details>` block that is no
   toggle: desktop has masked it to a word by then, so it is a node among the line's text, and the
   core turns each closed one outside a code span into the same token before it hides the line's `<`
-  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:259`,
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:262`,
   `crates/memry-core/src/crdt/markdown_seed/toggles.rs:235`).
 - **A mask's word never reaches a document.** The read path hides a construct behind a word drawn
   once per process (`MEMRYCMT…X`, `MEMRYHBK…;`, a code span's blanks, a `<details>` tag, a spaced

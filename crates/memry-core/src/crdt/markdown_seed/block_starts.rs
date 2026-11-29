@@ -14,7 +14,7 @@ use super::shapes::{
 };
 
 /// `HEADING`, `/^#{1,6}(?:\s|$)/`.
-fn heading(line: &str) -> bool {
+pub(super) fn heading(line: &str) -> bool {
     let hashes = line.chars().take_while(|c| *c == '#').count();
     (1..=6).contains(&hashes) && line[hashes..].chars().next().is_none_or(is_js_whitespace)
 }

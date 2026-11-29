@@ -138,6 +138,29 @@ fn a_comment_on_a_ticked_fence_opener_ends_with_its_line() {
     }
 }
 
+/// The parser starts a block after a heading, a rule or a fence's closing
+/// line as after a blank line, so an indented ticked fence opens there, both
+/// for the comment walk and for the search for a comment's close.
+#[test]
+fn a_ticked_fence_opens_where_a_block_ended_on_the_line_above() {
+    for (markdown, language, code) in [
+        ("# h\n ```a`<!-- b\nc -->\n```", "a`<!-- b", "c -->"),
+        ("#\n  ```a`%% b\nc %%\nd\n```", "a`%% b", "c %%\nd"),
+        ("***\n  ```a`%% b\nc %%\nd\n```", "a`%% b", "c %%\nd"),
+        ("p\n---\n ```a`<!-- b\nc -->\n```", "a`<!-- b", "c -->"),
+        ("# h <!-- x\n ```a` -->", "a` -->", ""),
+        ("%% a\n# h\n ```b`%% c\nd\n```", "b`%% c", "d"),
+        ("x <!--\n***\n ```a`\n-->", "a`", "-->"),
+        ("%% a\n```\nx\n```\n ```b`%% c\nd\n```", "b`%% c", "d"),
+    ] {
+        assert_eq!(
+            last_code_block(markdown),
+            (language.to_owned(), code.to_owned()),
+            "{markdown:?}"
+        );
+    }
+}
+
 #[test]
 fn an_address_across_a_hard_break_is_the_address_before_it() {
     let seeded = plan("[a](u  \nv)");

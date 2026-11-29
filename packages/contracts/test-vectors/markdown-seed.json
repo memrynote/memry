@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 234
+    "caseCount": 235
   },
   "cases": [
     {
@@ -1325,6 +1325,12 @@
       "pins": "the parser opens the fence flush left or at a block start, and its info string ends with the line, so a comment opened there is text and the lines after it are code to the closer; a fence line that continues a paragraph is text, and a comment on it may cross lines",
       "markdown": "```a`%% b\nc %%\nd\n```\n\n- i\n```a`%% e\nf %%\n```\n\npara\n ```a`%% g\nh %%",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"a`%% b\"\n3 text \"c %%\\nd\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"i\"\n1 element blockContainer\n2 element codeBlock language=\"a`%% e\"\n3 text \"f %%\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"para\"\n3 element hardBreak\n3 text \"``\"\n3 text \"a\" code={}\n3 element htmlComment source=\"%% g\\nh %%\""
+    },
+    {
+      "name": "comment on an indented fence whose info string holds a backtick, after a block that ends with its line",
+      "pins": "after a heading, a thematic break or a fence closing line the parser starts a block, so a fence indented up to three spaces opens there and a comment on its opening line is text; the search for a comment close stops at such a fence, so a comment before it that closes only inside it is text",
+      "markdown": "# h\n ```a`%% b\nc %%\nd\n```\n***\n  ```a`%% e\nf %%\n```\n%% g\n```\nx\n```\n ```b`%% h\ni\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"h\"\n1 element blockContainer\n2 element codeBlock language=\"a`%% b\"\n3 text \"c %%\\nd\"\n1 element blockContainer\n2 element divider\n1 element blockContainer\n2 element codeBlock language=\"a`%% e\"\n3 text \"f %%\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"%% g\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"x\"\n1 element blockContainer\n2 element codeBlock language=\"b`%% h\"\n3 text \"i\""
     },
     {
       "name": "comment on a tab-indented first line that opens a fence",
