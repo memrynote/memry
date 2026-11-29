@@ -53,7 +53,7 @@ use memry_core::domain::external_feed::{AppRead, FeedInput, FeedOutcome};
 use memry_core::domain::note_stats::word_count;
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::convert::apply::CriticMarks;
-use memry_core::markdown::frontmatter::{split_frontmatter_block, write_markdown_note};
+use memry_core::markdown::frontmatter::{YamlMap, split_frontmatter_block, write_markdown_note};
 use memry_core::markdown::shared::checklist_plain::mark_added_checklist_lines_plain;
 use memry_core::markdown::shared::writing_tools::WritingFrontmatter;
 use serde_json::{Map, Value};
@@ -104,6 +104,14 @@ pub struct NewNoteFile {
     /// The body's checkbox lines stay checklists (`plainChecklists`, Step 32h1): each gets the
     /// plain marker, so the editor does not turn it into a task.
     pub plain_checklists: bool,
+    /// The values of `properties` the file keeps in a YAML type JSON has none of (an imported
+    /// `Date` or `Buffer`), by name: the file holds these, the record their JSON form, as
+    /// Electron's `createNote` wrote gray-matter's values to the file and their JSON to the cache.
+    pub file_values: YamlMap,
+    /// `NoteCreateInput.created`/`modified` in epoch milliseconds: an import keeps its source
+    /// file's dates. `None` is the time of the create.
+    pub created: Option<i64>,
+    pub modified: Option<i64>,
 }
 
 impl NewNoteFile {
@@ -199,7 +207,12 @@ impl NotesService {
         Locks::of(open).refuse_folder(&disk_spelling(root, folder.unwrap_or("")))?;
         // A file under an exclude pattern, which the next save would refuse.
         Locks::of(open).refuse_path(&rel)?;
-        let frontmatter = new_file_frontmatter(&note.tags, &note.properties);
+        let mut frontmatter = new_file_frontmatter(&note.tags, &note.properties);
+        for (name, value) in note.file_values.iter() {
+            if frontmatter.get(name).is_some() {
+                frontmatter.insert(name.to_owned(), value.clone());
+            }
+        }
         let output = write_markdown_note(&frontmatter, &note.content)?;
         let hash = content_hash(&output);
         let properties = (!note.properties.is_empty()).then_some(&note.properties);
@@ -210,6 +223,7 @@ impl NotesService {
             &note.tags,
             properties,
             note.emoji.as_ref().and_then(Option::as_deref),
+            dates(&note),
         )?;
         let unseeded = RowStat {
             file_type: FileType::Markdown,
@@ -300,10 +314,19 @@ impl NotesService {
     }
 }
 
+/// `input.created ?? now` and `input.modified ?? now`; `None` when neither is given.
+fn dates(note: &NewNoteFile) -> Option<(i64, i64)> {
+    if note.created.is_none() && note.modified.is_none() {
+        return None;
+    }
+    let now = now_ms();
+    Some((note.created.unwrap_or(now), note.modified.unwrap_or(now)))
+}
+
 /// The note just written as `output`, as a read of it answers: past the large-file class,
 /// without its text and the fields of its frontmatter (`read::get`).
 fn new_note_view(id: String, path: String, note: NewNoteFile, output: &str) -> NoteView {
-    let now = now_ms();
+    let (created, modified) = dates(&note).unwrap_or_else(|| (now_ms(), now_ms()));
     let mut view = NoteView {
         id,
         path,
@@ -311,8 +334,8 @@ fn new_note_view(id: String, path: String, note: NewNoteFile, output: &str) -> N
         word_count: 0,
         content: String::new(),
         frontmatter: Map::new(),
-        created: now,
-        modified: now,
+        created,
+        modified,
         tags: note.tags,
         header_tags: Vec::new(),
         aliases: Vec::new(),

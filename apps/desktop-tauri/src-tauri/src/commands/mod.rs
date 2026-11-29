@@ -30,6 +30,7 @@ pub mod folder_view;
 pub mod folders;
 pub mod graph;
 pub mod home_pages;
+pub mod import;
 pub mod inbox;
 pub mod inbox_batch;
 pub mod inbox_crud;

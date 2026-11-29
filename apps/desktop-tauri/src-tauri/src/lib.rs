@@ -89,6 +89,7 @@ pub fn register_stages() {
     commands::attachment_sources::register_stages();
     startup::register(Stage::Handlers, "mount events", mount_events);
     shell::drop_stage::register_stages();
+    commands::import::register_stages();
     commands::notes_import::register_stages();
     commands::project_capture::register_stages();
     shell::vault_boot::register_stages();

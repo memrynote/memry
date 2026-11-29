@@ -6,8 +6,8 @@
 //! and the final `done` snapshot, which always do. After the importer returns, or panics, the
 //! run writes one activity log line, lets the sink finish (the index flush), then sends `done`.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -53,6 +53,8 @@ pub struct ImportRunner {
     /// The token of each run or preview in flight, by `importId`.
     active: Active,
     vaults: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    /// The runs a cancel reached, until [`Self::take_cancelled`] asks.
+    cancelled: Mutex<HashSet<String>>,
 }
 
 impl ImportRunner {
@@ -69,6 +71,7 @@ impl ImportRunner {
             clock,
             active: Active::default(),
             vaults: Mutex::new(HashMap::new()),
+            cancelled: Mutex::default(),
         }
     }
 
@@ -80,7 +83,20 @@ impl ImportRunner {
     pub fn cancel(&self, import_id: &str) {
         if let Some(token) = lock(&self.active).get(import_id) {
             token.cancel();
+            self.cancelled
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(import_id.to_owned());
         }
+    }
+
+    /// Whether [`Self::cancel`] reached the run of `import_id` (`signal.aborted`), asked once
+    /// after the run returned, for its telemetry.
+    pub fn take_cancelled(&self, import_id: &str) -> bool {
+        self.cancelled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(import_id)
     }
 
     /// `runImport`. `on_progress` gets the throttled snapshots, the last one `done` with the
