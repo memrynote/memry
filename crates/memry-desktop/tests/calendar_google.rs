@@ -10,7 +10,9 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
-use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
+use memry_desktop::calendar_providers::google::auth::{
+    GoogleAuth, GoogleClientConfig, REQUEST_TIMEOUT,
+};
 use memry_desktop::calendar_providers::google::client::{
     GoogleCalendarClient, ListEvents, MAX_BODY,
 };
@@ -671,22 +673,31 @@ async fn an_answer_is_bounded_in_time_size_and_depth() {
     })
     .await;
     fake.seed(Some("t"), Some("r"));
-    let auth = GoogleAuth::with_timeout(
-        GoogleClientConfig::default(),
-        fake.harness.builder().build().unwrap(),
-        Arc::new(ProviderCredentials::new(fake.secrets.clone(), None)),
-        Duration::from_millis(300),
-    );
-    let client = GoogleCalendarClient::new(auth, EMAIL).unwrap();
+    let client_with = |timeout: Duration| {
+        let auth = GoogleAuth::with_timeout(
+            GoogleClientConfig::default(),
+            fake.harness.builder().build().unwrap(),
+            Arc::new(ProviderCredentials::new(fake.secrets.clone(), None)),
+            timeout,
+        );
+        GoogleCalendarClient::new(auth, EMAIL).unwrap()
+    };
     let list = |calendar_id: &str| ListEvents {
         calendar_id: calendar_id.into(),
         ..ListEvents::default()
     };
-    let stalled = client.list_events(&list("stall")).await.unwrap_err();
+    // Only the stall is decided by the deadline, so only it gets a short one. The size and depth
+    // answers carry 32 MiB or a deep tree: on a loaded runner they can take longer than 300 ms to
+    // arrive, and a deadline that fires first hides the bound the case asserts.
+    let stalled = client_with(Duration::from_millis(300))
+        .list_events(&list("stall"))
+        .await
+        .unwrap_err();
     assert!(
         matches!(&stalled, GoogleError::Network(e) if e.is_timeout()),
         "{stalled:?}"
     );
+    let client = client_with(REQUEST_TIMEOUT);
     let huge = client.list_events(&list("huge")).await.unwrap_err();
     assert!(matches!(huge, GoogleError::InvalidResponse), "{huge:?}");
     let deep = client.list_calendars().await.unwrap_err();
