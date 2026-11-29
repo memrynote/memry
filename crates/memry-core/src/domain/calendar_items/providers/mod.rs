@@ -17,6 +17,7 @@ pub mod bindings;
 pub mod caldav;
 pub mod caldav_bound;
 pub mod google;
+pub mod google_conflict;
 pub mod ical_write;
 
 use std::collections::HashMap;
@@ -406,6 +407,18 @@ pub fn queue(conn: &Connection) -> Result<Vec<Queued>, StorageError> {
     })
     .map_err(failed)?
     .collect::<Result<_, _>>()
+    .map_err(failed)
+}
+
+/// The item has a local change still to write out. A Google pull leaves such an item alone: its
+/// push carries the old ETag, meets the 412 and merges Google's copy then, so neither side's
+/// change is lost.
+pub fn queued(conn: &Connection, target: &Target) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM calendar_push_queue WHERE source_type = ?1 AND source_id = ?2)",
+        params![target.source_type, target.source_id],
+        |row| row.get(0),
+    )
     .map_err(failed)
 }
 

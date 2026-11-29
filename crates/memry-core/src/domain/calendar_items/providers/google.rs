@@ -343,7 +343,7 @@ pub fn apply_pull(
                 if let Some(binding) = bindings::find(conn, GOOGLE, &target)? {
                     super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)?;
                 }
-            } else {
+            } else if !super::queued(conn, &target)? {
                 write_back(
                     conn, &target, &event, zone, zone_id, named, device_id, now_ms,
                 )?;

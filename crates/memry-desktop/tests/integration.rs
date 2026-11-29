@@ -150,6 +150,8 @@ mod calendar_feeds;
 mod calendar_google;
 #[path = "calendar_google_connect.rs"]
 mod calendar_google_connect;
+#[path = "calendar_google_push.rs"]
+mod calendar_google_push;
 #[path = "calendar_google_sync.rs"]
 mod calendar_google_sync;
 #[path = "calendar_ics_fetch.rs"]

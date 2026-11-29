@@ -270,6 +270,7 @@ impl VaultCalendar {
                 return Ok(CalendarPushPlan {
                     calendar_id,
                     remote_event_id: binding.as_ref().map(|b| b.remote_event_id.clone()),
+                    if_match: binding.as_ref().and_then(|b| b.remote_version.clone()),
                     body: Some(google::event_body(&input, device).to_string()),
                     ..plan("upsert", GOOGLE)
                 });
