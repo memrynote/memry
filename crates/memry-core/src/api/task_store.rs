@@ -158,6 +158,12 @@ impl TaskStore {
             .read_blocking(|conn| task_settings::read(conn).map(|s| s.nested_subtasks))
     }
 
+    /// The `tasks.defaultProjectId` setting (Settings > Tasks).
+    pub fn default_project_id(&self) -> Result<Option<String>, StorageError> {
+        self.db
+            .read_blocking(|conn| task_settings::read(conn).map(|s| s.default_project_id))
+    }
+
     /// `tasks:status-delete` ([`projects::delete_status`]): the project the
     /// status left, `None` when no live project held it.
     pub fn delete_status(&self, id: &str) -> Result<Option<String>, StorageError> {

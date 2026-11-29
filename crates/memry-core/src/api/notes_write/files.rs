@@ -38,7 +38,22 @@ impl NotesWriter {
         properties: Option<&Object>,
         emoji: Option<&str>,
     ) -> Result<String, StorageError> {
-        let id = Self::new_id();
+        self.create_with_id(Self::new_id(), title, folder_path, tags, properties, emoji)
+    }
+
+    /// [`Self::create_with`] under an id the caller minted first ([`Self::new_note_id`]), as
+    /// an import does when it saves a note's attachments or task rows under the id before the
+    /// note exists (`NoteCreateInput.id`). An id the note table holds, or one that is not a
+    /// document id, refuses the create.
+    pub fn create_with_id(
+        &self,
+        id: String,
+        title: &str,
+        folder_path: Option<&str>,
+        tags: &[String],
+        properties: Option<&Object>,
+        emoji: Option<&str>,
+    ) -> Result<String, StorageError> {
         let device_id = self.device_id.clone();
         let note = NewNote {
             id: &id,

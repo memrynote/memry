@@ -12,6 +12,7 @@
 use memry_core::api::errors::StorageError;
 use memry_core::api::task_store::NewDesktopTask;
 
+use super::checklist::CreatedChecklistTask;
 use super::obsidian_tasks::{ObsidianTaskImport, RepeatFrom};
 use super::sink::{
     ImportedProjectTask, ImportedStatus, ImportedTask, ImportedTickTickTask, ProjectStatus,
@@ -113,6 +114,50 @@ impl ImportTaskWrites {
             tracing::warn!(scope = "import", %error, "reading tasks.nestedSubtasks failed");
             false
         })
+    }
+
+    /// `resolveImportTarget`: the project an imported note's checklist tasks land in. The
+    /// configured default (`tasks.defaultProjectId`), then the Inbox, then the first project;
+    /// an archived project is never one (`listProjects`). `None` when the vault has no
+    /// project, or the read fails (logged): the checklist then stays markdown.
+    pub fn import_target(&self) -> Option<String> {
+        let projects = match self.tasks.projects() {
+            Ok(list) => list.projects,
+            Err(error) => {
+                tracing::warn!(scope = "import", %error, "listing the projects for an import failed");
+                return None;
+            }
+        };
+        let configured = self.tasks.default_project_id().unwrap_or_else(|error| {
+            tracing::warn!(scope = "import", %error, "reading tasks.defaultProjectId failed");
+            None
+        });
+        let project = configured
+            .and_then(|id| projects.iter().find(|p| p.project.id == id))
+            .or_else(|| projects.iter().find(|p| p.project.is_inbox))
+            .or_else(|| projects.first())?;
+        Some(project.project.id.clone())
+    }
+
+    /// `deleteImportedTasks`: takes back the rows one note's checklist step created when the
+    /// note write failed after them. Children first, as `created` lists parents first. Each
+    /// delete is the service's, with its outbox entry and its events; one that fails is
+    /// logged and the others go on.
+    pub fn delete_imported_tasks(&self, note_id: &str, created: &[CreatedChecklistTask]) {
+        for task in created.iter().rev() {
+            match self.tasks.delete(&task.id) {
+                Ok(written) => {
+                    self.publish(written);
+                }
+                Err(error) => tracing::warn!(
+                    scope = "import",
+                    note_id,
+                    task_id = task.id.as_str(),
+                    %error,
+                    "rolling back a checklist task after the note write failed failed"
+                ),
+            }
+        }
     }
 
     /// `getTaskById(db, id) !== undefined`. A read that fails is logged and answers `false`:

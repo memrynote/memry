@@ -22,6 +22,7 @@ pub mod evernote;
 pub mod google_keep;
 pub mod html;
 pub mod html_md;
+pub mod imported_note;
 pub mod markdown;
 pub mod messages;
 pub mod noteplan;

@@ -63,6 +63,11 @@ impl TasksService {
         self.store.nested_subtasks()
     }
 
+    /// The `tasks.defaultProjectId` setting: where a task with no project is filed.
+    pub fn default_project_id(&self) -> Result<Option<String>, StorageError> {
+        self.store.default_project_id()
+    }
+
     /// `tasks:project-get`.
     pub fn project(&self, id: &str) -> Result<Option<ProjectWithStatusesView>, StorageError> {
         Ok(self.store.project(id)?.map(Into::into))
