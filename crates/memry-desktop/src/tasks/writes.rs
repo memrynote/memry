@@ -28,7 +28,6 @@ impl TasksService {
     pub fn create(&self, input: TaskCreateInput) -> Result<TaskWritten, StorageError> {
         input.as_patch().validate()?;
         let tags = input.tags.unwrap_or_default();
-        let has_tags = !tags.is_empty();
         let task = NewDesktopTask {
             title: input.title,
             project_id: input.project_id,
@@ -49,6 +48,14 @@ impl TasksService {
             position: input.position,
             fields: input.fields,
         };
+        self.create_unchecked(task)
+    }
+
+    /// The domain's `createTask` without `TaskCreateSchema`'s bounds, as Electron's importers
+    /// call it: an export's dates and lengths land as the export wrote them. The project and
+    /// parent refusals still apply.
+    pub fn create_unchecked(&self, task: NewDesktopTask) -> Result<TaskWritten, StorageError> {
+        let has_tags = !task.tags.is_empty();
         let allow_nested = self.store.nested_subtasks()?;
         let id = match self.store.create(task, allow_nested)? {
             Ok(id) => id,
@@ -85,10 +92,29 @@ impl TasksService {
         {
             return Err(invalid("completedAt must be an ISO datetime"));
         }
+        self.completing(input, false)
+    }
+
+    /// The domain's `completeTask` as Electron's importers call it: no `TaskCompleteSchema`
+    /// ISO check, so TickTick's `completedTime` lands as the export wrote it, and a task the
+    /// import filed in a done status is stamped too.
+    pub fn complete_unchecked(
+        &self,
+        input: TaskCompleteInput,
+    ) -> Result<TaskWritten<TaskCompletion>, StorageError> {
+        self.completing(input, true)
+    }
+
+    fn completing(
+        &self,
+        input: TaskCompleteInput,
+        stamp_done: bool,
+    ) -> Result<TaskWritten<TaskCompletion>, StorageError> {
         let how = Completing {
             subtasks: false,
             roll: !input.record_only.unwrap_or(false),
             completed_at: input.completed_at,
+            stamp_done,
         };
         let Some(done) = self.store.complete(input.id.clone(), (self.now)(), how)? else {
             return Ok(TaskWritten::quiet(TaskCompletion {

@@ -47,6 +47,8 @@ mod event_loop_runner;
 mod events;
 #[path = "folders.rs"]
 mod folders;
+#[path = "inbox.rs"]
+mod inbox;
 #[path = "ipc_round_trip.rs"]
 mod ipc_round_trip;
 #[path = "journal.rs"]

@@ -12,8 +12,8 @@ use url::Url;
 
 use super::{arg, internal};
 use crate::agent::mcp::ToolError;
+use crate::services::inbox_items::file_url;
 use crate::session::OpenVault;
-use crate::shell::inbox_review::file_url;
 use crate::telemetry::time::iso;
 
 pub const TOOLS: [&str; 2] = ["vault_list_inbox_items", "vault_get_inbox_item"];

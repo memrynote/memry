@@ -8,7 +8,7 @@
 //! renderer.
 
 use std::future::Future;
-use std::path::{Component, Path};
+use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -23,9 +23,9 @@ use tokio::sync::mpsc;
 use tokio::time::MissedTickBehavior;
 
 use crate::i18n::{self, Args};
+use crate::services::inbox_items::file_url;
 use crate::session::{Session, SessionEvent, lock};
 use crate::shell::power::PowerEvent;
-use crate::vault::embeds::memry_file_url;
 
 /// The notification's key: a new nudge replaces one still on screen.
 pub const NOTIFICATION_KEY: &str = "inbox-review";
@@ -154,17 +154,6 @@ impl SnoozeDueItem {
             transcription_status: record.transcription_status,
         }
     }
-}
-
-/// `resolveAttachmentUrl`: the URL of a vault-relative file that exists. The path is synced
-/// from peers, so one that leaves the vault (`..`, absolute) has no URL.
-pub(crate) fn file_url(vault: &Path, relative: &str) -> Option<String> {
-    let relative = Path::new(relative);
-    let inside = relative
-        .components()
-        .all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
-    let path = vault.join(relative);
-    (inside && path.exists()).then(|| memry_file_url(&path, cfg!(windows)))
 }
 
 /// Where a nudge goes. The shell shows the OS notification and tells the renderer.

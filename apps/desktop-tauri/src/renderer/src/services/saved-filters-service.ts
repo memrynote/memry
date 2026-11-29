@@ -7,6 +7,7 @@
  * @module services/saved-filters-service
  */
 
+import type { TaskFilterGroup } from '@memry/domain-tasks/filtering'
 import {
   commands,
   events,
@@ -75,6 +76,8 @@ export interface SavedFilter {
   id: string
   name: string
   config: SavedFilterConfig
+  /** Advanced rules beside `config`; null when the filter has none. */
+  expression: TaskFilterGroup | null
   position: number
   createdAt: string
 }
@@ -82,12 +85,16 @@ export interface SavedFilter {
 export interface SavedFilterCreateInput {
   name: string
   config: SavedFilterConfig
+  expression?: TaskFilterGroup | null
 }
 
 export interface SavedFilterUpdateInput {
   id: string
   name?: string
+  /** Merged key by key into the stored config, so keys a newer build wrote survive. */
   config?: SavedFilterConfig
+  starred?: boolean
+  expression?: TaskFilterGroup | null
   position?: number
 }
 
@@ -95,23 +102,27 @@ export interface SavedFilterUpdateInput {
 // Wire Shapes
 // ============================================================================
 
-// `config` crosses the command boundary as untyped JSON, verbatim as this or a peer's build
-// wrote it from SavedFilterConfigSchema; the renderer reads it with defaults.
+// `config` and `expression` cross the command boundary as untyped JSON, verbatim as this or a peer's build
+// wrote it from SavedFilterConfigSchema and TaskFilterGroupSchema; the renderer reads it with defaults.
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- T is the caller's assertion about the stored JSON's shape
 function fromJson<T>(value: Value): T {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above: stored from SavedFilterConfigSchema
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above: stored from the saved-filter schemas
   return value as T
 }
 
 // oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- any plain JSON object the command carries as is
 function toJson<T>(value: T): Value {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a SavedFilterConfig is plain JSON
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a SavedFilterConfig or TaskFilterGroup is plain JSON
   return value as Value
 }
 
 /** A filter as stored. */
-function toSavedFilter({ expression: _expression, ...view }: SavedFilterView): SavedFilter {
-  return { ...view, config: fromJson<SavedFilterConfig>(view.config) }
+function toSavedFilter(view: SavedFilterView): SavedFilter {
+  return {
+    ...view,
+    config: fromJson<SavedFilterConfig>(view.config),
+    expression: view.expression === null ? null : fromJson<TaskFilterGroup>(view.expression)
+  }
 }
 
 function toMutation({ success, savedFilter, error }: SavedFilterMutation): {
@@ -149,11 +160,20 @@ export const savedFiltersService = {
   /**
    * Create a new saved filter
    */
-  create: async (
-    input: SavedFilterCreateInput
-  ): Promise<{ success: boolean; savedFilter: SavedFilter | null; error?: string }> =>
+  create: async ({
+    expression,
+    ...input
+  }: SavedFilterCreateInput): Promise<{
+    success: boolean
+    savedFilter: SavedFilter | null
+    error?: string
+  }> =>
     toMutation(
-      await commands.savedFiltersCreate({ name: input.name, config: toJson(input.config) })
+      await commands.savedFiltersCreate({
+        name: input.name,
+        config: toJson(input.config),
+        ...(expression === undefined ? {} : { expression: expression && toJson(expression) })
+      })
     ),
 
   /**
@@ -161,6 +181,7 @@ export const savedFiltersService = {
    */
   update: async ({
     config,
+    expression,
     ...input
   }: SavedFilterUpdateInput): Promise<{
     success: boolean
@@ -168,9 +189,11 @@ export const savedFiltersService = {
     error?: string
   }> =>
     toMutation(
-      await commands.savedFiltersUpdate(
-        config === undefined ? input : { ...input, config: toJson(config) }
-      )
+      await commands.savedFiltersUpdate({
+        ...input,
+        ...(config === undefined ? {} : { config: toJson(config) }),
+        ...(expression === undefined ? {} : { expression: expression && toJson(expression) })
+      })
     ),
 
   /**
