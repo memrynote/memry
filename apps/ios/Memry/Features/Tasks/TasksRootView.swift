@@ -122,8 +122,8 @@ struct VaultTasksScope<Content: View>: View {
             // the first sync ends.
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active, !firstSyncPending, let store { Task { await store.sync() } }
-                if phase == .active { textIndexer?.schedule() }
-                if phase == .background { textIndexer?.cancel() }
+                if phase == .active { textIndexer?.resume() }
+                if phase == .background { textIndexer?.suspend() }
             }
             .onChange(of: firstSyncPending) { _, pending in
                 if !pending, let store { Task { await store.sync() } }
@@ -212,7 +212,7 @@ struct VaultTasksScope<Content: View>: View {
         searchIndex = index
         textIndexer = search.map { AttachmentOCRIndexer(store: $0) { index?.attachmentTextLanded() } }
         searchIndex?.schedule()
-        textIndexer?.schedule()
+        if scenePhase == .background { textIndexer?.suspend() } else { textIndexer?.schedule() }
         guard let secureStore else {
             failure = ErrorMapping.userFacing(SyncError.Locked)
             return

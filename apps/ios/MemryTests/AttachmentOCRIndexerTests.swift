@@ -353,6 +353,25 @@ struct AttachmentOCRIndexerTests {
         #expect(recognizer.calls.withLock { $0 } == 4)
     }
 
+    @Test func inTheBackgroundNoTriggerStartsAPassUntilTheAppIsActiveAgain() async throws {
+        let png = try OCRFixtures.png(in: directory)
+        use(OCRFixtures.record(png, owner: note, mime: "image/png"))
+        let indexer = AttachmentOCRIndexer(pass: pass(), debounce: .zero) {}
+
+        indexer.suspend()
+        // A finished reindex, a sync pass, a landed attachment or a cooler
+        // device all schedule.
+        indexer.schedule()
+        indexer.schedule()
+        await indexer.settle()
+        #expect(recognizer.calls.withLock { $0 } == 0)
+        #expect(store.events.isEmpty)
+
+        indexer.resume()
+        await indexer.settle()
+        #expect(store.events.last == "finish photo.png done 1")
+    }
+
     @Test func aHotDevicePausesThePassUntilItCools() async throws {
         let png = try OCRFixtures.png(in: directory)
         use(OCRFixtures.record(png, owner: note, mime: "image/png"))

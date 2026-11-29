@@ -8,7 +8,8 @@ import MemryCore
 // over one `Search` handle and asks this one to run after every finished
 // reindex, after an attachment lands on disk, on return to the foreground and
 // when the device cools. It debounces, runs one pass at a time at `.utility`,
-// and stops on vault switch, sign-out and backgrounding. Every page is in
+// and stops on vault switch, sign-out and backgrounding. In the background
+// it stays stopped until the app is active again, whatever schedules it. Every page is in
 // `index.db` once read, so a stopped pass loses nothing: the next one resumes.
 //
 // **Freshness stays `VaultSearchIndex`'s.** A pass refreshes one owner's FTS
@@ -37,6 +38,8 @@ final class AttachmentOCRIndexer {
     /// Which `running` a finishing pass belongs to, so a pass cancelled and
     /// replaced does not clear its successor.
     private var generation = 0
+    /// The app is in the background: no pass starts.
+    private var suspended = false
 
     init(
         pass: AttachmentOCRPass, debounce: Duration = .milliseconds(500),
@@ -62,6 +65,7 @@ final class AttachmentOCRIndexer {
 
     /// Attachments may need reading: run a pass soon.
     func schedule() {
+        guard !suspended else { return }
         scheduled?.cancel()
         scheduled = Task { [weak self, debounce] in
             try? await Task.sleep(for: debounce)
@@ -80,6 +84,19 @@ final class AttachmentOCRIndexer {
         again = false
     }
 
+    /// The app went to the background: stop the pass, and start none until
+    /// `resume()`.
+    func suspend() {
+        suspended = true
+        cancel()
+    }
+
+    /// The app is active again: run a pass soon.
+    func resume() {
+        suspended = false
+        schedule()
+    }
+
     /// Waits for the scheduled pass and the one in flight. For tests.
     func settle() async {
         await scheduled?.value
@@ -91,6 +108,7 @@ final class AttachmentOCRIndexer {
     }
 
     private func start() {
+        guard !suspended else { return }
         if running != nil {
             again = true
             return

@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import PDFKit
 import Testing
 import UIKit
 
@@ -8,9 +9,10 @@ import UIKit
 // #5980 end to end, nothing faked above the network: a scratch vault's real
 // `Search`, real Vision, and a real Lens searchable PDF. A note gets the PDF as
 // an attachment through the core's upload path (kept on disk for a later pass
-// when the upload cannot go out) and an inbox capture gets a photo. The words
-// in them exist nowhere else, so finding the note and the capture by them
-// proves the indexer read the files into `index.db` and the FTS rows.
+// when the upload cannot go out), a second note gets a PDF of one picture with
+// no text layer, and an inbox capture gets a photo. The words in them exist
+// nowhere else, so finding the notes and the capture by them proves the
+// indexer read the files into `index.db` and the FTS rows.
 
 @MainActor
 @Suite("#5980 attachment text reaches search through the real core", .serialized)
@@ -29,6 +31,16 @@ struct AttachmentOCRIntegrationTests {
             for (index, line) in lines.enumerated() {
                 (line as NSString).draw(at: CGPoint(x: 60, y: 80 + CGFloat(index) * 160), withAttributes: attributes)
             }
+        }
+    }
+
+    /// One page that is only a picture of text: no text layer, so the indexer
+    /// rasterizes it and runs Vision.
+    private static func imageOnlyPDF(_ image: UIImage) -> Data {
+        let bounds = CGRect(origin: .zero, size: image.size)
+        return UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            context.beginPage()
+            image.draw(in: bounds)
         }
     }
 
@@ -63,6 +75,12 @@ struct AttachmentOCRIntegrationTests {
         _ = try await sync.uploadAttachment(
             noteId: noteId, filename: "scan.pdf", mimeType: "application/pdf", bytes: pdf
         )
+        let rasterNoteId = try writer.create(title: "Old fax", folderPath: nil)
+        let rasterPDF = Self.imageOnlyPDF(Self.renderText(["OSPREY CANYON"]))
+        #expect(PDFDocument(data: rasterPDF)?.string?.isEmpty ?? true)
+        _ = try await sync.uploadAttachment(
+            noteId: rasterNoteId, filename: "fax.pdf", mimeType: "application/pdf", bytes: rasterPDF
+        )
 
         // A photo captured to the inbox, read by Vision inside the indexer.
         let inbox = InboxStore(
@@ -77,6 +95,7 @@ struct AttachmentOCRIntegrationTests {
         let search = try CoreVaultSearch(vault: vault, executor: CoreExecutor(label: "ocr-e2e"))
         try await search.reindex()
         #expect(try await search.search(query: "pelican", filter: nil, limit: 10).notes.isEmpty)
+        #expect(try await search.search(query: "osprey", filter: nil, limit: 10).notes.isEmpty)
 
         let index = VaultSearchIndex(search: search)
         let indexer = AttachmentOCRIndexer(
@@ -89,6 +108,9 @@ struct AttachmentOCRIntegrationTests {
         let notes = try await search.search(query: "pelican", filter: nil, limit: 10).notes
         let note = try #require(notes.first { $0.id == noteId })
         #expect(note.snippet.contains { $0.highlighted && $0.text.localizedCaseInsensitiveContains("pelican") })
+        // Read only by rasterizing the page and running Vision on it.
+        let rasterNotes = try await search.search(query: "osprey", filter: nil, limit: 10).notes
+        #expect(rasterNotes.contains { $0.id == rasterNoteId })
         let captures = try await search.search(query: "walrus", filter: nil, limit: 10).inbox
         #expect(captures.contains { $0.id == captureId })
         #expect(index.completed > 0)
