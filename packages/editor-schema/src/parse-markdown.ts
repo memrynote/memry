@@ -199,8 +199,10 @@ function repairRuns(runs: InlineRun[], code: boolean, masks: Masks, startsLine =
     // the newline it marks, and the phantom space lands between the two.
     //
     // A code block gets the spelling back rather than the break: its bytes are
-    // literal, so two trailing spaces mean two trailing spaces there.
-    const unmasked = unmaskRun(stripped, code, masks.breaks)
+    // literal, so two trailing spaces mean two trailing spaces there. So does a
+    // code span, which reads a line end as a space and keeps the `\` or the
+    // spaces before it.
+    const unmasked = unmaskRun(stripped, code || codeSpan, masks.breaks)
     // Every restore is unconditional: a placeholder that survives into a block
     // is written into the vault as literal text.
     //

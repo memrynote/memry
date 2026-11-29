@@ -294,7 +294,7 @@ fn repair(runs: &mut Vec<Run>, breaks: &[String]) {
         let keep = match run {
             Run::Text(text, marks) => {
                 let opens_line = !marks.code && (first || previous_ends_line);
-                !repair_text(text, opens_line, breaks)
+                !repair_text(text, opens_line, marks.code, breaks)
             }
             Run::Link(_, content) => {
                 repair_link_text(content, breaks);
@@ -313,17 +313,18 @@ fn repair(runs: &mut Vec<Run>, breaks: &[String]) {
 fn repair_link_text(content: &mut Vec<(String, SeedMarks)>, breaks: &[String]) {
     let mut previous_ends_line = false;
     content.retain_mut(|(text, marks)| {
-        let emptied = repair_text(text, !marks.code && previous_ends_line, breaks);
+        let emptied = repair_text(text, !marks.code && previous_ends_line, marks.code, breaks);
         previous_ends_line = text.ends_with('\n');
         !emptied
     });
 }
 
 /// `BREAK_ARTIFACT` and, on a run that opens a line,
-/// `LEADING_BREAK_ARTIFACT` stripped, then the hard-break tokens unmasked and
-/// the mention and date tokens put back.
-/// Returns whether the strip emptied the run.
-fn repair_text(text: &mut String, opens_line: bool, breaks: &[String]) -> bool {
+/// `LEADING_BREAK_ARTIFACT` stripped, then the hard-break tokens unmasked, or
+/// given their spelling back in a code span, which reads a line end as a space
+/// and keeps the `\` or the spaces before it, and the mention and date tokens
+/// put back. Returns whether the strip emptied the run.
+fn repair_text(text: &mut String, opens_line: bool, code: bool, breaks: &[String]) -> bool {
     let mut stripped = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -346,6 +347,8 @@ fn repair_text(text: &mut String, opens_line: bool, breaks: &[String]) -> bool {
     let emptied = stripped.is_empty() && !text.is_empty();
     let unmasked = if breaks.is_empty() {
         stripped
+    } else if code {
+        restore_hard_break_spelling(&stripped, breaks)
     } else {
         unmask_hard_breaks(&stripped)
     };
