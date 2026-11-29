@@ -10,13 +10,24 @@ import {
 } from '@memry/contracts/import-channels'
 import type { OneNotePanelState } from './onenote-import-panel'
 
-/** The preview's cancel: `importService.cancel` over `import_cancel`. */
-const service: { cancel: (input: { importId: string }) => unknown } = {
+/**
+ * The first-import preview: `readwiseService.preview` over `import_readwise_preview`, and its
+ * cancel, `importService.cancel` over `import_cancel`.
+ */
+const service: {
+  preview: (input: { importId: string }) => unknown
+  cancel: (input: { importId: string }) => unknown
+} = {
+  preview: () => undefined,
   cancel: () => undefined
 }
 
 vi.mock('@/services/import-service', () => ({
   importService: { cancel: (input: { importId: string }) => service.cancel(input) }
+}))
+
+vi.mock('@/services/readwise-service', () => ({
+  readwiseService: { preview: (input: { importId: string }) => service.preview(input) }
 }))
 
 vi.mock('@/hooks/use-notes-query', () => ({
@@ -288,8 +299,7 @@ describe('ReadwiseImportPanel', () => {
       status.mockResolvedValue(firstImportStatus)
       preview = vi.fn(() => Promise.resolve(libraryPreview))
       cancelPreview = vi.fn(() => Promise.resolve())
-      ;(window as unknown as { api: { import: Record<string, unknown> } }).api.import.preview =
-        preview
+      service.preview = preview
       service.cancel = cancelPreview
     })
 
@@ -300,9 +310,7 @@ describe('ReadwiseImportPanel', () => {
       expect(
         await screen.findByText(/2,?024 highlights across 505 books are ready|are ready/)
       ).toBeInTheDocument()
-      expect(preview).toHaveBeenCalledWith(
-        expect.objectContaining({ importerId: 'readwise', sourcePaths: [] })
-      )
+      expect(preview).toHaveBeenCalledWith({ importId: expect.any(String) })
       expect(screen.getByText('311')).toBeInTheDocument()
       expect(
         screen.getByText('Off: Supplementals. 505 books will import.', { exact: false })

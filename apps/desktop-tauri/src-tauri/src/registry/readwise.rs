@@ -8,8 +8,9 @@ macro_rules! readwise {
             crate::commands::readwise::import_readwise_cancel,
             crate::commands::readwise::import_readwise_connect,
             crate::commands::readwise::import_readwise_disconnect,
+            crate::commands::readwise::import_readwise_preview::<Wry>,
             crate::commands::readwise::import_readwise_set_options,
-            crate::commands::readwise::import_readwise_status,
+            crate::commands::readwise::import_readwise_status::<Wry>,
             crate::commands::readwise::import_readwise_sync_now,
             crate::commands::readwise::import_readwise_take_over::<Wry>,
         ] $($chain)*)

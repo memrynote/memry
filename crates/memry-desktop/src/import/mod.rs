@@ -160,7 +160,7 @@ pub struct ImporterMeta {
 }
 
 /// `ImportPreviewGroup.counts[]`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewCount {
     pub label_key: String,
@@ -168,7 +168,7 @@ pub struct PreviewCount {
 }
 
 /// `ImportPreviewGroup`: what one file or project would import.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewGroup {
     pub label: String,
@@ -182,7 +182,7 @@ pub struct PreviewGroup {
     pub error: Option<ImportText>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct ImportPreview {
     pub groups: Vec<PreviewGroup>,
 }

@@ -182,6 +182,16 @@ impl ImportRunner {
         .map_err(|_| ImportError::Crashed)?
     }
 
+    /// Registers `import_id` so [`Self::cancel`] reaches a preview that runs outside the
+    /// registry (Readwise's, which needs the open vault's runs). The id is free again once the
+    /// returned registration drops; one already in flight is refused.
+    pub fn register(
+        &self,
+        import_id: &str,
+    ) -> Result<(Registered, CancellationToken), ImportError> {
+        Registered::new(&self.active, import_id)
+    }
+
     fn vault_lock(&self, root: &Path) -> Arc<tokio::sync::Mutex<()>> {
         let mut vaults = self.vaults.lock().unwrap_or_else(PoisonError::into_inner);
         Arc::clone(vaults.entry(root.to_path_buf()).or_default())
@@ -195,7 +205,7 @@ fn lock(active: &Active) -> std::sync::MutexGuard<'_, HashMap<String, Cancellati
 /// A run's token in `active`, dropped on every exit as `runImport`'s `finally` does. Electron
 /// let a second run with the same `importId` replace the first's token, so the first could no
 /// longer be cancelled; here the second is refused.
-struct Registered {
+pub struct Registered {
     active: Active,
     import_id: String,
 }

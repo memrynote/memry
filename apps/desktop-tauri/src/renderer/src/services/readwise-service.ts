@@ -1,4 +1,8 @@
-import type { ReadwiseSetOptionsInput } from '@memry/contracts/import-channels'
+import type {
+  ImportPreview,
+  ImportPreviewResponse,
+  ReadwiseSetOptionsInput
+} from '@memry/contracts/import-channels'
 import { commands, events } from '../../../generated/bindings'
 import { extractErrorMessage } from '../lib/ipc-error'
 import { subscribeToEvent } from './tauri-event'
@@ -6,8 +10,7 @@ import { subscribeToEvent } from './tauri-event'
 /**
  * The Readwise page over its Rust commands (`ipc/readwise-import-handlers.ts`), in Electron's
  * shapes: a value on success, `{ success: false, error }` with the command's sentence on
- * failure. The first-import preview and the book commands are not ported yet: the layer below
- * answers them (`ported-api.ts`).
+ * failure. The book commands are not ported yet: the layer below answers them (`ported-api.ts`).
  */
 type Failure = { success: false; error: string }
 
@@ -25,6 +28,17 @@ export const readwiseService = {
   status: () => settle(() => commands.importReadwiseStatus()),
 
   connect: (input: { token: string }) => settle(() => commands.importReadwiseConnect(input.token)),
+
+  /**
+   * `import:preview` for Readwise: the first import's counts per category, nothing written.
+   * `importService.cancel` with the same `importId` stops it.
+   */
+  preview: (input: { importId: string }): Promise<ImportPreviewResponse> =>
+    settle(async () => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only `sampleTitles` differs (`| null`), and Rust omits a None field
+      const preview = (await commands.importReadwisePreview(input.importId)) as ImportPreview
+      return { success: true as const, preview }
+    }),
 
   /** "Sync here instead": resolves once the claim reached the server and the token is stored. */
   takeOver: (input: { token: string }) =>

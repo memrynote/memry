@@ -298,6 +298,12 @@ export const commands = {
 	importReadwiseConnect: (token: string) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_connect", { token }),
 	/**  `import:readwise:disconnect`: the token and run state go, the notes stay. */
 	importReadwiseDisconnect: () => __TAURI_INVOKE<null>("import_readwise_disconnect"),
+	/**
+	 *  `import:preview` for Readwise (`readwiseImporter.preview`): what a first import would bring
+	 *  per category, or an error group when Readwise is not connected or refuses. Writes nothing:
+	 *  no claim, no note, no cursor. `import:cancel` with the same `importId` stops it.
+	 */
+	importReadwisePreview: (importId: string) => __TAURI_INVOKE<ImportPreview>("import_readwise_preview", { importId }),
 	/**  `import:readwise:set-options`: writes the given options, answers the status. */
 	importReadwiseSetOptions: (input: ReadwiseOptionsInput) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_set_options", { input }),
 	/**  `import:readwise:status`. */
@@ -3440,6 +3446,10 @@ export type ImportMessage = {
 
 export type ImportPhase = "scanning" | "importing" | "done";
 
+export type ImportPreview = {
+	groups: PreviewGroup[],
+};
+
 /**
  *  `ImportProgressEvent`: the whole state of a run, sent on every change. Only the last one,
  *  `done`, carries the summary.
@@ -4870,6 +4880,22 @@ export type PresetOfferView = {
 
 /**  `PresetOffer.state`. */
 export type PresetState = "add" | "add-fields" | "added";
+
+/**  `ImportPreviewGroup.counts[]`. */
+export type PreviewCount = {
+	labelKey: string,
+	value: number,
+};
+
+/**  `ImportPreviewGroup`: what one file or project would import. */
+export type PreviewGroup = {
+	label: string,
+	counts: PreviewCount[],
+	sampleTitles?: string[] | null,
+	warnings?: ImportText[] | null,
+	/**  Set when the group could not be read; the other groups still preview. */
+	error?: ImportText | null,
+};
 
 /**  `ChangePreviewKindSchema` (`ipc-agent.ts:618`): the picture the approval card draws. */
 export type PreviewKind = "none" | "fields" | "body" | "loss";

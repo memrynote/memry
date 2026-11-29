@@ -95,6 +95,8 @@ mod project_capture;
 mod properties;
 #[path = "readwise.rs"]
 mod readwise;
+#[path = "readwise_preview.rs"]
+mod readwise_preview;
 #[path = "registration_layout.rs"]
 mod registration_layout;
 #[path = "runtime.rs"]

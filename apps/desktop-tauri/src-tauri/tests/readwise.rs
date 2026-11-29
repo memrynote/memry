@@ -1,7 +1,8 @@
 //! `import_readwise_take_over` ("Sync here instead", Electron's `import:readwise:take-over`)
 //! through the IPC a renderer calls, over a real vault, a local Readwise stand-in and a sync
 //! view whose claim reaches the server at once. The ordering and the data-loss cases live in
-//! memry-desktop's `readwise_run/takeover.rs`; this holds the command's contract.
+//! memry-desktop's `readwise_run/takeover.rs`; this holds the command's contract. The fixture
+//! serves `readwise_preview.rs` too.
 
 use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -14,8 +15,10 @@ use memry_core::api::errors::SecureStoreError;
 use memry_desktop::attachments::RemoteImages;
 use memry_desktop::editor::EditorHost;
 use memry_desktop::i18n::{self, Args};
+use memry_desktop::import::Registry;
+use memry_desktop::import::runner::ImportRunner;
 use memry_desktop::notes::service::NotesService;
-use memry_desktop::readwise::claim::{Claim, write_claim};
+use memry_desktop::readwise::claim::{Claim, clear_claim, write_claim};
 use memry_desktop::readwise::client::ReadwiseClient;
 use memry_desktop::readwise::engine::Engine;
 use memry_desktop::readwise::library::Library;
@@ -23,7 +26,7 @@ use memry_desktop::readwise::pull_gate::{PullEnv, PullGate, SyncView};
 use memry_desktop::readwise::run_types::{RunGate, system_time_zone};
 use memry_desktop::readwise::scheduler::{ReadwiseRuns, RunsParts};
 use memry_desktop::readwise::slot::ReadwiseSlot;
-use memry_desktop::readwise::token::ReadwiseToken;
+use memry_desktop::readwise::token::{ReadwiseToken, TOKEN_SERVICE, token_account};
 use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_desktop::vault::activity::ActivityLog;
 use serde_json::{Value, json};
@@ -31,10 +34,10 @@ use tauri::Manager;
 use tauri::test::MockRuntime;
 use tauri_specta::collect_commands;
 
-const TOKEN: &str = "pasted-token";
+pub(crate) const TOKEN: &str = "pasted-token";
 
 #[derive(Default)]
-struct Keychain(Mutex<HashMap<(String, String), Vec<u8>>>);
+pub(crate) struct Keychain(pub(crate) Mutex<HashMap<(String, String), Vec<u8>>>);
 
 impl GenericSecrets for Keychain {
     fn get_secret(
@@ -65,8 +68,8 @@ impl GenericSecrets for Keychain {
 }
 
 /// This device (`dev-b`) with sync on and pulled; every push lands at once.
-struct Sync {
-    env: Mutex<PullEnv>,
+pub(crate) struct Sync {
+    pub(crate) env: Mutex<PullEnv>,
     pulls: AtomicU64,
 }
 
@@ -132,24 +135,37 @@ fn readwise() -> url::Url {
     url::Url::parse(&url).unwrap()
 }
 
-struct Fixture {
-    mocked: Mocked,
-    runs: Arc<ReadwiseRuns>,
-    sync: Arc<Sync>,
-    keychain: Arc<Keychain>,
+pub(crate) struct Fixture {
+    pub(crate) mocked: Mocked,
+    pub(crate) runs: Arc<ReadwiseRuns>,
+    pub(crate) sync: Arc<Sync>,
+    pub(crate) keychain: Arc<Keychain>,
 }
 
 /// The open vault's Readwise runs, as `shell::readwise` builds them, with Desk Mac holding the
 /// claim.
 fn fixture() -> Fixture {
+    let f = fixture_at(readwise());
+    f.claim(Some(("dev-a", Some("Desk Mac"))));
+    f
+}
+
+/// [`fixture`] over the Readwise at `origin`, with nobody holding the claim.
+pub(crate) fn fixture_at(origin: url::Url) -> Fixture {
     let mocked = Mocked::open(
         &[],
         tauri_specta::Builder::<MockRuntime>::new()
             .error_handling(tauri_specta::ErrorHandlingMode::Throw)
             .commands(collect_commands![
+                memry_tauri::commands::import::import_cancel::<MockRuntime>,
+                memry_tauri::commands::readwise::import_readwise_preview::<MockRuntime>,
+                memry_tauri::commands::readwise::import_readwise_status::<MockRuntime>,
                 memry_tauri::commands::readwise::import_readwise_take_over::<MockRuntime>,
             ]),
     );
+    mocked
+        .webview
+        .manage(Arc::new(ImportRunner::new(Arc::new(Registry::builtin()))));
     let open = mocked.session().current().unwrap();
     let notes = mocked.webview.state::<Arc<NotesService>>().inner().clone();
     let runtime = tauri::async_runtime::handle().inner().clone();
@@ -177,7 +193,6 @@ fn fixture() -> Fixture {
         pulls: AtomicU64::new(0),
     });
     let settings = open.vault.settings(mocked.store.clone()).unwrap();
-    write_claim(&settings, "dev-a", Some("Desk Mac")).unwrap();
     let gate = Arc::new(PullGate::new(
         library.store(),
         settings,
@@ -185,7 +200,7 @@ fn fixture() -> Fixture {
         sync.clone(),
     ));
     let http = memry_desktop::http::builder().no_proxy().build().unwrap();
-    let client = ReadwiseClient::with_origin(http, readwise());
+    let client = ReadwiseClient::with_origin(http, origin);
     let clock = Arc::new(|| 1_800_000_000_000_i64);
     let engine = Engine::new(
         client.clone(),
@@ -221,12 +236,36 @@ impl Fixture {
             .invoke("import_readwise_take_over", json!({ "token": token }))
     }
 
-    fn holder(&self) -> Option<String> {
+    pub(crate) fn holder(&self) -> Option<String> {
         Claim::read(&self.runs.library().store()).unwrap().device_id
     }
 
     fn has_token(&self) -> bool {
         !self.keychain.0.lock().unwrap().is_empty()
+    }
+
+    /// `(device id, device name)` holds the claim; `None` clears it.
+    pub(crate) fn claim(&self, holder: Option<(&str, Option<&str>)>) {
+        let open = self.mocked.session().current().unwrap();
+        let settings = open.vault.settings(self.mocked.store.clone()).unwrap();
+        match holder {
+            Some((id, name)) => write_claim(&settings, id, name).unwrap(),
+            None => clear_claim(&self.runs.library().store(), &settings).unwrap(),
+        }
+    }
+
+    /// The keychain holds `token` for this vault, as a connect leaves it.
+    pub(crate) fn store_token(&self, token: &str) {
+        let path = self.mocked.session().current().unwrap().path;
+        let key = (
+            TOKEN_SERVICE.to_owned(),
+            token_account(&path, None).unwrap(),
+        );
+        self.keychain
+            .0
+            .lock()
+            .unwrap()
+            .insert(key, token.as_bytes().to_vec());
     }
 }
 
