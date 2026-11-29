@@ -13,13 +13,15 @@
 //! wrote the whole body it read before the filing (`updateNoteCommand`).
 //!
 //! A crash can fall between any two steps. The capture's journal (`filing.rs`) holds the
-//! capture's note, the line and the targets that took it, each written before the next step. A
-//! retry takes the journaled note and line and skips the targets that took it. Only when the
-//! journal held the line already (a link filing of this capture got as far as the targets) does
-//! it add the line to no target whose body holds it (the one a crash fell after, before the
-//! journal said so), so each target holds this capture's line once and the capture is filed or
-//! not, never half. A first filing adds its line even where an equal one is, as Electron does:
-//! two captures with the same title and first line filed the same day leave two lines. A retry
+//! capture's note, the line, the targets that took it and the target an edit began on with the
+//! copies of the line it held then, each written before the next step. A retry takes the
+//! journaled note and line and skips the targets that took it. The target an edit began on is
+//! skipped only when it holds more copies than the journal says (the crash fell after its edit,
+//! before the journal said so), so each target holds this capture's line once and the capture
+//! is filed or not, never half. Counting, not finding the line, keeps an equal line apart: two
+//! captures with the same title and first line filed the same day leave two lines, as Electron
+//! adds one per filing, on a retry too. A journal from before the count skips a target that
+//! holds the line. A retry
 //! to another folder or with other tags, or of a capture edited since, makes a fresh note and
 //! line, as Electron's retry did.
 //!
@@ -35,7 +37,7 @@ use memry_core::markdown::frontmatter::{
 use serde::{Deserialize, Serialize};
 
 use super::crud::{Written, Wrote, message};
-use super::filing::{FileResponse, drop_journal, one_filing, write_journal};
+use super::filing::{FileResponse, Pending, drop_journal, one_filing, write_journal};
 use super::{InboxItems, units};
 use crate::locks::Locks;
 use crate::notes::error::NotesError;
@@ -106,17 +108,18 @@ fn heading_end(body: &str) -> Option<usize> {
 }
 
 /// The note file `text` with `entry` under its `## Inbox Captures` heading (`filing.ts:1541`),
-/// or `None` on a `retry` when its body holds `entry` already. The frontmatter keeps its bytes.
-/// The entry goes in as written: Electron's `String.replace` read `$&` and `$1` in it as
-/// patterns.
+/// and the copies of `entry` its body held before; `None` when its body holds more than `added`
+/// copies (an earlier run of this filing added it). The frontmatter keeps its bytes. The entry
+/// goes in as written: Electron's `String.replace` read `$&` and `$1` in it as patterns.
 pub(super) fn with_entry(
     text: &str,
     entry: &str,
-    retry: bool,
-) -> Result<Option<String>, NotesError> {
+    added: Option<usize>,
+) -> Result<Option<(String, usize)>, NotesError> {
     let parsed = parse_markdown_note(text)?;
     let body = parsed.content.as_str();
-    if retry && body.contains(entry) {
+    let copies = body.matches(entry).count();
+    if added.is_some_and(|held| copies > held) {
         return Ok(None);
     }
     let content = match heading_end(body) {
@@ -126,9 +129,8 @@ pub(super) fn with_entry(
             body.trim_end_matches(is_js_whitespace)
         ),
     };
-    Ok(Some(serialize_parsed_markdown_note(
-        &parsed, &content, false,
-    )?))
+    let text = serialize_parsed_markdown_note(&parsed, &content, false)?;
+    Ok(Some((text, copies)))
 }
 
 impl InboxItems {
@@ -203,22 +205,37 @@ impl InboxItems {
             }
         };
         // The journal of a new note, or of a crashed folder filing to the same folder, holds no
-        // line: no target took this capture's line yet.
-        let retry = journaled.entry.is_some();
-        if !retry {
-            journaled.entry = Some(capture_entry(&item, &title, &Local::now()));
-            if let Err(error) = write_journal(&self.vault, &id, &journaled) {
-                return refused(error.to_string());
-            }
-        }
-        let entry = journaled.entry.clone().unwrap_or_default();
+        // line: no target took this capture's line yet. It is journaled with the first edit.
+        let pending = journaled.pending.clone();
+        // A journal written before `pending`: any target holding the line took it.
+        let uncounted = journaled.entry.is_some() && pending.is_none();
+        let entry = journaled
+            .entry
+            .get_or_insert_with(|| capture_entry(&item, &title, &Local::now()))
+            .clone();
         for (note_id, path) in target_ids.iter().zip(&paths) {
             if journaled.linked.contains(note_id) {
                 continue;
             }
-            if let Err(error) =
-                notes.edit_held(open, note_id, path, |text| with_entry(text, &entry, retry))
-            {
+            // Only the target an edit began on may hold the line without being linked; the
+            // targets after it were not edited.
+            let added = match &pending {
+                Some(began) if &began.note_id == note_id => Some(began.copies),
+                _ if uncounted => Some(0),
+                _ => None,
+            };
+            let edited = notes.edit_held(open, note_id, path, |text| {
+                let Some((text, copies)) = with_entry(text, &entry, added)? else {
+                    return Ok(None);
+                };
+                journaled.pending = Some(Pending {
+                    note_id: note_id.clone(),
+                    copies,
+                });
+                write_journal(&self.vault, &id, &journaled)?;
+                Ok(Some(text))
+            });
+            if let Err(error) = edited {
                 tracing::warn!(scope = "Inbox", %error, "a capture was not linked into a note");
                 return refused(error.to_string());
             }
@@ -278,32 +295,39 @@ mod tests {
     #[test]
     fn the_entry_goes_under_the_heading_or_a_new_one_at_the_end() {
         let entry = "- [[Idea]] - first *(2025-01-02)*";
-        let under = with_entry("Top\n\n## Inbox Captures\n\n- [[Old]]\n", entry, false).unwrap();
+        let text = |added: Option<(String, usize)>| added.map(|(text, _)| text);
+        let under = with_entry("Top\n\n## Inbox Captures\n\n- [[Old]]\n", entry, None).unwrap();
         assert_eq!(
-            under.as_deref(),
+            text(under.clone()).as_deref(),
             Some("Top\n\n## Inbox Captures\n- [[Idea]] - first *(2025-01-02)*\n\n- [[Old]]\n")
         );
-        let appended = with_entry("---\nkeep: 1\n---\nTop\n\n\n", entry, false).unwrap();
+        let appended = with_entry("---\nkeep: 1\n---\nTop\n\n\n", entry, None).unwrap();
         assert_eq!(
-            appended.as_deref(),
+            text(appended).as_deref(),
             Some(
                 "---\nkeep: 1\n---\nTop\n\n## Inbox Captures\n\n- [[Idea]] - first *(2025-01-02)*\n"
             )
         );
-        let held = under.unwrap();
-        assert_eq!(with_entry(&held, entry, true).unwrap(), None);
+        let (held, before) = under.unwrap();
+        assert_eq!(before, 0);
+        // Done only when the body holds more copies than before the edit: an equal capture's
+        // line counts toward `before`.
+        assert_eq!(with_entry(&held, entry, Some(0)).unwrap(), None);
+        let (twice, before) = with_entry(&held, entry, Some(1)).unwrap().unwrap();
+        assert_eq!((twice.matches(entry).count(), before), (2, 1));
+        assert_eq!(with_entry(&twice, entry, Some(1)).unwrap(), None);
         // A first filing adds its line next to an equal one (Electron adds one per filing).
-        let twice = with_entry(&held, entry, false).unwrap().unwrap();
-        assert_eq!(twice.matches(entry).count(), 2);
+        let (again, _) = with_entry(&held, entry, None).unwrap().unwrap();
+        assert_eq!(again.matches(entry).count(), 2);
         // A heading inside a longer line is no heading; the file keeps its line ends.
         let crlf = with_entry(
             "## Inbox Captures Old\r\n## Inbox Captures\r\n",
             entry,
-            false,
+            None,
         )
         .unwrap();
         assert_eq!(
-            crlf.as_deref(),
+            text(crlf).as_deref(),
             Some(
                 "## Inbox Captures Old\r\n## Inbox Captures\r\n- [[Idea]] - first *(2025-01-02)*\r\n"
             )

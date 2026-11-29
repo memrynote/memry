@@ -49,9 +49,10 @@ use crate::vault::fs_atomic::atomic_write;
 pub const STALE_FOLDER: &str = "Unsorted";
 /// Compat contract: `.memry/inbox-filing/<capture id>.json` is a vault file other builds meet.
 /// It holds `{"noteId", "folder", "tags"}`, and since the link filing `"capture"` and, for a
-/// link filing, `"entry"` and `"linked"` ([`Journaled`]); fields are only ever added. A reader
-/// tolerates unknown fields, and a journal without `folder`, `tags` or `capture` matches no
-/// target, so a retry makes a fresh note. It is
+/// link filing, `"entry"`, `"linked"` and later `"pending"` ([`Journaled`]); fields are only ever
+/// added. A reader tolerates unknown fields, a journal without `folder`, `tags` or `capture`
+/// matches no target, so a retry makes a fresh note, and a link journal without `pending` takes
+/// a target holding `entry` as linked. It is
 /// device-local: never synced or exported, and skipped by Electron's watcher and the Tauri vault
 /// walk, which leave dot folders alone. The filing that wrote it deletes it once the capture is
 /// marked filed; archiving or deleting the capture, or a filing that finds it filed, deletes a
@@ -216,6 +217,19 @@ pub(super) struct Journaled {
     /// The target notes that hold `entry`, in the order they took it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) linked: Vec<String>,
+    /// The last target an edit adding `entry` began on, with the copies of `entry` it held
+    /// then. Written with `entry` before the first edit and replaced before each next one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) pending: Option<Pending>,
+}
+
+/// A target note a link filing's edit began on: a retry finds the line added only when the
+/// note holds more than `copies` copies of it, since an equal capture's line may be there.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Pending {
+    pub(super) note_id: String,
+    pub(super) copies: usize,
 }
 
 /// What a filed capture's note is made from, as a hash: its type, text, source, files,
@@ -388,6 +402,7 @@ impl InboxItems {
             capture: Some(capture_print(item)),
             entry: None,
             linked: Vec::new(),
+            pending: None,
         };
         let created = notes.create_reserving(open, note, &mut |note_id| {
             note_id.clone_into(&mut journaled.note_id);

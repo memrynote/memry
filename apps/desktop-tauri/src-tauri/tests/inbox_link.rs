@@ -284,6 +284,118 @@ fn two_captures_with_the_same_line_link_twice_into_one_note() {
     );
 }
 
+const MILK: &str = "- [[Buy milk]] - Buy milk *(";
+
+fn buy_milk(f: &Fixture) -> String {
+    f.capture(json!({ "content": "Buy milk" }))["item"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// Alpha holding capture A's "Buy milk" line, and capture B's filing into `targets` stopped by
+/// `refused` (an outside edit the app has not read yet, "try again"), then let through.
+fn an_equal_capture_refused_at(
+    f: &Fixture,
+    alpha: &str,
+    targets: &[&str],
+    refused: &str,
+) -> String {
+    assert_eq!(link(f, &buy_milk(f), notes(&[alpha]))["success"], true);
+    let b = buy_milk(f);
+    let files = f.mocked.session().current().unwrap().vault.note_files();
+    let hash = files.by_id(refused).unwrap().unwrap().content_hash;
+    files.set_hash(refused, Some("not-the-file")).unwrap();
+    let stopped = link(f, &b, notes(targets));
+    assert_eq!(stopped["success"], false, "{stopped}");
+    files.set_hash(refused, hash.as_deref()).unwrap();
+    b
+}
+
+fn edit_journal(f: &Fixture, id: &str, edit: impl FnOnce(&mut Value)) {
+    let path = journal(f, id);
+    let mut journaled: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    edit(&mut journaled);
+    std::fs::write(&path, journaled.to_string()).unwrap();
+}
+
+/// A refused edit ("the note changed while it was being edited; try again") of capture B into a
+/// note holding equal capture A's line: filing B again adds B's line next to A's.
+#[test]
+fn a_refused_filing_filed_again_adds_its_line_next_to_an_equal_one() {
+    let (f, alpha, _) = opened_with_targets();
+    let b = an_equal_capture_refused_at(&f, &alpha, &[&alpha], &alpha);
+    assert_eq!(lines(&read(&f, "Alpha.md"), MILK), 1);
+
+    let retried = link(&f, &b, notes(&[&alpha]));
+
+    assert_eq!(retried["success"], true, "{retried}");
+    assert_eq!(lines(&read(&f, "Alpha.md"), MILK), 2);
+    assert!(!journal(&f, &b).exists());
+}
+
+/// A crash after B's journal says its edit of Alpha began (Alpha holding A's line), before the
+/// edit: the retry adds B's line, since Alpha holds no more copies than the journal counted.
+#[test]
+fn a_crash_before_the_edit_adds_the_line_next_to_an_equal_one() {
+    let (f, alpha, _) = opened_with_targets();
+    let b = an_equal_capture_refused_at(&f, &alpha, &[&alpha], &alpha);
+    let entry = read(&f, "Alpha.md")
+        .lines()
+        .find(|line| line.starts_with(MILK))
+        .unwrap()
+        .to_owned();
+    edit_journal(&f, &b, |journaled| {
+        journaled["entry"] = json!(entry);
+        journaled["pending"] = json!({ "noteId": alpha, "copies": 1 });
+    });
+
+    let retried = link(&f, &b, notes(&[&alpha]));
+
+    assert_eq!(retried["success"], true, "{retried}");
+    assert_eq!(lines(&read(&f, "Alpha.md"), MILK), 2);
+}
+
+/// A crash after B's line landed in Alpha (next to A's), before the journal linked it: the
+/// retry finds one copy more than counted and adds no third line; Beta still takes its line.
+#[test]
+fn a_crash_after_the_edit_leaves_two_equal_lines_not_three() {
+    let (f, alpha, beta) = opened_with_targets();
+    let b = an_equal_capture_refused_at(&f, &alpha, &[&alpha, &beta], &beta);
+    assert_eq!(lines(&read(&f, "Alpha.md"), MILK), 2);
+    edit_journal(&f, &b, |journaled| {
+        assert_eq!(
+            journaled["pending"],
+            json!({ "noteId": alpha, "copies": 1 })
+        );
+        journaled["linked"] = json!([]);
+    });
+
+    let retried = link(&f, &b, notes(&[&alpha, &beta]));
+
+    assert_eq!(retried["success"], true, "{retried}");
+    assert_eq!(lines(&read(&f, "Alpha.md"), MILK), 2);
+    assert_eq!(lines(&read(&f, "Beta.md"), MILK), 1);
+}
+
+/// A link journal written before `pending` (`entry`, no count) keeps its rule: a target that
+/// holds the line took it.
+#[test]
+fn a_journal_without_a_count_takes_a_target_holding_the_line_as_linked() {
+    let (f, alpha, beta) = opened_with_targets();
+    let b = an_equal_capture_refused_at(&f, &alpha, &[&alpha, &beta], &beta);
+    edit_journal(&f, &b, |journaled| {
+        journaled.as_object_mut().unwrap().remove("pending");
+        journaled["linked"] = json!([]);
+    });
+
+    let retried = link(&f, &b, notes(&[&alpha, &beta]));
+
+    assert_eq!(retried["success"], true, "{retried}");
+    assert_eq!(lines(&read(&f, "Alpha.md"), MILK), 2);
+    assert_eq!(lines(&read(&f, "Beta.md"), MILK), 1);
+}
+
 /// A retry that takes the note a crashed filing made names that note in its line, not a title
 /// made again at the retry (a fallback `Inbox Note - <minute>` title moves with the clock).
 #[test]
