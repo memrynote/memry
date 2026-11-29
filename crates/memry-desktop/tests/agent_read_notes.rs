@@ -242,6 +242,7 @@ async fn note_reads_after_a_switch_never_read_the_other_vault() {
             "vault_list_journal_entries",
             json!({ "from": "2025-01-01", "to": "2025-01-31" }),
         ),
+        ("vault_view_file", json!({ "id": "any" })),
     ] {
         let (refused, error) = app.reply(tool, args).await;
         assert!(refused, "{tool}");
