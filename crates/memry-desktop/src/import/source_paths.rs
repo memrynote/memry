@@ -27,7 +27,7 @@
 //!
 //! Electron read any path the renderer sent.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Mutex;
 
@@ -120,7 +120,8 @@ impl ImportGrants {
             })
             .collect();
         let mut runs = lock(&self.runs);
-        take(&mut runs, |key| resolved.iter().any(|(new, _)| new == key));
+        let new: HashSet<&str> = resolved.iter().map(|(key, _)| key.as_str()).collect();
+        take(&mut runs, |key| new.contains(key));
         runs.push(resolved);
         let mut held: usize = runs.iter().map(Vec::len).sum();
         while held > MAX_RUN_GRANTS && runs.len() > 1 {
@@ -132,38 +133,42 @@ impl ImportGrants {
     /// plain names, and resolves to that pick's file or below it. An admitted call takes every
     /// pick it used; a refused call takes none. A path that does not resolve is refused. Run it
     /// off the async executor: it resolves each path, with no lock held.
+    ///
+    /// Linear in the paths and the picks held, as Electron's `import:start` was (it read every
+    /// path with no cap): each path looks up itself and each ancestor reached through plain
+    /// names in an index of the picks, instead of comparing against every pick.
     pub fn admit_run(&self, paths: &[String]) -> Result<(), SourceRefused> {
         let picks: Vec<(String, PathBuf)> = lock(&self.runs).concat();
-        let mut used = Vec::with_capacity(paths.len());
+        // Each pick by its path, in pick order, so the first that admits a path wins as before.
+        let mut index: HashMap<&Path, Vec<usize>> = HashMap::with_capacity(picks.len());
+        for (at, (key, _)) in picks.iter().enumerate() {
+            index.entry(Path::new(key)).or_default().push(at);
+        }
+        let mut used = HashSet::with_capacity(paths.len());
         for path in paths {
             let spelled = Path::new(path);
-            let mut below: Vec<&(String, PathBuf)> = picks
-                .iter()
-                .filter(|(key, _)| {
-                    let key = Path::new(key);
-                    spelled == key || staged_as_spelled(key, spelled)
-                })
-                .collect();
+            let mut below = picks_naming(&index, spelled);
             let real = if below.is_empty() {
                 None
             } else {
                 spelled.canonicalize().ok()
             };
-            below.retain(|(_, root)| real.as_ref().is_some_and(|real| real.starts_with(root)));
-            let Some((key, _)) = below.first() else {
+            below.sort_unstable();
+            let Some(at) = below.into_iter().find(|&at| {
+                real.as_ref()
+                    .is_some_and(|real| real.starts_with(&picks[at].1))
+            }) else {
                 return Err(not_picked());
             };
-            used.push(key.clone());
+            used.insert(picks[at].0.as_str());
         }
         let mut runs = lock(&self.runs);
         // A run that started meanwhile may have taken a pick this one needs.
-        if !used
-            .iter()
-            .all(|key| runs.iter().flatten().any(|(held, _)| held == key))
-        {
+        let held: HashSet<&str> = runs.iter().flatten().map(|(key, _)| key.as_str()).collect();
+        if !used.iter().all(|key| held.contains(key)) {
             return Err(not_picked());
         }
-        take(&mut runs, |key| used.iter().any(|used| used == key));
+        take(&mut runs, |key| used.contains(key));
         Ok(())
     }
 
@@ -191,6 +196,26 @@ fn not_picked() -> SourceRefused {
         "an import run named a path the import picker did not return; refused"
     );
     SourceRefused::NotPicked
+}
+
+/// The picks in `index` that `spelled` names: the pick it equals, and each absolute pick it is
+/// below through plain names only ([`staged_as_spelled`]), found by walking up its ancestors.
+fn picks_naming(index: &HashMap<&Path, Vec<usize>>, spelled: &Path) -> Vec<usize> {
+    #[cfg(test)]
+    tests::visit();
+    let mut found = index.get(spelled).cloned().unwrap_or_default();
+    let mut at = spelled;
+    while let (Some(Component::Normal(_)), Some(parent)) =
+        (at.components().next_back(), at.parent())
+    {
+        at = parent;
+        #[cfg(test)]
+        tests::visit();
+        if at.is_absolute() {
+            found.extend(index.get(at).into_iter().flatten());
+        }
+    }
+    found
 }
 
 /// [`ImportGrants::admit`] with the dialog's answer held; every pick it takes joins `taken`.
@@ -245,4 +270,57 @@ fn staged_as_spelled(root: &Path, path: &Path) -> bool {
             let mut parts = rest.components().peekable();
             parts.peek().is_some() && parts.all(|part| matches!(part, Component::Normal(_)))
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::fs::File;
+    use std::path::PathBuf;
+
+    use super::{ImportGrants, SourceRefused};
+
+    thread_local! {
+        /// Picks examined on this thread; `admit_run` does not leave the calling thread.
+        static VISITS: Cell<usize> = const { Cell::new(0) };
+    }
+
+    pub(super) fn visit() {
+        VISITS.with(|visits| visits.set(visits.get() + 1));
+    }
+
+    /// VERIFY-6030B finding 1: one pick is kept whole with no cap, so admitting it must not
+    /// compare each of its paths against every other one (20k paths took 76 s that way).
+    #[test]
+    fn a_20k_path_pick_is_admitted_in_linear_lookups() {
+        const PICKED: usize = 20_000;
+        let dir = tempfile::tempdir().unwrap();
+        let picked: Vec<PathBuf> = (0..PICKED)
+            .map(|i| {
+                let path = dir.path().join(format!("{i}.md"));
+                File::create(&path).unwrap();
+                path
+            })
+            .collect();
+        let paths: Vec<String> = picked
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        let depth = picked[0].components().count();
+        let grants = ImportGrants::default();
+        grants.grant_run(&picked);
+
+        VISITS.with(|visits| visits.set(0));
+        grants.admit_run(&paths).expect("every path of the pick");
+        let visits = VISITS.with(Cell::get);
+
+        assert!(
+            visits <= PICKED * depth,
+            "{visits} visits for {PICKED} paths of depth {depth}"
+        );
+        assert!(matches!(
+            grants.admit_run(&paths[..1]),
+            Err(SourceRefused::NotPicked)
+        ));
+    }
 }
