@@ -36,6 +36,8 @@ final class LensViewModel {
             }
         }
     }
+    /// Pages changed after the user edited `editableText`; edits are never overwritten silently.
+    private(set) var isEditedTextStale = false
     private(set) var saveState: LensSaveState = .idle
     private(set) var hasEverCapturedPages = false
     private(set) var shouldDismissOnEmptyCancel = false
@@ -46,7 +48,8 @@ final class LensViewModel {
     @ObservationIgnored private let imageEncoder: LensImageEncodeAction
     @ObservationIgnored private let clock: @Sendable () -> Date
 
-    @ObservationIgnored private var cachedOCRPages: [UUID: LensOCRPage] = [:]
+    @ObservationIgnored private var ocrCache = LensOCRPageCache()
+    @ObservationIgnored private var lastAssembledText = ""
     @ObservationIgnored private var ocrTask: Task<Void, Never>?
     @ObservationIgnored private var ocrGeneration: UInt64 = 0
     @ObservationIgnored private var hasUserSelectedOutputMode = false
@@ -161,17 +164,17 @@ final class LensViewModel {
     func removePage(id: UUID) {
         guard !saveState.isBusy, let index = pages.firstIndex(where: { $0.id == id }) else { return }
         pages.remove(at: index)
-        cachedOCRPages.removeValue(forKey: id)
+        ocrCache.remove(id)
         if selectedPageId == id {
             selectedPageId = pages.isEmpty ? nil : pages[min(index, pages.count - 1)].id
         }
-        refreshOCR()
+        if pages.isEmpty { refreshOCR() } else { reassembleOCR() }
     }
 
     func movePage(fromOffsets source: IndexSet, toOffset destination: Int) {
         guard !saveState.isBusy, !pages.isEmpty else { return }
         pages.move(fromOffsets: source, toOffset: destination)
-        refreshOCR()
+        reassembleOCR()
     }
 
     func movePage(id: UUID, by delta: Int) {
@@ -180,20 +183,22 @@ final class LensViewModel {
         guard target >= 0, target < pages.count else { return }
         let page = pages.remove(at: index)
         pages.insert(page, at: target)
-        refreshOCR()
+        reassembleOCR()
     }
 
     func retakeAll() {
         guard !saveState.isBusy else { return }
         cancelOCR()
         pages.removeAll()
-        cachedOCRPages.removeAll()
+        ocrCache.removeAll()
         selectedPageId = nil
         ocrState = .idle
-        hasUserEditedText = false
-        applyAutoOCRText("")
+        applyAssembledOCRText("")
         saveState = .idle
     }
+
+    /// Replaces the user's edited text with the text recognized from the current pages.
+    func applyAssembledOCRText() { applyAssembledOCRText(lastAssembledText) }
 
     func handleInitialCaptureCancelled() {
         if request.initialSource != .chooseSource, !hasEverCapturedPages, pages.isEmpty {
@@ -231,7 +236,7 @@ final class LensViewModel {
         saveState = .saving
         switch await saveAction(payload, currentDestination) {
         case let .success(receipt):
-            saveState = .idle
+            saveState = .saved
             return receipt
         case let .failure(error):
             saveState = .failed(error)
@@ -253,7 +258,7 @@ private extension LensViewModel {
         case .searchablePDF, .documentAndText:
             saveState = .buildingPDF
             if ocrState.isRunning, let inFlight = ocrTask { await inFlight.value }
-            let ocrPages = currentOCRPages(for: snapshot)
+            let ocrPages = ocrCache.assemble(snapshot, fillingGaps: false)
             guard let pdfData = await pdfBuilder(images, ocrPages) else {
                 Log.capture.error("lens searchable pdf build failed", .code("lens.pdf.buildFailed"))
                 saveState = .failed(ErrorMapping.lensPDFBuildFailed)
@@ -281,17 +286,25 @@ private extension LensViewModel {
         ocrTask = nil
     }
 
+    /// Page order or membership changed. A running batch publishes in the
+    /// current page order when it finishes, so it is never cancelled here.
+    func reassembleOCR() {
+        guard !ocrState.isRunning else { return }
+        refreshOCR()
+    }
+
     func refreshOCR(force: Bool = false) {
         cancelOCR()
         guard !pages.isEmpty else {
             ocrState = .idle
+            lastAssembledText = ""
             if !hasUserEditedText { applyAutoOCRText("") }
             return
         }
-        if force, pages.allSatisfy({ cachedOCRPages[$0.id] != nil }) {
-            cachedOCRPages.removeAll()
+        if force, pages.allSatisfy({ ocrCache.contains($0.id) }) {
+            ocrCache.removeAll()
         }
-        let missing = pages.filter { cachedOCRPages[$0.id] == nil }
+        let missing = pages.filter { !ocrCache.contains($0.id) }
         if missing.isEmpty {
             publishAssembledOCRDocument()
             return
@@ -314,13 +327,14 @@ private extension LensViewModel {
         do {
             let doc = try await recognizer.recognize(images: missing.map(\.image)) { done, _ in
                 Task { @MainActor [weak self] in
-                    guard let self, self.ocrGeneration == generation else { return }
+                    guard let self, self.ocrGeneration == generation, self.ocrState.isRunning else { return }
                     self.ocrState = .running(completed: min(cachedCount + done, totalCount), total: totalCount)
                 }
             }
             guard !Task.isCancelled, ocrGeneration == generation else { return }
-            for (offset, page) in missing.enumerated() where offset < doc.pages.count {
-                cachedOCRPages[page.id] = doc.pages[offset]
+            for (offset, page) in missing.enumerated()
+                where offset < doc.pages.count && pages.contains(where: { $0.id == page.id }) {
+                ocrCache.store(doc.pages[offset], for: page.id)
             }
             publishAssembledOCRDocument()
         } catch is CancellationError {
@@ -333,18 +347,23 @@ private extension LensViewModel {
     }
 
     func publishAssembledOCRDocument() {
-        let assembledPages: [LensOCRPage] = pages.enumerated().map { index, page in
-            if let cached = cachedOCRPages[page.id] {
-                return LensOCRPage(pageIndex: index, lines: cached.lines, fullText: cached.fullText)
-            }
-            return LensOCRPage(pageIndex: index, lines: [], fullText: "")
-        }
+        let assembledPages = ocrCache.assemble(pages, fillingGaps: true)
         ocrState = .ready(LensOCRDocument(pages: assembledPages))
+        let assembledText = LensTextFormatter.format(chunks: assembledPages.map(\.fullText)).plainText
         if !hasUserEditedText {
-            let formatted = LensTextFormatter.format(chunks: assembledPages.map(\.fullText))
-            applyAutoOCRText(formatted.plainText)
+            applyAutoOCRText(assembledText)
+        } else if assembledText != lastAssembledText {
+            isEditedTextStale = true
         }
+        lastAssembledText = assembledText
         prefillSuggestedTitleIfNeeded()
+    }
+
+    func applyAssembledOCRText(_ text: String) {
+        hasUserEditedText = false
+        isEditedTextStale = false
+        lastAssembledText = text
+        applyAutoOCRText(text)
     }
 
     func applyAutoOCRText(_ text: String) {
@@ -375,13 +394,6 @@ private extension LensViewModel {
                 destination = .newNote(title: suggestedTitle, folderPath: folder)
                 isUpdatingDestinationInternally = false
             }
-        }
-    }
-
-    func currentOCRPages(for snapshot: [LensCapturedPage]) -> [LensOCRPage] {
-        snapshot.enumerated().compactMap { index, page in
-            guard let cached = cachedOCRPages[page.id] else { return nil }
-            return LensOCRPage(pageIndex: index, lines: cached.lines, fullText: cached.fullText)
         }
     }
 }

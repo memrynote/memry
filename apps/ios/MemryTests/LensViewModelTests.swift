@@ -193,7 +193,7 @@ struct LensViewModelTests {
         #expect(harness.live?.inserted.map(\.kind) == ["file", "paragraph", "paragraph"])
         #expect(harness.syncs == 1)
         #expect(harness.reindexes == 1)
-        #expect(model.saveState == .idle)
+        #expect(model.saveState == .saved)
     }
 
     @Test("Save exposes buildingPDF and saving states, blocks re-entrant saves, and surfaces failures")
@@ -385,18 +385,30 @@ final class StubLensOCR: LensTextRecognizing, @unchecked Sendable {
     private struct State {
         var batches: [[LensOCRPage]]
         var batchImageCounts: [Int] = []
+        var startedBatchCounts: [Int] = []
         var failFirstCall: Bool
     }
 
     private let state: Mutex<State>
     private let gate: AsyncGate?
+    private let lateProgress: AsyncGate?
 
-    init(pagesByBatch: [[LensOCRPage]], failFirstCall: Bool = false, gate: AsyncGate? = nil) {
+    /// `lateProgress` delivers one extra final progress callback after the batch
+    /// has returned, once the gate opens, to model a late Vision progress hop.
+    init(
+        pagesByBatch: [[LensOCRPage]],
+        failFirstCall: Bool = false,
+        gate: AsyncGate? = nil,
+        lateProgress: AsyncGate? = nil
+    ) {
         state = Mutex(State(batches: pagesByBatch, failFirstCall: failFirstCall))
         self.gate = gate
+        self.lateProgress = lateProgress
     }
 
     var batchImageCounts: [Int] { state.withLock { $0.batchImageCounts } }
+    /// Batches Vision was asked to start, including ones cancelled before finishing.
+    var startedBatchCounts: [Int] { state.withLock { $0.startedBatchCounts } }
 
     func recognize(image: UIImage) async throws -> LensOCRPage {
         let doc = try await recognize(images: [image], onProgress: nil)
@@ -407,6 +419,7 @@ final class StubLensOCR: LensTextRecognizing, @unchecked Sendable {
         images: [UIImage],
         onProgress: (@Sendable (Int, Int) -> Void)?
     ) async throws -> LensOCRDocument {
+        state.withLock { $0.startedBatchCounts.append(images.count) }
         if let gate { await gate.wait() }
         try Task.checkCancellation()
         let nextPages: [LensOCRPage] = try state.withLock { box in
@@ -419,6 +432,13 @@ final class StubLensOCR: LensTextRecognizing, @unchecked Sendable {
         }
         for index in 0..<images.count {
             onProgress?(index + 1, images.count)
+        }
+        if let lateProgress, let onProgress {
+            let total = images.count
+            Task.detached {
+                await lateProgress.wait()
+                onProgress(total, total)
+            }
         }
         return LensOCRDocument(pages: nextPages)
     }

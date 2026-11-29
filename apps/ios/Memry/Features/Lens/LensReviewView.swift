@@ -20,6 +20,7 @@ struct LensReviewView: View {
     var isFeatureOn: (AppFeature) -> Bool = { LocalSettings.shared.isOn($0) }
 
     @FocusState private var isOCREditorFocused: Bool
+    @State private var pendingDiscard: LensDiscardIntent?
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -54,6 +55,20 @@ struct LensReviewView: View {
         } message: {
             Text(model.saveState.failure?.guidance ?? "")
         }
+        .confirmationDialog(
+            pendingDiscard?.title ?? "",
+            isPresented: Binding(
+                get: { pendingDiscard != nil },
+                set: { if !$0 { pendingDiscard = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingDiscard
+        ) { intent in
+            Button(intent.confirmTitle, role: .destructive) { discard(intent) }
+            Button("Keep editing", role: .cancel) {}
+        } message: { _ in
+            Text("Your scanned pages and recognized text will be discarded.")
+        }
         .calmAnimation(.fast, value: model.outputMode)
         .calmAnimation(.fast, value: model.ocrState.isRunning)
     }
@@ -66,7 +81,7 @@ struct LensReviewView: View {
                 pageStrip(previewHeight: 240)
                 outputModeSection
                 if model.outputMode.includesText {
-                    ocrPreviewSection
+                    LensOCRPreviewSection(model: model, isEditorFocused: $isOCREditorFocused)
                 }
                 destinationSection
             }
@@ -95,7 +110,7 @@ struct LensReviewView: View {
                     VStack(alignment: .leading, spacing: Tokens.Space.section) {
                         outputModeSection
                         if model.outputMode.includesText {
-                            ocrPreviewSection
+                            LensOCRPreviewSection(model: model, isEditorFocused: $isOCREditorFocused)
                         }
                         destinationSection
                     }
@@ -179,108 +194,6 @@ struct LensReviewView: View {
 }
 
 private extension LensReviewView {
-    var ocrPreviewSection: some View {
-        VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            ocrHeader
-            switch model.ocrState {
-            case .idle:
-                EmptyView()
-            case let .running(completed, total):
-                ocrRunningRow(completed: completed, total: total)
-            case let .failed(error):
-                ErrorNotice(error: error, code: nil)
-                Button("Retry text recognition") { model.retryOCR() }
-                    .memrySecondaryAction()
-                    .accessibilityIdentifier("lens.review.retryOCR")
-            case .ready:
-                if model.ocrFoundNoText && !model.hasRecognizedOrEditedText {
-                    noTextNotice
-                }
-                ocrEditorBox
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    var ocrHeader: some View {
-        let headerLayout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.tight))
-            : AnyLayout(HStackLayout(spacing: Tokens.Space.small))
-        return headerLayout {
-            Text("Recognized text")
-                .font(Tokens.Typography.label.font)
-                .foregroundStyle(Tokens.Text.secondary.color)
-            if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
-            if case .ready = model.ocrState, model.hasRecognizedOrEditedText {
-                Text("Editable before saving")
-                    .font(Tokens.Typography.caption.font)
-                    .foregroundStyle(Tokens.Text.tertiary.color)
-            }
-        }
-    }
-
-    func ocrRunningRow(completed: Int, total: Int) -> some View {
-        HStack(spacing: Tokens.Space.small) {
-            ProgressView()
-                .controlSize(.small)
-            Text(total > 1 ? "Recognizing text (\(completed) of \(total))..." : "Recognizing text...")
-                .font(Tokens.Typography.supporting.font)
-                .foregroundStyle(Tokens.Text.secondary.color)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Tokens.Space.medium)
-        .background(Tokens.Canvas.surface.color, in: .rect(cornerRadius: Tokens.Radius.control))
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("lens.review.ocrProgress")
-    }
-
-    var noTextNotice: some View {
-        HStack(alignment: .top, spacing: Tokens.Space.small) {
-            Image(systemName: "text.magnifyingglass")
-                .font(Tokens.Typography.supporting.font)
-                .foregroundStyle(Tokens.Text.secondary.color)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Tokens.Space.tight) {
-                Text("No text was found on this scan.")
-                    .font(Tokens.Typography.supporting.font.weight(.medium))
-                    .foregroundStyle(Tokens.Text.primary.color)
-                Text(
-                    model.outputMode == .ocrText
-                        ? "Type text below to save as text, or switch to Searchable PDF or Image."
-                        : "Your document will still be saved. You can also type notes below."
-                )
-                .font(Tokens.Typography.caption.font)
-                .foregroundStyle(Tokens.Text.secondary.color)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Tokens.Space.medium)
-        .background(Tokens.Canvas.surface.color, in: .rect(cornerRadius: Tokens.Radius.control))
-        .overlay {
-            RoundedRectangle(cornerRadius: Tokens.Radius.control)
-                .strokeBorder(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("lens.review.ocrEmptyNotice")
-    }
-
-    var ocrEditorBox: some View {
-        TextEditor(text: $model.editableText)
-            .focused($isOCREditorFocused)
-            .font(Tokens.Typography.body.font)
-            .foregroundStyle(Tokens.Text.primary.color)
-            .scrollContentBackground(.hidden)
-            .padding(Tokens.Space.small)
-            .frame(minHeight: 112, maxHeight: 200)
-            .background(Tokens.Canvas.surface.color, in: .rect(cornerRadius: Tokens.Radius.control))
-            .overlay {
-                RoundedRectangle(cornerRadius: Tokens.Radius.control)
-                    .strokeBorder(Tokens.Line.border.color, lineWidth: Tokens.Size.hairline)
-            }
-            .accessibilityLabel("Recognized text")
-            .accessibilityIdentifier("lens.review.ocrEditor")
-    }
-
     var destinationSection: some View {
         LensDestinationPicker(
             destination: $model.destination,
@@ -308,7 +221,7 @@ private extension LensReviewView {
                 }
             } label: {
                 HStack(spacing: Tokens.Space.small) {
-                    if model.saveState.isBusy {
+                    if model.saveState == .buildingPDF || model.saveState == .saving {
                         ProgressView()
                             .controlSize(.small)
                             .tint(Tokens.Interaction.actionForeground.color)
@@ -330,6 +243,7 @@ private extension LensReviewView {
         switch model.saveState {
         case .buildingPDF: "Building searchable PDF..."
         case .saving: "Saving..."
+        case .saved: "Saved"
         case .idle, .failed: "Save"
         }
     }
@@ -341,7 +255,7 @@ private extension LensReviewView {
         ToolbarItem(placement: .cancellationAction) {
             Button(LensCopy.cancel) {
                 isOCREditorFocused = false
-                onCancel()
+                pendingDiscard = .cancel
             }
             .disabled(model.saveState.isBusy)
         }
@@ -368,7 +282,7 @@ private extension LensReviewView {
                 }
                 Divider()
                 Button(role: .destructive) {
-                    model.retakeAll()
+                    pendingDiscard = .retakeAll
                 } label: {
                     Label("Retake all", systemImage: "arrow.counterclockwise")
                 }
@@ -387,10 +301,38 @@ private extension LensReviewView {
         }
     }
 
+    func discard(_ intent: LensDiscardIntent) {
+        switch intent {
+        case .cancel: onCancel()
+        case .retakeAll: model.retakeAll()
+        }
+    }
+
     var saveFailurePresented: Binding<Bool> {
         Binding(
             get: { model.saveState.failure != nil },
             set: { if !$0 { model.dismissSaveFailure() } }
         )
+    }
+}
+
+/// Destructive review actions confirmed first. Review only shows with pages,
+/// so both always have pages (and possibly edited text) to lose.
+enum LensDiscardIntent: Equatable {
+    case cancel
+    case retakeAll
+
+    var title: String {
+        switch self {
+        case .cancel: "Discard this scan?"
+        case .retakeAll: "Retake all pages?"
+        }
+    }
+
+    var confirmTitle: String {
+        switch self {
+        case .cancel: "Discard"
+        case .retakeAll: "Retake all"
+        }
     }
 }

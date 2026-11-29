@@ -16,6 +16,7 @@ struct LensPageStripView: View {
     let onMoveStep: (UUID, Int) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.layoutDirection) private var layoutDirection
 
     private var selectedIndex: Int {
         guard let selectedPageId,
@@ -224,7 +225,8 @@ struct LensPageStripView: View {
         }
         .buttonStyle(.plain)
         .disabled(!isEditingEnabled)
-        .offset(x: 6, y: -6)
+        // `.offset` is not mirrored; push the badge outward past the trailing corner.
+        .offset(x: layoutDirection == .rightToLeft ? -6 : 6, y: -6)
         .accessibilityLabel("Delete page \(index + 1)")
         .accessibilityIdentifier("lens.review.deletePage.\(index)")
     }

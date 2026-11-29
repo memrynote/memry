@@ -7,34 +7,24 @@ import UIKit
 // requested capture source immediately, dismisses cleanly on cancel-with-zero-
 // pages, falls back to `LensSourceChooserView` when hardware is unavailable
 // (for example on Simulator), keeps `.restricted` distinct from `.denied`, and
-// hands off to `LensReviewView` as soon as at least one page lands.
+// hands off to `LensReviewView` as soon as at least one page lands. Source and
+// permission routing lives in `LensFlowController`.
 
 struct LensFlowSheet: View {
-    private enum ActiveFullScreenCapture: Identifiable {
-        case documentScan
-        case cameraPhoto
-
-        var id: Int { hashValue }
-    }
-
-    @State private var model: LensViewModel
-    private let availability: any LensCaptureAvailability
+    @State private var flow: LensFlowController
     private let folders: [FolderSummary]
     private let notes: [NoteSummary]
     private let onSaved: (LensReceipt) -> Void
     private let onCancel: (() -> Void)?
 
-    @State private var activeCapture: ActiveFullScreenCapture?
-    @State private var isPhotoPickerPresented = false
     @State private var pickedPhotoItems: [PhotosPickerItem] = []
-    @State private var isLoadingPhotos = false
     @State private var photoLoadError: UserFacingError?
-    @State private var permissionBlock: LensPermissionBlock?
-    @State private var hasTriggeredInitialLaunch = false
     @State private var photoCancelCheckTask: Task<Void, Never>?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+
+    private var model: LensViewModel { flow.model }
 
     init(
         request: LensLaunchRequest,
@@ -46,16 +36,14 @@ struct LensFlowSheet: View {
         onCancel: (() -> Void)? = nil,
         onSaved: @escaping (LensReceipt) -> Void
     ) {
-        _model = State(initialValue: LensViewModel(
-            request: request,
-            pipeline: pipeline,
-            recognizer: recognizer
-        ))
-        self.availability = availability
-        self.folders = folders
-        self.notes = notes
-        self.onCancel = onCancel
-        self.onSaved = onSaved
+        self.init(
+            model: LensViewModel(request: request, pipeline: pipeline, recognizer: recognizer),
+            folders: folders,
+            notes: notes,
+            availability: availability,
+            onCancel: onCancel,
+            onSaved: onSaved
+        )
     }
 
     init(
@@ -66,8 +54,7 @@ struct LensFlowSheet: View {
         onCancel: (() -> Void)? = nil,
         onSaved: @escaping (LensReceipt) -> Void
     ) {
-        _model = State(initialValue: model)
-        self.availability = availability
+        _flow = State(initialValue: LensFlowController(model: model, availability: availability))
         self.folders = folders
         self.notes = notes
         self.onCancel = onCancel
@@ -76,52 +63,51 @@ struct LensFlowSheet: View {
 
     var body: some View {
         Group {
-            if let permissionBlock {
-                LensCameraPermissionView(
-                    block: permissionBlock,
-                    onOpenSettings: { openSettings() },
-                    onChoosePhotos: {
-                        self.permissionBlock = nil
-                        launchSource(.photoLibrary)
-                    },
-                    onCancel: { cancelSheet() }
-                )
-            } else if !model.pages.isEmpty {
+            switch flow.screen {
+            case .review:
                 LensReviewView(
                     model: model,
                     folders: folders,
                     notes: notes,
-                    isDocumentScannerSupported: availability.isDocumentScannerSupported,
-                    isCameraAvailable: availability.isCameraAvailable,
-                    onAddPages: { launchSource($0) },
+                    isDocumentScannerSupported: flow.availability.isDocumentScannerSupported,
+                    isCameraAvailable: flow.availability.isCameraAvailable,
+                    onAddPages: { source in Task { await flow.launch(source) } },
                     onSaved: { receipt in
                         onSaved(receipt)
                         dismiss()
                     },
                     onCancel: { cancelSheet() }
                 )
-            } else if isLoadingPhotos {
+                .sheet(
+                    item: reviewPermissionBinding,
+                    onDismiss: { flow.permissionSheetDismissed() },
+                    content: { permissionView($0) }
+                )
+            case let .permission(block):
+                permissionView(block)
+            case .loadingPhotos:
                 loadingPhotosView
-            } else {
+            case .chooser:
                 LensSourceChooserView(
-                    isDocumentScannerSupported: availability.isDocumentScannerSupported,
-                    isCameraAvailable: availability.isCameraAvailable,
-                    onSelect: { launchSource($0) },
+                    isDocumentScannerSupported: flow.availability.isDocumentScannerSupported,
+                    isCameraAvailable: flow.availability.isCameraAvailable,
+                    onSelect: { source in Task { await flow.launch(source) } },
                     onCancel: { cancelSheet() }
                 )
             }
         }
-        .task { await triggerInitialLaunchIfNeeded() }
+        .interactiveDismissDisabled(!model.pages.isEmpty || model.saveState.isBusy)
+        .task { await flow.triggerInitialLaunchIfNeeded() }
         .task { await watchAppDidBecomeActive() }
         .onDisappear {
             photoCancelCheckTask?.cancel()
             model.cancelPendingWork()
         }
-        .fullScreenCover(item: $activeCapture, onDismiss: dismissIfEmptyAfterInitialCancel) { source in
+        .fullScreenCover(item: $flow.activeCapture, onDismiss: dismissIfEmptyAfterInitialCancel) { source in
             fullScreenCaptureView(for: source)
         }
         .photosPicker(
-            isPresented: $isPhotoPickerPresented,
+            isPresented: $flow.isPhotoPickerPresented,
             selection: $pickedPhotoItems,
             maxSelectionCount: max(1, model.remainingPageCapacity),
             matching: .images
@@ -132,7 +118,7 @@ struct LensFlowSheet: View {
             pickedPhotoItems = []
             loadPickedPhotos(items)
         }
-        .onChange(of: isPhotoPickerPresented) { wasPresented, isPresented in
+        .onChange(of: flow.isPhotoPickerPresented) { wasPresented, isPresented in
             if wasPresented, !isPresented {
                 schedulePhotoPickerCancelCheck()
             }
@@ -150,8 +136,26 @@ struct LensFlowSheet: View {
         }
     }
 
+    private var reviewPermissionBinding: Binding<LensPermissionBlock?> {
+        Binding(
+            get: { flow.reviewPermissionBlock },
+            set: { if $0 == nil { _ = flow.cancelPermissionBlock() } }
+        )
+    }
+
+    private func permissionView(_ block: LensPermissionBlock) -> some View {
+        LensCameraPermissionView(
+            block: block,
+            onOpenSettings: { openSettings() },
+            onChoosePhotos: { flow.choosePhotosFromPermissionBlock() },
+            onCancel: {
+                if flow.cancelPermissionBlock() { cancelSheet() }
+            }
+        )
+    }
+
     @ViewBuilder
-    private func fullScreenCaptureView(for source: ActiveFullScreenCapture) -> some View {
+    private func fullScreenCaptureView(for source: LensFullScreenCapture) -> some View {
         switch source {
         case .documentScan:
             NoteDocumentScanner { scanned in
@@ -160,7 +164,7 @@ struct LensFlowSheet: View {
             .ignoresSafeArea()
         case .cameraPhoto:
             InboxCameraPicker { data in
-                if let image = UIImage(data: data) {
+                if let image = LensImageImport.downsample(data) {
                     model.appendPages([image], from: .cameraPhoto)
                 }
             }
@@ -185,62 +189,9 @@ struct LensFlowSheet: View {
 
     // MARK: - Source Orchestration
 
-    private func triggerInitialLaunchIfNeeded() async {
-        guard !hasTriggeredInitialLaunch else { return }
-        hasTriggeredInitialLaunch = true
-        guard model.pages.isEmpty else { return }
-        switch model.request.initialSource {
-        case .chooseSource:
-            return
-        case .documentScan:
-            guard availability.isDocumentScannerSupported else { return }
-            await launchCameraBackedSource(.documentScan)
-        case .cameraPhoto:
-            guard availability.isCameraAvailable else { return }
-            await launchCameraBackedSource(.cameraPhoto)
-        case .photoLibrary:
-            isPhotoPickerPresented = true
-        }
-    }
-
-    private func launchSource(_ source: LensCaptureSource) {
-        switch source {
-        case .documentScan:
-            guard availability.isDocumentScannerSupported else { return }
-            Task { await launchCameraBackedSource(.documentScan) }
-        case .cameraPhoto:
-            guard availability.isCameraAvailable else { return }
-            Task { await launchCameraBackedSource(.cameraPhoto) }
-        case .photoLibrary:
-            isPhotoPickerPresented = true
-        case .chooseSource:
-            break
-        }
-    }
-
-    private func launchCameraBackedSource(_ target: ActiveFullScreenCapture) async {
-        var status = availability.cameraAuthorizationStatus()
-        if status == .notDetermined {
-            _ = await availability.requestCameraAccess()
-            status = availability.cameraAuthorizationStatus()
-        }
-        switch status {
-        case .authorized:
-            permissionBlock = nil
-            activeCapture = target
-        case .restricted:
-            permissionBlock = .restricted
-        case .denied, .unrecognized, .notDetermined:
-            permissionBlock = .denied
-        }
-    }
-
     private func watchAppDidBecomeActive() async {
         for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification) {
-            guard permissionBlock != nil else { continue }
-            if availability.cameraAuthorizationStatus() == .authorized {
-                permissionBlock = nil
-            }
+            flow.refreshPermissionAfterActivation()
         }
     }
 
@@ -248,7 +199,8 @@ struct LensFlowSheet: View {
         photoCancelCheckTask?.cancel()
         photoCancelCheckTask = Task { @MainActor in
             await Task.yield()
-            guard !Task.isCancelled, !isPhotoPickerPresented, pickedPhotoItems.isEmpty, !isLoadingPhotos else {
+            guard !Task.isCancelled, !flow.isPhotoPickerPresented, pickedPhotoItems.isEmpty,
+                  !flow.isLoadingPhotos else {
                 return
             }
             dismissIfEmptyAfterInitialCancel()
@@ -256,19 +208,19 @@ struct LensFlowSheet: View {
     }
 
     private func loadPickedPhotos(_ items: [PhotosPickerItem]) {
-        isLoadingPhotos = true
+        flow.isLoadingPhotos = true
         Task {
             var images: [UIImage] = []
             var hadFailure = false
             for item in items {
                 if let data = try? await item.loadTransferable(type: Data.self),
-                   let image = UIImage(data: data) {
+                   let image = await Task.detached(operation: { LensImageImport.downsample(data) }).value {
                     images.append(image)
                 } else {
                     hadFailure = true
                 }
             }
-            isLoadingPhotos = false
+            flow.isLoadingPhotos = false
             if !images.isEmpty {
                 model.appendPages(images, from: .photoLibrary)
             }

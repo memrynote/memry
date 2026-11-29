@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import UIKit
 import VisionKit
 
@@ -75,16 +76,18 @@ enum LensOCRState: Equatable, Sendable {
     }
 }
 
-/// Lifecycle of building and persisting the chosen Lens output.
+/// Lifecycle of building and persisting the chosen Lens output. `.saved` is
+/// terminal: the sheet is closing and a second Save would duplicate the write.
 enum LensSaveState: Equatable, Sendable {
     case idle
     case buildingPDF
     case saving
+    case saved
     case failed(UserFacingError)
 
     var isBusy: Bool {
         switch self {
-        case .buildingPDF, .saving: true
+        case .buildingPDF, .saving, .saved: true
         case .idle, .failed: false
         }
     }
@@ -97,9 +100,29 @@ enum LensSaveState: Equatable, Sendable {
 
 /// Camera permission block rendered by `LensCameraPermissionView`.
 /// `.restricted` (MDM/Screen Time, no Settings button) stays separate from `.denied`.
-enum LensPermissionBlock: Equatable, Sendable {
+enum LensPermissionBlock: Equatable, Sendable, Identifiable {
     case denied
     case restricted
+
+    var id: Self { self }
+}
+
+/// Decodes imported photos straight to the OCR/PDF working size so a large
+/// library pick never holds full-resolution bitmaps in memory.
+enum LensImageImport {
+    static func downsample(_ data: Data, maxLongEdge: CGFloat = VisionLensOCR.maxPDFRenderLongEdge) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxLongEdge
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        return UIImage(cgImage: cgImage)
+    }
 }
 
 /// Hardware and camera-permission probe for `LensFlowSheet`.

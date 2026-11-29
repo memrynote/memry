@@ -69,12 +69,15 @@ struct LensReviewRenderTests {
         )
     ]
 
-    @Test("LensReviewView and LensFlowSheet render cleanly across iPhone, iPad, Dark, AX5, and RTL")
-    func renderMatrixAcrossDevicesAndAppearances() async throws {
-        let snapshotDir = ProcessInfo.processInfo.environment["MEMRY_LENS_SNAPSHOT_DIR"]
-        if let snapshotDir {
-            try FileManager.default.createDirectory(atPath: snapshotDir, withIntermediateDirectories: true)
-        }
+    nonisolated private static let snapshotDir = ProcessInfo.processInfo.environment["MEMRY_LENS_SNAPSHOT_DIR"]
+
+    /// Manual review harness, not a regression check: writes PNGs of the Lens
+    /// screens across iPhone, iPad, Dark, AX5, and RTL for a person to inspect.
+    /// Run with `TEST_RUNNER_MEMRY_LENS_SNAPSHOT_DIR=<dir>`.
+    @Test("Export Lens review PNGs for manual inspection", .enabled(if: snapshotDir != nil))
+    func exportRenderMatrix() async throws {
+        let snapshotDir = try #require(Self.snapshotDir)
+        try FileManager.default.createDirectory(atPath: snapshotDir, withIntermediateDirectories: true)
 
         for item in Self.renderCases {
             let model = await makePopulatedModel(mode: item.mode, emptyOCR: item.emptyOCR)
@@ -103,16 +106,30 @@ struct LensReviewRenderTests {
                 style: item.style,
                 rtl: item.layoutDirection == .rightToLeft
             )
-            #expect(image.size == item.size)
-            if let snapshotDir {
-                try savePNG(image, to: "\(snapshotDir)/\(item.name).png")
-            }
+            try savePNG(image, to: "\(snapshotDir)/\(item.name).png")
+        }
+
+        let staleCases: [(String, DynamicTypeSize)] = [
+            ("iphone-stale-text-notice", .large), ("iphone-stale-text-ax5", .accessibility5)
+        ]
+        for (name, size) in staleCases {
+            let model = await makePopulatedModel(mode: .ocrText, emptyOCR: false, staleText: true)
+            let review = LensReviewView(
+                model: model, folders: sampleFolders, notes: sampleNotes,
+                isDocumentScannerSupported: true, isCameraAvailable: true,
+                onAddPages: { _ in }, onSaved: { _ in }, onCancel: {},
+                today: "2099-06-15", defaultFolder: "Finance", isFeatureOn: { _ in true }
+            )
+            .environment(\.horizontalSizeClass, .compact)
+            .environment(\.dynamicTypeSize, size)
+            let image = renderView(review, size: CGSize(width: 393, height: 1700), style: .light)
+            try savePNG(image, to: "\(snapshotDir)/\(name).png")
         }
 
         try verifyChooserAndPermissionScreens(snapshotDir: snapshotDir)
     }
 
-    private func verifyChooserAndPermissionScreens(snapshotDir: String?) throws {
+    private func verifyChooserAndPermissionScreens(snapshotDir: String) throws {
         let chooser = LensSourceChooserView(
             isDocumentScannerSupported: false,
             isCameraAvailable: false,
@@ -120,10 +137,7 @@ struct LensReviewRenderTests {
             onCancel: {}
         )
         let chooserImage = renderView(chooser, size: CGSize(width: 393, height: 852), style: .light)
-        #expect(chooserImage.size == CGSize(width: 393, height: 852))
-        if let snapshotDir {
-            try savePNG(chooserImage, to: "\(snapshotDir)/iphone-source-chooser.png")
-        }
+        try savePNG(chooserImage, to: "\(snapshotDir)/iphone-source-chooser.png")
 
         for block in [LensPermissionBlock.denied, .restricted] {
             let notice = LensCameraPermissionView(
@@ -133,15 +147,14 @@ struct LensReviewRenderTests {
                 onCancel: {}
             )
             let img = renderView(notice, size: CGSize(width: 393, height: 852), style: .light)
-            #expect(img.size == CGSize(width: 393, height: 852))
-            if let snapshotDir {
-                let suffix = block == .denied ? "denied" : "restricted"
-                try savePNG(img, to: "\(snapshotDir)/iphone-permission-\(suffix).png")
-            }
+            let suffix = block == .denied ? "denied" : "restricted"
+            try savePNG(img, to: "\(snapshotDir)/iphone-permission-\(suffix).png")
         }
     }
 
-    private func makePopulatedModel(mode: LensOutputMode, emptyOCR: Bool) async -> LensViewModel {
+    private func makePopulatedModel(
+        mode: LensOutputMode, emptyOCR: Bool, staleText: Bool = false
+    ) async -> LensViewModel {
         let pages: [LensOCRPage] = emptyOCR
             ? [LensOCRPage(pageIndex: 0, lines: [], fullText: "")]
             : [
@@ -163,7 +176,7 @@ struct LensReviewRenderTests {
             source: .documentScan,
             destination: .newNote(title: "", folderPath: "Finance"),
             harness: LensHarness(),
-            ocr: StubLensOCR(pagesByBatch: [pages])
+            ocr: StubLensOCR(pagesByBatch: [pages, [LensOCRPage(pageIndex: 0, lines: [], fullText: "Appendix")]])
         )
         let docPages = emptyOCR
             ? [makeDocumentPageImage(heading: "Blank Scan", accent: .systemGray4)]
@@ -174,6 +187,11 @@ struct LensReviewRenderTests {
         model.appendPages(docPages, from: .documentScan)
         await waitUntil { if case .ready = model.ocrState { true } else { false } }
         model.outputMode = mode
+        if staleText {
+            model.editableText = "Q3 Architecture Review (edited)"
+            model.appendPages([makeDocumentPageImage(heading: "Appendix", accent: .systemGreen)])
+            await waitUntil { model.isEditedTextStale }
+        }
         return model
     }
 
