@@ -13,6 +13,7 @@
 pub mod apple_journal;
 pub mod assets;
 pub mod bear;
+pub mod checklist;
 pub mod context;
 pub mod csv;
 pub mod csv_lex;

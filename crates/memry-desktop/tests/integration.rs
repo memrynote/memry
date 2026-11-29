@@ -235,6 +235,8 @@ mod icons;
 mod image_embedding_lane;
 #[path = "image_processing.rs"]
 mod image_processing;
+#[path = "import_checklist.rs"]
+mod import_checklist;
 #[path = "import_copy.rs"]
 mod import_copy;
 #[path = "import_runner.rs"]

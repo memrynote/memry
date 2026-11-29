@@ -115,6 +115,15 @@ impl ImportTaskWrites {
         })
     }
 
+    /// `getTaskById(db, id) !== undefined`. A read that fails is logged and answers `false`:
+    /// the checklist step then files the line top-level rather than under a dangling parent.
+    pub fn task_exists(&self, id: &str) -> bool {
+        self.tasks.get(id).map(|task| task.is_some()).unwrap_or_else(|error| {
+            tracing::warn!(scope = "import", %error, "reading an imported checklist's parent task failed");
+            false
+        })
+    }
+
     /// NotePlan's and the checklist step's `createTask`.
     pub fn create_task(&self, task: ImportedTask) -> Result<String, SinkError> {
         self.create(NewDesktopTask {
