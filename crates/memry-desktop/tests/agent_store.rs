@@ -163,6 +163,8 @@ async fn eventually(what: &str, done: impl Fn() -> bool) {
     panic!("never happened: {what}");
 }
 
+const TITLE: &str = "Zebra launch plan";
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_two_turn_conversation_leaves_no_title_or_text_in_plain_sqlite() {
     let f = Fixture::new(true);
@@ -171,10 +173,15 @@ async fn a_two_turn_conversation_leaves_no_title_or_text_in_plain_sqlite() {
     assert!(store.history_persisted());
     let records = store.records();
     let conversation = records
-        .create_conversation(&new_conversation("Zebra launch plan"))
+        .create_conversation(&new_conversation(TITLE))
         .unwrap();
+    // Every plaintext this test writes. Each holds a space, which the base64
+    // of a sealed column (A-Za-z0-9+/=) never does, so a hit is a real leak;
+    // a bare word such as `Ask` appears in ciphertext by chance.
+    let mut secrets = vec![TITLE.to_string()];
     for turn in ["walrus", "narwhal"] {
-        let question = json!({"role": "user", "data": {"text": format!("Ask {turn}")}});
+        let ask = format!("Ask {turn}");
+        let question = json!({"role": "user", "data": {"text": ask}});
         let user = NewMessage {
             role: "user",
             ..message(&conversation.id, &question, "completed")
@@ -184,13 +191,15 @@ async fn a_two_turn_conversation_leaves_no_title_or_text_in_plain_sqlite() {
         let streaming = records
             .append_message(&message(&conversation.id, &empty, "streaming"))
             .unwrap();
-        let partial = reply(&format!("Partial {turn}"));
+        let partial_text = format!("Partial {turn}");
+        let partial = reply(&partial_text);
         let edit = MessageEdit {
             content: Some(&partial),
             attachments: None,
         };
         records.update_streaming(&streaming.id, &edit).unwrap();
-        let answer = reply(&format!("Answer {turn}"));
+        let answer_text = format!("Answer {turn}");
+        let answer = reply(&answer_text);
         let edit = MessageEdit {
             content: Some(&answer),
             attachments: None,
@@ -198,6 +207,7 @@ async fn a_two_turn_conversation_leaves_no_title_or_text_in_plain_sqlite() {
         records
             .finalize_message(&streaming.id, "completed", &edit)
             .unwrap();
+        secrets.extend([ask, partial_text, answer_text]);
     }
     assert_eq!(records.messages(&conversation.id).unwrap().len(), 4);
 
@@ -217,9 +227,9 @@ async fn a_two_turn_conversation_leaves_no_title_or_text_in_plain_sqlite() {
         "outbox",
     ] {
         let text = cells(&conn, table).join("\n");
-        for secret in ["Zebra", "walrus", "narwhal", "Partial", "Answer", "Ask"] {
+        for secret in &secrets {
             assert!(
-                !text.contains(secret),
+                !text.contains(secret.as_str()),
                 "{table} holds `{secret}` in plain text"
             );
         }

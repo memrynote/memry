@@ -1,22 +1,26 @@
 //! The Google pull (`google/sync-service.ts` `syncGoogleCalendarNow`, `syncGoogleCalendarSource`)
 //! and its runner (`google/google-sync-runner.ts`): every selected Google calendar of an account
 //! this device holds a token for is listed (a sync token, else 90 days back and 365 ahead) and
-//! the core applies the answer (`VaultCalendar::google_apply_pull`). A refused or missing sync
+//! the core applies the answer (`VaultCalendar::google_pull`). A refused or missing sync
 //! token pulls the calendar in full. One calendar failing marks its row and the pass goes on.
 //!
 //! The runner is owned by the session like [`super::runner::CalendarRunner`]: the open hook and a
 //! connect start it, a close, a disconnect of every account and the `stop-schedulers` step stop
-//! it, so no pull outlives its vault.
+//! it, so no pull outlives its vault. A wake and a focus of the main window ask the polling task
+//! for a pass now (`triggerGoogleCalendarSyncNow`), within Electron's cooldowns.
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_records::CalendarSourceRecord;
+use memry_core::domain::calendar_items::providers::google::Pulled;
 use serde_json::Value;
 use tokio::runtime::Handle;
+use tokio::sync::{Notify, broadcast};
 use tokio_util::sync::CancellationToken;
 
 use super::google::auth::PROVIDER;
@@ -25,6 +29,7 @@ use super::google_accounts::{GoogleAccountError, GoogleAccounts, blocking};
 use super::runner::STOP_WAIT;
 use super::zones::named_zones;
 use crate::session::{OpenStage, OpenVault, Session};
+use crate::shell::power::PowerEvent;
 use crate::shell::shutdown::StepFn;
 
 /// `RUN_INTERVAL_MS`.
@@ -32,17 +37,33 @@ pub const TICK: Duration = Duration::from_secs(5 * 60);
 const SCOPE: &str = "calendar_google_sync";
 const DAY_MS: i64 = 86_400_000;
 
+/// What a pass changed (`emitCalendarChanged`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CalendarChange {
+    /// A calendar row whose answer listed events, or that a failure was written to
+    /// (`entityType: 'calendar_source'`). Listed events need not have changed: Electron sends one
+    /// after every successful pass.
+    Source(String),
+    /// A Memry event a Google edit was written onto (`entityType: 'calendar_event'`,
+    /// `write-engine.ts` `applyGoogleCalendarWriteback`).
+    Event(String),
+}
+
+pub type OnCalendarChanged = Arc<dyn Fn(CalendarChange) + Send + Sync>;
+
 pub struct GoogleSync {
     accounts: Arc<GoogleAccounts>,
     /// `runExclusive(GOOGLE_SYNC_KEY)`: a pass while one runs is skipped.
     running: tokio::sync::Mutex<()>,
+    on_changed: OnCalendarChanged,
 }
 
 impl GoogleSync {
-    pub fn new(accounts: Arc<GoogleAccounts>) -> Arc<Self> {
+    pub fn new(accounts: Arc<GoogleAccounts>, on_changed: OnCalendarChanged) -> Arc<Self> {
         Arc::new(Self {
             accounts,
             running: tokio::sync::Mutex::new(()),
+            on_changed,
         })
     }
 
@@ -65,26 +86,39 @@ impl GoogleSync {
         let sources = blocking(move || reader.sources()).await??;
         let mut first = None;
         for source in sources.iter().filter(|s| pulled(s, &local)) {
-            if let Err(error) = self.sync_source(&calendar, source).await {
-                tracing::warn!(
-                    scope = SCOPE,
-                    source = %source.id,
-                    "Google calendar sync failed; continuing with the other calendars: {error}"
-                );
-                let (writer, id, text) = (calendar.clone(), source.id.clone(), error.to_string());
-                blocking(move || writer.provider_source_error(id, text)).await??;
-                first.get_or_insert(error);
+            match self.sync_source(&calendar, source).await {
+                Ok(pulled) => {
+                    for id in pulled.events {
+                        (self.on_changed)(CalendarChange::Event(id));
+                    }
+                    if pulled.listed > 0 {
+                        (self.on_changed)(CalendarChange::Source(source.id.clone()));
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        scope = SCOPE,
+                        source = %source.id,
+                        "Google calendar sync failed; continuing with the other calendars: {error}"
+                    );
+                    let (writer, id, text) =
+                        (calendar.clone(), source.id.clone(), error.to_string());
+                    blocking(move || writer.provider_source_error(id, text)).await??;
+                    (self.on_changed)(CalendarChange::Source(source.id.clone()));
+                    first.get_or_insert(error);
+                }
             }
         }
         first.map_or(Ok(()), Err)
     }
 
-    /// `syncGoogleCalendarSourceInner`, without the incremental-suspension metadata.
+    /// `syncGoogleCalendarSourceInner`, without the incremental-suspension metadata. What the core
+    /// applied.
     async fn sync_source(
         &self,
         calendar: &Arc<VaultCalendar>,
         source: &CalendarSourceRecord,
-    ) -> Result<(), GoogleAccountError> {
+    ) -> Result<Pulled, GoogleAccountError> {
         let account = source.account_id.as_deref().unwrap_or_default();
         let client = GoogleCalendarClient::new(self.accounts.auth(), account)?;
         let cursor = source.sync_cursor.clone().filter(|c| !c.is_empty());
@@ -108,8 +142,7 @@ impl GoogleSync {
             source.remote_id.clone(),
         );
         let next = page.next_sync_cursor;
-        blocking(move || writer.google_apply_pull(id, remote, events, next, zones)).await??;
-        Ok(())
+        Ok(blocking(move || writer.google_pull(id, remote, events, next, zones)).await??)
     }
 }
 
@@ -158,17 +191,61 @@ fn now_ms() -> i64 {
     jiff::Timestamp::now().as_millisecond()
 }
 
+/// Why a pass is asked for now (`triggerGoogleCalendarSyncNow(reason)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trigger {
+    /// `powerMonitor` `resume` (`system-resume`).
+    Resume,
+    /// The main window gained focus (`WINDOW_FOCUS_REASON`).
+    Focus,
+}
+
+impl Trigger {
+    /// `TRIGGER_COOLDOWN_MS`, and `FOCUS_TRIGGER_COOLDOWN_MS` for a focus: since the last trigger
+    /// of any reason that got past its cooldown.
+    fn cooldown(self) -> Duration {
+        match self {
+            Self::Resume => Duration::from_secs(10),
+            Self::Focus => Duration::from_secs(2 * 60),
+        }
+    }
+}
+
+/// What a [`GoogleRunner::trigger`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Triggered {
+    /// The polling task runs a pass now.
+    Pass,
+    /// No task polls: no vault open, no account connected here, signed out or shut down.
+    NotPolling,
+    Cooldown,
+    /// A pass runs now; the trigger coalesces into it (`runExclusive` skips).
+    Busy,
+}
+
 struct Running {
     vault: OpenVault,
     cancel: CancellationToken,
     /// Disconnected once the task has ended.
     ended: mpsc::Receiver<()>,
+    /// Wakes the task from its wait between passes.
+    wake: Arc<Notify>,
+    /// The task waits between passes, ready for `wake`.
+    idle: Arc<AtomicBool>,
+}
+
+impl Running {
+    fn alive(&self) -> bool {
+        matches!(self.ended.try_recv(), Err(TryRecvError::Empty))
+    }
 }
 
 #[derive(Default)]
 struct State {
     halted: bool,
     running: Option<Running>,
+    /// `lastTriggerAt`.
+    last_trigger: Option<Instant>,
 }
 
 /// `startGoogleCalendarSyncRunner` / `stopGoogleCalendarSyncRunner`.
@@ -260,19 +337,21 @@ impl GoogleRunner {
         {
             return;
         }
-        if let Some(running) = &state.running {
-            let alive = matches!(running.ended.try_recv(), Err(TryRecvError::Empty));
-            if alive && Arc::ptr_eq(&running.vault.vault, &open.vault) {
-                return;
-            }
+        if let Some(running) = &state.running
+            && running.alive()
+            && Arc::ptr_eq(&running.vault.vault, &open.vault)
+        {
+            return;
         }
         if let Some(previous) = state.running.take() {
             previous.cancel.cancel();
         }
         let cancel = CancellationToken::new();
         let (ended_tx, ended) = mpsc::channel::<()>();
+        let (wake, idle) = (Arc::new(Notify::new()), Arc::new(AtomicBool::new(false)));
         let (sync, vault, token, tick) =
             (self.sync.clone(), open.clone(), cancel.clone(), self.tick);
+        let (waker, waiting) = (wake.clone(), idle.clone());
         self.runtime.spawn(async move {
             let _ended = ended_tx;
             match sync.connected(&vault).await {
@@ -293,16 +372,73 @@ impl GoogleRunner {
                         tracing::warn!(scope = SCOPE, "Google Calendar sync pass failed: {error}");
                     },
                 }
+                // Registered before `idle` reads true, so no trigger that sees it is lost.
+                let woken = waker.notified();
+                tokio::pin!(woken);
+                woken.as_mut().enable();
+                waiting.store(true, Ordering::SeqCst);
                 tokio::select! {
                     () = token.cancelled() => break,
                     () = tokio::time::sleep(tick) => {}
+                    () = &mut woken => {}
                 }
+                waiting.store(false, Ordering::SeqCst);
             }
         });
         state.running = Some(Running {
             vault: open.clone(),
             cancel,
             ended,
+            wake,
+            idle,
+        });
+    }
+
+    /// `triggerGoogleCalendarSyncNow(reason)`: a pass now from the polling task, unless none
+    /// polls, the reason's cooldown has not passed, or a pass runs (it coalesces into that one).
+    pub fn trigger(&self, reason: Trigger) -> Triggered {
+        self.trigger_at(reason, Instant::now())
+    }
+
+    /// [`Self::trigger`] at `now`.
+    pub fn trigger_at(&self, reason: Trigger, now: Instant) -> Triggered {
+        let mut state = lock(&self.state);
+        let Some((wake, idle)) = state
+            .running
+            .as_ref()
+            .filter(|running| running.alive())
+            .map(|running| (running.wake.clone(), running.idle.clone()))
+        else {
+            return Triggered::NotPolling;
+        };
+        if state
+            .last_trigger
+            .is_some_and(|last| now.saturating_duration_since(last) < reason.cooldown())
+        {
+            return Triggered::Cooldown;
+        }
+        state.last_trigger = Some(now);
+        if !idle.load(Ordering::SeqCst) {
+            return Triggered::Busy;
+        }
+        wake.notify_waiters();
+        Triggered::Pass
+    }
+
+    /// Triggers a pass at every wake (`powerMonitor.on('resume')`); a lagged receiver may have
+    /// missed one. Ends with the power channel.
+    pub fn listen(self: &Arc<Self>, mut power: broadcast::Receiver<PowerEvent>) {
+        let runner = self.clone();
+        self.runtime.spawn(async move {
+            loop {
+                match power.recv().await {
+                    Ok(PowerEvent::Resume) | Err(broadcast::error::RecvError::Lagged(_)) => {
+                        runner.trigger(Trigger::Resume);
+                    }
+                    Ok(_) => {}
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
         });
     }
 
@@ -366,7 +502,15 @@ impl GoogleRunner {
         lock(&self.state)
             .running
             .as_ref()
-            .is_some_and(|r| matches!(r.ended.try_recv(), Err(TryRecvError::Empty)))
+            .is_some_and(Running::alive)
+    }
+
+    /// A task polls and waits between passes.
+    pub fn is_idle(&self) -> bool {
+        lock(&self.state)
+            .running
+            .as_ref()
+            .is_some_and(|r| r.alive() && r.idle.load(Ordering::SeqCst))
     }
 }
 

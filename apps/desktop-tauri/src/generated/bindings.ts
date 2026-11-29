@@ -279,6 +279,17 @@ export const commands = {
 	/**  Saves how the cover sits in its band; only the fields that changed are sent. */
 	homePagesSetCoverFraming: (id: string, changes: CoverFramingInput) => __TAURI_INVOKE<HomePageView>("home_pages_set_cover_framing", { id, changes }),
 	homePagesUpdate: (input: HomePageUpdateInput) => __TAURI_INVOKE<HomePageView>("home_pages_update", { input }),
+	/**
+	 *  `import:cancel`: the run of `importId` stops at its importer's next check. An id with no
+	 *  run in flight is a no-op, as in Electron.
+	 */
+	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
+	/**
+	 *  `import:start`: runs the import and answers its summary. A run that failed as a whole (an
+	 *  unknown importer, a folder that could not be listed) rejects with its message, as
+	 *  Electron's envelope carried it.
+	 */
+	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
 	importReadwiseAckErrorToast: () => __TAURI_INVOKE<boolean>("import_readwise_ack_error_toast"),
 	/**  `import:readwise:cancel`: stops the run in progress at its next book. */
@@ -1331,6 +1342,7 @@ export const events = {
 	homePageCreatedEvent: makeEvent<HomePageCreatedEvent, HomePageCreatedEvent>("home-page-created-event"),
 	homePageDeletedEvent: makeEvent<HomePageDeletedEvent, HomePageDeletedEvent>("home-page-deleted-event"),
 	homePageUpdatedEvent: makeEvent<HomePageUpdatedEvent, HomePageUpdatedEvent>("home-page-updated-event"),
+	importProgressEvent: makeEvent<ImportProgressEvent, ImportProgressEvent>("import-progress-event"),
 	importReadwiseStatusChangedEvent: makeEvent<ImportReadwiseStatusChangedEvent, ImportReadwiseStatusChangedEvent>("import-readwise-status-changed-event"),
 	inboxArchivedEvent: makeEvent<InboxArchivedEvent, InboxArchivedEvent>("inbox-archived-event"),
 	inboxCapturedEvent: makeEvent<InboxCapturedEvent, InboxCapturedEvent>("inbox-captured-event"),
@@ -2928,6 +2940,11 @@ export type ExportResult = {
 	error?: string | null,
 };
 
+export type FailedItem = {
+	item: string,
+	error: string,
+};
+
 export type FailureDetail = {
 	httpStatus?: number | null,
 	serverCode?: string | null,
@@ -3434,6 +3451,11 @@ export type ImpactQuery = { kind: "remove-field"; tag: string; name: string } | 
 /**  `ImpactResult`. */
 export type ImpactView = { kind: "remove-field"; filled: number; empty: number } | { kind: "rename-field"; notes: number; tasks: number; tags: string[] } | { kind: "delete-tag"; notes: number; tasks: number; values: number; fields: number; templateName: string | null } | { kind: "set-extends"; notes: number; gained: string[]; lost: string[] } | { kind: "become-objects"; notes: number };
 
+/**  `ImportCancelSchema`. */
+export type ImportCancelInput = {
+	importId: string,
+};
+
 /**  `{ canceled, filePaths }` of `notes:show-import-dialog`. */
 export type ImportDialogResult = {
 	canceled: boolean,
@@ -3464,10 +3486,70 @@ export type ImportFilesToProjectResult = {
 };
 
 /**
+ *  `ImportMessage`: a code the renderer translates, the English text it shows otherwise, and
+ *  the values the translation interpolates (strings or numbers, in insertion order).
+ */
+export type ImportMessage = {
+	code?: string | null,
+	message: string,
+	params?: { [key in string]: Value } | null,
+};
+
+export type ImportPhase = "scanning" | "importing" | "done";
+
+/**
+ *  `ImportProgressEvent`: the whole state of a run, sent on every change. Only the last one,
+ *  `done`, carries the summary.
+ */
+export type ImportProgress = {
+	importId: string,
+	phase: ImportPhase,
+	status: ImportText,
+	imported: number,
+	attachments: number,
+	skipped: number,
+	failed: number,
+	completed: number,
+	total: number,
+	done: boolean,
+	summary?: ImportSummary | null,
+};
+
+/**
+ *  `ImportProgressEvent`: the whole state of a run, keyed by `importId`, sent to every window
+ *  on each change the runner lets through; the last one is `done` and carries the summary.
+ */
+export type ImportProgressEvent = ImportProgress;
+
+/**
  *  The Readwise run started, moved on, ended or failed (`import:readwise:status-changed`): the
  *  page reads the status again.
  */
 export type ImportReadwiseStatusChangedEvent = null;
+
+/**  `ImportStartSchema`. */
+export type ImportStartInput = {
+	importId: string,
+	importerId: string,
+	sourcePaths: string[],
+	options?: { [key in string]: Value } | null,
+};
+
+/**  `ImportSummaryResult`. */
+export type ImportSummary = {
+	imported: number,
+	attachments: number,
+	skipped: number,
+	failed: FailedItem[],
+	/**  Absent when nothing was skipped with a reason. */
+	skippedReasons?: SkippedGroup[] | null,
+};
+
+/**
+ *  `string | ImportMessage` (`ImportPreviewMessage`): a status line, warning or skip reason.
+ *  Plain text renders verbatim; payloads of older builds carry it.
+ */
+export type ImportText = string | ImportMessage;
 
 /**  `ImportedFileInfo`. */
 export type ImportedFileInfo = {
@@ -5908,6 +5990,12 @@ export type SimilarNotesResponse = {
 
 /**  `NoteSizeClass`. */
 export type SizeClass = "note" | "large-file";
+
+/**  `ImportSkippedGroup`: skipped items of one reason. */
+export type SkippedGroup = {
+	reason: ImportText,
+	count: number,
+};
 
 export type SkippedKind = "code" | "table" | "image" | "callout" | "embed" | "other";
 
