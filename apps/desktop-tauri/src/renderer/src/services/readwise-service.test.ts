@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   commands: {
     importReadwiseStatus: vi.fn(),
     importReadwiseConnect: vi.fn(),
+    importReadwiseTakeOver: vi.fn(),
     importReadwiseDisconnect: vi.fn(),
     importReadwiseSyncNow: vi.fn(),
     importReadwiseSetOptions: vi.fn(),
@@ -33,6 +34,23 @@ describe('readwise-service', () => {
     await expect(readwiseService.status()).resolves.toBe(status)
     await expect(readwiseService.connect({ token: 'pasted' })).resolves.toBe(status)
     expect(mocks.commands.importReadwiseConnect).toHaveBeenCalledWith('pasted')
+  })
+
+  it('takes Readwise over with the pasted token and answers the status or the sentence', async () => {
+    const status = { connected: true, thisDevicePulls: true }
+    mocks.commands.importReadwiseTakeOver.mockResolvedValueOnce(status)
+    await expect(readwiseService.takeOver({ token: 'pasted' })).resolves.toBe(status)
+    expect(mocks.commands.importReadwiseTakeOver).toHaveBeenCalledWith('pasted')
+
+    mocks.commands.importReadwiseTakeOver.mockRejectedValueOnce({
+      kind: 'internal',
+      code: 'readwise_take_over_failed',
+      message: 'Turn on sync to move Readwise between devices.'
+    })
+    await expect(readwiseService.takeOver({ token: 'pasted' })).resolves.toEqual({
+      success: false,
+      error: 'Turn on sync to move Readwise between devices.'
+    })
   })
 
   it("answers a failure in Electron's envelope with the command's sentence", async () => {

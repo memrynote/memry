@@ -14,7 +14,7 @@ read by another must be byte-identical where this chapter says it is.
 directions, through `Converter` (`crates/memry-core/src/markdown/convert/api.rs:39`), and the
 `markdown-convert` vector class is the proof that it matches the TypeScript converter below. A
 build without the feature, which is the iOS build, never serialises a document to markdown, and
-it parses markdown in one module, `markdown_seed`, for the three writes of §12.1.0. Every other
+it parses markdown in one module, `markdown_seed`, for the four writes of §12.1.0. Every other
 path carries markdown verbatim.**
 
 The TypeScript converter is a headless BlockNote editor in the Electron main process
@@ -27,37 +27,48 @@ converts no markdown. It changes a body through the core's block operations (`Bl
 
 The directions:
 
-| Direction              | Mechanism                                                                                                                                                                                                                                                                            |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| markdown to document   | `Converter::seed_body` (`crates/memry-core/src/markdown/convert/api.rs:114`), the port of `markdownToYFragment` (`apps/desktop/src/main/sync/blocknote-converter.ts:535`) with the repairs of §12.1.1; in the iOS build, `markdown_seed` for the two writes of §12.1.0 and no others |
-| document to markdown   | `Converter::serialize_note_body` (`crates/memry-core/src/markdown/convert/api.rs:184`), the port of the vault write-back's `serializeNoteBody` (`apps/desktop/src/main/sync/crdt-writeback.ts:598`)                                                                                  |
-| document to plain text | `extract_text`, a plain-text walk of the `prosemirror` fragment that keeps headings and list markers, drops everything else, and claims no markdown fidelity (§12.1.3)                                                                                                               |
+| Direction              | Mechanism                                                                                                                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| markdown to document   | `Converter::seed_body` (`crates/memry-core/src/markdown/convert/api.rs:114`), the port of `markdownToYFragment` (`apps/desktop/src/main/sync/blocknote-converter.ts:535`) with the repairs of §12.1.1; in the iOS build, `markdown_seed` for the four writes of §12.1.0 and no others |
+| document to markdown   | `Converter::serialize_note_body` (`crates/memry-core/src/markdown/convert/api.rs:184`), the port of the vault write-back's `serializeNoteBody` (`apps/desktop/src/main/sync/crdt-writeback.ts:598`)                                                                                   |
+| document to plain text | `extract_text`, a plain-text walk of the `prosemirror` fragment that keeps headings and list markers, drops everything else, and claims no markdown fidelity (§12.1.3)                                                                                                                |
 
 ### 12.1.0 The core's markdown seed
 
 `markdown_seed` (`crates/memry-core/src/crdt/markdown_seed/mod.rs`) builds blocks from markdown
-for three writes and no others:
+for four writes and no others:
 
-| Write                                | Entry point                                                                                                                                                                                                                                          | Rule                                                                                                                                                                         |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a journal day opened from a template | `seed_document` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:188`), called through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:213`) by `open_day_from_template` (`crates/memry-core/src/domain/journal_ops/seed.rs:112`) | seeds an **empty** body only. A body that holds anything is refused, because a second tree beside the first is the whole-fragment replace §12.5.0.1 forbids (`:182-187`)     |
-| a note created from a template       | `seed_document`, through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:213`), called by `create_note` in the note's create transaction (`crates/memry-core/src/domain/templates.rs:155`)                                         | seeds the new, empty body with the `{{title}}`-substituted content, the same bytes as the payload `content` and `seed_markdown`. The same empty-body rule as the journal row |
-| a filed inbox article                | `append_markdown_in` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:210`), through `append_markdown` (`crates/memry-core/src/domain/body_write.rs:116`)                                                                                           | appends after whatever the body holds, under the article's link mention, as desktop's `generateNoteContent` does (`apps/desktop/src/main/inbox/filing.ts:427-431`)           |
+| Write                                | Entry point                                                                                                                                                                                                                                          | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| a journal day opened from a template | `seed_document` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:378`), called through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:213`) by `open_day_from_template` (`crates/memry-core/src/domain/journal_ops/seed.rs:112`) | seeds an **empty** body only. A body that holds anything is refused, because a second tree beside the first is the whole-fragment replace §12.5.0.1 forbids (`:372-377`)                                                                                                                                                                                                                                                                                                                                                                                                                |
+| a note created from a template       | `seed_document`, through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:213`), called by `create_note` in the note's create transaction (`crates/memry-core/src/domain/templates.rs:155`)                                         | seeds the new, empty body with the `{{title}}`-substituted content, the same bytes as the payload `content` and `seed_markdown`. The same empty-body rule as the journal row                                                                                                                                                                                                                                                                                                                                                                                                            |
+| a filed inbox article                | `append_markdown_in` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:398`), through `append_markdown` (`crates/memry-core/src/domain/body_write.rs:116`)                                                                                           | appends after whatever the body holds, under the article's link mention, as desktop's `generateNoteContent` does (`apps/desktop/src/main/inbox/filing.ts:427-431`)                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| text pasted into a block on iOS      | `plan` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:255`), through `BlockEdit::PasteMarkdown` (`crates/memry-core/src/crdt/body_edit/paste.rs:25`)                                                                                              | reads the text as desktop's converter reads a vault file, not as BlockNote's own paste of `text/plain` (`apps/desktop/src/renderer/src/components/note/content-area/table-cell-paste.ts:69-88`), which builds no callout, math block, toggle or embed (`crates/memry-core/src/crdt/markdown_seed/mod.rs:18-22`); each `\r\n` and `\r` reads as `\n` (`:256-257`). The blocks go in at the caret: below the text before it, above the text after it, which moves to a block of the target's type, and in place of an empty block (`crates/memry-core/src/crdt/body_edit/paste.rs:50-60`) |
 
 **The seeded document MUST be the one desktop builds from the same bytes.** Each stage of
 desktop's conversion is ported with its quirks, and
 `packages/contracts/test-vectors/markdown-seed.json` pins the result, generated through the
-production parse path (`crates/memry-core/src/crdt/markdown_seed/mod.rs:11-18`). The supported
-set is the block types templates use: paragraphs, headings, bullet, numbered and check lists,
-quotes, code blocks, dividers, and inline bold, italic, strike, code and links. A construct
-outside it keeps its source lines as literal text, one paragraph per non-blank line. A construct
-that changes how desktop reads the whole text, such as a toggle, CriticMarkup, a link reference
-definition or a carriage return, sends every line there. No text is dropped (`:20-33`). A code
-block's `language` is its fence's info string, `""` for an untagged fence or an indented run,
-never BlockNote's `javascript` default (`packages/editor-schema/src/schema.ts:80-89`,
-`crates/memry-core/src/crdt/markdown_seed/blocks.rs:147-158`). An
-append also reads a line that is only an image as an image block, as desktop's editor does
-(`:206-209`).
+production parse path (`crates/memry-core/src/crdt/markdown_seed/mod.rs:12-22`). The built set
+is paragraphs, headings, bullet, numbered and check lists, quotes, code blocks, mermaid diagrams,
+dividers, pipe tables, images and videos (a line of their own, lifted out of a paragraph or a
+heading, or inline in a table cell), the YouTube, bookmark, whiteboard and file marker lines,
+callouts, `$$` math blocks, quotes with a blank `>` line between paragraphs, Memry's
+`<details data-memry-toggle>` toggles, and inline bold, italic, strike, code and links
+(`:24-33`). A construct outside it keeps its source lines as literal text, one paragraph per
+non-blank line. A construct that changes how desktop reads the whole text, such as CriticMarkup,
+a link reference definition or a column region, sends every line there. A fallback drops no
+text (`:35-45`). A built table drops the cells desktop's converter drops from the same row: each
+body row is cut to its header row's cell count, and a `|` inside a code span splits the cell like
+any other pipe, so text past that count is lost (`:46-49`,
+`crates/memry-core/src/crdt/markdown_seed/table.rs:96-123`). A callout or a structured quote is
+claimed only when serializing its parsed body gives back its bytes, as desktop claims it
+(`packages/editor-schema/src/blocks/markdown.ts:220-238`,
+`packages/editor-schema/src/blocks/quote.ts:150-167`); the core serializes the bodies it can
+reproduce exactly and keeps any other body literal
+(`crates/memry-core/src/crdt/markdown_seed/roundtrip.rs:1-6`). A code block's `language` is its
+fence's info string, `""` for an untagged fence or an indented run, never BlockNote's
+`javascript` default (`packages/editor-schema/src/schema.ts:80-89`,
+`crates/memry-core/src/crdt/markdown_seed/blocks.rs:205-228`).
 
 **Why the core parses here at all.** A day seeded from a template on the phone would otherwise
 hold only `seed_markdown` until desktop built its document, and the first keystroke on the phone
@@ -211,7 +222,7 @@ Desktop's seed MUST promote exactly these tokens. A token a seed leaves as text 
 each device's editor on open (`apps/desktop/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:234`),
 and two devices doing that before they sync merge two chips per mention (#3871, #4478). The
 core's `markdown_seed` keeps every token as text (§12.1.0,
-`crates/memry-core/src/crdt/markdown_seed/prepare.rs:94`), so a body it seeds reaches desktop
+`crates/memry-core/src/crdt/markdown_seed/prepare.rs:98`), so a body it seeds reaches desktop
 with its tokens unpromoted, desktop's editor promotes them on open, and the #3871 race remains
 for those bodies.
 
@@ -1048,8 +1059,9 @@ settings payload.
   is a free string in the CRDT (§12.9), so no node or attribute is added. A
   client that has no definition for a `type` it meets in a document renders
   `info` and writes the marker back unchanged.
-- **The Rust core needs no definitions.** It never parses `[!`; the seed sends
-  such a line to the desktop fallback (`crates/memry-core/src/crdt/markdown_seed/prepare.rs`).
+- **The Rust core needs no definitions.** Its seed claims a callout of a
+  built-in type only; a marker naming any other lowercase type keeps its run
+  as literal text (`crates/memry-core/src/crdt/markdown_seed/claims.rs:66-72`).
 
 ### 12.6.1 The view block is a code fence
 
@@ -1281,7 +1293,7 @@ in it matches, with one space on each side when the code opens or closes with
 a backtick or with a space on both ends
 (`packages/editor-schema/src/inline/link-code-spans.ts:16`, `:25`,
 `packages/editor-schema/src/parse-markdown.ts:326`;
-`crates/memry-core/src/crdt/markdown_seed/inline.rs:316`, `:343`). House style
+`crates/memry-core/src/crdt/markdown_seed/runs.rs:140`, `:167`). House style
 writes each code-span-shaped run of link text without escapes, so
 ``[`a*b`](u)`` comes back as written
 (`packages/editor-schema/src/inline/emphasis-runs.ts:127`).

@@ -16,6 +16,7 @@ mod read_journal;
 mod read_note;
 mod read_notes;
 mod read_tasks;
+mod view_file;
 
 use std::fmt::Display;
 use std::sync::Arc;
@@ -30,6 +31,7 @@ use crate::session::{OpenVault, Session};
 use crate::sync::ops::sync_eligible;
 
 pub use read_canvas::CANVAS_DISABLED;
+pub use view_file::FileViewer;
 
 /// The refusal of a call that reaches the host after its vault closed.
 pub const VAULT_CLOSED: &str = "The vault this agent was opened for is no longer open.";
@@ -38,6 +40,7 @@ pub struct DesktopToolHost {
     session: Session,
     vault_id: String,
     identity: Arc<dyn SecureStore>,
+    viewer: Option<FileViewer>,
 }
 
 impl DesktopToolHost {
@@ -47,6 +50,7 @@ impl DesktopToolHost {
             session,
             vault_id,
             identity,
+            viewer: None,
         }
     }
 
@@ -121,6 +125,7 @@ impl VaultToolHost for DesktopToolHost {
                 .map_err(internal)?
                 .map(ToolReply::new)
             }
+            view_file::TOOL => self.view_file(args).await,
             _ => Err(ToolError::new(
                 ToolErrorCode::Internal,
                 format!("{tool} is not available in this build yet."),

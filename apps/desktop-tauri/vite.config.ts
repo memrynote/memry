@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { excalidrawSubsetWorker } from './scripts/excalidraw-subset-worker-plugin'
@@ -23,6 +24,21 @@ const workspaceAliases = {
   '@memry/sync-core': resolve(workspaceRoot, 'packages/sync-core/src')
 } as const
 
+// The e2e build also emits the record page, `e2e/fixtures/record.html` (#3541). Rollup emits a
+// page only under the root, so Vite reads it as `src/renderer/record.html`; no other build has it.
+const e2eBuild = process.env.VITE_MEMRY_E2E === '1'
+const recordPage = resolve(appRoot, 'src/renderer/record.html')
+
+function e2eRecordPage(): Plugin {
+  return {
+    name: 'memry-e2e-record-page',
+    enforce: 'pre',
+    resolveId: (id) => (id === recordPage ? id : null),
+    load: (id) =>
+      id === recordPage ? readFileSync(resolve(appRoot, 'e2e/fixtures/record.html'), 'utf8') : null
+  }
+}
+
 export default defineConfig({
   root: resolve(appRoot, 'src/renderer'),
   base: './',
@@ -41,7 +57,12 @@ export default defineConfig({
       '@': resolve(appRoot, 'src/renderer/src')
     }
   },
-  plugins: [react(), tailwindcss(), excalidrawSubsetWorker()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    excalidrawSubsetWorker(),
+    ...(e2eBuild ? [e2eRecordPage()] : [])
+  ],
   // Excalidraw constructs its subset worker with `{ type: 'module' }`; see
   // scripts/excalidraw-subset-worker-plugin.ts.
   worker: { format: 'es' },
@@ -66,7 +87,10 @@ export default defineConfig({
     outDir: resolve(appRoot, 'dist/renderer'),
     emptyOutDir: true,
     rollupOptions: {
-      input: { index: resolve(appRoot, 'src/renderer/index.html') },
+      input: {
+        index: resolve(appRoot, 'src/renderer/index.html'),
+        ...(e2eBuild ? { record: recordPage } : {})
+      },
       // Every per-icon module in @hugeicons/core-free-icons tags its array literal with
       // /*#__PURE__*/, which rollup only reads on calls; left alone it emits one notice per icon.
       onwarn(warning, defaultHandler) {

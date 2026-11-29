@@ -62,9 +62,10 @@ describe('installPortedApi', () => {
 
     expect(typeof api.onReadwiseStatusChanged).toBe('function')
     expect(api.import.readwise.status).toBe(readwiseService.status)
+    expect(api.import.readwise.takeOver).toBe(readwiseService.takeOver)
     let pending: Promise<unknown> | undefined
     expect(() => {
-      pending = api.import.readwise.takeOver()
+      pending = api.import.readwise.reimportBook()
     }).not.toThrow()
     await expect(pending).rejects.toMatchObject({ name: 'NotPortedError' })
     expect(typeof api.import.preview).toBe('function')

@@ -228,7 +228,7 @@ fn sync_logout_forgets_google_calendar_tokens_when_the_account_teardown_fails() 
     drop(open);
     let accounts = Arc::new(GoogleAccounts::new(auth, mocked.store.clone()));
     let runner = GoogleRunner::new(
-        GoogleSync::new(accounts),
+        GoogleSync::new(accounts, Arc::new(|_| {})),
         session,
         tauri::async_runtime::handle().inner().clone(),
         google_sync::TICK,

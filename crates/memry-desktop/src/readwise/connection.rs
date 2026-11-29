@@ -24,6 +24,7 @@ use super::scheduler::{Cadence, ReadwiseRuns, SyncNowError};
 use super::telemetry::{ConnectSource, connected, disconnected};
 use super::token::ConnectError;
 use super::types::{FolderLayout, ReadwiseCategory};
+use crate::telemetry::events::TelemetryEvent;
 
 /// `ReadwiseFolderLayout`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -169,6 +170,9 @@ pub enum ConnectFailure {
     /// Another device pulls: this one takes over instead (D8).
     #[error("Readwise syncs on another device")]
     Elsewhere(Option<String>),
+    /// A takeover that sync's state does not allow.
+    #[error(transparent)]
+    Gate(PullGateError),
     #[error(transparent)]
     Token(#[from] ConnectError),
     #[error("{0}")]
@@ -235,10 +239,34 @@ pub fn sync_now_sentence(error: &SyncNowError) -> Sentence {
 pub fn connect_sentence(error: &ConnectFailure) -> Sentence {
     match error {
         ConnectFailure::Elsewhere(name) => Sentence::SyncsOnDevice(name.clone()),
+        ConnectFailure::Gate(error) => run_error_sentence(&RunError::Gate(error.clone()))
+            .unwrap_or_else(|| Sentence::Raw(error.to_string())),
         ConnectFailure::Token(ConnectError::Readwise(error)) => readwise_sentence(error),
         ConnectFailure::Token(error) => Sentence::Raw(error.to_string()),
         ConnectFailure::Failed(error) => Sentence::Raw(error.clone()),
     }
+}
+
+/// `trackConnect`: one `readwise_connected` per attempt, with the failure's code.
+pub(super) fn connect_event(
+    source: ConnectSource,
+    outcome: &Result<ReadwiseStatus, ConnectFailure>,
+) -> TelemetryEvent {
+    let error = match outcome {
+        Ok(_) => return connected(source, None),
+        Err(ConnectFailure::Token(ConnectError::Readwise(error))) => {
+            return connected(source, Some(error));
+        }
+        Err(error) => error,
+    };
+    let mut event = connected(source, None);
+    event.result = Some("failed".to_owned());
+    event.error_code = Some(match error {
+        ConnectFailure::Elsewhere(_) => "elsewhere".to_owned(),
+        ConnectFailure::Gate(error) => error.code().to_owned(),
+        _ => "unexpected".to_owned(),
+    });
+    event
 }
 
 fn options_view(group: &Value) -> ReadwiseOptionsView {
@@ -391,23 +419,7 @@ impl ReadwiseRuns {
         pasted: String,
     ) -> Result<ReadwiseStatus, ConnectFailure> {
         let outcome = self.connect_untracked(pasted).await;
-        // One `readwise_connected` per attempt, with the failure's code (`trackConnect`).
-        let event = match &outcome {
-            Ok(_) => connected(ConnectSource::Token, None),
-            Err(ConnectFailure::Token(ConnectError::Readwise(error))) => {
-                connected(ConnectSource::Token, Some(error))
-            }
-            Err(failure) => {
-                let mut event = connected(ConnectSource::Token, None);
-                event.result = Some("failed".to_owned());
-                event.error_code = Some(match failure {
-                    ConnectFailure::Elsewhere(_) => "elsewhere".to_owned(),
-                    _ => "unexpected".to_owned(),
-                });
-                event
-            }
-        };
-        (self.parts().track)(event);
+        (self.parts().track)(connect_event(ConnectSource::Token, &outcome));
         outcome
     }
 

@@ -1,0 +1,54 @@
+name: sccache
+description: >-
+  Compiles the job's Rust crates, and the C the cc crate builds, through sccache, with its cache in
+  Cloudflare R2: the memry-turbo-cache bucket under the sccache/ prefix (the Turbo Worker's keys live
+  under memry/), which the bucket's 30-day expiry rule keeps bounded. Swatinem/rust-cache restores
+  the dependencies a job's entry holds; sccache serves the crates that entry misses (the workspace
+  crates rust-cache never saves, a stale or evicted entry, a job with no entry) and shares them
+  across jobs, refs and the merge queue. Off, and the job compiles as before, when the R2 keys are
+  empty (a fork's or Dependabot's pull request) or the server does not start. No release workflow
+  uses it, so a cache entry never reaches a shipped binary. Run it after Swatinem/rust-cache, which
+  hashes RUSTC_WRAPPER into its key: set afterwards, the key is the same with sccache on or off.
+inputs:
+  access-key-id:
+    description: The R2 S3 access key id (secrets.SCCACHE_R2_ACCESS_KEY_ID)
+    required: true
+  secret-access-key:
+    description: The R2 S3 secret access key (secrets.SCCACHE_R2_SECRET_ACCESS_KEY)
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install sccache
+      id: install
+      if: inputs.access-key-id != '' && inputs.secret-access-key != ''
+      continue-on-error: true
+      uses: taiki-e/install-action@v2
+      with:
+        tool: sccache
+
+    # The server keeps the keys; later steps get only RUSTC_WRAPPER. It never idles out, and a client
+    # that cannot reach it compiles locally (SCCACHE_IGNORE_SERVER_IO_ERROR). sccache caches no
+    # incremental crate.
+    - name: Start sccache
+      if: steps.install.outcome == 'success'
+      shell: bash
+      env:
+        AWS_ACCESS_KEY_ID: ${{ inputs.access-key-id }}
+        AWS_SECRET_ACCESS_KEY: ${{ inputs.secret-access-key }}
+        SCCACHE_BUCKET: memry-turbo-cache
+        SCCACHE_ENDPOINT: https://47b83566bd8a59e0ff5ddb585f63de83.r2.cloudflarestorage.com
+        SCCACHE_REGION: auto
+        SCCACHE_S3_KEY_PREFIX: sccache/
+        SCCACHE_IDLE_TIMEOUT: '0'
+      run: |
+        if sccache --start-server && sccache --show-stats; then
+          {
+            echo RUSTC_WRAPPER=sccache
+            echo SCCACHE_IGNORE_SERVER_IO_ERROR=1
+            echo CARGO_INCREMENTAL=0
+          } >> "$GITHUB_ENV"
+        else
+          echo "::warning::sccache did not start; this job compiles without it"
+          sccache --stop-server || true
+        fi

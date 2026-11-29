@@ -57,6 +57,7 @@ fn pull(db: &Db, status: &'static str, at: i64) -> usize {
         )
     })
     .expect("pull")
+    .listed
 }
 
 fn query<T: rusqlite::types::FromSql + Send + 'static>(db: &Db, sql: &'static str) -> T {
