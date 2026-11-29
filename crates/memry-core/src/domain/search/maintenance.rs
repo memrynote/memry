@@ -266,7 +266,12 @@ fn note_content(
     now_ms: i64,
 ) -> Result<String, StorageError> {
     let body = body_text(data, id, now_ms)?;
-    let extracted = file_text::extracted_text_for(index, &FileTextOwner::note(id))?;
+    let owner = FileTextOwner::note(id);
+    let extracted = if file_text::validate_owner(&owner).is_ok() {
+        file_text::extracted_text_for(index, &owner)?
+    } else {
+        String::new()
+    };
     Ok(join_content(body, extracted))
 }
 

@@ -2,11 +2,12 @@
 //! text extraction across live notes, journal days, and inbox captures, while
 //! pruning orphaned `extracted_text` and `file_text_jobs` rows.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use rusqlite::Connection;
+use rusqlite::types::Value as SqlValue;
 use serde_json::Value;
 
 use crate::api::errors::StorageError;
@@ -55,8 +56,10 @@ pub fn collect_and_prune(
     index: &Connection,
     vault_dir: &Path,
 ) -> Result<Vec<AttachmentCandidate>, StorageError> {
-    let live_note_ids = live_ids(data, &["note", "journal"])?;
-    let live_inbox_ids = live_ids(data, &["inbox"])?;
+    let mut live_note_ids = live_ids(data, &["note", "journal"])?;
+    live_note_ids.retain(|id| file_text::validate_owner(&FileTextOwner::note(id)).is_ok());
+    let mut live_inbox_ids = live_ids(data, &["inbox"])?;
+    live_inbox_ids.retain(|id| file_text::validate_owner(&FileTextOwner::inbox(id)).is_ok());
 
     file_text::prune_orphans(index, &live_note_ids, &live_inbox_ids)?;
 
@@ -154,12 +157,13 @@ fn live_ids(data: &Connection, types: &[&str]) -> Result<HashSet<String>, Storag
     rows.map(|row| row.map_err(failed)).collect()
 }
 
-fn load_cached_attachments(data: &Connection) -> Result<HashMap<String, CachedRow>, StorageError> {
+fn load_cached_attachments(data: &Connection) -> Result<BTreeMap<String, CachedRow>, StorageError> {
     let mut stmt = data
         .prepare(
             "SELECT attachment_id, local_path, filename, mime_type, note_refs
                FROM attachments
-              WHERE local_path IS NOT NULL",
+              WHERE local_path IS NOT NULL
+              ORDER BY attachment_id",
         )
         .map_err(failed)?;
     let rows = stmt
@@ -181,7 +185,7 @@ fn load_cached_attachments(data: &Connection) -> Result<HashMap<String, CachedRo
         })
         .map_err(failed)?;
 
-    let mut out = HashMap::new();
+    let mut out = BTreeMap::new();
     for row in rows {
         let (id, entry) = row.map_err(failed)?;
         if is_plain_segment(&entry.local_path) {
@@ -194,7 +198,7 @@ fn load_cached_attachments(data: &Connection) -> Result<HashMap<String, CachedRo
 fn collect_note_candidates(
     data: &Connection,
     live_note_ids: &HashSet<String>,
-    cached: &HashMap<String, CachedRow>,
+    cached: &BTreeMap<String, CachedRow>,
     images_dir: &Path,
     own_files: &mut HashSet<(String, String)>,
     out: &mut Vec<AttachmentCandidate>,
@@ -203,7 +207,8 @@ fn collect_note_candidates(
         .prepare(
             "SELECT id, file_type, mime_type, attachment_id, attachment_references
                FROM notes
-              WHERE deleted_at IS NULL",
+              WHERE deleted_at IS NULL
+              ORDER BY id",
         )
         .map_err(failed)?;
     let rows = stmt
@@ -268,13 +273,17 @@ fn collect_note_candidates(
 fn collect_queued_upload_candidates(
     data: &Connection,
     live_note_ids: &HashSet<String>,
-    cached: &HashMap<String, CachedRow>,
+    cached: &BTreeMap<String, CachedRow>,
     images_dir: &Path,
     own_files: &HashSet<(String, String)>,
     out: &mut Vec<AttachmentCandidate>,
 ) -> Result<(), StorageError> {
     let mut stmt = data
-        .prepare("SELECT attachment_id, note_id FROM note_attachment_uploads")
+        .prepare(
+            "SELECT attachment_id, note_id
+               FROM note_attachment_uploads
+              ORDER BY attachment_id, note_id",
+        )
         .map_err(failed)?;
     let rows = stmt
         .query_map([], |row| {
@@ -309,7 +318,7 @@ fn collect_queued_upload_candidates(
 
 fn collect_note_ref_candidates(
     live_note_ids: &HashSet<String>,
-    cached: &HashMap<String, CachedRow>,
+    cached: &BTreeMap<String, CachedRow>,
     images_dir: &Path,
     own_files: &HashSet<(String, String)>,
     out: &mut Vec<AttachmentCandidate>,
@@ -340,10 +349,17 @@ fn collect_note_ref_candidates(
     }
 }
 
+fn loose_text(value: SqlValue) -> Option<String> {
+    match value {
+        SqlValue::Text(text) => Some(text),
+        _ => None,
+    }
+}
+
 fn collect_inbox_candidates(
     data: &Connection,
     live_inbox_ids: &HashSet<String>,
-    cached: &HashMap<String, CachedRow>,
+    cached: &BTreeMap<String, CachedRow>,
     vault_dir: &Path,
     images_dir: &Path,
     out: &mut Vec<AttachmentCandidate>,
@@ -352,17 +368,18 @@ fn collect_inbox_candidates(
         .prepare(
             "SELECT id, type, metadata, attachment_path, attachment_id
                FROM inbox_view
-              WHERE deleted_at IS NULL",
+              WHERE deleted_at IS NULL
+              ORDER BY id",
         )
         .map_err(failed)?;
     let rows = stmt
         .query_map([], |row| {
             Ok((
                 row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, Option<String>>(2)?,
-                row.get::<_, Option<String>>(3)?,
-                row.get::<_, Option<String>>(4)?,
+                loose_text(row.get::<_, SqlValue>(1)?),
+                loose_text(row.get::<_, SqlValue>(2)?),
+                loose_text(row.get::<_, SqlValue>(3)?),
+                loose_text(row.get::<_, SqlValue>(4)?),
             ))
         })
         .map_err(failed)?;
@@ -383,8 +400,12 @@ fn collect_inbox_candidates(
             .and_then(|path| capture_file_name(&item_id, path).map(|name| (path, name)));
 
         if let Some((path, filename)) = validated_name
-            && let Some(mime) =
-                resolve_indexable_mime(meta_mime.as_deref(), None, Some(filename), Some(&item_type))
+            && let Some(mime) = resolve_indexable_mime(
+                meta_mime.as_deref(),
+                None,
+                Some(filename),
+                item_type.as_deref(),
+            )
         {
             out.push(AttachmentCandidate {
                 owner: FileTextOwner::inbox(&item_id),
@@ -404,7 +425,7 @@ fn collect_inbox_candidates(
                 meta_mime.as_deref(),
                 entry.mime_type.as_deref(),
                 Some(&source),
-                Some(&item_type),
+                item_type.as_deref(),
             ) {
                 out.push(AttachmentCandidate {
                     owner: FileTextOwner::inbox(&item_id),

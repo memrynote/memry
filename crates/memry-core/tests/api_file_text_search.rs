@@ -648,3 +648,157 @@ fn uniffi_methods_reject_invalid_part_and_pending_finish() {
         Err(StorageError::Invalid { .. })
     ));
 }
+
+#[test]
+fn list_indexable_attachments_is_deterministic_for_duplicate_basenames() {
+    let (db, vault, dir) = scratch_vault("dup-basenames");
+    let images = dir.join("images");
+    write_note(&db, "n1", "Duplicates", "Two scans with the same filename");
+
+    // Seed 24 attachments sharing the same basename via `attachments.note_refs`.
+    // With a randomized HashMap, repeated calls select different local_paths;
+    // deterministic BTreeMap + SQL ORDER BY must always pick `att-00`.
+    let count = 24usize;
+    for i in 0..count {
+        let aid = format!("att-{i:02}");
+        std::fs::write(images.join(&aid), format!("%PDF-1.4 copy-{i:02}")).expect("write pdf");
+    }
+    db.call_blocking(|conn: &mut Connection| {
+        for i in (0..count).rev() {
+            let aid = format!("att-{i:02}");
+            attachments::put_manifest(conn, &aid, "{}", 16, "scan.pdf", "application/pdf")?;
+            attachments::record_download(conn, &aid, &aid, NOW)?;
+            conn.execute(
+                "UPDATE attachments SET note_refs = '[\"n1\"]' WHERE attachment_id = ?1",
+                params![aid],
+            )
+            .map_err(|e| StorageError::Failed {
+                what: e.to_string(),
+            })?;
+        }
+        Ok(())
+    })
+    .expect("seed duplicate basenames");
+
+    let search = vault.search(None).expect("search");
+    let expected_path = images.join("att-00").to_string_lossy().into_owned();
+    for _ in 0..8 {
+        let listed = search.list_indexable_attachments().expect("list");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].source, "scan.pdf");
+        assert_eq!(
+            listed[0].local_path, expected_path,
+            "duplicate-basename selection must deterministically pick the lowest attachment_id"
+        );
+    }
+}
+
+#[test]
+fn list_indexable_attachments_tolerates_non_string_inbox_attachment_fields() {
+    let (db, vault, dir) = scratch_vault("malformed-inbox");
+
+    // One valid inbox PDF alongside one synced capture with non-string attachmentPath / attachmentId.
+    let valid_rel = "attachments/inbox/ibx-good/good.pdf";
+    let valid_abs = dir.join(valid_rel);
+    std::fs::create_dir_all(valid_abs.parent().expect("parent")).expect("inbox dir");
+    std::fs::write(&valid_abs, b"%PDF-1.4 valid").expect("write valid pdf");
+    write_inbox_file(&db, "ibx-good", "Good scan", "pdf", valid_rel);
+    write_inbox_file(
+        &db,
+        "ibx-malformed",
+        "Malformed payload",
+        "pdf",
+        "attachments/inbox/ibx-malformed/x.pdf",
+    );
+
+    db.call_blocking(|conn: &mut Connection| {
+        conn.execute(
+            "UPDATE sync_items
+                SET payload = '{\"id\":\"ibx-malformed\",\"type\":\"pdf\",\"title\":\"Malformed\",\"attachmentPath\":123,\"attachmentId\":456}'
+              WHERE item_type = 'inbox' AND item_id = 'ibx-malformed'",
+            [],
+        )
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })?;
+        Ok(())
+    })
+    .expect("corrupt inbox json field types");
+
+    let search = vault.search(None).expect("search");
+    let listed = search
+        .list_indexable_attachments()
+        .expect("non-string attachmentPath must not fail vault listing");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].owner, FileTextOwner::inbox("ibx-good"));
+    assert_eq!(listed[0].source, "good.pdf");
+}
+
+#[test]
+fn reindex_and_list_indexable_attachments_tolerate_inbox_prefixed_note_id() {
+    let (db, vault, dir) = scratch_vault("legacy-note-id");
+    let images = dir.join("images");
+
+    write_note(&db, "n-normal", "Normal Note", "Normal body");
+    std::fs::write(images.join("att-legacy"), b"%PDF-1.4 legacy").expect("write legacy pdf");
+    std::fs::write(images.join("att-normal"), b"%PDF-1.4 normal").expect("write normal pdf");
+
+    // Seed a legacy/remote `inbox:legacy` note directly in SQLite (bypassing
+    // local `notes::create` id rules, matching a pulled or migrated row).
+    db.call_blocking(|conn: &mut Connection| {
+        let payload = json!({
+            "id": "inbox:legacy",
+            "title": "Legacy Note",
+            "createdAt": "2025-10-09T08:53:20.000Z",
+            "modifiedAt": "2025-10-09T08:53:20.000Z",
+        })
+        .to_string();
+        conn.execute(
+            "INSERT INTO sync_items (item_type, item_id, payload, payload_state, clock, updated_at)
+             VALUES ('note', 'inbox:legacy', ?1, 'present', '{}', ?2)",
+            params![payload, NOW],
+        )
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })?;
+        conn.execute(
+            "INSERT INTO notes (id, title, created_at, modified_at, synced_at, attachment_references)
+             VALUES ('inbox:legacy', 'Legacy Note', ?1, ?1, ?1, '[\"att-legacy\"]')",
+            params![NOW],
+        )
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })?;
+        for (aid, name) in [("att-legacy", "legacy.pdf"), ("att-normal", "normal.pdf")] {
+            attachments::put_manifest(conn, aid, "{}", 15, name, "application/pdf")?;
+            attachments::record_download(conn, aid, aid, NOW)?;
+        }
+        conn.execute(
+            "UPDATE notes SET attachment_references = '[\"att-normal\"]' WHERE id = 'n-normal'",
+            [],
+        )
+        .map_err(|e| StorageError::Failed {
+            what: e.to_string(),
+        })?;
+        Ok(())
+    })
+    .expect("seed legacy note");
+
+    let search = vault.search(None).expect("search");
+    search
+        .reindex()
+        .expect("reindex must succeed even with an inbox:-prefixed note id");
+
+    let hits = search
+        .search("Legacy".to_owned(), None, 10)
+        .expect("search legacy note");
+    assert_eq!(hits.notes.len(), 1);
+    assert_eq!(hits.notes[0].id, "inbox:legacy");
+
+    let listed = search
+        .list_indexable_attachments()
+        .expect("list_indexable_attachments must filter invalid owners");
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].owner, FileTextOwner::note("n-normal"));
+    assert_eq!(listed[0].source, "normal.pdf");
+}

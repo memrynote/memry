@@ -113,7 +113,12 @@ pub(super) fn index_item(
     else {
         return Ok(());
     };
-    let extracted = file_text::extracted_text_for(index, &FileTextOwner::inbox(id))?;
+    let owner = FileTextOwner::inbox(id);
+    let extracted = if file_text::validate_owner(&owner).is_ok() {
+        file_text::extracted_text_for(index, &owner)?
+    } else {
+        String::new()
+    };
     let body = join_content(content.unwrap_or_default(), extracted);
     index
         .execute(
