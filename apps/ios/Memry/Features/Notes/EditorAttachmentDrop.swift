@@ -117,6 +117,18 @@ extension ErrorMapping {
         )
     }
 
+    /// Notes dropped for a line that another line took the caret from
+    /// before it could (`PendingNoteDrop`), so no link went in.
+    static func noteDropMissedItsLine(_ count: Int) -> UserFacingError {
+        UserFacingError(
+            code: "editor.dropNoteMissedLine",
+            title: count == 1 ? "The dropped note wasn't linked." : "The \(count) dropped notes weren't linked.",
+            guidance: "Another line took the caret first. Drop the note again.",
+            recourse: .blocked,
+            isUserVisible: true
+        )
+    }
+
     /// Notes a drag carried that this vault does not list, so no link went in.
     static func notesNotLinked(_ count: Int) -> UserFacingError {
         UserFacingError(
