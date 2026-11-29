@@ -16,7 +16,7 @@ import UIKit
 //   it has no part for, so a cancelled or paused pass resumes where it stopped.
 // - The owner's FTS row is refreshed after pages 1, 2, 4, 8, ... and the last
 //   one: page 1 of a long scan is searchable before page 2 is read.
-// - Three unreadable pages in a row fail the file. A failed job, or a done one
+// - Three adjacent unreadable pages fail the file. A failed job, or a done one
 //   with unreadable pages, is retried a day later or under another app
 //   version (desktop's `isDueForRetry`): its unreadable pages are read again
 //   and the text it read stays.
@@ -149,7 +149,11 @@ struct AttachmentOCRPass: Sendable {
         var unflushed = !stored.isEmpty
         for index in 0 ..< document.pageCount {
             let part = UInt32(index + 1)
-            if stored.contains(part) { continue }
+            // A skipped stored page splits the run: only adjacent pages count in a row.
+            if stored.contains(part) {
+                failuresInARow = 0
+                continue
+            }
             try checkContinue()
             let (method, text) = Self.fitting(try await readPage(document.page(at: index)))
             try await file.save(part: part, method: method, text: text)

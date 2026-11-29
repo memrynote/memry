@@ -208,6 +208,28 @@ struct AttachmentOCRIndexerTests {
         #expect(recognizer.calls.withLock { $0 } == 4)
     }
 
+    /// #6084: on retry, unreadable pages split by stored readable pages are
+    /// not in a row, so the pass reaches the pages the first one never read.
+    @Test func aRetryCountsOnlyAdjacentUnreadablePagesAsInARow() async throws {
+        let pdf = try OCRFixtures.rasterPDF(pages: 9, in: directory)
+        use(OCRFixtures.record(pdf, owner: note, mime: "application/pdf"))
+        recognizer.mode.withLock { $0 = .failOn(calls: [2, 4, 6, 7, 8]) }
+        await run(pass())
+        #expect(store.job(note, "raster.pdf")?.status == .failed)
+        #expect(store.parts(note, "raster.pdf").count == 8)
+
+        // The retry reads pages 2, 4, 6, 7, 8 and 9 as calls 9 to 14.
+        recognizer.mode.withLock { $0 = .failOn(calls: [9, 10, 11]) }
+        await run(pass(appVersion: "1.0+2"))
+
+        #expect(recognizer.calls.withLock { $0 } == 14)
+        #expect(store.job(note, "raster.pdf")?.status == .done)
+        #expect(store.parts(note, "raster.pdf") == [
+            1: .ocr, 2: .unreadable, 3: .ocr, 4: .unreadable, 5: .ocr,
+            6: .unreadable, 7: .ocr, 8: .ocr, 9: .ocr
+        ])
+    }
+
     @Test func aCancelStopsMidFileAndTheNextPassResumesAtTheUnreadPage() async throws {
         let pdf = try OCRFixtures.rasterPDF(pages: 3, in: directory)
         use(OCRFixtures.record(pdf, owner: note, mime: "application/pdf"))
