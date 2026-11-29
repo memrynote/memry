@@ -6,7 +6,7 @@
 //! trigger sits in each place a block carries a string (a link address, an
 //! image's alt and address, a code fence's language, a math block), and the
 //! plan must hold the author's bytes, never a placeholder. No input holds
-//! `MEMRY`, so any in the plan is a leak.
+//! `MEMRY` or `\u{1}`, the hard-break join's mark, so any in the plan is a leak.
 
 use memry_core::crdt::markdown_seed::{SeedInline, SeedKind, plan};
 
@@ -28,7 +28,7 @@ const TRIGGERS: [(&str, &str); 15] = [
     ("a code span of a space and a pipe", "` |`"),
 ];
 
-const PLACES: [(&str, &str); 19] = [
+const PLACES: [(&str, &str); 20] = [
     ("a link address", "[a](u{T})"),
     ("an angled link address", "[a](<u{T}>)"),
     ("a link title", "[a](u \"{T}\")"),
@@ -54,6 +54,10 @@ const PLACES: [(&str, &str); 19] = [
     ),
     ("a math block", "$$\n{T}\n$$"),
     ("link text", "[{T}](u)"),
+    (
+        "a code span across lines after a list item",
+        "- a\nv `b\n{T}\nc`",
+    ),
 ];
 
 #[test]
@@ -64,7 +68,7 @@ fn no_trigger_in_any_place_leaves_a_placeholder_in_the_plan() {
             let markdown = template.replace("{T}", text);
             let seeded = plan(&markdown);
             let held = format!("{:?}", seeded.blocks);
-            if held.contains("MEMRY") {
+            if held.contains("MEMRY") || held.contains("\\u{1}") {
                 leaks.push(format!("{trigger} in {place}: {markdown:?}"));
             }
         }
@@ -195,4 +199,28 @@ fn an_address_across_a_hard_break_is_the_address_before_it() {
         panic!("a link run: {:?}", seeded.blocks);
     };
     assert_eq!(marks.link.as_deref(), Some("u"));
+}
+
+/// A line end inside a code span is the span's bytes, not a break, so a hard
+/// break's spelling there stays code and no join mark reaches it (fz4102-74).
+#[test]
+fn a_hard_break_spelling_in_a_code_span_across_lines_is_the_code_blocknote_reads() {
+    for (markdown, expected) in [
+        ("- a\nv ```a\nword\\\nc\n  ```", "a word\\ c "),
+        ("- a\nx `b\\\nc` d", "b\\ c"),
+        ("`a\\\nb`", "a\\ b"),
+        ("`a  \nb`", "a   b"),
+    ] {
+        let seeded = plan(markdown);
+        let code: Vec<&str> = seeded
+            .blocks
+            .iter()
+            .flat_map(|block| &block.content)
+            .filter_map(|run| match run {
+                SeedInline::Text { text, marks } if marks.code => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(code, [expected], "{markdown:?}: {:?}", seeded.blocks);
+    }
 }

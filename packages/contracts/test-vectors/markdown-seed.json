@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 236
+    "caseCount": 237
   },
   "cases": [
     {
@@ -329,6 +329,12 @@
       "pins": "a hard break in a list item keeps the lazy line after it in the item (BBF-99); a soft break does not",
       "markdown": "- a  \nb\n- [ ] c\\\nd\n\n1. e  \nf  \ng\n\n- h\ni  \nj",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n3 element hardBreak\n3 element hardBreak\n3 text \"b\"\n1 element blockContainer\n2 element checkListItem backgroundColor=\"default\" checked=false plain=false textAlignment=\"left\" textColor=\"default\"\n3 text \"c\"\n3 element hardBreak\n3 element hardBreak\n3 text \"d\"\n1 element blockContainer\n2 element numberedListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"e\"\n3 element hardBreak\n3 element hardBreak\n3 text \"f\"\n3 element hardBreak\n3 element hardBreak\n3 text \"g\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"h\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"i\"\n3 element hardBreak\n3 element hardBreak\n3 text \"j\""
+    },
+    {
+      "name": "hard break: spelled inside a code span across lines",
+      "pins": "a code span reads a line end as a space and keeps the backslash or spaces before it as its text, so no hard break is read there, and no list item's lazy line is joined into a span a line above opened",
+      "markdown": "- a\nv ```a\nword\\\nc\n  ```\n\n`b  \nc` and `d\\\ne`\n\n- f\nx `g\nh  \ni\nj`",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"v \"\n3 text \"a word\\\\ c \" code={}\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b   c\" code={}\n3 text \" and \"\n3 text \"d\\\\ e\" code={}\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"f\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x \"\n3 text \"g h   i j\" code={}"
     },
     {
       "name": "hard break: a soft break inside list-item link text",

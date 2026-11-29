@@ -155,6 +155,10 @@ function maskProseHardBreaks(text: string, breaks: string[], legacy: LegacyReadi
   let inOtherBlock = false
   let inListItem = false
   let inTable = false
+  // A line kept above in this paragraph holds a backtick, so a code span can
+  // be open across the next line end. No join goes in: the `<br>` would be the
+  // span's text (fz4102-74).
+  let codeAbove = false
   const tokenFor = (spelling: string): string => {
     breaks.push(spelling)
     return `${HARD_BREAK_TOKEN_PREFIX}${breaks.length - 1};`
@@ -183,6 +187,7 @@ function maskProseHardBreaks(text: string, breaks: string[], legacy: LegacyReadi
       if (line.trim() === '') inListItem = false
       else if (LIST_ITEM_START.test(line)) inListItem = true
       else if (BLOCK_START.test(line)) inListItem = false
+      if (line.trim() === '' || BLOCK_START.test(line)) codeAbove = false
       // Link and image URLs never reach the unmask, so a line with any link
       // syntax keeps its tags as they were rather than risk a token in the file.
       if (hasBr && !inOtherBlock && !LINK_SYNTAX.test(line)) {
@@ -201,6 +206,7 @@ function maskProseHardBreaks(text: string, breaks: string[], legacy: LegacyReadi
       // with a `<br>`, the item keeps one link with a soft break in it.
       if (
         inListItem &&
+        !codeAbove &&
         !hardBreakSpelling(line) &&
         !BLOCK_START.test(next) &&
         endsInsideLinkText(line) &&
@@ -246,7 +252,9 @@ function maskProseHardBreaks(text: string, breaks: string[], legacy: LegacyReadi
       // A code span, link or tag that the join would carry across keeps the
       // old split rather than risk a `<br>` or token written into the file.
       const joined = `${current.replace(TASK_ITEM_BOX, '').replace(JOINED_BREAK, '')}${next}`
-      if (!inListItem || BLOCK_START.test(next) || INLINE_SPAN_SYNTAX.test(joined)) break
+      if (!inListItem || codeAbove || BLOCK_START.test(next) || INLINE_SPAN_SYNTAX.test(joined)) {
+        break
+      }
       // As above, the joined line is read again for its own break, here on the line joined in. The
       // part before it already passed the check for a code span, link or tag.
       let pipe = current.includes('|')
@@ -273,6 +281,7 @@ function maskProseHardBreaks(text: string, breaks: string[], legacy: LegacyReadi
       }
     }
     kept.push(current)
+    codeAbove ||= current.includes('`')
     current = lines[at++]
   }
 }

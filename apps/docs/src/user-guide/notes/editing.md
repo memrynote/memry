@@ -1113,7 +1113,9 @@ is that nothing is _lost_ on the way through:
   hard or soft, ends the link there and starts it again on the next line, both halves pointing at
   the same address. Bold, italic and strikethrough in that text are kept, written around the link,
   and saving again does not change the line. In a list item, a soft line break inside link text
-  stays inside one link, so the item keeps its link and gains no blank line.
+  stays inside one link, so the item keeps its link and gains no blank line. Inline code that
+  runs over two lines is not a line break: the backslash or spaces ending its first line stay
+  part of the code.
 - **Raw HTML MemryNote does not render stays text.** `<kbd>Ctrl</kbd>+<kbd>K</kbd>`, `<sup>`,
   `<mark>`, `<div>`, `<summary>`, `<x-y>`, a `<script>` or `<style>` block with its body, a
   declaration (`<!x>`), a processing instruction (`<?x?>`) and a CDATA section keep every

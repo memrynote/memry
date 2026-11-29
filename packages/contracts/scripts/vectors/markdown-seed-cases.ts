@@ -293,6 +293,11 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       pins: 'a hard break in a list item keeps the lazy line after it in the item (BBF-99); a soft break does not'
     },
     {
+      name: 'hard break: spelled inside a code span across lines',
+      markdown: '- a\nv ```a\nword\\\nc\n  ```\n\n`b  \nc` and `d\\\ne`\n\n- f\nx `g\nh  \ni\nj`',
+      pins: "a code span reads a line end as a space and keeps the backslash or spaces before it as its text, so no hard break is read there, and no list item's lazy line is joined into a span a line above opened"
+    },
+    {
       name: 'hard break: a soft break inside list-item link text',
       markdown: '- [a\nb](https://e.com)\n- x [c\nd\ne](https://e.com) y',
       pins: 'the item keeps one link holding the break (BBF-106)'
