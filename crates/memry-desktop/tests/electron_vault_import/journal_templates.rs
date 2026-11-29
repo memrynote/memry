@@ -127,18 +127,41 @@ fn a_signed_in_users_synced_copy_is_kept_as_electron_wrote_it() {
     );
 }
 
-/// Set while signed in, changed while signed out: Electron's reader shows the rows, so the
-/// record takes them, a day the rows lack falls back as it did in Electron, the clocks stay
-/// Electron's, and a second run stages the same record.
+/// The template paths whose value differs between Electron's synced copy and the imported
+/// record must be unclocked in the record: a changed value under an unchanged clock leaves this
+/// device and the server with two values under one clock (#2287).
+fn assert_changed_paths_unclocked(electron: &serde_json::Value, stored: &serde_json::Value) {
+    let clocks = stored["fieldClocks"].as_object().unwrap();
+    let paths = ["/defaultTemplate".to_owned()]
+        .into_iter()
+        .chain((0..7).map(|day| format!("/weekdayTemplates/{day}")));
+    for path in paths {
+        let before = electron.pointer(&format!("/journal{path}"));
+        let after = stored["settings"].pointer(&format!("/journal{path}"));
+        let key = format!("journal{}", path.replace('/', "."));
+        if before != after {
+            assert!(!clocks.contains_key(&key), "{key} changed under its clock");
+        }
+    }
+}
+
+/// Set while signed in, changed while signed out: a path the synced record clocks keeps the
+/// record's value and clock (what Electron's next pull writes back to its rows), an unclocked
+/// path takes the rows, a day the rows lack falls back as it did in Electron, and a second run
+/// stages the same record.
 #[test]
-fn own_rows_win_over_a_different_synced_copy_and_a_rerun_stages_the_same() {
+fn a_clocked_path_keeps_the_records_value_and_an_unclocked_one_takes_the_rows() {
     let vault = Vault::new();
     let conn = vault.data_conn();
-    seed(
-        &conn,
-        "synced_settings",
-        r#"{"general":{"theme":"dark"},"journal":{"defaultTemplate":"old","weekdayTemplates":{"2":"tpl-tue","4":"tpl-thu"},"showTasks":false}}"#,
-    );
+    let electron = serde_json::json!({
+        "general": {"theme": "dark"},
+        "journal": {
+            "defaultTemplate": "old",
+            "weekdayTemplates": {"2": "tpl-tue", "4": "tpl-thu", "6": "tpl-sat"},
+            "showTasks": false
+        }
+    });
+    seed(&conn, "synced_settings", &electron.to_string());
     let clocks = serde_json::json!({
         "journal.defaultTemplate": {"dev": 1},
         "journal.weekdayTemplates.2": {"dev": 1},
@@ -162,7 +185,10 @@ fn own_rows_win_over_a_different_synced_copy_and_a_rerun_stages_the_same() {
     assert_eq!(Some(&stored), first.as_ref());
     assert_eq!(
         journal_settings(&core).unwrap(),
-        view(Some("new"), &[(5, "tpl-fri")])
+        view(
+            Some("old"),
+            &[(2, "tpl-tue"), (4, "tpl-thu"), (5, "tpl-fri")]
+        )
     );
     assert_eq!(
         stored,
@@ -170,19 +196,52 @@ fn own_rows_win_over_a_different_synced_copy_and_a_rerun_stages_the_same() {
             "settings": {
                 "general": {"theme": "dark"},
                 "journal": {
-                    "defaultTemplate": "new",
-                    "weekdayTemplates": {"2": null, "4": null, "5": "tpl-fri"},
+                    "defaultTemplate": "old",
+                    "weekdayTemplates": {"2": "tpl-tue", "4": "tpl-thu", "5": "tpl-fri", "6": null},
                     "showTasks": false
                 }
             },
             "fieldClocks": clocks
         })
     );
+    assert_changed_paths_unclocked(&electron, &stored);
 }
 
 /// A weekday row that will not parse reads as no weekday templates (`parseWeekdayTemplateMap`,
-/// `settings/journal-template-keys.ts:38-66`), and a synced day the rows lack falls back; a
-/// missing default row reads `null` (`getSetting`), clearing the synced copy's default.
+/// `settings/journal-template-keys.ts:38-66`) and a missing default row reads `null`
+/// (`getSetting`). The record clocks the default, so it keeps it; a clock on the whole weekday
+/// map covers each day, so the synced day stays too.
+#[test]
+fn a_malformed_weekday_row_and_a_missing_default_row_leave_clocked_paths_alone() {
+    let vault = Vault::new();
+    let conn = vault.data_conn();
+    let electron = serde_json::json!({"journal": {"defaultTemplate": "daily", "weekdayTemplates": {"1": "tpl-mon"}}});
+    seed(&conn, "synced_settings", &electron.to_string());
+    let clocks = serde_json::json!({
+        "journal.defaultTemplate": {"dev": 1},
+        "journal.weekdayTemplates": {"dev": 1}
+    });
+    seed(&conn, "synced_settings_clocks", &clocks.to_string());
+    seed(&conn, "journal.weekdayTemplates", "{not json");
+    drop(conn);
+
+    let report = import(&vault);
+    assert_eq!(report.notices.get("unreadableWeekdayTemplates"), Some(&1));
+    let core = Connection::open(vault.core().join(DATA_FILE)).unwrap();
+    assert_eq!(
+        journal_settings(&core).unwrap(),
+        view(Some("daily"), &[(1, "tpl-mon")])
+    );
+    let stored = payload(&core).unwrap();
+    assert_eq!(
+        stored,
+        serde_json::json!({"settings": electron, "fieldClocks": clocks})
+    );
+    assert_changed_paths_unclocked(&electron, &stored);
+}
+
+/// The same rows against an unclocked synced copy: the missing default row clears the synced
+/// default and the synced day the rows lack falls back.
 #[test]
 fn a_malformed_weekday_row_and_a_missing_default_row_read_as_electron_reads_them() {
     let vault = Vault::new();

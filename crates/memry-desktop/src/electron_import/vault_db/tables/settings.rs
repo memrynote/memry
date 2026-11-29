@@ -15,8 +15,8 @@
 //!   rows ([`GROUP_FIELDS`]) become fields of the `local_settings` row of their core group,
 //!   each value as Electron's reader reads the row, so a missing row reads as the group default;
 //! - Electron's flat `journal.defaultTemplate` and `journal.weekdayTemplates` rows
-//!   ([`fold_templates`]) become their paths in the synced record, the one place the core reads
-//!   them, valued as Electron's reader reads the rows;
+//!   ([`fold_templates`]) become the paths the synced record does not clock, the one place the
+//!   core reads them, valued as Electron's reader reads the rows;
 //! - Readwise run state, the sync state rows and a tag rename cut off mid-run wait for their
 //!   stages;
 //! - every other row is device-local and lands in `local_settings` under its key, value
@@ -317,18 +317,21 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     };
     // Each template row lands in the record, or reads as a value the record already states.
     stats.written += u64::from(templates.0.is_some()) + u64::from(templates.1.is_some());
-    let mut payload = Map::new();
-    for (key, row) in [("settings", synced.0), ("fieldClocks", synced.1)] {
-        payload.insert(key.into(), loaded(row, &mut stats)?);
-    }
-    let folded = match payload.get_mut("settings") {
-        Some(Value::Object(settings)) => fold_templates(
+    let mut settings = loaded(synced.0, &mut stats)?;
+    let clocks = loaded(synced.1, &mut stats)?;
+    let folded = match &mut settings {
+        Value::Object(settings) => fold_templates(
             settings,
+            clocks.as_object(),
             templates.0.map(|row| row.value.as_str()),
             &weekdays,
         ),
         _ => false,
     };
+    let payload = Map::from_iter([
+        ("settings".to_owned(), settings),
+        ("fieldClocks".to_owned(), clocks),
+    ]);
     if let (None, None) = synced
         && !folded
     {
@@ -346,28 +349,44 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     Ok(stats)
 }
 
-/// Electron's journal reader (`getJournalSettings`, `ipc/settings-handlers.ts:463-466`) reads
-/// both template settings from their flat rows alone. A write reaches the synced record only
-/// while the sync runtime is up (`syncSettingsFieldUpdate`, `sync/local-mutations.ts:952`, from
+/// Electron's journal reader (`getJournalSettings`, `ipc/settings-handlers.ts:463-466`) reads both
+/// template settings from their flat rows alone. A write reaches the synced record only while the
+/// sync runtime is up (`syncSettingsFieldUpdate`, `sync/local-mutations.ts:952`, from
 /// `writeJournalSettings`, `ipc/settings-handlers.ts:501,515`), and a pull writes the record's
 /// values back to the rows (`propagateMergedJournalSettings`,
 /// `sync/item-handlers/settings-handler.ts:383-406`). The core reads them from the record alone
-/// (`journal_ops/settings.rs`), so the record takes what Electron's reader returned: the default
-/// row's text, `null` for a missing default row, each day of the rows' map, and `null` for a day
-/// the map lacks (absent and `null` both fall back, `resolveJournalTemplateId`). A template id
-/// is kept as written, whether or not the import holds its template.
+/// (`journal_ops/settings.rs`), so each path the record does not clock takes what Electron's reader
+/// returned: the default row's text, `null` for a missing default row, each day of the rows' map,
+/// and `null` for a day the map lacks (absent and `null` both fall back,
+/// `resolveJournalTemplateId`). A template id is kept as written, whether or not the import holds
+/// its template.
 ///
-/// The clocks stay Electron's: a value set without sync is unclocked, as Electron never pushes
-/// it (`seedUnclocked` returns 0, `settings-handler.ts:92`), and a clocked remote value replaces
-/// it on a pull as it replaces Electron's row. Returns whether `settings` changed.
+/// A clocked path keeps the record's value and clock, the value Electron's next pull writes back to
+/// its rows. Folding a different value under the record's clock would leave this device and the
+/// server holding two values under one clock, and an equal-clock tie would pick the winner (#2287).
+/// The clocks stay Electron's: a folded value is unclocked, as Electron never pushes a value set
+/// without sync (`seedUnclocked` returns 0, `settings-handler.ts:92`), so every merge skips it and
+/// a clocked remote value for the path replaces it on a pull. Returns whether `settings` changed.
 fn fold_templates(
     settings: &mut Map<String, Value>,
+    clocks: Option<&Map<String, Value>>,
     default: Option<&str>,
     weekdays: &Map<String, Value>,
 ) -> bool {
+    // A clock on the path or on a parent of it (`journal.weekdayTemplates`) makes the merge
+    // set the path.
+    let clocked = |path: &str| {
+        clocks.is_some_and(|clocks| {
+            path.match_indices('.')
+                .map(|(at, _)| &path[..at])
+                .chain([path])
+                .any(|prefix| clocks.contains_key(prefix))
+        })
+    };
     let stored = settings.get("journal").and_then(Value::as_object);
     let mut journal = stored.cloned().unwrap_or_default();
     match default {
+        _ if clocked(DEFAULT_TEMPLATE) => {}
         Some(id) => {
             journal.insert("defaultTemplate".into(), Value::String(id.to_owned()));
         }
@@ -379,6 +398,9 @@ fn fold_templates(
     let stored_days = journal.get("weekdayTemplates").and_then(Value::as_object);
     let mut days = stored_days.cloned().unwrap_or_default();
     for day in WEEKDAYS {
+        if clocked(&format!("{WEEKDAY_TEMPLATES}.{day}")) {
+            continue;
+        }
         match weekdays.get(day) {
             Some(value) => {
                 days.insert(day.into(), value.clone());
