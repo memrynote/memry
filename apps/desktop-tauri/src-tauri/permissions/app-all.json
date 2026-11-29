@@ -488,6 +488,7 @@
           "vault_notices_delete_kept",
           "vault_notices_list",
           "vault_notices_restore_kept",
+          "vault_prepare_sandbox",
           "vault_reindex",
           "vault_remove",
           "vault_resolve_embeds",

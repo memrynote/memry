@@ -50,6 +50,7 @@ pub mod property_definitions;
 pub mod readwise;
 pub mod recents;
 pub mod reminders;
+pub mod sandbox;
 pub mod saved_filters;
 pub mod search;
 pub mod settings;

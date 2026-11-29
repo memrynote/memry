@@ -997,6 +997,11 @@ export const commands = {
 	 *  that is not here (the note stays kept).
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
+	/**
+	 *  Generates the sandbox vault when it is missing, left over from another app version, or
+	 *  `reset`, and resolves to its path. Switching into it stays `vault_switch`.
+	 */
+	vaultPrepareSandbox: (reset: boolean | null) => __TAURI_INVOKE<PrepareSandboxResponse>("vault_prepare_sandbox", { reset }),
 	/**  `inbox:retry-transcription`: transcribes a voice memo again and resolves when it is done. */
 	inboxRetryTranscription: (itemId: string) => __TAURI_INVOKE<TranscriptionResult>("inbox_retry_transcription", { itemId }),
 	/**
@@ -4496,6 +4501,11 @@ export type PortalUsageView = {
  */
 export type PortalsUsageChangedEvent = {
 	noteIds: string[],
+};
+
+/**  `PrepareSandboxResponse` (`packages/contracts/src/vault-api.ts:172`). */
+export type PrepareSandboxResponse = {
+	path: string,
 };
 
 /**  `PRESET_KEYS`. */
