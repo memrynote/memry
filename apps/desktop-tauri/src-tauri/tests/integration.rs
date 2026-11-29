@@ -28,6 +28,8 @@ mod bindings;
 mod bookmarks;
 #[path = "build_env.rs"]
 mod build_env;
+#[path = "calendar_google_events.rs"]
+mod calendar_google_events;
 #[path = "canvas.rs"]
 mod canvas;
 #[path = "crash_monitor.rs"]

@@ -10,15 +10,20 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
-use memry_core::api::calendar_records::CalendarSourceRecord;
+use memry_core::api::calendar_providers::CalendarFeedZones;
+use memry_core::api::calendar_records::{CalendarEventDraft, CalendarSourceRecord, CalendarZone};
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
-use memry_desktop::calendar_providers::google_sync::{GoogleRunner, GoogleSync};
+use memry_desktop::calendar_providers::google_sync::{
+    CalendarChange, GoogleRunner, GoogleSync, Trigger, Triggered,
+};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_desktop::session::{OpenSource, OpenVault, Session};
+use memry_desktop::shell::power::PowerEvent;
 use serde_json::{Value, json};
 
 use crate::caldav_server::{Reply, Seen};
@@ -29,6 +34,17 @@ use crate::device_key::with_device_key;
 
 const PRIMARY: &str = "/calendar/v3/calendars/me%40example.com/events";
 const WORK: &str = "/calendar/v3/calendars/work%40group.calendar.google.com/events";
+
+fn utc() -> CalendarFeedZones {
+    CalendarFeedZones {
+        named: Vec::new(),
+        local: CalendarZone {
+            identifier: "UTC".into(),
+            base_offset_ms: 0,
+            transitions: Vec::new(),
+        },
+    }
+}
 
 fn query(seen: &Seen, key: &str) -> Option<String> {
     url_of(seen)
@@ -50,13 +66,25 @@ type Hooks = Arc<Mutex<Option<Hook>>>;
 /// OAuth and `calendarList` as connect needs them; the primary's events answer with `e1` and
 /// `sync-2`, and a sync token `refused` answers 410. The work calendar answers 500. `hooks` sees
 /// each request first.
-fn responder(hooks: Hooks) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
+/// `quiet` makes the primary answer with no events, `cancelled` with `e1` deleted.
+fn responder(
+    hooks: Hooks,
+    quiet: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
     let base = google(tokens("acc-1", Some("ref-1"), GRANTED));
     move |seen| {
         let path = url_of(seen).path().to_owned();
         let hook = hooks.lock().unwrap().clone();
         if let Some(hook) = hook {
             tokio::task::block_in_place(|| hook(&path));
+        }
+        if path == PRIMARY && quiet.load(Ordering::SeqCst) {
+            return reply(200, json!({"nextSyncToken": "sync-3", "items": []}));
+        }
+        if path == PRIMARY && cancelled.load(Ordering::SeqCst) {
+            let items = json!([{"id": "e1", "status": "cancelled"}]);
+            return reply(200, json!({"nextSyncToken": "sync-3", "items": items}));
         }
         answer(&base, seen)
     }
@@ -95,19 +123,31 @@ struct Rig {
     accounts: Arc<GoogleAccounts>,
     sync: Arc<GoogleSync>,
     hooks: Hooks,
+    quiet: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
+    /// What each pass reported changed.
+    changes: Arc<Mutex<Vec<CalendarChange>>>,
 }
 
 impl Rig {
     async fn new() -> Self {
         let hooks = Hooks::default();
-        let fake = Fake::new(None, responder(hooks.clone())).await;
+        let quiet = Arc::new(AtomicBool::new(false));
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let responder = responder(hooks.clone(), quiet.clone(), cancelled.clone());
+        let fake = Fake::new(None, responder).await;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
         std::fs::create_dir_all(root.join("app")).unwrap();
         let config = AppConfig::load(root.join("app").join("memry-config.json"));
         let session = Session::new(VaultRegistry::new(Arc::new(config)));
         let accounts = Arc::new(GoogleAccounts::new(fake.auth.clone(), with_device_key()));
-        let sync = GoogleSync::new(accounts.clone());
+        let changes = Arc::new(Mutex::new(Vec::new()));
+        let sink = changes.clone();
+        let sync = GoogleSync::new(
+            accounts.clone(),
+            Arc::new(move |change| sink.lock().unwrap().push(change)),
+        );
         Self {
             _dir: dir,
             root,
@@ -116,6 +156,9 @@ impl Rig {
             accounts,
             sync,
             hooks,
+            quiet,
+            cancelled,
+            changes,
         }
     }
 
@@ -209,20 +252,7 @@ async fn a_refused_sync_token_pulls_the_calendar_in_full() {
     let calendar = open.vault.calendar(with_device_key()).unwrap();
     let (writer, id) = (calendar.clone(), mine.id.clone());
     tokio::task::spawn_blocking(move || {
-        writer.google_apply_pull(
-            id,
-            EMAIL.into(),
-            "[]".into(),
-            Some("refused".into()),
-            memry_core::api::calendar_providers::CalendarFeedZones {
-                named: Vec::new(),
-                local: memry_core::api::calendar_records::CalendarZone {
-                    identifier: "UTC".into(),
-                    base_offset_ms: 0,
-                    transitions: Vec::new(),
-                },
-            },
-        )
+        writer.google_apply_pull(id, EMAIL.into(), "[]".into(), Some("refused".into()), utc())
     })
     .await
     .unwrap()
@@ -437,5 +467,220 @@ async fn a_sign_out_that_ends_after_a_vault_switch_leaves_the_new_vaults_runner_
         rig.fake.secret("refresh-token"),
         None,
         "the old vault's account is forgotten"
+    );
+}
+
+/// A runner polling the connected vault, past its first pass and waiting for its tick.
+async fn idle_runner(rig: &Rig, open: &OpenVault) -> Arc<GoogleRunner> {
+    let runner = rig.runner(Duration::from_secs(3600));
+    runner.register();
+    runner.start(open);
+    eventually(|| rig.fake.seen(PRIMARY).len() == 1 && runner.is_idle()).await;
+    runner
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_resume_triggers_one_pass() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let (power, events) = tokio::sync::broadcast::channel(4);
+    runner.listen(events);
+
+    power.send(PowerEvent::Suspend).unwrap();
+    power.send(PowerEvent::Resume).unwrap();
+    eventually(|| rig.fake.seen(PRIMARY).len() == 2 && runner.is_idle()).await;
+    // A second wake inside the 10 s cooldown (`TRIGGER_COOLDOWN_MS`) adds no pass.
+    power.send(PowerEvent::Resume).unwrap();
+    let later = Instant::now() + Duration::from_secs(5);
+    assert_eq!(
+        runner.trigger_at(Trigger::Resume, later),
+        Triggered::Cooldown
+    );
+    assert_eq!(rig.fake.seen(PRIMARY).len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_focus_within_the_two_minute_cooldown_does_not_pass() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let t0 = Instant::now();
+
+    assert_eq!(runner.trigger_at(Trigger::Focus, t0), Triggered::Pass);
+    eventually(|| rig.fake.seen(PRIMARY).len() == 2 && runner.is_idle()).await;
+    let in_cooldown = t0 + Duration::from_secs(60);
+    assert_eq!(
+        runner.trigger_at(Trigger::Focus, in_cooldown),
+        Triggered::Cooldown
+    );
+    // A wake past its own 10 s cooldown still passes: the focus above added nothing.
+    assert_eq!(
+        runner.trigger_at(Trigger::Resume, in_cooldown),
+        Triggered::Pass
+    );
+    eventually(|| rig.fake.seen(PRIMARY).len() == 3 && runner.is_idle()).await;
+    assert_eq!(
+        runner.trigger_at(Trigger::Focus, in_cooldown + Duration::from_secs(121)),
+        Triggered::Pass
+    );
+    eventually(|| rig.fake.seen(PRIMARY).len() == 4).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_trigger_during_a_pass_coalesces_into_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let (arrived_tx, arrived) = mpsc::channel::<()>();
+    let (release, released) = mpsc::channel::<()>();
+    let (arrived_tx, released) = (Mutex::new(arrived_tx), Mutex::new(released));
+    rig.hook(move |path| {
+        if path == PRIMARY {
+            arrived_tx.lock().unwrap().send(()).unwrap();
+            released.lock().unwrap().recv().unwrap();
+        }
+    });
+    let t0 = Instant::now();
+    assert_eq!(runner.trigger_at(Trigger::Resume, t0), Triggered::Pass);
+    tokio::task::spawn_blocking(move || arrived.recv().unwrap())
+        .await
+        .unwrap();
+
+    let busy = t0 + Duration::from_secs(11);
+    assert_eq!(runner.trigger_at(Trigger::Resume, busy), Triggered::Busy);
+    *rig.hooks.lock().unwrap() = None;
+    release.send(()).unwrap();
+    eventually(|| runner.is_idle()).await;
+    assert_eq!(
+        rig.fake.seen(PRIMARY).len(),
+        2,
+        "no pass after the busy one"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_trigger_passes_after_sign_out_or_for_a_closed_vault() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    runner.sign_out().await;
+    eventually(|| !runner.is_running()).await;
+    assert_eq!(runner.trigger(Trigger::Resume), Triggered::NotPolling);
+
+    drop(open);
+    let open = rig.connected().await;
+    runner.start(&open);
+    eventually(|| runner.is_idle()).await;
+    let session = rig.session.clone();
+    drop(open);
+    tokio::task::spawn_blocking(move || session.close())
+        .await
+        .unwrap();
+    assert_eq!(
+        runner.trigger_at(Trigger::Focus, Instant::now() + Duration::from_secs(600)),
+        Triggered::NotPolling
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_reports_a_calendar_only_when_it_changed_rows() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+
+    rig.sync.sync_now(&open).await.unwrap();
+    let source = vec![CalendarChange::Source(mine.id.clone())];
+    assert_eq!(*rig.changes.lock().unwrap(), source);
+
+    rig.quiet.store(true, Ordering::SeqCst);
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        source,
+        "an answer with no events changes no row"
+    );
+}
+
+/// A Memry event bound to Google's `e1` on the primary calendar.
+async fn bound_event(open: &OpenVault) -> (Arc<VaultCalendar>, String) {
+    let calendar = open.vault.calendar(with_device_key()).unwrap();
+    let writer = calendar.clone();
+    let bound = tokio::task::spawn_blocking(move || {
+        let created = writer
+            .create_event(CalendarEventDraft {
+                title: "Old title".into(),
+                description: None,
+                location: None,
+                start_at: "2026-01-05T06:00:00.000Z".into(),
+                end_at: Some("2026-01-05T06:30:00.000Z".into()),
+                timezone: "UTC".into(),
+                is_all_day: false,
+                target_calendar_id: None,
+                color: None,
+            })
+            .unwrap();
+        writer
+            .push_done(
+                "event".into(),
+                created.id.clone(),
+                0,
+                "google".into(),
+                EMAIL.into(),
+                "e1".into(),
+                None,
+                None,
+                utc(),
+            )
+            .unwrap();
+        created.id
+    })
+    .await
+    .unwrap();
+    (calendar, bound)
+}
+
+/// `write-engine.ts` `applyGoogleCalendarWriteback`: a Google edit written onto a bound Memry
+/// event names that event (`calendar_event`), so a canvas card showing it refreshes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_that_writes_onto_a_bound_event_reports_the_event() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let (calendar, bound) = bound_event(&open).await;
+
+    rig.sync.sync_now(&open).await.unwrap();
+    let event = calendar.event(bound.clone()).unwrap().unwrap();
+    assert_eq!(event.title, "Standup", "the Google edit was written back");
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        vec![
+            CalendarChange::Event(bound),
+            CalendarChange::Source(mine.id.clone())
+        ]
+    );
+}
+
+/// `write-engine.ts` `applyProviderDelete`: a Google delete of a bound Memry event deletes it
+/// and names it (`calendar_event`), so a canvas card showing it turns dangling.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_that_deletes_a_bound_event_reports_the_event() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let (calendar, bound) = bound_event(&open).await;
+
+    rig.cancelled.store(true, Ordering::SeqCst);
+    rig.sync.sync_now(&open).await.unwrap();
+    assert!(
+        calendar.event(bound.clone()).unwrap().is_none(),
+        "the Google delete deleted the Memry event"
+    );
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        vec![
+            CalendarChange::Event(bound),
+            CalendarChange::Source(mine.id.clone())
+        ]
     );
 }
