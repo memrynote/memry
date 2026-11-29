@@ -150,17 +150,4 @@ struct AttachmentPayload: Equatable {
     ) -> AttachmentPayload? {
         scan(pages, ocrPages: ocr.pages, at: date)
     }
-
-    /// Runs on-device OCR and builds a searchable PDF off the main actor.
-    static func searchableScan(
-        _ pages: [UIImage],
-        at date: Date = .now,
-        recognizer: any LensTextRecognizing = VisionLensOCR()
-    ) async -> AttachmentPayload? {
-        guard let built = await SearchablePDFBuilder.build(pages: pages, recognizer: recognizer) else {
-            return nil
-        }
-        let name = NoteAttachmentComposer.capturedName("scan", at: date, extension: "pdf")
-        return AttachmentPayload(filename: name, mimeType: "application/pdf", bytes: built.data)
-    }
 }

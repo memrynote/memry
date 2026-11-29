@@ -110,17 +110,6 @@ struct NoteBlockView: View {
         )
     }
 
-    /// `textColor` on the block itself. `nil` for `default`, for an absent
-    /// prop, and for a name this build does not know — all three mean "draw
-    /// it in the ordinary ink", and none of them mean "guess".
-    private var blockInk: Color? {
-        value("textColor").flatMap { Tokens.Content.ink(named: $0) }?.color
-    }
-
-    private var blockFill: Color? {
-        value("backgroundColor").flatMap { Tokens.Content.fill(named: $0) }?.color
-    }
-
     @ViewBuilder
     private var content: some View {
         if let editing, let field = editableField(editing) {
@@ -286,6 +275,7 @@ struct NoteBlockView: View {
                 size: value("size"),
                 mimeType: value("mimeType"),
                 caption: value("caption"),
+                blockId: block.id,
                 resolve: attachment,
                 remove: removeAttachment
             )
@@ -324,6 +314,8 @@ struct NoteBlockView: View {
                 name: value("name"),
                 caption: value("caption"),
                 previewWidth: value("previewWidth").flatMap(Double.init),
+                // Text goes below a picture block, not an inline one.
+                blockId: block.kind == "image" ? block.id : nil,
                 resolve: attachment,
                 remove: removeAttachment
             )
@@ -364,14 +356,6 @@ struct NoteBlockView: View {
                     .multilineTextAlignment(alignment)
             }
         }
-    }
-
-    /// A view block this build draws as rows. It stays out of the text editor
-    /// so its fence is never rewritten here; one it cannot answer is edited as
-    /// the code it shows.
-    private var isAnsweredView: Bool {
-        block.kind == "codeBlock" && (value("language") == ViewBlockFence.language
-            && ViewBlockFence(text: plainText) != .code || value("language") == PortalFence.language)
     }
 
     /// The block's runs as one attributed string, marks applied. A trailing

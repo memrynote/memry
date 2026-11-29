@@ -37,6 +37,8 @@ struct NoteImageView: View {
     /// The width desktop last gave it, used as a ceiling rather than a size:
     /// a phone is narrower than the window that chose it.
     let previewWidth: Double?
+    /// The picture's own block; `nil` for one inline in a cell or a run.
+    var blockId: String?
     var resolve: ((String) -> BlockAttachment)?
     /// Detaches this attachment. `nil` when there is no session to do it
     /// with, which hides the action rather than offering one that fails.
@@ -53,7 +55,7 @@ struct NoteImageView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .modifier(AttachmentActions(
-            binding: NoteAttachmentBinding.of(url, resolve), url: url, readable: true, remove: remove
+            binding: NoteAttachmentBinding.of(url, resolve), blockId: blockId, readable: true, remove: remove
         ))
     }
 
@@ -99,6 +101,7 @@ struct NoteAttachmentView: View {
     let size: String?
     let mimeType: String?
     let caption: String?
+    var blockId: String?
     var resolve: ((String) -> BlockAttachment)?
     var remove: ((String) async -> Void)?
 
@@ -115,7 +118,7 @@ struct NoteAttachmentView: View {
                     .foregroundStyle(Tokens.Text.secondary.color)
             }
         }
-        .modifier(AttachmentActions(binding: binding, url: url, readable: readable(binding), remove: remove))
+        .modifier(AttachmentActions(binding: binding, blockId: blockId, readable: readable(binding), remove: remove))
     }
 
     @ViewBuilder

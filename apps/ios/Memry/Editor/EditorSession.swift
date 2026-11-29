@@ -47,8 +47,8 @@ final class EditorSession {
     /// Opens an attachment picker; `nil` hides the paperclip menu and the
     /// catalog's media rows.
     var attach: ((EditorAttachmentSource) -> Void)?
-    /// Where Scan text's result goes: the caret as the sheet opened, which
-    /// has left the block by the time the text comes back.
+    /// Where Scan text's result goes: the caret and the block's text as the
+    /// sheet opened, which has left the block by the time the text comes back.
     @ObservationIgnored var scanTextTarget: ScanTextTarget?
     /// Uploads files dropped on a block, each into a block after it (#4357),
     /// through the pickers' path. `nil` where `attach` is: no drop is taken.
@@ -1448,8 +1448,11 @@ final class EditorSession {
     /// already on screen.
     func openAttachment(_ source: EditorAttachmentSource) {
         guard let attach else { return }
-        if source == .scanText { scanTextTarget = field.map(ScanTextTarget.init(caretOf:)) }
-        if let field { commit(field) }
+        if source == .scanText {
+            scanTextTarget = field.map(scanTarget(committing:))
+        } else if let field {
+            commit(field)
+        }
         enqueue { attach(source) }
     }
 

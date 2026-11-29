@@ -18,6 +18,8 @@ final class AttachmentTextExtraction {
         case noText
         case copied
         case failed
+        /// The block to put the text below was deleted meanwhile.
+        case blockGone
     }
 
     /// PDF pages read at most: a long PDF stays a bounded wait.
@@ -34,18 +36,16 @@ final class AttachmentTextExtraction {
         self.recognizer = recognizer
     }
 
-    /// Recognizes `file` and puts its paragraphs in after the block whose
-    /// `url` is `blockURL`.
-    func extractBelow(_ file: URL, attachmentId: String, blockURL: String) async {
+    /// Recognizes `file` and puts its paragraphs in after `blockId`.
+    func extractBelow(_ file: URL, attachmentId: String, blockId: String) async {
         guard let session, let paragraphs = await read(file, attachmentId: attachmentId) else { return }
-        guard let blockId = Self.blockId(url: blockURL, in: session.blocks()) else {
+        guard session.blocks().contains(where: { $0.id == blockId }) else {
             Log.capture.error("extracted text had no block to follow", .code("lens.extract.noBlock"))
-            phases[attachmentId] = .failed
+            phases[attachmentId] = .blockGone
             return
         }
         phases[attachmentId] = nil
-        let below = ScanTextTarget(blockId: blockId, selection: NSRange())
-        session.insertScannedText(paragraphs, at: below, focusing: false)
+        session.insertScannedText(paragraphs, at: ScanTextTarget(blockId: blockId), focusing: false)
         UIAccessibility.post(notification: .announcement, argument: "Text added below")
     }
 
@@ -58,13 +58,6 @@ final class AttachmentTextExtraction {
 
     func dismiss(_ attachmentId: String) {
         phases[attachmentId] = nil
-    }
-
-    /// The first picture or file block naming `url`.
-    nonisolated static func blockId(url: String, in blocks: [Block]) -> String? {
-        blocks.first { block in
-            ["image", "file"].contains(block.kind) && block.props.contains { $0.name == "url" && $0.value == url }
-        }?.id
     }
 
     /// The formatted paragraphs, or `nil` with the phase saying why not.
@@ -109,7 +102,9 @@ extension EnvironmentValues {
 /// device, then Remove, which only an attachment this device can name offers.
 struct AttachmentActions: ViewModifier {
     let binding: NoteAttachmentBinding
-    let url: String?
+    /// The block the attachment is: text goes in below it. `nil` (a
+    /// picture inline in a cell or a run) offers Copy text only.
+    let blockId: String?
     /// Whether the bytes are text OCR can read: a picture or a PDF.
     let readable: Bool
     let remove: ((String) async -> Void)?
@@ -129,10 +124,10 @@ struct AttachmentActions: ViewModifier {
                 content.contextMenu {
                     if let file, let extraction {
                         Section {
-                            if extraction.session != nil, let url {
+                            if extraction.session != nil, let blockId {
                                 Button("Extract text below", systemImage: "text.below.photo") {
                                     Task {
-                                        await extraction.extractBelow(file.url, attachmentId: file.id, blockURL: url)
+                                        await extraction.extractBelow(file.url, attachmentId: file.id, blockId: blockId)
                                     }
                                 }
                             }
@@ -170,6 +165,8 @@ struct AttachmentActions: ViewModifier {
                 Text("Text copied")
             case .failed:
                 Text("The text could not be read. Try again.")
+            case .blockGone:
+                Text("This attachment was removed, so no text was added.")
             }
             Spacer(minLength: 0)
             if phase != .reading {
