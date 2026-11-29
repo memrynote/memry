@@ -35,14 +35,18 @@ import type {
   InboxSuggestionsResponse as SuggestionsResponse,
   InboxTranscriptionCompleteEvent,
   InboxUpdateInput,
-  InboxUpdatedEvent,
   LinkPreviewData,
   ListArchivedInput,
   SnoozeInput,
   TranscribeAudioInput,
   TranscribeAudioResponse
 } from '@memry/rpc/inbox'
-import { commands, events, type InboxSnoozeDueEvent } from '../../../generated/bindings'
+import {
+  commands,
+  events,
+  type InboxSnoozeDueEvent,
+  type InboxUpdatedEvent
+} from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
 import { subscribeToEvent } from './tauri-event'
 import { createWindowApiForwarder } from './window-api-forwarder'
@@ -92,11 +96,15 @@ export type {
 }
 
 /**
- * Transcription runs over Rust commands (Step 24, #3541): dictation sends the recording as a
- * raw body, a retry resolves once the memo is transcribed again. Every other name still reaches
+ * The names that run over Rust commands. Transcription (Step 24, #3541): dictation sends the
+ * recording as a raw body, a retry resolves once the memo is transcribed again. Bulk file, tag
+ * and snooze (Step 27): each answers Electron's `BulkResponse`. Every other name still reaches
  * `window.api.inbox`.
  */
-const transcription = {
+const ported = {
+  bulkFile: (input: BulkFileInput): Promise<BulkResponse> => commands.inboxBulkFile(input),
+  bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),
+  bulkSnooze: (input: BulkSnoozeInput): Promise<BulkResponse> => commands.inboxBulkSnooze(input),
   transcribeAudio: (input: TranscribeAudioInput): Promise<TranscribeAudioResponse> =>
     invokeBinary<TranscribeAudioResponse>('inbox_transcribe_audio', new Uint8Array(input.data), {
       format: input.format,
@@ -110,15 +118,16 @@ const transcription = {
 
 export const inboxService: InboxClientAPI = createWindowApiForwarder<
   InboxClientAPI,
-  keyof typeof transcription
->(() => window.api.inbox, transcription)
+  keyof typeof ported
+>(() => window.api.inbox, ported)
 
 export function onInboxCaptured(callback: (event: InboxCapturedEvent) => void): () => void {
   return window.api.onInboxCaptured(callback)
 }
 
+/** A capture's fields changed: an edit, a bulk tag, or a job that wrote metadata. */
 export function onInboxUpdated(callback: (event: InboxUpdatedEvent) => void): () => void {
-  return window.api.onInboxUpdated(callback)
+  return subscribeToEvent(events.inboxUpdatedEvent, callback)
 }
 
 export function onInboxArchived(callback: (event: InboxArchivedEvent) => void): () => void {

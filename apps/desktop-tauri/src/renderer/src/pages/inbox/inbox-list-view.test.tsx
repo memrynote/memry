@@ -26,6 +26,9 @@ const mocks = vi.hoisted(() => ({
   bulkArchive: vi.fn(),
   archiveWithUndo: vi.fn(),
   snooze: vi.fn(),
+  bulkFile: vi.fn(),
+  bulkTag: vi.fn(),
+  bulkSnooze: vi.fn(),
   captureImage: vi.fn(),
   openTab: vi.fn(),
   invalidateQueries: vi.fn(),
@@ -115,6 +118,9 @@ vi.mock('@/services/inbox-service', () => ({
   inboxService: {
     markViewed: vi.fn(),
     snooze: mocks.snooze,
+    bulkFile: mocks.bulkFile,
+    bulkTag: mocks.bulkTag,
+    bulkSnooze: mocks.bulkSnooze,
     captureImage: mocks.captureImage
   }
 }))
@@ -380,18 +386,12 @@ const item = {
   processingStatus: 'completed'
 }
 
-function setWindowBulkMocks() {
-  const api = window.api as unknown as {
-    inbox: {
-      bulkFile: ReturnType<typeof vi.fn>
-      bulkTag: ReturnType<typeof vi.fn>
-      bulkSnooze: ReturnType<typeof vi.fn>
-    }
-  }
-  api.inbox.bulkFile = vi.fn().mockResolvedValue({ success: true, processedCount: 1, errors: [] })
-  api.inbox.bulkTag = vi.fn().mockResolvedValue({ success: true, processedCount: 1, errors: [] })
-  api.inbox.bulkSnooze = vi.fn().mockResolvedValue({ success: true, processedCount: 1, errors: [] })
-  return api.inbox
+function setBulkMocks() {
+  const done = { success: true, processedCount: 1, errors: [] }
+  mocks.bulkFile.mockResolvedValue(done)
+  mocks.bulkTag.mockResolvedValue(done)
+  mocks.bulkSnooze.mockResolvedValue(done)
+  return { bulkFile: mocks.bulkFile, bulkTag: mocks.bulkTag, bulkSnooze: mocks.bulkSnooze }
 }
 
 describe('InboxListView', () => {
@@ -412,7 +412,7 @@ describe('InboxListView', () => {
     mocks.getClusterKey.mockReturnValue('cluster-1')
     mocks.isInputFocused.mockReturnValue(false)
     mocks.keyboardOptions = null
-    setWindowBulkMocks()
+    setBulkMocks()
   })
 
   it('renders loading, error, and empty states', () => {
@@ -515,7 +515,7 @@ describe('InboxListView', () => {
     vi.useFakeTimers()
 
     const renderSelected = () => {
-      const inboxApi = setWindowBulkMocks()
+      const inboxApi = setBulkMocks()
       const view = renderWithProviders(
         <InboxListView selectedTypes={new Set()} showSnoozedItems={false} />
       )
@@ -532,12 +532,22 @@ describe('InboxListView', () => {
       destination: { type: 'folder', path: 'Filed' },
       tags: ['work']
     })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['inbox', 'list'] })
     view.unmount()
+    mocks.invalidateQueries.mockClear()
     ;({ inboxApi, view } = renderSelected())
     fireEvent.click(screen.getByRole('button', { name: 'Bulk tag all' }))
     fireEvent.click(screen.getByRole('button', { name: 'Confirm bulk tag' }))
     expect(inboxApi.bulkTag).toHaveBeenCalledWith({ itemIds: ['item-1'], tags: ['later'] })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['inbox', 'list'] })
     view.unmount()
+    mocks.invalidateQueries.mockClear()
     ;({ inboxApi, view } = renderSelected())
     fireEvent.click(screen.getByRole('button', { name: 'Bulk snooze all' }))
     await act(async () => {
@@ -547,6 +557,10 @@ describe('InboxListView', () => {
       itemIds: ['item-1'],
       snoozeUntil: '2026-05-12T12:00:00.000Z'
     })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(mocks.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['inbox', 'list'] })
     view.unmount()
     ;({ view } = renderSelected())
     fireEvent.click(screen.getByRole('button', { name: 'Bulk archive all' }))
@@ -652,7 +666,7 @@ describe('InboxListView', () => {
     vi.useFakeTimers()
 
     const renderSelected = () => {
-      const inboxApi = setWindowBulkMocks()
+      const inboxApi = setBulkMocks()
       const view = renderWithProviders(
         <InboxListView selectedTypes={new Set()} showSnoozedItems={false} />
       )
