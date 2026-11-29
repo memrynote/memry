@@ -96,9 +96,10 @@ fi
 # the Whisper model (semantic search, similar notes, local transcription), with a memry-ml-worker
 # built with `embed` and `transcribe`. It runs for a diff that can change search, embeddings or voice:
 # the ML crates and the Cargo inputs of $ml_pattern, the app's search, embedding and voice code, the
-# model specs and their harness, and the CI that builds the leg. Off on a fast-tier PR and in the
-# merge queue for any other diff; the 6-hourly schedule and every other full run keep it on.
-e2e_models_pattern='^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/memry-core/src/semantic|crates/memry-desktop/src/(embedding|search|services/voice)/|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|apps/desktop-tauri/src-tauri/src/(ml_worker\.rs|commands/(search|voice|notes_similarity)\.rs)$|apps/desktop-tauri/src/renderer/src/(components/(search|note/similar-notes)/|hooks/use-(voice-capture|note-similarity)\.ts$|services/similarity-service\.ts$)|apps/desktop-tauri/e2e/(models\.lock$|specs/(notes/semantic-search|voice-capture)\.e2e\.ts$|harness/embedding-model\.ts$|fixtures/record\.)|\.github/(actions/(ci-tier|ort-static)/|workflows/desktop-tauri-ci\.yml$))'
+# model specs and their harness (page.goto, the record page and the Vite config that builds it), and
+# the CI that builds the leg. Off on a fast-tier PR and in the merge queue for any other diff; the
+# 6-hourly schedule and every other full run keep it on.
+e2e_models_pattern='^(crates/(memry-ml-worker|memry-ml|memry-media)/|crates/memry-core/src/semantic|crates/memry-desktop/src/(embedding|search|services/voice)/|crates/(Cargo\.(toml|lock)|rust-toolchain\.toml)$|crates/\.cargo/|apps/desktop-tauri/src-tauri/src/(ml_worker\.rs|commands/(search|voice|notes_similarity)\.rs)$|apps/desktop-tauri/src/renderer/src/(components/(search|note/similar-notes)/|hooks/use-(voice-capture|note-similarity)\.ts$|services/similarity-service\.ts$)|apps/desktop-tauri/e2e/(models\.lock$|specs/(notes/semantic-search|voice-capture)\.e2e\.ts$|harness/(embedding-model|pw-compat/page)\.ts$|fixtures/record\.)|apps/desktop-tauri/vite\.config\.ts$|\.github/(actions/(ci-tier|ort-static)/|workflows/desktop-tauri-ci\.yml$))'
 e2e_models=true
 if { [ "$EVENT" = "merge_group" ] || [ "$tiered" = true ]; } && [ "$LISTED" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; then
   e2e_models=false
