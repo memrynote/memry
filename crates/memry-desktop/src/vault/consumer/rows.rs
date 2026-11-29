@@ -4,8 +4,8 @@
 //! (`vault::journal_rename`) for each file it moves, a note's rename or move in the app
 //! (`notes::moves`) for the whole step, a folder's rename or move (`notes::folder_move`) for
 //! the whole step too, the vault open for the app move a crash cut short
-//! (`vault::app_move`), and a lock change (`locks::set`) from its row through the files it
-//! makes read-only or frees. Either way a write checks [`PathIndex`] first and keeps
+//! (`vault::app_move`), a lock change (`locks::set`) from its row through the files it makes
+//! read-only or frees, and a pulled lock's reconcile (`sync::disk`). Either way a write checks [`PathIndex`] first and keeps
 //! it in step, and the [`Applied`] fact goes out after the row is written, under the lane, so
 //! subscribers see the facts in the order the rows changed.
 //!
@@ -184,6 +184,17 @@ impl RowOwner {
     pub(crate) fn lane_of(&self, session: RowSession) -> Result<Lane<'_>, RowError> {
         let lane = self.lane()?;
         if lane.state().session != session {
+            return Err(RowError::Closed);
+        }
+        Ok(lane)
+    }
+
+    /// The lane while `vault`, the handle the caller was handed, is the open one, for a caller
+    /// with no session of its own (the sync observer of a vault). The vault is checked under the
+    /// lane: asked before it, the check would wait on the holder outside the line.
+    pub(crate) fn lane_for(&self, vault: &Arc<Vault>) -> Result<Lane<'_>, RowError> {
+        let lane = self.lane()?;
+        if !Arc::ptr_eq(&lane.state().vault, vault) {
             return Err(RowError::Closed);
         }
         Ok(lane)

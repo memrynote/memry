@@ -21,6 +21,8 @@ mod restore;
 mod set;
 
 pub use memry_core::domain::vault_locks::{LockState, TargetKind};
+#[cfg(test)]
+pub(crate) use mode::LOCK_READ;
 pub use restore::RestoreError;
 #[cfg(test)]
 pub(crate) use set::AFTER_ROW;

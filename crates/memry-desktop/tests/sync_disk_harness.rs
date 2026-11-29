@@ -9,7 +9,7 @@
 //! | a pulled edit reaches the file and keeps local typing    | write-back observer, `schedule`       |
 //! | an outside edit is never lost to a pulled body           | the write-back's hash rule, versions  |
 //! | an owed file is taken once and pushed                    | `takeOwedFile`, the open sweep        |
-//! | a pulled lock reaches the file while the lane is held    | lock observer, no rows' lane          |
+//! | a pulled lock reaches the file once the lane is free     | lock observer, under the rows' lane   |
 //! | a note created on A gets its file on B                   | the write-back files an unfiled note  |
 //! | an outside file at that name stays, the note is numbered | `free_path`, create-new only          |
 //! | a journal day created on A gets its day file on B        | the write-back files an unfiled day   |
@@ -445,11 +445,12 @@ async fn an_owed_file_is_taken_once_and_pushed() {
     );
 }
 
-/// A lock set on A reaches B's file attributes while B's rows' lane is held by a slow write: the
-/// lock observer takes no lane, so the pass ends. Unlocked on A, the file is writable again. Red
-/// without the observer: B's file stays writable.
+/// A lock set on A reaches B's file attributes once B's rows' lane is free: the lock observer
+/// waits for a slow write that holds the lane (#5924), and the pass ends when the write lets go.
+/// Unlocked on A, the file is writable again. Red without the observer: B's file stays
+/// writable.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_pulled_lock_reaches_the_file_while_the_lane_is_held() {
+async fn a_pulled_lock_reaches_the_file_once_the_lane_is_free() {
     let server = Server::start();
     let mut b = Disk::new(&server).await;
     let a = edited_on_a(&server, &b).await;
@@ -477,12 +478,17 @@ async fn a_pulled_lock_reaches_the_file_while_the_lane_is_held() {
         assert!(Instant::now() < deadline, "the offer never came");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    let creates = b.creates.clone();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        creates.release();
+    });
     b.sync().await;
+    release.join().unwrap();
     let locked = std::fs::metadata(b.path())
         .unwrap()
         .permissions()
         .readonly();
-    b.creates.release();
     assert!(locked, "the pulled lock made B's file read-only");
 
     a.core
