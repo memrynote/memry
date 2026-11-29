@@ -98,10 +98,10 @@ export type {
 
 /**
  * The names that run over Rust commands. Transcription (Step 24, #3541): dictation sends the
- * recording as a raw body, a retry resolves once the memo is transcribed again. Bulk file, tag
- * and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture, preview and
- * metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer Electron's
- * "Not implemented yet" stub. Every other name still reaches `window.api.inbox`.
+ * recording as a raw body, a retry resolves once the memo is transcribed again. Bulk file,
+ * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture,
+ * preview and metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer
+ * Electron's "Not implemented yet" stub. Every other name still reaches `window.api.inbox`.
  */
 const ported = {
   captureLink: async (input: CaptureLinkInput): Promise<CaptureResponse> =>
@@ -116,6 +116,7 @@ const ported = {
   captureClip: async (_input: CaptureClipInput): Promise<CaptureResponse> =>
     toCaptureResponse(await commands.inboxCaptureClip({})),
   bulkFile: (input: BulkFileInput): Promise<BulkResponse> => commands.inboxBulkFile(input),
+  bulkArchive: (input: BulkArchiveInput): Promise<BulkResponse> => commands.inboxBulkArchive(input),
   bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),
   bulkSnooze: (input: BulkSnoozeInput): Promise<BulkResponse> => commands.inboxBulkSnooze(input),
   transcribeAudio: (input: TranscribeAudioInput): Promise<TranscribeAudioResponse> =>
