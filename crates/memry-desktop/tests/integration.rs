@@ -249,6 +249,8 @@ mod image_processing;
 mod import_checklist;
 #[path = "import_copy.rs"]
 mod import_copy;
+#[path = "import_imported_note.rs"]
+mod import_imported_note;
 #[path = "import_runner.rs"]
 mod import_runner;
 #[path = "import_task_writes.rs"]
