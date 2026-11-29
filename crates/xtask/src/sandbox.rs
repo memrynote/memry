@@ -15,7 +15,10 @@ use crate::seed_template::seed_store;
 const USAGE: &str = "Usage: pnpm sandbox --vault=<path to a new or empty folder>";
 
 pub fn run(args: &[String]) -> Result<(), String> {
-    let target = std::path::absolute(parse(args)?).map_err(|error| error.to_string())?;
+    let target = resolve(
+        parse(args)?,
+        std::env::var_os("INIT_CWD").map(PathBuf::from),
+    )?;
     if !is_missing_or_empty(&target)? {
         return Err(format!(
             "sandbox: {} is not empty. The sandbox never writes into an existing vault; pick a new folder.",
@@ -66,6 +69,16 @@ fn parse(args: &[String]) -> Result<PathBuf, String> {
         .ok_or_else(|| USAGE.to_owned())
 }
 
+/// `pnpm sandbox` runs `cd crates && cargo xtask sandbox`, so a relative `--vault` resolves
+/// from the folder the caller ran pnpm in (`INIT_CWD`, which pnpm sets), not from `crates/`.
+fn resolve(vault: PathBuf, init_cwd: Option<PathBuf>) -> Result<PathBuf, String> {
+    let vault = match init_cwd {
+        Some(base) if vault.is_relative() => base.join(vault),
+        _ => vault,
+    };
+    std::path::absolute(vault).map_err(|error| error.to_string())
+}
+
 fn is_missing_or_empty(dir: &Path) -> Result<bool, String> {
     match fs::read_dir(dir) {
         Ok(mut entries) => Ok(entries.next().is_none()),
@@ -110,6 +123,24 @@ mod tests {
         for bad in [&[][..], &["--vault="], &["--vault"], &["--other=1"]] {
             assert_eq!(parse(&args(bad)), Err(USAGE.to_owned()), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn resolves_a_relative_vault_from_the_pnpm_callers_folder() {
+        let root = std::path::absolute("/repo").unwrap();
+        assert_eq!(
+            resolve(PathBuf::from("tmp/Showcase"), Some(root.clone())),
+            Ok(root.join("tmp/Showcase"))
+        );
+        let elsewhere = std::path::absolute("/elsewhere/Showcase").unwrap();
+        assert_eq!(
+            resolve(elsewhere.clone(), Some(root)),
+            Ok(elsewhere.clone())
+        );
+        assert_eq!(
+            resolve(PathBuf::from("Showcase"), None),
+            Ok(std::env::current_dir().unwrap().join("Showcase"))
+        );
     }
 
     #[test]
