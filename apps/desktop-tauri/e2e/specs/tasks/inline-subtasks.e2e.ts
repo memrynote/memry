@@ -73,7 +73,11 @@ const parentIdOf = async (page: Page, title: string): Promise<string | null | un
   return row ? row.parentId : undefined
 }
 
-/** Opens a note through the command palette, as Electron's Cmd+K search does. */
+/**
+ * Opens a note through the command palette, as Electron's Cmd+K search does. A file written
+ * straight into the vault is titled by its file name, as in Electron's watcher
+ * (extractTitleFromPath), so `title` is the file stem, not the frontmatter `title:`.
+ */
 async function openThroughSearch(page: Page, query: string, title: string): Promise<void> {
   // The note must be in the search index before the palette can list it.
   await expect
@@ -169,10 +173,20 @@ test.describe('Inline Subtasks', () => {
     await expect.poll(() => parentIdOf(page, subTitle), { timeout: 8000 }).toBeNull()
 
     // #then — the markdown file has both lines un-indented. The DB update and the debounced
-    // note save are independent, so poll the file.
+    // note save are independent, so poll until the saved file holds the un-indented subtask
+    // (a not-yet-written file is empty and would pass a bare `not.toContain`).
     await expect
-      .poll(() => noteFile(testVaultPath, note.path), { timeout: 15_000 })
-      .not.toContain(`  - [ ] ${subTitle}`)
+      .poll(
+        () => {
+          const saved = noteFile(testVaultPath, note.path)
+          return (
+            saved.includes(`- [ ] ${subTitle} {task:${subBefore!.id}}`) &&
+            !saved.includes(`  - [ ] ${subTitle}`)
+          )
+        },
+        { timeout: 15_000 }
+      )
+      .toBe(true)
     const md = noteFile(testVaultPath, note.path)
     expect(md).toContain(`- [ ] ${parentTitle} {task:${parentBefore!.id}}`)
     expect(md).toContain(`- [ ] ${subTitle} {task:${subBefore!.id}}`)
@@ -200,7 +214,7 @@ test.describe('Inline Subtasks', () => {
     writeFileSync(join(testVaultPath, 'notes', `${noteId}.md`), md)
 
     // Open the note through search (Cmd+K) once the watcher has indexed it.
-    await openThroughSearch(page, 'Seeded Subtask', 'Seeded Subtask Note')
+    await openThroughSearch(page, 'Seeded Subtask', noteId)
 
     // #then — DOM has 2 task blocks; the second is nested under the first
     await waitForTaskBlockCount(page, 2)
@@ -277,7 +291,7 @@ test.describe('Inline Subtasks', () => {
     ].join('\n')
     writeFileSync(join(testVaultPath, 'notes', `${noteId}.md`), md)
 
-    await openThroughSearch(page, title, title)
+    await openThroughSearch(page, title, noteId)
 
     const expectBody = async (): Promise<void> => {
       await waitForTaskBlockCount(page, 3, 12_000)
