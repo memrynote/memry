@@ -443,9 +443,10 @@ fn a_linked_memry_folder_refuses_the_filing_journal() {
     assert_eq!(get(&f, &id)["filedAt"], Value::Null);
 }
 
-/// `note` (link into notes) is not ported: it answers `success: false` and writes nothing.
+/// A `note` destination whose note is not there answers `success: false` with that note as
+/// `filedTo`, as Electron's `fileItem` does, and writes nothing (linking: `inbox_link.rs`).
 #[test]
-fn a_note_destination_answers_unsupported_and_writes_nothing() {
+fn a_note_destination_to_a_missing_note_writes_nothing() {
     let f = opened();
     let id = captures(&f, 1).remove(0);
     let before = notes_in(&vault(&f));
@@ -456,7 +457,8 @@ fn a_note_destination_answers_unsupported_and_writes_nothing() {
     );
 
     assert_eq!(response["success"], false, "{response}");
-    assert_eq!(response["filedTo"], Value::Null);
+    assert_eq!(response["error"], "Target note not found: n1");
+    assert_eq!(response["filedTo"], "n1");
     assert_eq!(notes_in(&vault(&f)), before);
     assert_eq!(get(&f, &id)["filedAt"], Value::Null);
     assert_eq!(queued(&f, &id), 0);

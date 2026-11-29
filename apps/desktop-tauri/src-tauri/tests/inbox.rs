@@ -84,7 +84,12 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
 }
 
 pub(crate) fn opened() -> Fixture {
-    let mocked = Mocked::open(&[], commands());
+    opened_with(&[])
+}
+
+/// [`opened`] over a vault holding `files`, walked.
+pub(crate) fn opened_with(files: &[(&str, &str)]) -> Fixture {
+    let mocked = Mocked::open(files, commands());
     let keys = tempfile::tempdir().unwrap();
     let keychain = Keychain(keyring_core::mock::Store::new().unwrap());
     let keyring = Arc::new(KeyringStore::with_factory(keychain, None, WAIT));

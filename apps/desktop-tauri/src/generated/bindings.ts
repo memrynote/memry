@@ -3177,8 +3177,11 @@ export type FileDestination = {
 	noteId?: string | null,
 	noteIds?: string[] | null,
 	noteTitle?: string | null,
-	/**  `FilingTargetSchema` items, read by the link-to-notes filing. */
-	targets?: Value[] | null,
+	/**
+	 *  The notes a `note` destination links into, in order; `noteIds` and `noteId` are the
+	 *  shapes before it, still accepted.
+	 */
+	targets?: FilingTarget[] | null,
 };
 
 /**  `FileItemSchema`. */
@@ -3238,6 +3241,9 @@ export type FilingHistoryInput = {
 export type FilingHistoryResponse = {
 	entries: FilingHistoryEntryView[],
 };
+
+/**  `FilingTargetSchema`: a note, or one staged by title in the picker. */
+export type FilingTarget = { kind: "note"; noteId: string } | { kind: "new"; title: string };
 
 /**  A relation target no object matches: accepting creates a note with this title and tag. */
 export type FillCreate = {
