@@ -42,7 +42,7 @@ use memry_ml_worker::{
 };
 use tokio::runtime::Handle;
 
-use super::download::{Abort, HUB_HOST, ModelSource, PinnedFile};
+use super::download::{Abort, ModelSource, PinnedFile};
 use super::service::{AudioOpened, EmbedError, Engine, ImageInput, ModelLoader, ModelProgress};
 use crate::services::file_text::WorkerPaths;
 use crate::session::Session;
@@ -60,6 +60,8 @@ pub struct WorkerModel(Arc<Shared>);
 /// What the loader and the engines it hands out share.
 struct Shared {
     supervisor: Supervisor,
+    /// Where the files are downloaded from (`download::model_host`).
+    host: String,
     /// `<app data>/models/transformers`, the transformers.js cache root of Electron.
     cache: PathBuf,
     runtime: Handle,
@@ -74,9 +76,10 @@ struct Shared {
 
 impl WorkerModel {
     /// Starts nothing: the child starts on the first load. `runtime` drives the download from
-    /// the embedding thread.
+    /// the embedding thread, against `host`.
     pub fn new(
         paths: &WorkerPaths,
+        host: String,
         cache: PathBuf,
         runtime: Handle,
         exits: ExitObserver,
@@ -100,6 +103,7 @@ impl WorkerModel {
         .observing_exits(exits);
         Arc::new(Self(Arc::new(Shared {
             supervisor,
+            host,
             cache,
             runtime,
             text: OnceLock::new(),
@@ -137,7 +141,7 @@ impl Shared {
             .model_manifest(group)
             .map_err(worker_error)?;
         let (dir, files) = checked(&self.cache, manifest.clone())?;
-        let source = ModelSource::new(HUB_HOST, &manifest.repo, &manifest.revision, dir, files);
+        let source = ModelSource::new(&self.host, &manifest.repo, &manifest.revision, dir, files);
         Ok(cell.get_or_init(|| source))
     }
 
