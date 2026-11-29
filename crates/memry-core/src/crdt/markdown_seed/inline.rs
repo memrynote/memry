@@ -381,6 +381,8 @@ mod tests {
             let plan = super::super::plan(&text);
             let elapsed = started.elapsed();
             assert_eq!(plan.blocks.len(), 1, "{opener:?}");
+            // timing-bound: a complexity watchdog. The linear plan takes ~0.15 s here in a debug
+            // build, and the quadratic scan this guards against takes seconds even in release.
             assert!(
                 elapsed < std::time::Duration::from_secs(3),
                 "{opener:?} repeated took {elapsed:?}"
