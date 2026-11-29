@@ -132,6 +132,30 @@ describe('a comment on the opening line of a fence whose info string holds a bac
   )
 
   it.each([
+    ['an HTML comment, after a heading', '# h\n ```a`<!-- b\nc -->\n```', 'a`<!-- b', 'c -->'],
+    ['a %% comment, after an empty heading', '#\n  ```a`%% b\nc %%\nd\n```', 'a`%% b', 'c %%\nd'],
+    ['a %% comment, after a rule', '***\n  ```a`%% b\nc %%\nd\n```', 'a`%% b', 'c %%\nd'],
+    ['an HTML comment, after an underline', 'p\n---\n ```a`<!-- b\nc -->\n```', 'a`<!-- b', 'c -->']
+  ])(
+    'ends at the line end where a block ended on the line above, so %s leaves the lines after it to the code',
+    async (_name, md, language, code) => {
+      expect(await lastBlock(md)).toEqual(['codeBlock', language, code, []])
+    }
+  )
+
+  it.each([
+    ['an HTML comment, before a heading', '# h <!-- x\n ```a` -->', 'a` -->', ''],
+    ['a %% comment, before a heading', '%% a\n# h\n ```b`%% c\nd\n```', 'b`%% c', 'd'],
+    ['an HTML comment, before a rule', 'x <!--\n***\n ```a`\n-->', 'a`', '-->'],
+    ['a %% comment, before a closed fence', '%% a\n```\nx\n```\n ```b`%% c\nd\n```', 'b`%% c', 'd']
+  ])(
+    'is a fence the search for a comment close stops at, so %s does not close in it',
+    async (_name, md, language, code) => {
+      expect(await lastBlock(md)).toEqual(['codeBlock', language, code, []])
+    }
+  )
+
+  it.each([
     '\t```js\nconst x\n```\n',
     '\t```js \nb',
     '\t~~~py\nb\n~~~',
