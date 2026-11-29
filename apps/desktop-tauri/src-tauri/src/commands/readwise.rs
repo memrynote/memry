@@ -1,5 +1,6 @@
 //! The Readwise page (`import:readwise:*` of `ipc/readwise-import-handlers.ts`): status,
-//! connect, disconnect, Sync now, options, cancel and the error toast's claim, over the open
+//! connect, "Sync here instead", disconnect, Sync now, options, cancel and the error toast's
+//! claim, over the open
 //! vault's run service (`shell::readwise`). A failure reaches the user as Electron's sentence
 //! (`describeReadwiseError`, `syncReadwiseNow`).
 
@@ -13,17 +14,17 @@ use memry_desktop::readwise::connection::{
 };
 use memry_desktop::readwise::scheduler::ReadwiseRuns;
 use memry_desktop::readwise::slot::ReadwiseSlot;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::blocking;
 use super::error::{CommandError, ErrorKind, log_failure};
 
-fn locale(app: &AppHandle<Wry>) -> &'static str {
+fn locale<R: Runtime>(app: &AppHandle<R>) -> &'static str {
     app.try_state::<Arc<LocaleService>>()
         .map_or("en", |locale| locale.get())
 }
 
-fn sentence(app: &AppHandle<Wry>, sentence: Sentence) -> String {
+fn sentence<R: Runtime>(app: &AppHandle<R>, sentence: Sentence) -> String {
     let locale = locale(app);
     match sentence {
         Sentence::Key(key) => i18n::t(locale, key, &Args::new()),
@@ -49,7 +50,10 @@ fn failed(command: &'static str, code: &'static str, message: impl Into<String>)
 }
 
 /// `requireVaultPath`: no open vault, no Readwise.
-fn runs(app: &AppHandle<Wry>, command: &'static str) -> Result<Arc<ReadwiseRuns>, CommandError> {
+fn runs<R: Runtime>(
+    app: &AppHandle<R>,
+    command: &'static str,
+) -> Result<Arc<ReadwiseRuns>, CommandError> {
     let current = app
         .try_state::<Arc<ReadwiseSlot>>()
         .and_then(|slot| slot.current());
@@ -96,6 +100,25 @@ pub async fn import_readwise_connect(
         failed(
             COMMAND,
             "readwise_connect_failed",
+            sentence(&app, connect_sentence(&error)),
+        )
+    })
+}
+
+/// `import:readwise:take-over`: "Sync here instead". Checks the pasted token, moves the claim
+/// here and waits until the server has it, then stores the token; the first run adopts the notes.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_readwise_take_over<R: Runtime>(
+    app: AppHandle<R>,
+    token: String,
+) -> Result<ReadwiseStatus, CommandError> {
+    const COMMAND: &str = "import_readwise_take_over";
+    let runs = runs(&app, COMMAND)?;
+    runs.take_over(token).await.map_err(|error| {
+        failed(
+            COMMAND,
+            "readwise_take_over_failed",
             sentence(&app, connect_sentence(&error)),
         )
     })

@@ -64,6 +64,7 @@ pub mod section;
 pub mod slot;
 pub mod status_publish;
 pub mod sync_view;
+pub mod takeover;
 pub mod telemetry;
 pub mod text;
 pub mod token;

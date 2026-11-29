@@ -6,8 +6,8 @@ import { subscribeToEvent } from './tauri-event'
 /**
  * The Readwise page over its Rust commands (`ipc/readwise-import-handlers.ts`), in Electron's
  * shapes: a value on success, `{ success: false, error }` with the command's sentence on
- * failure. Takeover, the first-import preview and the book commands are not ported yet: the
- * layer below answers them (`ported-api.ts`).
+ * failure. The first-import preview and the book commands are not ported yet: the layer below
+ * answers them (`ported-api.ts`).
  */
 type Failure = { success: false; error: string }
 
@@ -25,6 +25,10 @@ export const readwiseService = {
   status: () => settle(() => commands.importReadwiseStatus()),
 
   connect: (input: { token: string }) => settle(() => commands.importReadwiseConnect(input.token)),
+
+  /** "Sync here instead": resolves once the claim reached the server and the token is stored. */
+  takeOver: (input: { token: string }) =>
+    settle(() => commands.importReadwiseTakeOver(input.token)),
 
   disconnect: () =>
     settle(async () => {

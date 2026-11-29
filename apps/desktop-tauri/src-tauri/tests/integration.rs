@@ -89,6 +89,8 @@ mod post_reveal;
 mod project_capture;
 #[path = "properties.rs"]
 mod properties;
+#[path = "readwise.rs"]
+mod readwise;
 #[path = "registration_layout.rs"]
 mod registration_layout;
 #[path = "runtime.rs"]

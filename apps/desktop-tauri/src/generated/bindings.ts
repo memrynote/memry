@@ -293,6 +293,11 @@ export const commands = {
 	importReadwiseStatus: () => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_status"),
 	/**  `import:readwise:sync-now`: runs now, or joins the scheduled run, and returns when it ends. */
 	importReadwiseSyncNow: () => __TAURI_INVOKE<null>("import_readwise_sync_now"),
+	/**
+	 *  `import:readwise:take-over`: "Sync here instead". Checks the pasted token, moves the claim
+	 *  here and waits until the server has it, then stores the token; the first run adopts the notes.
+	 */
+	importReadwiseTakeOver: (token: string) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_take_over", { token }),
 	/**  With the account's token when signed in. */
 	iosBetaJoin: (input: IosBetaJoinInput) => __TAURI_INVOKE<IosBetaJoinResult>("ios_beta_join", { input }),
 	/**

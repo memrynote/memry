@@ -152,6 +152,7 @@
           "import_readwise_set_options",
           "import_readwise_status",
           "import_readwise_sync_now",
+          "import_readwise_take_over",
           "inbox_add_tag",
           "inbox_archive",
           "inbox_bulk_archive",
