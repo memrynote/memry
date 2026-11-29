@@ -249,6 +249,7 @@ async fn vault_reads_after_a_switch_never_read_the_other_vault() {
             json!({ "from": "2025-01-01", "to": "2025-01-31" }),
         ),
         ("vault_read_note", json!({ "id": "any" })),
+        ("vault_view_file", json!({ "id": "any" })),
         ("vault_list_inbox_items", json!({})),
         ("vault_get_inbox_item", json!({ "id": "any" })),
         ("vault_list_canvases", json!({})),
