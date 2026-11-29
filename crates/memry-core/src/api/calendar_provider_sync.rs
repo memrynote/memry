@@ -11,7 +11,7 @@ use crate::api::errors::StorageError;
 use crate::domain::calendar_items::ical::{IcalWindow, IcalZones};
 use crate::domain::calendar_items::ics;
 use crate::domain::calendar_items::providers::{
-    self, CALDAV, GOOGLE, Target, bindings, caldav, google, ical_write,
+    self, CALDAV, GOOGLE, Target, bindings, caldav, google, google_memry, ical_write,
 };
 use crate::domain::calendar_items::write::mint_id;
 use crate::storage::repositories::instants;
@@ -251,13 +251,15 @@ impl VaultCalendar {
             {
                 return Ok(plan("none", &provider));
             }
-            let Some(calendar_id) = binding
+            let routed = binding
                 .as_ref()
                 .map(|b| b.remote_calendar_id.clone())
-                .or(route.remote_calendar_id.clone())
+                .or(route.remote_calendar_id.clone());
+            // The last resort is the managed "memrynote" calendar a desktop
+            // pass creates in Google; until it exists the item waits (§6 CL071).
+            let Some(calendar_id) =
+                routed.map_or_else(|| google_memry::target(conn), |id| Ok(Some(id)))?
             else {
-                // Desktop's last resort creates a managed "memrynote" calendar
-                // in Google; the phone leaves that to desktop (§6 CL071).
                 return Ok(plan("wait", &provider));
             };
             let item_zone = input["timezone"]

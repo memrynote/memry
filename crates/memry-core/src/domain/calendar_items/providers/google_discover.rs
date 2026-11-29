@@ -80,7 +80,7 @@ pub fn discover(
 }
 
 /// The account row exists and is tombstoned.
-fn disconnected(conn: &Connection, email: &str) -> Result<bool, StorageError> {
+pub(super) fn disconnected(conn: &Connection, email: &str) -> Result<bool, StorageError> {
     let archived: Option<bool> = conn
         .query_row(
             "SELECT MIN(archived_at IS NOT NULL OR deleted_at IS NOT NULL) FROM calendar_sources

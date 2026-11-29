@@ -4,7 +4,9 @@
 //! the core applies the answer (`VaultCalendar::google_pull`). A refused or missing sync
 //! token pulls the calendar in full. One calendar failing marks its row and the pass goes on.
 //! Each pass first reads every such account's calendar list onto its rows
-//! (`discoverGoogleCalendarSources`).
+//! (`discoverGoogleCalendarSources`) and, unless the one-way mode is on, makes sure the account
+//! has its Memry-managed `memrynote` calendar (`ensureMemryCalendarSource`), the push target of
+//! an item nothing else routes.
 //!
 //! The runner is owned by the session like [`super::runner::CalendarRunner`]: the open hook and a
 //! connect start it, a close, a disconnect of every account and the `stop-schedulers` step stop
@@ -93,22 +95,43 @@ impl GoogleSync {
         }
         // `syncGoogleCalendarNow` :671-683: the calendar list every pass, before the sources are
         // read, so a calendar created in Google shows up without a reconnect. A failure is logged
-        // and the pass goes on.
+        // and the pass goes on. Then (:689-697) each account's Memry-managed calendar, the push
+        // target of an item nothing else routes, unless the one-way mode is on: creating it is a
+        // write to Google.
+        let calendar = self.accounts.calendar(open).await?;
+        let push = super::google_push::push_enabled(&calendar).await?;
         let mut accounts: Vec<&String> = local.iter().collect();
         accounts.sort();
         for account in accounts {
-            match self.accounts.discover(open, account).await {
-                Ok(written) => {
+            let listed = match self.accounts.discover(open, account).await {
+                Ok((written, listed)) => {
                     for id in written {
                         (self.on_changed)(CalendarChange::Source(id));
                     }
+                    listed
                 }
+                // Without the list no calendar is looked for or created this pass: the name is
+                // looked up in it before one is created.
                 Err(error) => {
                     tracing::warn!(scope = SCOPE, "Calendar discovery failed: {error}");
+                    continue;
+                }
+            };
+            if !push {
+                continue;
+            }
+            match self.accounts.ensure_memry(open, account, listed).await {
+                Ok(Some(id)) => (self.on_changed)(CalendarChange::Source(id)),
+                Ok(None) => {}
+                // Items with no other target wait in the queue for a later pass.
+                Err(error) => {
+                    tracing::warn!(
+                        scope = SCOPE,
+                        "The memrynote calendar is not ready: {error}"
+                    );
                 }
             }
         }
-        let calendar = self.accounts.calendar(open).await?;
         let reader = calendar.clone();
         let sources = blocking(move || reader.sources()).await??;
         // The push goes first, so a pass sends the local edits before it lists Google's.

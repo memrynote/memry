@@ -110,6 +110,18 @@ pub(super) async fn drop_disconnected(
     Ok(())
 }
 
+/// `pushEventsToGoogle` off is the one-way mode: nothing goes out to Google.
+pub(super) async fn push_enabled(
+    calendar: &Arc<VaultCalendar>,
+) -> Result<bool, GoogleAccountError> {
+    let reader = calendar.clone();
+    Ok(
+        blocking(move || reader.setting("calendar.google.pushEventsToGoogle".into()))
+            .await??
+            .is_none_or(|v| v != "false"),
+    )
+}
+
 impl GoogleSync {
     /// Writes out every queued item routed to Google. An account whose token was refused, or
     /// whose Google was unreachable or limited, holds its items for the rest of the pass.
@@ -126,11 +138,7 @@ impl GoogleSync {
             sources,
             local,
         };
-        let reader = calendar.clone();
-        // `pushEventsToGoogle` off is the one-way mode: nothing goes out to Google.
-        let enabled = blocking(move || reader.setting("calendar.google.pushEventsToGoogle".into()))
-            .await??
-            .is_none_or(|v| v != "false");
+        let enabled = push_enabled(calendar).await?;
         let reader = calendar.clone();
         let queue = blocking(move || reader.push_queue()).await??;
         let mut summary = DrainSummary::default();
