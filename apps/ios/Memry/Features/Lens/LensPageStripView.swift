@@ -15,6 +15,8 @@ struct LensPageStripView: View {
     let onMove: (IndexSet, Int) -> Void
     let onMoveStep: (UUID, Int) -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var selectedIndex: Int {
         guard let selectedPageId,
               let index = pages.firstIndex(where: { $0.id == selectedPageId }) else { return 0 }
@@ -58,13 +60,27 @@ struct LensPageStripView: View {
         .accessibilityIdentifier("lens.review.carousel")
     }
 
+    // At accessibility sizes the indicator gets its own row so the controls
+    // keep enough width for "Remove" to stay on one line.
     private var pageActionBar: some View {
-        HStack(spacing: Tokens.Space.small) {
+        let isStacked = dynamicTypeSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: Tokens.Space.tight))
+            : AnyLayout(HStackLayout(spacing: Tokens.Space.small))
+        return layout {
             Text("Page \(selectedIndex + 1) of \(pages.count)")
                 .font(Tokens.Typography.caption.font.monospacedDigit())
                 .foregroundStyle(Tokens.Text.secondary.color)
                 .accessibilityIdentifier("lens.review.pageIndicator")
-            Spacer(minLength: Tokens.Space.small)
+            if !isStacked {
+                Spacer(minLength: Tokens.Space.small)
+            }
+            pageControls
+        }
+    }
+
+    private var pageControls: some View {
+        HStack(spacing: Tokens.Space.small) {
             if pages.count > 1, let page = currentPage {
                 moveButtons(for: page)
             }
@@ -74,6 +90,8 @@ struct LensPageStripView: View {
                 } label: {
                     Label("Remove", systemImage: "trash")
                         .font(Tokens.Typography.caption.font.weight(.medium))
+                        .lineLimit(1)
+                        .fixedSize()
                         .foregroundStyle(Tokens.Interaction.destructive.color)
                         .padding(.horizontal, Tokens.Space.small)
                         .frame(minHeight: Tokens.Size.minimumHitArea)
@@ -139,7 +157,11 @@ struct LensPageStripView: View {
         let isSelected = page.id == currentPage?.id
         return ZStack(alignment: .topTrailing) {
             thumbnailButton(page: page, index: index, isSelected: isSelected)
-            deleteThumbnailButton(page: page, index: index)
+            // The 60pt cell cannot fit both badges at accessibility sizes; the
+            // Remove button and the "Delete page" VoiceOver action cover deletion.
+            if !dynamicTypeSize.isAccessibilitySize {
+                deleteThumbnailButton(page: page, index: index)
+            }
         }
         .draggable(page.id.uuidString) {
             Image(uiImage: page.image)
@@ -168,6 +190,7 @@ struct LensPageStripView: View {
                     .padding(.vertical, 2)
                     .background(Tokens.Text.primary.color, in: .capsule)
                     .padding(Tokens.Space.tight)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
             .clipShape(.rect(cornerRadius: Tokens.Radius.control))
             .overlay {
