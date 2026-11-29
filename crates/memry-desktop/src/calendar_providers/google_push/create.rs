@@ -22,7 +22,8 @@ impl GoogleSync {
         let key = key(item);
         let mut pending = self.pending(pass.open).await?;
         let entry = pending.get(&key).cloned().unwrap_or(Value::Null);
-        let mut event_id = None;
+        // The earlier create's id and the body it was sent with, when its answer was lost.
+        let mut earlier_sent = None;
         if let (Some(calendar_id), Some(earlier)) =
             (entry["calendarId"].as_str(), entry["eventId"].as_str())
         {
@@ -39,7 +40,9 @@ impl GoogleSync {
                             .created(pass, item, client, pending, landed, &event)
                             .await;
                     }
-                    Err(error) if gone(&error) => event_id = Some(earlier.to_owned()),
+                    Err(error) if gone(&error) => {
+                        earlier_sent = Some((earlier.to_owned(), entry.get("body").cloned()));
+                    }
                     Err(error) => return Err(error.into()),
                 }
             } else if let Err(error) = client.delete_event(calendar_id, earlier).await {
@@ -56,7 +59,8 @@ impl GoogleSync {
                 );
             }
         }
-        let event_id = event_id.unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
+        let (event_id, earlier_body) =
+            earlier_sent.unwrap_or_else(|| (uuid::Uuid::new_v4().simple().to_string(), None));
         let mut body = body(plan)?;
         body["id"] = json!(event_id);
         pending.insert(
@@ -64,20 +68,21 @@ impl GoogleSync {
             json!({ "calendarId": plan.calendar_id, "eventId": event_id, "queuedAt": item.queued_at, "body": body }),
         );
         self.set_pending(pass.open, pending.clone()).await?;
-        let (event, sent_at) = match client
+        let (event, sent_at, posted) = match client
             .upsert_event(&plan.calendar_id, None, None, body.clone())
             .await
         {
-            Ok(event) => (event, item.queued_at),
+            Ok(event) => (event, item.queued_at, Some(body)),
             // Google already holds an event under the id this device minted: its own earlier
-            // create, whose body may predate the item's last edit.
+            // create, sent with the earlier body, which may predate the item's last edit.
             Err(error) if error.status() == Some(409) => (
                 client.get_event(&plan.calendar_id, &event_id).await?,
                 i64::MIN,
+                earlier_body,
             ),
             Err(error) => return Err(error.into()),
         };
-        let landed = (plan.calendar_id.as_str(), sent_at, Some(body));
+        let landed = (plan.calendar_id.as_str(), sent_at, posted);
         self.created(pass, item, client, pending, landed, &event)
             .await
     }

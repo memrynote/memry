@@ -42,20 +42,6 @@ impl VaultCalendar {
         })
     }
 
-    /// A push Google refused for good whose event Google answers 404 for: the item stays, its
-    /// binding retires and it leaves the queue ([`google_conflict::unbind`]).
-    pub fn google_unbind(
-        &self,
-        source_type: String,
-        source_id: String,
-    ) -> Result<(), StorageError> {
-        let target = Target {
-            source_type,
-            source_id,
-        };
-        self.write(move |conn, device, now| google_conflict::unbind(conn, &target, device, now))
-    }
-
     /// A push Google refused for good: `event_json`, Google's event resource for the item's
     /// binding, is written over the item and the item leaves the queue
     /// ([`google_conflict::take_remote`]).

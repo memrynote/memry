@@ -25,10 +25,10 @@
 //! 401 and 429, and a 412 after the last conflict send) ends the local change as Electron's next
 //! pull does: Google's copy is written over a bound item and the item leaves the queue. Only a
 //! copy Google shows cancelled, or a 410, deletes the item; a 404 is also a calendar removed or no
-//! longer shared, so the item stays as it is and only its binding retires (Electron's failed push
-//! only logs, `local-sync-effects.ts`, and deletes on a pull listing the event cancelled,
-//! `sync-service.ts`). A refused token, a limit, a 5xx or no network keep the item queued for the
-//! next pass.
+//! longer shared, so the item, its edit and its binding stay and only the queued push is dropped
+//! and logged, as Electron's failed push only logs (`local-sync-effects.ts:25-38`) and deletes on
+//! a pull listing the event cancelled (`sync-service.ts`). A refused token, a limit, a 5xx or no
+//! network keep the item queued for the next pass.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -224,8 +224,8 @@ impl GoogleSync {
     }
 
     /// Google refused the write for good: a bound item takes Google's copy and leaves the queue
-    /// (a copy Google shows cancelled, or a 410, deletes it; a 404 only retires its binding), any
-    /// other leaves it as it is.
+    /// (a copy Google shows cancelled, or a 410, deletes it), any other, or one Google answers
+    /// 404 for, leaves it as it is.
     async fn give_up(
         &self,
         pass: &Pass<'_>,
@@ -248,17 +248,10 @@ impl GoogleSync {
             Err(error) if error.status() == Some(410) => {
                 json!({ "id": event_id, "status": "cancelled" })
             }
-            // Deleted, or in a calendar this account no longer reaches: the item stays, unbound.
-            Err(error) if error.status() == Some(404) => {
-                let (writer, t, id) = (
-                    pass.calendar.clone(),
-                    item.source_type.clone(),
-                    item.source_id.clone(),
-                );
-                blocking(move || writer.google_unbind(t, id)).await??;
-                return Ok(Outcome::Skipped);
-            }
             Err(error) if holds_account(&error) => return Err(error.into()),
+            // A 404 is also a calendar removed or no longer shared: the item keeps its edit and
+            // its binding, so a pull after access returns matches the event again
+            // (`local-sync-effects.ts:25-38` only logs).
             Err(error) => {
                 tracing::warn!(scope = SCOPE, "Google's copy is out of reach: {error}");
                 return self.skip(pass, item).await;

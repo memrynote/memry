@@ -13,9 +13,7 @@
 //! pull would.
 //!
 //! A push Google refuses for good ([`take_remote`]) ends the local change: Google's copy is
-//! written over the item, as Electron's next pull would. One whose event Google answers 404 for
-//! ([`unbind`]) keeps the item and retires its binding: Electron deletes only on a pull listing
-//! the event cancelled.
+//! written over the item, as Electron's next pull would.
 
 use std::collections::HashMap;
 
@@ -121,20 +119,6 @@ pub fn take_remote(
     google::write_back(
         conn, target, &remote, zone, zone_id, named, device_id, now_ms,
     )
-}
-
-/// A refused push whose event Google answers 404 for: deleted, or in a calendar this account no
-/// longer reaches. The item stays as it is; its binding retires and it leaves the queue.
-pub fn unbind(
-    conn: &Connection,
-    target: &Target,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<(), StorageError> {
-    if let Some(binding) = bindings::find(conn, GOOGLE, target)? {
-        bindings::record_delete(conn, &binding.id, device_id, now_ms)?;
-    }
-    super::dequeue(conn, target)
 }
 
 /// The last pushed snapshot. A missing one, or `{}`, holds no field: each counts as changed.

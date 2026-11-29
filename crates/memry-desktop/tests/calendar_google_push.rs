@@ -4,9 +4,8 @@
 //! id, not created twice, and an edit made after it still goes out; a 412 merges Google's copy
 //! (each field Google changed wins, the rest keep the local edit) and retries with its ETag; a
 //! write Google refuses for good takes Google's copy, deletes only an event Google shows cancelled
-//! or gone (410) and keeps one it answers 404 for, unbound; a failed push stays queued and lands on the
-//! next pass; an account with no token here
-//! waits and pushes after its reconnect; a disconnected calendar and the one-way mode push
+//! or gone (410) and keeps one it answers 404 for, still bound; a failed push stays queued and
+//! lands on the next pass; an account with no token here waits and pushes after its reconnect; a disconnected calendar and the one-way mode push
 //! nothing. Google is a stateful fake on the local TLS server of `calendar_google.rs`.
 
 use std::collections::{BTreeMap, VecDeque};
@@ -15,7 +14,8 @@ use std::sync::{Arc, Mutex};
 
 use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_records::{
-    CalendarEventChanges, CalendarEventDraft, CalendarTextChange,
+    CalendarEventChanges, CalendarEventDraft, CalendarRangeRequest, CalendarTextChange,
+    CalendarZone,
 };
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_push::PENDING_CREATES_KEY;
@@ -47,8 +47,12 @@ struct Cal {
     lose_post: bool,
     /// Statuses the next `DELETE`s answer instead of applying.
     delete_fails: VecDeque<u16>,
+    /// Statuses the next `GET`s of one event answer instead of reading it.
+    get_fails: VecDeque<u16>,
     /// What a request for an event Google does not hold answers (404 when unset).
     absent: Option<u16>,
+    /// Events out of this account's reach (a calendar unshared), kept to give back.
+    hidden: BTreeMap<String, Value>,
 }
 
 impl Cal {
@@ -103,6 +107,11 @@ impl Cal {
         }
         if seen.method == "DELETE"
             && let Some(status) = self.delete_fails.pop_front()
+        {
+            return Some(reply(status, json!({})));
+        }
+        if seen.method == "GET"
+            && let Some(status) = self.get_fails.pop_front()
         {
             return Some(reply(status, json!({})));
         }
@@ -317,6 +326,24 @@ fn queued(open: &OpenVault) -> Vec<(String, i64)> {
         .into_iter()
         .map(|q| (q.source_id, q.attempts))
         .collect()
+}
+
+/// The items the calendar shows over the next three days.
+fn shown(open: &OpenVault) -> usize {
+    let start = jiff::Timestamp::now();
+    let request = CalendarRangeRequest {
+        start_at: start.to_string(),
+        end_at: (start + jiff::SignedDuration::from_hours(72)).to_string(),
+        include_unselected_sources: true,
+        enabled_property_names: Vec::new(),
+        show_notes_by_created: false,
+    };
+    let utc = CalendarZone {
+        identifier: "UTC".to_owned(),
+        base_offset_ms: 0,
+        transitions: Vec::new(),
+    };
+    calendar(open).range(request, utc).unwrap().len()
 }
 
 fn summary(seen: &Seen) -> String {
@@ -689,7 +716,7 @@ async fn an_update_met(status: u16, shown: Shown) -> (Rig, OpenVault, String) {
         let mut cal = rig.cal.lock().unwrap();
         match shown {
             Shown::Absent(answer) => {
-                cal.events.clear();
+                cal.hidden = std::mem::take(&mut cal.events);
                 cal.absent = Some(answer);
             }
             Shown::Cancelled => {
@@ -729,30 +756,65 @@ async fn a_refused_update_of_an_event_google_answers_gone_deletes_it() {
     an_event_google_shows_deleted_is_deleted(403, Shown::Absent(410)).await;
 }
 
-/// A 404 is also a calendar removed or no longer shared: the event and its edit stay, and only
-/// the binding retires, so the next edit creates it anew.
-async fn a_refused_update_of_an_event_google_answers_404_for_keeps_it_unbound(status: u16) {
+/// A 404 is also a calendar removed or no longer shared: the event, its edit and its binding
+/// stay, and only the queued push is dropped, so once access returns the pull matches the event
+/// and the next edit updates it (Electron's failed push only logs).
+async fn a_refused_update_of_an_event_google_answers_404_for_keeps_it_bound(status: u16) {
     let (rig, open, id) = an_update_met(status, Shown::Absent(404)).await;
     assert_eq!(
         title(&open, &id),
         "Plan B",
         "{status}: the item and its edit stay"
     );
-    assert!(queued(&open).is_empty());
-    assert_eq!(rig.writes("POST").len(), 1);
+    assert!(queued(&open).is_empty(), "{status}: the push is dropped");
+
+    {
+        let mut cal = rig.cal.lock().unwrap();
+        cal.events = std::mem::take(&mut cal.hidden);
+        cal.absent = None;
+    }
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(shown(&open), 1, "{status}: the pull adds no copy");
 
     retitle(&open, &id, "Plan C");
     rig.sync.sync_now(&open).await.unwrap();
-    assert_eq!(rig.writes("POST").len(), 2, "{status}: the binding retired");
-    assert_eq!(summary(rig.writes("POST").last().unwrap()), "Plan C");
+    assert_eq!(rig.writes("POST").len(), 1, "{status}: no second event");
+    assert_eq!(summary(rig.writes("PATCH").last().unwrap()), "Plan C");
+    let remote = rig.remote();
+    assert_eq!(remote.len(), 1);
+    assert_eq!(remote[0]["summary"], json!("Plan C"));
+    assert_eq!(shown(&open), 1);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_403_on_an_event_google_answers_404_for_keeps_it_unbound() {
-    a_refused_update_of_an_event_google_answers_404_for_keeps_it_unbound(403).await;
+async fn a_403_on_an_event_google_answers_404_for_keeps_it_bound() {
+    a_refused_update_of_an_event_google_answers_404_for_keeps_it_bound(403).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_404_on_an_event_google_answers_404_for_keeps_it_unbound() {
-    a_refused_update_of_an_event_google_answers_404_for_keeps_it_unbound(404).await;
+async fn a_404_on_an_event_google_answers_404_for_keeps_it_bound() {
+    a_refused_update_of_an_event_google_answers_404_for_keeps_it_bound(404).await;
+}
+
+/// A lost create Google then answers 404 for, and refuses to create again (409): Google holds the
+/// earlier body, so an edit made since it was sent goes out, not reverted to that body.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lost_create_met_by_a_409_keeps_the_edit_made_since() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let id = new_event(&open, "Plan");
+    rig.cal.lock().unwrap().lose_post = true;
+    rig.sync.sync_now(&open).await.unwrap();
+
+    retitle(&open, &id, "Plan B");
+    rig.cal.lock().unwrap().get_fails = VecDeque::from([404]);
+    rig.sync.sync_now(&open).await.unwrap();
+    let posts = rig.writes("POST");
+    assert_eq!(posts.len(), 2, "the create is sent again under its id");
+    assert_eq!(summary(rig.writes("PATCH").last().unwrap()), "Plan B");
+    let remote = rig.remote();
+    assert_eq!(remote.len(), 1);
+    assert_eq!(remote[0]["summary"], json!("Plan B"));
+    assert_eq!(title(&open, &id), "Plan B");
+    assert!(queued(&open).is_empty());
 }
