@@ -1,6 +1,7 @@
 //! The math block of `blocks/markdown.ts`: a `$$` fence around the LaTeX source.
 
 use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
+use crate::markdown::schema::blocks::block_starts::ends_paragraph_before;
 
 const MATH_FENCE_LINE: &str = "$$";
 
@@ -32,8 +33,15 @@ pub struct MathRun {
 
 /// `readMathRun`: one math run starting at `lines[start]`, or `None`. Claimed
 /// only when `serialize_math_block` writes those exact bytes back, at a
-/// paragraph start and with the run owning its paragraph at both ends.
-pub fn read_math_run(lines: &[String], start: usize, at_paragraph_start: bool) -> Option<MathRun> {
+/// paragraph start and with the run owning its paragraph at both ends. A
+/// lossless read takes BlockNote's paragraph ends (`ends_paragraph_before`);
+/// a legacy read wants a blank line.
+pub fn read_math_run(
+    lines: &[String],
+    start: usize,
+    at_paragraph_start: bool,
+    lossless: bool,
+) -> Option<MathRun> {
     if !at_paragraph_start || lines.get(start)? != MATH_FENCE_LINE {
         return None;
     }
@@ -44,7 +52,13 @@ pub fn read_math_run(lines: &[String], start: usize, at_paragraph_start: bool) -
     if end >= lines.len() {
         return None;
     }
-    if end + 1 < lines.len() && !js_trim(&lines[end + 1]).is_empty() {
+    let after = lines.get(end + 1).map(String::as_str);
+    let owned = if lossless {
+        ends_paragraph_before(after, lines.get(end + 2).map(String::as_str))
+    } else {
+        after.is_none_or(|line| js_trim(line).is_empty())
+    };
+    if !owned {
         return None;
     }
     let raw = lines[start..=end].join("\n");

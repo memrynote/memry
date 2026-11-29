@@ -21,12 +21,10 @@ use memry_core::markdown::shared::{
 };
 use serde::Serialize;
 use serde_json::{Value as Json, json};
-use support::vector_compare::{Failures, json_equal};
+use support::vector_compare::{FIXED_WORD, Failures, json_equal, mask_word_in, mask_word_out};
 use support::vector_file;
 
 type Replacer = Box<dyn FnMut(&str, bool, bool) -> String>;
-
-const WORD: &str = "ABCDEFGHIJKL";
 
 fn to_json<T: Serialize>(value: &T) -> Result<Json, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
@@ -322,10 +320,10 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
 
         "cellCodeSpans.maskCellCodeSpans" => to_json(&cell_code_spans::mask_cell_code_spans(
             s(0)?,
-            args.get(1).and_then(Json::as_bool).unwrap_or(true),
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
         ))?,
         "cellCodeSpans.maskRestore" => {
-            let pipes = args.get(1).and_then(Json::as_bool).unwrap_or(true);
+            let pipes = args.get(1).and_then(Json::as_bool).unwrap_or(false);
             let masked = cell_code_spans::mask_cell_code_spans(s(0)?, pipes);
             let restored =
                 cell_code_spans::restore_cell_code_spans(&masked.markdown, &masked.chars);
@@ -341,8 +339,8 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
 
 #[test]
 fn text_layer_vectors() {
-    html_comments::pin_process_word(WORD).expect("pin the comment token word");
-    link_destinations::pin_process_word(WORD).expect("pin the placeholder word");
+    html_comments::pin_process_word(FIXED_WORD).expect("pin the comment token word");
+    link_destinations::pin_process_word(FIXED_WORD).expect("pin the placeholder word");
 
     let vectors = vector_file("markdown-convert/layer-text");
     let mut failures = Failures::default();
@@ -350,10 +348,11 @@ fn text_layer_vectors() {
     for case in vectors["cases"].as_array().expect("cases") {
         let id = case["id"].as_str().expect("id");
         let name = case["input"]["fn"].as_str().expect("fn");
-        let args = case["input"]["args"].as_array().expect("args");
+        let args = mask_word_in(&case["input"]["args"]);
+        let args = args.as_array().expect("args");
         *per_fn.entry(name.to_owned()).or_default() += 1;
         let expected = &case["expected"];
-        let actual = dispatch(name, args);
+        let actual = dispatch(name, args).map(|value| mask_word_out(&value));
         let outcome = match (expected["status"].as_str(), actual) {
             (Some("ok"), Ok(value)) => json_equal(&expected["output"], &value),
             (Some("ok"), Err(e)) => Err(format!("failed: {e}")),

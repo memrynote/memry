@@ -298,7 +298,7 @@ impl BodyParser<'_> {
                 let at_paragraph_start =
                     i == 0 || js_trim(&lines[i - 1]).is_empty() || after_sidecar;
                 if let Some(run) =
-                    read_callout_run(&lines, i, at_paragraph_start, self.callout_types)
+                    read_callout_run(&lines, i, at_paragraph_start, self.callout_types, true)
                     && let Some(claimed) = resolve_callout_run(
                         &run,
                         self.callout_types,
@@ -328,7 +328,7 @@ impl BodyParser<'_> {
                     i = run.end;
                     continue;
                 }
-                if let Some(math) = read_math_run(&lines, i, at_paragraph_start) {
+                if let Some(math) = read_math_run(&lines, i, at_paragraph_start, true) {
                     flush(&mut buffer, &mut pending, &mut blocks)?;
                     let mut block = block_of("mathBlock", json!({"latex": math.latex}), None, None);
                     apply_pending(&mut pending, Some(&mut block));
@@ -340,7 +340,7 @@ impl BodyParser<'_> {
                     continue;
                 }
                 if at_paragraph_start
-                    && let Some(run) = read_structured_quote_run(&lines, i)
+                    && let Some(run) = read_structured_quote_run(&lines, i, true, true)
                     && let Some(claimed) = resolve_quote_run(
                         &run,
                         &mut |md| self.parse_md(md).map_err(|e| e.to_string()),

@@ -8,7 +8,8 @@ use super::{ParseMarkdown, ParsedBlock, SerializeBlocks};
 use crate::markdown::frontmatter::js::js_trim;
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::quote::{
-    content_or_empty, item_holds_non_list, read_structured_quote_run, serialize_quote_block,
+    content_or_empty, item_blocks_after_items, item_holds_non_list, read_structured_quote_run,
+    serialize_quote_block,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +64,33 @@ pub fn serialize_callout_block(
     format!("{marker}\n{}", serialize_quote_block(body))
 }
 
+/// `spellsCalloutMarker`: whether a `block_type` block whose first line reads
+/// `line` would be read back as a callout: a quote by its marker, a paragraph
+/// by the torn form.
+pub fn spells_callout_marker(
+    block_type: &str,
+    line: &str,
+    only_line: bool,
+    types: &CalloutTypes,
+) -> bool {
+    if block_type == "quote" {
+        return match_callout_marker(&format!("> {line}"), types).is_some();
+    }
+    block_type == "paragraph" && !only_line && match_bare_callout_marker(line).is_some()
+}
+
+/// `serializeQuoteOfBlocks`: a quote that owns blocks, its first line escaped
+/// where it would read back as a callout marker.
+pub fn serialize_quote_of_blocks(inner_markdown: &str, types: &CalloutTypes) -> String {
+    let quoted = serialize_quote_block(inner_markdown);
+    let first = quoted.split('\n').next().unwrap_or("");
+    if match_callout_marker(first, types).is_some() {
+        format!("> \\{}", &quoted[2..])
+    } else {
+        quoted
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CalloutRun {
@@ -77,8 +105,14 @@ pub struct CalloutRun {
     pub end: usize,
     /// The damaged shape #1846 heals: marker without its `> `.
     pub bare: bool,
-    /// The body holds a list or a `> >` level.
+    /// Declining the body is not free: the quote fallback flattens every
+    /// block in it, so a one-step normalization that settles is claimed
+    /// instead. A legacy read grants it only to a list or a `> >` level.
     pub reshapes: bool,
+    /// Read as this build reads callouts, see `QuoteRun::lossless`. A run
+    /// without the field (an older caller) is legacy.
+    #[serde(default)]
+    pub lossless: bool,
 }
 
 /// `^> \[!([a-z][a-z0-9_-]*)\]([-+]?)$` with the type known to `types`.
@@ -120,6 +154,7 @@ pub fn read_callout_run(
     start: usize,
     at_paragraph_start: bool,
     types: &CalloutTypes,
+    lossless: bool,
 ) -> Option<CalloutRun> {
     if !at_paragraph_start {
         return None;
@@ -127,7 +162,7 @@ pub fn read_callout_run(
     let line = lines.get(start)?;
 
     if let Some((name, suffix)) = match_callout_marker(line, types) {
-        if let Some(structured) = read_structured_quote_run(lines, start + 1) {
+        if let Some(structured) = read_structured_quote_run(lines, start + 1, lossless, false) {
             return Some(CalloutRun {
                 callout_type: name.to_owned(),
                 fold: CalloutFold::from_suffix(suffix),
@@ -139,7 +174,8 @@ pub fn read_callout_run(
                 raw: lines[start..structured.end].join("\n"),
                 end: structured.end,
                 bare: false,
-                reshapes: structured.listed || structured.nested,
+                reshapes: lossless || structured.listed || structured.nested,
+                lossless,
             });
         }
         let mut content_lines = Vec::new();
@@ -162,6 +198,7 @@ pub fn read_callout_run(
             end,
             bare: false,
             reshapes: false,
+            lossless,
         });
     }
 
@@ -183,6 +220,7 @@ pub fn read_callout_run(
         end,
         bare: true,
         reshapes: false,
+        lossless,
     })
 }
 
@@ -220,6 +258,13 @@ pub fn resolve_callout_run(
     if content.is_empty() {
         return Ok(Some(resolved(Value::Array(Vec::new()), Vec::new())));
     }
+    let mut lifted;
+    let parse_markdown: ParseMarkdown = if run.lossless {
+        lifted = move |markdown: &str| parse_markdown(markdown).map(item_blocks_after_items);
+        &mut lifted
+    } else {
+        parse_markdown
+    };
 
     let Some(body) = parse_callout_body(&content, parse_markdown, serialize_blocks)? else {
         return Ok(None);
@@ -281,7 +326,7 @@ fn callout_settles(
     serialize_blocks: SerializeBlocks,
 ) -> Result<bool, String> {
     let lines: Vec<String> = canonical.split('\n').map(str::to_owned).collect();
-    let Some(reread) = read_callout_run(&lines, 0, true, types) else {
+    let Some(reread) = read_callout_run(&lines, 0, true, types, true) else {
         return Ok(false);
     };
     if reread.end != lines.len() {
