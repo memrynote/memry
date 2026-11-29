@@ -2,11 +2,16 @@
 //! `DesktopToolHost` over a real opened vault (Step 28 J2a, #3545): Electron's reply shapes
 //! (`tools/write-tools.ts:84-166`), the card each write raises, a delete that asks whatever was
 //! trusted, a denied or cancelled write that changes nothing, a path that would leave the vault,
-//! typing in an open note that survives a rename, and no write after a vault switch.
+//! typing in an open note that survives a rename, and no write after a vault switch. Then
+//! `vault_update_note` and `vault_move_to_folder` (Step 28 J2a2): a body joined to the one the
+//! note's turn reads, typing in an open note that survives the agent's update or refuses it,
+//! an outside edit never written over, and a move that keeps the id and links and numbers the
+//! name instead of writing over a file.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use memry_core::domain::note_files::NoteFileStat;
 use memry_core::domain::search::LinkChanges;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::mcp::{CallContext, ToolRegistry};
@@ -18,13 +23,14 @@ use memry_desktop::agent::tools::{DesktopToolHost, NoteWriteEvents, NoteWrites, 
 use memry_desktop::import::task_writes::ImportWriteEvent;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::vault::config::VaultConfig;
+use memry_desktop::vault::hash::content_hash;
 use rmcp::model::CallToolResult;
 use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use crate::journal_folder::daily;
 use crate::tasks_service::draft;
-use crate::vault_env::Env;
+use crate::vault_env::{Env, WAIT};
 use crate::vault_settings::opened_noticing;
 
 const CONVERSATION: &str = "conversation-1";
@@ -97,6 +103,8 @@ fn app() -> App {
             ("Work/alpha.md", "# Alpha\n\nfirst line\n"),
             ("Work/Plans/beta.md", "Beta body\n"),
             ("root.md", "Root body\n"),
+            ("linker.md", "See [[Work/alpha]].\n"),
+            ("Shelf/alpha.md", "Already here\n"),
         ],
     );
     let open = e.session.current().unwrap();
@@ -613,4 +621,320 @@ async fn a_host_without_the_notes_owner_writes_nothing() {
         ))
     );
     assert!(!app.exists("Nope"));
+}
+
+/// The note's file, as the vault holds it.
+fn file_of(app: &App, id: &str) -> String {
+    let open = app.e.session.current().unwrap();
+    let path = open
+        .vault
+        .note_files()
+        .listed_by_id(id)
+        .unwrap()
+        .unwrap()
+        .path;
+    app.e.read(&path)
+}
+
+/// The editor's typing written to the file, as the write-back does once typing pauses.
+fn written_back(app: &App, id: &str) {
+    app.e.tier.schedule(id);
+    assert!(app.e.tier.flush(WAIT), "the write-back ran");
+}
+
+/// `notes.update` (`tools/handles-adapter.ts:224`, `mergeContent` `:89`) and its reply
+/// (`tools/write-tools.ts:571-592`): the note as stored, `tags_added`/`tags_removed`.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_update_appends_prepends_and_replaces_with_electrons_reply() {
+    let mut app = app();
+    let root = app.id_of("root.md");
+
+    let (kind, reply) = app
+        .approved(
+            "vault_update_note",
+            json!({ "id": root, "mode": "append", "content_markdown": "Added #fresh" }),
+        )
+        .await;
+    assert_eq!(kind, PreviewKind::Body);
+    assert_eq!(
+        keys(&reply),
+        [
+            "id",
+            "title",
+            "folder_path",
+            "tags",
+            "properties",
+            "body_bytes",
+            "body_sha256",
+            "tags_added",
+            "tags_removed"
+        ],
+        "{reply}"
+    );
+    assert_eq!(reply["id"], json!(root));
+    assert_eq!(reply["tags_added"], json!(["fresh"]));
+    assert_eq!(reply["tags_removed"], json!([]));
+    assert!(*app.events.tags_changed.lock().unwrap() > 0);
+    assert!(
+        file_of(&app, &root).ends_with("Root body\n\nAdded #fresh\n"),
+        "{}",
+        file_of(&app, &root)
+    );
+
+    let (_, reply) = app
+        .approved(
+            "vault_update_note",
+            json!({ "id": root, "mode": "prepend", "content_markdown": "On top\n\n\n" }),
+        )
+        .await;
+    assert_eq!(reply["tags_added"], json!([]));
+    let text = file_of(&app, &root);
+    assert!(
+        text.contains("On top\n\nRoot body\n\nAdded #fresh"),
+        "{text}"
+    );
+
+    let (_, reply) = app
+        .approved(
+            "vault_update_note",
+            json!({ "id": root, "mode": "replace", "content_markdown": "Only this\n" }),
+        )
+        .await;
+    assert!(reply.get("warnings").is_none(), "{reply}");
+    // The `#fresh` the body lost leaves the header too (`nextHeaderTags`).
+    assert_eq!(reply["tags_removed"], json!(["fresh"]));
+    let text = file_of(&app, &root);
+    assert_eq!(text, "Only this\n");
+    assert!(!text.contains("Root body"), "{text}");
+    // A replace writes over the user's text: what it replaced is a version.
+    let versions = app.e.versions(&root);
+    assert!(
+        versions.iter().any(|v| v.contains("Root body")),
+        "{versions:?}"
+    );
+}
+
+/// The editor's typing and the agent's update both land: the update goes through the app-edit
+/// seam (Electron `updateNote` feeds the doc first, `vault/notes-crud.ts:714-735`), so the
+/// document takes it as an edit, and typing after it is written out with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn typing_in_an_open_note_and_the_agents_update_both_land() {
+    let mut app = app();
+    let root = app.id_of("root.md");
+    app.e.edit_in_app(&app.store, &root, "Typed first");
+    written_back(&app, &root);
+
+    app.approved(
+        "vault_update_note",
+        json!({ "id": root, "mode": "append", "content_markdown": "From the agent" }),
+    )
+    .await;
+    let body = app.e.body(&root);
+    assert!(body.contains("Typed first"), "{body}");
+    assert!(body.contains("From the agent"), "{body}");
+
+    app.e.edit_in_app(&app.store, &root, "Typed after");
+    written_back(&app, &root);
+    let text = file_of(&app, &root);
+    assert!(text.contains("Typed after"), "{text}");
+    assert!(text.contains("From the agent"), "{text}");
+}
+
+/// Typing the write-back has not written yet: the update is refused with a retryable error and
+/// changes nothing, so the typing stays; once it is written, the same update lands beside it.
+/// Electron feeds a body built from the file over the document here
+/// (`replaceNoteBodyInCrdt`, `sync/crdt-external-feed.ts:81`), which drops that typing.
+#[tokio::test(flavor = "multi_thread")]
+async fn typing_not_written_yet_refuses_the_agents_update_and_survives() {
+    let mut app = app();
+    let root = app.id_of("root.md");
+    let file = file_of(&app, &root);
+    app.e.edit_in_app(&app.store, &root, "Typed in the editor");
+    for mode in ["append", "replace"] {
+        let (_, result) = app
+            .answered(
+                "vault_update_note",
+                json!({ "id": root, "mode": mode, "content_markdown": "Agent text" }),
+                ApproveToolDecision::Allow,
+            )
+            .await;
+        assert_eq!(
+            result,
+            Err((
+                "INTERNAL".to_owned(),
+                "the note changed while it was being edited; try again".to_owned()
+            )),
+            "{mode}"
+        );
+        assert_eq!(file_of(&app, &root), file, "{mode}");
+        assert!(app.e.body(&root).contains("Typed in the editor"), "{mode}");
+    }
+
+    written_back(&app, &root);
+    app.approved(
+        "vault_update_note",
+        json!({ "id": root, "mode": "append", "content_markdown": "Agent text" }),
+    )
+    .await;
+    let text = file_of(&app, &root);
+    assert!(text.contains("Typed in the editor"), "{text}");
+    assert!(text.contains("Agent text"), "{text}");
+}
+
+/// A file another writer changed that the note has not taken yet is newer than anything the
+/// agent read: a replace is refused and the outside text stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_outside_edit_not_taken_yet_is_never_written_over() {
+    let mut app = app();
+    let root = app.id_of("root.md");
+    let outside = "From another editor\n";
+    app.e
+        .tier
+        .echo()
+        .will_write("root.md", &content_hash(outside));
+    app.e.write("root.md", outside);
+
+    let (_, result) = app
+        .answered(
+            "vault_update_note",
+            json!({ "id": root, "mode": "replace", "content_markdown": "Stale" }),
+            ApproveToolDecision::Allow,
+        )
+        .await;
+    assert_eq!(
+        result,
+        Err((
+            "INTERNAL".to_owned(),
+            "the note changed while it was being edited; try again".to_owned()
+        ))
+    );
+    assert_eq!(app.e.read("root.md"), outside);
+}
+
+/// `handles-adapter.ts:225-236`: a filed binary is refused before anything is written, and a
+/// note that is not there is an error.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_update_of_a_filed_binary_or_no_note_writes_nothing() {
+    let app = app();
+    // A filed pdf as the index records one (`agent_read_notes.rs` `plant`).
+    std::fs::write(app.e.vault.join("scan.pdf"), "%PDF-1.4\n").unwrap();
+    let open = app.e.session.current().unwrap();
+    let scan = open
+        .vault
+        .notes_writer(app.store.clone())
+        .unwrap()
+        .create("scan".into(), None)
+        .unwrap();
+    open.vault
+        .note_files()
+        .upsert_stat(NoteFileStat {
+            note_id: scan.clone(),
+            path: "scan.pdf".into(),
+            file_type: "pdf".into(),
+            mime_type: None,
+            file_size: Some(9),
+            content_hash: None,
+            file_hash: None,
+            indexed_at: 0,
+        })
+        .unwrap();
+    let before = vault_files(&app.e.vault);
+    let refused = app
+        .accepted(
+            "vault_update_note",
+            json!({ "id": scan, "mode": "append", "content_markdown": "x" }),
+        )
+        .await;
+    assert_eq!(
+        refused,
+        Err((
+            "VALIDATION".to_owned(),
+            format!(
+                "Note {scan} is a filed pdf file, not a markdown note. \
+                 Writing markdown to it would destroy the file."
+            )
+        ))
+    );
+    assert_eq!(app.e.read("scan.pdf"), "%PDF-1.4\n");
+    let missing = app
+        .accepted(
+            "vault_update_note",
+            json!({ "id": "nope", "mode": "append", "content_markdown": "x" }),
+        )
+        .await;
+    assert_eq!(missing.unwrap_err().0, "INTERNAL");
+    assert_eq!(vault_files(&app.e.vault), before);
+}
+
+/// `moveToFolder` (`handles-adapter.ts:282`, `write-tools.ts:682-698`): the note keeps its id,
+/// a path link to it follows, a name the folder holds is numbered (never written over), and a
+/// folder the move makes is named.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_keeps_the_id_and_links_and_never_writes_over_a_file() {
+    let mut app = app();
+    let alpha = app.id_of("Work/alpha.md");
+
+    let (kind, moved) = app
+        .approved(
+            "vault_move_to_folder",
+            json!({ "id": alpha, "folder_path": "New/Deep" }),
+        )
+        .await;
+    assert_eq!(kind, PreviewKind::Fields);
+    assert_eq!(moved["id"], json!(alpha));
+    assert_eq!(moved["folder_path"], json!("New/Deep"));
+    assert_eq!(moved["created_folders"], json!(["New", "New/Deep"]));
+    assert!(!app.exists("Work/alpha.md"));
+    assert_eq!(app.id_of("New/Deep/alpha.md"), alpha);
+    assert_eq!(app.e.read("linker.md"), "See [[New/Deep/alpha]].\n");
+
+    let (_, moved) = app
+        .approved(
+            "vault_move_to_folder",
+            json!({ "id": alpha, "folder_path": "/Shelf/" }),
+        )
+        .await;
+    assert_eq!(moved["id"], json!(alpha));
+    assert_eq!(moved["folder_path"], json!("Shelf"));
+    assert!(moved.get("created_folders").is_none(), "{moved}");
+    assert_eq!(app.e.read("Shelf/alpha.md"), "Already here\n");
+    assert_eq!(app.id_of("Shelf/alpha 1.md"), alpha);
+    assert_eq!(app.e.read("Shelf/alpha 1.md"), "# Alpha\n\nfirst line\n");
+
+    let (_, result) = app
+        .answered(
+            "vault_move_to_folder",
+            json!({ "id": alpha, "folder_path": "../escape" }),
+            ApproveToolDecision::Allow,
+        )
+        .await;
+    assert_eq!(result.unwrap_err().0, "INTERNAL");
+    assert_eq!(app.id_of("Shelf/alpha 1.md"), alpha);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_denied_update_or_move_changes_nothing() {
+    let mut app = app();
+    let before = vault_files(&app.e.vault);
+    let root = app.id_of("root.md");
+    let alpha = app.id_of("Work/alpha.md");
+    for (tool, args) in [
+        (
+            "vault_update_note",
+            json!({ "id": root, "mode": "replace", "content_markdown": "No" }),
+        ),
+        (
+            "vault_move_to_folder",
+            json!({ "id": alpha, "folder_path": "Elsewhere" }),
+        ),
+    ] {
+        let (_, result) = app.answered(tool, args, ApproveToolDecision::Deny).await;
+        assert_eq!(
+            result,
+            Err(("PERMISSION_DENIED".to_owned(), DENIED.to_owned())),
+            "{tool}"
+        );
+    }
+    assert_eq!(vault_files(&app.e.vault), before);
+    assert_eq!(app.e.read("root.md"), "Root body\n");
 }

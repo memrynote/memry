@@ -1,7 +1,8 @@
-//! The note and folder writes of the agent, the first group of Electron's `WRITE_TOOL_NAMES`
-//! (`tools/schemas.ts:677-683`): `vault_create_note`, `vault_rename_note`, `vault_delete_note`,
-//! `vault_create_folder`, `vault_rename_folder` and `vault_delete_folder`, the handlers of
-//! `tools/write-tools.ts:84-166` over `notes` and `folders` of `tools/handles-adapter.ts:183-374`.
+//! The note and folder writes of the agent in Electron's `WRITE_TOOL_NAMES` (`tools/schemas.ts:677`):
+//! `vault_create_note`, `vault_rename_note`, `vault_delete_note`, `vault_create_folder`,
+//! `vault_rename_folder` and `vault_delete_folder` (`:678-683`), then `vault_update_note` (`:715`)
+//! and `vault_move_to_folder` (`:720`), the handlers of `tools/write-tools.ts:84-166`, `:571-592`
+//! and `:682-698` over `notes` and `folders` of `tools/handles-adapter.ts:183-374`.
 //!
 //! The registry has validated the arguments and the write gate has approved the call. Every
 //! write goes through the owner the app's own commands use ([`NotesService`]), which keeps the
@@ -11,7 +12,10 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use memry_core::markdown::shared::checklist_plain::mark_added_checklist_lines_plain;
+use chrono::{Local, Utc};
+use memry_core::markdown::shared::checklist_plain::{
+    lines_already_in, mark_added_checklist_lines_plain,
+};
 use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -20,9 +24,11 @@ use super::read_note::file_spelled;
 use super::read_notes::folder_of;
 use super::{arg, internal};
 use crate::agent::mcp::{ToolError, ToolErrorCode};
+use crate::import::checklist::{CreatedChecklistTask, convert_checklists_to_tasks};
 use crate::import::imported_note::create_with_checklist_tasks;
 use crate::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
 use crate::locks::Refused;
+use crate::notes::agent_update::BodyMerge;
 use crate::notes::create::NewNoteFile;
 use crate::notes::error::NotesError;
 use crate::notes::read;
@@ -35,13 +41,15 @@ use crate::vault::config::settings::vault_settings;
 use crate::vault::config::{VaultConfig, read_vault_config};
 
 /// In Electron's tool list order.
-pub const TOOLS: [&str; 6] = [
+pub const TOOLS: [&str; 8] = [
     "vault_create_note",
     "vault_rename_note",
     "vault_delete_note",
     "vault_create_folder",
     "vault_rename_folder",
     "vault_delete_folder",
+    "vault_update_note",
+    "vault_move_to_folder",
 ];
 
 /// What the app hears of an agent's write besides the row facts every note write publishes:
@@ -114,6 +122,20 @@ pub fn call(
             deleted.map_err(refused)?;
             Ok(json!({ "path": path }))
         }
+        "vault_update_note" => update_note(args, open, writes, identity),
+        "vault_move_to_folder" => {
+            // `moveToFolder` (`handles-adapter.ts:282`): the owner keeps the id, numbers the
+            // name when the folder holds it (nothing is written over) and makes the folder.
+            let id = text("id");
+            let folder = tool_folder(text("folder_path"));
+            let created_folders = folders_to_create(open.path.as_path(), &folder);
+            notes.move_to_folder(open, id, &folder).map_err(refused)?;
+            let mut reply = object(stored_note_reply(open, id));
+            if !created_folders.is_empty() {
+                reply.insert("created_folders".to_owned(), json!(created_folders));
+            }
+            Ok(Value::Object(reply))
+        }
         _ => Err(internal(format!("{tool} is not a note write"))),
     }
 }
@@ -154,12 +176,7 @@ fn create_note(
         ..NewNoteFile::default()
     };
     let (created, sent, tasks) = if become_tasks {
-        let events = Arc::clone(&writes.events);
-        let tasks = TasksService::open(open, Arc::clone(&identity)).map_err(internal)?;
-        let task_writes =
-            ImportTaskWrites::new(tasks, ReminderService::open(open, identity), move |event| {
-                events.checklist_written(event)
-            });
+        let task_writes = task_writes(open, writes, identity)?;
         create_with_checklist_tasks(&writes.notes, open, &task_writes, note).map_err(refused)?
     } else {
         // What the write sends: the body with its checklist lines marked plain.
@@ -171,13 +188,7 @@ fn create_note(
         writes.events.tags_changed();
     }
     let mut reply = object(stored_note_reply(open, &created.id));
-    if !tasks.is_empty() {
-        let tasks: Vec<Value> = tasks
-            .iter()
-            .map(|task| json!({ "id": task.id, "title": task.title }))
-            .collect();
-        reply.insert("created_tasks".to_owned(), Value::Array(tasks));
-    }
+    insert_created_tasks(&mut reply, &tasks);
     if !created_folders.is_empty() {
         reply.insert("created_folders".to_owned(), json!(created_folders));
     }
@@ -186,6 +197,118 @@ fn create_note(
         reply,
         body_warnings(&sent, stored.as_deref()),
     ))
+}
+
+/// `notes.update` (`handles-adapter.ts:224-254`) and its handler (`write-tools.ts:571-592`): a
+/// filed binary refused, the body's checklist lines made tasks or marked plain as for a new
+/// note (for a replace, lines the body already held stay as they are), the body joined to the
+/// note's in its write turn ([`NotesService::update_by_agent`]), then the note as stored with
+/// the tags the write added and removed, the tasks it created, and a warning when the stored
+/// body is not the one sent.
+fn update_note(
+    args: &Value,
+    open: &OpenVault,
+    writes: &NoteWrites,
+    identity: Arc<dyn SecureStore>,
+) -> Result<Value, ToolError> {
+    let id = arg(args, "id").unwrap_or_default();
+    let markdown = arg(args, "content_markdown").unwrap_or_default();
+    let merge = match arg(args, "mode") {
+        Some("append") => BodyMerge::Append,
+        Some("prepend") => BodyMerge::Prepend,
+        _ => BodyMerge::Replace,
+    };
+    // A filed pdf/image/audio/video indexes as a note; markdown over it would destroy the file.
+    let Some(listed) = open.vault.note_files().listed_by_id(id).map_err(internal)? else {
+        return Err(refused(NotesError::NotFound(id.to_owned())));
+    };
+    let file_type = listed.file_type;
+    if file_type != "markdown" {
+        let details = Map::from_iter([
+            ("id".to_owned(), json!(id)),
+            ("file_type".to_owned(), json!(file_type)),
+        ]);
+        let message = format!(
+            "Note {id} is a filed {file_type} file, not a markdown note. \
+             Writing markdown to it would destroy the file."
+        );
+        return Err(ToolError::new(ToolErrorCode::Validation, message).with_details(details));
+    }
+    let before = stored_note(open, id).ok().flatten();
+    // `writeAgentBody`'s `previous`: what a replace writes over.
+    let previous = match merge {
+        BodyMerge::Replace => stored_body(open, id).unwrap_or_default(),
+        BodyMerge::Append | BodyMerge::Prepend => String::new(),
+    };
+    let (updated, tasks) = if checklists_become_tasks(open, Arc::clone(&identity)) {
+        let task_writes = task_writes(open, writes, identity)?;
+        let kept = lines_already_in(markdown, &previous);
+        let planned = convert_checklists_to_tasks(
+            &task_writes,
+            || task_writes.import_target(),
+            id,
+            markdown,
+            |index| kept.contains(&index),
+            Utc::now(),
+            &Local,
+        );
+        let created = planned.created;
+        let updated = writes
+            .notes
+            .update_by_agent(open, id, merge, planned.markdown)
+            .inspect_err(|_| task_writes.delete_imported_tasks(id, &created));
+        (updated, created)
+    } else {
+        let plain = mark_added_checklist_lines_plain(markdown, &previous);
+        let updated = writes.notes.update_by_agent(open, id, merge, plain);
+        (updated, Vec::new())
+    };
+    let (updated, sent) = updated.map_err(refused)?;
+    if updated.tags_changed {
+        writes.events.tags_changed();
+    }
+    let mut reply = object(stored_note_reply(open, id));
+    // `tagChanges`: only when the note read back before and after.
+    if let (Some(before), Some(Value::Array(after))) = (before, reply.get("tags").cloned()) {
+        let before = before["tags"].as_array().cloned().unwrap_or_default();
+        let added: Vec<&Value> = after.iter().filter(|tag| !before.contains(tag)).collect();
+        let removed: Vec<&Value> = before.iter().filter(|tag| !after.contains(tag)).collect();
+        reply.insert("tags_added".to_owned(), json!(added));
+        reply.insert("tags_removed".to_owned(), json!(removed));
+    }
+    insert_created_tasks(&mut reply, &tasks);
+    let stored = stored_body(open, id);
+    Ok(with_warnings(
+        reply,
+        body_warnings(&sent, stored.as_deref()),
+    ))
+}
+
+/// The task writes a body's checklist lines become, each event sent as an import's is.
+fn task_writes(
+    open: &OpenVault,
+    writes: &NoteWrites,
+    identity: Arc<dyn SecureStore>,
+) -> Result<ImportTaskWrites, ToolError> {
+    let events = Arc::clone(&writes.events);
+    let tasks = TasksService::open(open, Arc::clone(&identity)).map_err(internal)?;
+    Ok(ImportTaskWrites::new(
+        tasks,
+        ReminderService::open(open, identity),
+        move |event| events.checklist_written(event),
+    ))
+}
+
+/// `createdTasksReply`: absent when the write created none.
+fn insert_created_tasks(reply: &mut Map<String, Value>, tasks: &[CreatedChecklistTask]) {
+    if tasks.is_empty() {
+        return;
+    }
+    let tasks: Vec<Value> = tasks
+        .iter()
+        .map(|task| json!({ "id": task.id, "title": task.title }))
+        .collect();
+    reply.insert("created_tasks".to_owned(), Value::Array(tasks));
 }
 
 /// `getEditorSettings().convertAgentChecklistsToTasks`; unreadable or unset reads `false`, the
