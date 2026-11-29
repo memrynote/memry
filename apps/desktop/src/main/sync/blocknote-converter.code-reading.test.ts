@@ -27,6 +27,7 @@ import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
 import {
   markdownToYFragment,
   yDocToCanonicalMarkdown,
+  yDocToMarkdown,
   yFragmentToBlocks
 } from './blocknote-converter'
 
@@ -90,6 +91,59 @@ describe('a backtick fence whose info string holds a backtick', () => {
       expect(blocks[0]).toEqual(['codeBlock', 'code', []])
       expect(blocks[1]).toEqual(['paragraph', text, []])
     }
+  })
+})
+
+describe('a comment on the opening line of a fence whose info string holds a backtick', () => {
+  /** The last block's type, language and text, and its comment nodes' sources. */
+  async function lastBlock(markdown: string): Promise<[string, unknown, string, string[]]> {
+    const blocks = (await yFragmentToBlocks(
+      (await seed(markdown)).getXmlFragment(CRDT_FRAGMENT_NAME)
+    )) as Block[]
+    const block = blocks.at(-1)
+    const runs = Array.isArray(block?.content) ? (block.content as unknown as Run[]) : []
+    return [
+      block?.type ?? '',
+      (block?.props as { language?: unknown } | undefined)?.language,
+      runs.map(textOf).join(''),
+      runs.filter((run) => run.type === 'htmlComment').map(textOf)
+    ]
+  }
+
+  it.each([
+    ['an HTML comment', '``````<!--[``\n- y ` -->```x', '<!--[``', '- y ` -->```x'],
+    [
+      'an HTML comment, the line indented by a tab',
+      '\t``````<!--[``\n- y ` -->```x',
+      '<!--[``',
+      '- y ` -->```x'
+    ],
+    ['an HTML comment, the fence closed', '\t```a`<!-- b\nc -->\n```', 'a`<!-- b', 'c -->'],
+    ['an HTML comment, after a list item', '- i\n```a`<!-- b\nc -->\n```', 'a`<!-- b', 'c -->'],
+    ['a %% comment', '```a`%% b\nc %%\nd\n```', 'a`%% b', 'c %%\nd'],
+    ['a %% comment, the line indented by a tab', '\t```a`%% b\nc %%\n```', 'a`%% b', 'c %%']
+  ])(
+    'ends at the line end, so %s leaves the lines after it to the code',
+    async (_name, md, language, code) => {
+      expect(await lastBlock(md)).toEqual(['codeBlock', language, code, []])
+      const once = (await yDocToCanonicalMarkdown(await seed(md))) ?? ''
+      expect(await lastBlock(once)).toEqual(['codeBlock', language, code, []])
+    }
+  )
+
+  it.each([
+    '\t```js\nconst x\n```\n',
+    '\t```js \nb',
+    '\t~~~py\nb\n~~~',
+    '\t````a`b\nc\n````',
+    '\t``````<!--[``\n- y ` -->```x\n'
+  ])('writes a fence a tab-indented first line opens back as its bytes: %j', async (md) => {
+    expect(await yDocToMarkdown(await seed(md))).toBe(md)
+  })
+
+  it('stays a comment when the line continues a paragraph', async () => {
+    const [type, , , comments] = await lastBlock('para\n ```a`<!-- b\nc -->')
+    expect([type, comments]).toEqual(['paragraph', ['<!-- b\nc -->']])
   })
 })
 
