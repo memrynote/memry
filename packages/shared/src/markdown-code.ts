@@ -135,14 +135,33 @@ const HTML_BLOCK_COMMENT =
   /^(?: {0,3}(?:>(?:[ \t]|(?![ \t]))|(?:[-*+]|\d{1,9}[.)]) {1,4}(?! )))* {0,3}<!--/
 
 /**
- * Whether the parser opens a backtick fence on `line` even when its info string
- * holds a backtick, which CommonMark does not: flush left, where a paragraph
- * stops for it, or up to three spaces in at a block start. Its info string ends
- * with the line, and the lines after it are code to its closer.
+ * Whether the parser opens a backtick fence on `lines[index]` even when its info
+ * string holds a backtick, which CommonMark does not: flush left, where a
+ * paragraph stops for it, or up to three spaces in where a block starts. Its
+ * info string ends with the line, and the lines after it are code to its closer.
+ * The comment walk and the search for a comment's close both ask here.
+ *
+ * A block starts on the first line, and after a blank line or a line that is a
+ * block of its own (`ONE_LINE_BLOCK`). The line above is read as written, also
+ * when it closes a comment that crossed lines.
  */
-function opensTickedFence(line: string, blockStart: boolean): boolean {
-  return line[0] === '`' || blockStart
+function opensTickedFence(lines: readonly string[], index: number): boolean {
+  const above = lines[index - 1]
+  return (
+    lines[index][0] === '`' ||
+    above === undefined ||
+    above.trim() === '' ||
+    ONE_LINE_BLOCK.test(above)
+  )
 }
+
+/**
+ * A heading, which the editor reads empty too (`#`), a fence's closing line, or
+ * a thematic break, which under a paragraph is its setext underline. The parser
+ * starts a block on the line after each.
+ */
+const ONE_LINE_BLOCK =
+  /^(?:#{1,6}(?:\s|$)| {0,3}(?:`{3,}|~{3,})\s*$|\s{0,3}([-*_])\s*(?:\1\s*){2,}$)/
 
 /** A list item or footnote definition, whose indented lines are its content. */
 const CONTAINER_START = /^ {0,3}(?:[-*+]|\d{1,9}[.)]|\[\^[^\]\s]+\]:)(?:\s|$)/
@@ -214,7 +233,7 @@ function walkMarkdown(markdown: string, legacy: LegacyReading, visit: Visitor): 
       pending = null
       line = line.slice(end)
       closesComment = true
-    } else if (fence.consume(withoutCr(line), opensTickedFence(line, blockStart))) {
+    } else if (fence.consume(withoutCr(line), opensTickedFence(lines, index))) {
       out.push(visit.codeLine(line))
       blockStart = true
       indentedCode = false
@@ -396,7 +415,7 @@ function findLaterClose(
   const fence = createFenceTracker()
   for (let next = index + 1; next < lines.length; next++) {
     const line = lines[next]
-    if (fence.consume(withoutCr(line), opensTickedFence(line, lines[next - 1].trim() === ''))) {
+    if (fence.consume(withoutCr(line), opensTickedFence(lines, next))) {
       if (form.proseOnly) continue
       if (inline) return 'text'
     }

@@ -20,9 +20,12 @@ use crate::domain::journal_rules::js_trim;
 use super::backtick_runs::{
     BacktickRuns, is_escaped, next_tick as next_unescaped_tick, opens_fence_line,
 };
+use super::block_starts::heading;
 use super::comment_closes::{Later, LaterCloses};
 use super::markers::FenceTracker;
 use super::mask_word::mask_word;
+use super::prepare::fence_line;
+use super::shapes::is_rule;
 
 /// The word a masked comment becomes: `MEMRYCMT`, the process's mask word,
 /// the comment's bytes in hex, `X`. No source text spells one.
@@ -140,7 +143,7 @@ pub(super) fn mask(markdown: &str) -> Masked {
             pending = None;
             line = &line[end..];
             closes_comment = true;
-        } else if fence.consume_ticked(without_cr(line), opens_ticked_fence(line, block_start)) {
+        } else if fence.consume_ticked(without_cr(line), opens_ticked_fence(&lines, index)) {
             out.push(line.to_owned());
             block_start = true;
             indented_code = false;
@@ -334,13 +337,26 @@ fn ends_cell(line: &str, ticks: &BacktickRuns, from: usize, limit: usize) -> boo
     false
 }
 
-/// `opensTickedFence`: whether the parser opens a backtick fence on `line`
-/// even when its info string holds a backtick, which CommonMark does not:
-/// flush left, where a paragraph stops for it, or up to three spaces in at a
-/// block start. Its info string ends with the line, and the lines after it are
-/// code to its closer.
-pub(super) fn opens_ticked_fence(line: &str, block_start: bool) -> bool {
-    line.starts_with('`') || block_start
+/// `opensTickedFence`: whether the parser opens a backtick fence on
+/// `lines[index]` even when its info string holds a backtick, which CommonMark
+/// does not: flush left, where a paragraph stops for it, or up to three spaces
+/// in where a block starts. Its info string ends with the line, and the lines
+/// after it are code to its closer. The comment walk and the search for a
+/// comment's close both ask here.
+///
+/// A block starts on the first line, and after a blank line, a heading (which
+/// the editor reads empty too), a fence's closing line, or a thematic break
+/// (under a paragraph, its setext underline). The line above is read as
+/// written, also when it closes a comment that crossed lines.
+pub(super) fn opens_ticked_fence(lines: &[&str], index: usize) -> bool {
+    let Some(above) = index.checked_sub(1).map(|above| lines[above]) else {
+        return true;
+    };
+    lines[index].starts_with('`')
+        || js_trim(above).is_empty()
+        || heading(above)
+        || fence_line(above).is_some_and(|(_, _, rest)| js_trim(rest).is_empty())
+        || is_rule(above)
 }
 
 /// The fence pattern cannot match past a CRLF note's trailing `\r`.
