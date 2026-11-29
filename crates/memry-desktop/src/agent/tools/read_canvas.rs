@@ -3,13 +3,14 @@
 
 use std::sync::Arc;
 
+use memry_core::api::calendar::VaultCalendar;
 use memry_core::domain::canvas::edges;
 use memry_core::domain::canvas::folder_paths::{canvas_path_key, normalize_stored_folder};
+use memry_core::domain::canvas::scene_refs::{self, CanvasEntityRef};
 use memry_core::seams::secure_store::SecureStore;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use super::canvas_scene::{self, EntityRef};
 use super::{arg, internal};
 use crate::agent::mcp::{ToolError, ToolErrorCode};
 use crate::canvas::service::{CanvasService, CanvasSummaryView};
@@ -40,7 +41,7 @@ pub fn call(
     let asked = arg(args, "id").unwrap_or_default();
     let id = resolve(&service.list().map_err(internal)?, asked)?;
     let canvas = service
-        .get(&id)
+        .peek(&id)
         .map_err(internal)?
         .filter(|canvas| canvas.unreadable != Some(true));
     match (tool, canvas) {
@@ -51,11 +52,12 @@ pub fn call(
         .with_details(details(json!({ "id": asked })))),
         ("vault_read_canvas_elements", None) => Ok(Value::Null),
         ("vault_read_canvas", Some(canvas)) => {
-            let summary = canvas_scene::summarize(&canvas.scene);
+            let summary = scene_refs::summarize(&canvas.scene);
+            let mut titles = Titles::new(open, identity);
             let items = summary
                 .items
                 .iter()
-                .map(|item| resolve_item(open, Arc::clone(&identity), item))
+                .map(|item| titles.item(item))
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(json!({
                 "id": canvas.summary.id,
@@ -69,10 +71,10 @@ pub fn call(
             }))
         }
         ("vault_read_canvas_elements", Some(canvas)) => {
-            let scene = canvas_scene::read_elements(&canvas.scene);
+            let scene = scene_refs::read_elements(&canvas.scene);
             Ok(json!({
                 "canvas_id": canvas.summary.id,
-                "elements": scene.elements,
+                "elements": serde_json::to_value(&scene.elements).map_err(internal)?,
                 "element_count": scene.element_count,
                 "truncated": scene.truncated,
             }))
@@ -81,20 +83,30 @@ pub fn call(
     }
 }
 
-/// `assertSpatialCanvasEnabled`: the `features` group's `spatialCanvas`, on by default.
+/// `assertSpatialCanvasEnabled`: the `features` group's `spatialCanvas`, on by default and
+/// read without a write, so a corrupt blob stays (`getFeaturesSettings`). A stored value is
+/// tested as JS tests it: `null`, `0` and `""` are off too.
 fn assert_enabled(open: &OpenVault, identity: Arc<dyn SecureStore>) -> Result<(), ToolError> {
     let features = open
         .vault
         .app_settings(identity)
         .map_err(internal)?
-        .get_group("features")
+        .peek_group("features")
         .map_err(internal)?;
-    match features.value.get("spatialCanvas").and_then(Value::as_bool) {
-        Some(false) => Err(ToolError::new(
+    let enabled = match features.get("spatialCanvas") {
+        None => true,
+        Some(Value::Null) => false,
+        Some(Value::Bool(on)) => *on,
+        Some(Value::Number(number)) => number.as_f64().is_some_and(|n| n != 0.0),
+        Some(Value::String(text)) => !text.is_empty(),
+        Some(Value::Array(_) | Value::Object(_)) => true,
+    };
+    match enabled {
+        true => Ok(()),
+        false => Err(ToolError::new(
             ToolErrorCode::PermissionDenied,
             CANVAS_DISABLED,
         )),
-        _ => Ok(()),
     }
 }
 
@@ -181,55 +193,77 @@ fn details(value: Value) -> Map<String, Value> {
     }
 }
 
-/// `resolveCanvasItem`: the card's entity with its title, `missing` when it no longer exists.
-fn resolve_item(
-    open: &OpenVault,
+/// The cards' titles for one read, each service opened once, on the first card that needs it.
+struct Titles<'a> {
+    open: &'a OpenVault,
     identity: Arc<dyn SecureStore>,
-    (entity_type, entity_id): &EntityRef,
-) -> Result<Value, ToolError> {
-    let title = item_title(open, identity, entity_type, entity_id)?;
-    Ok(json!({
-        "entity_type": entity_type,
-        "entity_id": entity_id,
-        "missing": title.is_none(),
-        "title": title,
-    }))
+    tasks: Option<TasksService>,
+    calendar: Option<Arc<VaultCalendar>>,
 }
 
-/// `resolveCanvasItemTitle`.
-fn item_title(
-    open: &OpenVault,
-    identity: Arc<dyn SecureStore>,
-    entity_type: &str,
-    id: &str,
-) -> Result<Option<String>, ToolError> {
-    let field = |view: Option<Value>, key: &str| {
-        view.and_then(|view| view.get(key).and_then(Value::as_str).map(str::to_owned))
-    };
-    Ok(match entity_type {
-        "note" => read::get(open, id, None)
-            .map_err(internal)?
-            .map(|note| note.title),
-        "file" => read::get_file(open, id)
-            .map_err(internal)?
-            .map(|file| file.title),
-        "task" | "project" => {
-            let service = TasksService::open(open, identity).map_err(internal)?;
-            if entity_type == "task" {
-                field(to_value(service.get(id).map_err(internal)?)?, "title")
-            } else {
-                field(to_value(service.project(id).map_err(internal)?)?, "name")
-            }
+impl<'a> Titles<'a> {
+    fn new(open: &'a OpenVault, identity: Arc<dyn SecureStore>) -> Self {
+        Self {
+            open,
+            identity,
+            tasks: None,
+            calendar: None,
         }
-        "calendar_event" => {
-            let calendar = open.vault.calendar(identity).map_err(internal)?;
-            calendar
+    }
+
+    /// `resolveCanvasItem`: the card's entity with its title, `missing` when it no longer
+    /// exists, keyed in Electron's order.
+    fn item(&mut self, card: &CanvasEntityRef) -> Result<Value, ToolError> {
+        let title = self.title(&card.entity_type, &card.entity_id)?;
+        Ok(json!({
+            "entity_type": card.entity_type,
+            "entity_id": card.entity_id,
+            "title": title,
+            "missing": title.is_none(),
+        }))
+    }
+
+    /// `resolveCanvasItemTitle`.
+    fn title(&mut self, entity_type: &str, id: &str) -> Result<Option<String>, ToolError> {
+        let field = |view: Option<Value>, key: &str| {
+            view.and_then(|view| view.get(key).and_then(Value::as_str).map(str::to_owned))
+        };
+        Ok(match entity_type {
+            "note" => read::title(self.open, id).map_err(internal)?,
+            "file" => read::get_file(self.open, id)
+                .map_err(internal)?
+                .map(|file| file.title),
+            "task" => field(to_value(self.tasks()?.get(id).map_err(internal)?)?, "title"),
+            "project" => field(
+                to_value(self.tasks()?.project(id).map_err(internal)?)?,
+                "name",
+            ),
+            "calendar_event" => self
+                .calendar()?
                 .event(id.to_owned())
                 .map_err(internal)?
-                .map(|event| event.title)
-        }
-        _ => unreachable!("{entity_type} is not a canvas entity type"),
-    })
+                .map(|event| event.title),
+            _ => unreachable!("{entity_type} is not a canvas entity type"),
+        })
+    }
+
+    fn tasks(&mut self) -> Result<&TasksService, ToolError> {
+        let tasks = match self.tasks.take() {
+            Some(tasks) => tasks,
+            None => TasksService::open(self.open, Arc::clone(&self.identity)).map_err(internal)?,
+        };
+        Ok(self.tasks.insert(tasks))
+    }
+
+    fn calendar(&mut self) -> Result<&VaultCalendar, ToolError> {
+        let calendar = match self.calendar.take() {
+            Some(calendar) => calendar,
+            None => (self.open.vault)
+                .calendar(Arc::clone(&self.identity))
+                .map_err(internal)?,
+        };
+        Ok(self.calendar.insert(calendar))
+    }
 }
 
 fn to_value(view: Option<impl Serialize>) -> Result<Option<Value>, ToolError> {

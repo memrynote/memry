@@ -8,7 +8,6 @@
 //!
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
-mod canvas_scene;
 mod note_sync;
 mod read_canvas;
 mod read_help;
