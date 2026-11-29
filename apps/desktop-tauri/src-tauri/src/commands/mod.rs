@@ -34,6 +34,7 @@ pub mod home_pages;
 pub mod import;
 pub mod inbox;
 pub mod inbox_batch;
+pub mod inbox_capture;
 pub mod inbox_crud;
 pub mod inbox_file;
 pub mod inbox_query;

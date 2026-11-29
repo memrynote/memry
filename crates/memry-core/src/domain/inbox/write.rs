@@ -286,6 +286,21 @@ pub fn capture_link(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Captured, StorageError> {
+    capture_link_tagged(conn, url, capture_source, &[], force, device_id, now_ms)
+}
+
+/// [`capture_link`] with `tags` written in the same transaction, as desktop's
+/// `insertItemWithTags` does.
+#[allow(clippy::too_many_arguments)]
+pub fn capture_link_tagged(
+    conn: &Connection,
+    url: &str,
+    capture_source: Option<&str>,
+    tags: &[String],
+    force: bool,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Captured, StorageError> {
     let url = url.trim();
     if !urls::is_url(url) {
         return Err(StorageError::Invalid {
@@ -325,6 +340,7 @@ pub fn capture_link(
             source_url: Some(url.to_owned()),
             capture_source: capture_source.map(str::to_owned),
             processing_status: status.to_owned(),
+            tags: tags.to_vec(),
             ..NewCapture::default()
         },
         device_id,

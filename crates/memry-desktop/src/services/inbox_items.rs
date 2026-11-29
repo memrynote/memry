@@ -10,6 +10,7 @@ use chrono::{DateTime, SecondsFormat};
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::api::inbox::Inbox;
 use memry_core::api::inbox_records::InboxItemRecord;
+use memry_core::api::inbox_write::InboxCaptureOutcome;
 use memry_core::api::search::Search;
 use memry_core::domain::app_settings::AppSettings;
 use memry_core::seams::secure_store::SecureStore;
@@ -357,6 +358,15 @@ fn capture_text(inbox: &Inbox, shape: &ItemShape<'_>, input: CaptureTextInput) -
         input.tags.unwrap_or_default(),
         input.force.unwrap_or(false),
     );
+    respond(shape, outcome, "text capture refused")
+}
+
+/// A capture's answer: the new item, the live one it duplicates, or the core's refusal.
+fn respond(
+    shape: &ItemShape<'_>,
+    outcome: Result<InboxCaptureOutcome, StorageError>,
+    refused: &str,
+) -> CaptureResponse {
     match outcome {
         Ok(outcome) if outcome.duplicate => CaptureResponse {
             success: true,
@@ -377,14 +387,21 @@ fn capture_text(inbox: &Inbox, shape: &ItemShape<'_>, input: CaptureTextInput) -
             existing_item: None,
         },
         Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "text capture refused");
-            CaptureResponse {
-                success: false,
-                item: None,
-                error: Some(error.to_string()),
-                duplicate: None,
-                existing_item: None,
-            }
+            tracing::warn!(scope = "Inbox", %error, "{refused}");
+            CaptureResponse::refused(error.to_string())
+        }
+    }
+}
+
+impl CaptureResponse {
+    /// `{ success: false, item: null, error }`.
+    pub fn refused(error: String) -> Self {
+        Self {
+            success: false,
+            item: None,
+            error: Some(error),
+            duplicate: None,
+            existing_item: None,
         }
     }
 }
@@ -479,7 +496,11 @@ impl InboxItems {
     /// desktop's `inbox.upserted` projection does; a failed index write is logged, since the
     /// capture landed and the next reindex pass indexes it.
     pub fn capture_text(&self, input: CaptureTextInput) -> CaptureResponse {
-        let response = capture_text(&self.inbox, &self.shape(), input);
+        self.indexed(capture_text(&self.inbox, &self.shape(), input))
+    }
+
+    /// A new capture goes into search at once; a failed index write is logged.
+    fn indexed(&self, response: CaptureResponse) -> CaptureResponse {
         if let Some(item) = &response.item
             && let Err(error) = self.search.refresh_inbox_item(&item.id)
         {
@@ -508,6 +529,7 @@ impl InboxItems {
 }
 
 mod batch;
+mod capture;
 mod crud;
 mod filed_note;
 mod filing;
@@ -520,6 +542,7 @@ pub use batch::{
     BulkArchiveInput, BulkItemError, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
     check_bulk_archive, check_bulk_tag,
 };
+pub use capture::{CaptureLinkInput, LinkPreviewView, check_capture_link, link_preview};
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};
 pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
