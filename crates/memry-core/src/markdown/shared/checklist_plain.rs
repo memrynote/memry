@@ -90,7 +90,7 @@ fn mark_checklist_lines_plain(markdown: &str, keep_line: impl Fn(usize) -> bool)
 
 /// `linesAlreadyIn`: the indexes of `markdown`'s lines whose text `previous` holds, each line of
 /// `previous` matched once.
-fn lines_already_in(markdown: &str, previous: &str) -> HashSet<usize> {
+pub fn lines_already_in(markdown: &str, previous: &str) -> HashSet<usize> {
     let mut left: HashMap<&str, usize> = HashMap::new();
     for line in previous.split('\n') {
         *left.entry(line).or_default() += 1;
