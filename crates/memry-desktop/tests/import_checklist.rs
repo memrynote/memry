@@ -31,8 +31,18 @@ fn task(fx: &Fixture, id: &str) -> TaskView {
 }
 
 #[test]
-fn converted_lines_become_tasks_and_every_other_line_stays_as_written() {
+fn converted_lines_become_tasks_with_nested_subtasks_on() {
+    converted_lines_become_tasks_and_every_other_line_stays_as_written(true);
+}
+
+#[test]
+fn converted_lines_become_tasks_with_nested_subtasks_off() {
+    converted_lines_become_tasks_and_every_other_line_stays_as_written(false);
+}
+
+fn converted_lines_become_tasks_and_every_other_line_stays_as_written(nested: bool) {
     let fx = Fixture::new();
+    fx.nested_subtasks(nested);
     let writes = writes(&fx);
     let existing = fx.task("Already a task", None, &[]);
     let markdown = [
@@ -51,6 +61,19 @@ fn converted_lines_become_tasks_and_every_other_line_stays_as_written() {
         "- [ ] Orphan {task:missing-elsewhere}",
         "  - [ ] Under a missing one",
         "- [ ] Block link ^abc123",
+        "- [X] Upper done",
+        "~~~",
+        "- [ ] Tilde fenced",
+        "~~~",
+        "   ```",
+        "- [ ] Indent fenced",
+        "   ```",
+        "- [ ] Trailing spaces   ",
+        "- [ ] Café ☕ 日本語",
+        "- [ ] Carriage\rmid line",
+        "- [ ] Line\u{2028}separator",
+        "- [ ] Has an id 🆔 abc123",
+        "- [ ] Waits ⛔ abc123",
     ]
     .join("\n");
 
@@ -72,10 +95,22 @@ fn converted_lines_become_tasks_and_every_other_line_stays_as_written() {
             "Oat milk",
             "Barista edition",
             "Under the existing one",
-            "Under a missing one"
+            "Under a missing one",
+            "Upper done",
+            "Trailing spaces",
+            "Café ☕ 日本語",
         ]
     );
-    let [milk, oat, barista, under_existing, under_missing] = out
+    let [
+        milk,
+        oat,
+        barista,
+        under_existing,
+        under_missing,
+        upper,
+        trailing,
+        unicode,
+    ] = out
         .created
         .into_iter()
         .map(|t| t.id)
@@ -85,25 +120,27 @@ fn converted_lines_become_tasks_and_every_other_line_stays_as_written() {
     let lines: Vec<&str> = out.markdown.split('\n').collect();
     let input: Vec<&str> = markdown.split('\n').collect();
     assert_eq!(lines.len(), input.len());
-    assert_eq!(lines[1], format!("* [ ] Milk {{task:{milk}}}\r"));
-    assert_eq!(lines[2], format!("\t+ [x] Oat milk {{task:{oat}}}"));
-    assert_eq!(
-        lines[3],
-        format!("\t\t- [ ] Barista edition {{task:{barista}}}")
-    );
-    assert_eq!(
-        lines[11],
-        format!("  - [ ] Under the existing one {{task:{under_existing}}}")
-    );
-    assert_eq!(
-        lines[13],
-        format!("  - [ ] Under a missing one {{task:{under_missing}}}")
-    );
-    for index in [0, 4, 5, 6, 7, 8, 9, 10, 12, 14] {
-        assert_eq!(
-            lines[index], input[index],
-            "line {index} is left as written"
-        );
+    let rewritten = [
+        (1, format!("* [ ] Milk {{task:{milk}}}\r")),
+        (2, format!("\t+ [x] Oat milk {{task:{oat}}}")),
+        (3, format!("\t\t- [ ] Barista edition {{task:{barista}}}")),
+        (
+            11,
+            format!("  - [ ] Under the existing one {{task:{under_existing}}}"),
+        ),
+        (
+            13,
+            format!("  - [ ] Under a missing one {{task:{under_missing}}}"),
+        ),
+        (15, format!("- [x] Upper done {{task:{upper}}}")),
+        (22, format!("- [ ] Trailing spaces {{task:{trailing}}}")),
+        (23, format!("- [ ] Café ☕ 日本語 {{task:{unicode}}}")),
+    ];
+    for (index, line) in lines.iter().enumerate() {
+        match rewritten.iter().find(|(i, _)| *i == index) {
+            Some((_, expected)) => assert_eq!(line, expected, "line {index} is rewritten"),
+            None => assert_eq!(*line, input[index], "line {index} is left as written"),
+        }
     }
 
     let milk = task(&fx, &milk);
@@ -114,7 +151,7 @@ fn converted_lines_become_tasks_and_every_other_line_stays_as_written() {
     let oat = task(&fx, &oat);
     assert_eq!(oat.parent_id.as_deref(), Some(milk.id.as_str()));
     assert!(oat.completed_at.is_some(), "a ticked line lands done");
-    let nested = writes.nested_subtasks();
+    assert!(task(&fx, &upper).completed_at.is_some(), "[X] lands done");
     assert_eq!(
         task(&fx, &barista).parent_id,
         nested.then(|| oat.id.clone()),
@@ -125,6 +162,54 @@ fn converted_lines_become_tasks_and_every_other_line_stays_as_written() {
         Some(existing.as_str())
     );
     assert_eq!(task(&fx, &under_missing).parent_id, None);
+}
+
+/// Electron's `success: false` completion: the row stays in `created`, so a failed note
+/// write can roll it back, and its line is rewritten ticked, so the checkbox reconciler
+/// completes it and the analyzer never makes a second task of it.
+#[test]
+fn a_completion_that_fails_keeps_the_task_and_rewrites_its_line() {
+    let fx = Fixture::new();
+    let writes = writes(&fx);
+    fx.vault
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute_batch(
+                "CREATE TRIGGER fail_complete BEFORE UPDATE ON tasks \
+                 WHEN NEW.completed_at IS NOT NULL BEGIN SELECT RAISE(ABORT, 'injected'); END",
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let markdown = "- [x] Done already\n  - [ ] Child";
+
+    let out = convert_checklists_to_tasks(
+        &writes,
+        Some(&fx.project),
+        "n",
+        markdown,
+        |_| false,
+        now(),
+        &Utc,
+    );
+
+    let [done, child] = out.created.try_into().unwrap();
+    assert_eq!(
+        out.markdown,
+        format!(
+            "- [x] Done already {{task:{}}}\n  - [ ] Child {{task:{}}}",
+            done.id, child.id
+        )
+    );
+    assert!(
+        task(&fx, &done.id).completed_at.is_none(),
+        "the injected fault stopped the completion"
+    );
+    assert_eq!(
+        task(&fx, &child.id).parent_id.as_deref(),
+        Some(done.id.as_str())
+    );
 }
 
 #[test]

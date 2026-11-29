@@ -16,7 +16,14 @@
 //!   edit cannot save.
 //!
 //! A CRLF file's `\r` is stripped before matching and put back by the rewrite. Each line is
-//! independent: a create that fails leaves that line as markdown and the import goes on.
+//! independent: a create that fails leaves that line as markdown and the import goes on. A
+//! completion that fails keeps the row and rewrites the line ticked, as Electron's
+//! `success: false` path does, so the row stays in `created` and the checkbox reconciler
+//! completes it on the next open.
+//!
+//! Departure: a parent-row read that fails (`task_exists`) files the line top-level, where
+//! Electron's `getTaskById` throws out of `convertChecklistsToTasks` and leaves the rows already
+//! created out of `created`, so `deleteImportedTasks` could not roll them back.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
@@ -294,10 +301,9 @@ pub fn convert_checklists_to_tasks<Tz: TimeZone>(
         };
         // Markdown wins: a ticked line, or one with a done date, lands done.
         let checked = item.checked || completed_at.is_some();
+        // Electron ignores a `success: false` completion: the row and its ticked line stay.
         if checked && let Err(error) = writes.complete_task(&id, completed_at.as_deref()) {
             tracing::warn!(scope = "import", note_id, %error, "completing an imported checklist task failed");
-            created_ids.push(None);
-            continue;
         }
         let original = &lines[item.line_index];
         let eol = if original.ends_with('\r') { "\r" } else { "" };
