@@ -10,6 +10,15 @@ import {
 } from '@memry/contracts/import-channels'
 import type { OneNotePanelState } from './onenote-import-panel'
 
+/** The preview's cancel: `importService.cancel` over `import_cancel`. */
+const service: { cancel: (input: { importId: string }) => unknown } = {
+  cancel: () => undefined
+}
+
+vi.mock('@/services/import-service', () => ({
+  importService: { cancel: (input: { importId: string }) => service.cancel(input) }
+}))
+
 vi.mock('@/hooks/use-notes-query', () => ({
   useNoteFoldersQuery: () => ({ folders: [{ path: 'Inbox' }] })
 }))
@@ -281,8 +290,7 @@ describe('ReadwiseImportPanel', () => {
       cancelPreview = vi.fn(() => Promise.resolve())
       ;(window as unknown as { api: { import: Record<string, unknown> } }).api.import.preview =
         preview
-      ;(window as unknown as { api: { import: Record<string, unknown> } }).api.import.cancel =
-        cancelPreview
+      service.cancel = cancelPreview
     })
 
     it('shows a count per category, and the books the enabled ones will import', async () => {

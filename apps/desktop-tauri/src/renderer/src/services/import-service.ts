@@ -19,9 +19,11 @@ export const importService = {
   /** Resolves with the summary, or Electron's `{ success: false, error }` for a failed run. */
   start: async (input: ImportStartInput): Promise<ImportStartResponse> => {
     try {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only `skippedReasons` differs (`| null`), and Rust omits a None field
       const summary = (await commands.importStart({
         ...input,
         // The options are the dialog's JSON (`ImportStartSchema` reads them as a record).
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the dialog's options are JSON values
         options: (input.options ?? null) as Record<string, Value> | null
       })) as ImportSummaryResult
       return { success: true, summary }
@@ -38,6 +40,7 @@ export const importService = {
 /** Every run's progress; a caller keeps the events of its own `importId`. */
 export function onImportProgress(callback: (event: ImportProgressEvent) => void): () => void {
   return subscribeToEvent(events.importProgressEvent, (event) =>
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only `summary` differs (`| null`), and Rust omits a None field
     callback(event as ImportProgressEvent)
   )
 }
