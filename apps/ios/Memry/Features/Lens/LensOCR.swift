@@ -102,6 +102,10 @@ extension LensTextRecognizing {
 struct VisionLensOCR: LensTextRecognizing {
     static let maxPDFRenderLongEdge: CGFloat = 2400
 
+    /// Capture runs at `.userInitiated`; the background attachment indexer
+    /// asks for `.utility`.
+    var priority: TaskPriority = .userInitiated
+
     func recognize(image: UIImage) async throws -> LensOCRPage {
         try await runDetached {
             try Task.checkCancellation()
@@ -156,7 +160,7 @@ struct VisionLensOCR: LensTextRecognizing {
     private func runDetached<T: Sendable>(
         _ operation: @escaping @Sendable () throws -> T
     ) async throws -> T {
-        let task = Task.detached(priority: .userInitiated, operation: operation)
+        let task = Task.detached(priority: priority, operation: operation)
         return try await withTaskCancellationHandler {
             try await task.value
         } onCancel: {
@@ -222,7 +226,7 @@ struct VisionLensOCR: LensTextRecognizing {
         }
     }
 
-    private static func rasterizePDFPage(_ pdfPage: PDFPage) -> UIImage? {
+    static func rasterizePDFPage(_ pdfPage: PDFPage) -> UIImage? {
         guard let cgPage = pdfPage.pageRef else { return nil }
         let cropRect = pdfPage.bounds(for: .cropBox)
         let box: CGPDFBox

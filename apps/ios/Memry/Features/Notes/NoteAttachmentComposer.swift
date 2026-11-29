@@ -84,6 +84,7 @@ final class NoteAttachmentComposer {
                 bytes: bytes
             )
             state = .idle
+            NotificationCenter.default.post(name: AttachmentOCRIndexer.attachmentLanded, object: nil)
             return .success(id)
         } catch {
             let mapped = ErrorMapping.userFacing(error)
