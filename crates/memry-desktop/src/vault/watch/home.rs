@@ -10,6 +10,7 @@ use memry_core::domain::note_files::NoteFile;
 use super::reconcile::Reconciler;
 use super::rename::Pending;
 use super::reported::Reported;
+use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::path_key::folded_key;
 
 /// A note and where it lives now.
@@ -26,10 +27,13 @@ pub(super) struct Home {
 
 impl Home {
     pub fn pending(self) -> Pending {
+        // Only markdown pairs (`present::unknown_file`). Another file's hash is the baseline of a
+        // whole-second mtime's bytes, and its file is never the note of a new markdown file.
+        let markdown = file_type_of_extension(&extension(&self.path)) == Some(FileType::Markdown);
         Pending {
             note_id: self.note_id,
+            hash: self.hash.filter(|_| markdown),
             path: self.path,
-            hash: self.hash,
         }
     }
 }

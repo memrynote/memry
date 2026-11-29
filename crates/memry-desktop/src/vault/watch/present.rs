@@ -39,19 +39,11 @@ impl Reconciler {
         // too coarse to show an edit inside the tick (`coarse_mtime`).
         let coarse = !is_markdown && coarse_mtime(modified);
 
-        let read = if is_markdown || coarse {
+        let hash = if is_markdown {
             match hash_file(&self.root, rel) {
                 Ok(Some(hash)) => Some(hash),
                 // It went between the probe and the read.
                 Ok(None) => return self.vanished(rel, now),
-                // Bytes that did not read prove nothing unchanged: the file counts as changed.
-                Err(error) if coarse => {
-                    tracing::warn!(
-                        scope = "vault_watch",
-                        "a file with a whole-second mtime did not hash; reported as changed: {error}"
-                    );
-                    None
-                }
                 Err(error) => {
                     self.emit(VaultEvent::Unreadable {
                         path: rel.to_owned(),
@@ -63,8 +55,6 @@ impl Reconciler {
         } else {
             None
         };
-        // What reports carry and renames pair on: markdown's hash only.
-        let hash = if is_markdown { read.clone() } else { None };
         if let Some(hash) = &hash
             && self.echo.absorbs_write(rel, hash)
         {
@@ -93,13 +83,12 @@ impl Reconciler {
         // returns the file to the row's old content.
         let seen = self.reported.get(rel).cloned();
         let known_hash = match (&seen, &home) {
-            (Some(seen), _) => seen.hash.as_ref(),
-            (None, Some(home)) => home.hash.as_ref(),
+            (Some(seen), _) => seen.hash.clone(),
+            (None, Some(home)) => home.hash.clone(),
             (None, None) => None,
         };
-        let bytes_kept = read.is_some() && known_hash == read.as_ref();
-        let unchanged = if is_markdown {
-            bytes_kept
+        let (unchanged, read) = if is_markdown {
+            (hash.is_some() && known_hash == hash, hash.clone())
         } else {
             let stat_kept = match (&seen, &home) {
                 (Some(seen), _) => seen.stat == stat,
@@ -108,7 +97,27 @@ impl Reconciler {
                 }
                 (None, None) => false,
             };
-            stat_kept && (!coarse || bytes_kept)
+            // A changed stat is a change: its bytes are read only when the stat says nothing
+            // changed, never on each event of a long copy. Its baseline is then no hash, which
+            // the next comparison counts as changed.
+            let read = if coarse && stat_kept {
+                match hash_file(&self.root, rel) {
+                    Ok(Some(hash)) => Some(hash),
+                    Ok(None) => return self.vanished(rel, now),
+                    // Bytes that did not read prove nothing unchanged: the file counts as changed.
+                    Err(error) => {
+                        tracing::warn!(
+                            scope = "vault_watch",
+                            "a file with a whole-second mtime did not hash; reported as changed: {error}"
+                        );
+                        None
+                    }
+                }
+            } else {
+                None
+            };
+            let bytes_kept = read.is_some() && known_hash == read;
+            (stat_kept && (!coarse || bytes_kept), read)
         };
         if unchanged && !self.reported.is_owed(rel) {
             return;
@@ -162,12 +171,9 @@ impl Reconciler {
         self.tracker.drop_note(&home.note_id);
         self.reported.put(Seen {
             path: rel.to_owned(),
-            // The content baseline stays the old one: an edit with the move is still a change.
-            hash: if hash.is_some() {
-                home.hash.clone()
-            } else {
-                None
-            },
+            // The content baseline stays the old one: an edit with the move is still a change,
+            // and the same bytes under the new spelling are none.
+            hash: home.hash.clone(),
             stat,
             note_id: Some(home.note_id.clone()),
         });
