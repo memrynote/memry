@@ -10,7 +10,11 @@ const mocks = vi.hoisted(() => ({
     importReadwiseSyncNow: vi.fn(),
     importReadwiseSetOptions: vi.fn(),
     importReadwiseCancel: vi.fn(),
-    importReadwiseAckErrorToast: vi.fn()
+    importReadwiseAckErrorToast: vi.fn(),
+    importReadwiseReimportBook: vi.fn(),
+    importReadwiseRefreshBook: vi.fn(),
+    importReadwiseListDeleted: vi.fn(),
+    importReadwiseRestoreBook: vi.fn()
   },
   listen: vi.fn()
 }))
@@ -114,6 +118,46 @@ describe('readwise-service', () => {
   it('answers the error toast claim as { first }', async () => {
     mocks.commands.importReadwiseAckErrorToast.mockResolvedValue(true)
     await expect(readwiseService.ackErrorToast()).resolves.toEqual({ first: true })
+  })
+
+  it("runs the book commands in Electron's shapes", async () => {
+    mocks.commands.importReadwiseReimportBook.mockResolvedValue(null)
+    mocks.commands.importReadwiseRefreshBook.mockResolvedValue(null)
+    mocks.commands.importReadwiseRestoreBook.mockResolvedValue(null)
+    const deleted = [
+      {
+        readwiseBookId: 1,
+        readerDocumentId: null,
+        title: 'Book 1',
+        deletedAt: '2026-01-02T10:00:00.000Z',
+        highlightCount: 2
+      }
+    ]
+    mocks.commands.importReadwiseListDeleted.mockResolvedValue(deleted)
+
+    await expect(readwiseService.reimportBook({ noteId: 'n1' })).resolves.toEqual({ success: true })
+    expect(mocks.commands.importReadwiseReimportBook).toHaveBeenCalledWith('n1')
+    await expect(readwiseService.refreshBook({ noteId: 'n1' })).resolves.toEqual({ success: true })
+    expect(mocks.commands.importReadwiseRefreshBook).toHaveBeenCalledWith('n1')
+    await expect(readwiseService.listDeleted()).resolves.toEqual({ books: deleted })
+    await expect(readwiseService.restoreBook({ readwiseBookId: 1 })).resolves.toEqual({
+      success: true
+    })
+    expect(mocks.commands.importReadwiseRestoreBook).toHaveBeenLastCalledWith(1, null)
+    await readwiseService.restoreBook({ readerDocumentId: 'doc-1' })
+    expect(mocks.commands.importReadwiseRestoreBook).toHaveBeenLastCalledWith(null, 'doc-1')
+  })
+
+  it('answers a refused book command with its sentence', async () => {
+    mocks.commands.importReadwiseReimportBook.mockRejectedValue({
+      kind: 'internal',
+      code: 'readwise_book_command_failed',
+      message: 'Readwise syncs on another device. Run this command there.'
+    })
+    await expect(readwiseService.reimportBook({ noteId: 'n1' })).resolves.toEqual({
+      success: false,
+      error: 'Readwise syncs on another device. Run this command there.'
+    })
   })
 
   it('calls back on each status change until unsubscribed', async () => {

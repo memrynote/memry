@@ -62,9 +62,14 @@ describe('installPortedApi', () => {
     expect(typeof api.onReadwiseStatusChanged).toBe('function')
     expect(api.import.readwise.status).toBe(readwiseService.status)
     expect(api.import.readwise.takeOver).toBe(readwiseService.takeOver)
+    expect(api.import.readwise.reimportBook).toBe(readwiseService.reimportBook)
+    expect(api.import.readwise.restoreBook).toBe(readwiseService.restoreBook)
+    // A name no step ports: every Electron Readwise name is ported now.
+    const unported = 'notPortedByAnyStep'
+    expect(unported in readwiseService).toBe(false)
     let pending: Promise<unknown> | undefined
     expect(() => {
-      pending = api.import.readwise.reimportBook()
+      pending = api.import.readwise[unported]()
     }).not.toThrow()
     await expect(pending).rejects.toMatchObject({ name: 'NotPortedError' })
     expect(typeof api.import.preview).toBe('function')
