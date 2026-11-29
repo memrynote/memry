@@ -1707,9 +1707,11 @@ const htmlCommentCases: RoundtripCase[] = [
     name: 'code language with a backtick and tildes before it',
     markdown: '~~~ ~~~`x`\nc\n~~~'
   },
+  // The info string ends with its line, so a comment opened in it is text and the next line is code.
   {
-    name: 'code language that is a comment across lines',
-    markdown: '```%% a`\n`%%\nc\n```'
+    name: 'code language holding a comment that closes on a code line',
+    markdown: '```%% a`\n`%%\nc\n```',
+    canonical: '~~~%% a`\n`%%\nc\n~~~'
   },
   {
     name: 'code language with a backtick, under a list item',

@@ -8,8 +8,9 @@
 //! both are found once for the whole text.
 
 use super::backtick_runs::{BacktickRuns, next_tick as next_unescaped_tick, opens_fence_line};
-use super::comments::{Close, Form, Next, without_cr};
+use super::comments::{Close, Form, Next, opens_ticked_fence, without_cr};
 use super::markers::FenceTracker;
+use crate::domain::journal_rules::js_trim;
 
 pub(super) enum Later {
     At(Close),
@@ -39,7 +40,8 @@ impl HtmlLines {
             };
             // Only a line that opens a fence when none is open counts: the
             // search starts outside one.
-            fence[at] = if FenceTracker::default().consume(without_cr(line)) {
+            let ticked = opens_ticked_fence(line, at > 0 && js_trim(lines[at - 1]).is_empty());
+            fence[at] = if FenceTracker::default().consume_ticked(without_cr(line), ticked) {
                 at
             } else {
                 fence[at + 1]
@@ -85,7 +87,8 @@ impl<'a> LaterCloses<'a> {
     fn after_code(&self, index: usize, form: Form) -> Later {
         let mut fence = FenceTracker::default();
         for (next, line) in self.lines.iter().enumerate().skip(index + 1) {
-            if fence.consume(without_cr(line)) {
+            let ticked = opens_ticked_fence(line, js_trim(self.lines[next - 1]).is_empty());
+            if fence.consume_ticked(without_cr(line), ticked) {
                 continue;
             }
             if let Some(at) = index_outside_code_spans(line, form.close) {

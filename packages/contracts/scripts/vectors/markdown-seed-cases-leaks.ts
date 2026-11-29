@@ -18,6 +18,16 @@ export const MARKDOWN_SEED_LEAK_CASES: ReadonlyArray<{
     pins: 'the language is the info string as written, comment included, in a fence at the top level and in one under a list item'
   },
   {
+    name: 'comment on the opening line of a fence whose info string holds a backtick',
+    markdown: '```a`%% b\nc %%\nd\n```\n\n- i\n```a`%% e\nf %%\n```\n\npara\n ```a`%% g\nh %%',
+    pins: 'the parser opens the fence flush left or at a block start, and its info string ends with the line, so a comment opened there is text and the lines after it are code to the closer; a fence line that continues a paragraph is text, and a comment on it may cross lines'
+  },
+  {
+    name: 'comment on a tab-indented first line that opens a fence',
+    markdown: '\t```a`%% b\nc %%\n```',
+    pins: 'the note is trimmed before the parse, so a first line indented by a tab opens the fence, and a comment on it ends with the line'
+  },
+  {
     name: 'fence info string: a backtick in it, blanks around it',
     markdown:
       '```  ``` x\na\n```\n\n``` ```  y\nb\n```\n\n```  `` z\nc\n```\n\n~~~  ``` w\nd\n~~~\n\n```  ```|\ne\n```\n\n- a\n\n    ```  ``` v\n    f\n    ```',
