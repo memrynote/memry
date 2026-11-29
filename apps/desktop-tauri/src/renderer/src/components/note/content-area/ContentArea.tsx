@@ -74,6 +74,7 @@ import { LinkMentionPreviewCard } from './link-mention-preview-card'
 import { BlockDropIndicator, EmptyDocumentDropIndicator } from './block-drop-indicator'
 import { BodySyncPendingHint } from './body-sync-pending-hint'
 import { getCalloutSlashMenuItem, getCustomCalloutSlashMenuItems } from './callout-block'
+import { convertCurrentBlockOnPick } from './slash-menu-convert'
 import { useCalloutTypes } from './callout-types-store'
 import { getMathSlashMenuItem } from './math-block'
 import { getWhiteboardSlashMenuItem } from './whiteboard-block'
@@ -3713,7 +3714,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
                     ...templateItems
                   ]
                   return buildSlashMenuItems({
-                    items: withSecondaryActions(items, [
+                    items: withSecondaryActions(convertCurrentBlockOnPick(editor, items), [
                       {
                         from: 'check_list',
                         to: 'task',
