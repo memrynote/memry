@@ -23,6 +23,7 @@ on:
       - '.github/actions/ci-tier/**'
       - '.github/actions/free-disk/**'
       - '.github/actions/libsodium-dist/**'
+      - '.github/actions/ort-static/**'
       - '.github/actions/paths-changed/**'
       - '.github/actions/setup-pnpm/**'
       - '.github/actions/tesseract-sources/**'
@@ -58,12 +59,12 @@ env:
   HUSKY: 0
   NODE_OPTIONS: --max-old-space-size=4096
   CARGO_TERM_COLOR: always
-  # Skip debug info in CI builds to match rust-ci.yml's shared cargo cache (`*-checks-lint-and-test`)
-  # so Static checks, Build debug and Build e2e on linux-x64 and windows-x64 restore precompiled
-  # crates read-only without adding extra cache entries.
-  CARGO_PROFILE_DEV_DEBUG: '0'
-  # Swatinem/rust-cache exported this in every job that ran it. Jobs here restore rust-ci.yml's
-  # cache read-only (`save-if: false`), so incremental data would only bloat target/.
+  # Line tables keep file:line in panics and backtraces of the debug builds this workflow uploads;
+  # full debug info only made every link slower and the cargo cache larger.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  # Swatinem/rust-cache exported this in every job that ran it. No job here caches cargo any more (its
+  # 11 entries were 13 GB per full push against the repo's 10 GB cap), and incremental data would only
+  # grow a target dir nothing saves.
   CARGO_INCREMENTAL: 0
 
 jobs:
@@ -89,6 +90,7 @@ jobs:
       intel: ${{ steps.tier.outputs.intel }}
       macos: ${{ steps.tier.outputs.macos }}
       e2e_only: ${{ steps.tier.outputs.e2e_only }}
+      e2e_models: ${{ steps.tier.outputs.e2e_models }}
       build_matrix: ${{ steps.matrix.outputs.build }}
       e2e_build_linux: ${{ steps.matrix.outputs.e2e_build_linux }}
       e2e_linux: ${{ steps.matrix.outputs.e2e_linux }}
@@ -155,7 +157,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|paths-changed|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal)/)'
+          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal)/)'
 
   static:
     name: Static checks
@@ -164,10 +166,6 @@ jobs:
     if: ${{ !cancelled() && (needs.plan.outputs.post_merge || 'false') == 'false' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 40
-    env:
-      RUSTFLAGS: -D warnings
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -231,30 +229,6 @@ jobs:
         timeout-minutes: 5
         with:
           toolchain: '1.98.1'
-
-      - name: Install mold (Linux x64)
-        uses: taiki-e/install-action@v2
-        with:
-          tool: mold
-
-      # Restore rust-ci.yml's shared Ubuntu cargo cache read-only so `pnpm ipc:check` (export-bindings)
-      # reuses precompiled crates instead of compiling ~680 crates from scratch on a Turbo cache miss.
-      - name: Cache cargo
-        id: cargo-cache
-        uses: Swatinem/rust-cache@v2
-        timeout-minutes: 8
-        continue-on-error: true
-        env:
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
-        with:
-          workspaces: crates
-          key: ubuntu-22.04-checks-lint-and-test
-          add-job-id-key: false
-          save-if: false
-
-      - name: Drop a partial cargo cache
-        if: steps.cargo-cache.outcome == 'failure'
-        run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -370,62 +344,34 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.build_matrix || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"debug"}]}') }}
     env: &build-env
       VITE_MEMRY_DEV_API_PROXY: '1'
-      RUSTFLAGS: ${{ contains(fromJSON('["linux-x64","windows-x64"]'), matrix.platform) && '-D warnings' || '' }}
       CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
-      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
     defaults:
       run:
         shell: bash
     steps: &build-steps
-      # For e2e-only diffs (apps/desktop-tauri/e2e/** only), try reusing a verified prebuilt e2e
-      # binary from feat/tauri-v2 before checking out or compiling the app. On any miss or mismatch,
-      # `hit` is false and the normal build runs below.
-      - name: Checkout prebuilt helper (e2e-only)
-        if: needs.plan.outputs.e2e_only == 'true' && matrix.variant == 'e2e'
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 1
-          filter: blob:none
-          sparse-checkout: .github/actions/ci-tier
-
-      - name: Reuse prebuilt e2e app (e2e-only)
-        id: prebuilt
-        if: needs.plan.outputs.e2e_only == 'true' && matrix.variant == 'e2e'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PLATFORM: ${{ matrix.platform }}
-          RUNNER_OS: ${{ runner.os }}
-          BASE_SHA: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event.pull_request.base.sha }}
-          OUT_DIR: ${{ runner.temp }}/prebuilt-app
-        run: bash .github/actions/ci-tier/prebuilt-e2e.sh >> "$GITHUB_OUTPUT"
-
       - &checkout
         name: Checkout
-        if: steps.prebuilt.outputs.hit != 'true'
         uses: actions/checkout@v6
         with: *lean-checkout
 
       # Linux linking needs tens of GB; the image ships ~20 GB of toolchains we never use.
       - name: Free disk space
-        if: steps.prebuilt.outputs.hit != 'true'
         uses: ./.github/actions/free-disk
 
       - &setup-pnpm
         name: Setup pnpm
-        if: steps.prebuilt.outputs.hit != 'true'
         uses: ./.github/actions/setup-pnpm
 
       - &setup-node
         name: Setup Node.js
-        if: steps.prebuilt.outputs.hit != 'true'
         uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
 
       - &apt-install
         name: Install Linux system libraries
-        if: runner.os == 'Linux' && steps.prebuilt.outputs.hit != 'true'
+        if: runner.os == 'Linux'
         uses: ./.github/actions/apt-install
         timeout-minutes: 12
         with:
@@ -433,14 +379,13 @@ jobs:
             libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
 
       - name: Install mold (Linux x64)
-        if: runner.os == 'Linux' && runner.arch == 'X64' && steps.prebuilt.outputs.hit != 'true'
+        if: runner.os == 'Linux' && runner.arch == 'X64'
         uses: taiki-e/install-action@v2
         with:
           tool: mold
 
       - name: Setup Rust
         id: rust
-        if: steps.prebuilt.outputs.hit != 'true'
         uses: dtolnay/rust-toolchain@stable
         timeout-minutes: 5
         continue-on-error: true
@@ -450,7 +395,7 @@ jobs:
 
       # One retry: a stalled rustup download is cut at 5 min and run again.
       - name: Setup Rust (retry)
-        if: steps.prebuilt.outputs.hit != 'true' && steps.rust.outcome == 'failure'
+        if: steps.rust.outcome == 'failure'
         uses: dtolnay/rust-toolchain@stable
         timeout-minutes: 5
         with:
@@ -461,75 +406,43 @@ jobs:
       # when it builds natively on Windows x64. Windows ARM64 builds it without assembly (the btls-sys
       # patch in crates/Cargo.toml) and needs no NASM.
       - name: Install NASM
-        if: steps.prebuilt.outputs.hit != 'true' && runner.os == 'Windows' && runner.arch == 'X64'
+        if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
       # libsodium-sys-stable downloads its MSVC archive without a retry on Windows (build.rs:405
       # "Peer disconnected"); this caches it, fetches it with retries and sets SODIUM_DIST_DIR.
       - name: libsodium archives
-        if: steps.prebuilt.outputs.hit != 'true'
         uses: ./.github/actions/libsodium-dist
-
-      # Restore rust-ci.yml's shared cargo cache read-only on native x64 hosts (which omit
-      # `--target` below so cargo builds directly into `crates/target/debug`, reusing the cached crates).
-      - name: Cache cargo
-        id: cargo-cache
-        if: steps.prebuilt.outputs.hit != 'true' && contains(fromJSON('["linux-x64","windows-x64"]'), matrix.platform)
-        uses: Swatinem/rust-cache@v2
-        timeout-minutes: 8
-        continue-on-error: true
-        env:
-          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
-        with:
-          workspaces: crates
-          key: ${{ matrix.os }}-checks-lint-and-test
-          add-job-id-key: false
-          save-if: false
-
-      - name: Drop a partial cargo cache
-        if: steps.prebuilt.outputs.hit != 'true' && steps.cargo-cache.outcome == 'failure'
-        run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
       # install (Windows ARM spent 6.5 minutes installing).
       - &install
         name: Install dependencies
-        if: steps.prebuilt.outputs.hit != 'true'
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
 
       - name: Build (debug)
-        if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'debug'
-        run: |
-          target_args=()
-          if [ "${{ matrix.platform }}" != linux-x64 ] && [ "${{ matrix.platform }}" != windows-x64 ]; then
-            target_args=(--target "${{ matrix.triple }}")
-          fi
-          pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle "${target_args[@]}"
+        if: matrix.variant == 'debug'
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --target ${{ matrix.triple }}
 
       - name: Build (e2e)
-        if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'e2e'
+        if: matrix.variant == 'e2e'
         env:
           VITE_MEMRY_E2E: '1'
-        run: |
-          target_args=()
-          if [ "${{ matrix.platform }}" != linux-x64 ] && [ "${{ matrix.platform }}" != windows-x64 ]; then
-            target_args=(--target "${{ matrix.triple }}")
-          fi
-          pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json "${target_args[@]}"
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json --target ${{ matrix.triple }}
 
       # File text (#3542 Step 25): the arm64 e2e legs also build the `memry-ml-worker` sidecar (pdf
       # and ocr, without the embedding model, so no ONNX Runtime), fetch pdfium and ship both with
       # the app, so the Windows and Ubuntu VMs run PDF and OCR and the windows-arm64 specs read
       # attachments. The Tesseract cmake build is cached under the key rust-ci.yml shares.
       - name: Tesseract sources
-        if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
         uses: ./.github/actions/tesseract-sources
         with:
           save: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
 
       - name: Build memry-ml-worker and fetch pdfium
-        if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
         run: |
           (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,ocr --target ${{ matrix.triple }})
           case "${{ matrix.platform }}" in
@@ -540,7 +453,6 @@ jobs:
 
       - name: Locate binary
         id: binary
-        if: steps.prebuilt.outputs.hit != 'true'
         run: |
           # The platform overlays (tauri.<os>.conf.json) set mainBinaryName, which renames the binary.
           case "${{ runner.os }}" in
@@ -548,23 +460,19 @@ jobs:
             macOS) name=MemryNote ;;
             *) name=memrynote ;;
           esac
-          if [ "${{ matrix.platform }}" = linux-x64 ] || [ "${{ matrix.platform }}" = windows-x64 ]; then
-            bin="crates/target/debug/$name"
-          else
-            bin="crates/target/${{ matrix.triple }}/debug/$name"
-          fi
+          bin="crates/target/${{ matrix.triple }}/debug/$name"
           echo "path=$bin" >> "$GITHUB_OUTPUT"
 
       - name: Launch smoke
         timeout-minutes: 5
-        if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'debug' && matrix.platform != 'linux-arm64'
+        if: matrix.variant == 'debug' && matrix.platform != 'linux-arm64'
         run: node apps/desktop-tauri/scripts/smoke-launch.mjs "${{ steps.binary.outputs.path }}"
 
       # A build without the `e2e` cargo feature, as a release is, started the way a test starts
       # the app (`MEMRY_E2E=1`, a driver port), must not listen, must not log a driver and must
       # carry no `e2e_` command.
       - name: No e2e command in the binary
-        if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
+        if: matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
         run: |
           if grep -c e2e_request_quit "${{ steps.binary.outputs.path }}" | grep -qv '^0$'; then
             echo "the binary carries e2e_request_quit"
@@ -573,7 +481,7 @@ jobs:
 
       - name: Launch smoke (carries no driver)
         timeout-minutes: 5
-        if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
+        if: matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
         run: node apps/desktop-tauri/scripts/smoke-launch.mjs "${{ steps.binary.outputs.path }}" --expect-no-driver
 
       # The artifact stays flat: the app and the worker at the top, `resources/pdfium` and
@@ -581,7 +489,7 @@ jobs:
       # (`debug_resource_dir`, ml_worker.rs).
       - name: Stage the app with its file text files
         id: stage
-        if: steps.prebuilt.outputs.hit != 'true' && matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
+        if: matrix.variant == 'e2e' && contains(fromJSON('["windows-arm64","linux-arm64"]'), matrix.platform)
         run: |
           dir="$RUNNER_TEMP/app-artifact"
           bin="${{ steps.binary.outputs.path }}"
@@ -598,7 +506,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: memry-tauri-${{ matrix.variant }}-${{ matrix.platform }}
-          path: ${{ steps.prebuilt.outputs.path || steps.stage.outputs.dir || steps.binary.outputs.path }}
+          path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
           retention-days: 14
 
       # The spec steps below run in a build leg without `shards` (macos-arm64, windows-arm64) and in
@@ -787,6 +695,188 @@ jobs:
         shell: bash
     steps: *e2e-steps
 
+  # The specs that need the real models (#3540, #3541): semantic search and similar notes on the
+  # embedding model, and local transcription on Whisper. Its own job, so the 8 Linux shards keep
+  # their time: it builds the e2e app and a memry-ml-worker with `embed` and `transcribe` beside it,
+  # and seeds the models from e2e/models.lock (pinned revisions, sha256 checked; cached under the
+  # lock's hash). The tier runs it for a diff that can change search, embeddings or voice (tier.sh
+  # `e2e_models`), and on the 6-hourly schedule of feat/tauri-v2.
+  e2e-models:
+    name: E2E model specs (linux-x64)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && needs.plan.outputs.e2e_models == 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    # The linux-x64 values of *build-env, so the cargo flags match the e2e build's.
+    env:
+      VITE_MEMRY_DEV_API_PROXY: '1'
+      RUSTFLAGS: -D warnings
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Linux system libraries
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with:
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
+
+      - name: Install mold
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      # memry-ml links ONNX Runtime statically (crates/AGENTS.md, ONNX Runtime).
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - name: Cache cargo
+        id: cargo-cache
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ubuntu-22.04-checks-lint-and-test
+          add-job-id-key: false
+          save-if: false
+
+      - name: Drop a partial cargo cache
+        if: steps.cargo-cache.outcome == 'failure'
+        run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+
+      - name: Build (e2e)
+        env:
+          VITE_MEMRY_E2E: '1'
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json
+
+      # Built from crates/ so its .cargo/config.toml (whisper.cpp's `[env]`) applies; it lands beside
+      # the app in crates/target/debug, where a dev build looks for it. pdfium for the `pdf` feature
+      # the binary requires goes under the checkout's resources (`resource_dir`, ml_worker.rs).
+      - name: Build memry-ml-worker (embed, transcribe) and fetch pdfium
+        run: |
+          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,embed,transcribe)
+          node scripts/fetch-pdfium.mjs --target linux-x64
+
+      - name: Restore the models
+        id: models-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/e2e-models
+          key: e2e-models-${{ hashFiles('apps/desktop-tauri/e2e/models.lock') }}
+
+      # Downloads only on a cache miss; checks every file against its pin either way.
+      - name: Fetch and check the models
+        working-directory: ${{ runner.temp }}/
+        run: |
+          grep -v '^#' "$GITHUB_WORKSPACE/apps/desktop-tauri/e2e/models.lock" | while read -r sum size repo revision file; do
+            dest="e2e-models/$repo/$file"
+            if [ ! -f "$dest" ]; then
+              mkdir -p "$(dirname "$dest")"
+              curl -fsSL --retry 3 -o "$dest" "https://huggingface.co/$repo/resolve/$revision/$file"
+            fi
+            if [ "$(stat -c %s "$dest")" != "$size" ] || [ "$(sha256sum "$dest" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$repo/$file does not match its pin in e2e/models.lock"
+              exit 1
+            fi
+          done
+
+      - name: Save the models
+        if: steps.models-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/e2e-models
+          key: e2e-models-${{ hashFiles('apps/desktop-tauri/e2e/models.lock') }}
+
+      - name: E2E model specs
+        env:
+          MEMRY_E2E_BINARY: ${{ github.workspace }}/crates/target/debug/memrynote
+          MEMRY_E2E_WORKERS: '2'
+          MEMRY_E2E_DISPLAY_PER_APP: '1'
+          # A missing worker or model fails the semantic specs instead of skipping them.
+          MEMRY_E2E_SEMANTIC: '1'
+          MEMRY_E2E_MODEL_DIR: ${{ runner.temp }}/e2e-models/onnx-community/embeddinggemma-2-ONNX
+          MEMRY_TEST_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
+        run: |
+          specs=""
+          for spec in e2e/specs/notes/semantic-search.e2e.ts e2e/specs/voice-capture.e2e.ts; do
+            if [ -f "apps/desktop-tauri/$spec" ]; then specs="$specs --spec $spec"; fi
+          done
+          dbus-run-session -- bash -c "
+            echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop-tauri test:e2e $specs
+          "
+
+      # A model case that skipped would pass the step above: each must have run and passed.
+      - name: Every model case ran
+        working-directory: apps/desktop-tauri
+        run: |
+          failed=0
+          while IFS='|' read -r spec title; do
+            [ -f "$spec" ] || continue
+            line=$(grep -hF "name=\"$title\"" test-results/e2e/*.xml || true)
+            if [ -z "$line" ] || grep -qE '<skipped/>|<failure' <<<"$line"; then
+              echo "::error::$spec: '$title' did not run and pass"
+              failed=1
+            else
+              echo "ran: $title"
+            fi
+          done <<'EOF'
+          e2e/specs/notes/semantic-search.e2e.ts|a note is found by meaning with no shared word
+          e2e/specs/notes/semantic-search.e2e.ts|the similar notes list shows a note on the same topic
+          e2e/specs/voice-capture.e2e.ts|the local model transcribes the recording
+          EOF
+          exit "$failed"
+
+      - name: Purge leaked e2e keychain items
+        if: always()
+        run: pnpm --filter @memry/desktop-tauri keychain:purge-e2e || true
+
+      - name: Upload e2e results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-linux-x64-models
+          path: apps/desktop-tauri/test-results/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The one check name a ruleset requires for this workflow (merge queue, #3517). Matrix legs and
   # fast/full tiers change which jobs exist; this name does not. A skipped job counts as passed.
   # Runs only for feat/tauri-v2, the PRs stacked on it and the merge queue, so main and its PRs see
@@ -802,7 +892,8 @@ jobs:
         e2e-build-linux,
         e2e-linux,
         e2e-build-windows,
-        e2e-windows
+        e2e-windows,
+        e2e-models
       ]
     # Skipped (not red) in noop runs: the merge queue is the authoritative gate.
     if: ${{ always() && !((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main') || github.ref == 'refs/heads/feat/tauri-v2') }}

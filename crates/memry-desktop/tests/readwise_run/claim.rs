@@ -30,7 +30,11 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// One install's keychain.
 #[derive(Default)]
-pub(super) struct Keychain(Mutex<HashMap<(String, String), Vec<u8>>>);
+pub(super) struct Keychain(
+    Mutex<HashMap<(String, String), Vec<u8>>>,
+    /// Every write fails, as a keychain that is locked or gone does.
+    pub(super) AtomicBool,
+);
 
 impl GenericSecrets for Keychain {
     fn get_secret(
@@ -48,6 +52,11 @@ impl GenericSecrets for Keychain {
         account: &str,
         value: &[u8],
     ) -> Result<(), SecureStoreError> {
+        if self.1.load(Ordering::SeqCst) {
+            return Err(SecureStoreError::Failed {
+                what: "the keychain is locked".to_owned(),
+            });
+        }
         let key = (service.to_owned(), account.to_owned());
         self.0.lock().unwrap().insert(key, value.to_vec());
         Ok(())

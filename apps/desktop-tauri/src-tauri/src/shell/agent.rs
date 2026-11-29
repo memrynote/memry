@@ -11,8 +11,10 @@ use memry_desktop::agent::mcp::ToolRegistry;
 use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
-use memry_desktop::agent::tools::DesktopToolHost;
+use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::services::file_text::{PdfReader, WorkerHandle};
+use memry_desktop::services::image_processing::ImageService;
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use memry_desktop::session::{OpenVault, Session};
 use tauri::{AppHandle, Manager, Wry};
@@ -44,6 +46,13 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let tools_session = session.clone();
     let events_app = app.clone();
     let telemetry = services::telemetry(app);
+    // `vault_view_file` renders PDF pages with the worker the file text runner reads with.
+    let viewer = FileViewer {
+        images: Arc::new(ImageService::new()),
+        pdf: app
+            .try_state::<Arc<WorkerHandle>>()
+            .map(|worker| -> Arc<dyn PdfReader> { worker.inner().clone() }),
+    };
     let build = move |open: &OpenVault| -> Option<VaultAgent> {
         let device_id = match open.vault.notes_writer(identity.clone()) {
             Ok(writer) => writer.device_id(),
@@ -82,7 +91,8 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             tools_session.clone(),
             open.vault_id.clone(),
             identity.clone(),
-        );
+        )
+        .with_file_view(viewer.clone());
         let registry = Arc::new(ToolRegistry::new(Arc::new(tools)));
         Some(VaultAgent::new(
             open.vault_id.clone(),

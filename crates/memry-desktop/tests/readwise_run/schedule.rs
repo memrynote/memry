@@ -29,8 +29,8 @@ pub(super) const T0: i64 = 1_800_000_000_000;
 
 pub(super) struct Rig {
     pub(super) v: Vault,
-    keychain: Arc<Keychain>,
-    sync: Arc<FakeSync>,
+    pub(super) keychain: Arc<Keychain>,
+    pub(super) sync: Arc<FakeSync>,
     clock: Arc<AtomicI64>,
     /// `readwise_sync_completed` results, in order.
     runs: Arc<Mutex<Vec<String>>>,

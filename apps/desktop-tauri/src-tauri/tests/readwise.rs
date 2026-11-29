@@ -1,0 +1,274 @@
+//! `import_readwise_take_over` ("Sync here instead", Electron's `import:readwise:take-over`)
+//! through the IPC a renderer calls, over a real vault, a local Readwise stand-in and a sync
+//! view whose claim reaches the server at once. The ordering and the data-loss cases live in
+//! memry-desktop's `readwise_run/takeover.rs`; this holds the command's contract.
+
+use std::collections::HashMap;
+use std::io::{BufRead as _, BufReader, Write as _};
+use std::net::TcpListener;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use crate::support::Mocked;
+use memry_core::api::errors::SecureStoreError;
+use memry_desktop::attachments::RemoteImages;
+use memry_desktop::editor::EditorHost;
+use memry_desktop::i18n::{self, Args};
+use memry_desktop::notes::service::NotesService;
+use memry_desktop::readwise::claim::{Claim, write_claim};
+use memry_desktop::readwise::client::ReadwiseClient;
+use memry_desktop::readwise::engine::Engine;
+use memry_desktop::readwise::library::Library;
+use memry_desktop::readwise::pull_gate::{PullEnv, PullGate, SyncView};
+use memry_desktop::readwise::run_types::{RunGate, system_time_zone};
+use memry_desktop::readwise::scheduler::{ReadwiseRuns, RunsParts};
+use memry_desktop::readwise::slot::ReadwiseSlot;
+use memry_desktop::readwise::token::ReadwiseToken;
+use memry_desktop::seams::secure_store::GenericSecrets;
+use memry_desktop::vault::activity::ActivityLog;
+use serde_json::{Value, json};
+use tauri::Manager;
+use tauri::test::MockRuntime;
+use tauri_specta::collect_commands;
+
+const TOKEN: &str = "pasted-token";
+
+#[derive(Default)]
+struct Keychain(Mutex<HashMap<(String, String), Vec<u8>>>);
+
+impl GenericSecrets for Keychain {
+    fn get_secret(
+        &self,
+        service: &str,
+        account: &str,
+    ) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        let key = (service.to_owned(), account.to_owned());
+        Ok(self.0.lock().unwrap().get(&key).cloned())
+    }
+
+    fn set_secret(
+        &self,
+        service: &str,
+        account: &str,
+        value: &[u8],
+    ) -> Result<(), SecureStoreError> {
+        let key = (service.to_owned(), account.to_owned());
+        self.0.lock().unwrap().insert(key, value.to_vec());
+        Ok(())
+    }
+
+    fn delete_secret(&self, service: &str, account: &str) -> Result<(), SecureStoreError> {
+        let key = (service.to_owned(), account.to_owned());
+        self.0.lock().unwrap().remove(&key);
+        Ok(())
+    }
+}
+
+/// This device (`dev-b`) with sync on and pulled; every push lands at once.
+struct Sync {
+    env: Mutex<PullEnv>,
+    pulls: AtomicU64,
+}
+
+impl SyncView for Sync {
+    fn env(&self) -> PullEnv {
+        self.env.lock().unwrap().clone()
+    }
+    fn caught_up(&self) -> bool {
+        true
+    }
+    fn request_push(&self) {
+        self.pulls.fetch_add(1, Ordering::SeqCst);
+    }
+    fn settings_queued(&self) -> bool {
+        false
+    }
+    fn completed_pulls(&self) -> u64 {
+        self.pulls.load(Ordering::SeqCst)
+    }
+    fn device_name(&self) -> Option<String> {
+        None
+    }
+    fn indexing(&self) -> bool {
+        false
+    }
+}
+
+/// Readwise: `/api/v2/auth/` accepts only [`TOKEN`]; every list is empty.
+fn readwise() -> url::Url {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut head = Vec::new();
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+                head.push(line);
+            }
+            let target = head.first().cloned().unwrap_or_default();
+            let token = head.iter().any(|line| {
+                line.to_ascii_lowercase().starts_with("authorization:") && line.contains(TOKEN)
+            });
+            let (status, body) = match (target.contains("/api/v2/auth/"), token) {
+                (_, false) => ("401 Unauthorized", String::new()),
+                (true, true) => ("204 No Content", String::new()),
+                (false, true) => (
+                    "200 OK",
+                    json!({ "results": [], "nextPageCursor": null }).to_string(),
+                ),
+            };
+            let reply = format!(
+                "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(reply.as_bytes());
+        }
+    });
+    url::Url::parse(&url).unwrap()
+}
+
+struct Fixture {
+    mocked: Mocked,
+    runs: Arc<ReadwiseRuns>,
+    sync: Arc<Sync>,
+    keychain: Arc<Keychain>,
+}
+
+/// The open vault's Readwise runs, as `shell::readwise` builds them, with Desk Mac holding the
+/// claim.
+fn fixture() -> Fixture {
+    let mocked = Mocked::open(
+        &[],
+        tauri_specta::Builder::<MockRuntime>::new()
+            .error_handling(tauri_specta::ErrorHandlingMode::Throw)
+            .commands(collect_commands![
+                memry_tauri::commands::readwise::import_readwise_take_over::<MockRuntime>,
+            ]),
+    );
+    let open = mocked.session().current().unwrap();
+    let notes = mocked.webview.state::<Arc<NotesService>>().inner().clone();
+    let runtime = tauri::async_runtime::handle().inner().clone();
+    let library = Library::new(
+        open.clone(),
+        notes,
+        EditorHost::new(mocked.store.clone(), |_| {}),
+        Arc::new(RemoteImages::new(memry_desktop::http::builder().no_proxy()).unwrap()),
+        Arc::new(|| false),
+        runtime,
+        ActivityLog::new(),
+    );
+    let keychain = Arc::new(Keychain::default());
+    let token = || {
+        let secrets: Arc<dyn GenericSecrets> = keychain.clone();
+        ReadwiseToken::new(secrets, &open.path, None).unwrap()
+    };
+    let sync = Arc::new(Sync {
+        env: Mutex::new(PullEnv {
+            decided: true,
+            eligible: true,
+            pulled: true,
+            device_id: Some("dev-b".to_owned()),
+        }),
+        pulls: AtomicU64::new(0),
+    });
+    let settings = open.vault.settings(mocked.store.clone()).unwrap();
+    write_claim(&settings, "dev-a", Some("Desk Mac")).unwrap();
+    let gate = Arc::new(PullGate::new(
+        library.store(),
+        settings,
+        token(),
+        sync.clone(),
+    ));
+    let http = memry_desktop::http::builder().no_proxy().build().unwrap();
+    let client = ReadwiseClient::with_origin(http, readwise());
+    let clock = Arc::new(|| 1_800_000_000_000_i64);
+    let engine = Engine::new(
+        client.clone(),
+        Arc::clone(&gate) as Arc<dyn RunGate>,
+        clock.clone(),
+        Arc::new(system_time_zone),
+    );
+    let runs = Arc::new(ReadwiseRuns::new(RunsParts {
+        library,
+        engine,
+        gate,
+        token: token(),
+        client,
+        sync: sync.clone(),
+        online: Arc::new(|| true),
+        clock,
+        track: Arc::new(|_| {}),
+    }));
+    let slot = Arc::new(ReadwiseSlot::default());
+    slot.settle(&mocked.session(), &open, Some(Arc::clone(&runs)));
+    mocked.webview.manage(slot);
+    Fixture {
+        mocked,
+        runs,
+        sync,
+        keychain,
+    }
+}
+
+impl Fixture {
+    fn take_over(&self, token: &str) -> Result<Value, Value> {
+        self.mocked
+            .invoke("import_readwise_take_over", json!({ "token": token }))
+    }
+
+    fn holder(&self) -> Option<String> {
+        Claim::read(&self.runs.library().store()).unwrap().device_id
+    }
+
+    fn has_token(&self) -> bool {
+        !self.keychain.0.lock().unwrap().is_empty()
+    }
+}
+
+fn sentence(key: &str) -> String {
+    i18n::t("en", key, &Args::new())
+}
+
+#[test]
+fn take_over_moves_the_claim_here_and_answers_the_status() {
+    let f = fixture();
+
+    let status = f.take_over(TOKEN).expect("the takeover");
+
+    assert_eq!(status["connected"], true);
+    assert_eq!(status["thisDevicePulls"], true);
+    assert_eq!(status["pullingDeviceName"], Value::Null);
+    assert_eq!(status["hasImported"], false);
+    assert_eq!(f.holder().as_deref(), Some("dev-b"));
+    assert!(f.has_token());
+    f.runs.stop();
+}
+
+#[test]
+fn take_over_answers_electrons_sentence_and_moves_nothing_when_refused() {
+    let f = fixture();
+
+    let refused = f.take_over("not-the-token").unwrap_err();
+    assert_eq!(refused["code"], "readwise_take_over_failed");
+    assert_eq!(
+        refused["message"],
+        sentence("errors:importer.readwiseInvalidToken")
+    );
+    assert_eq!(f.holder().as_deref(), Some("dev-a"));
+    assert!(!f.has_token());
+
+    f.sync.env.lock().unwrap().eligible = false;
+    let refused = f.take_over(TOKEN).unwrap_err();
+    assert_eq!(
+        refused["message"],
+        sentence("errors:importer.readwiseNeedsSync")
+    );
+    assert_eq!(f.holder().as_deref(), Some("dev-a"));
+    assert!(!f.has_token());
+    f.runs.stop();
+}

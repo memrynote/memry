@@ -53,7 +53,9 @@ pub fn dispatch(window: &Window<Wry>, event: &WindowEvent) {
     match event {
         WindowEvent::Focused(focused) if is_main => {
             services::on_focus(app, *focused);
-            if !focused {
+            if *focused {
+                crate::commands::calendar_google::on_focus(app);
+            } else {
                 crate::menu::hide_bar(app);
             }
         }
