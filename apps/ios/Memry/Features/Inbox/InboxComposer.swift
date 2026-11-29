@@ -26,6 +26,9 @@ struct InboxComposer: View {
     @State private var showsPhotos = false
     @State private var showsCamera = false
     @State private var showsFiles = false
+    @State private var showsScanText = false
+    @State private var scannedText: String?
+    @Environment(\.openLens) private var openLens
     @State private var recorder = InboxVoiceRecorder()
     @State private var sending = false
     @FocusState private var focused: Bool
@@ -82,6 +85,10 @@ struct InboxComposer: View {
             InboxCameraPicker { data in Task { await captureData(data, name: InboxComposer.photoName(), mime: "image/jpeg") } }
                 .ignoresSafeArea()
         }
+        // Lens (#5981): recognized text lands in the field, unsent, to edit first.
+        .sheet(isPresented: $showsScanText, onDismiss: insertScannedText) {
+            LiveTextScannerSheet { scannedText = $0.plainText }
+        }
         .alert(InboxCopy.microphoneTitle, isPresented: Binding(
             get: { recorder.phase == .denied || recorder.phase == .failed },
             set: { if !$0 { recorder.cancel() } }
@@ -120,6 +127,16 @@ struct InboxComposer: View {
                     Button(InboxCopy.takePhoto, systemImage: "camera") { showsCamera = true }
                 }
                 Button(InboxCopy.chooseFile, systemImage: "folder") { showsFiles = true }
+                if let openLens {
+                    Button(LensEntryCopy.scanDocument, systemImage: LensEntryCopy.scanDocumentSymbol) {
+                        openLens(.document(.inbox, from: .inbox))
+                    }
+                    .accessibilityIdentifier("inbox.composer.scanDocument")
+                }
+                if LensEntryAvailability.liveText {
+                    Button(LensEntryCopy.scanText, systemImage: LensEntryCopy.scanTextSymbol) { showsScanText = true }
+                        .accessibilityIdentifier("inbox.composer.scanText")
+                }
             } label: {
                 circle("paperclip")
             }
@@ -218,6 +235,16 @@ struct InboxComposer: View {
         case .failed:
             break
         }
+    }
+
+    private func insertScannedText() {
+        let scanned = scannedText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        scannedText = nil
+        LensTelemetry.record(LensTelemetry.ocrCompleted(
+            source: "live_text", pageCount: nil, outcome: scanned.isEmpty ? .canceled : .success, surface: .inbox
+        ))
+        guard !scanned.isEmpty else { return }
+        text = trimmed.isEmpty ? scanned : text + "\n" + scanned
     }
 
     private func stopRecording() {
