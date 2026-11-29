@@ -13,11 +13,11 @@ const C: &str = "2026-01-02T03:04:05.000Z";
 const M: &str = "2026-01-03T03:04:05.000Z";
 const S: &str = "2026-01-04T03:04:05.000Z";
 
-fn int(n: i64) -> Value {
+pub(super) fn int(n: i64) -> Value {
     Value::Integer(n)
 }
 
-fn seed(conn: &Connection, table: &str, values: &[(&str, Value)]) {
+pub(super) fn seed(conn: &Connection, table: &str, values: &[(&str, Value)]) {
     electron_db::seed(conn, table, values);
 }
 
@@ -247,7 +247,13 @@ fn inbox_items_tags_uploads_and_jobs_survive_as_electron_keeps_them() {
     );
 }
 
-fn source(conn: &Connection, id: &str, provider: &str, clock: Value, extra: &[(&str, Value)]) {
+pub(super) fn source(
+    conn: &Connection,
+    id: &str,
+    provider: &str,
+    clock: Value,
+    extra: &[(&str, Value)],
+) {
     let values = vec![
         ("id", text(id)),
         ("provider", text(provider)),

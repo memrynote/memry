@@ -289,6 +289,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "canvas_scene_marks",
         sql: include_str!("migrations/data/0047_canvas_scene_marks.sql"),
     },
+    Migration {
+        version: 48,
+        name: "calendar_device_calendars",
+        sql: include_str!("migrations/data/0048_calendar_device_calendars.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

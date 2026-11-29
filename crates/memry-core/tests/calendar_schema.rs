@@ -1,4 +1,4 @@
-//! A fresh `data.db` holds exactly the seven calendar tables, with the columns
+//! A fresh `data.db` holds exactly the eight calendar tables, with the columns
 //! Step 36's Electron import maps onto (#3546 Design, "Core owner and
 //! schema"). A column added, dropped or retyped here changes that mapping.
 
@@ -172,8 +172,12 @@ const PUSH_QUEUE: &str = "
     attempts INTEGER NOT NULL DEFAULT 0
     last_error TEXT";
 
+const DEVICE_CALENDARS: &str = "
+    provider TEXT NOT NULL PK 1
+    remote_id TEXT NOT NULL PK 2";
+
 #[test]
-fn a_fresh_data_db_holds_exactly_the_seven_calendar_tables() {
+fn a_fresh_data_db_holds_exactly_the_eight_calendar_tables() {
     let dir = tempfile::Builder::new()
         .prefix("memry-calendar-schema-")
         .tempdir()
@@ -194,6 +198,7 @@ fn a_fresh_data_db_holds_exactly_the_seven_calendar_tables() {
         .expect("rows");
     let expected = [
         ("calendar_bindings", BINDINGS),
+        ("calendar_device_calendars", DEVICE_CALENDARS),
         ("calendar_events", EVENTS),
         ("calendar_external_events", EXTERNAL_EVENTS),
         ("calendar_local_events", LOCAL_EVENTS),
