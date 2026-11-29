@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use memry_core::domain::file_text::{ExtractedTextMethod, JobOutcome, TextSource};
 use memry_core::domain::image_embeddings::ImageEmbeddingState;
-use memry_desktop::embedding::download::Abort;
+use memry_desktop::embedding::download::{Abort, HUB_HOST};
 use memry_desktop::embedding::image_projector::{self, ImageEmbeddingProjector};
 use memry_desktop::embedding::service::{
     EMBEDDING_DIMENSION, EmbedError, EmbeddingService, Engine, ImageInput, ModelLoader,
@@ -285,6 +285,7 @@ fn stub_lane(runtime: &tokio::runtime::Runtime, cache: &tempfile::TempDir) -> La
     };
     let model = WorkerModel::new(
         &paths,
+        HUB_HOST.to_owned(),
         cache.path().to_path_buf(),
         runtime.handle().clone(),
         Arc::new(|_, _| {}),

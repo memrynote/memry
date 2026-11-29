@@ -491,14 +491,17 @@ jobs:
 
       # A build without the `e2e` cargo feature, as a release is, started the way a test starts
       # the app (`MEMRY_E2E=1`, a driver port), must not listen, must not log a driver and must
-      # carry no `e2e_` command.
+      # carry no `e2e_` command and no model host override (`download::model_host`, which the
+      # e2e model leg checks is in the e2e build).
       - name: No e2e command in the binary
         if: matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
         run: |
-          if grep -c e2e_request_quit "${{ steps.binary.outputs.path }}" | grep -qv '^0$'; then
-            echo "the binary carries e2e_request_quit"
-            exit 1
-          fi
+          for needle in e2e_request_quit MEMRY_MODEL_BASE_URL; do
+            if grep -c "$needle" "${{ steps.binary.outputs.path }}" | grep -qv '^0$'; then
+              echo "the binary carries $needle"
+              exit 1
+            fi
+          done
 
       - name: Launch smoke (carries no driver)
         timeout-minutes: 5
@@ -813,6 +816,11 @@ jobs:
           VITE_MEMRY_E2E: '1'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json
 
+      # The other half of `No e2e command in the binary`: the string that step must not find is in
+      # an e2e build, so that step would see it if the override leaked into a build without `e2e`.
+      - name: The e2e build carries the model host override
+        run: grep -q MEMRY_MODEL_BASE_URL crates/target/debug/memrynote
+
       # Built from crates/ so its .cargo/config.toml (whisper.cpp's `[env]`) applies; it lands beside
       # the app in crates/target/debug, where a dev build looks for it. pdfium for the `pdf` feature
       # the binary requires goes under the checkout's resources (`resource_dir`, ml_worker.rs).
@@ -891,6 +899,7 @@ jobs:
           done <<'EOF'
           e2e/specs/notes/semantic-search.e2e.ts|a note is found by meaning with no shared word
           e2e/specs/notes/semantic-search.e2e.ts|the similar notes list shows a note on the same topic
+          e2e/specs/notes/semantic-search.e2e.ts|a failed model download backs off before the next load
           e2e/specs/voice-capture.e2e.ts|the local model transcribes the recording
           EOF
           exit "$failed"

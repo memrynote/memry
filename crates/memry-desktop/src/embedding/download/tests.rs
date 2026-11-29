@@ -568,3 +568,21 @@ async fn a_full_size_part_with_the_wrong_hash_is_never_used() {
     case.ensure().await.expect("downloaded");
     assert_eq!(fs::read(case.path("w.bin")).unwrap(), weights);
 }
+
+/// Only an e2e build reads the model host override, and only under an open e2e gate: a build
+/// without the `e2e` feature, as every release is, downloads from the hub whatever the
+/// environment says.
+#[test]
+fn only_an_e2e_build_under_an_open_gate_reads_the_model_host_override() {
+    let mut env = LaunchEnv::default();
+    env.set("MEMRY_MODEL_BASE_URL", "http://127.0.0.1:9");
+    assert_eq!(model_host(&env), HUB_HOST, "the gate is closed");
+
+    env.set(crate::e2e::E2E_VAR, "1");
+    let expected = if cfg!(feature = "e2e") {
+        "http://127.0.0.1:9"
+    } else {
+        HUB_HOST
+    };
+    assert_eq!(model_host(&env), expected);
+}
