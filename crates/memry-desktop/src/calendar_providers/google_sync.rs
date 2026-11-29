@@ -1,0 +1,329 @@
+//! The Google pull (`google/sync-service.ts` `syncGoogleCalendarNow`, `syncGoogleCalendarSource`)
+//! and its runner (`google/google-sync-runner.ts`): every selected Google calendar of an account
+//! this device holds a token for is listed (a sync token, else 90 days back and 365 ahead) and
+//! the core applies the answer (`VaultCalendar::google_apply_pull`). A refused or missing sync
+//! token pulls the calendar in full. One calendar failing marks its row and the pass goes on.
+//!
+//! The runner is owned by the session like [`super::runner::CalendarRunner`]: the open hook and a
+//! connect start it, a close, a disconnect of every account and the `stop-schedulers` step stop
+//! it, so no pull outlives its vault.
+
+use std::collections::HashSet;
+use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use memry_core::api::calendar::VaultCalendar;
+use memry_core::api::calendar_records::CalendarSourceRecord;
+use serde_json::Value;
+use tokio::runtime::Handle;
+use tokio_util::sync::CancellationToken;
+
+use super::google::auth::PROVIDER;
+use super::google::client::{GoogleCalendarClient, ListEvents};
+use super::google_accounts::{GoogleAccountError, GoogleAccounts, blocking};
+use super::runner::STOP_WAIT;
+use super::zones::named_zones;
+use crate::session::{OpenStage, OpenVault, Session};
+use crate::shell::shutdown::StepFn;
+
+/// `RUN_INTERVAL_MS`.
+pub const TICK: Duration = Duration::from_secs(5 * 60);
+const SCOPE: &str = "calendar_google_sync";
+const DAY_MS: i64 = 86_400_000;
+
+pub struct GoogleSync {
+    accounts: Arc<GoogleAccounts>,
+    /// `runExclusive(GOOGLE_SYNC_KEY)`: a pass while one runs is skipped.
+    running: tokio::sync::Mutex<()>,
+}
+
+impl GoogleSync {
+    pub fn new(accounts: Arc<GoogleAccounts>) -> Arc<Self> {
+        Arc::new(Self {
+            accounts,
+            running: tokio::sync::Mutex::new(()),
+        })
+    }
+
+    /// `hasGoogleCalendarConnection`.
+    pub async fn connected(&self, open: &OpenVault) -> Result<bool, GoogleAccountError> {
+        Ok(!self.accounts.local_accounts(open).await?.is_empty())
+    }
+
+    /// `syncGoogleCalendarNow`: the first calendar's failure is returned after the pass.
+    pub async fn sync_now(&self, open: &OpenVault) -> Result<(), GoogleAccountError> {
+        let Ok(_running) = self.running.try_lock() else {
+            return Ok(());
+        };
+        let local = self.accounts.local_accounts(open).await?;
+        if local.is_empty() {
+            return Ok(());
+        }
+        let calendar = self.accounts.calendar(open).await?;
+        let reader = calendar.clone();
+        let sources = blocking(move || reader.sources()).await??;
+        let mut first = None;
+        for source in sources.iter().filter(|s| pulled(s, &local)) {
+            if let Err(error) = self.sync_source(&calendar, source).await {
+                tracing::warn!(
+                    scope = SCOPE,
+                    source = %source.id,
+                    "Google calendar sync failed; continuing with the other calendars: {error}"
+                );
+                let (writer, id, text) = (calendar.clone(), source.id.clone(), error.to_string());
+                blocking(move || writer.provider_source_error(id, text)).await??;
+                first.get_or_insert(error);
+            }
+        }
+        first.map_or(Ok(()), Err)
+    }
+
+    /// `syncGoogleCalendarSourceInner`, without the incremental-suspension metadata.
+    async fn sync_source(
+        &self,
+        calendar: &Arc<VaultCalendar>,
+        source: &CalendarSourceRecord,
+    ) -> Result<(), GoogleAccountError> {
+        let account = source.account_id.as_deref().unwrap_or_default();
+        let client = GoogleCalendarClient::new(self.accounts.auth(), account)?;
+        let cursor = source.sync_cursor.clone().filter(|c| !c.is_empty());
+        let incremental = cursor.is_some();
+        let mut page = client.list_events(&list(source, cursor)).await?;
+        if incremental && page.next_sync_cursor.is_none() {
+            if page.cursor_gone {
+                tracing::info!(scope = SCOPE, source = %source.id, "Google expired the sync token; re-syncing from scratch");
+            } else {
+                tracing::warn!(scope = SCOPE, source = %source.id, "Google returned no nextSyncToken for an incremental pass; re-syncing from scratch");
+            }
+            page = client.list_events(&list(source, None)).await?;
+        }
+        // `rereadSyncableSource`: a calendar disconnected or turned off meanwhile takes nothing.
+        let reader = calendar.clone();
+        let current = blocking(move || reader.sources()).await??;
+        if !current
+            .iter()
+            .any(|s| s.id == source.id && s.archived_at.is_none() && s.is_selected)
+        {
+            tracing::info!(scope = SCOPE, source = %source.id, "Dropping Google sync result for a source removed mid-sync");
+            return Ok(());
+        }
+        let zones = named_zones(zone_ids(source, &page.events), now_ms());
+        let events = serde_json::to_string(&page.events).unwrap_or_else(|_| "[]".to_owned());
+        let (writer, id, remote) = (
+            calendar.clone(),
+            source.id.clone(),
+            source.remote_id.clone(),
+        );
+        let next = page.next_sync_cursor;
+        blocking(move || writer.google_apply_pull(id, remote, events, next, zones)).await??;
+        Ok(())
+    }
+}
+
+/// A selected, live, non-Memry calendar of an account connected here.
+fn pulled(source: &CalendarSourceRecord, local: &HashSet<String>) -> bool {
+    source.provider == PROVIDER
+        && source.kind == "calendar"
+        && source.archived_at.is_none()
+        && source.is_selected
+        && !source.is_memry_managed
+        && source
+            .account_id
+            .as_deref()
+            .is_some_and(|account| local.contains(account))
+}
+
+fn list(source: &CalendarSourceRecord, cursor: Option<String>) -> ListEvents {
+    let window = |days: i64| {
+        jiff::Timestamp::from_millisecond(now_ms() + days * DAY_MS)
+            .map(|t| t.to_string())
+            .ok()
+    };
+    let full = cursor.is_none();
+    ListEvents {
+        calendar_id: source.remote_id.clone(),
+        sync_cursor: cursor,
+        time_min: if full { window(-90) } else { None },
+        time_max: if full { window(365) } else { None },
+    }
+}
+
+/// The calendar's zone and each `start`/`end` `timeZone` the events name.
+fn zone_ids(source: &CalendarSourceRecord, events: &[Value]) -> HashSet<String> {
+    let mut ids: HashSet<String> = source.timezone.iter().cloned().collect();
+    for event in events {
+        for edge in ["start", "end"] {
+            if let Some(zone) = event[edge]["timeZone"].as_str() {
+                ids.insert(zone.to_owned());
+            }
+        }
+    }
+    ids
+}
+
+fn now_ms() -> i64 {
+    jiff::Timestamp::now().as_millisecond()
+}
+
+struct Running {
+    vault: OpenVault,
+    cancel: CancellationToken,
+    /// Disconnected once the task has ended.
+    ended: mpsc::Receiver<()>,
+}
+
+#[derive(Default)]
+struct State {
+    halted: bool,
+    running: Option<Running>,
+}
+
+/// `startGoogleCalendarSyncRunner` / `stopGoogleCalendarSyncRunner`.
+pub struct GoogleRunner {
+    sync: Arc<GoogleSync>,
+    runtime: Handle,
+    tick: Duration,
+    state: Mutex<State>,
+}
+
+impl GoogleRunner {
+    /// `tick` is [`TICK`] in the app.
+    pub fn new(sync: Arc<GoogleSync>, runtime: Handle, tick: Duration) -> Arc<Self> {
+        Arc::new(Self {
+            sync,
+            runtime,
+            tick,
+            state: Mutex::new(State::default()),
+        })
+    }
+
+    pub fn sync(&self) -> &Arc<GoogleSync> {
+        &self.sync
+    }
+
+    /// Starts with every open and stops with every close.
+    pub fn register(self: &Arc<Self>, session: &Session) {
+        let runner = self.clone();
+        session.on_open(
+            "calendar-google-runner",
+            OpenStage::SyncStart,
+            Arc::new(move |open| {
+                runner.start(open);
+                Ok(())
+            }),
+        );
+        let runner = self.clone();
+        session.on_close(
+            "calendar-google",
+            Arc::new(move |_| {
+                runner.stop(STOP_WAIT);
+            }),
+        );
+    }
+
+    /// The `stop-schedulers` step: stops the task and keeps any later start from running.
+    pub fn shutdown_step(self: &Arc<Self>) -> StepFn {
+        let runner = self.clone();
+        Arc::new(move |_, deadline| {
+            let runner = runner.clone();
+            Box::pin(async move {
+                lock(&runner.state).halted = true;
+                let wait = deadline.cap(STOP_WAIT);
+                let stopped = tokio::task::spawn_blocking(move || runner.stop(wait))
+                    .await
+                    .map_err(|error| error.to_string())?;
+                if stopped {
+                    Ok(())
+                } else {
+                    Err("the Google Calendar runner did not stop in time".to_owned())
+                }
+            })
+        })
+    }
+
+    /// A no-op while it already polls `open`. Otherwise the first pass runs at once, then one
+    /// every tick; with no account connected here the task ends at once, as Electron's start
+    /// returns before arming its interval.
+    pub fn start(&self, open: &OpenVault) {
+        let mut state = lock(&self.state);
+        if state.halted {
+            return;
+        }
+        if let Some(running) = &state.running {
+            let alive = matches!(running.ended.try_recv(), Err(TryRecvError::Empty));
+            if alive && Arc::ptr_eq(&running.vault.vault, &open.vault) {
+                return;
+            }
+        }
+        if let Some(previous) = state.running.take() {
+            previous.cancel.cancel();
+        }
+        let cancel = CancellationToken::new();
+        let (ended_tx, ended) = mpsc::channel::<()>();
+        let (sync, vault, token, tick) =
+            (self.sync.clone(), open.clone(), cancel.clone(), self.tick);
+        self.runtime.spawn(async move {
+            let _ended = ended_tx;
+            match sync.connected(&vault).await {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(error) => {
+                    tracing::warn!(
+                        scope = SCOPE,
+                        "Google Calendar runner did not start: {error}"
+                    );
+                    return;
+                }
+            }
+            loop {
+                tokio::select! {
+                    () = token.cancelled() => break,
+                    outcome = sync.sync_now(&vault) => if let Err(error) = outcome {
+                        tracing::warn!(scope = SCOPE, "Google Calendar sync pass failed: {error}");
+                    },
+                }
+                tokio::select! {
+                    () = token.cancelled() => break,
+                    () = tokio::time::sleep(tick) => {}
+                }
+            }
+        });
+        state.running = Some(Running {
+            vault: open.clone(),
+            cancel,
+            ended,
+        });
+    }
+
+    /// Cancels the task and waits at most `wait` for it to end. `true` when none runs any more.
+    pub fn stop(&self, wait: Duration) -> bool {
+        let Some(running) = lock(&self.state).running.take() else {
+            return true;
+        };
+        running.cancel.cancel();
+        match running.ended.recv_timeout(wait) {
+            Ok(()) | Err(RecvTimeoutError::Disconnected) => true,
+            Err(RecvTimeoutError::Timeout) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    ?wait,
+                    "the Google Calendar runner overran its stop"
+                );
+                false
+            }
+        }
+    }
+
+    /// A task is polling (it has not ended on its own).
+    pub fn is_running(&self) -> bool {
+        lock(&self.state)
+            .running
+            .as_ref()
+            .is_some_and(|r| matches!(r.ended.try_recv(), Err(TryRecvError::Empty)))
+    }
+}
+
+fn lock(state: &Mutex<State>) -> std::sync::MutexGuard<'_, State> {
+    state.lock().unwrap_or_else(PoisonError::into_inner)
+}
