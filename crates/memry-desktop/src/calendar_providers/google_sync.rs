@@ -1,7 +1,7 @@
 //! The Google pull (`google/sync-service.ts` `syncGoogleCalendarNow`, `syncGoogleCalendarSource`)
 //! and its runner (`google/google-sync-runner.ts`): every selected Google calendar of an account
 //! this device holds a token for is listed (a sync token, else 90 days back and 365 ahead) and
-//! the core applies the answer (`VaultCalendar::google_apply_pull`). A refused or missing sync
+//! the core applies the answer (`VaultCalendar::google_pull`). A refused or missing sync
 //! token pulls the calendar in full. One calendar failing marks its row and the pass goes on.
 //!
 //! The runner is owned by the session like [`super::runner::CalendarRunner`]: the open hook and a
@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_records::CalendarSourceRecord;
+use memry_core::domain::calendar_items::providers::google::Pulled;
 use serde_json::Value;
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, broadcast};
@@ -36,19 +37,29 @@ pub const TICK: Duration = Duration::from_secs(5 * 60);
 const SCOPE: &str = "calendar_google_sync";
 const DAY_MS: i64 = 86_400_000;
 
-/// Told the id of each calendar row a pass wrote events or a failure to
-/// (`emitCalendarChanged({ entityType: 'calendar_source' })`).
-pub type OnSourceChanged = Arc<dyn Fn(String) + Send + Sync>;
+/// What a pass changed (`emitCalendarChanged`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CalendarChange {
+    /// A calendar row whose answer listed events, or that a failure was written to
+    /// (`entityType: 'calendar_source'`). Listed events need not have changed: Electron sends one
+    /// after every successful pass.
+    Source(String),
+    /// A Memry event a Google edit was written onto (`entityType: 'calendar_event'`,
+    /// `write-engine.ts` `applyGoogleCalendarWriteback`).
+    Event(String),
+}
+
+pub type OnCalendarChanged = Arc<dyn Fn(CalendarChange) + Send + Sync>;
 
 pub struct GoogleSync {
     accounts: Arc<GoogleAccounts>,
     /// `runExclusive(GOOGLE_SYNC_KEY)`: a pass while one runs is skipped.
     running: tokio::sync::Mutex<()>,
-    on_changed: OnSourceChanged,
+    on_changed: OnCalendarChanged,
 }
 
 impl GoogleSync {
-    pub fn new(accounts: Arc<GoogleAccounts>, on_changed: OnSourceChanged) -> Arc<Self> {
+    pub fn new(accounts: Arc<GoogleAccounts>, on_changed: OnCalendarChanged) -> Arc<Self> {
         Arc::new(Self {
             accounts,
             running: tokio::sync::Mutex::new(()),
@@ -76,8 +87,14 @@ impl GoogleSync {
         let mut first = None;
         for source in sources.iter().filter(|s| pulled(s, &local)) {
             match self.sync_source(&calendar, source).await {
-                Ok(0) => {}
-                Ok(_) => (self.on_changed)(source.id.clone()),
+                Ok(pulled) => {
+                    for id in pulled.events {
+                        (self.on_changed)(CalendarChange::Event(id));
+                    }
+                    if pulled.listed > 0 {
+                        (self.on_changed)(CalendarChange::Source(source.id.clone()));
+                    }
+                }
                 Err(error) => {
                     tracing::warn!(
                         scope = SCOPE,
@@ -87,7 +104,7 @@ impl GoogleSync {
                     let (writer, id, text) =
                         (calendar.clone(), source.id.clone(), error.to_string());
                     blocking(move || writer.provider_source_error(id, text)).await??;
-                    (self.on_changed)(source.id.clone());
+                    (self.on_changed)(CalendarChange::Source(source.id.clone()));
                     first.get_or_insert(error);
                 }
             }
@@ -95,13 +112,13 @@ impl GoogleSync {
         first.map_or(Ok(()), Err)
     }
 
-    /// `syncGoogleCalendarSourceInner`, without the incremental-suspension metadata. The count of
-    /// events the core applied.
+    /// `syncGoogleCalendarSourceInner`, without the incremental-suspension metadata. What the core
+    /// applied.
     async fn sync_source(
         &self,
         calendar: &Arc<VaultCalendar>,
         source: &CalendarSourceRecord,
-    ) -> Result<u32, GoogleAccountError> {
+    ) -> Result<Pulled, GoogleAccountError> {
         let account = source.account_id.as_deref().unwrap_or_default();
         let client = GoogleCalendarClient::new(self.accounts.auth(), account)?;
         let cursor = source.sync_cursor.clone().filter(|c| !c.is_empty());
@@ -125,7 +142,7 @@ impl GoogleSync {
             source.remote_id.clone(),
         );
         let next = page.next_sync_cursor;
-        Ok(blocking(move || writer.google_apply_pull(id, remote, events, next, zones)).await??)
+        Ok(blocking(move || writer.google_pull(id, remote, events, next, zones)).await??)
     }
 }
 

@@ -13,7 +13,7 @@ use memry_desktop::calendar_providers::google::auth::GoogleAuth;
 use memry_desktop::calendar_providers::google::errors::{GoogleError, GoogleMessage};
 use memry_desktop::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccounts};
 use memry_desktop::calendar_providers::google_sync::{
-    self, GoogleRunner, GoogleSync, OnSourceChanged, Trigger,
+    self, CalendarChange, GoogleRunner, GoogleSync, OnCalendarChanged, Trigger,
 };
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::launch_env::LaunchEnv;
@@ -90,7 +90,7 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
         }
     };
     let runner = GoogleRunner::new(
-        GoogleSync::new(accounts, on_source_changed(app.clone())),
+        GoogleSync::new(accounts, on_calendar_changed(app.clone())),
         session.clone(),
         tauri::async_runtime::handle().inner().clone(),
         google_sync::TICK,
@@ -111,16 +111,15 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
     app.manage(runner);
 }
 
-/// `emitCalendarChanged({ entityType: 'calendar_source', id })` for each calendar a pass wrote.
-pub fn on_source_changed<R: Runtime>(app: AppHandle<R>) -> OnSourceChanged {
-    Arc::new(move |id| {
-        broadcast(
-            &app,
-            CalendarChangedEvent {
-                entity_type: CalendarChangeEntityType::CalendarSource,
-                id,
-            },
-        );
+/// `emitCalendarChanged({ entityType, id })` for each calendar a pass listed or wrote a failure
+/// to, and each Memry event it wrote a Google edit onto.
+pub fn on_calendar_changed<R: Runtime>(app: AppHandle<R>) -> OnCalendarChanged {
+    Arc::new(move |change| {
+        let (entity_type, id) = match change {
+            CalendarChange::Source(id) => (CalendarChangeEntityType::CalendarSource, id),
+            CalendarChange::Event(id) => (CalendarChangeEntityType::CalendarEvent, id),
+        };
+        broadcast(&app, CalendarChangedEvent { entity_type, id });
     })
 }
 

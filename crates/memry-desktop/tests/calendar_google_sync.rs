@@ -13,10 +13,11 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
-use memry_core::api::calendar_records::CalendarSourceRecord;
+use memry_core::api::calendar_providers::CalendarFeedZones;
+use memry_core::api::calendar_records::{CalendarEventDraft, CalendarSourceRecord, CalendarZone};
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_sync::{
-    GoogleRunner, GoogleSync, Trigger, Triggered,
+    CalendarChange, GoogleRunner, GoogleSync, Trigger, Triggered,
 };
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::seams::secure_store::GenericSecrets;
@@ -32,6 +33,17 @@ use crate::device_key::with_device_key;
 
 const PRIMARY: &str = "/calendar/v3/calendars/me%40example.com/events";
 const WORK: &str = "/calendar/v3/calendars/work%40group.calendar.google.com/events";
+
+fn utc() -> CalendarFeedZones {
+    CalendarFeedZones {
+        named: Vec::new(),
+        local: CalendarZone {
+            identifier: "UTC".into(),
+            base_offset_ms: 0,
+            transitions: Vec::new(),
+        },
+    }
+}
 
 fn query(seen: &Seen, key: &str) -> Option<String> {
     url_of(seen)
@@ -106,8 +118,8 @@ struct Rig {
     sync: Arc<GoogleSync>,
     hooks: Hooks,
     quiet: Arc<AtomicBool>,
-    /// The calendar rows each pass reported changed.
-    changes: Arc<Mutex<Vec<String>>>,
+    /// What each pass reported changed.
+    changes: Arc<Mutex<Vec<CalendarChange>>>,
 }
 
 impl Rig {
@@ -125,7 +137,7 @@ impl Rig {
         let sink = changes.clone();
         let sync = GoogleSync::new(
             accounts.clone(),
-            Arc::new(move |id| sink.lock().unwrap().push(id)),
+            Arc::new(move |change| sink.lock().unwrap().push(change)),
         );
         Self {
             _dir: dir,
@@ -230,20 +242,7 @@ async fn a_refused_sync_token_pulls_the_calendar_in_full() {
     let calendar = open.vault.calendar(with_device_key()).unwrap();
     let (writer, id) = (calendar.clone(), mine.id.clone());
     tokio::task::spawn_blocking(move || {
-        writer.google_apply_pull(
-            id,
-            EMAIL.into(),
-            "[]".into(),
-            Some("refused".into()),
-            memry_core::api::calendar_providers::CalendarFeedZones {
-                named: Vec::new(),
-                local: memry_core::api::calendar_records::CalendarZone {
-                    identifier: "UTC".into(),
-                    base_offset_ms: 0,
-                    transitions: Vec::new(),
-                },
-            },
-        )
+        writer.google_apply_pull(id, EMAIL.into(), "[]".into(), Some("refused".into()), utc())
     })
     .await
     .unwrap()
@@ -581,13 +580,67 @@ async fn a_pass_reports_a_calendar_only_when_it_changed_rows() {
     let mine = calendar_source(&open, "Mine");
 
     rig.sync.sync_now(&open).await.unwrap();
-    assert_eq!(*rig.changes.lock().unwrap(), vec![mine.id.clone()]);
+    let source = vec![CalendarChange::Source(mine.id.clone())];
+    assert_eq!(*rig.changes.lock().unwrap(), source);
 
     rig.quiet.store(true, Ordering::SeqCst);
     rig.sync.sync_now(&open).await.unwrap();
     assert_eq!(
         *rig.changes.lock().unwrap(),
-        vec![mine.id.clone()],
+        source,
         "an answer with no events changes no row"
+    );
+}
+
+/// `write-engine.ts` `applyGoogleCalendarWriteback`: a Google edit written onto a bound Memry
+/// event names that event (`calendar_event`), so a canvas card showing it refreshes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_that_writes_onto_a_bound_event_reports_the_event() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let calendar = open.vault.calendar(with_device_key()).unwrap();
+    let writer = calendar.clone();
+    let bound = tokio::task::spawn_blocking(move || {
+        let created = writer
+            .create_event(CalendarEventDraft {
+                title: "Old title".into(),
+                description: None,
+                location: None,
+                start_at: "2026-01-05T06:00:00.000Z".into(),
+                end_at: Some("2026-01-05T06:30:00.000Z".into()),
+                timezone: "UTC".into(),
+                is_all_day: false,
+                target_calendar_id: None,
+                color: None,
+            })
+            .unwrap();
+        writer
+            .push_done(
+                "event".into(),
+                created.id.clone(),
+                0,
+                "google".into(),
+                EMAIL.into(),
+                "e1".into(),
+                None,
+                None,
+                utc(),
+            )
+            .unwrap();
+        created.id
+    })
+    .await
+    .unwrap();
+
+    rig.sync.sync_now(&open).await.unwrap();
+    let event = calendar.event(bound.clone()).unwrap().unwrap();
+    assert_eq!(event.title, "Standup", "the Google edit was written back");
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        vec![
+            CalendarChange::Event(bound),
+            CalendarChange::Source(mine.id.clone())
+        ]
     );
 }
