@@ -1,7 +1,7 @@
 // Search and the command palette (Electron `tests/e2e/search-command-palette.e2e.ts`, #3540): a
 // note is found by the `search_*` commands and the palette, a result opened from search lists in
-// the recents, and the palette's ⌘3 Tasks scope hides the note and finds a task. Electron's inbox
-// leg is skipped below until `inbox_capture_text` is ported. The attachment-text cases are new in
+// the recents, the palette's ⌘3 Tasks scope hides the note and finds a task, and an inbox capture
+// is found by search. The attachment-text cases are new in
 // Tauri (#3542 lane I): a note is found by the words of a PDF or an image attached to it, which the
 // `memry-ml-worker` sidecar reads (pdfium for the text layer, Tesseract for the picture).
 import { readFileSync } from 'node:fs'
@@ -126,7 +126,38 @@ test('a task is found by search and by the palette in the Tasks scope', async ({
   await page.keyboard.press('Escape')
 })
 
-test.skip('an inbox item is found by search: needs `inbox_capture_text` (Electron `inbox:captureText`), not ported yet', async () => {})
+test('an inbox item is found by search', async ({ page }) => {
+  await appReady(page)
+  await vaultOpen(page)
+  const suffix = Math.random().toString(36).slice(2, 8)
+  const inboxTitle = `Search Inbox ${suffix}`
+  const captured = await invoke<{
+    success: boolean
+    item: { title: string } | null
+    error?: string
+  }>(page, 'inbox_capture_text', {
+    input: {
+      title: inboxTitle,
+      content: 'Inbox item for search coverage.',
+      tags: [`e2esearch${suffix}`],
+      force: true,
+      source: 'api'
+    }
+  })
+  if (!captured.success || !captured.item) throw new Error(captured.error ?? 'failed to seed inbox')
+
+  await expect
+    .poll(
+      async () => {
+        const found = await invoke<Found>(page, 'search_query', {
+          input: { text: inboxTitle, types: ['inbox'], limit: 10 }
+        })
+        return found.groups.flatMap((group) => group.results).map((item) => item.title)
+      },
+      { timeout: 20_000 }
+    )
+    .toContain(inboxTitle)
+})
 
 // The worker's own fixtures: a two-page text PDF ("Alpha harbor lantern", "Beta orchard compass")
 // and a rendered line of text ("Heron count at dawn").
