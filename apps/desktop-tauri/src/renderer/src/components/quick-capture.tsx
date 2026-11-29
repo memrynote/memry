@@ -13,6 +13,7 @@ import { FilePreviewCard, formatFileSize } from './quick-capture-image-preview'
 import { detectPlatformFromUrl, extractHandleFromUrl } from './social-card-utils'
 import { createLogger } from '@/lib/logger'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
+import { inboxService } from '@/services/inbox-service'
 import {
   ensureVoiceRecordingReady,
   getVoiceRecordingSettingsTarget
@@ -139,7 +140,7 @@ export function QuickCapture(): React.JSX.Element {
       void (async () => {
         previewUrlRef.current = url
         try {
-          const data = await window.api.inbox.previewLink(url)
+          const data = await inboxService.previewLink(url)
           setLinkPreview(data)
         } catch {
           setLinkPreview(null)
