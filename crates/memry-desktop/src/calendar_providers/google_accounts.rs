@@ -1,0 +1,231 @@
+//! The Google connect flow (`calendar/google/google-provider.ts` `connectGoogle`,
+//! `disconnectGoogle`, `buildProviderStatus`): OAuth in the browser, the account's calendar list,
+//! then the core's synced rows (`VaultCalendar::google_connect`, `google_disconnect`). The tokens
+//! live in this device's keychain only ([`super::google::auth`]). Every core call runs on a
+//! blocking thread.
+//!
+//! The pull and push after connect, and the sync runner, are 29f part 3 (K2).
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use memry_core::api::auth::ensure_device_identity;
+use memry_core::api::calendar::VaultCalendar;
+use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
+use memry_core::api::errors::{AuthError, StorageError};
+use memry_core::seams::secure_store::SecureStore;
+
+use super::google::auth::{GoogleAuth, PROVIDER};
+use super::google::client::GoogleCalendarClient;
+use super::google::errors::GoogleError;
+use super::google::oauth::{GoogleOAuth, OpenBrowser};
+use super::provider_status::{self, ProviderStatus};
+use crate::error::{CoreError, FailureKind};
+use crate::session::{OpenVault, Session};
+
+const SCOPE: &str = "calendar_google";
+
+#[derive(Debug, thiserror::Error)]
+pub enum GoogleAccountError {
+    /// OAuth or the Calendar API refused; Electron's handler answers `success: false` with it.
+    #[error(transparent)]
+    Google(#[from] GoogleError),
+    #[error(transparent)]
+    Storage(#[from] StorageError),
+    #[error(transparent)]
+    Auth(#[from] AuthError),
+    #[error("a calendar task failed: {0}")]
+    Task(String),
+    /// The vault the connect started on closed while the consent was open.
+    #[error("the vault closed")]
+    Closed,
+}
+
+impl CoreError for GoogleAccountError {
+    fn kind_and_code(&self) -> (FailureKind, &'static str) {
+        match self {
+            Self::Google(_) => (FailureKind::Invalid, "google_calendar_failed"),
+            Self::Storage(error) => error.kind_and_code(),
+            Self::Auth(error) => error.kind_and_code(),
+            Self::Task(_) => (FailureKind::Internal, "task_failed"),
+            Self::Closed => (FailureKind::Invalid, "no_vault_open"),
+        }
+    }
+}
+
+pub struct GoogleAccounts {
+    auth: Arc<GoogleAuth>,
+    /// One consent at a time: a newer connect ends the older one.
+    oauth: GoogleOAuth,
+    /// The device identity: the rows' clock entries are this device's.
+    store: Arc<dyn SecureStore>,
+    /// Serialises connect's row write with disconnect.
+    writes: tokio::sync::Mutex<()>,
+}
+
+impl GoogleAccounts {
+    pub fn new(auth: Arc<GoogleAuth>, store: Arc<dyn SecureStore>) -> Self {
+        Self {
+            oauth: GoogleOAuth::new(auth.clone()),
+            auth,
+            store,
+            writes: tokio::sync::Mutex::new(()),
+        }
+    }
+
+    /// `connectGoogle`: the consent, then the account's calendars (a failure there leaves the
+    /// primary connected, as `discoverGoogleCalendarSources` does), then the rows. Returns the
+    /// account id (the email).
+    pub async fn connect(
+        &self,
+        session: &Session,
+        open: &OpenVault,
+        browser: &OpenBrowser,
+    ) -> Result<String, GoogleAccountError> {
+        let connected = self.oauth.connect(browser).await?;
+        let calendars = match GoogleCalendarClient::new(self.auth.clone(), &connected.account_id)?
+            .list_calendars()
+            .await
+        {
+            Ok(calendars) => calendars,
+            Err(error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    "Calendar discovery failed after connect: {error}"
+                );
+                Vec::new()
+            }
+        };
+        if !still_open(session, open) {
+            return Err(GoogleAccountError::Closed);
+        }
+        let _writes = self.writes.lock().await;
+        let calendar = self.calendar(open).await?;
+        let primary = connected.primary_calendar;
+        let primary = CalendarGoogleCalendar {
+            id: primary.remote_id,
+            title: primary.title,
+            timezone: primary.timezone,
+            color: primary.color,
+            is_primary: primary.is_primary,
+        };
+        let calendars: Vec<CalendarGoogleCalendar> = calendars
+            .into_iter()
+            .map(|c| CalendarGoogleCalendar {
+                id: c.id,
+                title: c.title,
+                timezone: c.timezone,
+                color: c.color,
+                is_primary: c.is_primary,
+            })
+            .collect();
+        let count = calendars.len();
+        let (email, name) = (connected.account_id.clone(), connected.account.title);
+        let zone = jiff::tz::TimeZone::system()
+            .iana_name()
+            .unwrap_or("UTC")
+            .to_owned();
+        blocking(move || calendar.google_connect(email, Some(name), primary, calendars, zone))
+            .await??;
+        tracing::info!(
+            scope = SCOPE,
+            calendars = count,
+            "connected a Google account"
+        );
+        Ok(connected.account_id)
+    }
+
+    /// `disconnectGoogle`: one account, or every live one. Each account's refresh token is
+    /// revoked and forgotten (a failure is logged), then its mirrors go and its rows are
+    /// tombstoned (synced). Returns how many accounts it touched.
+    pub async fn disconnect(
+        &self,
+        open: &OpenVault,
+        account_id: Option<&str>,
+    ) -> Result<usize, GoogleAccountError> {
+        let _writes = self.writes.lock().await;
+        let calendar = self.calendar(open).await?;
+        let ids = match account_id {
+            Some(id) => vec![id.to_owned()],
+            None => self.account_ids(&calendar).await?,
+        };
+        for id in &ids {
+            if let Err(error) = self.oauth.disconnect(id).await {
+                tracing::warn!(scope = SCOPE, "Google Calendar disconnect failed: {error}");
+            }
+            let (writer, key) = (calendar.clone(), id.clone());
+            blocking(move || writer.google_disconnect(key)).await??;
+        }
+        Ok(ids.len())
+    }
+
+    /// `buildProviderStatus(db, 'google')`: an account is connected while this device holds its
+    /// refresh token.
+    pub async fn status(&self, open: &OpenVault) -> Result<ProviderStatus, GoogleAccountError> {
+        let calendar = self.calendar(open).await?;
+        let reader = calendar.clone();
+        let sources = blocking(move || reader.sources()).await??;
+        let mut local = HashSet::new();
+        for id in live_accounts(&sources) {
+            match self.auth.has_local_auth(&id).await {
+                Ok(true) => {
+                    local.insert(id);
+                }
+                Ok(false) => {}
+                Err(error) => {
+                    tracing::warn!(scope = SCOPE, "could not read a Google token: {error}");
+                }
+            }
+        }
+        let has_token = |account: &str| local.contains(account);
+        Ok(provider_status::build(PROVIDER, &sources, Some(&has_token)))
+    }
+
+    async fn account_ids(
+        &self,
+        calendar: &Arc<VaultCalendar>,
+    ) -> Result<Vec<String>, GoogleAccountError> {
+        let reader = calendar.clone();
+        let sources = blocking(move || reader.sources()).await??;
+        Ok(live_accounts(&sources))
+    }
+
+    /// The calendar under this device's identity, minted on a device that never signed in.
+    async fn calendar(&self, open: &OpenVault) -> Result<Arc<VaultCalendar>, GoogleAccountError> {
+        let store = self.store.clone();
+        blocking(move || ensure_device_identity(store)).await??;
+        Ok(open.vault.calendar(self.store.clone())?)
+    }
+}
+
+/// `listGoogleAccountIds`: each live Google account row's id, once.
+fn live_accounts(
+    sources: &[memry_core::api::calendar_records::CalendarSourceRecord],
+) -> Vec<String> {
+    let mut ids: Vec<String> = Vec::new();
+    for id in sources
+        .iter()
+        .filter(|s| s.provider == PROVIDER && s.kind == "account")
+        .filter_map(|s| s.account_id.as_deref())
+    {
+        if !ids.iter().any(|known| known == id) {
+            ids.push(id.to_owned());
+        }
+    }
+    ids
+}
+
+/// `ownsDatabase()`: the vault the connect started on is still the open one.
+fn still_open(session: &Session, open: &OpenVault) -> bool {
+    session
+        .current()
+        .is_some_and(|current| Arc::ptr_eq(&current.vault, &open.vault))
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, GoogleAccountError> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| GoogleAccountError::Task(error.to_string()))
+}

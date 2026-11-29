@@ -10,7 +10,8 @@
 //! 29e: the CalDAV connect flow ([`caldav_accounts`] over discovery, the transport and the writer
 //! check), with the provider status every mutation answers ([`provider_status`]).
 //!
-//! 29f: Google Calendar's OAuth connect and API client ([`google`]).
+//! 29f: Google Calendar's OAuth connect and API client ([`google`]), and the connect flow over
+//! them ([`google_accounts`]).
 
 pub mod caldav_accounts;
 mod caldav_conflict;
@@ -25,6 +26,7 @@ pub mod credentials;
 pub mod eventkit;
 pub mod feeds;
 pub mod google;
+pub mod google_accounts;
 pub mod ics_fetch;
 pub mod provider_status;
 pub mod runner;
