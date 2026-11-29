@@ -19,10 +19,11 @@ use memry_desktop::import::task_writes::ImportWriteEvent;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::vault::config::VaultConfig;
 use rmcp::model::CallToolResult;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tokio::sync::mpsc;
 
 use crate::journal_folder::daily;
+use crate::tasks_service::draft;
 use crate::vault_env::Env;
 use crate::vault_settings::opened_noticing;
 
@@ -347,6 +348,45 @@ async fn a_new_note_goes_to_the_default_folder_and_its_checklists_stay_plain() {
     let text = std::fs::read_to_string(app.e.vault.join(&path)).unwrap();
     assert!(text.contains("Buy milk"), "{text}");
     assert!(!text.contains("{task:"), "{text}");
+}
+
+/// With `convertAgentChecklistsToTasks` on, the agent's checklist lines become tasks in the
+/// vault's project and the reply names them (`writeAgentBody`, `tools/agent-checklists.ts:118`;
+/// `createdTasksReply`, `:136`). Electron files them into a project
+/// (`resolveImportTarget`, `import/_shared/imported-note.ts:41`), so the vault holds one.
+#[tokio::test(flavor = "multi_thread")]
+async fn with_the_setting_on_a_new_notes_checklist_lines_become_tasks() {
+    let app = app();
+    let open = app.e.session.current().unwrap();
+    open.vault
+        .tasks(app.store.clone())
+        .unwrap()
+        .create_project(draft("Work"))
+        .unwrap();
+    let mut on = Map::new();
+    on.insert("convertAgentChecklistsToTasks".to_owned(), json!(true));
+    let settings = open.vault.app_settings(app.store.clone()).unwrap();
+    settings.set_group("editor", on).unwrap();
+    let note = app
+        .accepted(
+            "vault_create_note",
+            json!({ "title": "Todo", "content_markdown": "- [ ] Buy milk\n" }),
+        )
+        .await
+        .unwrap();
+    let created = note["created_tasks"].as_array().expect("created_tasks");
+    assert_eq!(created.len(), 1, "{note}");
+    assert_eq!(created[0]["title"], json!("Buy milk"));
+    let task_id = created[0]["id"].as_str().unwrap();
+    let path = open
+        .vault
+        .note_files()
+        .listed_by_id(note["id"].as_str().unwrap())
+        .unwrap()
+        .unwrap()
+        .path;
+    let text = std::fs::read_to_string(app.e.vault.join(&path)).unwrap();
+    assert!(text.contains(&format!("{{task:{task_id}")), "{text}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
