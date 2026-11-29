@@ -1,0 +1,218 @@
+//! `import:start` and `import:cancel` of `ipc/import-handlers.ts` (Step 32, #3549): one import
+//! run through `memry_desktop::import::runner::ImportRunner` into the open vault, its writes
+//! made by the production sink (`memry_desktop::import::core_sink::CoreSink`). Progress goes to
+//! every window as `ImportProgressEvent` (`import:progress`), the last one `done` with the
+//! summary, which is also the answer. A cancel stops the importer between items; what it wrote
+//! stays, and the answer is the summary so far.
+
+use std::sync::Arc;
+
+use memry_desktop::import::core_sink::CoreSink;
+use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
+use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
+use memry_desktop::import::{ImportError, ImportInput, ImportProgress, ImportSummary, Registry};
+use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::tasks::reminder_service::ReminderService;
+use memry_desktop::tasks::service::TasksService;
+use memry_desktop::telemetry::Service;
+use memry_desktop::telemetry::events::{Metrics, to_safe_token};
+use memry_desktop::vault::activity::ActivityLog;
+use serde::Deserialize;
+use serde_json::{Map, Value};
+use tauri::{AppHandle, Manager, Runtime, Wry};
+
+use super::blocking;
+use super::error::{CommandError, ErrorKind};
+use super::notes::{open_vault, service};
+use super::tasks::announce_event;
+use crate::events::{ImportProgressEvent, ReminderCreatedEvent, ReminderHint, broadcast};
+use crate::shell::services;
+use crate::startup::{self, Stage};
+
+/// `ImportStartSchema`.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportStartInput {
+    pub import_id: String,
+    pub importer_id: String,
+    pub source_paths: Vec<String>,
+    #[serde(default)]
+    pub options: Option<Map<String, Value>>,
+}
+
+/// `ImportCancelSchema`.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportCancelInput {
+    pub import_id: String,
+}
+
+pub fn register_stages() {
+    startup::register(Stage::Handlers, "import runner", init);
+}
+
+/// Manages the runner over the importers of this build (`registerBuiltinImporters`).
+pub fn init(app: &AppHandle<Wry>) -> Result<(), CommandError> {
+    app.manage(Arc::new(ImportRunner::new(Arc::new(Registry::builtin()))));
+    Ok(())
+}
+
+fn runner<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<ImportRunner>, CommandError> {
+    app.try_state::<Arc<ImportRunner>>()
+        .map(|runner| runner.inner().clone())
+        .ok_or_else(|| CommandError::new(ErrorKind::Internal, "import_runner_missing", "no runner"))
+}
+
+fn invalid(field: &str) -> CommandError {
+    CommandError::new(
+        ErrorKind::Invalid,
+        "invalid_input",
+        format!("Invalid input: {field} must not be empty"),
+    )
+}
+
+/// The open vault's sink and activity log. Every task write and reminder is announced as the
+/// `tasks:*` and `reminder:*` commands announce theirs.
+fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
+    let open = open_vault(app)?;
+    let notes = service(app)?;
+    let store = app
+        .try_state::<Arc<DeviceIdentityStore>>()
+        .ok_or_else(|| {
+            CommandError::new(
+                ErrorKind::Internal,
+                "device_store_missing",
+                "no device store",
+            )
+        })?
+        .inner()
+        .clone();
+    let tasks = TasksService::open(&open, store.clone())
+        .map_err(|error| CommandError::from_core(&error))?;
+    let reminders = ReminderService::open(&open, store);
+    let announcer = app.clone();
+    let writes = ImportTaskWrites::new(tasks, reminders, move |event| match event {
+        ImportWriteEvent::Task(event) => announce_event(&announcer, &event),
+        ImportWriteEvent::ReminderCreated { reminder, .. } => broadcast(
+            &announcer,
+            ReminderCreatedEvent {
+                reminder: ReminderHint::new(
+                    &reminder.id,
+                    &reminder.target_type,
+                    &reminder.target_id,
+                ),
+            },
+        ),
+    });
+    Ok(RunTarget {
+        vault_root: open.path.clone(),
+        activity: app
+            .try_state::<Arc<ActivityLog>>()
+            .map(|log| log.inner().clone()),
+        sink: Arc::new(CoreSink::new(notes, open, writes)),
+    })
+}
+
+/// `trackImportCompleted`.
+fn track<R: Runtime>(
+    app: &AppHandle<R>,
+    importer_id: &str,
+    summary: &ImportSummary,
+    cancelled: bool,
+) {
+    let Some(telemetry) = services::telemetry(app) else {
+        return;
+    };
+    let mut event = Service::event(
+        "import_completed",
+        "vault",
+        &to_safe_token(importer_id, "importer"),
+    );
+    event.source = Some("import".to_owned());
+    event.result = Some(
+        if cancelled {
+            "canceled"
+        } else if summary.failed.is_empty() {
+            "success"
+        } else {
+            "failed"
+        }
+        .to_owned(),
+    );
+    #[allow(clippy::cast_precision_loss)]
+    let metrics = Metrics {
+        item_count: Some(summary.imported as f64),
+        value: Some(summary.failed.len() as f64),
+        ..Metrics::default()
+    };
+    event.metrics = Some(metrics);
+    telemetry.track_main_event(event);
+}
+
+fn failed(error: &ImportError) -> CommandError {
+    let kind = match error {
+        ImportError::UnknownImporter(_) | ImportError::DuplicateImport(_) => ErrorKind::Invalid,
+        _ => ErrorKind::Internal,
+    };
+    CommandError::new(kind, "import_failed", error.to_string())
+}
+
+/// `import:start`: runs the import and answers its summary. A run that failed as a whole (an
+/// unknown importer, a folder that could not be listed) rejects with its message, as
+/// Electron's envelope carried it.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_start<R: Runtime>(
+    app: AppHandle<R>,
+    input: ImportStartInput,
+) -> Result<ImportSummary, CommandError> {
+    if input.import_id.is_empty() {
+        return Err(invalid("importId"));
+    }
+    if input.importer_id.is_empty() {
+        return Err(invalid("importerId"));
+    }
+    if input.source_paths.iter().any(String::is_empty) {
+        return Err(invalid("sourcePaths"));
+    }
+    let runner = runner(&app)?;
+    let target = blocking("import_start", {
+        let app = app.clone();
+        move || target(&app)
+    })
+    .await?;
+    let importer_id = input.importer_id.clone();
+    let import_id = input.import_id.clone();
+    let request = RunRequest {
+        import_id: input.import_id.clone(),
+        importer_id: input.importer_id,
+        input: ImportInput {
+            source_paths: input.source_paths,
+            options: input.options,
+        },
+    };
+    let emitter = app.clone();
+    let progress = move |snapshot: ImportProgress| {
+        broadcast(&emitter, ImportProgressEvent(snapshot));
+    };
+    let outcome = runner.run(request, target, progress).await;
+    let cancelled = runner.take_cancelled(&import_id);
+    let summary = outcome.map_err(|error| failed(&error))?;
+    track(&app, &importer_id, &summary, cancelled);
+    Ok(summary)
+}
+
+/// `import:cancel`: the run of `importId` stops at its importer's next check. An id with no
+/// run in flight is a no-op, as in Electron.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_cancel<R: Runtime>(
+    app: AppHandle<R>,
+    input: ImportCancelInput,
+) -> Result<(), CommandError> {
+    if input.import_id.is_empty() {
+        return Err(invalid("importId"));
+    }
+    runner(&app)?.cancel(&input.import_id);
+    Ok(())
+}

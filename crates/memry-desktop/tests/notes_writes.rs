@@ -63,6 +63,7 @@ fn plan() -> NewNoteFile {
         emoji: Some(Some("🙂".into())),
         template: None,
         plain_checklists: false,
+        ..NewNoteFile::default()
     }
 }
 
@@ -309,6 +310,7 @@ fn a_note_made_from_a_note_carries_its_tags_properties_and_icon_beside_it() {
         emoji: Some(source.emoji.clone()),
         template: None,
         plain_checklists: false,
+        ..NewNoteFile::default()
     };
     let copy = notes.create(&open, from("Plan")).unwrap();
     assert_eq!(copy.path, "work/Plan 1.md", "the taken name was reused");
