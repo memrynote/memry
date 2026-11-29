@@ -42,6 +42,7 @@ export interface InlineColorStyles {
 interface InlineNode {
   type: string
   text?: string
+  href?: string
   content?: InlineNode[]
   styles?: Record<string, unknown>
   props?: Record<string, unknown>
@@ -49,6 +50,7 @@ interface InlineNode {
 
 interface BlockNode {
   type?: string
+  props?: Record<string, unknown>
   content?: unknown
   children?: BlockNode[]
 }
@@ -538,6 +540,26 @@ function restoreTokensInText(text: string, spans: MaskedColorSpan[]): string {
   })
 }
 
+/**
+ * `node` with its string props spelled as the tags their tokens stand for. The
+ * mask reads a line as text where the parser can read a fence's info string or
+ * a comment, so a token can land in a code block's language or a comment's
+ * source, where no colour applies: the tags are the author's bytes there.
+ */
+function withTokensInPropsRestored<T extends { props?: Record<string, unknown> }>(
+  node: T,
+  spans: MaskedColorSpan[]
+): T {
+  if (!node.props) return node
+  const props = Object.fromEntries(
+    Object.entries(node.props).map(([key, value]) => [
+      key,
+      typeof value === 'string' ? restoreTokensInText(value, spans) : value
+    ])
+  )
+  return { ...node, props }
+}
+
 export function applyInlineColorTokens(
   blocks: BlockNode[],
   spans: MaskedColorSpan[],
@@ -547,11 +569,14 @@ export function applyInlineColorTokens(
     const out: InlineNode[] = []
     for (const item of items) {
       if (Array.isArray(item.content)) {
-        out.push({ ...item, content: applyInline(item.content, active) })
+        // A link's address holds no run either.
+        const href =
+          typeof item.href === 'string' ? { href: restoreTokensInText(item.href, spans) } : {}
+        out.push({ ...item, ...href, content: applyInline(item.content, active) })
         continue
       }
       if (typeof item.text !== 'string') {
-        out.push(item)
+        out.push(withTokensInPropsRestored(item, spans))
         continue
       }
       let last = 0
@@ -608,7 +633,7 @@ export function applyInlineColorTokens(
 
   const applyBlocks = (input: BlockNode[]): BlockNode[] =>
     input.map((block) => {
-      let next = block
+      let next = withTokensInPropsRestored(block, spans)
       if (block.type === 'codeBlock') {
         // Tokens that slipped into code content (e.g. indented code blocks the
         // line-based fence tracking cannot see) are restored verbatim.
