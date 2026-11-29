@@ -1,6 +1,8 @@
 //! `DesktopToolHost`: the vault tools behind the agent's [`ToolRegistry`], the Rust twin of
-//! Electron's `tools/read-tools.ts` over `tools/handles-adapter.ts` (Step 28c4, #3545). The
-//! registry has already validated the arguments and, for a write tool, passed the write gate.
+//! Electron's `tools/read-tools.ts` and `tools/write-tools.ts` over `tools/handles-adapter.ts`
+//! (Step 28, #3545). The registry has already validated the arguments and, for a write tool,
+//! passed the write gate. The write tools run only on a host given the app's notes owner
+//! ([`DesktopToolHost::with_note_writes`]); without it they answer "not available".
 //!
 //! The host belongs to one vault: every call reads the session's open vault and refuses when it
 //! is not the vault the agent was built for, so a tool never reads another vault's data after a
@@ -17,6 +19,7 @@ mod read_note;
 mod read_notes;
 mod read_tasks;
 mod view_file;
+mod write_notes;
 
 use std::fmt::Display;
 use std::sync::Arc;
@@ -32,6 +35,7 @@ use crate::sync::ops::sync_eligible;
 
 pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
+pub use write_notes::{NoteWriteEvents, NoteWrites};
 
 /// The refusal of a call that reaches the host after its vault closed.
 pub const VAULT_CLOSED: &str = "The vault this agent was opened for is no longer open.";
@@ -41,6 +45,7 @@ pub struct DesktopToolHost {
     vault_id: String,
     identity: Arc<dyn SecureStore>,
     viewer: Option<FileViewer>,
+    note_writes: Option<NoteWrites>,
 }
 
 impl DesktopToolHost {
@@ -51,7 +56,14 @@ impl DesktopToolHost {
             vault_id,
             identity,
             viewer: None,
+            note_writes: None,
         }
+    }
+
+    /// The note and folder write tools, over the notes owner the app's commands use.
+    pub fn with_note_writes(mut self, writes: NoteWrites) -> Self {
+        self.note_writes = Some(writes);
+        self
     }
 
     fn open_vault(&self) -> Result<OpenVault, ToolError> {
@@ -126,10 +138,21 @@ impl VaultToolHost for DesktopToolHost {
                 .map(ToolReply::new)
             }
             view_file::TOOL => self.view_file(args).await,
-            _ => Err(ToolError::new(
-                ToolErrorCode::Internal,
-                format!("{tool} is not available in this build yet."),
-            )),
+            _ if write_notes::TOOLS.contains(&tool) => {
+                let Some(writes) = self.note_writes.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    write_notes::call(&tool, &args, &open, &writes, identity)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ => Err(not_available(tool)),
         }
     }
 }
@@ -167,6 +190,13 @@ fn now_ms() -> i64 {
         .map_or(0, |elapsed| {
             i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
         })
+}
+
+fn not_available(tool: &str) -> ToolError {
+    ToolError::new(
+        ToolErrorCode::Internal,
+        format!("{tool} is not available in this build yet."),
+    )
 }
 
 fn internal(error: impl Display) -> ToolError {
