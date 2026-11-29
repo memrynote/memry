@@ -73,7 +73,7 @@ outputs:
     description: The memry-ml / memry-ml-worker model and smoke legs run on Linux and Windows (every full push/schedule/dispatch/full-ci, and a merge queue group that touches ML, the worker, media, native inputs, vectors, tessdata, Cargo or rust-ci)
     value: ${{ steps.tier.outputs.rust_models }}
   e2e_only:
-    description: True on a tiered PR (without full-ci) or merge_group when every changed file is under apps/desktop-tauri/e2e/ (allows skipping debug/renderer builds and reusing a prebuilt e2e binary)
+    description: True on a tiered PR (without full-ci) or merge_group when every changed file is under apps/desktop-tauri/e2e/ (skips the debug and renderer jobs)
     value: ${{ steps.tier.outputs.e2e_only }}
   post_merge:
     description: >-

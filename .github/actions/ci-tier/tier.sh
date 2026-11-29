@@ -93,9 +93,8 @@ if [ "$EVENT" = "merge_group" ] && [ "$LISTED" = true ]; then
 fi
 
 # E2E-only change: every changed file lives under apps/desktop-tauri/e2e/ (specs, harness, config).
-# Neither Rust nor renderer code changed, so Desktop Tauri CI can skip debug/renderer builds and
-# reuse a verified prebuilt e2e binary from feat/tauri-v2. Off on pushes, schedules, dispatch,
-# main PRs, `full-ci` and unreadable file lists.
+# Neither Rust nor renderer code changed, so Desktop Tauri CI skips the debug and renderer jobs.
+# Off on pushes, schedules, dispatch, main PRs, `full-ci` and unreadable file lists.
 e2e_only=false
 if [ "$LISTED" = true ] && { [ "$EVENT" = "merge_group" ] || { [ "$tiered" = true ] && [[ ",$LABELS," != *",full-ci,"* ]]; }; }; then
   non_empty=$(printf '%s\n' "$files" | grep -c . || true)

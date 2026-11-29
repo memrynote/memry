@@ -1101,11 +1101,13 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # Restores the entry lint-and-test's `seams` leg of this OS saves, and saves nothing (the cache
-      # cap, see lint-and-test). rust-cache puts the job id in its key, so this job names that job's
-      # id itself. macos-15 has no seams entry (macOS legs never save one): its archive keeps an
-      # entry of its own, saved only on refs/heads/feat/tauri-v2, by the cache-warm run, which builds
-      # the archive of the macOS partitions a PR runs (rust-legs.jq).
+      # The ubuntu-22.04, windows-2022 and macos-15 archives keep an entry of their own, saved only on
+      # refs/heads/feat/tauri-v2, by the cache-warm run, which builds the archive of each (rust-legs.jq).
+      # The `seams` entry did not serve them: on Windows its environment hash differs (lint-and-test's
+      # env carries the Linux linker variables), so nothing was restored, and on Linux it holds other
+      # crates and features, so 461 of the archive's crates still compiled (29 Nov). windows-11-arm,
+      # which builds only on the schedule, restores its `seams` entry and saves nothing (the cache cap,
+      # see lint-and-test). rust-cache puts the job id in its key, so this job names its key itself.
       - name: Cache cargo
         id: cargo-cache
         uses: Swatinem/rust-cache@v2
@@ -1115,9 +1117,9 @@ jobs:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
         with:
           workspaces: crates
-          key: ${{ matrix.os == 'macos-15' && 'macos-15-tests-test-archive' || format('{0}-checks-lint-and-test', matrix.os) }}
+          key: ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}
           add-job-id-key: false
-          save-if: ${{ matrix.os == 'macos-15' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          save-if: ${{ matrix.os != 'windows-11-arm' && github.ref == 'refs/heads/feat/tauri-v2' }}
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
       - name: Drop a partial cargo cache
