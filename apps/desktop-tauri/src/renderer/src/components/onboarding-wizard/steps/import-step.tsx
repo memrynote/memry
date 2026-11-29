@@ -109,7 +109,8 @@ export function ImportStep({ state, dispatch }: StepProps): React.JSX.Element {
         defaultPath: meta.fileSpec.defaultPath,
         message: meta.fileSpec.message
       })
-      if (result.canceled) return
+      // A failed picker answers `{ success: false, error }`; its service logged it.
+      if ('error' in result || result.canceled) return
       setImports([
         ...chosen,
         { key: meta.id, importerId: meta.id, label: meta.name, sourcePaths: result.filePaths }

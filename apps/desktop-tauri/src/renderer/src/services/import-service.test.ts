@@ -28,6 +28,15 @@ describe('importService', () => {
     expect(commands.importCancel).toHaveBeenCalledWith({ importId: 'run-1' })
   })
 
+  it('answers a failed picker with Electron’s envelope instead of rejecting', async () => {
+    commands.importPickFiles.mockRejectedValue(new Error('no dialog'))
+
+    await expect(importService.pickFiles({ label: '', extensions: ['md'] })).resolves.toEqual({
+      success: false,
+      error: 'no dialog'
+    })
+  })
+
   it('sends the picker input to the Rust picker, which grants what it returns', async () => {
     commands.importPickFiles.mockResolvedValue({ canceled: false, filePaths: ['/export'] })
     const input = { label: 'Notes', extensions: [], directory: true }

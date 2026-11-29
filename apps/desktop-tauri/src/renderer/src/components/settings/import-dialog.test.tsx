@@ -183,6 +183,32 @@ describe('ImportDialog i18n', () => {
     await waitFor(() => expect(screen.getByText('1 file selected')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Start import' })).toBeEnabled()
   })
+
+  it('asks for a new pick after a failed run, since a run reads its picks once', async () => {
+    pickFiles.mockResolvedValue({ canceled: false, filePaths: ['/export/Notes'] })
+    service.start = vi.fn(() => Promise.resolve({ success: false, error: 'unreadable' }))
+    renderDialog(markdownItem)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+    const startButton = screen.getByRole('button', { name: 'Start import' })
+    await waitFor(() => expect(startButton).toBeEnabled())
+    fireEvent.click(startButton)
+
+    await screen.findByText('unreadable')
+    expect(screen.queryByText('1 file selected')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Start import' })).toBeDisabled()
+  })
+
+  it('keeps the dialog usable when the picker answers an error', async () => {
+    pickFiles.mockResolvedValue({ success: false, error: 'no dialog' })
+    renderDialog(markdownItem)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder…' }))
+
+    await waitFor(() => expect(pickFiles).toHaveBeenCalledTimes(1))
+    expect(screen.queryByText('1 file selected')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Start import' })).toBeDisabled()
+  })
 })
 
 describe('ImportDialog folder picker (Apple Notes)', () => {

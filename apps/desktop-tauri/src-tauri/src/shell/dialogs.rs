@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use memry_desktop::e2e::dialog_queue::DialogKind;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{
-    DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+    DialogExt, FileDialogBuilder, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
 };
 
 /// The e2e answer for `kind`, when the queue exists (an open gate in an e2e build).
@@ -92,11 +92,27 @@ pub fn pick_files_filtered<R: Runtime>(
         .unwrap_or_default()
 }
 
+/// A folder for an import, with `message` on the panel (macOS only: the plugin's title is
+/// `NSOpenPanel`'s message there), opened at `start`, or `None` when the user cancelled.
+pub fn pick_import_folder<R: Runtime>(
+    app: &AppHandle<R>,
+    message: Option<&str>,
+    start: Option<&Path>,
+) -> Option<PathBuf> {
+    if let Some(answer) = queued(app, DialogKind::OpenFolder) {
+        return first(answer);
+    }
+    import_panel(app, message, start)
+        .blocking_pick_folder()
+        .and_then(into_path)
+}
+
 /// Files of one type (`filter`, a label and its extensions; none means any), several when
-/// `multiple`, opened at `start`, or an empty list when the user cancelled.
+/// `multiple`, with `message` and `start` as [`pick_import_folder`] takes them, or an empty list
+/// when the user cancelled.
 pub fn pick_typed<R: Runtime>(
     app: &AppHandle<R>,
-    title: &str,
+    message: Option<&str>,
     filter: (&str, &[&str]),
     multiple: bool,
     start: Option<&Path>,
@@ -104,12 +120,9 @@ pub fn pick_typed<R: Runtime>(
     if let Some(answer) = queued(app, DialogKind::OpenFile) {
         return answer;
     }
-    let mut dialog = app.dialog().file().set_title(title);
+    let mut dialog = import_panel(app, message, start);
     if !filter.1.is_empty() {
         dialog = dialog.add_filter(filter.0, filter.1);
-    }
-    if let Some(start) = start {
-        dialog = dialog.set_directory(start);
     }
     if multiple {
         dialog
@@ -122,6 +135,21 @@ pub fn pick_typed<R: Runtime>(
             .map(|path| vec![path])
     }
     .unwrap_or_default()
+}
+
+fn import_panel<R: Runtime>(
+    app: &AppHandle<R>,
+    message: Option<&str>,
+    start: Option<&Path>,
+) -> FileDialogBuilder<R> {
+    let mut dialog = app.dialog().file();
+    if let Some(message) = message {
+        dialog = dialog.set_title(message);
+    }
+    if let Some(start) = start {
+        dialog = dialog.set_directory(start);
+    }
+    dialog
 }
 
 /// A file to write, offered as `default_name` with one filter `(name, extensions)`, or `None`

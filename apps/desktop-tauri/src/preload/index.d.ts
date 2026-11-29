@@ -1491,7 +1491,9 @@ interface API
   agentMcp: AgentMcpClientAPI
   agent: AgentClientAPI
   import: {
-    pickFiles: (input: ImportPickFilesInput) => Promise<ImportPickFilesResult>
+    pickFiles: (
+      input: ImportPickFilesInput
+    ) => Promise<ImportPickFilesResult | { success: false; error: string }>
     start: (input: ImportStartInput) => Promise<ImportStartResponse>
     cancel: (
       input: ImportCancelInput

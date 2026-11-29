@@ -21,15 +21,24 @@ const log = createLogger('ImportService')
  * field out of the payload, never `null`, so the summary and progress keep the contract's shapes.
  */
 export const importService = {
-  pickFiles: (input: ImportPickFilesInput): Promise<ImportPickFilesResult> =>
-    commands.importPickFiles({
-      label: input.label,
-      extensions: input.extensions,
-      allowMultiple: input.allowMultiple ?? null,
-      directory: input.directory ?? null,
-      defaultPath: input.defaultPath ?? null,
-      message: input.message ?? null
-    }),
+  /** Never rejects: a failed picker answers Electron's `{ success: false, error }`. */
+  pickFiles: async (
+    input: ImportPickFilesInput
+  ): Promise<ImportPickFilesResult | { success: false; error: string }> => {
+    try {
+      return await commands.importPickFiles({
+        label: input.label,
+        extensions: input.extensions,
+        allowMultiple: input.allowMultiple ?? null,
+        directory: input.directory ?? null,
+        defaultPath: input.defaultPath ?? null,
+        message: input.message ?? null
+      })
+    } catch (error) {
+      log.warn('Picking import files failed', { error })
+      return { success: false, error: extractErrorMessage(error) }
+    }
+  },
   /** Resolves with the summary, or Electron's `{ success: false, error }` for a failed run. */
   start: async (input: ImportStartInput): Promise<ImportStartResponse> => {
     try {

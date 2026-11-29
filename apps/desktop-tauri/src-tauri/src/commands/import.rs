@@ -6,9 +6,10 @@
 //! stays, and the answer is the summary so far.
 //!
 //! `import:pick-files` returns what the user picked and grants it (`memry_desktop::import::source_paths::ImportGrants`, the owner
-//! `notes_import` shares); `import_start` reads only those picks and what is below them
-//! (`ImportGrants::admit_run`), and refuses any other path with `import_path_refused` before a
-//! file is read. Electron's `import:start` read any path the renderer sent.
+//! `notes_import` and `onboarding` share, which also grants the Obsidian vaults detection found);
+//! `import_start` reads only those picks and what is below them (`ImportGrants::admit_run`), and
+//! refuses any other path with `import_path_refused` before a file is read. Electron's
+//! `import:start` read any path the renderer sent.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -190,29 +191,30 @@ fn failed(error: &ImportError) -> CommandError {
 }
 
 /// `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
-/// next. A cancel grants nothing and takes back the picks before it, as a new pick does.
+/// next, with the picks before it not read yet. A cancel grants nothing. `message` is the
+/// panel's message on macOS and shown nowhere else, as Electron's `showOpenDialog` does.
 #[tauri::command]
 #[specta::specta]
 pub async fn import_pick_files(
     app: AppHandle<Wry>,
     input: ImportPickFilesInput,
 ) -> Result<ImportPickFilesResult, CommandError> {
-    if input.label.is_empty() {
-        return Err(invalid("label"));
-    }
     blocking("import_pick_files", move || {
-        let title = input.message.as_deref().unwrap_or_default();
+        let message = input
+            .message
+            .as_deref()
+            .filter(|_| cfg!(target_os = "macos"));
         let start = input.default_path.as_deref().map(Path::new);
         let picked = if input.directory.unwrap_or(false) {
-            dialogs::pick_folder(&app, title, start)
+            dialogs::pick_import_folder(&app, message, start)
                 .into_iter()
                 .collect()
         } else {
             let extensions: Vec<&str> = input.extensions.iter().map(String::as_str).collect();
             let multiple = input.allow_multiple.unwrap_or(false);
-            dialogs::pick_typed(&app, title, (&input.label, &extensions), multiple, start)
+            dialogs::pick_typed(&app, message, (&input.label, &extensions), multiple, start)
         };
-        grants(&app)?.grant(&picked);
+        grants(&app)?.grant_run(&picked);
         let file_paths: Vec<String> = picked
             .iter()
             .map(|path| path.to_string_lossy().into_owned())
@@ -250,16 +252,26 @@ pub async fn import_start<R: Runtime>(
         move || target(&app)
     })
     .await?;
-    // After the target, so a call refused for no open vault takes no pick.
-    grants(&app)?
-        .admit_run(&input.source_paths)
-        .map_err(|refused| {
+    // A call the runner would refuse before reading takes no pick: no open vault (above), an
+    // unknown importer or a run of this id in flight.
+    if runner.registry().get(&input.importer_id).is_none() {
+        return Err(failed(&ImportError::UnknownImporter(input.importer_id)));
+    }
+    if runner.is_running(&input.import_id) {
+        return Err(failed(&ImportError::DuplicateImport(input.import_id)));
+    }
+    let grants = grants(&app)?;
+    let paths = input.source_paths.clone();
+    blocking("import_start", move || {
+        grants.admit_run(&paths).map_err(|refused| {
             CommandError::new(
                 ErrorKind::Invalid,
                 "import_path_refused",
                 refused.to_string(),
             )
-        })?;
+        })
+    })
+    .await?;
     let importer_id = input.importer_id.clone();
     let import_id = input.import_id.clone();
     let request = RunRequest {

@@ -16,10 +16,13 @@
 //! the copy reads. A path that does not resolve (the file is gone) reads nothing and fails
 //! alone, as Electron's `fs.access` failed it.
 //!
-//! An import run (`import:start`) reads a picked folder and what is below it, so
-//! [`ImportGrants::admit_run`] also admits a path below a pick, spelled with plain names, whose
-//! resolved path is still below what the pick resolved to: a link inside a picked folder that
-//! points out of it is refused.
+//! An import run (`import:start`) reads what the import picker (`import:pick-files`) returned,
+//! or an Obsidian vault the onboarding detection found, which [`ImportGrants::grant_run`] holds
+//! apart from the import dialog's answer. Those accumulate, since the onboarding wizard picks one
+//! source per importer and starts them all at the end; each run takes only the picks it used,
+//! and the oldest go past [`MAX_RUN_GRANTS`]. [`ImportGrants::admit_run`] admits a pick, or a
+//! path below one spelled with plain names, whose resolved path is still below what the pick
+//! resolved to: a link inside a picked folder that points out of it is refused.
 //!
 //! Electron read any path the renderer sent.
 
@@ -46,11 +49,17 @@ pub struct ImportSource {
     pub(crate) resolved: Result<PathBuf, String>,
 }
 
-/// The import dialog's last answer, which [`ImportGrants::admit`] reads once: each string it
-/// returned, and the file that string resolved to then.
+/// How many picks an import run may still read; past it the oldest go.
+pub const MAX_RUN_GRANTS: usize = 4096;
+
+/// What a copy or an import run may read, each pick as the string the picker returned and the
+/// file that string resolved to then.
 #[derive(Debug, Default)]
 pub struct ImportGrants {
+    /// The import dialog's last answer, which [`ImportGrants::admit`] reads once.
     granted: Mutex<HashMap<String, PathBuf>>,
+    /// The picks of import runs, oldest first, which [`ImportGrants::admit_run`] reads once.
+    runs: Mutex<Vec<(String, PathBuf)>>,
 }
 
 /// Why a path of a call may be read, decided from its spelling alone.
@@ -95,43 +104,80 @@ impl ImportGrants {
         admitted
     }
 
+    /// Paths an import run may read next, added to the picks not read yet (module doc). Run
+    /// it off the async executor: it resolves each path.
+    pub fn grant_run(&self, picked: &[PathBuf]) {
+        let resolved: Vec<(String, PathBuf)> = picked
+            .iter()
+            .filter_map(|path| {
+                Some((
+                    path.to_string_lossy().into_owned(),
+                    path.canonicalize().ok()?,
+                ))
+            })
+            .collect();
+        let mut runs = lock(&self.runs);
+        runs.retain(|(key, _)| !resolved.iter().any(|(new, _)| new == key));
+        runs.extend(resolved);
+        let over = runs.len().saturating_sub(MAX_RUN_GRANTS);
+        runs.drain(..over);
+    }
+
     /// Whether an import run may read `paths` (module doc): each is a pick, or below one through
     /// plain names, and resolves to that pick's file or below it. An admitted call takes every
-    /// pick it used; a refused call takes none. A path that does not resolve is refused.
+    /// pick it used; a refused call takes none. A path that does not resolve is refused. Run it
+    /// off the async executor: it resolves each path, with no lock held.
     pub fn admit_run(&self, paths: &[String]) -> Result<(), SourceRefused> {
-        let mut granted = self.lock();
+        let picks = lock(&self.runs).clone();
         let mut used = Vec::with_capacity(paths.len());
         for path in paths {
             let spelled = Path::new(path);
-            let held = granted.iter().find_map(|(key, root)| {
-                let key = Path::new(key);
-                let below = spelled == key || staged_as_spelled(key, spelled);
-                (below
-                    && spelled
-                        .canonicalize()
-                        .is_ok_and(|real| real.starts_with(root)))
-                .then(|| key.to_string_lossy().into_owned())
-            });
-            let Some(key) = held else {
-                tracing::warn!(
-                    scope = "import",
-                    "an import run named a path the import picker did not return; refused"
-                );
-                return Err(SourceRefused::NotPicked);
+            let mut below: Vec<&(String, PathBuf)> = picks
+                .iter()
+                .filter(|(key, _)| {
+                    let key = Path::new(key);
+                    spelled == key || staged_as_spelled(key, spelled)
+                })
+                .collect();
+            let real = if below.is_empty() {
+                None
+            } else {
+                spelled.canonicalize().ok()
             };
-            used.push(key);
+            below.retain(|(_, root)| real.as_ref().is_some_and(|real| real.starts_with(root)));
+            let Some((key, _)) = below.first() else {
+                return Err(not_picked());
+            };
+            used.push(key.clone());
         }
-        for key in used {
-            granted.remove(&key);
+        let mut runs = lock(&self.runs);
+        // A run that started meanwhile may have taken a pick this one needs.
+        if !used
+            .iter()
+            .all(|key| runs.iter().any(|(held, _)| held == key))
+        {
+            return Err(not_picked());
         }
+        runs.retain(|(key, _)| !used.contains(key));
         Ok(())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, PathBuf>> {
-        self.granted
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        lock(&self.granted)
     }
+}
+
+fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    held.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn not_picked() -> SourceRefused {
+    tracing::warn!(
+        scope = "import",
+        "an import run named a path the import picker did not return; refused"
+    );
+    SourceRefused::NotPicked
 }
 
 /// [`ImportGrants::admit`] with the dialog's answer held; every pick it takes joins `taken`.

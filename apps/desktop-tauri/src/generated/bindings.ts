@@ -286,7 +286,8 @@ export const commands = {
 	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
 	/**
 	 *  `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
-	 *  next. A cancel grants nothing and takes back the picks before it, as a new pick does.
+	 *  next, with the picks before it not read yet. A cancel grants nothing. `message` is the
+	 *  panel's message on macOS and shown nowhere else, as Electron's `showOpenDialog` does.
 	 */
 	importPickFiles: (input: ImportPickFilesInput) => __TAURI_INVOKE<ImportPickFilesResult>("import_pick_files", { input }),
 	/**
@@ -644,7 +645,10 @@ export const commands = {
 	ocrLanguagesRetry: () => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_retry"),
 	/**  Stores the chosen languages (English is always added) and starts converging on them. */
 	ocrLanguagesSet: (languages: OcrLanguage[]) => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_set", { languages }),
-	/**  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults. */
+	/**
+	 *  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults,
+	 *  which an import run may then read (`onboarding::detect_and_grant`).
+	 */
 	onboardingDetectSources: () => __TAURI_INVOKE<OnboardingSources>("onboarding_detect_sources"),
 	/**  `onboarding:is-memry-vault`: whether a folder the user picked already has `.memry`. */
 	onboardingIsMemryVault: (path: string) => __TAURI_INVOKE<boolean>("onboarding_is_memry_vault", { path }),

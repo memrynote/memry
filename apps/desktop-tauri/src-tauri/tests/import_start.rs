@@ -4,7 +4,9 @@
 //! keeps every written note with its tasks and writes no other, a name the vault holds is never
 //! written over, and a refused note takes back its checklist tasks. A run reads only what the
 //! import picker returned (`ImportGrants::admit_run`): an unpicked path, or a link below a
-//! picked folder that points out of it, refuses the run before anything is read.
+//! picked folder that points out of it, refuses the run before anything is read. Picks
+//! accumulate until a run reads them, a detected Obsidian vault is granted by main, and a call
+//! refused before reading takes no pick.
 
 use std::fs::{self, File};
 use std::path::Path;
@@ -111,7 +113,7 @@ impl Fixture {
 
     /// What the import picker returns for the source folder.
     fn pick_source(&self) {
-        self.grants.grant(&[self.source.path().to_path_buf()]);
+        self.grants.grant_run(&[self.source.path().to_path_buf()]);
     }
 
     fn start_with(&self, path: &Path) -> Result<Value, Value> {
@@ -348,6 +350,75 @@ fn an_unknown_importer_rejects_with_its_message() {
 }
 
 #[test]
+fn a_call_with_an_unknown_importer_takes_no_pick() {
+    let f = opened(&[]);
+    f.source_file("a.md", "kept\n");
+    f.pick_source();
+
+    let refused = f
+        .mocked
+        .invoke(
+            "import_start",
+            json!({ "input": {
+                "importId": "run-1",
+                "importerId": "nope",
+                "sourcePaths": [f.source.path().to_string_lossy()],
+            } }),
+        )
+        .expect_err("an unknown importer");
+
+    assert_eq!(refused["message"], "Unknown importer: nope", "{refused}");
+    let kept = f
+        .start_with(f.source.path())
+        .expect("the pick is still held");
+    assert_eq!(kept["imported"], 1, "{kept}");
+}
+
+/// The onboarding wizard picks one source per importer, then starts them all.
+#[test]
+fn each_pick_is_read_by_its_own_run_after_later_picks() {
+    let f = opened(&[]);
+    f.source_file("a.md", "first\n");
+    let second = tempfile::tempdir().unwrap();
+    fs::write(second.path().join("b.md"), "second\n").unwrap();
+
+    f.pick_source();
+    f.grants.grant_run(&[second.path().to_path_buf()]);
+    let first = f.start_with(f.source.path()).expect("the first pick");
+    let other = f.start_with(second.path()).expect("the second pick");
+
+    assert_eq!(first["imported"], 1, "{first}");
+    assert_eq!(other["imported"], 1, "{other}");
+    assert_eq!(f.vault_text("Markdown/a.md").as_deref(), Some("first\n"));
+    assert_eq!(f.vault_text("Markdown/b.md").as_deref(), Some("second\n"));
+    let again = f
+        .start_with(f.source.path())
+        .expect_err("the pick was read");
+    assert_eq!(again["code"], "import_path_refused", "{again}");
+}
+
+#[test]
+fn a_detected_obsidian_vault_imports_without_a_pick() {
+    let f = opened(&[]);
+    f.source_file("a.md", "vault\n");
+    let app_data = tempfile::tempdir().unwrap();
+    fs::create_dir(app_data.path().join("obsidian")).unwrap();
+    let registry = json!({ "vaults": { "v1": { "path": f.source.path() } } });
+    fs::write(
+        app_data.path().join("obsidian").join("obsidian.json"),
+        registry.to_string(),
+    )
+    .unwrap();
+
+    let sources = memry_desktop::onboarding::detect_and_grant(app_data.path(), &[], &f.grants);
+    let vault = Path::new(&sources.obsidian_vaults[0].path);
+    let imported = f.start_with(vault).expect("the detected vault");
+
+    assert_eq!(imported["imported"], 1, "{imported}");
+    assert_eq!(f.vault_text("Markdown/a.md").as_deref(), Some("vault\n"));
+}
+
+#[test]
 fn a_path_the_picker_did_not_return_is_refused_and_nothing_is_read() {
     let f = opened(&[]);
     f.source_file("a.md", "secret\n");
@@ -432,7 +503,7 @@ fn a_refused_duplicate_run_leaves_the_first_runs_cancel_to_its_telemetry() {
                     json!({ "input": { "importId": "run-1" } }),
                 )
                 .expect("the cancel");
-                grants.grant(std::slice::from_ref(&source));
+                grants.grant_run(std::slice::from_ref(&source));
                 *answer = Some(start_on(&webview, &source));
             }
         });
@@ -452,4 +523,6 @@ fn a_refused_duplicate_run_leaves_the_first_runs_cancel_to_its_telemetry() {
         .collect();
     assert_eq!(completed.len(), 1, "{queued:?}");
     assert_eq!(completed[0].result.as_deref(), Some("canceled"));
+    f.start_with(f.source.path())
+        .expect("the refused duplicate took no pick");
 }
