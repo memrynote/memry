@@ -1081,8 +1081,8 @@ export const commands = {
 	/**  `inbox:getJobs`. */
 	inboxGetJobs: (input: InboxJobListInput | null) => __TAURI_INVOKE<InboxJobsResponse>("inbox_get_jobs", { input }),
 	/**
-	 *  `inbox:getPatterns`: the empty pattern while no vault is open or when the read fails, as
-	 *  desktop's handler answers.
+	 *  `inbox:getPatterns`: the empty pattern when the inbox cannot open (no vault, no device
+	 *  identity) or the read fails, as desktop's two `try`/`catch` blocks answer.
 	 */
 	inboxGetPatterns: () => __TAURI_INVOKE<CapturePatternView>("inbox_get_patterns"),
 	/**  `inbox:getStaleThreshold`: the default while no vault is open, as desktop's read does. */

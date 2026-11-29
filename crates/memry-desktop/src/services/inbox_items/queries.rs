@@ -402,16 +402,13 @@ impl InboxItems {
         }
         let offset = input.offset.unwrap_or(0);
         let search = input.search.filter(|search| !search.is_empty());
-        // `LIMIT -1`: every archived capture, so the total counts them all.
-        let rows = self.inbox.archived(search, -1, 0)?;
-        let total = u32::try_from(rows.len()).unwrap_or(u32::MAX);
+        let (rows, total) =
+            self.inbox
+                .archived_page(search, i64::from(limit), i64::from(offset))?;
+        let total = u32::try_from(total).unwrap_or(u32::MAX);
         let shape = self.shape();
-        let items: Vec<InboxListItemView> = rows
-            .into_iter()
-            .skip(offset as usize)
-            .take(limit as usize)
-            .map(|row| shape.list_item(row))
-            .collect();
+        let items: Vec<InboxListItemView> =
+            rows.into_iter().map(|row| shape.list_item(row)).collect();
         let shown = u32::try_from(items.len()).unwrap_or(u32::MAX);
         Ok(InboxListResponse {
             has_more: offset.saturating_add(shown) < total,

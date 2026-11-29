@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use memry_core::api::inbox::Inbox;
 use memry_core::domain::inbox::jobs::InboxJobType;
-use memry_core::seams::secure_store::SecureStore;
+use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use serde_json::{Value, json};
 use tauri::Manager;
@@ -224,6 +224,18 @@ fn patterns_hold_the_heatmap_types_domains_and_tags() {
 }
 
 #[test]
+fn patterns_answer_the_empty_pattern_when_the_inbox_cannot_open() {
+    let f = opened();
+    capture(&f, "Note", &["read"]);
+    store(&f).delete(SecureStoreKey::DeviceSigningKey).unwrap();
+
+    let patterns = f.ok("inbox_get_patterns", json!({}));
+    assert_eq!(patterns["typeDistribution"], json!([]));
+    assert_eq!(patterns["topTags"], json!([]));
+    assert_eq!(patterns["timeHeatmap"].as_array().unwrap().len(), 24);
+}
+
+#[test]
 fn the_archive_lists_searches_and_pages_archived_captures() {
     let f = opened();
     let walrus = capture(&f, "Walrus", &[]);
@@ -247,6 +259,18 @@ fn the_archive_lists_searches_and_pages_archived_captures() {
     );
     assert_eq!(ids(&found, "items"), [walrus]);
     assert_eq!(found["total"], 1);
+
+    // Electron's `'%' + search + '%'`, untrimmed: the bodies hold single spaces and end in "body".
+    for search in ["  ", "body "] {
+        let none = f.ok(
+            "inbox_list_archived",
+            json!({ "input": { "search": search } }),
+        );
+        assert_eq!(none["total"], 0, "{search:?}");
+        assert_eq!(none["items"], json!([]), "{search:?}");
+    }
+    let spaced = f.ok("inbox_list_archived", json!({ "input": { "search": " " } }));
+    assert_eq!(spaced["total"], 2);
 
     let page = f.ok("inbox_list_archived", json!({ "input": { "limit": 1 } }));
     assert_eq!(page["items"].as_array().unwrap().len(), 1);

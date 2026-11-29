@@ -58,18 +58,22 @@ pub async fn inbox_get_stats<R: Runtime>(
     .await
 }
 
-/// `inbox:getPatterns`: the empty pattern while no vault is open or when the read fails, as
-/// desktop's handler answers.
+/// `inbox:getPatterns`: the empty pattern when the inbox cannot open (no vault, no device
+/// identity) or the read fails, as desktop's two `try`/`catch` blocks answer.
 #[tauri::command]
 #[specta::specta]
 pub async fn inbox_get_patterns<R: Runtime>(
     app: AppHandle<R>,
 ) -> Result<CapturePatternView, CommandError> {
     blocking("inbox_get_patterns", move || {
-        if app.state::<Session>().current().is_none() {
-            return Ok(CapturePatternView::empty());
-        }
-        Ok(opened(&app)?.patterns().unwrap_or_else(|error| {
+        let items = match opened(&app) {
+            Ok(items) => items,
+            Err(error) => {
+                tracing::warn!(scope = "Inbox", %error, "the inbox is not ready for capture patterns");
+                return Ok(CapturePatternView::empty());
+            }
+        };
+        Ok(items.patterns().unwrap_or_else(|error| {
             tracing::error!(scope = "Inbox", %error, "capture patterns failed");
             CapturePatternView::empty()
         }))
