@@ -295,6 +295,38 @@ fn a_held_vault_whose_folder_is_gone_is_skipped_without_making_its_folder() {
     assert!(!held.exists());
 }
 
+/// The open vault's folder was deleted (unix keeps the open databases alive): its name is free on
+/// disk, but making the downloaded vault there would point the still-open vault's path-based
+/// writes, and its watcher's "vault is back" rescan, at the new vault. The download takes the
+/// next name and the open vault's path stays empty.
+#[cfg(unix)]
+#[test]
+fn the_open_vault_whose_folder_is_gone_keeps_its_name_from_a_download() {
+    let f = fixture();
+    cache(&f, json!([{ "vaultUuid": "uuid-work", "name": "Work" }]));
+    let session = with_session(&f);
+    let parent = f.dir.path().join("Memry");
+    let open = parent.join("work");
+    std::fs::create_dir_all(&open).unwrap();
+    session.open(&open, OpenSource::Select).unwrap();
+    std::fs::remove_dir_all(&open).unwrap();
+
+    let target = f
+        .account
+        .prepare_vault_download(&session, "uuid-work", &parent)
+        .unwrap();
+
+    let folder = parent.join("work-2");
+    assert_eq!(target, DownloadTarget::Provisioned(folder.clone()));
+    assert!(folder.join(".memry/core/data.db").is_file());
+    assert!(!open.exists(), "the open vault's folder is not recreated");
+    assert_eq!(
+        session.current().unwrap().path,
+        open,
+        "the open vault stays"
+    );
+}
+
 /// Windows refuses a folder named after a device (`CON`, `NUL`, `COM1`, ...): a vault named like one downloads into `<slug>-vault`, on every OS, so one name
 /// maps to one folder everywhere.
 #[test]

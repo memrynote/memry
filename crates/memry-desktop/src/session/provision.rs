@@ -99,20 +99,21 @@ impl Session {
 }
 
 impl Session {
-    /// Makes `folder`'s missing parents, then `folder` itself, refusing one that exists or whose
-    /// path a closed vault is still held under (its folder was deleted) as taken. The held check
-    /// comes first and never waits, so a download moves on to the next name at once and a crash
-    /// cannot leave an empty folder under the held name. Runs under the lifecycle queue, which
-    /// every close takes, so no vault becomes held between the check and `create_dir`.
+    /// Makes `folder`'s missing parents, then `folder` itself, refusing as taken one that exists,
+    /// the open vault's path, or a path a closed vault is still held under (in both, the folder
+    /// was deleted): the open or held vault would write into the new folder by path. These checks
+    /// come first and never wait, so a download moves on to the next name at once and a crash
+    /// cannot leave an empty folder under a held name. Runs under the lifecycle queue, which
+    /// every open and close takes, so neither changes between the check and `create_dir`.
     fn create_new_dir(&self, folder: &Path) -> Result<(), SessionError> {
         let taken = || SessionError::FolderExists(folder.display().to_string());
         if let Some(parent) = folder.parent() {
             std::fs::create_dir_all(parent).map_err(|e| not_created(parent, &e))?;
-            // The key `close` stored: the canonical path, which a deleted folder no longer has.
-            let key = folder
-                .file_name()
-                .map_or_else(|| canonical(folder), |name| canonical(parent).join(name));
-            if self.held_now(&key) {
+            let key = deleted_folder_key(folder);
+            let open_here = self
+                .current()
+                .is_some_and(|open| deleted_folder_key(&open.path) == key);
+            if open_here || self.held_now(&key) {
                 return Err(taken());
             }
         }
@@ -120,6 +121,15 @@ impl Session {
             io::ErrorKind::AlreadyExists => taken(),
             _ => not_created(folder, &e),
         })
+    }
+}
+
+/// The key `close` stored for a vault (its canonical path), computed in a way that still works
+/// once the folder is deleted: the canonical parent joined with the folder's name.
+fn deleted_folder_key(folder: &Path) -> PathBuf {
+    match (folder.parent(), folder.file_name()) {
+        (Some(parent), Some(name)) => canonical(parent).join(name),
+        _ => canonical(folder),
     }
 }
 
