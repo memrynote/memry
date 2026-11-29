@@ -86,6 +86,12 @@ export default defineConfig({
   build: {
     outDir: resolve(appRoot, 'dist/renderer'),
     emptyOutDir: true,
+    // The build holds about 3.3 GB of live heap (Rollup's AST and tree-shaking state for ~11k
+    // modules), so `build:renderer*` run vite with a 6 GB heap: V8 aborts once four mark-compacts
+    // in a row end above 80% of the limit while GC dominates (#6053). Gzipping ~75 MB of chunks
+    // for the size report forced exactly those back-to-back mark-compacts at the end of the
+    // build, and a desktop app loads its chunks from disk, so the report goes.
+    reportCompressedSize: false,
     rollupOptions: {
       input: {
         index: resolve(appRoot, 'src/renderer/index.html'),
