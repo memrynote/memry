@@ -71,6 +71,10 @@ impl GoogleSync {
         &self.accounts
     }
 
+    pub(super) fn changed(&self, change: CalendarChange) {
+        (self.on_changed)(change);
+    }
+
     /// `hasGoogleCalendarConnection`.
     pub async fn connected(&self, open: &OpenVault) -> Result<bool, GoogleAccountError> {
         Ok(!self.accounts.local_accounts(open).await?.is_empty())

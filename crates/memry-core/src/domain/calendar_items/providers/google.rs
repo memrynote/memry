@@ -64,6 +64,14 @@ pub fn event_body(input: &Value, zone: &dyn LocalZone) -> Value {
         "extendedProperties".into(),
         json!({ "private": { "memrySourceType": input["sourceType"], "memrySourceId": input["sourceId"] } }),
     );
+    body.extend(extras(input));
+    Value::Object(body)
+}
+
+/// The fields of the push body beyond title, text, place and time: recurrence, attendees,
+/// reminders, visibility and colour, as `toGoogleEventPayload` sends them.
+pub fn extras(input: &Value) -> Map<String, Value> {
+    let mut body = Map::new();
     if let Some(lines) = input["recurrence"].as_array().filter(|l| !l.is_empty()) {
         body.insert("recurrence".into(), json!(lines));
     }
@@ -96,7 +104,7 @@ pub fn event_body(input: &Value, zone: &dyn LocalZone) -> Value {
             body.insert(key.into(), input[key].clone());
         }
     }
-    Value::Object(body)
+    body
 }
 
 /// `mapRemoteEvent`.
@@ -243,7 +251,7 @@ fn upsert_mirror(
 /// Tasks follow the remote start as their due day / time. The binding keeps
 /// the new ETag so the next push sends a current `If-Match`.
 #[allow(clippy::too_many_arguments)]
-fn write_back(
+pub(super) fn write_back(
     conn: &Connection,
     target: &Target,
     event: &Value,
