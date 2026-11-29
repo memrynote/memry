@@ -575,3 +575,4 @@ mod move_vault;
 mod open_hook;
 mod resume;
 mod session_open;
+mod signing_key;
