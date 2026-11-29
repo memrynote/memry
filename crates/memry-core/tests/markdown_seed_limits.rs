@@ -32,6 +32,9 @@ fn within(label: &str, markdown: String, limit: Duration) -> SeedPlan {
     let size = markdown.len();
     let (plan, elapsed) = planned(markdown);
     eprintln!("{label}: {size} bytes in {elapsed:?}");
+    // timing-bound: a complexity watchdog, as #5914 marked the seed's twin. The linear plan
+    // takes milliseconds in a debug build, and the quadratic or exponential pass it guards
+    // against takes seconds.
     assert!(
         elapsed < limit,
         "{label}: {size} bytes took {elapsed:?}, over {limit:?}"

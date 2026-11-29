@@ -471,6 +471,8 @@ mod markdown_memry_parse_vectors;
 mod markdown_pm_vectors;
 #[path = "markdown_seed_corpus_vectors.rs"]
 mod markdown_seed_corpus_vectors;
+#[path = "markdown_seed_limits.rs"]
+mod markdown_seed_limits;
 #[path = "markdown_seed_vectors.rs"]
 mod markdown_seed_vectors;
 #[path = "markdown_serialize_vectors.rs"]
