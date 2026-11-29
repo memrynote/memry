@@ -816,6 +816,8 @@ Color and underline are kept on separate nested spans, so an older version of Me
 
 Note snippets (search results, note lists) and journal previews show the colored or underlined text without the span tags.
 
+A span tag that lands in a code block's language, a comment or a link address colors nothing there and keeps its characters as typed.
+
 Formatting applied in MemryNote round-trips. Underline written any other way — Obsidian's `<u>` tags, for example — is not read back, and is dropped the next time MemryNote saves the note.
 
 ### Text alignment
