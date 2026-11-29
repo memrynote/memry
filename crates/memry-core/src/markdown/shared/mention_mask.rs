@@ -161,6 +161,7 @@ fn mask(markdown: &str) -> String {
         &mut |source, _, _| blank(source),
         "<!--",
         "<!--",
+        false,
     );
     let mut out = String::with_capacity(masked.len());
     let mut at = 0;

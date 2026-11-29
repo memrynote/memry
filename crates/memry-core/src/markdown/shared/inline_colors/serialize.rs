@@ -95,7 +95,7 @@ impl Group {
 
     fn close_underline(&mut self) {
         if self.open_underline {
-            self.push_token(CLOSE_TOKEN);
+            self.push_token(&CLOSE_TOKEN);
             self.open_underline = false;
         }
     }
@@ -103,7 +103,7 @@ impl Group {
     fn close_group(&mut self) {
         self.close_underline();
         if self.open_colors.take().is_some() {
-            self.push_token(CLOSE_TOKEN);
+            self.push_token(&CLOSE_TOKEN);
         }
     }
 }
@@ -113,7 +113,7 @@ impl Wrapper {
         let open = open_token(self.index);
         self.index += 1;
         self.replacements.set(open.clone(), html);
-        self.replacements.set(CLOSE_TOKEN.to_owned(), "</span>");
+        self.replacements.set(CLOSE_TOKEN.clone(), "</span>");
         group.push_token(&open);
     }
 

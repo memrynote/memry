@@ -138,13 +138,16 @@ fn group_non_empty<'a>(pattern: &Regex, haystack: &'a [u8]) -> Option<&'a [u8]> 
     group(&pattern.captures(haystack)?, 1).filter(|label| !label.is_empty())
 }
 
-/// The HTML with every lifted image moved, or `None` when there was none to lift.
-pub fn lift_images_out_of_text_blocks(html: &str) -> Option<String> {
+/// The HTML with every lifted image moved, or `None` when there was none to
+/// lift. With `list_items`, a list item's `<p>` is a text block too, whose
+/// images become the item's child blocks.
+pub fn lift_images_out_of_text_blocks(html: &str, list_items: bool) -> Option<String> {
     let bytes = html.as_bytes();
     let mut out: Vec<u8> = Vec::new();
     let mut copied = 0usize;
-    let mut depth = 0usize;
-    let mut block: Option<(String, usize)> = None;
+    let mut open: Vec<String> = Vec::new();
+    // The open text block: its tag, where its inside starts, and its depth.
+    let mut block: Option<(String, usize, usize)> = None;
 
     for caps in tag_pattern().captures_iter(bytes) {
         let (Some(token), Some(raw_tag)) = (caps.get(0), caps.get(2)) else {
@@ -156,18 +159,21 @@ pub fn lift_images_out_of_text_blocks(html: &str) -> Option<String> {
         }
         let closing = caps.get(1).is_some_and(|m| !m.is_empty());
         if !closing {
-            if depth == 0 && is_text_block_tag(&tag) {
-                block = Some((tag, token.end()));
+            let in_item = list_items && tag == "p" && open.last().is_some_and(|t| t == "li");
+            if block.is_none() && is_text_block_tag(&tag) && (open.is_empty() || in_item) {
+                block = Some((tag.clone(), token.end(), open.len()));
             }
-            depth += 1;
+            open.push(tag);
             continue;
         }
-        depth = depth.saturating_sub(1);
-        if depth > 0 {
+        open.pop();
+        let Some((block_tag, inner_start, depth)) = &block else {
+            continue;
+        };
+        if *depth != open.len() {
             continue;
         }
-        if let Some((block_tag, inner_start)) = &block
-            && *block_tag == tag
+        if *block_tag == tag
             && let Some(split) = split_images_out(&bytes[*inner_start..token.start()], tag != "p")
         {
             out.extend_from_slice(&bytes[copied..*inner_start]);

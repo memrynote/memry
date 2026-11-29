@@ -7,9 +7,13 @@ use regex::{Captures, Regex};
 use serde::Serialize;
 
 use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
-use crate::markdown::shared::empty_lines::split_by_code_fences;
+use crate::markdown::shared::empty_lines::{JS_WS, split_by_code_fences};
+use crate::markdown::shared::mask_word::mask_word;
 
-const HARD_BREAK_TOKEN_PREFIX: &str = "MEMRYHBK";
+/// `MEMRYHBK<word>`: the token carries the mask word, so no text an author
+/// wrote spells one.
+static HARD_BREAK_TOKEN_PREFIX: LazyLock<String> =
+    LazyLock::new(|| format!("MEMRYHBK{}", mask_word()));
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MaskedHardBreaks {
@@ -197,10 +201,37 @@ fn has_link_syntax(line: &str) -> bool {
 static TASK_ITEM_BOX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^([ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+)\[[ xX]\]").expect("static pattern")
 });
-static JOINED_BREAK: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"MEMRYHBK[0-9]+;<br>").expect("static pattern"));
-static HARD_BREAK_TOKEN: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"MEMRYHBK([0-9]+);").expect("static pattern"));
+static JOINED_BREAK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!("{}[0-9]+;<br>", *HARD_BREAK_TOKEN_PREFIX)).expect("static pattern")
+});
+static HARD_BREAK_TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!("{}([0-9]+);", *HARD_BREAK_TOKEN_PREFIX)).expect("static pattern")
+});
+/// `TABLE_DELIMITER_ROW`: a table's delimiter row, which makes the pipe line
+/// above it a header.
+static TABLE_DELIMITER_ROW: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"^[{JS_WS}]*(?:\|[{JS_WS}]*)?:?-+:?[{JS_WS}]*(?:\|[{JS_WS}]*:?-+:?[{JS_WS}]*)*(?:\|[{JS_WS}]*)?$"
+    ))
+    .expect("static pattern")
+});
+
+/// `^<br\s*\/?>(?![^\S\n]*<br\b)(?=[^\S\n]*\S)` (any case): `line` opens
+/// with a `<br>` that text, not another `<br>`, follows.
+fn opens_with_br_before_text(line: &str) -> bool {
+    let Some(end) = br_tag_end(line, 0) else {
+        return false;
+    };
+    let rest = line[end..].trim_start_matches(is_blank);
+    let Some(next) = rest.chars().next() else {
+        return false;
+    };
+    let bytes = rest.as_bytes();
+    let another_br = bytes.len() >= 3
+        && bytes[..3].eq_ignore_ascii_case(b"<br")
+        && !rest[3..].chars().next().is_some_and(is_word_char);
+    !is_js_whitespace(next) && !another_br
+}
 
 /// `line.replace(TASK_ITEM_BOX, keep ? '$1' : '')`.
 fn without_task_box(line: &str, keep_prefix: bool) -> String {
@@ -264,9 +295,28 @@ fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>) -> String {
     let mut lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
     let mut in_other_block = false;
     let mut in_list_item = false;
+    let mut in_table = false;
     let mut index = 0;
     while index < lines.len() {
         let line = lines[index].clone();
+        // A table row is one line, so its trailing `\` is the last cell's text.
+        let next = lines.get(index + 1).map_or("", String::as_str);
+        if !line.contains('|') {
+            in_table = false;
+        } else if next.contains('|') && TABLE_DELIMITER_ROW.is_match(next) {
+            in_table = true;
+        }
+        // BlockNote ends a list item at a lazy line and opens a paragraph on
+        // it, so a `<br>` opening that line opens a paragraph: a hard break.
+        if has_br
+            && in_list_item
+            && !is_not_paragraph_line(&line)
+            && !is_block_start(&line)
+            && opens_with_br_before_text(&line)
+        {
+            breaks.push(String::new());
+            lines[index] = format!("{}{};{line}", *HARD_BREAK_TOKEN_PREFIX, breaks.len() - 1);
+        }
         if js_trim(&line).is_empty() {
             in_other_block = false;
         } else if is_not_paragraph_line(&line) {
@@ -284,7 +334,7 @@ fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>) -> String {
         if has_br && !in_other_block && !has_link_syntax(&line) {
             lines[index] = replace_mid_line_breaks(&line, &mut |tag| {
                 breaks.push(String::new());
-                format!("{HARD_BREAK_TOKEN_PREFIX}{};{tag}", breaks.len() - 1)
+                format!("{}{};{tag}", *HARD_BREAK_TOKEN_PREFIX, breaks.len() - 1)
             });
         }
         if index == lines.len() - 1 || js_trim(&lines[index + 1]).is_empty() {
@@ -302,7 +352,7 @@ fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>) -> String {
             join_with_break(&mut lines, index);
             continue;
         }
-        if js_trim(&line).is_empty() || !is_hard_break_line(&line) {
+        if in_table || js_trim(&line).is_empty() || !is_hard_break_line(&line) {
             index += 1;
             continue;
         }
@@ -311,8 +361,9 @@ fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>) -> String {
         if let Some(start) = hard_break_start(&current) {
             breaks.push(current[start..].to_owned());
             lines[index] = format!(
-                "{}{HARD_BREAK_TOKEN_PREFIX}{};",
+                "{}{}{};",
                 &current[..start],
+                *HARD_BREAK_TOKEN_PREFIX,
                 breaks.len() - 1
             );
         }
@@ -451,7 +502,7 @@ fn address_keeps_split(paragraph: &str) -> bool {
 /// break in the document, and delete any that lost its newline. For one inline
 /// text run of prose.
 pub fn unmask_hard_breaks(text: &str) -> String {
-    if !text.contains(HARD_BREAK_TOKEN_PREFIX) {
+    if !text.contains(HARD_BREAK_TOKEN_PREFIX.as_str()) {
         return text.to_owned();
     }
     let mut out = String::new();
@@ -478,7 +529,7 @@ pub fn unmask_hard_breaks(text: &str) -> String {
 /// Put back the exact spelling each token replaced, for one inline text run of
 /// a code block. A token with no recorded spelling is deleted.
 pub fn restore_hard_break_spelling(text: &str, breaks: &[String]) -> String {
-    if !text.contains(HARD_BREAK_TOKEN_PREFIX) {
+    if !text.contains(HARD_BREAK_TOKEN_PREFIX.as_str()) {
         return text.to_owned();
     }
     HARD_BREAK_TOKEN
@@ -495,5 +546,5 @@ pub fn restore_hard_break_spelling(text: &str, breaks: &[String]) -> String {
 
 /// True when the text still carries a token, so callers can skip the walk.
 pub fn has_hard_break_token(text: &str) -> bool {
-    text.contains(HARD_BREAK_TOKEN_PREFIX)
+    text.contains(HARD_BREAK_TOKEN_PREFIX.as_str())
 }

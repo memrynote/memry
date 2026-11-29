@@ -46,36 +46,36 @@ const DIGESTS: Record<string, string> = {
   'markdown-convert/blocknote-0.47.1.json':
     '2e68cd6751160bd03b3edef8851a250bdddff55d25370df086784f1ba3e740b9',
   'markdown-convert/md-to-html.json':
-    '758393245a534330b35c1e9fc08e9599869c6abe855e10ad9a63f2cf779581ed',
+    'dca382197c3f0856b7f6fda4bc9b9ab60ea4884160dc556eead0d77da414415b',
   'markdown-convert/html-to-blocks.json':
-    'd9ce1448037baba8c72ca5bf0fc547972c65b3ba3e5dd917a92940642789be5d',
-  'markdown-convert/parse.json': 'a2738ed2b4a9ad319804671d142672e6a242a91b93c82ab337ce63e55c995970',
+    'e431d6bc5412b78b9f31f51710452e4462b924022324ef0a3f6a9471da8c82d1',
+  'markdown-convert/parse.json': 'a06198a3c21947ba99ea16e302165866879480458baae39bc93830e685bac91d',
   'markdown-convert/memry-parse.json':
-    '19a2f83f51c1c6d2efe29e942850338e87d9d029f4ef3f430f025802ef7633fd',
+    'c124698d501eeaf95adf8a721c044fa23076e7771931fa7fdee38e19bf318683',
   'markdown-convert/serialize.json':
-    '690d11fc907506b14f789e5de739003ee04a2fa9edbaf6590a355d2a45becbd9',
+    '10c4d855dafe6dec5447d213165a0a4ac8f7a8e4c24f2a577715689abbc37f52',
   'markdown-convert/layer-text.json':
-    'fac18a76fd3eccbf47131e5e6d3031fbb14fe22bf513517e5906e5de4671f781',
+    '2e6945092f501ab35b7cfde6c7aa5134ceb08d1a95d0ab8a31941a163f323765',
   'markdown-convert/layer-markers.json':
-    'cf89c45fdb53f596f430008971629d8869f349db056a91474645a14b924bd3d8',
+    '1674a2d8712de1eacfa255a6285b3b062531efef5427cf2fb7b6ccb9a258b8a8',
   'markdown-convert/layer-blocks.json':
-    '65aa694c4c2424bff35a7789426c90fec5a953f6772e26fa8a2f56b358dc12ce',
+    'f5f0ec84391c6f467da1a16119ae0222e90c25275c1ab4a6447d033761931735',
   'markdown-convert/layer-critic.json':
-    'ef57f45ca18448f7370826a344b7be9beb1d1c408dc7a2d5e4aae24c30295a2c',
+    'a3006b9712b2caaa8edc923775279ba5b8ff57e1527e51746475d6a1b52b60fb',
   'markdown-convert/grammar-corpus.json':
-    'ddb8b07bfd6973c7b3e57f7260842246f09da783bd2f69b9945f2bc0fd7f77bc',
+    'd37e531f79209c5a7615d4d9c62e0379c4cc15321c1fbcf1d3fce0344266b171',
   'markdown-convert/seed-corpus.json':
     'bbd5a8ffc5a6e114e1d6ea4a380b4223d926225a134a4c0ac047dc4d52f0d4cd',
   'markdown-convert/seed-doc.json':
-    '4224df65a139fcfca6626aa11a521263b66bb71ead61c41e7e4cc122e4e86120',
+    '8de104dcb3cf50610aae22fa77b0622e1fb1c9140eadde6ff3c5cced9c965aba',
   'markdown-convert/roundtrip.json':
-    '575469bf12ebd7a9ef1396ead29ab95d5b4325e0922eddada8335adff88598c7',
+    '378af4284063ae4a481f8896f5a001241dbb475dab023b5952c356cb7b49765c',
   'markdown-convert/blocks.json':
-    '3744a894d999c14dc7ce772c2c0cc1ba9216d4a9c340d454f5f438ab9f42d9ac',
+    '6115e09a9f073f08f26b9090356d54b2a5c3206dba7afc4dcc85a91aca5d45d2',
   'markdown-convert/serialize-doc.json':
-    '843b6e4ab93bbb4bbc53add2e70197ae961b592ca4c4ca4ae3acbca2b1593ef6',
+    'f18176d4d332e6ffa8e82d82ddfe6f7f1ae0153e273ecc5d5a95c8ed4ad23b8b',
   'markdown-convert/replace-body.json':
-    '390ab5b912181900f9651c3cfd1c12703e656d675b05e0e517e1c898a2197db2'
+    'f70fd5af8d5444f9be9398674ec925b17f8f5f570c8406d78893eea186ea6431'
 }
 
 const OPS_PER_FILE: Record<string, Record<string, number>> = {
@@ -90,21 +90,21 @@ const OPS_PER_FILE: Record<string, Record<string, number>> = {
   'markdown-convert/markdown-class.json': { classify: 23 },
   'markdown-convert/pm-schema.json': { schema: 1, 'match-sweep': 13, 'find-wrapping': 13 },
   'markdown-convert/yxml.json': { 'yxml-read': 93, 'yxml-roundtrip': 93 },
-  'markdown-convert/md-to-html.json': { 'md-to-html': 838 },
+  'markdown-convert/md-to-html.json': { 'md-to-html': 1005 },
   'markdown-convert/html-to-blocks.json': { 'html-to-blocks': 220 },
-  'markdown-convert/parse.json': { 'bn-parse': 838 },
-  'markdown-convert/memry-parse.json': { 'memry-parse': 746 },
-  'markdown-convert/serialize.json': { 'serialize-blocks': 189, 'serialize-seed': 746 },
-  'markdown-convert/layer-text.json': { fn: 13092 },
-  'markdown-convert/layer-markers.json': { fn: 3245 },
-  'markdown-convert/layer-blocks.json': { fn: 5131 },
-  'markdown-convert/layer-critic.json': { fn: 3013 },
+  'markdown-convert/parse.json': { 'bn-parse': 1005 },
+  'markdown-convert/memry-parse.json': { 'memry-parse': 913 },
+  'markdown-convert/serialize.json': { 'serialize-blocks': 189, 'serialize-seed': 913 },
+  'markdown-convert/layer-text.json': { fn: 14112 },
+  'markdown-convert/layer-markers.json': { fn: 3320 },
+  'markdown-convert/layer-blocks.json': { fn: 5632 },
+  'markdown-convert/layer-critic.json': { fn: 3699 },
   'markdown-convert/grammar-corpus.json': { 'corpus-note': 454 },
   'markdown-convert/seed-corpus.json': { 'corpus-note': 250 },
-  'markdown-convert/seed-doc.json': { 'doc-seed': 761 },
-  'markdown-convert/roundtrip.json': { 'doc-serialize': 761 },
-  'markdown-convert/blocks.json': { 'doc-blocks': 854 },
-  'markdown-convert/serialize-doc.json': { 'doc-serialize': 541, 'doc-repair-ids': 1 },
+  'markdown-convert/seed-doc.json': { 'doc-seed': 928 },
+  'markdown-convert/roundtrip.json': { 'doc-serialize': 928 },
+  'markdown-convert/blocks.json': { 'doc-blocks': 1021 },
+  'markdown-convert/serialize-doc.json': { 'doc-serialize': 584, 'doc-repair-ids': 1 },
   'markdown-convert/replace-body.json': { 'doc-replace': 44 }
 }
 

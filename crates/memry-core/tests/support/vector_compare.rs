@@ -127,3 +127,52 @@ pub fn canonical_json(value: &Json) -> String {
 pub fn json_equal(expected: &Json, actual: &Json) -> Result<(), String> {
     bytes_equal(&canonical_json(expected), &canonical_json(actual))
 }
+
+/// The word the oracle shows every per-process random placeholder word as
+/// (`fns/text.ts` `FIXED_WORD`). The comment and link words are pinned to it;
+/// the mask word (`mask_word()`) is not, so it is swapped as `fixed()` does.
+pub const FIXED_WORD: &str = "ABCDEFGHIJKL";
+
+/// Swaps `FIXED_WORD` for the process mask word in a case's arguments, keeping
+/// the comment and link placeholders, whose words are pinned to `FIXED_WORD`.
+pub fn mask_word_in(value: &Json) -> Json {
+    let pinned = [
+        format!("MEMRYCMT{FIXED_WORD}"),
+        format!("MEMRYLNK{FIXED_WORD}"),
+    ];
+    map_strings(value, &|s| {
+        let mut out = s.to_owned();
+        for (i, prefix) in pinned.iter().enumerate() {
+            out = out.replace(prefix, &format!("\u{0}{i}\u{0}"));
+        }
+        out = out.replace(
+            FIXED_WORD,
+            memry_core::markdown::shared::mask_word::mask_word(),
+        );
+        for (i, prefix) in pinned.iter().enumerate() {
+            out = out.replace(&format!("\u{0}{i}\u{0}"), prefix);
+        }
+        out
+    })
+}
+
+/// Shows the process mask word in a result as `FIXED_WORD`.
+pub fn mask_word_out(value: &Json) -> Json {
+    map_strings(value, &|s| {
+        s.replace(
+            memry_core::markdown::shared::mask_word::mask_word(),
+            FIXED_WORD,
+        )
+    })
+}
+
+fn map_strings(value: &Json, f: &dyn Fn(&str) -> String) -> Json {
+    match value {
+        Json::String(s) => Json::String(f(s)),
+        Json::Array(items) => Json::Array(items.iter().map(|v| map_strings(v, f)).collect()),
+        Json::Object(map) => {
+            Json::Object(map.iter().map(|(k, v)| (f(k), map_strings(v, f))).collect())
+        }
+        other => other.clone(),
+    }
+}

@@ -44,7 +44,7 @@ use memry_core::markdown::shared::task_block::{
     strip_task_block_suffixes,
 };
 use serde_json::{Value as Json, json};
-use support::vector_compare::{Failures, json_equal};
+use support::vector_compare::{Failures, json_equal, mask_word_in, mask_word_out};
 use support::vector_file;
 
 /// The result of one function: a JSON value, or `Err` where the TypeScript throws.
@@ -399,21 +399,23 @@ fn markers_layer_vectors() {
     for case in vectors["cases"].as_array().expect("cases") {
         let id = case["id"].as_str().expect("id");
         let name = case["input"]["fn"].as_str().expect("fn");
-        let args = case["input"]["args"].as_array().expect("args");
+        let args = mask_word_in(&case["input"]["args"]);
+        let args = args.as_array().expect("args");
         *per_group
             .entry(id.split('/').next().unwrap_or("").to_owned())
             .or_default() += 1;
         *functions.entry(name.to_owned()).or_default() += 1;
-        let outcome = match dispatch(name, args) {
-            None => Err(format!("no Rust dispatch for {name}")),
-            Some(actual) => match (case["expected"]["status"].as_str(), actual) {
-                (Some("ok"), Ok(actual)) => json_equal(&case["expected"]["output"], &actual),
-                (Some("ok"), Err(e)) => Err(format!("failed: {e}")),
-                (Some("error"), Ok(_)) => Err("the oracle threw, the port did not".into()),
-                (Some("error"), Err(_)) => Ok(()),
-                _ => Err("unknown status".into()),
-            },
-        };
+        let outcome =
+            match dispatch(name, args).map(|actual| actual.map(|value| mask_word_out(&value))) {
+                None => Err(format!("no Rust dispatch for {name}")),
+                Some(actual) => match (case["expected"]["status"].as_str(), actual) {
+                    (Some("ok"), Ok(actual)) => json_equal(&case["expected"]["output"], &actual),
+                    (Some("ok"), Err(e)) => Err(format!("failed: {e}")),
+                    (Some("error"), Ok(_)) => Err("the oracle threw, the port did not".into()),
+                    (Some("error"), Err(_)) => Ok(()),
+                    _ => Err("unknown status".into()),
+                },
+            };
         failures.check(id, outcome);
     }
     println!(

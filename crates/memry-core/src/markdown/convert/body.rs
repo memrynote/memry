@@ -2,21 +2,26 @@
 //! column and toggle regions, blank-line gaps, marker lines, nesting markers
 //! and the callout, math and quote claims, down to BlockNote's own parse.
 
+use std::borrow::Cow;
+
 use serde_json::{Map, Value as Json, json};
 use url::Url;
 
 use super::{BlockSerializer, ConvertError, EmbedResolver};
 use crate::markdown::frontmatter::js::js_trim;
+use crate::markdown::schema::blocks::block_starts::opens_block;
 use crate::markdown::schema::blocks::callout::{read_callout_run, resolve_callout_run};
 use crate::markdown::schema::blocks::embeds::{
     bookmark_line_url, parse_whiteboard_line, parse_youtube_embed_line,
 };
 use crate::markdown::schema::blocks::file::{is_file_block_line, parse_file_block_marker};
+use crate::markdown::schema::blocks::item_children::lift_item_child_runs;
 use crate::markdown::schema::blocks::math::read_math_run;
 use crate::markdown::schema::blocks::toggle::{ToggleContentSegment, split_markdown_by_toggles};
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::columns::{
-    ColumnContentSegment, build_column_list_block, split_markdown_by_column_regions,
+    ColumnContentSegment, build_column_list_block, column_settings_for,
+    column_widths_from_settings, split_markdown_by_column_regions,
 };
 use crate::markdown::schema::parse_markdown::parse_markdown_to_blocks_repaired;
 use crate::markdown::schema::quote::{
@@ -31,7 +36,9 @@ use crate::markdown::shared::empty_lines::{
     MarkdownSegment, extract_wiki_image_embed_refs, rewrite_wiki_image_embeds,
     separate_block_images, split_markdown_preserving_blanks,
 };
-use crate::markdown::shared::html_comments::mask_html_comments;
+use crate::markdown::shared::html_comments::{
+    decode_html_comment_tokens, encode_html_comment_token, mask_html_comments,
+};
 use crate::markdown::shared::inline_colors::{apply_inline_color_tokens, mask_inline_color_spans};
 use crate::markdown::shared::markdown_fences::FenceTracker;
 
@@ -43,6 +50,10 @@ pub struct BodyParser<'a> {
     /// False parses as builds before #2741 did, dropping every HTML comment
     /// (`parsesHtmlComments()`).
     pub html_comments: bool,
+    /// False reads quotes, callouts, math and tables as builds before lossless
+    /// blocks did, for a source one of them recorded
+    /// (`MarkdownSourceRecord.losslessBlocks`, `legacyBlocks` in the TypeScript).
+    pub lossless_blocks: bool,
 }
 
 fn empty_paragraph() -> Json {
@@ -109,12 +120,61 @@ fn parse_custom_block_marker_line(line: &str) -> Option<Json> {
     None
 }
 
+/// `withMarkerImages`: each image block whose `![name](url)` line would be a
+/// marker, as that marker's block. The writer puts an image on a line of its
+/// own, which the next seed reads as the marker, so an image the parser lifted
+/// out of text changed kind on the next open.
+fn with_marker_images(blocks: &mut [Json]) {
+    for block in blocks.iter_mut() {
+        if let Some(Json::Array(children)) = block.get_mut("children") {
+            with_marker_images(children);
+        }
+        if block.get("type").and_then(Json::as_str) != Some("image") {
+            continue;
+        }
+        let props = block.get("props");
+        let field = |key: &str| props.and_then(|p| p.get(key));
+        let (Some(Json::String(url)), Some(Json::String(name))) = (field("url"), field("name"))
+        else {
+            continue;
+        };
+        let captioned = match field("caption") {
+            None | Some(Json::Null) => false,
+            Some(Json::Bool(b)) => *b,
+            Some(Json::String(s)) => !s.is_empty(),
+            Some(Json::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+            Some(_) => true,
+        };
+        if captioned {
+            continue;
+        }
+        if let Some(marker) = parse_custom_block_marker_line(&format!("![{name}]({url})")) {
+            *block = marker;
+        }
+    }
+}
+
+/// `withCommentBytes`: every HTML comment token left in a string of the
+/// blocks, as the comment's bytes. The parse turns tokens in text into
+/// `htmlComment` nodes, but one inside an image's alt or address, a link's
+/// address or a `$$` block lands in a prop, and the token's word is drawn per
+/// process.
+fn with_comment_bytes(value: &mut Json) {
+    match value {
+        Json::String(text) => *text = decode_html_comment_tokens(text),
+        Json::Array(items) => items.iter_mut().for_each(with_comment_bytes),
+        Json::Object(map) => map.values_mut().for_each(with_comment_bytes),
+        _ => {}
+    }
+}
+
 impl BodyParser<'_> {
     /// `parseMarkdownToBlocks(editor, md)`.
     fn parse_md(&self, markdown: &str) -> Result<Vec<Json>, ConvertError> {
         Ok(parse_markdown_to_blocks_repaired(
             markdown,
             self.html_comments,
+            self.lossless_blocks,
         )?)
     }
 
@@ -137,14 +197,16 @@ impl BodyParser<'_> {
         // HTML comments come off before anything splits the note into lines, so a
         // multi-line comment holding blank lines or a fence stays one comment.
         let masked = if self.html_comments {
-            mask_html_comments(markdown)
+            mask_html_comments(markdown, self.lossless_blocks)
         } else {
             markdown.to_owned()
         };
         let with_embeds = self.resolve_embeds(&masked, note_path);
         let colored = mask_inline_color_spans(&separate_block_images(&with_embeds));
         let blocks = self.parse_masked_markdown(&colored.text, false)?;
-        Ok(apply_inline_color_tokens(&blocks, &colored.spans))
+        let mut blocks = apply_inline_color_tokens(&blocks, &colored.spans);
+        blocks.iter_mut().for_each(with_comment_bytes);
+        Ok(blocks)
     }
 
     fn parse_masked_markdown(
@@ -158,7 +220,25 @@ impl BodyParser<'_> {
         let mut blocks = Vec::new();
         for segment in split_markdown_by_column_regions(markdown) {
             match &segment {
-                ColumnContentSegment::Columns { .. } => {
+                ColumnContentSegment::Columns {
+                    region_id,
+                    settings,
+                    columns,
+                } => {
+                    // The settings the writer writes for the region: one read
+                    // without a settings fence, or with one that miscounts its
+                    // columns, held other settings than the next seed of its write.
+                    let settings = if self.lossless_blocks {
+                        let widths = column_widths_from_settings(settings, columns.len());
+                        column_settings_for(settings, &widths)
+                    } else {
+                        settings.clone()
+                    };
+                    let segment = ColumnContentSegment::Columns {
+                        region_id: region_id.clone(),
+                        settings,
+                        columns: columns.clone(),
+                    };
                     let block = build_column_list_block(
                         &segment,
                         &mut |body| {
@@ -250,10 +330,15 @@ impl BodyParser<'_> {
 
     fn parse_content_with_markers(&self, text: &str) -> Result<Vec<Json>, ConvertError> {
         let mut blocks: Vec<Json> = Vec::new();
-        let mut buffer: Vec<&str> = Vec::new();
+        let mut buffer: Vec<Cow<str>> = Vec::new();
         let mut pending: Vec<SidecarPatch> = Vec::new();
         let mut fence = FenceTracker::new();
-        let lines: Vec<String> = text.split('\n').map(str::to_owned).collect();
+        let split: Vec<String> = text.split('\n').map(str::to_owned).collect();
+        let lines = if self.lossless_blocks {
+            lift_item_child_runs(&split)
+        } else {
+            split
+        };
 
         let apply_pending = |pending: &mut Vec<SidecarPatch>, block: Option<&mut Json>| {
             if let Some(block) = block {
@@ -263,7 +348,7 @@ impl BodyParser<'_> {
             }
             pending.clear();
         };
-        let flush = |buffer: &mut Vec<&str>,
+        let flush = |buffer: &mut Vec<Cow<str>>,
                      pending: &mut Vec<SidecarPatch>,
                      blocks: &mut Vec<Json>|
          -> Result<(), ConvertError> {
@@ -279,6 +364,9 @@ impl BodyParser<'_> {
             });
             if let Some(e) = failure {
                 return Err(e);
+            }
+            if self.lossless_blocks {
+                with_marker_images(&mut parsed);
             }
             let first = parsed.iter().position(|b| !is_block_nesting_marker(b));
             apply_pending(pending, first.map(|i| &mut parsed[i]));
@@ -297,19 +385,33 @@ impl BodyParser<'_> {
                 let after_sidecar = buffer.is_empty() && !pending.is_empty();
                 let at_paragraph_start =
                     i == 0 || js_trim(&lines[i - 1]).is_empty() || after_sidecar;
-                if let Some(run) =
-                    read_callout_run(&lines, i, at_paragraph_start, self.callout_types)
-                    && let Some(claimed) = resolve_callout_run(
-                        &run,
-                        self.callout_types,
-                        &mut |md| self.parse_md(md).map_err(|e| e.to_string()),
-                        &mut |blocks| {
-                            self.serializer
-                                .serialize_blocks(blocks)
-                                .map_err(|e| e.to_string())
-                        },
-                    )
-                    .map_err(ConvertError::Serialize)?
+                // A lossless read claims where BlockNote opens a block of its
+                // own. A bare `[!info]` still wants a paragraph start: under
+                // text it is that text.
+                let at_block_start = at_paragraph_start
+                    || (self.lossless_blocks && opens_block(&lines, i, i - buffer.len()));
+                let callout_start = if line.starts_with('>') {
+                    at_block_start
+                } else {
+                    at_paragraph_start
+                };
+                if let Some(run) = read_callout_run(
+                    &lines,
+                    i,
+                    callout_start,
+                    self.callout_types,
+                    self.lossless_blocks,
+                ) && let Some(claimed) = resolve_callout_run(
+                    &run,
+                    self.callout_types,
+                    &mut |md| self.parse_md(md).map_err(|e| e.to_string()),
+                    &mut |blocks| {
+                        self.serializer
+                            .serialize_blocks(blocks, self.callout_types)
+                            .map_err(|e| e.to_string())
+                    },
+                )
+                .map_err(ConvertError::Serialize)?
                 {
                     flush(&mut buffer, &mut pending, &mut blocks)?;
                     let props =
@@ -328,7 +430,7 @@ impl BodyParser<'_> {
                     i = run.end;
                     continue;
                 }
-                if let Some(math) = read_math_run(&lines, i, at_paragraph_start) {
+                if let Some(math) = read_math_run(&lines, i, at_block_start, self.lossless_blocks) {
                     flush(&mut buffer, &mut pending, &mut blocks)?;
                     let mut block = block_of("mathBlock", json!({"latex": math.latex}), None, None);
                     apply_pending(&mut pending, Some(&mut block));
@@ -339,14 +441,15 @@ impl BodyParser<'_> {
                     i = math.end;
                     continue;
                 }
-                if at_paragraph_start
-                    && let Some(run) = read_structured_quote_run(&lines, i)
+                if at_block_start
+                    && let Some(run) =
+                        read_structured_quote_run(&lines, i, self.lossless_blocks, true)
                     && let Some(claimed) = resolve_quote_run(
                         &run,
                         &mut |md| self.parse_md(md).map_err(|e| e.to_string()),
                         &mut |blocks| {
                             self.serializer
-                                .serialize_blocks(blocks)
+                                .serialize_blocks(blocks, self.callout_types)
                                 .map_err(|e| e.to_string())
                         },
                     )
@@ -389,7 +492,15 @@ impl BodyParser<'_> {
                 i += 1;
                 continue;
             }
-            buffer.push(line);
+            // A file marker whose JSON does not read keeps its bytes as a
+            // comment. Left to the parser, it went as raw HTML.
+            if !inside_fence && self.lossless_blocks && is_file_block_line(trimmed) {
+                let token = encode_html_comment_token(trimmed);
+                buffer.push(Cow::Owned(line.replacen(trimmed, &token, 1)));
+                i += 1;
+                continue;
+            }
+            buffer.push(Cow::Borrowed(line));
             i += 1;
         }
         flush(&mut buffer, &mut pending, &mut blocks)?;

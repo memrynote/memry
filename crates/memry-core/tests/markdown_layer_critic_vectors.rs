@@ -228,7 +228,7 @@ fn dispatch(name: &str, args: &[Json], expected: &Json) -> Option<Result<Json, S
             .map(|w| to_writing_frontmatter_value(&w).unwrap_or(Json::Null)),
 
         "liftImages.liftImagesOutOfTextBlocks" => text(args, 0)
-            .map(|html| lift_images_out_of_text_blocks(&html).map_or(Json::Null, Json::String)),
+            .map(|html| lift_images_out_of_text_blocks(&html, false).map_or(Json::Null, Json::String)),
         // The oracle states BlockNote's HTML for the markdown; the lift reads it back.
         "liftImages.liftFromMarkdown" => expected["output"]["html"]
             .as_str()
@@ -236,7 +236,7 @@ fn dispatch(name: &str, args: &[Json], expected: &Json) -> Option<Result<Json, S
             .map(|html| {
                 json!({
                     "html": html,
-                    "lifted": lift_images_out_of_text_blocks(html).map_or(Json::Null, Json::String),
+                    "lifted": lift_images_out_of_text_blocks(html, false).map_or(Json::Null, Json::String),
                 })
             }),
         _ => return None,

@@ -8,6 +8,7 @@ use regex::{Captures, Regex};
 use serde::Serialize;
 
 use crate::markdown::shared::markdown_fences::FenceTracker;
+use crate::markdown::shared::mask_word::mask_word;
 
 /// `\(\((?:mention|date):[^()\n\r]*\)\)`: both payloads stop at a literal paren.
 static INLINE_TOKEN: LazyLock<Regex> =
@@ -18,8 +19,10 @@ static INLINE_TOKEN: LazyLock<Regex> =
 static STRAY_ESCAPE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\\([!-/:-@\[-`{-~])").expect("static pattern"));
 
-static PLACEHOLDER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"MEMRYTKN([0-9]+)X").expect("static pattern"));
+static PLACEHOLDER_PREFIX: LazyLock<String> = LazyLock::new(|| format!("MEMRYTKN{}", mask_word()));
+static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!("{}([0-9]+)X", *PLACEHOLDER_PREFIX)).expect("static pattern")
+});
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MaskedInlineTokens {
@@ -50,7 +53,7 @@ pub fn mask_inline_tokens(markdown: &str) -> MaskedInlineTokens {
             INLINE_TOKEN
                 .replace_all(line, |caps: &Captures| {
                     tokens.push(STRAY_ESCAPE.replace_all(&caps[0], "$1").into_owned());
-                    format!("MEMRYTKN{}X", tokens.len() - 1)
+                    format!("{}{}X", *PLACEHOLDER_PREFIX, tokens.len() - 1)
                 })
                 .into_owned()
         })
@@ -68,7 +71,7 @@ pub fn mask_inline_tokens(markdown: &str) -> MaskedInlineTokens {
 /// Put back the tokens [`mask_inline_tokens`] hid, for one inline text run. A
 /// placeholder with no matching token is the author's own bytes and stays.
 pub fn restore_inline_tokens(text: &str, tokens: &[String]) -> String {
-    if tokens.is_empty() || !text.contains("MEMRYTKN") {
+    if tokens.is_empty() || !text.contains(PLACEHOLDER_PREFIX.as_str()) {
         return text.to_owned();
     }
     PLACEHOLDER

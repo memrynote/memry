@@ -12,6 +12,8 @@
 mod parse;
 mod serialize;
 
+use std::sync::LazyLock;
+
 use serde_json::{Map, Value as Json};
 
 pub use parse::{
@@ -21,11 +23,15 @@ pub use parse::{
 pub use serialize::{extract_inline_color_runs, restore_inline_color_tokens};
 
 use super::block_colors::js_value::{is_object, prop};
+use super::mask_word::mask_word;
 
-pub(crate) const CLOSE_TOKEN: &str = ":MEMRYICC;";
+pub(crate) static CLOSE_TOKEN: LazyLock<String> =
+    LazyLock::new(|| format!(":MEMRYICC{};", mask_word()));
+pub(crate) static OPEN_PREFIX: LazyLock<String> =
+    LazyLock::new(|| format!("MEMRYICO{}", mask_word()));
 
 pub(crate) fn open_token(index: usize) -> String {
-    format!("MEMRYICO{index}:")
+    format!("{}{index}:", *OPEN_PREFIX)
 }
 
 /// A table cell's inline content: a bare array (legacy shape) or the `content`

@@ -4,7 +4,7 @@
     "oracle": "apps/desktop/scripts/markdown-oracle (Electron converter run in place; gray-matter 4.0.3, js-yaml 3.15.1)",
     "note": "BlockNote 0.54.2 markdownToHtml (the hand-written parser that replaced remark): markdown in, HTML string out, byte for byte. Sources: a hand-written grammar covering every branch, the 275 markdown-roundtrip cases and the 288 expanded fuzz cases.",
     "yamlJsonEncoding": "Numbers that JSON cannot carry are {\"$num\": \"NaN\"|\"Infinity\"|\"-Infinity\"|\"-0\"}, a Date is {\"$date\": ISO}, a Buffer is {\"$bin\": base64}, a map with a \"$\"-prefixed key is wrapped as {\"$map\": {...}}. Key order is Object.keys order.",
-    "caseCount": 838
+    "caseCount": 1005
   },
   "cases": [
     {
@@ -3407,6 +3407,149 @@
       }
     },
     {
+      "id": "md-html/md-to-html/rt-quote-whose-text-spells-a-callout-marker",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> \\[!info]\n> c"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!info]<br>\nc</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quote-whose-text-spells-a-folded-callout-mark",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> \\[!tip]-"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!tip]-</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quote-of-blocks-whose-first-line-spells-a-cal",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> \\[!info]\n>\n> z"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!info]</p><p>z</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-paragraph-whose-text-spells-a-torn-callout-ma",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "\\[!info]\nc"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>[!info]<br>\nc</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-line-spelling-a-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> a\n> \\# x"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]<br>\na<br>\n# x</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-opening-with-a-list-item-spelling",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> \\- z"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]<br>\n- z</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-line-spelling-a-table-row",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> a\n> \\| a \\|"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]<br>\na<br>\n| a |</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-line-spelling-a-setext-underline",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> a\n> \\---"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]<br>\na<br>\n---</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-heading-spelling-after-a-bold-run-ending-in-a",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**b**\n\\# x"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong>b</strong><br>\n# x</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-list-item-spelling-after-an-italic-run-ending",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "*b*\n\\- z"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em>b</em><br>\n- z</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-list-item-spelling-after-a-link-ending-in-a-b",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "[l](https://e.com)\n\\- z"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><a href=\"https://e.com\">l</a><br>\n- z</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-line-spelling-a-heading-after-a-link",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> [l](https://e.com)\n> \\# x"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]<br>\n<a href=\"https://e.com\">l</a><br>\n# x</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quote-line-spelling-a-heading-after-a-bold-ru",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> lead\n>\n> **b**\n> \\# x"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>lead</p><p><strong>b</strong><br>\n# x</p></blockquote>"
+      }
+    },
+    {
       "id": "md-html/md-to-html/rt-callout-with-a-title-after-the-marker",
       "op": "md-to-html",
       "input": {
@@ -3616,6 +3759,72 @@
       }
     },
     {
+      "id": "md-html/md-to-html/rt-callout-holding-a-table",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> | a | b |\n> |---|---|\n> | c | d |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]</p><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td>d</td></tr></tbody></table></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quote-opening-on-a-table",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> | a | b |\n> |---|---|\n> | c | d |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td>d</td></tr></tbody></table></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quote-line-then-a-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> a\n> # h"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>a</p><h1>h</h1></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quote-line-then-a-table",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> x\n>\n> | a | b |\n> |---|---|\n> | c | d |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>x</p><table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>c</td><td>d</td></tr></tbody></table></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quoted-list-item-holding-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> - a\n>\n>   para\n> - c"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><ul><li><p>a</p><p>para</p></li><li><p>c</p></li></ul></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-body-in-another-spelling",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!tip]\n> Use __bold__"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!tip]<br>\nUse <strong>bold</strong></p></blockquote>"
+      }
+    },
+    {
       "id": "md-html/md-to-html/rt-empty-toggle",
       "op": "md-to-html",
       "input": {
@@ -3748,6 +3957,281 @@
       }
     },
     {
+      "id": "md-html/md-to-html/rt-callout-under-a-paragraph-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "one\n> [!tip]\n> d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>one</p><blockquote><p>[!tip]<br>\nd</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-under-a-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "# H\n> [!tip]\n> d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<h1>H</h1><blockquote><p>[!tip]<br>\nd</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-under-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n> [!tip]-\n> d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p></li></ul><blockquote><p>[!tip]-<br>\nd</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-under-a-table",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a |\n| - |\n| 1 |\n> [!tip]\n> d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table><blockquote><p>[!tip]<br>\nd</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-line-without-its-space",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> body\n>more"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]<br>\nbody<br>\nmore</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-after-a-quote-and-its-lazy-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> a\nlazy\n> [!tip]\n> d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>a<br>\nlazy</p></blockquote><blockquote><p>[!tip]<br>\nd</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-under-a-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "# H\n$$\ny\n$$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<h1>H</h1><p>$$<br>\ny<br>\n$$</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-above-a-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "$$\ny\n$$\n# H"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>$$<br>\ny<br>\n$$</p><h1>H</h1>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-above-a-setext-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "$$\ny\n$$\nH\n---"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>$$<br>\ny<br>\n$$</p><h2>H</h2>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-above-a-setext-heading-underlined-with-e",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "$$\ny\n$$\nH\n==="
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>$$<br>\ny<br>\n$$</p><h1>H</h1>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-under-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n$$\ny\n$$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p></li></ul><p>$$<br>\ny<br>\n$$</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-under-a-callout",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!info]\n> c\n$$\ny\n$$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!info]<br>\nc<br>\n$$<br>\ny<br>\n$$</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-under-a-fence",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "```js\nx\n```\n$$\ny\n$$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<pre><code data-language=\"js\">x</code></pre><p>$$<br>\ny<br>\n$$</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-under-a-table",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a |\n| - |\n| 1 |\n$$\ny\n$$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table><p>$$<br>\ny<br>\n$$</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-fences-inside-a-paragraph-stay-its-text",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "text\n$$\nx\n$$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>text<br>\n$$<br>\nx<br>\n$$</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-youtube-image-inside-text",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "see ![](https://www.youtube.com/watch?v=dQw4w9WgXcQ)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>see <img src=\"https://www.youtube.com/watch?v=dQw4w9WgXcQ\" alt=\"\"></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-indented-whiteboard-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a\n\n  ![whiteboard](memry://canvas/abc)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a</p><p><img src=\"memry://canvas/abc\" alt=\"whiteboard\"></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-image-without-an-address",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "![x]()"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><img src=\"\" alt=\"x\"></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-file-marker-whose-json-does-not-read",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "<!-- file:{bad} -->"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<!-- file:{bad} -->"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-bold-run-around-a-lifted-image",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**see ![x](attachments/x.png)** now"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong>see <img src=\"attachments/x.png\" alt=\"x\"></strong> now</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-header-row-ending-in-a-backslash",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a \\\n|---|\n| b |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a \\</th></tr></thead><tbody><tr><td>b</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-body-row-ending-in-a-backslash",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a |\n|---|\n| b \\\n| c |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>b \\</td></tr><tr><td>c</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-blank-line-ending-a-note",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "Hello\n\n"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>Hello</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-two-blank-lines-ending-a-note",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "Hello\n\n\n"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>Hello</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-blank-lines-after-a-toggle-ending-a-note",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "<details data-memry-toggle>\n<summary>Summary</summary>\n\nBody line\n\n</details>\n\n\n"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<details data-memry-toggle>\n<summary>Summary</summary><p>Body line</p></details>"
+      }
+    },
+    {
       "id": "md-html/md-to-html/rt-extra-blank-line-before-a-colored-toggle-surv",
       "op": "md-to-html",
       "input": {
@@ -3833,6 +4317,116 @@
       "expected": {
         "status": "ok",
         "output": "<details>\n<summary>C:\\Users\\me</summary><p>Body</p></details>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-markup-in-a-quote",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> <details>\n> <summary>O</summary>\n>\n> ob\n>\n> </details>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><details>\n<summary>O</summary><p>ob</p></details></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-markup-in-a-one-paragraph-quote",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> <details>\n> <summary>O</summary>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><details>\n<summary>O</summary></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-markup-in-a-callout",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!info]\n> <details>\n>\n> b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!info]</p><details><p>b</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-lines-under-a-quote-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> q\n<details>\n<summary>O</summary>\n\nob\n\n</details>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>q</p><details>\n<summary>O</summary></blockquote><p>ob</p></details>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-markup-quote-line-then-a-lazy-line-ho",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> <details>\nsee ![x](u)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><details>\nsee ![x](u)</blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-markup-quote-line-ending-in-a-hard-br",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> <details>\n<br>b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><details>\n<br>b</blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-markup-line-before-three-breaks",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "<details>\n<br>b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<details>\n<br>b"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-closing-tag-before-three-breaks",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "<details>\n<summary>S</summary>\n\nb\n\n</details>\n<br>b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<details>\n<summary>S</summary><p>b</p></details>\n<br>b"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-closing-tag-as-a-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "## </details>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<h2></details></h2>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-details-closing-tag-over-a-setext-underline",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "<details>\n<summary>O</summary>\n\nob\n\n</details>\n---"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<details>\n<summary>O</summary><p>ob</p></details>\n---"
       }
     },
     {
@@ -4386,6 +4980,127 @@
       }
     },
     {
+      "id": "md-html/md-to-html/rt-callout-indented-under-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n\n  > [!info]\n  > c"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p><blockquote><p>[!info]<br>\nc</p></blockquote></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-indented-under-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n\n  $$\n  x\n  $$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p><p>$$<br>\nx<br>\n$$</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-indented-under-a-numbered-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "1. a\n\n   $$\n   x\n   $$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ol><li><p>a</p><p>$$<br>\nx<br>\n$$</p></li></ol>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-indented-under-a-to-do-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- [ ] t\n\n  $$\n  x\n  $$"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><input type=\"checkbox\" disabled><p>t</p></li></ul><p>$$<br>\nx<br>\n$$</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quote-of-two-paragraphs-indented-under-a-list",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n\n  > x\n  >\n  > y"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p><blockquote><p>x</p><p>y</p></blockquote></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-indented-under-a-list-item-then-the-n",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n\n  > [!info]\n  > c\n- b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p><blockquote><p>[!info]<br>\nc</p></blockquote></li><li><p>b</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-paragraph-then-a-callout-indented-under-a-lis",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n\n  para\n\n  > [!info]\n  > c"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p><p>para</p><blockquote><p>[!info]<br>\nc</p></blockquote></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-then-an-item-indented-under-a-list-it",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n\n  > [!info]\n  > c\n\n  - sub\n\nafter"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p><blockquote><p>[!info]<br>\nc</p></blockquote><ul><li><p>sub</p></li></ul></li></ul><p>after</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-quote-line-in-a-code-block-under-a-list-item-",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n\n  ```\n  > [!info]\n  ```"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p><pre><code>&gt; [!info]</code></pre></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-math-then-a-paragraph-nested-under-a-list-ite",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n$$\nx\n$$\n\npara\n\n<!-- memry:block-nesting-level=0 -->"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>parent</p></li></ul><!-- memry:block-nesting-level=1 --><p>$$<br>\nx<br>\n$$</p><p>para</p><!-- memry:block-nesting-level=0 -->"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-callout-then-an-item-nested-under-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n> [!info]\n> c\n\n- sub\n\n<!-- memry:block-nesting-level=0 -->"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>parent</p></li></ul><!-- memry:block-nesting-level=1 --><blockquote><p>[!info]<br>\nc</p></blockquote><ul><li><p>sub</p></li></ul><!-- memry:block-nesting-level=0 -->"
+      }
+    },
+    {
       "id": "md-html/md-to-html/rt-mermaid-fence",
       "op": "md-to-html",
       "input": {
@@ -4815,6 +5530,94 @@
       }
     },
     {
+      "id": "md-html/md-to-html/rt-image-between-the-words-of-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a ![photo.png](attachments/photo.png) b\n- c"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a <img src=\"attachments/photo.png\" alt=\"photo.png\"> b</p></li><li><p>c</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-image-in-a-quote-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> a ![photo.png](attachments/photo.png) b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>a <img src=\"attachments/photo.png\" alt=\"photo.png\"> b</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-image-in-a-quoted-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> - a\n>   - b ![photo.png](attachments/photo.png)\n> - c"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><ul><li><p>a</p><ul><li><p>b <img src=\"attachments/photo.png\" alt=\"photo.png\"></p></li></ul></li><li><p>c</p></li></ul></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-list-item-holding-only-an-image",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- ![photo.png](attachments/photo.png)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p><img src=\"attachments/photo.png\" alt=\"photo.png\"></p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-numbered-item-holding-only-an-image",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "1. ![photo.png](attachments/photo.png)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ol><li><p><img src=\"attachments/photo.png\" alt=\"photo.png\"></p></li></ol>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-heading-holding-only-an-image",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "# ![photo.png](attachments/photo.png)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<h1><img src=\"attachments/photo.png\" alt=\"photo.png\"></h1>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-image-address-with-a-space",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "![photo](<attachments/a b.png>)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><img src=\"attachments/a b.png\" alt=\"photo\"></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-image-in-a-callout-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> - a ![photo.png](attachments/photo.png) b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]</p><ul><li><p>a <img src=\"attachments/photo.png\" alt=\"photo.png\"> b</p></li></ul></blockquote>"
+      }
+    },
+    {
       "id": "md-html/md-to-html/rt-two-column-region",
       "op": "md-to-html",
       "input": {
@@ -5035,6 +5838,182 @@
       }
     },
     {
+      "id": "md-html/md-to-html/rt-italic-sentence-opening-with-bold",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "_**Note:** this matters_"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em><strong>Note:</strong> this matters</em></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-ending-in-bold",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "x _this **matters**_ y"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>x <em>this <strong>matters</strong></em> y</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-with-bold-at-both-ends",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "_**a** b **c**_"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em><strong>a</strong> b <strong>c</strong></em></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-bold-ending-in-italic",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**this _matters_**"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong>this <em>matters</em></strong></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-ending-in-bold-before-a-word",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a _b **c**_d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a <em>b <strong>c</strong></em>d</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-bold-opening-with-italic",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**_x_ y**"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong><em>x</em> y</strong></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-run-ending-in-an-escaped-star",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "*a\\**"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em>a*</em></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-bold-run-ending-in-an-escaped-star",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**a\\***"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong>a*</strong></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-run-then-a-bold-run",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "*a*__b__"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em>a</em><strong>b</strong></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-image-mark-before-a-link-in-a-bold-ru",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**c \\![x](y)**"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong>c !<a href=\"y\">x</a></strong></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-bold-run-then-an-italic-run",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**a**_b_"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong>a</strong><em>b</em></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-run-then-a-bold-run-in-a-quote-of-bloc",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> *a*__b__\n>\n> z"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p><em>a</em><strong>b</strong></p><p>z</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-edge-star-beside-a-word-underscore",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "*a\\** b_c"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em>a*</em> b_c</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-underscore-line-above-an-italic-run-opening-w",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "\\_\n_**a** b_"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>_<br>\n<em><strong>a</strong> b</em></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-underscore-inside-an-italic-run-opening-with-",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "_**Note:** use snake\\_case_"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em><strong>Note:</strong> use snake_case</em></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-underscore-line-in-a-quote-above-an-italic-ru",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> \\_\n> *a\\**\n>\n> z"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>_<br>\n<em>a*</em></p><p>z</p></blockquote>"
+      }
+    },
+    {
       "id": "md-html/md-to-html/rt-bold-stops-at-a-code-span-bbf-62",
       "op": "md-to-html",
       "input": {
@@ -5156,6 +6135,83 @@
       }
     },
     {
+      "id": "md-html/md-to-html/rt-bold-run-then-a-break-ending-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**a**<br>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong>a</strong><br></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-bold-run-then-a-break-between-paragraphs",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "x\n\n**a**<br>\n\ny"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>x</p><p><strong>a</strong><br></p><p>y</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-bold-run-ending-in-two-breaks",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**a<br>**"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong>a<br></strong></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-run-ending-in-a-soft-break",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "*a\n*"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em>a<br>\n</em></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-strike-run-ending-in-a-soft-break",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "~~a\n~~"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><del>a<br>\n</del></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-run-ending-in-a-space-and-a-break",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "*a \n*b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em>a <br>\n</em>b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-run-ending-a-paragraph-in-a-space-and-",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "_a \n_"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><em>a <br>\n</em></p>"
+      }
+    },
+    {
       "id": "md-html/md-to-html/rt-html-break-inside-a-quote-stays-soft-bbf-85",
       "op": "md-to-html",
       "input": {
@@ -5175,6 +6231,39 @@
       "expected": {
         "status": "ok",
         "output": "<blockquote><p>a<br>\nb<br>c</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-image-on-a-lazy-quote-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> q\nsee ![x](https://e.com/a.png)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>q<br>\nsee <img src=\"https://e.com/a.png\" alt=\"x\"></p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-lazy-line-after-a-quote-of-blocks",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> q\n>\n> r\nlazy"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>q</p><p>r<br>\nlazy</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-line-after-a-quoted-heading-is-no-lazy-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> # h\nz"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><h1>h</h1><p>z</p></blockquote>"
       }
     },
     {
@@ -5893,6 +6982,61 @@
       }
     },
     {
+      "id": "md-html/md-to-html/rt-html-break-opening-a-line-under-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- x\n<br>b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>x</p></li></ul><p><br>b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-html-break-alone-as-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a\n\n<br>\n\nb"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a</p><p><br></p><p>b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-html-break-alone-ending-a-note",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a\n\n<br>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a</p><p><br></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-html-break-alone-as-the-note",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "<br>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><br></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-html-break-alone-under-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- x\n<br>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>x</p></li></ul><p><br></p>"
+      }
+    },
+    {
       "id": "md-html/md-to-html/rt-bold-before-a-soft-break-inside-list-item-lin",
       "op": "md-to-html",
       "input": {
@@ -6000,6 +7144,699 @@
       "expected": {
         "status": "ok",
         "output": "<table><thead><tr><th>h</th></tr></thead><tbody><tr><td><code>x </code> b</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-pipe-inside-a-code-span-in-a-cell",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| x | y |\n| - | - |\n| a | `p|q` |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>x</th><th>y</th></tr></thead><tbody><tr><td>a</td><td>`p</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-table-row-wider-than-its-header",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a | b |\n| - | - |\n| 1 | 2 | 3 | extra |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-table-row-wider-than-a-header-spelled-like-a-",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| --- |\n|---|\n| 1 | 2 |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>---</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-comment-holding-a-piped-code-span-in-a-cell",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a              | b |\n| -------------- | - |\n| <!-- `x|y` --> | 2 |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td>&lt;!-- `x</td><td>y` --&gt;</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-line-break-in-a-table-cell",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| h      |\n| ------ |\n| x<br>y |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>h</th></tr></thead><tbody><tr><td>x<br>y</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-line-break-in-a-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "## a<br>b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<h2>a<br>b</h2>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-backticks-in-two-cells",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a   |     |\n| --- | --- |\n| \\`n | m\\` |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a</th><th></th></tr></thead><tbody><tr><td>`n</td><td>m`</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-backticks-around-a-cell-pipe",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a |\n|---|\n| \\`n|m\\` |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td>`n</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-markup-in-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a \\`n\\` b \\*x\\* \\_y\\_ \\~\\~z\\~\\~"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a `n` b *x* _y_ ~~z~~</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-markup-in-a-table-cell",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| h       |\n| ------- |\n| \\*x\\* y |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>h</th></tr></thead><tbody><tr><td>*x* y</td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-link-syntax",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a \\[x\\](y) and \\![i\\](y)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a [x](y) and ![i](y)</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-block-openers-at-line-starts",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "\\# h\n\n\\- l\n\n1\\. n\n\n\\> q\n\n\\*\\*\\*\n\n\\[x]: https://e.com"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p># h</p><p>- l</p><p>1. n</p><p>&gt; q</p><p>***</p><p>[x]: https://e.com</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-block-opener-after-a-hard-break",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a  \n\\# b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a<br>\n# b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-escaped-list-marker-in-a-quote",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> \\- x"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>- x</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-list-item-between-two-items",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n-\n- b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p></li></ul><p>-</p><ul><li><p>b</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-numbered-items",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "1.\n2."
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>1.<br>\n2.</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-numbered-item-holding-a-box",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "1. [ ]"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ol><li><p>[ ]</p></li></ol>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-to-do-between-two-items",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- [ ]\n- [x]\n- b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>[ ]</p></li><li><p>[x]</p></li><li><p>b</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-to-do-under-a-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "# H\n- [ ]"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<h1>H</h1><ul><li><p>[ ]</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-to-do-under-a-line-of-text",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "one\n- [x]"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>one</p><ul><li><p>[x]</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-to-do-under-a-quote",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> q\n- [ ]"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>q</p></blockquote><ul><li><p>[ ]</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-heading",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "#\n\nb"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>#</p><p>b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-indented-hash-alone",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a\n\n #"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a</p><p>#</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-indented-hash-after-a-hard-break",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a  \n #"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a<br>\n#</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-link-whose-text-is-its-address",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "see [https://e.com](https://e.com)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>see <a href=\"https://e.com\">https://e.com</a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-link-whose-text-is-its-address-in-a-callout",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!tip]\n> see [https://e.com](https://e.com)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!tip]<br>\nsee <a href=\"https://e.com\">https://e.com</a></p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-in-a-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "x [](u) y"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>x <a href=\"u\"></a> y</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-alone",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "[](u)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><a href=\"u\"></a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-after-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "kq0xkq1x\n\n[](u)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>kq0xkq1x</p><p><a href=\"u\"></a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-blank-label-link-alone-with-a-title",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "[ ](u \"t\")"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><a href=\"u\" title=\"t\"> </a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-in-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- [](u)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p><a href=\"u\"></a></p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-in-bold",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a **b [](u) c** d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a <strong>b <a href=\"u\"></a> c</strong> d</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-in-a-table-cell",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a     |\n| ----- |\n| [](u) |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td><a href=\"u\"></a></td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-of-one-space-alone",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "` `"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code> </code></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-of-spaces-alone-before-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "`  `\n\nb"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>  </code></p><p>b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-list-item-holding-a-code-span-of-spaces",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- `  `"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p><code>  </code></p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-numbered-item-holding-a-code-span-of-a-space",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "1. ` `"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ol><li><p><code> </code></p></li></ol>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-of-a-space-in-bold",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "**` `**"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><strong><code> </code></strong></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-with-a-space-at-both-ends",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a `  b  ` c"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a <code> b </code> c</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-holding-two-backticks-at-a-paragrap",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "`c``c` d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>c``c</code> d</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-holding-a-fence-at-a-paragraph-star",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "` ```js `"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>```js</code></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-holding-two-backticks-mid-line",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a `c``c` d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a <code>c``c</code> d</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-holding-two-backticks-before-a-brea",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "`c``c`\ny"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>c``c</code><br>\ny</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-holding-two-backticks-and-a-pipe-in",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| h |\n| --- |\n| `a``\\|b` |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<table><thead><tr><th>h</th></tr></thead><tbody><tr><td><code>a``|b</code></td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-holding-two-backticks-on-a-quote-li",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> `c``c`\n> y"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p><code>c``c</code><br>\ny</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-then-three-breaks",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "`a`<br><br><br>b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>a</code><br><br><br>b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-then-a-break-ending-the-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "`a`<br>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>a</code><br></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-spans-of-a-led-line-and-of-spaces-across",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "x ` y`\n`  `"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>x <code> y</code><br>\n<code>  </code></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-with-a-space-at-both-ends-after-a-b",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "`a`\n`  b  `"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>a</code><br>\n<code> b </code></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-with-a-leading-space-opening-a-para",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "` *a` b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code> *a</code> b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-of-one-space-opening-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "` ` b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code> </code> b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-with-a-leading-space-opening-a-list",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- ` a` b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p><code> a</code> b</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-bold-line-then-a-plain-line-in-a-callout",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [!note]\n> **b**\n> plain"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p>[!note]<br>\n<strong>b</strong><br>\nplain</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-italic-line-then-a-plain-line-in-a-quote",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> *c*\n> d"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p><em>c</em><br>\nd</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-backslash-ending-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a \\"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a \\</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-backslash-alone-in-a-list-item",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- \\"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>\\</p></li></ul>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-html-break-ending-a-paragraph",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a<br>"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a<br></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-html-break-opening-a-quote",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> <br>a"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p><br>a</p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-two-hard-breaks-in-a-row",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a\\\n\\\nb"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a<br>\n<br>\nb</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-paragraph-line-left-reading-as-a-table-row",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "x | y\n![i](attachments/i.png) | z |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>x | y<br>\n<img src=\"attachments/i.png\" alt=\"i\"> | z |</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-paragraph-line-left-reading-as-a-table-row-af",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "``a|`b``\n![i](attachments/i.png) | v |"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>a|`b</code><br>\n<img src=\"attachments/i.png\" alt=\"i\"> | v |</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-unpaired-markup-characters-stay-as-written",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a_b_c and 5 * 3 and [[_draft]]"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a_b_c and 5 * 3 and [[_draft]]</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-table-pipe-line-after-a-hard-break-in-a-parag",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "| a  \nb"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>| a<br>\nb</p>"
       }
     },
     {

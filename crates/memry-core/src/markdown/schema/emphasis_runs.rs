@@ -21,10 +21,10 @@ pub enum Span {
     Code(String),
 }
 
-const MARKS: [(&str, &str); 3] = [("bold", "**"), ("italic", "*"), ("strike", "~~")];
+pub(crate) const MARKS: [(&str, &str); 3] = [("bold", "**"), ("italic", "*"), ("strike", "~~")];
 
 /// Per process, so note text does not hold a token (BBF-30).
-static PROCESS_WORD: LazyLock<String> = LazyLock::new(random_process_word);
+pub(crate) static PROCESS_WORD: LazyLock<String> = LazyLock::new(random_process_word);
 
 fn open_token(index: usize) -> String {
     format!("MEMRYEMO{}{index};", *PROCESS_WORD)
@@ -38,11 +38,11 @@ fn code_token(index: usize) -> String {
     format!("MEMRYEMK{}{index};", *PROCESS_WORD)
 }
 
-static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
+pub(crate) static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"MEMRYEM([OCK]){}(\d+);", *PROCESS_WORD)).expect("static pattern")
 });
 
-fn push_mark(marks: &mut Vec<Span>, span: Span) -> usize {
+pub(crate) fn push_mark(marks: &mut Vec<Span>, span: Span) -> usize {
     marks.push(span);
     marks.len() - 1
 }
@@ -62,7 +62,7 @@ fn holds(item: &Json, mark: &str) -> bool {
     item.get("props").and_then(|s| s.get(mark)) == Some(&Json::Bool(true))
 }
 
-fn without(item: &Json, mark: &str) -> Json {
+pub(crate) fn without(item: &Json, mark: &str) -> Json {
     let mut next = item.clone();
     if let Some(content) = item.get("content").and_then(Json::as_array) {
         next["content"] = Json::Array(content.iter().map(|c| without(c, mark)).collect());
@@ -79,7 +79,7 @@ fn without(item: &Json, mark: &str) -> Json {
     next
 }
 
-fn run_length(items: &[Json], from: usize, mark: &str) -> usize {
+pub(crate) fn run_length(items: &[Json], from: usize, mark: &str) -> usize {
     items[from..].iter().take_while(|i| holds(i, mark)).count()
 }
 
@@ -99,7 +99,7 @@ fn is_text(item: &Json) -> bool {
 
 /// Adjacent text of equal styles, joined: BlockNote writes each text run of a
 /// link as its own link (BBF-71).
-fn join_texts(items: Vec<Json>) -> Vec<Json> {
+pub(crate) fn join_texts(items: Vec<Json>) -> Vec<Json> {
     let mut out: Vec<Json> = Vec::new();
     for item in items {
         if let Some(last) = out.last_mut()
@@ -121,7 +121,7 @@ fn join_texts(items: Vec<Json>) -> Vec<Json> {
 }
 
 /// `text.split(/(\n+)/)`: the runs of newlines and what lies between them.
-fn split_newline_runs(text: &str) -> Vec<&str> {
+pub(crate) fn split_newline_runs(text: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0;
     let bytes = text.as_bytes();
@@ -287,6 +287,21 @@ fn href_paren_tokens(mut item: Json, marks: &mut Vec<Span>) -> Json {
     else {
         return item;
     };
+    // The serializer writes a link whose text is its address as the bare
+    // address, which the parser reads as text, so that address travels as one
+    // token and the link keeps its brackets.
+    let text: String = item
+        .get("content")
+        .and_then(Json::as_array)
+        .into_iter()
+        .flatten()
+        .map(|child| text_of(child).unwrap_or(""))
+        .collect();
+    if text == href {
+        let token = code_token(push_mark(marks, Span::Code(href.to_owned())));
+        item["href"] = Json::String(token);
+        return item;
+    }
     if !href.chars().any(is_href_special) {
         return item;
     }
@@ -333,10 +348,55 @@ fn href_paren_tokens(mut item: Json, marks: &mut Vec<Span>) -> Json {
     item
 }
 
-/// `items` with every run of a mark between tokens; `marks` maps each token to its span.
+/// `shortFencedCode`: a code run spelled with the shortest fence its backtick
+/// runs allow, as a token. The writer fences with one backtick more than the
+/// longest run, and three at a line start open a code block: `c``c` came back
+/// as one.
+fn short_fenced_code(item: Json, marks: &mut Vec<Span>) -> Json {
+    if !is_text(&item) || item.get("styles").and_then(|s| s.get("code")) != Some(&Json::Bool(true))
+    {
+        return item;
+    }
+    let text = text_of(&item).unwrap_or("");
+    let mut runs: Vec<usize> = Vec::new();
+    let mut run = 0;
+    for c in text.chars().chain(std::iter::once('\0')) {
+        if c == '`' {
+            run += 1;
+        } else if run > 0 {
+            runs.push(run);
+            run = 0;
+        }
+    }
+    let mut fence = 1;
+    while runs.contains(&fence) {
+        fence += 1;
+    }
+    if fence > runs.iter().copied().max().unwrap_or(0) {
+        return item;
+    }
+    let ticks = "`".repeat(fence);
+    let padded = if text.starts_with('`') || text.ends_with('`') {
+        format!(" {text} ")
+    } else {
+        text.to_owned()
+    };
+    let code = format!("{ticks}{padded}{ticks}");
+    let mut next = item.clone();
+    next["text"] = Json::String(code_token(push_mark(marks, Span::Code(code))));
+    if let Some(styles) = next.get_mut("styles").and_then(Json::as_object_mut) {
+        styles.shift_remove("code");
+    }
+    next
+}
+
+/// `items` with every run of a mark between tokens; `marks` maps each token to
+/// its span. `cell`: the items are a table cell's, whose code the writer
+/// escapes the pipes of, a token's too, so it is left to the writer.
 pub fn tokenize_emphasis_runs(
     items: Vec<Json>,
     marks: &mut Vec<Span>,
+    cell: bool,
 ) -> Result<Vec<Json>, ConvertError> {
     let items = split_links_at_breaks(items)?;
     let mut out = Vec::new();
@@ -355,10 +415,13 @@ pub fn tokenize_emphasis_runs(
             if let Some(children) = item.get("content").and_then(Json::as_array).cloned() {
                 let mut next = href_paren_tokens(item, marks);
                 let coded = code_tokens(children, marks);
-                next["content"] = Json::Array(join_texts(tokenize_emphasis_runs(coded, marks)?));
+                next["content"] =
+                    Json::Array(join_texts(tokenize_emphasis_runs(coded, marks, cell)?));
                 out.push(next);
-            } else {
+            } else if cell {
                 out.push(item);
+            } else {
+                out.push(short_fenced_code(item, marks));
             }
             continue;
         };
@@ -368,84 +431,9 @@ pub fn tokenize_emphasis_runs(
             .map(|i| without(i, mark))
             .collect();
         out.push(serde_json::json!({"type": "text", "text": open_token(index), "styles": {}}));
-        out.extend(tokenize_emphasis_runs(run, marks)?);
+        out.extend(tokenize_emphasis_runs(run, marks, cell)?);
         out.push(serde_json::json!({"type": "text", "text": close_token(index), "styles": {}}));
         at += length;
     }
     Ok(out)
-}
-
-fn edge_len_front(chars: &[char]) -> usize {
-    let mut i = 0;
-    loop {
-        if chars.get(i) == Some(&'\\') && chars.get(i + 1) == Some(&'\n') {
-            i += 2;
-        } else if chars.get(i).is_some_and(|c| is_js_whitespace(*c)) {
-            i += 1;
-        } else {
-            return i;
-        }
-    }
-}
-
-fn edge_len_back(chars: &[char], floor: usize) -> usize {
-    let mut i = chars.len();
-    while i > floor {
-        if i >= floor + 2 && chars[i - 2] == '\\' && chars[i - 1] == '\n' {
-            i -= 2;
-        } else if is_js_whitespace(chars[i - 1]) {
-            i -= 1;
-        } else {
-            break;
-        }
-    }
-    chars.len() - i
-}
-
-/// Each token pair in `markdown` turned into its delimiters.
-pub fn restore_emphasis_runs(markdown: &str, marks: &[Span]) -> String {
-    let mut open: Vec<String> = vec![String::new()];
-    let mut last = 0;
-    for token in TOKEN.captures_iter(markdown) {
-        let whole = token.get(0).expect("whole match");
-        open.last_mut()
-            .expect("open is never empty")
-            .push_str(&markdown[last..whole.start()]);
-        last = whole.end();
-        let span = token[2].parse::<usize>().ok().and_then(|i| marks.get(i));
-        match &token[1] {
-            "K" => {
-                if let Some(Span::Code(code)) = span {
-                    open.last_mut().expect("open is never empty").push_str(code);
-                }
-            }
-            "O" => open.push(String::new()),
-            _ => {
-                if open.len() == 1 {
-                    continue;
-                }
-                let run = open.pop().expect("checked above");
-                let delimiter = match span {
-                    Some(Span::Mark(m)) => {
-                        MARKS.iter().find(|(n, _)| n == m).map_or("", |(_, d)| d)
-                    }
-                    _ => "",
-                };
-                let chars: Vec<char> = run.chars().collect();
-                let before = edge_len_front(&chars);
-                let after = edge_len_back(&chars, before);
-                let content: String = chars[before..chars.len() - after].iter().collect();
-                let target = open.last_mut().expect("open is never empty");
-                if content.is_empty() {
-                    target.push_str(&run);
-                } else {
-                    let b: String = chars[..before].iter().collect();
-                    let a: String = chars[chars.len() - after..].iter().collect();
-                    target.push_str(&format!("{b}{delimiter}{content}{delimiter}{a}"));
-                }
-            }
-        }
-    }
-    // A pair the serializer cut short keeps its text, without delimiters.
-    open.concat() + &markdown[last..]
 }
