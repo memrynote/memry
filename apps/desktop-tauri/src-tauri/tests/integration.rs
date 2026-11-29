@@ -61,6 +61,8 @@ mod inbox_batch;
 mod inbox_crud;
 #[path = "inbox_file.rs"]
 mod inbox_file;
+#[path = "inbox_link.rs"]
+mod inbox_link;
 #[path = "inbox_query.rs"]
 mod inbox_query;
 #[path = "ipc_round_trip.rs"]

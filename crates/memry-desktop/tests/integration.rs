@@ -287,6 +287,8 @@ mod importer_untrusted_html;
 mod importer_vectors;
 #[path = "inbox_jobs.rs"]
 mod inbox_jobs;
+#[path = "inbox_link_editor.rs"]
+mod inbox_link_editor;
 #[path = "inbox_review.rs"]
 mod inbox_review;
 #[path = "index_tag_definitions.rs"]

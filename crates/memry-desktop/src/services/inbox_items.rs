@@ -511,6 +511,7 @@ mod batch;
 mod crud;
 mod filed_note;
 mod filing;
+mod link;
 mod queries;
 #[cfg(test)]
 mod tests;
@@ -524,6 +525,7 @@ pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
     check_bulk_file, check_tags,
 };
+pub use link::FilingTarget;
 pub use queries::{
     CapturePatternView, FilingHistoryEntryView, FilingHistoryInput, FilingHistoryResponse,
     InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,
