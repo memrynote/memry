@@ -155,6 +155,7 @@ vi.mock('../src/generated/bindings', () => {
     commands: {
       appInfo: () => Promise.resolve({}),
       inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
+      inboxBulkArchive: (input: unknown) => inbox().bulkArchive(input),
       inboxBulkTag: (input: unknown) => inbox().bulkTag(input),
       inboxBulkSnooze: (input: unknown) => inbox().bulkSnooze(input),
       tasksCreate: (input: unknown) => tasks().create(input),

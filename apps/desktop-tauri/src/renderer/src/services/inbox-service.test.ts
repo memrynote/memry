@@ -4,6 +4,7 @@ import { createMockApi } from '@tests/setup-dom'
 const commands = vi.hoisted(() => ({
   inboxRetryTranscription: vi.fn(),
   inboxBulkFile: vi.fn(),
+  inboxBulkArchive: vi.fn(),
   inboxBulkTag: vi.fn(),
   inboxBulkSnooze: vi.fn()
 }))
@@ -96,7 +97,6 @@ describe('inbox-service', () => {
   it('exposes inbox RPC methods directly from window.api.inbox', () => {
     expect(inboxService.captureText).toBe(api.inbox.captureText)
     expect(inboxService.file).toBe(api.inbox.file)
-    expect(inboxService.bulkArchive).toBe(api.inbox.bulkArchive)
     expect(inboxService.getStats).toBe(api.inbox.getStats)
     expect(inboxService.setStaleThreshold).toBe(api.inbox.setStaleThreshold)
   })
@@ -174,6 +174,24 @@ describe('inbox-service', () => {
     expect(api.inbox.bulkTag).not.toHaveBeenCalled()
   })
 
+  it('sends bulk archive over inbox_bulk_archive', async () => {
+    const response = {
+      success: false,
+      processedCount: 1,
+      errors: [{ itemId: 'item-3', error: 'Item not found' }]
+    }
+    commands.inboxBulkArchive.mockResolvedValueOnce(response)
+
+    await expect(inboxService.bulkArchive({ itemIds: ['item-2', 'item-3'] })).resolves.toEqual(
+      response
+    )
+    expect(commands.inboxBulkArchive).toHaveBeenCalledWith({ itemIds: ['item-2', 'item-3'] })
+    expect(api.inbox.bulkArchive).not.toHaveBeenCalled()
+
+    commands.inboxBulkArchive.mockRejectedValueOnce(new Error('vault locked'))
+    await expect(inboxService.bulkArchive({ itemIds: ['item-2'] })).rejects.toThrow('vault locked')
+  })
+
   it('rejects a bulk call when its command rejects', async () => {
     commands.inboxBulkFile.mockRejectedValueOnce(new Error('vault locked'))
     await expect(
@@ -181,10 +199,7 @@ describe('inbox-service', () => {
     ).rejects.toThrow('vault locked')
   })
 
-  it('forwards bulk archive and stats operations', async () => {
-    await inboxService.bulkArchive({ itemIds: ['item-2', 'item-3'] })
-    expect(api.inbox.bulkArchive).toHaveBeenCalledWith({ itemIds: ['item-2', 'item-3'] })
-
+  it('forwards stats operations', async () => {
     await inboxService.getStats()
     expect(api.inbox.getStats).toHaveBeenCalled()
 
