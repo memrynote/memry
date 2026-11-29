@@ -5,6 +5,7 @@ import type {
   ImportProgressEvent,
   ImportSummaryResult
 } from '@memry/contracts/import-channels'
+import { importService, onImportProgress } from '@/services/import-service'
 
 const previewFailed = (): string =>
   getI18n().getFixedT(null, 'settings')('import.dialog.previewError')
@@ -97,7 +98,7 @@ export function useImportRun(): UseImportRun {
       setIsRunning(true)
 
       unsubscribeRef.current?.()
-      unsubscribeRef.current = window.api.onImportProgress((event) => {
+      unsubscribeRef.current = onImportProgress((event) => {
         if (event.importId !== activeIdRef.current) return
         setProgress(event)
       })
@@ -105,7 +106,7 @@ export function useImportRun(): UseImportRun {
       try {
         // The IPC layer resolves errors as a { success: false, error } envelope
         // (it does not reject), so a thrown importer surfaces here, not in catch.
-        const result = await window.api.import.start({
+        const result = await importService.start({
           importId: id,
           importerId,
           sourcePaths,
@@ -127,7 +128,7 @@ export function useImportRun(): UseImportRun {
   const cancel = useCallback(() => {
     const id = activeIdRef.current
     if (!id) return
-    void window.api.import.cancel({ importId: id })
+    void importService.cancel({ importId: id })
   }, [])
 
   return {
