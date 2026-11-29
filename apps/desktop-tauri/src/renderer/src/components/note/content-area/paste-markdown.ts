@@ -26,8 +26,8 @@ type Editor = BlockNoteEditor<any, any, any>
 
 /**
  * Past this, a paste stops waiting for the note parser and lands through
- * BlockNote's. The note parser asks main for the note's path and for any
- * pasted `![[image]]`, and a request main never answers would otherwise hold
+ * BlockNote's. The note parser asks the host for the note's path and for any
+ * pasted `![[image]]`, and a request the host never answers would otherwise hold
  * every later paste in the editor behind it.
  */
 const NOTE_PARSE_TIMEOUT_MS = 5000
@@ -56,8 +56,8 @@ interface PendingPaste {
 
 /**
  * One editor's pastes, landing in the order they were made. Parsing is
- * asynchronous: the note parser shared with main is, and a pasted `![[image]]`
- * is resolved against the vault by main. Without the queue a callout pasted
+ * asynchronous: the note parser is, and the host resolves the note's path and
+ * any pasted `![[image]]` against the vault. Without the queue a callout pasted
  * before a sentence could land after it, because a callout takes longer to
  * parse.
  */
@@ -141,6 +141,9 @@ async function landPaste(
       (other) => other !== paste && resolveTarget(state, other.target).eq(target)
     )
     pasteBlocks(editor, blocks, target)
+    // A typing hold refused the paste and replays it on release at `target`,
+    // so the followers keep theirs and land after it.
+    if (editor.prosemirrorState.doc === state.doc) return
     for (const follower of followers) follower.target = captureTarget(editor.prosemirrorState)
   } catch (error) {
     log.error('Pasting markdown failed', { length: markdown.length, error })

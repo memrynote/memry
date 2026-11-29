@@ -5,6 +5,7 @@ import { cleanup, render } from '@testing-library/react'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
 import * as Y from 'yjs'
 import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
+import { typingHoldOf } from '@/sync/typing-hold'
 
 // Markdown pasted as plain text (an answer copied from Claude, a README) has to
 // land as the blocks the vault converter builds from the same bytes: callouts,
@@ -41,7 +42,9 @@ beforeAll(() => {
 import { withCollaborationIfLive } from './collaboration-options'
 import { editorSchema } from './editor-schema'
 import { parseMarkdownPreservingBlanks } from './markdown-utils'
+import { registerEditorPlugin } from './register-editor-plugin'
 import { handleEditorPaste } from './table-cell-paste'
+import { createTypingHoldPlugin } from './typing-hold-plugin'
 
 /* oxlint-disable typescript/no-explicit-any */
 
@@ -234,7 +237,7 @@ const CLAUDE_ANSWER = [
 ].join('\n')
 
 describe('pasting markdown as plain text', () => {
-  it('builds the blocks the vault converter builds from the same markdown', async () => {
+  it('builds the blocks the note parser builds from the same markdown', async () => {
     const editor = mountEditor([{ type: 'paragraph' }])
     const before = JSON.stringify(editor.document)
 
@@ -550,6 +553,39 @@ describe('pasting markdown while the editor changes', () => {
         ]),
       { timeout: 5000 }
     )
+    doc.destroy()
+  })
+
+  it('keeps pastes made at one caret in order when a typing hold refuses the first', async () => {
+    const doc = new Y.Doc()
+    const editor = mountCollaborativeEditor(
+      doc,
+      [
+        { type: 'paragraph', content: 'aaa' },
+        { type: 'paragraph', content: 'bbb' }
+      ],
+      () => Promise.resolve(undefined)
+    )
+    const hold = typingHoldOf(doc)
+    registerEditorPlugin(editor, createTypingHoldPlugin(hold))
+    const dispatch = vi.spyOn(view(editor), 'dispatch')
+    const pasteDispatches = (): number =>
+      dispatch.mock.calls.filter(([tr]: any[]) => tr.getMeta('paste')).length
+    placeCaretIn(editor, 'aaa', 'aaa'.length)
+    hold.hold(1, 60_000)
+
+    paste(editor, { 'text/plain': '> [!tip]\n> ONE' })
+    paste(editor, { 'text/plain': '> [!note]\n> TWO' })
+    placeCaretIn(editor, 'bbb', 'bbb'.length)
+    await vi.waitFor(() => expect(pasteDispatches()).toBe(2), { timeout: 5000 })
+    hold.release(1)
+
+    expect(outline(editor.document)).toEqual([
+      ['paragraph', 'aaa'],
+      ['callout', 'tip: ONE'],
+      ['callout', 'note: TWO'],
+      ['paragraph', 'bbb']
+    ])
     doc.destroy()
   })
 
