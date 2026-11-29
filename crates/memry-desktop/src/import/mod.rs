@@ -15,6 +15,7 @@ pub mod assets;
 pub mod bear;
 pub mod checklist;
 pub mod context;
+pub mod core_sink;
 pub mod csv;
 pub mod csv_lex;
 pub mod enex;
@@ -117,7 +118,7 @@ pub(crate) fn count(label_key: &str, value: usize) -> PreviewCount {
 }
 
 /// `ImportInput`: the picked paths and the importer's own options.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportInput {
     pub source_paths: Vec<String>,

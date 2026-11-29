@@ -9,6 +9,23 @@ import { DEFAULT_IMPORT_ICON } from '@/lib/import-catalog'
 import type { ImportSummaryResult } from '@memry/contracts/import-channels'
 import type { ImporterItem } from '@/hooks/use-importers'
 
+/** The run's commands: `importService` over `import_start` / `import_cancel` and its event. */
+const service: {
+  start: (input: unknown) => unknown
+  cancel: (input: unknown) => unknown
+} = {
+  start: () => undefined,
+  cancel: () => undefined
+}
+
+vi.mock('@/services/import-service', () => ({
+  importService: {
+    start: (input: unknown) => service.start(input),
+    cancel: (input: unknown) => service.cancel(input)
+  },
+  onImportProgress: () => () => {}
+}))
+
 const notionItem: ImporterItem = {
   id: 'notion',
   name: 'Notion',
@@ -77,12 +94,11 @@ describe('ImportDialog i18n', () => {
 
   beforeEach(() => {
     pickFiles = vi.fn(() => Promise.resolve({ canceled: true, filePaths: [] }))
+    service.start = () => {}
+    service.cancel = () => {}
     ;(window as unknown as { api: unknown }).api = {
-      onImportProgress: () => () => {},
       import: {
         pickFiles,
-        start: () => {},
-        cancel: () => {},
         preview: () => {},
         list: () => {}
       }
@@ -199,14 +215,13 @@ describe('ImportDialog folder picker (Apple Notes)', () => {
         unfiledNoteCount: 0
       })
     )
+    service.start = start
+    service.cancel = () => {}
     ;(window as unknown as { api: unknown }).api = {
-      onImportProgress: () => () => {},
       import: {
         pickFiles: vi.fn(() =>
           Promise.resolve({ canceled: false, filePaths: ['/Users/k/group.com.apple.notes'] })
         ),
-        start,
-        cancel: () => {},
         preview: () => {},
         list: () => {},
         appleNotes: { folders }
@@ -255,14 +270,13 @@ describe('ImportDialog summary — skipped reasons', () => {
   })
 
   const runWithSummary = async (summary: ImportSummaryResult) => {
+    service.start = vi.fn(() => Promise.resolve({ success: true, summary }))
+    service.cancel = () => {}
     ;(window as unknown as { api: unknown }).api = {
-      onImportProgress: () => () => {},
       import: {
         pickFiles: vi.fn(() =>
           Promise.resolve({ canceled: false, filePaths: ['/export/Notes.sqlite'] })
         ),
-        start: vi.fn(() => Promise.resolve({ success: true, summary })),
-        cancel: () => {},
         preview: () => {},
         list: () => {},
         // The Apple Notes folder panel scans the picked source; an empty tree
@@ -370,12 +384,11 @@ describe('ImportDialog account-based importer (OneNote)', () => {
         summary: { imported: 1, attachments: 0, skipped: 0, failed: [] }
       })
     )
+    service.start = start
+    service.cancel = () => {}
     ;(window as unknown as { api: unknown }).api = {
-      onImportProgress: () => () => {},
       import: {
         pickFiles: vi.fn(),
-        start,
-        cancel: () => {},
         preview: () => {},
         list: () => {},
         onenote: {

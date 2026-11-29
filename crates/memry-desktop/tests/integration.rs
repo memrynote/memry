@@ -58,6 +58,8 @@ mod agent_read_notes;
 mod agent_read_tools;
 #[path = "agent_store.rs"]
 mod agent_store;
+#[path = "agent_view_file.rs"]
+mod agent_view_file;
 #[path = "agent_write_gate.rs"]
 mod agent_write_gate;
 #[path = "ai_catalog.rs"]
