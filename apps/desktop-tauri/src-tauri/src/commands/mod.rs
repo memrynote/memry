@@ -45,6 +45,7 @@ pub mod notes_versions;
 pub mod ocr_languages;
 pub mod onboarding;
 pub mod portals;
+pub mod project_capture;
 pub mod properties;
 pub mod property_definitions;
 pub mod readwise;
