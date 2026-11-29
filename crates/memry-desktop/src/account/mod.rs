@@ -27,8 +27,9 @@ pub mod vault_sync;
 
 pub use devices::DeviceList;
 pub use keys::{
-    AccountKeyCheck, OnVaultRecoveryNeeded, VaultKeyErrorKind, VaultRecoveryReason,
-    classify_vault_key_error, is_keychain_unreadable_error, vault_recovery_reason,
+    AccountKeyCheck, DeviceKeyCheck, OnVaultRecoveryNeeded, VaultKeyErrorKind, VaultRecoveryReason,
+    classify_vault_key_error, is_keychain_unreadable_error, record_imported_signing_key,
+    vault_recovery_reason,
 };
 pub use linking::{LinkPoll, LinkScanned, LinkingQr, VaultChoice, dormant_vault_folder_name};
 pub use memry_core::protocol::auth::DeviceFormFactor;

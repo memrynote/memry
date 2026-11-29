@@ -8,7 +8,8 @@
 //! `KEYCHAIN_RETRY` ladder or at `KeyringStore::subscribe_recovered`, whichever comes first
 //! (Electron's `pauseForKeychain`, `keychain-retry.ts:93-104`, `sync/runtime.ts:452-458`), and a verifier that cannot be fetched waits
 //! for the network to return or [`VERIFIER_RETRY`]. A retry runs the runtime-start check, as
-//! Electron's restart does; only the launch attempt runs the integrity sign-out.
+//! Electron's restart does; only the launch attempt runs the integrity sign-out, after the device-key
+//! steps of the same check (`AccountService::check_device_keys`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,7 +17,7 @@ use std::time::Duration;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use tokio::sync::{broadcast, watch};
 
-use super::{AccountKeyCheck, AccountService};
+use super::{AccountKeyCheck, AccountService, DeviceKeyCheck};
 use crate::session::Session;
 use crate::sync::gate::{GateDecision, SyncNotStartedReason};
 use crate::sync::status::{self, StatusFacts, SyncStatus};
@@ -90,6 +91,20 @@ impl SyncAttach {
         });
         let mut superseded = self.latest.subscribe();
         let mut trigger = trigger;
+        // `checkSyncIntegrity`'s device-key steps first: a device without its keys is not signed
+        // in (`info`), so the account step below would never reach it.
+        if trigger == AttachTrigger::Launch {
+            match self.account.check_device_keys(session).await {
+                Ok(DeviceKeyCheck::Kept) => {}
+                // Electron's integrity check returns here; the runtime's account check still runs.
+                Ok(DeviceKeyCheck::Unreadable) => trigger = AttachTrigger::Flow,
+                Ok(DeviceKeyCheck::SignedOut) => return,
+                Err(error) => {
+                    tracing::error!(scope = "Sync", "sync integrity sign-out failed: {error}");
+                    return;
+                }
+            }
+        }
         let mut keychain_attempt = 0;
         loop {
             // Subscribed before the check, so a signal during it is not missed.

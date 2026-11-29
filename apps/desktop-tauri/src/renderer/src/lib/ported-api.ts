@@ -1,4 +1,4 @@
-import { onAttachmentMaterialized, onAttachmentUploadFailed } from '../services/attachment-events'
+import { onAttachmentMaterialized } from '../services/attachment-events'
 import {
   diagnosticsApi,
   feedbackService,
@@ -47,8 +47,7 @@ const ported: Record<string, unknown> = {
   onInitialSyncProgress,
   onSecurityWarning,
   onCertificatePinFailed,
-  onAttachmentMaterialized,
-  onAttachmentUploadFailed
+  onAttachmentMaterialized
 }
 
 export interface PortedApiHost {

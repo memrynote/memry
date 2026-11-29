@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{FirstLaunchInput, RunError};
+use crate::account::record_imported_signing_key;
 use crate::electron_import::secrets::read_all_secrets;
 use crate::electron_import::secrets_import::{SecretsEvidence, SecretsMode, SecretsPhase};
 use crate::electron_import::{
@@ -39,7 +40,11 @@ pub(super) fn run(
     .map_err(RunError::Secrets)?;
     Ok(match phase {
         SecretsPhase::Done => json!({ "done": true }),
-        SecretsPhase::Ran(outcome) => json!({
+        SecretsPhase::Ran(outcome) => {
+            if let Some(key) = &outcome.registered_signing_key {
+                record_imported_signing_key(input.app_config, key);
+            }
+            json!({
             "mode": format!("{:?}", input.secrets_mode),
             "written": outcome.written,
             "present": outcome.present,
@@ -54,7 +59,8 @@ pub(super) fn run(
                 "reason": format!("{:?}", s.reason),
             })).collect::<Vec<_>>(),
             "inlineAiReenter": inline_ai_reenter,
-        }),
+            })
+        }
     })
 }
 

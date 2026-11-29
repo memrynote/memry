@@ -57,6 +57,7 @@ const filter = {
   id: 'f1',
   name: 'Mine',
   config,
+  expression: { match: 'all', rules: [] },
   position: 0,
   createdAt: '2026-01-01T00:00:00.000Z'
 }
@@ -83,6 +84,37 @@ describe('saved-filters-service', () => {
       savedFilter: filter
     })
     expect(commands.savedFiltersUpdate).toHaveBeenCalledWith({ id: 'f1', name: 'Mine' })
+  })
+
+  it('keeps advanced rules on read, create and update, and a filter without rules reads null', async () => {
+    const expression = {
+      match: 'any' as const,
+      rules: [{ field: 'priority' as const, op: 'any' as const, values: ['high' as const] }]
+    }
+    commands.savedFiltersList.mockResolvedValue({
+      savedFilters: [
+        { ...view, expression },
+        { ...view, id: 'f2', expression: null }
+      ]
+    })
+    commands.savedFiltersCreate.mockResolvedValue({
+      success: true,
+      savedFilter: { ...view, expression }
+    })
+    commands.savedFiltersUpdate.mockResolvedValue({ success: true, savedFilter: view })
+
+    const { savedFilters } = await savedFiltersService.list()
+    expect(savedFilters.map((f) => f.expression)).toEqual([expression, null])
+    expect(
+      (await savedFiltersService.create({ name: 'Mine', config, expression })).savedFilter
+    ).toEqual({ ...filter, expression })
+    expect(commands.savedFiltersCreate).toHaveBeenCalledWith({ name: 'Mine', config, expression })
+    await savedFiltersService.update({ id: 'f1', expression: null, starred: false })
+    expect(commands.savedFiltersUpdate).toHaveBeenCalledWith({
+      id: 'f1',
+      expression: null,
+      starred: false
+    })
   })
 
   it('keeps the not-found envelope and lets a rejection reject', async () => {

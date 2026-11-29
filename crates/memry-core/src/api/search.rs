@@ -56,6 +56,8 @@ mod graph;
 mod grouped;
 #[cfg(feature = "vec")]
 mod image_embeddings;
+// Desktop indexes a capture at write time.
+mod inbox;
 // The command line's index open and reindex beside a running app, kept apart for the line ceiling.
 mod keeping;
 #[cfg(feature = "markdown")]

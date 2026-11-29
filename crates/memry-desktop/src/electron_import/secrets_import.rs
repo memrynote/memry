@@ -155,6 +155,9 @@ pub struct SecretsOutcome {
     /// The device key matched at least one registered public key. False when no vault holds a
     /// row of Electron's device with one: the key was taken unchecked.
     pub device_checked: bool,
+    /// The registered public key the device key matched, base64: `sync.signingPublicKey` for
+    /// the launch check of a swapped signing key ([`crate::account::record_imported_signing_key`]).
+    pub registered_signing_key: Option<String>,
     pub skipped: Vec<SkippedSecret>,
     /// Sign-in is needed before sync: the sync secrets were skipped.
     pub sign_in_required: bool,
@@ -428,9 +431,9 @@ fn run(
     identity: &DeviceIdentityStore,
 ) -> Result<(SecretsOutcome, Vec<(SecureStoreKey, Secret)>), SecretsError> {
     let mut plan = plan(report, mode, keyring.device_suffix())?;
-    let device_checked = match &plan.device {
+    let registered_signing_key = match &plan.device {
         Some(device) => check_device(device, evidence)?,
-        None => false,
+        None => None,
     };
     let verified = match (mode, plan.master_key()) {
         (SecretsMode::SignInAgain, _) => Verified::Skipped,
@@ -451,7 +454,8 @@ fn run(
             (SecretsMode::Full, None) => DeviceKey::NotInElectron,
             (SecretsMode::Full, Some(_)) => DeviceKey::AlreadyHeld,
         },
-        device_checked,
+        device_checked: registered_signing_key.is_some(),
+        registered_signing_key,
         skipped,
         sign_in_required: mode == SecretsMode::SignInAgain,
         keytar_unlisted: report.keytar_error.is_some(),
