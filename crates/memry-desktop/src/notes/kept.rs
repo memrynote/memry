@@ -306,14 +306,14 @@ impl NotesService {
             .recorded(open, note_id)?
             .ok_or_else(|| NotesError::NotFound(note_id.to_owned()))?;
         let settings = open.vault.app_settings(self.store.clone()).ok();
-        // No file is read, so no author's spelling is restored and no embed of it resolved,
-        // as a day's held body is written (`journal::write`).
+        // No file is there, so no author's spelling is restored, no embed of it resolved and
+        // no mark mapped against it, as a day's held body is written (`journal::write`).
         let embeds = Resolved::of_markdown(&open.path, &open.vault.note_files(), "", &row.path);
         let read = open.vault.write_back().body(
             &converter_for(settings.as_ref()),
             note_id,
             &row.path,
-            "",
+            None,
             &embeds,
         )?;
         let body = match read {
@@ -321,7 +321,7 @@ impl NotesService {
             BodyRead::NoNote => return Err(NotesError::NotFound(note_id.to_owned())),
             BodyRead::FileAhead => return Err(NotesError::EditKept(Kept::FileAhead)),
             BodyRead::BodyNotPulled => return Err(NotesError::EditKept(Kept::BodyNotPulled)),
-            BodyRead::NotRepresentable(_) | BodyRead::Failed(_) => {
+            BodyRead::NotRepresentable(_) | BodyRead::Forked(_) | BodyRead::Failed(_) => {
                 return Err(NotesError::EditKept(Kept::NotRepresentable));
             }
         };
@@ -335,7 +335,7 @@ impl NotesService {
         } else {
             let measured = open
                 .vault
-                .search()?
+                .search(None)?
                 .note_stats(note_id)?
                 .filter(|stored| stored.stats.header_read)
                 .map(|stored| stored.stats.header_tags)

@@ -50,6 +50,15 @@ impl AppPaths {
     }
 }
 
+/// Tauri's `app_data_dir()` for `identifier`, without Tauri: the platform data folder
+/// (`~/Library/Application Support`, `%APPDATA%`, `$XDG_DATA_HOME` or `~/.local/share`) joined
+/// with the identifier, as `tauri::path::PathResolver::app_data_dir` builds it. The command
+/// line finds the app's `memry-config.json` with it; memry-tauri's `tests/app_data_dir.rs`
+/// holds the two equal.
+pub fn default_data_dir(identifier: &str) -> Option<PathBuf> {
+    dirs::data_dir().map(|dir| dir.join(identifier))
+}
+
 /// The bundle identifier of this run: `base` without a device, `<base>.<device>` with one.
 ///
 /// An unpackaged `dev` device becomes `dev-<first 8 hex of sha256(checkout_dir)>`, the rule of
@@ -63,15 +72,22 @@ pub fn profile_identifier(
     packaged: bool,
     checkout_dir: &str,
 ) -> String {
-    let device = match env.get(DEVICE_VAR) {
-        Some(device) if !device.is_empty() => device,
-        _ => return base.to_owned(),
-    };
-    if device == "dev" && !packaged {
-        let digest = Sha256::digest(normalize(checkout_dir).as_bytes());
-        return format!("{base}.dev-{}", &hex::encode(digest)[..8]);
+    match device_id(env, packaged, checkout_dir) {
+        Some(device) => format!("{base}.{device}"),
+        None => base.to_owned(),
     }
-    format!("{base}.{device}")
+}
+
+/// The device of this run as `resolveDeviceId` in `apps/desktop/src/main/index.ts` resolves it:
+/// `None` without a non-empty `MEMRY_DEVICE`, `dev-<first 8 hex of sha256(app_dir)>` for an
+/// unpackaged `dev`, the variable itself otherwise.
+pub fn device_id(env: &LaunchEnv, packaged: bool, app_dir: &str) -> Option<String> {
+    let device = env.get(DEVICE_VAR).filter(|device| !device.is_empty())?;
+    if device == "dev" && !packaged {
+        let digest = Sha256::digest(normalize(app_dir).as_bytes());
+        return Some(format!("dev-{}", &hex::encode(digest)[..8]));
+    }
+    Some(device.to_owned())
 }
 
 /// Lexical path normalization, the equivalent of Node's `path.normalize` for the hash input.

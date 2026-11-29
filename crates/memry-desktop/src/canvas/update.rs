@@ -9,6 +9,7 @@ use memry_core::domain::canvas::{
 };
 use rusqlite::Connection;
 
+use super::assets;
 use super::files::{self, FileRow};
 use super::scene_file::{
     CanvasDocument, Expect, ReadError, allocate_canvas_path, folder_of_canvas_path,
@@ -31,6 +32,13 @@ impl CanvasService {
         let (outcome, settled) = self.write::<_, CanvasError>(|conn| {
             let Some(canvas) = canvas::get(conn, id)? else {
                 return Ok((Update::NotFound, None));
+            };
+            // `injectSceneAssetSidecar` (`canvas-handlers.ts:139`); an empty save stays empty.
+            let scene = match (&scene, input.scene.as_deref()) {
+                (Some(scene), Some(sent)) if !sent.is_empty() => {
+                    Some(assets::with_sidecar(conn, id, scene)?)
+                }
+                _ => scene.clone(),
             };
             if input
                 .expected_updated_at
@@ -62,9 +70,11 @@ impl CanvasService {
                 && (stale || input.expected_sha256.as_deref() != Some(document.sha256.as_str()))
             {
                 match canonical_scene(&strip_file_meta(&document.text)) {
-                    // The save writes the scene the document holds (only its sidecar moved on,
-                    // as a rename refreshes it): nothing to keep.
-                    Ok(on_disk) if Some(&on_disk) == scene.as_ref() => {}
+                    // The save writes the scene the document holds (only its sidecars moved on:
+                    // the file meta a rename refreshes, the asset list a save injects): nothing
+                    // to keep.
+                    Ok(on_disk)
+                        if Some(&assets::with_sidecar(conn, id, &on_disk)?) == scene.as_ref() => {}
                     Ok(_) => {
                         conflict_copy = Some(Box::new(
                             self.conflict_copy(conn, &canvas, document, now_ms)?,

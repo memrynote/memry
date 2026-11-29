@@ -17,18 +17,18 @@ use std::sync::Arc;
 use memry_core::api::errors::StorageError;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::storage::Db;
-use memry_core::sync::driver::ApplyObserver;
 use memry_core::sync::outbox;
 use memry_core::sync::socket::HintSink;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
 use super::backend::SyncBackend;
+use super::events::OnSyncEvent;
 use super::frames::FrameSink;
 use super::gate::{self, GateDecision, SyncStartGate};
 use super::result::{SyncNowBlockedReason as Blocked, TriggerSyncResult};
 use super::run_loop::Loop;
 use super::signals::{AuthSignal, AuthSignals, Signals};
-use super::status::{self, StatusFacts, SyncStatus};
+use super::status::{self, StatusFacts, SyncStatus, SyncStatusValue};
 use super::telemetry::BootstrapMetrics;
 use super::triggers::Trigger;
 use crate::shell::power::PowerEvent;
@@ -47,12 +47,13 @@ pub struct SupervisorParts {
     pub db: Db,
     /// The app's telemetry, which drops every event while telemetry is off.
     pub telemetry: Option<Arc<Service>>,
-    /// Told every committed page of each driver the loop starts (the canvas mirror).
-    pub observers: Vec<Arc<dyn ApplyObserver>>,
     /// The session's account signals, shared by every supervisor it builds.
     pub signals: AuthSignals,
     /// Every status change, at most one per [`STATUS_THROTTLE`], the latest winning.
     pub on_status: Arc<dyn Fn(&SyncStatus) + Send + Sync>,
+    /// The other sync events, each as it happens. Pulled records and quarantines come from a
+    /// pool thread after their page committed; the rest from the loop.
+    pub on_event: OnSyncEvent,
 }
 
 /// How long [`SyncSupervisor::stop_blocking`] waits for the loop.
@@ -62,7 +63,7 @@ pub(super) enum Command {
     Trigger(Trigger),
     RequestPush,
     SyncNow(oneshot::Sender<TriggerSyncResult>),
-    SetPaused(bool, oneshot::Sender<Result<(), StorageError>>),
+    SetPaused(bool, oneshot::Sender<Result<bool, StorageError>>),
     Reachable(Reachable),
     Socket {
         generation: u64,
@@ -153,6 +154,20 @@ impl SyncSupervisor {
         self.signals.completed_pulls()
     }
 
+    /// The gate answered for this vault: sync starts, or it does not for a reason the user
+    /// settled (`isSyncDecided`).
+    pub fn decided(&self) -> bool {
+        self.signals.decided()
+    }
+
+    /// `isCaughtUpWithServer`: the last pass ended cleanly, and sync is neither paused nor
+    /// offline now.
+    pub fn caught_up(&self) -> bool {
+        let now = self.status().status;
+        self.signals.caught_up()
+            && !matches!(now, SyncStatusValue::Paused | SyncStatusValue::Offline)
+    }
+
     /// Waits until more than `after` passes have pulled; answers how many have.
     pub async fn wait_for_pull(&self, after: u64) -> u64 {
         self.signals.wait_for_pull(after).await
@@ -211,7 +226,8 @@ impl SyncSupervisor {
     }
 
     /// Pauses or resumes sync, persisted in `meta` `sync.paused` before the driver is told.
-    pub async fn set_paused(&self, paused: bool) -> Result<(), StorageError> {
+    /// Answers the pause it replaced, read in the loop's turn so concurrent callers agree.
+    pub async fn set_paused(&self, paused: bool) -> Result<bool, StorageError> {
         let (reply, answer) = oneshot::channel();
         let gone = || StorageError::Failed {
             what: "sync is not running for this vault; the pause was not saved".into(),
@@ -296,6 +312,9 @@ impl ReachabilityObserver for Observer {
     }
 }
 
+#[cfg(test)]
+#[path = "supervisor_event_tests.rs"]
+mod event_tests;
 #[cfg(test)]
 #[path = "supervisor_review_tests.rs"]
 mod review_tests;

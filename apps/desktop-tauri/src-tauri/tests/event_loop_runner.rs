@@ -5,7 +5,6 @@
 //! and the app dies with 0xC0000005 in `EventLoopRunner::reset_runner` (#3967,
 //! tauri-apps/tauri#15408). `crates/Cargo.toml` patches tao to an `Arc`; this test is red,
 //! by a crash of the test process, against a tao that counts with `Rc`.
-#![cfg(windows)]
 
 use std::sync::Barrier;
 use std::thread;

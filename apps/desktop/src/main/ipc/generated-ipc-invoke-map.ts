@@ -13,7 +13,8 @@ import type { AppleNotesCheckUnlockResult, AppleNotesFoldersResult, ImporterMeta
 import type { ArchivedListResponse, BulkResponse, CapturePattern, CaptureResponse, FilingHistoryResponse, InboxItem, InboxJobsResponse, InboxListResponse, InboxStats, TranscribeAudioResponse } from '../../../../../packages/contracts/src/inbox-api'
 import type { IosBetaJoinResult } from '../../../../../packages/contracts/src/ios-beta-api'
 import type { Conversation, Message } from '../../../../../packages/contracts/src/ipc-agent'
-import type { CrdtHealth, CrdtSyncStep1Result } from '../../../../../packages/contracts/src/ipc-crdt'
+import type { DownloadNoteFilesResult } from '../../../../../packages/contracts/src/ipc-attachments'
+import type { CrdtHealth, CrdtRemoteBodyWait, CrdtSyncStep1Result } from '../../../../../packages/contracts/src/ipc-crdt'
 import type { DecryptItemResult, EncryptItemResult, VerifySignatureResult } from '../../../../../packages/contracts/src/ipc-crypto'
 import type { ApproveLinkingResult, CompleteLinkingQrResult, GenerateLinkingQrResult, LinkViaQrResult } from '../../../../../packages/contracts/src/ipc-devices'
 import type { QuarantinedItemInfo } from '../../../../../packages/contracts/src/ipc-events'
@@ -178,7 +179,7 @@ export interface MainIpcInvokeHandlers {
   "crdt:apply-update": (...args: [unknown]) => Awaited<Promise<void>>
   "crdt:close-doc": (...args: [unknown]) => Awaited<Promise<{ success: boolean; }>>
   "crdt:get-health": (...args: []) => Awaited<Promise<CrdtHealth>>
-  "crdt:open-doc": (...args: [unknown]) => Awaited<Promise<{ success: boolean; error: string; } | { success: boolean; error?: undefined; }>>
+  "crdt:open-doc": (...args: [unknown]) => Awaited<Promise<{ success: boolean; error: string; awaitingRemote?: undefined; } | { success: boolean; awaitingRemote: CrdtRemoteBodyWait; error?: undefined; } | { success: boolean; error?: undefined; awaitingRemote?: undefined; }>>
   "crdt:sync-step-1": (...args: [{ noteId: string; stateVector: Uint8Array<ArrayBuffer>; }]) => Awaited<Promise<CrdtSyncStep1Result | null>>
   "crdt:sync-step-2": (...args: [{ noteId: string; diff: Uint8Array<ArrayBuffer>; }]) => Awaited<Promise<void>>
   "crypto:decrypt-item": (...args: [{ itemId: string; type: "filter" | "journal" | "inbox" | "note" | "task" | "project" | "canvas" | "template" | "calendar_event" | "bookmark" | "reminder" | "settings" | "tag_definition" | "tag_category" | "property_definition" | "folder_config" | "custom_icon" | "calendar_source" | "calendar_binding" | "calendar_external_event" | "agent_conversation" | "agent_message" | "canvas_folder" | "task_activity" | "home_page" | "vault_lock" | "sticky_draft"; encryptedKey: string; keyNonce: string; encryptedData: string; dataNonce: string; signature: string; operation?: "create" | "update" | "delete" | undefined; deletedAt?: number | undefined; metadata?: Record<string, unknown> | undefined; }]) => Awaited<Promise<DecryptItemResult>>
@@ -312,10 +313,11 @@ export interface MainIpcInvokeHandlers {
   "notes:attachment-rename": (...args: [{ noteId: string; url: string; newName: string; }]) => Awaited<Promise<AttachmentRenameResult>>
   "notes:attachment-resolve": (...args: [{ noteId: string; url: string; }]) => Awaited<Promise<AttachmentResolveResult>>
   "notes:attachment-reveal-in-finder": (...args: [{ noteId: string; url: string; }]) => Awaited<Promise<void>>
+  "notes:check-folder-delete": (...args: [string]) => Awaited<Promise<{ success: false; error: string; } | { success: boolean; }>>
   "notes:cluster": (...args: [{ noteIds: string[]; }]) => Awaited<Promise<NoteClustersResponse>>
   "notes:create": (...args: [{ title: string; plainChecklists?: boolean | undefined; content?: string | undefined; folder?: string | undefined; tags?: string[] | undefined; template?: string | undefined; properties?: Record<string, unknown> | undefined; emoji?: string | null | undefined; }]) => Awaited<Promise<{ success: true; note: Note; }> | { success: false; error: string }>
   "notes:create-folder": (...args: [string]) => Awaited<Promise<{ success: false; error: string; } | { success: boolean; }>>
-  "notes:create-property-definition": (...args: [{ name: string; type: "number" | "date" | "text" | "select" | "status" | "url" | "checkbox" | "multiselect"; options?: { value: string; color: string; default?: boolean | undefined; }[] | undefined; defaultValue?: unknown; color?: string | undefined; }]) => Awaited<Promise<{ success: true; definition: { type: string; name: string; options: string | null; defaultValue: string | null; color: string | null; createdAt: string; clock: VectorClock | null; syncedAt: string | null; } | null; }> | { success: false; error: string }>
+  "notes:create-property-definition": (...args: [{ name: string; type: "number" | "date" | "text" | "select" | "status" | "url" | "checkbox" | "multiselect"; options?: { value: string; color: string; default?: boolean | undefined; }[] | undefined; defaultValue?: unknown; color?: string | undefined; }]) => Awaited<Promise<{ success: true; definition: { type: string; defaultValue: string | null; name: string; options: string | null; color: string | null; createdAt: string; clock: VectorClock | null; syncedAt: string | null; } | null; }> | { success: false; error: string }>
   "notes:delete": (...args: [string]) => Awaited<Promise<{ success: false; error: string; } | { success: boolean; }>>
   "notes:delete-attachment": (...args: [{ noteId: string; filename: string; }]) => Awaited<Promise<{ deleted: boolean; referencedBy: string[]; success: true; }> | { success: false; error: string }>
   "notes:delete-folder": (...args: [string]) => Awaited<Promise<{ success: false; error: string; } | { success: boolean; }>>
@@ -339,7 +341,7 @@ export interface MainIpcInvokeHandlers {
   "notes:get-links": (...args: [string]) => Awaited<Promise<NoteLinksResponse>>
   "notes:get-local-only-count": (...args: []) => Awaited<Promise<{ count: number; }>>
   "notes:get-positions": (...args: [{ folderPath: string; }]) => Awaited<{ success: true; positions: { path: string; position: number; folderPath: string; }[]; } | { success: false; error: string }>
-  "notes:get-property-definitions": (...args: []) => Awaited<Promise<{ type: string; name: string; options: string | null; defaultValue: string | null; color: string | null; createdAt: string; clock: VectorClock | null; syncedAt: string | null; }[]>>
+  "notes:get-property-definitions": (...args: []) => Awaited<Promise<{ type: string; defaultValue: string | null; name: string; options: string | null; color: string | null; createdAt: string; clock: VectorClock | null; syncedAt: string | null; }[]>>
   "notes:get-property-usage": (...args: []) => Awaited<Promise<PropertyUsage[]>>
   "notes:get-similar": (...args: [{ noteId: string; limit?: number | undefined; }]) => Awaited<Promise<SimilarNotesResponse>>
   "notes:get-tag-suggestions": (...args: [string]) => Awaited<Promise<NoteTagSuggestionsResponse>>
@@ -379,7 +381,7 @@ export interface MainIpcInvokeHandlers {
   "notes:undo-tag-template": (...args: [{ noteId: string; undoToken: string; }]) => Awaited<Promise<{ status: "restored" | "stale"; }> | { success: false; error: string }>
   "notes:update": (...args: [{ id: string; title?: string | undefined; content?: string | undefined; headerTags?: { add?: string[] | undefined; remove?: string[] | undefined; rename?: { from: string; to: string; }[] | undefined; source?: "inline" | undefined; } | undefined; tags?: string[] | undefined; frontmatter?: Record<string, unknown> | undefined; emoji?: string | null | undefined; }]) => Awaited<Promise<{ tagTemplate?: NoteTagTemplateOutcome | undefined; success: true; note: Note; }> | { success: false; error: string }>
   "notes:update-option-color": (...args: [{ propertyName: string; optionValue: string; newColor: string; }]) => Awaited<Promise<{ success: boolean; }>>
-  "notes:update-property-definition": (...args: [{ name: string; type?: "number" | "date" | "text" | "select" | "status" | "url" | "checkbox" | "multiselect" | undefined; options?: { value: string; color: string; default?: boolean | undefined; }[] | undefined; defaultValue?: unknown; color?: string | undefined; }]) => Awaited<Promise<{ success: false; definition: null; error: string; } | { success: true; definition: { type: string; name: string; options: string | null; defaultValue: string | null; color: string | null; createdAt: string; clock: VectorClock | null; syncedAt: string | null; } | null; error?: undefined; }> | { success: false; error: string }>
+  "notes:update-property-definition": (...args: [{ name: string; type?: "number" | "date" | "text" | "select" | "status" | "url" | "checkbox" | "multiselect" | undefined; options?: { value: string; color: string; default?: boolean | undefined; }[] | undefined; defaultValue?: unknown; color?: string | undefined; }]) => Awaited<Promise<{ success: false; definition: null; error: string; } | { success: true; definition: { type: string; defaultValue: string | null; name: string; options: string | null; color: string | null; createdAt: string; clock: VectorClock | null; syncedAt: string | null; } | null; error?: undefined; }> | { success: false; error: string }>
   "notes:upload-attachment": (...args: [{ noteId: string; filename: string; data: ArrayBuffer | number[]; }]) => Awaited<Promise<AttachmentResult>>
   "ocr-languages:get": (...args: []) => Awaited<OcrLanguagesState>
   "ocr-languages:retry": (...args: []) => Awaited<OcrLanguagesState>
@@ -515,6 +517,7 @@ export interface MainIpcInvokeHandlers {
   "sync:complete-linking-qr": (...args: [{ sessionId: string; }]) => Awaited<Promise<CompleteLinkingQrResult> | { success: false; error: string }>
   "sync:confirm-recovery-phrase": (...args: [{ confirmed: boolean; }]) => Awaited<Promise<{ success: boolean; }> | { success: false; error: string }>
   "sync:download-attachment": (...args: [{ attachmentId: string; targetPath?: string | undefined; }]) => Awaited<Promise<{ success: boolean; error: string; filePath?: undefined; } | { success: boolean; filePath: string; error?: undefined; }> | { success: false; error: string }>
+  "sync:download-note-files": (...args: [{ noteId: string; }]) => Awaited<Promise<DownloadNoteFilesResult> | { success: false; error: string }>
   "sync:emergency-wipe": (...args: []) => Awaited<Promise<{ success: boolean; }>>
   "sync:finalize-vault-choice": (...args: [{ sessionId: string; parentFolderPath: string; selectedVaultUuids: string[]; primaryVaultUuid: string; }]) => Awaited<Promise<{ success: boolean; error?: string | undefined; }> | { success: false; error: string }>
   "sync:generate-linking-qr": (...args: []) => Awaited<Promise<GenerateLinkingQrResult>>

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use memry_desktop::account::AccountService;
 use memry_desktop::account::binding::BindingState;
 use memry_desktop::account::session_events::{self, AccountEvent};
+use memry_desktop::account::sync_attach::{AttachTrigger, SyncAttach};
 use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
 use memry_desktop::canvas::mirror::CanvasSynced;
 use memry_desktop::seams::reachability::DesktopReachability;
@@ -14,6 +15,7 @@ use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::session::Session;
 use memry_desktop::shell::power::PowerEvent;
 use memry_desktop::sync::signals::SessionEndReason;
+use memry_desktop::vault::consumer::VaultTier;
 use tauri::{AppHandle, Manager, Wry};
 use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
@@ -23,7 +25,7 @@ use crate::events::{
     AuthSessionExpiredEvent, CanvasCreatedEvent, CanvasDeletedEvent, CanvasUpdatedEvent,
     SessionExpiredReason, SyncDeviceRemovedEvent, SyncLinkingApprovedEvent,
     SyncLinkingRequestedEvent, SyncStatusChangedEvent, SyncVaultBindingChangedEvent,
-    VaultListChangedEvent, broadcast,
+    SyncVaultRecoveryNeededEvent, VaultListChangedEvent, broadcast, broadcast_sync_event,
 };
 use crate::power::PowerMonitor;
 use crate::shell::{billing, services};
@@ -53,6 +55,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     app.manage(reachability.clone());
     let power = app.state::<PowerMonitor>().sender();
     forward_power(&runtime, power.subscribe(), reachability.clone());
+    let recovery_app = app.clone();
+    account.on_vault_recovery_needed(Arc::new(move |reason| {
+        broadcast(&recovery_app, SyncVaultRecoveryNeededEvent { reason });
+    }));
     let keychain_recovered = broadcast::Sender::new(4);
     let recovered = keychain_recovered.clone();
     app.state::<Arc<KeyringStore>>()
@@ -60,17 +66,39 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             let _ = recovered.send(());
         });
 
+    // One owner of the open vault's at-rest key, shared by sync and the agent (#3545 D3). Its
+    // close hook is registered before sync's and the agent's, so it runs after both let go.
+    let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
+    let at_rest_keys = account.at_rest_keys();
+    let closing = Arc::clone(&at_rest_keys);
+    session.on_close(
+        "at-rest-key",
+        Arc::new(move |open| closing.close(&open.vault)),
+    );
+    app.manage(at_rest_keys);
+
+    app.manage(Arc::new(SyncAttach::new(
+        account.clone(),
+        keychain_recovered.clone(),
+        reachability.as_ref(),
+        Arc::new({
+            let app = app.clone();
+            move |status| broadcast(&app, SyncStatusChangedEvent(status.clone()))
+        }),
+    )));
+
     let billing = billing::manage(app, runtime.clone(), account.clone(), session.clone());
     let bindings = Arc::new(OpenVaultBinding::default());
     let binding_app = app.clone();
     let status_app = app.clone();
+    let event_app = app.clone();
     let list_app = app.clone();
     let canvas_app = app.clone();
     let wiring = Arc::new(SyncWiring {
         runtime,
         account,
         registry: session.registry().clone(),
-        store: app.state::<Arc<DeviceIdentityStore>>().inner().clone(),
+        store,
         reachability,
         power: Some(power),
         keychain_recovered,
@@ -78,11 +106,16 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         on_status: Arc::new(move |status| {
             broadcast(&status_app, SyncStatusChangedEvent(status.clone()));
         }),
+        on_event: Arc::new(move |event| broadcast_sync_event(&event_app, event)),
         bindings: bindings.clone(),
         on_binding: Arc::new(move |state: &BindingState| {
             broadcast(&binding_app, SyncVaultBindingChangedEvent(state.into()));
         }),
         on_vault_list_changed: Arc::new(move || broadcast(&list_app, VaultListChangedEvent)),
+        // Managed by the vault boot, a stage before this one.
+        tier: app
+            .try_state::<Arc<VaultTier>>()
+            .map(|tier| tier.inner().clone()),
         on_canvas: Arc::new(move |synced| match synced {
             CanvasSynced::Created(canvas) => broadcast(&canvas_app, CanvasCreatedEvent { canvas }),
             CanvasSynced::Updated(canvas) => broadcast(&canvas_app, CanvasUpdatedEvent { canvas }),
@@ -92,24 +125,34 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     });
     app.manage(bindings);
     app.manage(wiring);
-    attach_if_signed_in(app.clone());
+    attach(app.clone(), AttachTrigger::Launch);
     Ok(())
 }
 
-/// Runs the open vault's supervisor when the account is signed in: at launch, and after each
-/// sign-in that ends with the master key in the keychain. A supervisor already running is
-/// rebuilt, so it reads the new account. Off the async workers: the attach waits on the session
-/// lifecycle and a running supervisor's stop.
+/// Runs the open vault's supervisor when the account is signed in, after each sign-in that ends
+/// with the master key in the keychain. A supervisor already running is rebuilt, so it reads the
+/// new account. The account check runs first (`SyncAttach`): a master key confirmed not the
+/// account's never syncs, and one that cannot be checked now holds the attach until it can.
 pub fn attach_if_signed_in(app: AppHandle<Wry>) {
-    tauri::async_runtime::spawn_blocking(move || {
-        let Some(wiring) = app.try_state::<Arc<SyncWiring>>() else {
+    attach(app, AttachTrigger::Flow);
+}
+
+fn attach(app: AppHandle<Wry>, trigger: AttachTrigger) {
+    tauri::async_runtime::spawn(async move {
+        let (Some(wiring), Some(gate)) = (
+            app.try_state::<Arc<SyncWiring>>()
+                .map(|w| w.inner().clone()),
+            app.try_state::<Arc<SyncAttach>>()
+                .map(|g| g.inner().clone()),
+        ) else {
             return;
         };
-        if !wiring.account.info().signed_in {
-            return;
-        }
-        app.state::<Session>()
-            .attach_sync(Arc::clone(wiring.inner()).factory());
+        let session = app.state::<Session>().inner().clone();
+        let attaching = session.clone();
+        gate.run(&session, trigger, move || {
+            attaching.attach_sync(wiring.factory());
+        })
+        .await;
     });
 }
 

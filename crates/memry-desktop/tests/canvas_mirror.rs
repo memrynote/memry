@@ -91,6 +91,7 @@ impl World {
             item_id,
             outcome,
             conflicts: Vec::new(),
+            title_before: None,
         };
         self.canvases.mirror_applied(&[applied], LATER)
     }
@@ -268,6 +269,7 @@ fn an_echo_of_this_devices_own_write_changes_nothing() {
         item_id: ID.to_owned(),
         outcome: AppliedOutcome::Updated,
         conflicts: Vec::new(),
+        title_before: None,
     };
     w.canvases.mirror_applied(&[replay], LATER);
 

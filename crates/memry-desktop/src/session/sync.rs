@@ -149,7 +149,10 @@ mod tests {
                 keychain_unavailable: false,
             }
         }
-        async fn open(&self) -> Result<Arc<dyn SyncPasses>, SyncError> {
+        async fn open(
+            &self,
+            _observers: Vec<Arc<dyn memry_core::sync::driver::ApplyObserver>>,
+        ) -> Result<Arc<dyn SyncPasses>, SyncError> {
             Err(SyncError::Locked)
         }
         fn refresh_refused(&self) -> bool {
@@ -198,9 +201,9 @@ mod tests {
                         keychain_recovered: None,
                         db: open.vault.db_handle(),
                         telemetry: None,
-                        observers: Vec::new(),
                         signals: signals.clone(),
                         on_status: Arc::new(|_| {}),
+                        on_event: Arc::new(|_| {}),
                     },
                 ))
             })
@@ -278,9 +281,9 @@ mod tests {
                         keychain_recovered: None,
                         db: open.vault.db_handle(),
                         telemetry: None,
-                        observers: Vec::new(),
                         signals: signals.clone(),
                         on_status: Arc::new(|_| {}),
+                        on_event: Arc::new(|_| {}),
                     },
                 ))
             })

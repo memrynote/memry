@@ -26,12 +26,7 @@ use tauri::test::{MockRuntime, mock_app};
 use tauri::{App, Listener, Manager};
 use tauri_specta::Event;
 
-#[allow(
-    dead_code,
-    reason = "its mock app runs a note index, whose pass would mint the tags too"
-)]
-mod support;
-use support::MemoryStore;
+use crate::support::MemoryStore;
 
 const WAIT: Duration = Duration::from_secs(25);
 
@@ -118,6 +113,7 @@ fn a_new_tag_is_defined_before_notes_tags_changed() {
         properties: None,
         emoji: None,
         template: None,
+        plain_checklists: None,
     };
     let note = tauri::async_runtime::block_on(notes_create(app.handle().clone(), input)).unwrap();
     assert_eq!(

@@ -175,11 +175,22 @@ export class Page {
   }
 
   /**
-   * Runs `fn(arg)` now, then reloads. WebDriver has no script that runs before first paint, and
-   * the ported specs only seed `localStorage` with it, which the reload makes the app read.
+   * Runs `fn(arg)` now and again as the old document goes away, then reloads. WebDriver has no
+   * script that runs before first paint, and the ported specs only seed `localStorage` with it,
+   * which the reload makes the app read. The app writes its own state over that key while it
+   * unloads (a pending debounced save, the `beforeunload` flush), and WebKitGTK runs those where
+   * WKWebView did not, so the seed is applied again on `pagehide`, after both. `fn` must be
+   * idempotent.
    */
   async addInitScript(fn: (arg: any) => unknown, arg?: unknown): Promise<void> {
-    await this.core.evaluate(fn, arg)
+    await this.core.evaluate(
+      `(arg) => {
+        const seed = (${fn.toString()});
+        seed(arg);
+        window.addEventListener('pagehide', () => seed(arg), { once: true });
+      }`,
+      arg
+    )
     await this.reload()
   }
 

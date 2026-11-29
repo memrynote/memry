@@ -3,18 +3,13 @@
 //! accepted, and the text a failed writing assist shows, which never carries the key and is
 //! translated when the call ended with the vault, its page or a broken answer.
 
-#[allow(
-    dead_code,
-    reason = "the commands read the note through the session, never the vault path"
-)]
-mod support;
-
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::support::Mocked;
 use memry_core::api::errors::SecureStoreError;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::ai::provider::AiProvider;
@@ -27,7 +22,6 @@ use memry_desktop::settings::SettingsService;
 use memry_desktop::tags::schema::Schemas;
 use memry_desktop::tags::schema::view::{FieldType, NewFieldSpec, TagSchemaCommand};
 use serde_json::{Value, json};
-use support::Mocked;
 use tauri::Manager;
 use tauri::test::MockRuntime;
 use tauri_specta::collect_commands;

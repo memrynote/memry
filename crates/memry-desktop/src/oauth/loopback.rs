@@ -61,7 +61,21 @@ impl std::fmt::Debug for CallbackOutcome {
     }
 }
 
+/// The two pages a callback answers with: a code arrived, or the callback was refused.
+#[derive(Clone, Copy)]
+pub struct Pages {
+    pub success: &'static str,
+    pub error: &'static str,
+}
+
+/// The account sign-in's pages.
+pub const SIGN_IN_PAGES: Pages = Pages {
+    success: SUCCESS_HTML,
+    error: ERROR_HTML,
+};
+
 struct Shared {
+    pages: Pages,
     /// `127.0.0.1:<port>`, the only `Host` served: a page that rebinds a name to the loopback
     /// sends its own.
     host: String,
@@ -79,13 +93,20 @@ pub struct OneShotCallback {
 }
 
 impl OneShotCallback {
-    /// Binds `127.0.0.1:0` and serves for at most `ttl`. Call inside a tokio runtime.
+    /// Binds `127.0.0.1:0` and serves the sign-in pages for at most `ttl`. Call inside a tokio
+    /// runtime.
     pub async fn bind(ttl: Duration) -> io::Result<Self> {
+        Self::bind_with_pages(ttl, SIGN_IN_PAGES).await
+    }
+
+    /// [`Self::bind`] answering with `pages`.
+    pub async fn bind_with_pages(ttl: Duration, pages: Pages) -> io::Result<Self> {
         let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).await?;
         let port = listener.local_addr()?.port();
         let deadline = tokio::time::Instant::now() + ttl;
         let (sender, outcome) = oneshot::channel();
         let shared = Arc::new(Shared {
+            pages,
             host: format!("{}:{port}", Ipv4Addr::LOCALHOST),
             expected: Mutex::new(None),
             answer: Mutex::new(Some(sender)),
@@ -206,22 +227,22 @@ async fn handle(State(shared): State<Arc<Shared>>, request: Request<Body>) -> Re
             .as_deref()
             .is_some_and(|expected| bool::from(expected.as_bytes().ct_eq(state.as_bytes())))
     }) else {
-        return page(StatusCode::BAD_REQUEST, Some(ERROR_HTML));
+        return page(StatusCode::BAD_REQUEST, Some(shared.pages.error));
     };
     if error {
         // A declined consent ends the attempt (`auth-oauth-handlers.ts:166-177`).
         return if answer(&shared, CallbackOutcome::Denied) {
-            page(StatusCode::OK, Some(ERROR_HTML))
+            page(StatusCode::OK, Some(shared.pages.error))
         } else {
-            page(StatusCode::BAD_REQUEST, Some(ERROR_HTML))
+            page(StatusCode::BAD_REQUEST, Some(shared.pages.error))
         };
     }
     let Some(code) = code.filter(|code| !code.is_empty()) else {
-        return page(StatusCode::BAD_REQUEST, Some(ERROR_HTML));
+        return page(StatusCode::BAD_REQUEST, Some(shared.pages.error));
     };
     if answer(&shared, CallbackOutcome::Code { code, state }) {
-        page(StatusCode::OK, Some(SUCCESS_HTML))
+        page(StatusCode::OK, Some(shared.pages.success))
     } else {
-        page(StatusCode::BAD_REQUEST, Some(ERROR_HTML))
+        page(StatusCode::BAD_REQUEST, Some(shared.pages.error))
     }
 }

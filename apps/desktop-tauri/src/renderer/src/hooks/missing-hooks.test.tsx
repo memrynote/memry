@@ -103,6 +103,10 @@ vi.mock('@/services/inbox-service', () => ({
   }
 }))
 
+const graphService = vi.hoisted(() => ({ getData: vi.fn(), getLocal: vi.fn() }))
+
+vi.mock('@/services/graph-service', () => ({ graphService }))
+
 vi.mock('./use-inbox', () => ({
   inboxKeys: {
     lists: () => ['inbox', 'lists'],
@@ -164,7 +168,8 @@ vi.mock('@/services/tasks-service', () => {
   return {
     onTaskCreated: subscribe('created'),
     onTaskUpdated: subscribe('updated'),
-    onTaskDeleted: subscribe('deleted')
+    onTaskDeleted: subscribe('deleted'),
+    onTaskCompleted: subscribe('completed')
   }
 })
 
@@ -267,10 +272,8 @@ beforeEach(() => {
     .mockResolvedValue({ overrides: { save: 'Mod+S' }, globalCapture: 'Mod+Shift+Space' })
   api.settings.setKeyboardSettings = vi.fn().mockResolvedValue({ success: true })
   api.settings.resetKeyboardSettings = vi.fn().mockResolvedValue({ success: true })
-  api.graph = {
-    getData: vi.fn().mockResolvedValue({ nodes: [{ id: 'note-1' }], edges: [] }),
-    getLocal: vi.fn().mockResolvedValue({ nodes: [{ id: 'local-1' }], edges: [] })
-  } as never
+  graphService.getData.mockResolvedValue({ nodes: [{ id: 'note-1' }], edges: [] })
+  graphService.getLocal.mockResolvedValue({ nodes: [{ id: 'local-1' }], edges: [] })
   api.journal = {
     ...api.journal,
     getDayContext: vi.fn().mockResolvedValue({
@@ -279,22 +282,6 @@ beforeEach(() => {
       overdueCount: 2
     })
   }
-  api.onTaskUpdated = vi.fn((callback) => {
-    mocks.taskListeners.apiUpdated = callback as never
-    return mocks.unsubscribe
-  })
-  api.onTaskCreated = vi.fn((callback) => {
-    mocks.taskListeners.apiCreated = callback as never
-    return mocks.unsubscribe
-  })
-  api.onTaskDeleted = vi.fn((callback) => {
-    mocks.taskListeners.apiDeleted = callback as never
-    return mocks.unsubscribe
-  })
-  api.onTaskCompleted = vi.fn((callback) => {
-    mocks.taskListeners.apiCompleted = callback as never
-    return mocks.unsubscribe
-  })
   window.api.onSettingsChanged = vi.fn(() => mocks.unsubscribe)
   mocks.flushAllPendingSaves.mockResolvedValue(undefined)
   mocks.hasPendingSaves.mockReturnValue(false)
@@ -580,7 +567,7 @@ describe('state and settings hooks', () => {
       initialProps: { noteId: undefined as string | undefined },
       wrapper
     })
-    expect(window.api.graph.getLocal).not.toHaveBeenCalled()
+    expect(graphService.getLocal).not.toHaveBeenCalled()
     local.rerender({ noteId: 'note-1' })
     await waitFor(() => expect(local.result.current.data?.nodes).toEqual([{ id: 'local-1' }]))
 
@@ -610,7 +597,7 @@ describe('state and settings hooks', () => {
     const dayContext = renderHook(() => useDayContext('2026-05-10'), { wrapper })
     await waitFor(() => expect(dayContext.result.current.tasks).toHaveLength(1))
     act(() =>
-      mocks.taskListeners.apiUpdated({
+      mocks.taskListeners.updated({
         task: { dueDate: '2026-05-10' },
         changes: {}
       })
