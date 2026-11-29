@@ -69,6 +69,8 @@ struct Pass<'a> {
     calendar: &'a Arc<VaultCalendar>,
     sources: &'a [CalendarSourceRecord],
     local: &'a HashSet<String>,
+    /// `pushEventsToGoogle`: off is the one-way mode.
+    enabled: bool,
 }
 
 /// A live Google calendar an item may be written to.
@@ -110,6 +112,18 @@ pub(super) async fn drop_disconnected(
     Ok(())
 }
 
+/// `pushEventsToGoogle` off is the one-way mode: nothing goes out to Google.
+pub(super) async fn push_enabled(
+    calendar: &Arc<VaultCalendar>,
+) -> Result<bool, GoogleAccountError> {
+    let reader = calendar.clone();
+    Ok(
+        blocking(move || reader.setting("calendar.google.pushEventsToGoogle".into()))
+            .await??
+            .is_none_or(|v| v != "false"),
+    )
+}
+
 impl GoogleSync {
     /// Writes out every queued item routed to Google. An account whose token was refused, or
     /// whose Google was unreachable or limited, holds its items for the rest of the pass.
@@ -125,18 +139,14 @@ impl GoogleSync {
             calendar,
             sources,
             local,
+            enabled: push_enabled(calendar).await?,
         };
-        let reader = calendar.clone();
-        // `pushEventsToGoogle` off is the one-way mode: nothing goes out to Google.
-        let enabled = blocking(move || reader.setting("calendar.google.pushEventsToGoogle".into()))
-            .await??
-            .is_none_or(|v| v != "false");
         let reader = calendar.clone();
         let queue = blocking(move || reader.push_queue()).await??;
         let mut summary = DrainSummary::default();
         let mut halted = HashSet::new();
         for mut item in queue {
-            match self.push_one(&pass, &mut item, &mut halted, enabled).await {
+            match self.push_one(&pass, &mut item, &mut halted).await {
                 Ok(Outcome::Pushed) => summary.pushed += 1,
                 Ok(Outcome::Skipped) => summary.skipped += 1,
                 Ok(Outcome::Waiting) => summary.waiting += 1,
@@ -180,7 +190,6 @@ impl GoogleSync {
         pass: &Pass<'_>,
         item: &mut CalendarPushItem,
         halted: &mut HashSet<String>,
-        enabled: bool,
     ) -> Result<Outcome, GoogleAccountError> {
         let plan = self.plan(pass, item).await?;
         if plan.action == "none" {
@@ -189,7 +198,7 @@ impl GoogleSync {
         if plan.provider != GOOGLE || plan.action == "wait" {
             return Ok(Outcome::Waiting);
         }
-        if !enabled {
+        if !pass.enabled {
             return self.skip(pass, item).await;
         }
         let Some(source) = calendar_source(pass.sources, &plan.calendar_id) else {
@@ -283,15 +292,13 @@ impl GoogleSync {
         item: &CalendarPushItem,
     ) -> Result<CalendarPushPlan, GoogleAccountError> {
         let zones = self.zones(pass, item).await?;
-        let (writer, t, id) = (
+        let (writer, t, id, enabled) = (
             pass.calendar.clone(),
             item.source_type.clone(),
             item.source_id.clone(),
+            pass.enabled,
         );
-        Ok(
-            blocking(move || writer.push_plan(t, id, vec![GOOGLE.to_owned()], zones, None))
-                .await??,
-        )
+        Ok(blocking(move || writer.google_push_plan(t, id, zones, enabled)).await??)
     }
 
     /// The device's zone and the event's own.

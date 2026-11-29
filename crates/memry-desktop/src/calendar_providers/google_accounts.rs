@@ -13,6 +13,7 @@ use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::errors::{AuthError, StorageError};
+use memry_core::domain::calendar_items::providers::google_memry;
 use memry_core::seams::secure_store::SecureStore;
 
 use super::google::auth::{GoogleAuth, PROVIDER};
@@ -135,20 +136,63 @@ impl GoogleAccounts {
     }
 
     /// `discoverGoogleCalendarSources` (`sync-service.ts:148-191`): the account's calendar list
-    /// onto its rows, serialised with disconnect like connect's write. Returns the rows written.
+    /// onto its rows, serialised with disconnect like connect's write. Returns the rows written and
+    /// the list.
     pub(super) async fn discover(
         &self,
         open: &OpenVault,
         account_id: &str,
-    ) -> Result<Vec<String>, GoogleAccountError> {
+    ) -> Result<(Vec<String>, Vec<CalendarDescriptor>), GoogleAccountError> {
         let calendars = GoogleCalendarClient::new(self.auth.clone(), account_id)?
             .list_calendars()
             .await?;
         let _writes = self.writes.lock().await;
         let calendar = self.calendar(open).await?;
-        let calendars = calendars.into_iter().map(listed).collect();
+        let rows = calendars.iter().cloned().map(listed).collect();
         let email = account_id.to_owned();
-        Ok(blocking(move || calendar.google_discover(email, calendars, device_zone())).await??)
+        let written =
+            blocking(move || calendar.google_discover(email, rows, device_zone())).await??;
+        Ok((written, calendars))
+    }
+
+    /// `ensureMemryCalendarSource` (`sync-service.ts:90-133`): an account with a live
+    /// Memry-managed row keeps it, whether or not Google still lists the calendar. Otherwise the
+    /// calendar named `memrynote` in the account's list (this pass's discovery, `calendars`) gets
+    /// the row, so a second device or a reconnect never creates another; only when there is none
+    /// is one created. Returns the row written.
+    pub(super) async fn ensure_memry(
+        &self,
+        open: &OpenVault,
+        account_id: &str,
+        calendars: Vec<CalendarDescriptor>,
+    ) -> Result<Option<String>, GoogleAccountError> {
+        let calendar = self.calendar(open).await?;
+        let reader = calendar.clone();
+        let sources = blocking(move || reader.sources()).await??;
+        if sources.iter().any(|s| {
+            s.provider == PROVIDER
+                && s.kind == "calendar"
+                && s.is_memry_managed
+                && s.account_id.as_deref() == Some(account_id)
+        }) {
+            return Ok(None);
+        }
+        let remote = match calendars
+            .into_iter()
+            .find(|c| c.title == google_memry::TITLE)
+        {
+            Some(found) => found,
+            None => {
+                tracing::info!(scope = SCOPE, "creating the memrynote Google calendar");
+                GoogleCalendarClient::new(self.auth.clone(), account_id)?
+                    .create_calendar(google_memry::TITLE, &device_zone())
+                    .await?
+            }
+        };
+        let _writes = self.writes.lock().await;
+        let email = account_id.to_owned();
+        let row = listed(remote);
+        Ok(blocking(move || calendar.google_memry_provision(email, row, device_zone())).await??)
     }
 
     /// `disconnectGoogle`: one account, or every live one. Each account's refresh token is

@@ -137,6 +137,8 @@ mod calendar_external_relation;
 mod calendar_feed_untrusted;
 #[path = "calendar_feeds.rs"]
 mod calendar_feeds;
+#[path = "calendar_google_memry.rs"]
+mod calendar_google_memry;
 #[path = "calendar_google_pull.rs"]
 mod calendar_google_pull;
 #[path = "calendar_ical_vectors.rs"]
