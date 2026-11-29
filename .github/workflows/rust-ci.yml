@@ -339,8 +339,8 @@ jobs:
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
       # The repo's cache cap is 50 GB (cache/storage-limit) and an OS's entry is 3-5.5 GB, so each
-      # merge-queue OS has one entry and only its `seams` leg saves it: lint and test-archive restore
-      # it and write nothing. macOS (every part, `seams` included) and windows-11-arm legs restore and never save: theirs would not
+      # merge-queue OS has one entry and only its `seams` leg saves it: lint restores it and writes
+      # nothing (test-archive keeps an entry of its own, see there). macOS (every part, `seams` included) and windows-11-arm legs restore and never save: theirs would not
       # fit the cap beside the queue's. Only runs on refs/heads/feat/tauri-v2 save (the daily warm run,
       # dispatch there, and a push the queue did not cover or that changed a cache-key input such as
       # Cargo.lock). PRs, merge groups and other refs restore feat/tauri-v2's entry, the default
