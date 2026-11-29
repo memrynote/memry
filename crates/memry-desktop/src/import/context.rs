@@ -13,7 +13,7 @@ use crate::vault::activity::MAX_ITEMS;
 /// exempt: their space is bounded by the codes, and a cap would let free text crowd them out.
 pub const MAX_SKIPPED_REASON_GROUPS: usize = 8;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum ImportPhase {
     Scanning,
@@ -21,21 +21,21 @@ pub enum ImportPhase {
     Done,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct FailedItem {
     pub item: String,
     pub error: String,
 }
 
 /// `ImportSkippedGroup`: skipped items of one reason.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct SkippedGroup {
     pub reason: ImportText,
     pub count: usize,
 }
 
 /// `ImportSummaryResult`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportSummary {
     pub imported: usize,
@@ -49,7 +49,7 @@ pub struct ImportSummary {
 
 /// `ImportProgressEvent`: the whole state of a run, sent on every change. Only the last one,
 /// `done`, carries the summary.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportProgress {
     pub import_id: String,
