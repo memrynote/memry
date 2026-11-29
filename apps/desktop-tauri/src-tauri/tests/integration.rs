@@ -10,6 +10,8 @@ mod support;
 
 #[path = "acl.rs"]
 mod acl;
+#[path = "agent_chat.rs"]
+mod agent_chat;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
 #[path = "ai_inline.rs"]
@@ -57,6 +59,8 @@ mod inbox;
 mod inbox_batch;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
+#[path = "inbox_file.rs"]
+mod inbox_file;
 #[path = "inbox_query.rs"]
 mod inbox_query;
 #[path = "ipc_round_trip.rs"]
@@ -95,6 +99,8 @@ mod project_capture;
 mod properties;
 #[path = "readwise.rs"]
 mod readwise;
+#[path = "readwise_preview.rs"]
+mod readwise_preview;
 #[path = "registration_layout.rs"]
 mod registration_layout;
 #[path = "runtime.rs"]

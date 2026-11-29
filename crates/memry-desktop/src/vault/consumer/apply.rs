@@ -23,6 +23,7 @@ use crate::vault::app_edit::OwnFiles;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::note_file::{NoteFile, large_by_size, large_file_class, record_large_file};
 use crate::vault::watch::filter::WatchFilter;
+use crate::vault::watch::reconcile::coarse_mtime;
 use crate::vault::watch::{VaultEvent, WatchHandle};
 use crate::vault::writeback::WriteBack;
 
@@ -401,7 +402,12 @@ impl Applier {
                 }
             }
         } else {
-            if row.file_size == i64::try_from(size).ok() && modified_ms <= row.indexed_at {
+            // A whole-second mtime hides an edit inside its tick: the watcher compared the bytes,
+            // and no clock here tells that edit from the one the row recorded.
+            if row.file_size == i64::try_from(size).ok()
+                && modified_ms <= row.indexed_at
+                && !coarse_mtime(modified_ms)
+            {
                 return Step::Done;
             }
             None

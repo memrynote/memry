@@ -1,4 +1,4 @@
-//! The agent commands and event.
+//! The agent commands and events.
 
 macro_rules! agent {
     (commands $($chain:tt)*) => {
@@ -11,11 +11,25 @@ macro_rules! agent {
             crate::commands::agent::agent_probe_local_provider::<Wry>,
             crate::commands::agent::agent_set_local_provider_settings::<Wry>,
             crate::commands::agent::agent_test_local_provider::<Wry>,
+            crate::commands::agent_chat::agent_approve_tool::<Wry>,
+            crate::commands::agent_chat::agent_cancel_turn::<Wry>,
+            crate::commands::agent_chat::agent_create_conversation::<Wry>,
+            crate::commands::agent_chat::agent_get_conversation::<Wry>,
+            crate::commands::agent_chat::agent_get_message::<Wry>,
+            crate::commands::agent_chat::agent_get_window_id::<Wry>,
+            crate::commands::agent_chat::agent_list_conversations::<Wry>,
+            crate::commands::agent_chat::agent_load_conversation::<Wry>,
+            crate::commands::agent_chat::agent_send_turn::<Wry>,
+            crate::commands::agent_chat::agent_set_stream_target::<Wry>,
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {
         chain!(events [
+            crate::events::AgentConversationUpdatedEvent,
+            crate::events::AgentConversationsChangedEvent,
             crate::events::AgentEventEmittedEvent,
+            crate::events::AgentMessageUpsertedEvent,
+            crate::events::AgentTurnEndedEvent,
         ] $($chain)*)
     };
 }

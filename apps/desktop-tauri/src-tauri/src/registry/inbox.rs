@@ -16,6 +16,9 @@ macro_rules! inbox {
             crate::commands::inbox_crud::inbox_undo_archive::<Wry>,
             crate::commands::inbox_crud::inbox_undo_file::<Wry>,
             crate::commands::inbox_crud::inbox_update::<Wry>,
+            crate::commands::inbox_file::inbox_bulk_file::<Wry>,
+            crate::commands::inbox_file::inbox_file::<Wry>,
+            crate::commands::inbox_file::inbox_file_all_stale::<Wry>,
             crate::commands::inbox::inbox_get::<Wry>,
             crate::commands::inbox_query::inbox_get_filing_history::<Wry>,
             crate::commands::inbox_query::inbox_get_jobs::<Wry>,
@@ -33,6 +36,7 @@ macro_rules! inbox {
         chain!(events [
             crate::events::InboxArchivedEvent,
             crate::events::InboxCapturedEvent,
+            crate::events::InboxFiledEvent,
             crate::events::InboxMetadataCompleteEvent,
             crate::events::InboxOpenItemEvent,
             crate::events::InboxProcessingErrorEvent,

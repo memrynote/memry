@@ -11,6 +11,7 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::inbox_records::InboxItemRecord;
 use serde::{Deserialize, Serialize};
 
+use super::filing::drop_journal;
 use super::{CaptureResponse, InboxItems, iso, units};
 use crate::services::inbox_jobs::ItemChanges;
 
@@ -69,6 +70,13 @@ pub enum Wrote {
     Snoozed { id: String, snooze_until: String },
     /// `inbox:updated` with `changes: { tags }`: device-local, so no push.
     Tagged { id: String, tags: Vec<String> },
+    /// `inbox:filed`: the capture is filed into a new note, whose `inbox` header tag also
+    /// changes the tag lists.
+    Filed {
+        id: String,
+        filed_to: String,
+        filed_action: String,
+    },
 }
 
 impl Wrote {
@@ -193,14 +201,18 @@ impl InboxItems {
         }
     }
 
-    /// `handleArchive`.
+    /// `handleArchive`; an archived capture drops the filing journal a crash left behind.
     pub fn archive(&self, id: String) -> Written<InboxActionResponse> {
-        self.edit(
+        let written = self.edit(
             "archive",
             &id,
             || self.inbox.archive(id.clone()),
             |record| Wrote::Archived { id: record.id },
-        )
+        );
+        if written.response.success {
+            drop_journal(&self.vault, &id);
+        }
+        written
     }
 
     /// `handleUnarchive` and `handleUndoArchive`: `Item is not archived` unless it is.
@@ -299,6 +311,7 @@ impl InboxItems {
             Ok(()) => {
                 self.reindex(&id);
                 remove_files(&self.vault, &id);
+                drop_journal(&self.vault, &id);
                 Written {
                     response: InboxActionResponse::ok(),
                     wrote: Some(Wrote::Deleted),
@@ -323,11 +336,10 @@ impl InboxItems {
 fn remove_files(vault: &Path, id: &str) {
     let inbox = vault.join("attachments").join("inbox");
     let dir = inbox.join(id);
-    let minted = !id.is_empty()
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
-    if !minted || dir.parent() != Some(inbox.as_path()) || dir.file_name() != Some(OsStr::new(id)) {
+    if !is_minted(id)
+        || dir.parent() != Some(inbox.as_path())
+        || dir.file_name() != Some(OsStr::new(id))
+    {
         tracing::warn!(
             scope = "Inbox",
             "a deleted capture's id names no attachment folder"
@@ -341,6 +353,14 @@ fn remove_files(vault: &Path, id: &str) {
             tracing::warn!(scope = "Inbox", %error, "a deleted capture's files stay on disk");
         }
     }
+}
+
+/// Whether `id` is in the minted alphabet, so it names one plain path segment.
+pub(super) fn is_minted(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 #[cfg(test)]

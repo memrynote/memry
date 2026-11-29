@@ -7,6 +7,7 @@ pub mod bookmarks;
 pub mod calendar;
 pub mod calendar_caldav_merge;
 pub mod calendar_conformance;
+pub mod calendar_google_merge;
 pub mod calendar_ical_conformance;
 pub mod calendar_provider_sync;
 pub mod calendar_providers;

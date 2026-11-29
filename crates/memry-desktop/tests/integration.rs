@@ -152,6 +152,8 @@ mod calendar_feeds;
 mod calendar_google;
 #[path = "calendar_google_connect.rs"]
 mod calendar_google_connect;
+#[path = "calendar_google_push.rs"]
+mod calendar_google_push;
 #[path = "calendar_google_sync.rs"]
 mod calendar_google_sync;
 #[path = "calendar_ics_fetch.rs"]
@@ -574,6 +576,8 @@ mod vault_settings;
 mod vault_walk;
 #[path = "vault_watch.rs"]
 mod vault_watch;
+#[path = "vault_watch_coarse_mtime.rs"]
+mod vault_watch_coarse_mtime;
 #[path = "vault_watch_reported.rs"]
 mod vault_watch_reported;
 #[path = "vault_watch_session.rs"]
