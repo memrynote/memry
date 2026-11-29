@@ -175,7 +175,8 @@ impl AccountService {
         }
     }
 
-    /// `POST /auth/devices`, then the server's id. A failed registration keeps the device key:
+    /// `POST /auth/devices`, then the server's id; the signing key it registered is recorded for
+    /// the launch check (`check_device_keys`). A failed registration keeps the device key:
     /// it exists before any account and names this device in offline clocks (difference 9 of the
     /// plan; Electron deletes it, `device-registration.ts:142`).
     pub(super) async fn register(&self) -> Result<String, AccountError> {
@@ -184,6 +185,7 @@ impl AccountService {
             .register_device()
             .await
             .map_err(setup_expired)?;
+        self.record_signing_key();
         Ok(self.session.registered_device_id()?)
     }
 

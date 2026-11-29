@@ -22,11 +22,11 @@ use tokio::task::JoinHandle;
 use crate::account_service::MASTER;
 use crate::account_teardown::{ALL, Signed, count, signed_in};
 
-fn verifier(master: [u8; 32]) -> String {
+pub(crate) fn verifier(master: [u8; 32]) -> String {
     keys::account_key_verifier(&master).unwrap()
 }
 
-fn set_sync(s: &Signed, sync: Value) {
+pub(crate) fn set_sync(s: &Signed, sync: Value) {
     s.config
         .update(|c| {
             c.insert("sync".into(), sync);
@@ -44,7 +44,7 @@ fn cached_verifier(s: &Signed) -> Option<Value> {
 }
 
 /// Every reason the listener heard.
-fn listen(s: &Signed) -> Arc<Mutex<Vec<VaultRecoveryReason>>> {
+pub(crate) fn listen(s: &Signed) -> Arc<Mutex<Vec<VaultRecoveryReason>>> {
     let heard = Arc::new(Mutex::new(Vec::new()));
     let sink = heard.clone();
     s.account
@@ -261,7 +261,7 @@ impl Reachability for Net {
 }
 
 /// The shell's attach step over `s`, counting the attaches it runs.
-struct Attach {
+pub(crate) struct Attach {
     gate: Arc<SyncAttach>,
     recovered: broadcast::Sender<()>,
     net: Arc<Net>,
@@ -270,7 +270,7 @@ struct Attach {
 }
 
 impl Attach {
-    fn new(s: &Signed) -> Self {
+    pub(crate) fn new(s: &Signed) -> Self {
         let recovered = broadcast::Sender::new(4);
         let net = Arc::new(Net::default());
         let statuses = Arc::new(Mutex::new(Vec::new()));
@@ -289,7 +289,7 @@ impl Attach {
         }
     }
 
-    fn run(&self, s: &Signed, trigger: AttachTrigger) -> JoinHandle<()> {
+    pub(crate) fn run(&self, s: &Signed, trigger: AttachTrigger) -> JoinHandle<()> {
         let gate = self.gate.clone();
         let session = s.session.clone();
         let attaches = self.attaches.clone();
@@ -301,7 +301,7 @@ impl Attach {
         })
     }
 
-    fn attaches(&self) -> usize {
+    pub(crate) fn attaches(&self) -> usize {
         self.attaches.load(Ordering::SeqCst)
     }
 

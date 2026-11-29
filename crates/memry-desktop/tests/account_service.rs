@@ -132,6 +132,8 @@ pub(crate) struct Keychain {
     /// The master key read errs (a keychain that does not answer) while set.
     pub(crate) master_unreadable: AtomicBool,
     pub(crate) master_reads: std::sync::atomic::AtomicUsize,
+    /// The device signing key read errs while set.
+    pub(crate) signing_unreadable: AtomicBool,
     pub(crate) access_locked: AtomicBool,
     pub(crate) undeletable: Mutex<Vec<SecureStoreKey>>,
     unsettable: Mutex<Vec<SecureStoreKey>>,
@@ -147,6 +149,8 @@ impl SecureStore for Keychain {
         if (key == SecureStoreKey::MasterKey
             && (self.master_locked || self.master_unreadable.load(Ordering::SeqCst)))
             || (key == SecureStoreKey::AccessToken && self.access_locked.load(Ordering::SeqCst))
+            || (key == SecureStoreKey::DeviceSigningKey
+                && self.signing_unreadable.load(Ordering::SeqCst))
         {
             return Err(SecureStoreError::Locked);
         }
@@ -342,6 +346,12 @@ async fn a_known_device_signs_back_in_without_the_phrase_and_records_its_server_
         f.sync("accountKeyVerifier"),
         keys::account_key_verifier(&MASTER).unwrap().as_str()
     );
+    let (public, _) = sodium::sign_seed_keypair(&[7; 32]).unwrap();
+    assert_eq!(
+        f.sync("signingPublicKey"),
+        keys::base64_encode(&public).as_str(),
+        "the key the server registered, for the launch check"
+    );
 }
 
 #[tokio::test]
@@ -433,6 +443,15 @@ async fn first_device_setup_stores_the_key_and_holds_the_phrase_until_confirmed(
     let device = f.service.setup_new_account().await.unwrap();
 
     assert_eq!(device, "server-device-1");
+    let signing = f
+        .keychain
+        .get(SecureStoreKey::DeviceSigningKey)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        f.sync("signingPublicKey"),
+        keys::base64_encode(&signing[32..]).as_str()
+    );
     let master = f.keychain.get(SecureStoreKey::MasterKey).unwrap().unwrap();
     assert_eq!(
         f.sync("accountKeyVerifier"),

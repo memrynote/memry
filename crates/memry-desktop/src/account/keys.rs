@@ -47,6 +47,19 @@ pub enum AccountKeyCheck {
     Unknown,
 }
 
+/// What the device-key steps of `checkSyncIntegrity` (`ipc/sync-core-handlers.ts:106-160`) found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceKeyCheck {
+    /// No registered device, or both keys are here and the signing key is the registered one (or
+    /// no registered key was recorded, as Electron's `signingPublicKey` column can be null).
+    Kept,
+    /// A key read failed: Electron's `readKeyForIntegrity` skips the whole integrity check.
+    Unreadable,
+    /// Signed out the `integrity` way: the master key or the signing key is gone, or the signing
+    /// key is not the one this device registered (#2218), so the device must register again.
+    SignedOut,
+}
+
 /// `VaultKeyErrorKind`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VaultKeyErrorKind {
@@ -176,13 +189,123 @@ impl AccountService {
             "master key does not match the account, signing out so recovery can restore it"
         );
         self.emit_vault_recovery_needed(VaultRecoveryReason::VaultKeyMismatch);
+        self.integrity_sign_out(session).await?;
+        drop(op);
+        Ok(check)
+    }
+
+    /// The device-key steps of `checkSyncIntegrity` (launch only), before its account step: a
+    /// registered device whose master key or signing key is confirmed gone, or whose signing key is
+    /// not the key it registered, signs out the `integrity` way, as Electron's
+    /// `cleanupLocalSyncState` does. A key read that fails never acts. Like Electron these raise no
+    /// recovery prompt: the next sign-in restores the keys (`master-key-missing` comes from the
+    /// vault key read, which Tauri does not have).
+    pub async fn check_device_keys(
+        &self,
+        session: &Session,
+    ) -> Result<DeviceKeyCheck, AccountError> {
+        let op = self.key_op.lock().await;
+        if self.device_id().is_none() {
+            return Ok(DeviceKeyCheck::Kept);
+        }
+        let registered = self.config.read(|config| {
+            config
+                .get("sync")
+                .and_then(|sync| sync.get(SIGNING_PUBLIC_KEY))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        });
+        let store = Arc::clone(&self.store);
+        // Off the async workers: the keychain can block on an access prompt.
+        let lost = tokio::task::spawn_blocking(move || {
+            let master = store.get(SecureStoreKey::MasterKey).map_err(|_| ())?;
+            if master.map(Zeroizing::new).is_none() {
+                return Ok(Some(
+                    "the master key is missing from the keychain but the device is registered",
+                ));
+            }
+            let Some(signing) = store
+                .get(SecureStoreKey::DeviceSigningKey)
+                .map_err(|_| ())?
+            else {
+                return Ok(Some(
+                    "the signing key is missing from the keychain but the device is registered",
+                ));
+            };
+            let held = signing_public_key(&Zeroizing::new(signing));
+            Ok(match (registered, held) {
+                (Some(registered), Some(held)) if registered != held => Some(
+                    "the keychain's signing key is not the key this device is registered under",
+                ),
+                (Some(_), None) => {
+                    tracing::error!(scope = "Sync", "the device signing key is malformed");
+                    None
+                }
+                _ => None,
+            })
+        })
+        .await;
+        let lost = match lost {
+            Ok(Ok(lost)) => lost,
+            Ok(Err(())) | Err(_) => {
+                tracing::warn!(
+                    scope = "Sync",
+                    "integrity check skipped: the keychain did not answer, nothing is cleaned up"
+                );
+                return Ok(DeviceKeyCheck::Unreadable);
+            }
+        };
+        let Some(lost) = lost else {
+            return Ok(DeviceKeyCheck::Kept);
+        };
+        tracing::error!(
+            scope = "Sync",
+            "{lost}: signing out so the device registers again"
+        );
+        self.integrity_sign_out(session).await?;
+        drop(op);
+        Ok(DeviceKeyCheck::SignedOut)
+    }
+
+    /// `sync.signingPublicKey` from the keychain's signing key: the key the server now holds for
+    /// this device, after a registration or a repair that found it listed. Best effort, as the
+    /// device id beside it: a key that cannot be read or recorded only skips the mismatch check.
+    pub(super) fn record_signing_key(&self) {
+        let held = match self.store.get(SecureStoreKey::DeviceSigningKey) {
+            Ok(Some(signing)) => signing_public_key(&Zeroizing::new(signing)),
+            Ok(None) => None,
+            Err(error) => {
+                tracing::warn!(
+                    scope = "Account",
+                    "the signing key could not be read: {error}"
+                );
+                None
+            }
+        };
+        let recorded = self.write_sync(|sync| match held {
+            Some(held) => {
+                sync.insert(SIGNING_PUBLIC_KEY.into(), Value::from(held));
+            }
+            None => {
+                sync.remove(SIGNING_PUBLIC_KEY);
+            }
+        });
+        if let Err(error) = recorded {
+            tracing::warn!(
+                scope = "Account",
+                "the registered signing key could not be recorded: {error}"
+            );
+        }
+    }
+
+    /// The `integrity` teardown (`cleanupLocalSyncState`). The caller holds `key_op`.
+    async fn integrity_sign_out(&self, session: &Session) -> Result<(), AccountError> {
         let _term = self.epoch.end();
         let signed_out = self.teardown(session, Reason::Integrity).await?;
-        drop(op);
         if let Some(warning) = signed_out.keychain_warning() {
             tracing::warn!(scope = "Sync", "{warning}");
         }
-        Ok(check)
+        Ok(())
     }
 
     /// The keychain's master key against the account verifier. The caller holds `key_op`.
@@ -262,6 +385,17 @@ impl AccountService {
         }
         Verifier::Known(verifier)
     }
+}
+
+/// `memry-config.json` `sync` key for the public half of the signing key this device registered
+/// with, base64 as Electron's `sync_devices.signing_public_key` (data migration 0012). Absent on
+/// installs registered before it was recorded, which skip the mismatch check as Electron does for
+/// a null column.
+const SIGNING_PUBLIC_KEY: &str = "signingPublicKey";
+
+/// `getDevicePublicKey`: libsodium keeps the public key in the tail of the 64-byte secret key.
+fn signing_public_key(secret: &[u8]) -> Option<String> {
+    (secret.len() == 64).then(|| keys::base64_encode(&secret[32..]))
 }
 
 /// The account's verifier, or why it is not known.
