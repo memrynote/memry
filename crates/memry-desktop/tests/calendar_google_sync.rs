@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::calendar_providers::CalendarFeedZones;
 use memry_core::api::calendar_records::{CalendarEventDraft, CalendarSourceRecord, CalendarZone};
@@ -65,10 +66,11 @@ type Hooks = Arc<Mutex<Option<Hook>>>;
 /// OAuth and `calendarList` as connect needs them; the primary's events answer with `e1` and
 /// `sync-2`, and a sync token `refused` answers 410. The work calendar answers 500. `hooks` sees
 /// each request first.
-/// `quiet` makes the primary answer with no events.
+/// `quiet` makes the primary answer with no events, `cancelled` with `e1` deleted.
 fn responder(
     hooks: Hooks,
     quiet: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
 ) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
     let base = google(tokens("acc-1", Some("ref-1"), GRANTED));
     move |seen| {
@@ -79,6 +81,10 @@ fn responder(
         }
         if path == PRIMARY && quiet.load(Ordering::SeqCst) {
             return reply(200, json!({"nextSyncToken": "sync-3", "items": []}));
+        }
+        if path == PRIMARY && cancelled.load(Ordering::SeqCst) {
+            let items = json!([{"id": "e1", "status": "cancelled"}]);
+            return reply(200, json!({"nextSyncToken": "sync-3", "items": items}));
         }
         answer(&base, seen)
     }
@@ -118,6 +124,7 @@ struct Rig {
     sync: Arc<GoogleSync>,
     hooks: Hooks,
     quiet: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
     /// What each pass reported changed.
     changes: Arc<Mutex<Vec<CalendarChange>>>,
 }
@@ -126,7 +133,9 @@ impl Rig {
     async fn new() -> Self {
         let hooks = Hooks::default();
         let quiet = Arc::new(AtomicBool::new(false));
-        let fake = Fake::new(None, responder(hooks.clone(), quiet.clone())).await;
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let responder = responder(hooks.clone(), quiet.clone(), cancelled.clone());
+        let fake = Fake::new(None, responder).await;
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().to_path_buf();
         std::fs::create_dir_all(root.join("app")).unwrap();
@@ -148,6 +157,7 @@ impl Rig {
             sync,
             hooks,
             quiet,
+            cancelled,
             changes,
         }
     }
@@ -592,13 +602,8 @@ async fn a_pass_reports_a_calendar_only_when_it_changed_rows() {
     );
 }
 
-/// `write-engine.ts` `applyGoogleCalendarWriteback`: a Google edit written onto a bound Memry
-/// event names that event (`calendar_event`), so a canvas card showing it refreshes.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_pass_that_writes_onto_a_bound_event_reports_the_event() {
-    let rig = Rig::new().await;
-    let open = rig.connected().await;
-    let mine = calendar_source(&open, "Mine");
+/// A Memry event bound to Google's `e1` on the primary calendar.
+async fn bound_event(open: &OpenVault) -> (Arc<VaultCalendar>, String) {
     let calendar = open.vault.calendar(with_device_key()).unwrap();
     let writer = calendar.clone();
     let bound = tokio::task::spawn_blocking(move || {
@@ -632,10 +637,45 @@ async fn a_pass_that_writes_onto_a_bound_event_reports_the_event() {
     })
     .await
     .unwrap();
+    (calendar, bound)
+}
+
+/// `write-engine.ts` `applyGoogleCalendarWriteback`: a Google edit written onto a bound Memry
+/// event names that event (`calendar_event`), so a canvas card showing it refreshes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_that_writes_onto_a_bound_event_reports_the_event() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let (calendar, bound) = bound_event(&open).await;
 
     rig.sync.sync_now(&open).await.unwrap();
     let event = calendar.event(bound.clone()).unwrap().unwrap();
     assert_eq!(event.title, "Standup", "the Google edit was written back");
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        vec![
+            CalendarChange::Event(bound),
+            CalendarChange::Source(mine.id.clone())
+        ]
+    );
+}
+
+/// `write-engine.ts` `applyProviderDelete`: a Google delete of a bound Memry event deletes it
+/// and names it (`calendar_event`), so a canvas card showing it turns dangling.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_that_deletes_a_bound_event_reports_the_event() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let (calendar, bound) = bound_event(&open).await;
+
+    rig.cancelled.store(true, Ordering::SeqCst);
+    rig.sync.sync_now(&open).await.unwrap();
+    assert!(
+        calendar.event(bound.clone()).unwrap().is_none(),
+        "the Google delete deleted the Memry event"
+    );
     assert_eq!(
         *rig.changes.lock().unwrap(),
         vec![

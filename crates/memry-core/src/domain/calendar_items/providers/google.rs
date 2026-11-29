@@ -316,7 +316,8 @@ pub(super) fn apply_remote_fields(
 }
 
 /// What one answer did: how many of its events were mirrored or written back (`listed`, every
-/// event of the answer, changed or not), and the Memry events a Google edit was written onto.
+/// event of the answer, changed or not), and the Memry events a Google edit was written onto or
+/// a Google delete deleted.
 #[derive(Debug, Default)]
 pub struct Pulled {
     pub listed: usize,
@@ -348,8 +349,10 @@ pub fn apply_pull(
         if let Some(target) = bindings::by_remote(conn, GOOGLE, calendar_id, remote_id)? {
             if event["status"].as_str() == Some("cancelled") {
                 // Deleted in Google: the item follows (`applyProviderDelete`).
-                if let Some(binding) = bindings::find(conn, GOOGLE, &target)? {
-                    super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)?;
+                if let Some(binding) = bindings::find(conn, GOOGLE, &target)?
+                    && super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)?
+                {
+                    pulled.events.push(target.source_id);
                 }
             } else {
                 write_back(
