@@ -513,3 +513,11 @@ pub async fn agent_set_stream_target<R: Runtime>(
     );
     Ok(AgentOk { ok: true })
 }
+
+/// The page of window `label` started a new document or its window closed: its stream channel
+/// is dead, and a new page reports its own (Electron prunes dead windows, `event-bus.ts:79`).
+pub fn release_page<R: Runtime>(app: &AppHandle<R>, label: &str) {
+    if let Some(targets) = app.try_state::<Arc<StreamTargets>>() {
+        targets.remove(label);
+    }
+}

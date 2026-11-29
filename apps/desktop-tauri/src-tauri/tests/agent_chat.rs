@@ -2,7 +2,8 @@
 //! model backend (#3545): a turn streams in Electron's order and keeps its reply, the stream
 //! reaches only the window that shows the conversation, the all-window events carry ids only,
 //! stop ends the turn and frees the conversation, and a vault switch leaves the old vault's
-//! conversations out of reach.
+//! conversations out of reach. An approval card answers only to its own conversation, and a
+//! window's stream channel goes with its page.
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -15,7 +16,9 @@ use memry_desktop::agent::chat::{
     StreamTargets,
 };
 use memry_desktop::agent::mcp::{CallContext, ToolError, ToolRegistry, ToolReply, VaultToolHost};
-use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
+use memry_desktop::agent::runtime::{
+    AgentEvent, AgentService, HostParts, VaultAgent, VaultGateHost,
+};
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::session::at_rest_key::AtRestKeys;
@@ -25,20 +28,26 @@ use memry_tauri::events::{
     AgentConversationUpdatedEvent, AgentConversationsChangedEvent, AgentMessageUpsertedEvent,
     AgentTurnEndedEvent,
 };
+use memry_tauri::guards::process_gone::release_page_resources;
 use serde_json::{Value, json};
-use tauri::test::MockRuntime;
+use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
+use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
+use tauri::webview::InvokeRequest;
 use tauri::{Listener, Manager};
 use tauri_specta::{ErrorHandlingMode, Event, collect_commands};
 use tokio::sync::{broadcast, watch};
 
-use crate::support::{Mocked, WAIT};
+use crate::support::{LOCAL_ORIGIN, Mocked, WAIT};
 
-struct NoTools;
+/// Every write that got through the gate, as `(tool, args)`.
+#[derive(Default)]
+struct Writes(Mutex<Vec<(String, Value)>>);
 
 #[async_trait]
-impl VaultToolHost for NoTools {
-    async fn call(&self, tool: &str, _: Value, _: &CallContext) -> Result<ToolReply, ToolError> {
-        panic!("no tool runs in these tests: {tool}");
+impl VaultToolHost for Writes {
+    async fn call(&self, tool: &str, args: Value, _: &CallContext) -> Result<ToolReply, ToolError> {
+        self.0.lock().unwrap().push((tool.to_owned(), args));
+        Ok(ToolReply::new(json!({ "ok": true })))
     }
 }
 
@@ -47,20 +56,45 @@ enum Script {
     Events(Vec<BackendEvent>),
     /// One delta, then nothing until the turn is stopped.
     Hang,
+    /// Calls the write tool with the turn's grant, as a CLI does over MCP, then says whether
+    /// the write went through.
+    Write(&'static str, Value),
 }
 
 #[derive(Default)]
 struct Fake {
     scripts: Mutex<VecDeque<Script>>,
     runs: Mutex<Vec<BackendRun>>,
+    /// The open vault's tool registry.
+    registry: Mutex<Option<Arc<ToolRegistry>>>,
 }
 
 #[async_trait]
 impl ChatBackend for Fake {
     async fn run_turn(&self, run: BackendRun) -> Result<BackendEvents, String> {
         let script = self.scripts.lock().unwrap().pop_front().expect("a script");
+        let ctx = CallContext {
+            write_grant: Some(run.write_grant.clone()),
+            window: Some(run.window_id.clone()),
+        };
         self.runs.lock().unwrap().push(run);
         Ok(match script {
+            Script::Write(tool, args) => {
+                let registry = self
+                    .registry
+                    .lock()
+                    .unwrap()
+                    .clone()
+                    .expect("an open vault");
+                Box::pin(futures_util::stream::once(async move {
+                    let result = registry.call(tool, args.as_object().cloned(), &ctx).await;
+                    delta(if result.is_error == Some(true) {
+                        "refused"
+                    } else {
+                        "written"
+                    })
+                }))
+            }
             Script::Events(events) => Box::pin(futures_util::stream::iter(events)),
             Script::Hang => Box::pin(
                 futures_util::stream::iter([delta("partial")])
@@ -90,6 +124,8 @@ struct Chat {
     fake: Arc<Fake>,
     notices: Log,
     streams: Log,
+    cards: Arc<Mutex<Vec<AgentEvent>>>,
+    writes: Arc<Writes>,
 }
 
 fn chat() -> Chat {
@@ -104,12 +140,18 @@ fn chat() -> Chat {
             agent_list_conversations::<MockRuntime>,
             agent_load_conversation::<MockRuntime>,
             agent_send_turn::<MockRuntime>,
+            agent_set_stream_target::<MockRuntime>,
         ]);
     let mocked = Mocked::open(&[], commands);
     let app = mocked.webview.app_handle().clone();
     let keys = AtRestKeys::new(mocked.store.clone());
     let runtime = tauri::async_runtime::handle().inner().clone();
     let config = mocked.session().registry().config().clone();
+    let fake = Arc::new(Fake::default());
+    let cards: Arc<Mutex<Vec<AgentEvent>>> = Arc::default();
+    let writes = Arc::new(Writes::default());
+    let (agent_fake, agent_cards, agent_writes) =
+        (Arc::clone(&fake), Arc::clone(&cards), Arc::clone(&writes));
     let service = AgentService::new(Arc::new(move |open| {
         let store = AgentStore::open(
             StoreParts {
@@ -125,15 +167,18 @@ fn chat() -> Chat {
             vault_id: open.vault_id.clone(),
             config: config.clone(),
             store: Arc::clone(&store),
-            events: Arc::new(|_| {}),
+            events: {
+                let cards = Arc::clone(&agent_cards);
+                Arc::new(move |event| cards.lock().unwrap().push(event))
+            },
             track: Arc::new(|_| {}),
         });
-        let registry = Arc::new(ToolRegistry::new(Arc::new(NoTools)));
+        let registry = Arc::new(ToolRegistry::new(agent_writes.clone()));
+        *agent_fake.registry.lock().unwrap() = Some(Arc::clone(&registry));
         Some(VaultAgent::new(open.vault_id.clone(), registry, Arc::new(host)).with_store(store))
     }));
     service.attach(&app.state::<Session>());
     app.manage(service);
-    let fake = Arc::new(Fake::default());
     app.manage::<Arc<dyn ChatBackends>>(Arc::new(Backends(Arc::clone(&fake))));
 
     let notices: Log = Arc::default();
@@ -168,6 +213,8 @@ fn chat() -> Chat {
         fake,
         notices,
         streams,
+        cards,
+        writes,
     }
 }
 
@@ -233,6 +280,62 @@ impl Chat {
         };
         self.wait("the end of the turn", |chat| ended(chat).is_some());
         ended(self).unwrap()
+    }
+
+    /// The id of the first approval card raised.
+    fn card(&self) -> String {
+        let card = |chat: &Self| {
+            chat.cards
+                .lock()
+                .unwrap()
+                .iter()
+                .find_map(|event| match event {
+                    AgentEvent::ToolCallPendingApproval { tool_call_id, .. } => {
+                        Some(tool_call_id.clone())
+                    }
+                    AgentEvent::ToolCallFailed { .. } => None,
+                })
+        };
+        self.wait("an approval card", |chat| card(chat).is_some());
+        card(self).unwrap()
+    }
+
+    fn pending(&self, card: &str) -> bool {
+        let service = self.mocked.webview.state::<Arc<AgentService>>();
+        let agent = service.current().expect("an open vault");
+        agent.gate().pending_approval(card).is_some()
+    }
+
+    fn approve(&self, conversation: &str, card: &str) {
+        let answer = self.invoke(
+            "agent_approve_tool",
+            json!({
+                "conversationId": conversation,
+                "toolCallId": card,
+                "decision": { "kind": "allow" },
+            }),
+        );
+        assert_eq!(answer.unwrap(), json!({ "ok": true }));
+    }
+
+    /// Data a page's channel would fetch: the event a large send queued under `id`, or the
+    /// error when nothing was queued.
+    fn fetch_channel_data(&self, id: u32) -> Result<Value, Value> {
+        let mut headers = tauri::http::HeaderMap::new();
+        headers.insert("Tauri-Channel-Id", id.into());
+        let request = InvokeRequest {
+            cmd: "plugin:__TAURI_CHANNEL__|fetch".into(),
+            callback: CallbackFn(0),
+            error: CallbackFn(1),
+            url: LOCAL_ORIGIN.parse().unwrap(),
+            body: InvokeBody::default(),
+            headers,
+            invoke_key: INVOKE_KEY.to_string(),
+        };
+        get_ipc_response(&self.mocked.webview, request).map(|body| match body {
+            InvokeResponseBody::Json(json) => serde_json::from_str(&json).unwrap(),
+            InvokeResponseBody::Raw(_) => panic!("channel data came as raw bytes"),
+        })
     }
 
     fn messages(&self, conversation: &str) -> Vec<Value> {
@@ -477,4 +580,61 @@ fn without_a_vault_the_commands_answer_as_electrons_unavailable_handlers() {
     assert_eq!(created.unwrap_err()["code"], "agent_unavailable");
     let stopped = chat.invoke("agent_cancel_turn", json!({ "conversationId": "c1" }));
     assert_eq!(stopped.unwrap_err()["code"], "agent_unavailable");
+}
+
+#[test]
+fn an_approval_card_answers_only_to_its_own_conversation() {
+    let chat = chat();
+    let (own, other) = (chat.create(), chat.create());
+    let task = json!({ "title": "Plan the week" });
+    let script = Script::Write("vault_create_task", task.clone());
+    let sent = chat.send(&own, "claude_cli", Some(script));
+    let card = chat.card();
+
+    // Another conversation's window answers the card: it stays open and nothing is written.
+    chat.approve(&other, &card);
+    assert!(chat.pending(&card), "another conversation settled the card");
+    assert!(chat.writes.0.lock().unwrap().is_empty());
+
+    // Its own conversation's answer runs the write and the turn goes on.
+    chat.approve(&own, &card);
+    assert_eq!(
+        chat.ended(sent["turnId"].as_str().unwrap())["outcome"],
+        "completed"
+    );
+    assert!(!chat.pending(&card));
+    let writes = chat.writes.0.lock().unwrap().clone();
+    assert_eq!(writes, [("vault_create_task".to_owned(), task)]);
+    let assistant = &chat.messages(&own)[1];
+    assert_eq!(assistant["content"]["data"]["text"], "written");
+}
+
+#[test]
+fn a_windows_stream_channel_takes_its_conversation_until_the_page_goes() {
+    let chat = chat();
+    let conversation = chat.create();
+    let reported = chat.invoke(
+        "agent_set_stream_target",
+        json!({ "conversationId": conversation, "channel": "__CHANNEL__:7" }),
+    );
+    assert_eq!(reported.unwrap(), json!({ "ok": true }));
+    // A delta this large is queued for the page to fetch, so the test can read what the
+    // channel sent; a small one is evaluated into the page, which a mock webview drops.
+    let long = "x".repeat(9000);
+    let run = |chat: &Chat| {
+        let script = Script::Events(vec![delta(&long)]);
+        let sent = chat.send(&conversation, "claude_cli", Some(script));
+        chat.ended(sent["turnId"].as_str().unwrap());
+    };
+
+    run(&chat);
+    let streamed = chat.fetch_channel_data(0).unwrap();
+    assert_eq!(streamed["kind"], "assistant_text_delta");
+    assert_eq!(streamed["conversationId"], conversation);
+    assert_eq!(streamed["text"], long);
+
+    // The page reloads or its window closes: its channel takes no more of the stream.
+    release_page_resources(chat.mocked.webview.app_handle(), "main");
+    run(&chat);
+    assert_eq!(chat.fetch_channel_data(1).unwrap_err(), "data not found");
 }
