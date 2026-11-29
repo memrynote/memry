@@ -138,6 +138,31 @@ final class LensUITests: XCTestCase {
         app.swipeDown(velocity: .fast)
     }
 
+    /// Quick Capture's Scan document saves to Inbox, the last chip in the
+    /// row. The review scrolls that chip into view, so the user sees where
+    /// the scan goes without scrolling the row.
+    func testQuickCaptureScanShowsItsInboxDestinationOnScreen() throws {
+        try openNotes(fixture: "LENS \(token)|QUICK CAPTURE")
+        let home = app.buttons["Home"].firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 10))
+        home.tap()
+        tap("home.addButton")
+        tap("capture.scan.document")
+        capturePage()
+        reveal(element("lens.destination.newNote"))
+        let inbox = element("lens.destination.inbox")
+        XCTAssertTrue(waitUntil(5) { inbox.isSelected }, "Quick Capture's scan does not default to Inbox")
+        XCTAssertTrue(
+            app.windows.firstMatch.frame.contains(inbox.frame),
+            "the selected Inbox chip sits off screen at \(inbox.frame)"
+        )
+        app.buttons["Cancel"].firstMatch.tap()
+        let discard = app.buttons["Discard"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 5))
+        discard.tap()
+        XCTAssertTrue(element("lens.review.save").waitForNonExistence(timeout: 10))
+    }
+
     // MARK: Lens
 
     private func openScanDocumentFromNotes() {
