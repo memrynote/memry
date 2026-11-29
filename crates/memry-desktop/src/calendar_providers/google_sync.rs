@@ -67,6 +67,14 @@ impl GoogleSync {
         })
     }
 
+    pub(super) fn accounts(&self) -> &Arc<GoogleAccounts> {
+        &self.accounts
+    }
+
+    pub(super) fn changed(&self, change: CalendarChange) {
+        (self.on_changed)(change);
+    }
+
     /// `hasGoogleCalendarConnection`.
     pub async fn connected(&self, open: &OpenVault) -> Result<bool, GoogleAccountError> {
         Ok(!self.accounts.local_accounts(open).await?.is_empty())
@@ -84,6 +92,10 @@ impl GoogleSync {
         let calendar = self.accounts.calendar(open).await?;
         let reader = calendar.clone();
         let sources = blocking(move || reader.sources()).await??;
+        // The push goes first, so a pass sends the local edits before it lists Google's.
+        if let Err(error) = self.drain(open, &calendar, &sources, &local).await {
+            tracing::warn!(scope = SCOPE, "Google Calendar push failed: {error}");
+        }
         let mut first = None;
         for source in sources.iter().filter(|s| pulled(s, &local)) {
             match self.sync_source(&calendar, source).await {

@@ -620,11 +620,13 @@ async fn bound_event(open: &OpenVault) -> (Arc<VaultCalendar>, String) {
                 color: None,
             })
             .unwrap();
+        // The stamp the create was queued with: the push landed and the item left the queue.
+        let queued_at = writer.push_queue().unwrap()[0].queued_at;
         writer
             .push_done(
                 "event".into(),
                 created.id.clone(),
-                0,
+                queued_at,
                 "google".into(),
                 EMAIL.into(),
                 "e1".into(),
