@@ -49,6 +49,8 @@ mod events;
 mod folders;
 #[path = "inbox.rs"]
 mod inbox;
+#[path = "inbox_crud.rs"]
+mod inbox_crud;
 #[path = "ipc_round_trip.rs"]
 mod ipc_round_trip;
 #[path = "journal.rs"]

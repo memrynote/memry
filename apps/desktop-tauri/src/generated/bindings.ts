@@ -1056,6 +1056,24 @@ export const commands = {
 	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
 	 */
 	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
+	/**  `inbox:addTag`: device-local, no event and no push. */
+	inboxAddTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_add_tag", { itemId, tag }),
+	/**  `inbox:archive`, tracked as `inbox_archived`. */
+	inboxArchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_archive", { id }),
+	/**  `inbox:deletePermanent`: a tombstone that syncs, then the capture's files. */
+	inboxDeletePermanent: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_delete_permanent", { id }),
+	/**  `inbox:markViewed`. */
+	inboxMarkViewed: (itemId: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_mark_viewed", { itemId }),
+	/**  `inbox:removeTag`: device-local, no event and no push. */
+	inboxRemoveTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_remove_tag", { itemId, tag }),
+	/**  `inbox:unarchive`. */
+	inboxUnarchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_unarchive", { id }),
+	/**  `inbox:undoArchive`: the archive toast's undo, the same write as `inbox:unarchive`. */
+	inboxUndoArchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_undo_archive", { id }),
+	/**  `inbox:undoFile`: the capture is back in the inbox; the filed note stays. */
+	inboxUndoFile: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_undo_file", { id }),
+	/**  `inbox:update`: title and/or body; a refusal answers `success: false`. */
+	inboxUpdate: (input: InboxUpdateInput) => __TAURI_INVOKE<CaptureResponse>("inbox_update", { input }),
 	/**  `inbox:get`: one live capture, or `null`. */
 	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
 	/**  `inbox:list`. */
@@ -1268,6 +1286,7 @@ export const events = {
 	homePageDeletedEvent: makeEvent<HomePageDeletedEvent, HomePageDeletedEvent>("home-page-deleted-event"),
 	homePageUpdatedEvent: makeEvent<HomePageUpdatedEvent, HomePageUpdatedEvent>("home-page-updated-event"),
 	importReadwiseStatusChangedEvent: makeEvent<ImportReadwiseStatusChangedEvent, ImportReadwiseStatusChangedEvent>("import-readwise-status-changed-event"),
+	inboxArchivedEvent: makeEvent<InboxArchivedEvent, InboxArchivedEvent>("inbox-archived-event"),
 	inboxCapturedEvent: makeEvent<InboxCapturedEvent, InboxCapturedEvent>("inbox-captured-event"),
 	inboxMetadataCompleteEvent: makeEvent<InboxMetadataCompleteEvent, InboxMetadataCompleteEvent>("inbox-metadata-complete-event"),
 	inboxOpenItemEvent: makeEvent<InboxOpenItemEvent, InboxOpenItemEvent>("inbox-open-item-event"),
@@ -3283,20 +3302,39 @@ export type ImportedFileInfo = {
 	fileType: FileType,
 };
 
+/**  `{ success, error? }`, the answer of every edit but `inbox:update`. */
+export type InboxActionResponse = {
+	success: boolean,
+	error?: string | null,
+};
+
+/**  `InboxArchivedEvent`: capture `id` was archived (`inbox:archived`). */
+export type InboxArchivedEvent = {
+	id: string,
+};
+
 /**  A capture was written (`inbox:captured`): the item as the inbox list shows it. */
 export type InboxCapturedEvent = {
 	item: InboxListItemView,
 };
 
 /**
- *  The capture fields a job wrote (`Partial<InboxItem>`). A field the job did not write is
- *  absent; Electron sent `processingError: null` and `thumbnailPath: null` on a success.
+ *  The capture fields a job or an edit wrote (`Partial<InboxItem>`). A field the write did not
+ *  touch is absent; Electron sent `processingError: null` and `thumbnailPath: null` on a job's
+ *  success. A field an edit cleared (unarchive, undo file) is `null`.
  */
 export type InboxItemChanges = {
 	processingStatus?: string | null,
 	processingError?: string | null,
 	thumbnailPath?: string | null,
 	content?: string | null,
+	title?: string | null,
+	modifiedAt?: string | null,
+	viewedAt?: string | null,
+	archivedAt?: string | null,
+	filedAt?: string | null,
+	filedTo?: string | null,
+	filedAction?: string | null,
 };
 
 /**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
@@ -3445,6 +3483,13 @@ export type InboxReviewTestResult = {
 export type InboxSnoozeDueEvent = {
 	count: number,
 	items: SnoozeDueItem[],
+};
+
+/**  `InboxUpdateSchema`. */
+export type InboxUpdateInput = {
+	id: string,
+	title?: string | null,
+	content?: string | null,
 };
 
 /**  `InboxUpdatedEvent`: a job wrote these fields of capture `id`. */

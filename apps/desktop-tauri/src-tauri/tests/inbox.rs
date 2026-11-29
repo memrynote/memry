@@ -43,24 +43,33 @@ impl StoreFactory for Keychain {
     }
 }
 
-struct Fixture {
-    mocked: Mocked,
+pub(crate) struct Fixture {
+    pub(crate) mocked: Mocked,
     _keys: tempfile::TempDir,
     heard: Arc<Mutex<Vec<Value>>>,
 }
 
-fn commands() -> tauri_specta::Builder<MockRuntime> {
+pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
     tauri_specta::Builder::<MockRuntime>::new()
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         .commands(collect_commands![
             memry_tauri::commands::inbox::inbox_capture_text::<MockRuntime>,
             memry_tauri::commands::inbox::inbox_get::<MockRuntime>,
             memry_tauri::commands::inbox::inbox_list::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_add_tag::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_archive::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_delete_permanent::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_mark_viewed::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_remove_tag::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_unarchive::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_undo_archive::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_undo_file::<MockRuntime>,
+            memry_tauri::commands::inbox_crud::inbox_update::<MockRuntime>,
             memry_tauri::commands::search::search_query::<MockRuntime>,
         ])
 }
 
-fn opened() -> Fixture {
+pub(crate) fn opened() -> Fixture {
     let mocked = Mocked::open(&[], commands());
     let keys = tempfile::tempdir().unwrap();
     let keychain = Keychain(keyring_core::mock::Store::new().unwrap());
@@ -95,24 +104,24 @@ fn opened() -> Fixture {
 }
 
 impl Fixture {
-    fn invoke(&self, cmd: &str, args: Value) -> Result<Value, Value> {
+    pub(crate) fn invoke(&self, cmd: &str, args: Value) -> Result<Value, Value> {
         self.mocked.invoke(cmd, args)
     }
 
-    fn ok(&self, cmd: &str, args: Value) -> Value {
+    pub(crate) fn ok(&self, cmd: &str, args: Value) -> Value {
         self.invoke(cmd, args)
             .unwrap_or_else(|error| panic!("{cmd}: {error}"))
     }
 
-    fn capture(&self, input: Value) -> Value {
+    pub(crate) fn capture(&self, input: Value) -> Value {
         self.ok("inbox_capture_text", json!({ "input": input }))
     }
 
-    fn heard(&self) -> Vec<Value> {
+    pub(crate) fn heard(&self) -> Vec<Value> {
         std::mem::take(&mut *self.heard.lock().unwrap())
     }
 
-    fn list(&self, input: Value) -> Value {
+    pub(crate) fn list(&self, input: Value) -> Value {
         self.ok("inbox_list", json!({ "input": input }))
     }
 
@@ -315,7 +324,7 @@ impl Reachability for Online {
     fn observe(&self, _observer: Arc<dyn ReachabilityObserver>) {}
 }
 
-fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+pub(crate) fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + WAIT;
     while !done() {
         assert!(Instant::now() < deadline, "{what}");
@@ -328,6 +337,16 @@ fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
 #[test]
 fn a_capture_requests_a_push() {
     let f = opened();
+    let passes = counted_sync(&f);
+    let answer = f.capture(json!({ "content": "Sync this capture now." }));
+    assert_eq!(answer["success"], true);
+    wait_until("the capture requested no push", || {
+        passes.load(Ordering::SeqCst) >= 2
+    });
+}
+
+/// A sync supervisor whose passes are counted, once its start pass ran and nothing else did.
+pub(crate) fn counted_sync(f: &Fixture) -> Arc<AtomicUsize> {
     let passes = Arc::new(AtomicUsize::new(0));
     let backend = Arc::new(CountedPasses(Arc::clone(&passes)));
     let session = f.mocked.session().inner().clone();
@@ -362,12 +381,7 @@ fn a_capture_requests_a_push() {
         1,
         "nothing but the start pass ran"
     );
-
-    let answer = f.capture(json!({ "content": "Sync this capture now." }));
-    assert_eq!(answer["success"], true);
-    wait_until("the capture requested no push", || {
-        passes.load(Ordering::SeqCst) >= 2
-    });
+    passes
 }
 
 /// `inbox.upserted` -> `upsertInboxItem` (`search-projector.ts`): a capture is in `fts_inbox`

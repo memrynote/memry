@@ -4,6 +4,15 @@ macro_rules! inbox {
     (commands $($chain:tt)*) => {
         chain!(commands [
             crate::commands::inbox::inbox_capture_text::<Wry>,
+            crate::commands::inbox_crud::inbox_add_tag::<Wry>,
+            crate::commands::inbox_crud::inbox_archive::<Wry>,
+            crate::commands::inbox_crud::inbox_delete_permanent::<Wry>,
+            crate::commands::inbox_crud::inbox_mark_viewed::<Wry>,
+            crate::commands::inbox_crud::inbox_remove_tag::<Wry>,
+            crate::commands::inbox_crud::inbox_unarchive::<Wry>,
+            crate::commands::inbox_crud::inbox_undo_archive::<Wry>,
+            crate::commands::inbox_crud::inbox_undo_file::<Wry>,
+            crate::commands::inbox_crud::inbox_update::<Wry>,
             crate::commands::inbox::inbox_get::<Wry>,
             crate::commands::inbox::inbox_list::<Wry>,
             crate::commands::settings::settings_send_test_inbox_review_notification,
@@ -11,6 +20,7 @@ macro_rules! inbox {
     };
     (events $($chain:tt)*) => {
         chain!(events [
+            crate::events::InboxArchivedEvent,
             crate::events::InboxCapturedEvent,
             crate::events::InboxMetadataCompleteEvent,
             crate::events::InboxOpenItemEvent,
