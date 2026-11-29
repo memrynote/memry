@@ -290,9 +290,10 @@ mod order {
             decide("vault_update_task", &[], &[], Ask),
             asks(PreviewKind::Fields)
         );
+        // Departure from Electron (#3545): a delete asks in auto-accept mode too.
         assert_eq!(
             decide("vault_delete_note", &[], &[], AlwaysAccept),
-            Gate::AutoApprove
+            asks(PreviewKind::Loss)
         );
         assert_eq!(decide("vault_read_note", &[], &[], Ask), Gate::AutoApprove);
         let task = "vault_create_task";
@@ -378,10 +379,44 @@ mod order {
                 );
             }
         }
-        // Only the desktop API's deletes ask in auto-accept mode; Electron's rule stays for the rest.
+        // A dedicated delete tool asks in auto-accept mode as well (#3545).
         assert_eq!(
             decide("vault_delete_note", &[], &[], AlwaysAccept),
-            Gate::AutoApprove
+            asks(PreviewKind::Loss)
+        );
+    }
+
+    /// Departure from Electron (#3545, Kaan 30 Nov): auto-accept covers every write except a
+    /// delete, which asks with its loss preview.
+    #[test]
+    fn auto_accept_asks_for_every_delete_tool_and_no_other_write() {
+        let mut deletes = Vec::new();
+        // `vault_desktop_write` asks per operation: `a_desktop_delete_asks_whatever_was_trusted`.
+        for spec in catalog().tools() {
+            let tool = spec.name();
+            if tool == "vault_desktop_write" {
+                continue;
+            }
+            let gate = decide(tool, &[], &[], AlwaysAccept);
+            if preview_kind_for_tool(tool) == PreviewKind::Loss {
+                assert_eq!(gate, asks(PreviewKind::Loss), "{tool}");
+                deletes.push(tool);
+            } else {
+                assert_eq!(gate, Gate::AutoApprove, "{tool}");
+            }
+        }
+        deletes.sort_unstable();
+        assert_eq!(
+            deletes,
+            [
+                "vault_delete_folder",
+                "vault_delete_inbox_item",
+                "vault_delete_journal_entry",
+                "vault_delete_note",
+                "vault_delete_project",
+                "vault_delete_status",
+                "vault_delete_task",
+            ]
         );
     }
 

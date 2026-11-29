@@ -570,7 +570,7 @@ async fn typing_in_an_open_note_survives_the_agents_rename() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_write_after_a_vault_switch_never_writes_the_old_vault() {
-    let app = app();
+    let mut app = app();
     let old = app.e.vault.clone();
     let before = vault_files(&old);
     let other = old.parent().unwrap().join("other");
@@ -582,7 +582,6 @@ async fn a_write_after_a_vault_switch_never_writes_the_old_vault() {
             json!({ "title": "Late", "content_markdown": "x" }),
         ),
         ("vault_create_folder", json!({ "path": "Late" })),
-        ("vault_delete_folder", json!({ "path": "Work" })),
     ] {
         assert_eq!(
             app.accepted(tool, args).await,
@@ -590,6 +589,18 @@ async fn a_write_after_a_vault_switch_never_writes_the_old_vault() {
             "{tool}"
         );
     }
+    // A delete asks even in auto-accept mode (#3545); allowed, it finds the vault closed.
+    let (_, deleted) = app
+        .answered(
+            "vault_delete_folder",
+            json!({ "path": "Work" }),
+            ApproveToolDecision::Allow,
+        )
+        .await;
+    assert_eq!(
+        deleted,
+        Err(("PERMISSION_DENIED".to_owned(), VAULT_CLOSED.to_owned()))
+    );
     assert_eq!(vault_files(&old), before);
     assert_eq!(vault_files(&other), Vec::<String>::new());
 }
