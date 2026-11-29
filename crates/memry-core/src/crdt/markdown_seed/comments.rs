@@ -20,12 +20,10 @@ use crate::domain::journal_rules::js_trim;
 use super::backtick_runs::{
     BacktickRuns, is_escaped, next_tick as next_unescaped_tick, opens_fence_line,
 };
-use super::block_starts::heading;
+use super::block_starts::ends_block;
 use super::comment_closes::{Later, LaterCloses};
 use super::markers::FenceTracker;
 use super::mask_word::mask_word;
-use super::prepare::fence_line;
-use super::shapes::is_rule;
 
 /// The word a masked comment becomes: `MEMRYCMT`, the process's mask word,
 /// the comment's bytes in hex, `X`. No source text spells one.
@@ -99,6 +97,8 @@ struct Pending {
     source: String,
     close: Option<Close>,
     html_block: bool,
+    /// The parser's text of the line before the comment, which it reads as one word.
+    seen: String,
 }
 
 /// `maskHtmlComments` for the `%%` form: each closed comment outside code
@@ -117,11 +117,16 @@ pub(super) fn mask(markdown: &str) -> Masked {
     let mut pending: Option<Pending> = None;
     let mut later_closes = LaterCloses::new(&lines);
     let (mut block_start, mut indented_code, mut container) = (true, false, false);
+    // The line above as the parser reads it, when it closed a comment that
+    // crossed lines.
+    let mut seen_above: Option<String> = None;
     for (index, full) in lines.iter().enumerate() {
         let mut line: &str = full;
         let mut result = String::new();
         let mut closes_comment = false;
         let mut html_block = false;
+        let mut seen = String::new();
+        let above = seen_above.take();
 
         if let Some(open) = pending.as_mut() {
             if open.close.map(|close| close.line) != Some(index) {
@@ -140,10 +145,20 @@ pub(super) fn mask(markdown: &str) -> Masked {
             let source = format!("{}\n{}", open.source, &line[..end]);
             result = format!("{}{}", open.prefix, comment(&source, &mut multiline_html));
             html_block = open.html_block;
+            seen = format!("{}x", open.seen);
             pending = None;
             line = &line[end..];
             closes_comment = true;
-        } else if fence.consume_ticked(without_cr(line), opens_ticked_fence(&lines, index)) {
+        } else if fence.consume_ticked(
+            without_cr(line),
+            opens_ticked_fence_under(
+                &lines,
+                index,
+                above
+                    .as_deref()
+                    .or_else(|| index.checked_sub(1).map(|above| lines[above])),
+            ),
+        ) {
             out.push(line.to_owned());
             block_start = true;
             indented_code = false;
@@ -219,6 +234,7 @@ pub(super) fn mask(markdown: &str) -> Masked {
                         _ => None,
                     },
                     html_block,
+                    seen: format!("{seen}{}", &line[..at]),
                 });
                 break;
             }
@@ -245,6 +261,9 @@ pub(super) fn mask(markdown: &str) -> Masked {
         }
         result.push_str(&line[i..]);
         out.push(result);
+        if closes_comment {
+            seen_above = Some(format!("{seen}{line}"));
+        }
     }
     Masked {
         text: out.join("\n"),
@@ -344,19 +363,26 @@ fn ends_cell(line: &str, ticks: &BacktickRuns, from: usize, limit: usize) -> boo
 /// after it are code to its closer. The comment walk and the search for a
 /// comment's close both ask here.
 ///
-/// A block starts on the first line, and after a blank line, a heading (which
-/// the editor reads empty too), a fence's closing line, or a thematic break
-/// (under a paragraph, its setext underline). The line above is read as
-/// written, also when it closes a comment that crossed lines.
+/// A block starts on the first line, and after a blank line or a line that
+/// ends a block ([`ends_block`]), read as written.
 pub(super) fn opens_ticked_fence(lines: &[&str], index: usize) -> bool {
-    let Some(above) = index.checked_sub(1).map(|above| lines[above]) else {
+    opens_ticked_fence_under(lines, index, index.checked_sub(1).map(|above| lines[above]))
+}
+
+/// [`opens_ticked_fence`] under `above`, the line above as the parser reads
+/// it: the walk passes it when that line closes a comment that crossed lines,
+/// which the parser reads as one word on the comment's opening line.
+fn opens_ticked_fence_under(lines: &[&str], index: usize, above: Option<&str>) -> bool {
+    let Some(above) = above else {
         return true;
     };
-    lines[index].starts_with('`')
+    let line = lines[index];
+    let spaces = line.len() - line.trim_start_matches(' ').len();
+    line.starts_with('`')
         || js_trim(above).is_empty()
-        || heading(above)
-        || fence_line(above).is_some_and(|(_, _, rest)| js_trim(rest).is_empty())
-        || is_rule(above)
+        || ((1..=3).contains(&spaces)
+            && line[spaces..].starts_with('`')
+            && ends_block(lines, index, above))
 }
 
 /// The fence pattern cannot match past a CRLF note's trailing `\r`.

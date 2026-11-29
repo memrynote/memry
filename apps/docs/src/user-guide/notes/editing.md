@@ -1158,7 +1158,8 @@ is that nothing is _lost_ on the way through:
   where the language holds a backtick, a comment that opens in the language and closes on a
   later line stays part of the language line, and the lines after it show as the block's code
   instead of being folded into the language. The same holds for such a fence indented up to
-  three spaces right under a heading, a divider (`***`) or another code block.
+  three spaces right under a heading, a divider (`***`), another code block, a title underlined
+  with `===`, a list item, a table, or a heading inside a quote.
 - **An indented code block stays a code block.** A run of lines indented four spaces or one tab
   stays code, written back as a fence with no language, and a line break inside a table cell keeps its row intact rather than cutting the
   table off there.

@@ -165,6 +165,33 @@ fn a_ticked_fence_opens_where_a_block_ended_on_the_line_above() {
     }
 }
 
+/// The parser also starts a block under a setext `=` underline, a quote line
+/// holding a heading, a list item's first line, an empty item, and a table
+/// row, and reads a comment that crossed lines as one word on the line it
+/// opened on, so a heading there ends its block too.
+#[test]
+fn a_ticked_fence_opens_under_a_line_the_parser_ends_a_block_with() {
+    for (markdown, language, code) in [
+        ("a\n===\n ```x`%% b\nc %%\n```", "x`%% b", "c %%"),
+        ("> # h\n ```x`%% b\nc %%\n```", "x`%% b", "c %%"),
+        ("- a\n ```x`<!-- b\nc -->\n```", "x`<!-- b", "c -->"),
+        ("-\n ```x`%% b\nc %%\n```", "x`%% b", "c %%"),
+        (
+            "| a | b |\n|---|---|\n| 1 | 2 |\n  ```x`%% b\nc %%\n```",
+            "x`%% b",
+            "c %%",
+        ),
+        ("# h %% a\nb %%\n ```x`%% c\nd %%\n```", "x`%% c", "d %%"),
+        ("%% a\n- i\n ```b`%% c\nd\n```", "b`%% c", "d"),
+    ] {
+        assert_eq!(
+            last_code_block(markdown),
+            (language.to_owned(), code.to_owned()),
+            "{markdown:?}"
+        );
+    }
+}
+
 #[test]
 fn an_address_across_a_hard_break_is_the_address_before_it() {
     let seeded = plan("[a](u  \nv)");
