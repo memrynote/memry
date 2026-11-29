@@ -273,7 +273,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "# not a heading"
+          "canonical": "\\# not a heading"
         }
       }
     },
@@ -468,7 +468,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "- \n- b"
+          "canonical": "-\n- b"
         }
       }
     },
@@ -813,7 +813,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "> b"
+          "canonical": "> > b"
         }
       }
     },
@@ -858,7 +858,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "> x"
+          "canonical": "> ```\n> x\n> ```"
         }
       }
     },
@@ -873,7 +873,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "> x"
+          "canonical": "> ```\n> x\n> ```"
         }
       }
     },
@@ -1473,7 +1473,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "> [!info]\n> inner"
+          "canonical": "> [!info]\n> > inner"
         }
       }
     },
@@ -1563,7 +1563,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "~~x~~"
+          "canonical": "~~x~~<br>"
         }
       }
     },
@@ -1803,7 +1803,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "a\n--\nb"
+          "canonical": "a\n\\--\nb"
         }
       }
     },
@@ -1833,7 +1833,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "**"
+          "canonical": "\\*\\*"
         }
       }
     },
@@ -1863,7 +1863,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "__"
+          "canonical": "\\_\\_"
         }
       }
     },
@@ -1983,7 +1983,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "| a   | b |\n| --- | - |\n| 1 \\ |   |"
+          "canonical": "| a    | b |\n| ---- | - |\n| 1 \\\\ |   |"
         }
       }
     },
@@ -2043,7 +2043,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "| **a | b** |\n| --- | --- |"
+          "canonical": "| \\*\\*a | b\\*\\* |\n| ----- | ----- |"
         }
       }
     },
@@ -2183,7 +2183,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "![alt] (https://example.com/a.png)"
+          "canonical": "\\![alt] (https://example.com/a.png)"
         }
       }
     },
@@ -2333,7 +2333,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "![a](file:/x.png"
+          "canonical": "\\![a\\](file:/x.png"
         }
       }
     },
@@ -2693,7 +2693,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "\n\n\n"
+          "canonical": "\n\n"
         }
       }
     },
@@ -3173,7 +3173,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "\n\n\n"
+          "canonical": "\n\n"
         }
       }
     },
@@ -3446,7 +3446,7 @@
           "seeded": true,
           "outcome": "source",
           "markdown": "---\ntitle: T\n--\nbody\n",
-          "canonical": "***\n\ntitle: T\n--\nbody"
+          "canonical": "***\n\ntitle: T\n\\--\nbody"
         }
       }
     },
@@ -3536,7 +3536,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "** b**"
+          "canonical": "\\*\\* b\\*\\*"
         }
       }
     },
@@ -3566,7 +3566,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "__ b__"
+          "canonical": "\\_\\_ b\\_\\_"
         }
       }
     },
@@ -3656,7 +3656,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "***bi*"
+          "canonical": "*\\*\\*bi*"
         }
       }
     },
@@ -3686,7 +3686,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "~~ s~~"
+          "canonical": "\\~\\~ s\\~\\~"
         }
       }
     },
@@ -3746,7 +3746,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "`` a`b `"
+          "canonical": "\\`` a`b \\`"
         }
       }
     },
@@ -3761,7 +3761,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "`a `"
+          "canonical": "`  a  `"
         }
       }
     },
@@ -3776,7 +3776,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "\n\n\n"
+          "canonical": "` `"
         }
       }
     },
@@ -4076,7 +4076,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "[t](https://e.com/a_(b)"
+          "canonical": "[t\\](https://e.com/a_(b)"
         }
       }
     },
@@ -4136,7 +4136,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "[r]:"
+          "canonical": "\\[r]:"
         }
       }
     },
@@ -4556,7 +4556,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "text ![a](a.png) more"
+          "canonical": "text \\![a\\](a.png) more"
         }
       }
     },
@@ -4811,7 +4811,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "[a](b)"
+          "canonical": "[a\\](b)"
         }
       }
     },
@@ -4826,7 +4826,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "[a](b)"
+          "canonical": "[a\\](b)"
         }
       }
     },
@@ -4871,7 +4871,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "# no"
+          "canonical": "\\# no"
         }
       }
     },
@@ -5036,7 +5036,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "日本語**強調"
+          "canonical": "日本語\\*\\*強調"
         }
       }
     },
@@ -5096,7 +5096,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "مرحبا ** بالعالم**"
+          "canonical": "مرحبا \\*\\* بالعالم\\*\\*"
         }
       }
     },
@@ -5488,7 +5488,7 @@
           "seeded": true,
           "outcome": "source",
           "markdown": "``\n",
-          "canonical": "``"
+          "canonical": "\\`\\`"
         }
       }
     },
@@ -5596,7 +5596,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "__ a__"
+          "canonical": "\\_\\_ a\\_\\_"
         }
       }
     },
@@ -5656,7 +5656,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "Title\n--"
+          "canonical": "Title\n\\--"
         }
       }
     },
@@ -5686,7 +5686,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "- *"
+          "canonical": "- \\*"
         }
       }
     },
@@ -5776,7 +5776,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "~~js\nx~~"
+          "canonical": "~~js\nx~~<br>"
         }
       }
     },
@@ -5834,8 +5834,7 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "outcome": "source",
-          "canonical": "a\n\nb\n\n\n"
+          "outcome": "no-record"
         }
       }
     },
@@ -5865,9 +5864,9 @@
         "status": "ok",
         "output": {
           "seeded": true,
-          "outcome": "source",
+          "outcome": "no-record",
           "markdown": "a\nb\n\n",
-          "canonical": "a\nb\n\n\n"
+          "canonical": "a\nb\n\n"
         }
       }
     },
@@ -6167,7 +6166,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "> x"
+          "canonical": "> > x"
         }
       }
     },
@@ -6227,7 +6226,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "> x"
+          "canonical": "> > x"
         }
       }
     },
@@ -6287,7 +6286,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "> x"
+          "canonical": "> > x"
         }
       }
     },
@@ -6452,7 +6451,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "| a                     |\n| --------------------- |\n| <span style=\"text-decoration:underline\">u</span> |"
+          "canonical": "| a                                             |\n| --------------------------------------------- |\n| <span style=\"text-decoration:underline\">u</span> |"
         }
       }
     },
@@ -6467,7 +6466,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "| a                     |\n| --------------------- |\n| <span style=\"text-decoration:underline\">u</span> |"
+          "canonical": "| a                                             |\n| --------------------------------------------- |\n| <span style=\"text-decoration:underline\">u</span> |"
         }
       }
     },
@@ -6557,7 +6556,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "**[t](u)"
+          "canonical": "\\*\\*[t](u)"
         }
       }
     },
@@ -6587,7 +6586,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "**[[w]"
+          "canonical": "\\*\\*[[w]"
         }
       }
     },
@@ -6677,7 +6676,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "~~[t](u)"
+          "canonical": "\\~\\~[t](u)"
         }
       }
     },
@@ -6707,7 +6706,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "~~[[w]"
+          "canonical": "\\~\\~[[w]"
         }
       }
     },

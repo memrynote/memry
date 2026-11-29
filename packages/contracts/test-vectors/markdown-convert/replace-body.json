@@ -23,7 +23,8 @@
           "roots": {
             "markdownSource": {
               "source": "new body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -51,7 +52,8 @@
           "roots": {
             "markdownSource": {
               "source": "* x\n* y\n\n_em_ text\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -79,7 +81,8 @@
           "roots": {
             "markdownSource": {
               "source": "",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -105,10 +108,7 @@
           "outcome": "replaced",
           "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"",
           "roots": {
-            "markdownSource": {
-              "source": "\n\n",
-              "htmlComments": true
-            },
+            "markdownSource": null,
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
             "linkReferenceUsages": [],
@@ -135,7 +135,8 @@
           "roots": {
             "markdownSource": {
               "source": "a added b gone c\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [
               {
@@ -179,7 +180,8 @@
           "roots": {
             "markdownSource": {
               "source": "see [docs][d]\n\n[d]: https://example.com/docs\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [
@@ -240,7 +242,8 @@
           "roots": {
             "markdownSource": {
               "source": "one two three\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -304,7 +307,8 @@
           "roots": {
             "markdownSource": {
               "source": "old body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -328,11 +332,12 @@
         "output": {
           "seeded": true,
           "outcome": "replaced",
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>T</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element columnList regionId=\"x\" settings=\"\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"L\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"R\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>T</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element columnList regionId=\"x\" settings=\"```column-settings\\nNumber of Columns: 2\\n```\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"L\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"R\"",
           "roots": {
             "markdownSource": {
               "source": "<details>\n<summary>T</summary>\n\nbody\n\n</details>\n\n--- start-multi-column: x\n\nL\n\n--- end-column ---\n\nR\n\n--- end-multi-column\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -361,7 +366,8 @@
           "roots": {
             "markdownSource": {
               "source": "guarded body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -390,7 +396,8 @@
           "roots": {
             "markdownSource": {
               "source": "old body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -418,7 +425,8 @@
           "roots": {
             "markdownSource": {
               "source": "new body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -446,7 +454,8 @@
           "roots": {
             "markdownSource": {
               "source": "* x\n* y\n\n_em_ text\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -474,7 +483,8 @@
           "roots": {
             "markdownSource": {
               "source": "",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -500,10 +510,7 @@
           "outcome": "replaced",
           "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"",
           "roots": {
-            "markdownSource": {
-              "source": "\n\n",
-              "htmlComments": true
-            },
+            "markdownSource": null,
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
             "linkReferenceUsages": [],
@@ -530,7 +537,8 @@
           "roots": {
             "markdownSource": {
               "source": "a added b gone c\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [
               {
@@ -574,7 +582,8 @@
           "roots": {
             "markdownSource": {
               "source": "see [docs][d]\n\n[d]: https://example.com/docs\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [
@@ -635,7 +644,8 @@
           "roots": {
             "markdownSource": {
               "source": "one two three\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -699,7 +709,8 @@
           "roots": {
             "markdownSource": {
               "source": "* a\n* b\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -723,11 +734,12 @@
         "output": {
           "seeded": true,
           "outcome": "replaced",
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>T</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element columnList regionId=\"x\" settings=\"\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"L\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"R\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>T</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element columnList regionId=\"x\" settings=\"```column-settings\\nNumber of Columns: 2\\n```\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"L\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"R\"",
           "roots": {
             "markdownSource": {
               "source": "<details>\n<summary>T</summary>\n\nbody\n\n</details>\n\n--- start-multi-column: x\n\nL\n\n--- end-column ---\n\nR\n\n--- end-multi-column\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -756,7 +768,8 @@
           "roots": {
             "markdownSource": {
               "source": "guarded body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -785,7 +798,8 @@
           "roots": {
             "markdownSource": {
               "source": "* a\n* b\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -813,7 +827,8 @@
           "roots": {
             "markdownSource": {
               "source": "new body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -841,7 +856,8 @@
           "roots": {
             "markdownSource": {
               "source": "* x\n* y\n\n_em_ text\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -869,7 +885,8 @@
           "roots": {
             "markdownSource": {
               "source": "",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -895,10 +912,7 @@
           "outcome": "replaced",
           "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"",
           "roots": {
-            "markdownSource": {
-              "source": "\n\n",
-              "htmlComments": true
-            },
+            "markdownSource": null,
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
             "linkReferenceUsages": [],
@@ -925,7 +939,8 @@
           "roots": {
             "markdownSource": {
               "source": "a added b gone c\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [
               {
@@ -969,7 +984,8 @@
           "roots": {
             "markdownSource": {
               "source": "see [docs][d]\n\n[d]: https://example.com/docs\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [
@@ -1030,7 +1046,8 @@
           "roots": {
             "markdownSource": {
               "source": "one two three\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1094,7 +1111,8 @@
           "roots": {
             "markdownSource": {
               "source": "text shown end\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1118,11 +1136,12 @@
         "output": {
           "seeded": true,
           "outcome": "replaced",
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>T</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element columnList regionId=\"x\" settings=\"\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"L\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"R\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>T</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element columnList regionId=\"x\" settings=\"```column-settings\\nNumber of Columns: 2\\n```\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"L\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"R\"",
           "roots": {
             "markdownSource": {
               "source": "<details>\n<summary>T</summary>\n\nbody\n\n</details>\n\n--- start-multi-column: x\n\nL\n\n--- end-column ---\n\nR\n\n--- end-multi-column\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1151,7 +1170,8 @@
           "roots": {
             "markdownSource": {
               "source": "guarded body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1180,7 +1200,8 @@
           "roots": {
             "markdownSource": {
               "source": "text shown end\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1208,7 +1229,8 @@
           "roots": {
             "markdownSource": {
               "source": "new body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1236,7 +1258,8 @@
           "roots": {
             "markdownSource": {
               "source": "* x\n* y\n\n_em_ text\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1264,7 +1287,8 @@
           "roots": {
             "markdownSource": {
               "source": "",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1290,10 +1314,7 @@
           "outcome": "replaced",
           "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"",
           "roots": {
-            "markdownSource": {
-              "source": "\n\n",
-              "htmlComments": true
-            },
+            "markdownSource": null,
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
             "linkReferenceUsages": [],
@@ -1320,7 +1341,8 @@
           "roots": {
             "markdownSource": {
               "source": "a added b gone c\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [
               {
@@ -1364,7 +1386,8 @@
           "roots": {
             "markdownSource": {
               "source": "see [docs][d]\n\n[d]: https://example.com/docs\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [
@@ -1425,7 +1448,8 @@
           "roots": {
             "markdownSource": {
               "source": "one two three\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1510,11 +1534,12 @@
         "output": {
           "seeded": true,
           "outcome": "replaced",
-          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>T</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element columnList regionId=\"x\" settings=\"\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"L\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"R\"",
+          "fragment": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>T</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\"\n1 element columnList regionId=\"x\" settings=\"```column-settings\\nNumber of Columns: 2\\n```\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"L\"\n2 element column width=1\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"R\"",
           "roots": {
             "markdownSource": {
               "source": "<details>\n<summary>T</summary>\n\nbody\n\n</details>\n\n--- start-multi-column: x\n\nL\n\n--- end-column ---\n\nR\n\n--- end-multi-column\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],
@@ -1543,7 +1568,8 @@
           "roots": {
             "markdownSource": {
               "source": "guarded body\n",
-              "htmlComments": true
+              "htmlComments": true,
+              "losslessBlocks": true
             },
             "criticMarkupMarks": [],
             "linkReferenceDefinitions": [],

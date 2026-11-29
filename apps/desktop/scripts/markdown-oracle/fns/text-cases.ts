@@ -43,7 +43,7 @@ const GROUPS: Record<string, string> = {
   ['token'.concat('Masking')]: 'token-masking',
   linkDestinations: 'link-destinations',
   linkCodeSpans: 'link-code-spans',
-  cellCodeSpaces: 'cell-code-spaces'
+  cellCodeSpans: 'cell-code-spans'
 }
 
 const kebab = (name: string): string => name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
@@ -528,22 +528,25 @@ export function buildTextCases(external: MarkdownSource[], word: string): Oracle
     }
   })
 
-  // ---- cell-code-spaces --------------------------------------------------------
+  // ---- cell-code-spans ---------------------------------------------------------
   const cellInputs = unique(COMMON, CELLS)
-  each('cellCodeSpaces.maskCellCodeSpaces', cellInputs)
-  each('cellCodeSpaces.maskRestore', cellInputs)
-  eachSource('cellCodeSpaces.maskCellCodeSpaces', 4)
+  each('cellCodeSpans.maskCellCodeSpans', cellInputs, true)
+  each('cellCodeSpans.maskCellCodeSpans', cellInputs, false)
+  each('cellCodeSpans.maskRestore', cellInputs, true)
+  each('cellCodeSpans.maskRestore', cellInputs, false)
+  eachSource('cellCodeSpans.maskCellCodeSpans', 4, true)
   for (const [text, spaces] of [
+    [`MEMRYCSP${word}0X`, [' ']],
+    [`a MEMRYCSP${word}0X b MEMRYCSP${word}1X`, [' ', '|']],
+    [`MEMRYCSP${word}3X`, [' ']],
+    [`MEMRYCSP${word}0X`, []],
     ['MEMRYCSP0X', [' ']],
-    ['a MEMRYCSP0X b MEMRYCSP1X', [' ', '\t']],
-    ['MEMRYCSP3X', [' ']],
-    ['MEMRYCSP0X', []],
     ['plain', [' ']],
-    ['MEMRYCSP00X', [' ']],
-    ['MEMRYCSP99999999999999999999X', [' ']],
-    ['\u65e5MEMRYCSP0X\u{1F600}', ['\t']]
+    [`MEMRYCSP${word}00X`, [' ']],
+    [`MEMRYCSP${word}99999999999999999999X`, [' ']],
+    [`\u65e5MEMRYCSP${word}0X\u{1F600}`, ['\t']]
   ] as Array<[string, string[]]>) {
-    add('cellCodeSpaces.restoreCellCodeSpaces', text, spaces)
+    add('cellCodeSpans.restoreCellCodeSpans', text, spaces)
   }
 
   // ---- seeded random documents -------------------------------------------------
@@ -565,7 +568,7 @@ export function buildTextCases(external: MarkdownSource[], word: string): Oracle
     'markdownCode.stripMarkdownComments',
     'tokenMasking.maskRestore',
     'linkDestinations.maskRestore',
-    'cellCodeSpaces.maskRestore',
+    'cellCodeSpans.maskRestore',
     'linkCodeSpans.codeSpanRanges',
     'linkCodeSpans.linkCodeAsText'
   ]) {
@@ -582,7 +585,8 @@ export function buildTextCases(external: MarkdownSource[], word: string): Oracle
   each('linkDestinations.maskRestore', linkDocs)
   each('linkCodeSpans.codeSpanRanges', linkDocs)
   const tableDocs = fuzzDocs(TABLE_ALPHABET, 0x7e6, 120, 4, 24)
-  each('cellCodeSpaces.maskRestore', tableDocs)
+  each('cellCodeSpans.maskRestore', tableDocs, true)
+  each('cellCodeSpans.maskRestore', tableDocs, false)
   each('emptyLines.normalizeSerializedMarkdown', tableDocs)
   each('emptyLines.escapeWikiLinkPipesInTableRows', tableDocs)
   each('blockNesting.parseAndFold', fuzzDocs(NESTING_ALPHABET, 0x7e7, 100, 2, 12), 'lines')

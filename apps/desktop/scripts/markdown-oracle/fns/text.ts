@@ -4,9 +4,10 @@
  * result are JSON); `textCases` lists the cases of `layer-text.json`. Inputs only:
  * the expected output is whatever the TypeScript code returns.
  *
- * Two modules draw a random word per process (`html-comments`, `link-destinations`).
- * The functions here swap it for a fixed one (`FIXED_WORD`) in every argument and
- * result, so the vectors are stable and the Rust test pins the same word.
+ * Two modules draw a random word per process (`html-comments`, `link-destinations`),
+ * and the other masks share a third (`@memry/shared/mask-word`). The functions here
+ * swap each for a fixed one (`FIXED_WORD`) in every argument and result, so the
+ * vectors are stable and the Rust test pins the same word.
  */
 import {
   assembleMarkdownWithBlanks,
@@ -56,9 +57,10 @@ import {
   stripMarkdownComments
 } from '@memry/shared/markdown-code'
 import {
-  maskCellCodeSpaces,
-  restoreCellCodeSpaces
-} from '../../../../../packages/editor-schema/src/inline/cell-code-spaces'
+  maskCellCodeSpans,
+  restoreCellCodeSpans
+} from '../../../../../packages/editor-schema/src/inline/cell-code-spans'
+import { MASK_WORD } from '@memry/shared/mask-word'
 import {
   linkDestination,
   maskLinkDestinations,
@@ -92,7 +94,8 @@ const REAL_LINK_PREFIX = ((): string => {
 
 const SWAPS: Array<[string, string]> = [
   [FIXED_COMMENT_PREFIX, REAL_COMMENT_PREFIX],
-  [FIXED_LINK_PREFIX, REAL_LINK_PREFIX]
+  [FIXED_LINK_PREFIX, REAL_LINK_PREFIX],
+  [FIXED_WORD, MASK_WORD]
 ]
 
 function swap(value: unknown, direction: 0 | 1): unknown {
@@ -108,10 +111,15 @@ function swap(value: unknown, direction: 0 | 1): unknown {
   return value
 }
 
-/** Runs `fn` on the arguments with the process words real, and shows the result with them fixed. */
-function fixed<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) => unknown {
+/** Runs `fn` on the arguments with the process words real, and shows the result (awaited, if a promise) with them fixed. */
+export function fixed<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) => unknown {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- swap maps JSON to JSON of the same shape
-  return (...args) => swap(fn(...(swap(args, 0) as A)), 1)
+  return (...args) => {
+    const result = fn(...(swap(args, 0) as A))
+    return result instanceof Promise
+      ? result.then((value: unknown) => swap(value, 1))
+      : swap(result, 1)
+  }
 }
 
 // --- stubs: the callbacks of the TypeScript functions, named in the case input ----
@@ -310,13 +318,16 @@ export const FNS: Record<string, (...args: never[]) => unknown> = {
   'linkCodeSpans.linkCodeAsText': (html: string) => linkCodeAsText(html),
   'linkCodeSpans.codeSpanRanges': (text: string) => codeSpanRanges(text),
 
-  'cellCodeSpaces.maskCellCodeSpaces': (markdown: string) => maskCellCodeSpaces(markdown),
-  'cellCodeSpaces.maskRestore': (markdown: string) => {
-    const masked = maskCellCodeSpaces(markdown)
-    return { masked, restored: restoreCellCodeSpaces(masked.markdown, masked.spaces) }
-  },
-  'cellCodeSpaces.restoreCellCodeSpaces': (text: string, spaces: string[]) =>
-    restoreCellCodeSpaces(text, spaces)
+  'cellCodeSpans.maskCellCodeSpans': fixed((markdown: string, pipes: boolean) =>
+    maskCellCodeSpans(markdown, { pipes })
+  ),
+  'cellCodeSpans.maskRestore': fixed((markdown: string, pipes: boolean) => {
+    const masked = maskCellCodeSpans(markdown, { pipes })
+    return { masked, restored: restoreCellCodeSpans(masked.markdown, masked.chars) }
+  }),
+  'cellCodeSpans.restoreCellCodeSpans': fixed((text: string, chars: string[]) =>
+    restoreCellCodeSpans(text, chars)
+  )
 }
 
 export function textCases(external: MarkdownSource[]): OracleCase[] {
