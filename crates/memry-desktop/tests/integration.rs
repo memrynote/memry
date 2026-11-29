@@ -156,6 +156,8 @@ mod canvas_assets;
 mod canvas_files;
 #[path = "canvas_folders.rs"]
 mod canvas_folders;
+#[path = "canvas_mirror.rs"]
+mod canvas_mirror;
 #[path = "canvas_reconcile.rs"]
 mod canvas_reconcile;
 #[path = "canvas_service.rs"]

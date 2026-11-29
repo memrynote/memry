@@ -9,6 +9,7 @@ use memry_desktop::account::binding::BindingState;
 use memry_desktop::account::session_events::{self, AccountEvent};
 use memry_desktop::account::sync_attach::{AttachTrigger, SyncAttach};
 use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
+use memry_desktop::canvas::mirror::CanvasSynced;
 use memry_desktop::seams::reachability::DesktopReachability;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::session::Session;
@@ -21,10 +22,10 @@ use tokio::sync::broadcast::error::RecvError;
 
 use crate::commands::error::CommandError;
 use crate::events::{
-    AuthSessionExpiredEvent, SessionExpiredReason, SyncDeviceRemovedEvent,
-    SyncLinkingApprovedEvent, SyncLinkingRequestedEvent, SyncStatusChangedEvent,
-    SyncVaultBindingChangedEvent, SyncVaultRecoveryNeededEvent, VaultListChangedEvent, broadcast,
-    broadcast_sync_event,
+    AuthSessionExpiredEvent, CanvasCreatedEvent, CanvasDeletedEvent, CanvasUpdatedEvent,
+    SessionExpiredReason, SyncDeviceRemovedEvent, SyncLinkingApprovedEvent,
+    SyncLinkingRequestedEvent, SyncStatusChangedEvent, SyncVaultBindingChangedEvent,
+    SyncVaultRecoveryNeededEvent, VaultListChangedEvent, broadcast, broadcast_sync_event,
 };
 use crate::power::PowerMonitor;
 use crate::shell::{billing, services};
@@ -92,6 +93,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let status_app = app.clone();
     let event_app = app.clone();
     let list_app = app.clone();
+    let canvas_app = app.clone();
     let wiring = Arc::new(SyncWiring {
         runtime,
         account,
@@ -114,6 +116,11 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         tier: app
             .try_state::<Arc<VaultTier>>()
             .map(|tier| tier.inner().clone()),
+        on_canvas: Arc::new(move |synced| match synced {
+            CanvasSynced::Created(canvas) => broadcast(&canvas_app, CanvasCreatedEvent { canvas }),
+            CanvasSynced::Updated(canvas) => broadcast(&canvas_app, CanvasUpdatedEvent { canvas }),
+            CanvasSynced::Deleted(id) => broadcast(&canvas_app, CanvasDeletedEvent { id }),
+        }),
         on_gate: Arc::new(move |gate| billing.attach_gate(gate)),
     });
     app.manage(bindings);
