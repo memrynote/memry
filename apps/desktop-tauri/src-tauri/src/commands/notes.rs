@@ -104,6 +104,7 @@ pub async fn notes_create<R: Runtime>(
             emoji: input.emoji,
             template: input.template,
             plain_checklists: input.plain_checklists.unwrap_or(false),
+            ..NewNoteFile::default()
         };
         let created = service(&app)?
             .create(&open, note)
