@@ -115,9 +115,10 @@ final class OCRClock: Sendable {
     func stamp() -> String { now.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)) }
 }
 
-/// Answers `text` for every image, or fails, or waits until cancelled.
+/// Answers `text` for every image, or fails (on every call or on the given
+/// 1-based calls), or waits until cancelled.
 final class ScriptedRecognizer: LensTextRecognizing, @unchecked Sendable {
-    enum Mode { case text(String), fail, holdFrom(call: Int) }
+    enum Mode { case text(String), fail, failOn(calls: Set<Int>), holdFrom(call: Int) }
 
     let mode = Mutex(Mode.text("scanned words"))
     let calls = Mutex(0)
@@ -129,6 +130,9 @@ final class ScriptedRecognizer: LensTextRecognizing, @unchecked Sendable {
             return LensOCRPage(pageIndex: 0, lines: [], fullText: text)
         case .fail:
             throw LensOCRError.recognitionFailed
+        case let .failOn(calls):
+            if calls.contains(call) { throw LensOCRError.recognitionFailed }
+            return LensOCRPage(pageIndex: 0, lines: [], fullText: "page \(call)")
         case let .holdFrom(from):
             if call < from { return LensOCRPage(pageIndex: 0, lines: [], fullText: "page \(call)") }
             while !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
