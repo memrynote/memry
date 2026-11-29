@@ -62,7 +62,7 @@
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Memry shows the calendars on this device beside your notes and tasks. They stay on this device and are never synced.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Memry uses the camera to scan the QR code that links this device to your vault, and to take photos you capture to your inbox.</string>
+	<string>Memry uses the camera to link this device to your vault with a QR code, scan documents and text, and take photos for your notes, journal, and inbox.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Memry records the voice memos you capture to your inbox.</string>
 	<key>NSUserActivityTypes</key>
