@@ -161,3 +161,37 @@ fn the_refresh_runs_once_per_launch() {
     assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     assert_eq!(fs::read_to_string(&shim_path).unwrap(), legacy_shim());
 }
+
+/// Only an installed release copy refreshes; a dev, e2e, DMG or translocated copy never repoints
+/// the user's shim at itself.
+#[test]
+fn only_an_installed_release_copy_may_refresh() {
+    let installed = Path::new("/Applications/MemryNote.app/Contents/MacOS/MemryNote");
+    assert!(terminal_shim::refresh_allowed(true, false, installed));
+    assert!(
+        !terminal_shim::refresh_allowed(false, false, installed),
+        "debug build"
+    );
+    assert!(
+        !terminal_shim::refresh_allowed(true, true, installed),
+        "MEMRY_E2E set"
+    );
+    for exe in [
+        "/Volumes/MemryNote/MemryNote.app/Contents/MacOS/MemryNote",
+        "/private/var/folders/x/T/AppTranslocation/1A2B/d/MemryNote.app/Contents/MacOS/MemryNote",
+    ] {
+        assert!(
+            !terminal_shim::refresh_allowed(true, false, Path::new(exe)),
+            "{exe}"
+        );
+    }
+    for exe in [
+        "/home/me/.local/share/memry/memry",
+        r"C:\Users\me\AppData\Local\MemryNote\MemryNote.exe",
+    ] {
+        assert!(
+            terminal_shim::refresh_allowed(true, false, Path::new(exe)),
+            "{exe}"
+        );
+    }
+}
