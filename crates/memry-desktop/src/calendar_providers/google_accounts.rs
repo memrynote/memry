@@ -4,7 +4,7 @@
 //! live in this device's keychain only ([`super::google::auth`]). Every core call runs on a
 //! blocking thread.
 //!
-//! The pull and push after connect, and the sync runner, are 29f part 3 (K2).
+//! The pull and the runner after connect live in [`super::google_sync`].
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -97,6 +97,16 @@ impl GoogleAccounts {
             }
         };
         if !still_open(session, open) {
+            // Forget only a token this consent added: tokens are per device, so another vault
+            // may use one this device held before.
+            if !connected.had_token
+                && let Err(error) = self.oauth.disconnect(&connected.account_id).await
+            {
+                tracing::warn!(
+                    scope = SCOPE,
+                    "could not forget a Google token after the vault closed: {error}"
+                );
+            }
             return Err(GoogleAccountError::Closed);
         }
         let _writes = self.writes.lock().await;
@@ -165,20 +175,42 @@ impl GoogleAccounts {
         let calendar = self.calendar(open).await?;
         let reader = calendar.clone();
         let sources = blocking(move || reader.sources()).await??;
-        let mut local = HashSet::new();
-        for id in live_accounts(&sources) {
-            match self.auth.has_local_auth(&id).await {
-                Ok(true) => {
-                    local.insert(id);
-                }
-                Ok(false) => {}
-                Err(error) => {
-                    tracing::warn!(scope = SCOPE, "could not read a Google token: {error}");
-                }
-            }
-        }
+        let local = local_auth(&self.auth, &sources).await;
         let has_token = |account: &str| local.contains(account);
         Ok(provider_status::build(PROVIDER, &sources, Some(&has_token)))
+    }
+
+    /// `hasAnyGoogleCalendarLocalAuth`'s set: each live account this device holds a token for.
+    pub async fn local_accounts(
+        &self,
+        open: &OpenVault,
+    ) -> Result<HashSet<String>, GoogleAccountError> {
+        let calendar = self.calendar(open).await?;
+        let sources = blocking(move || calendar.sources()).await??;
+        Ok(local_auth(&self.auth, &sources).await)
+    }
+
+    /// Sign-out (`session-teardown.ts` logout): every live account of the vault is revoked and
+    /// both its tokens forgotten, whatever its refresh token reads as
+    /// (`listGoogleAccountIds`); the synced rows stay, so another device keeps syncing them. A
+    /// failure is logged. Returns how many it went through.
+    pub async fn forget_local(&self, open: &OpenVault) -> Result<usize, GoogleAccountError> {
+        let calendar = self.calendar(open).await?;
+        let local = self.account_ids(&calendar).await?;
+        for id in &local {
+            if let Err(error) = self.oauth.disconnect(id).await {
+                tracing::warn!(
+                    scope = SCOPE,
+                    "Google Calendar disconnect failed during logout: {error}"
+                );
+            }
+        }
+        Ok(local.len())
+    }
+
+    /// The one auth, so the pull shares its single-flight refresh.
+    pub fn auth(&self) -> Arc<GoogleAuth> {
+        self.auth.clone()
     }
 
     async fn account_ids(
@@ -191,11 +223,34 @@ impl GoogleAccounts {
     }
 
     /// The calendar under this device's identity, minted on a device that never signed in.
-    async fn calendar(&self, open: &OpenVault) -> Result<Arc<VaultCalendar>, GoogleAccountError> {
+    pub(super) async fn calendar(
+        &self,
+        open: &OpenVault,
+    ) -> Result<Arc<VaultCalendar>, GoogleAccountError> {
         let store = self.store.clone();
         blocking(move || ensure_device_identity(store)).await??;
         Ok(open.vault.calendar(self.store.clone())?)
     }
+}
+
+/// The live accounts whose refresh token is on this device; an unreadable one is logged.
+async fn local_auth(
+    auth: &GoogleAuth,
+    sources: &[memry_core::api::calendar_records::CalendarSourceRecord],
+) -> HashSet<String> {
+    let mut local = HashSet::new();
+    for id in live_accounts(sources) {
+        match auth.has_local_auth(&id).await {
+            Ok(true) => {
+                local.insert(id);
+            }
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(scope = SCOPE, "could not read a Google token: {error}");
+            }
+        }
+    }
+    local
 }
 
 /// `listGoogleAccountIds`: each live Google account row's id, once.
@@ -222,7 +277,7 @@ fn still_open(session: &Session, open: &OpenVault) -> bool {
         .is_some_and(|current| Arc::ptr_eq(&current.vault, &open.vault))
 }
 
-async fn blocking<T: Send + 'static>(
+pub(super) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, GoogleAccountError> {
     tokio::task::spawn_blocking(work)

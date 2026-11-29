@@ -9,6 +9,7 @@
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
 mod note_sync;
+mod read_canvas;
 mod read_help;
 mod read_inbox;
 mod read_journal;
@@ -29,6 +30,7 @@ use crate::agent::mcp::{CallContext, ToolError, ToolErrorCode, ToolReply, VaultT
 use crate::session::{OpenVault, Session};
 use crate::sync::ops::sync_eligible;
 
+pub use read_canvas::CANVAS_DISABLED;
 pub use view_file::FileViewer;
 
 /// The refusal of a call that reaches the host after its vault closed.
@@ -74,6 +76,17 @@ impl VaultToolHost for DesktopToolHost {
                     .await
                     .map_err(internal)?
                     .map(ToolReply::new)
+            }
+            _ if read_canvas::TOOLS.contains(&tool) => {
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    read_canvas::call(&tool, &args, &open, identity)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
             }
             _ if read_inbox::TOOLS.contains(&tool) => {
                 let open = self.open_vault()?;

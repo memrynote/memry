@@ -234,13 +234,15 @@ pub struct ConvertedChecklist {
     pub created: Vec<CreatedChecklistTask>,
 }
 
-/// `convertChecklistsToTasks`: creates a task for each planned line in `project_id` (the
-/// import target; `None` when the vault has nowhere to file one) and rewrites the line to it.
+/// `convertChecklistsToTasks`: creates a task for each planned line in the project
+/// `import_target` answers (`None` when the vault has nowhere to file one) and rewrites the
+/// line to it. The target is asked only once a line needs a task, as Electron calls
+/// `resolveImportTarget` after planning: a note with no checkbox reads no project.
 /// `keep_line` names lines to leave as they are; a kept line's nested checkboxes become
 /// top-level tasks, as under a failed create.
 pub fn convert_checklists_to_tasks<Tz: TimeZone>(
     writes: &ImportTaskWrites,
-    project_id: Option<&str>,
+    import_target: impl FnOnce() -> Option<String>,
     note_id: &str,
     markdown: &str,
     keep_line: impl Fn(usize) -> bool,
@@ -255,7 +257,7 @@ pub fn convert_checklists_to_tasks<Tz: TimeZone>(
     if planned.iter().all(|item| keep_line(item.line_index)) {
         return unchanged();
     }
-    let Some(project_id) = project_id else {
+    let Some(project_id) = import_target() else {
         tracing::warn!(
             scope = "import",
             note_id,

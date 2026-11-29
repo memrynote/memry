@@ -40,6 +40,8 @@ mod calendar_tests;
 #[cfg(test)]
 mod local_text_tests;
 #[cfg(test)]
+mod peek_tests;
+#[cfg(test)]
 mod tests;
 
 use std::sync::Arc;
@@ -194,7 +196,7 @@ impl AppSettings {
     /// One group: defaults, then the local blob, then the synced fields.
     pub fn get_group(&self, group: &str) -> Result<GroupRead, StorageError> {
         let spec = group_of(group)?;
-        let (mut map, corrupt) = self.db.read_blocking(|conn| read_group(conn, spec))?;
+        let (map, corrupt) = self.db.read_blocking(|conn| read_group(conn, spec))?;
         if let Some(bad) = &corrupt {
             // Only the exact value that failed: a newer write must survive.
             self.db.call_blocking(|conn| {
@@ -206,13 +208,19 @@ impl AppSettings {
                 Ok(())
             })?;
         }
-        for hidden in spec.maps.iter().filter(|map| !map.in_group) {
-            map.remove(hidden.name);
-        }
         Ok(GroupRead {
-            value: Value::Object(map),
+            value: visible(spec, map),
             corrupt_reset: corrupt.is_some(),
         })
+    }
+
+    /// One group as [`Self::get_group`] reads it, without a write: a corrupt
+    /// blob reads as the defaults and stays. Electron's `getFeaturesSettings`,
+    /// a flag lookup that never mutates settings.
+    pub fn peek_group(&self, group: &str) -> Result<Value, StorageError> {
+        let spec = group_of(group)?;
+        let (map, _) = self.db.read_blocking(|conn| read_group(conn, spec))?;
+        Ok(visible(spec, map))
     }
 
     /// Writes a patch of one group. See the module docs for the split.
@@ -472,6 +480,14 @@ fn validate(
 
 /// Defaults, then the blob, then the synced values. The second element is the
 /// raw blob text when it would not parse as an object.
+/// A group's fields without the map fields kept outside it.
+fn visible(spec: &Group, mut map: Map<String, Value>) -> Value {
+    for hidden in spec.maps.iter().filter(|map| !map.in_group) {
+        map.remove(hidden.name);
+    }
+    Value::Object(map)
+}
+
 fn read_group(
     conn: &Connection,
     spec: &Group,
