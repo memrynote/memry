@@ -15,7 +15,7 @@ import UIKit
 // out of the page.
 
 @MainActor
-@Suite("#5982 Lens end to end on the real core", .serialized)
+@Suite("#5982 Lens end to end on the real core", .serialized, .timeLimit(.minutes(1)))
 struct LensEndToEndTests {
     private static let today = "2099-07-21"
 
@@ -131,7 +131,14 @@ struct LensEndToEndTests {
         )
         let model = LensViewModel(request: request, pipeline: .live(dependencies))
         model.appendPages(pages, from: source)
-        while model.ocrState.isRunning { try await Task.sleep(for: .milliseconds(20)) }
+        let deadline = ContinuousClock.now + .seconds(30)
+        while model.ocrState.isRunning {
+            guard ContinuousClock.now < deadline else {
+                Issue.record("Vision did not finish in 30 s")
+                throw LensFlowFailed()
+            }
+            try await Task.sleep(for: .milliseconds(20))
+        }
         guard case .ready = model.ocrState else {
             Issue.record("Vision did not finish: \(model.ocrState)")
             throw LensFlowFailed()

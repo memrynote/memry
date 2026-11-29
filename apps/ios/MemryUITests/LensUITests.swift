@@ -9,19 +9,35 @@ import XCTest
 // **Precondition:** the simulator is signed in to the staging test account.
 // A test that lands on sign-in skips; a skip is not a pass.
 //
-// Every scan carries a number made for the run and every note is titled
-// `[agent] ui-<run>…`; each test deletes what it made.
+// Every scan carries a number made for the run and `[agent] ui-<run>`, and
+// every note is titled `[agent] ui-<run>…`; each test deletes what it made,
+// and a teardown sweep deletes what a failed test left behind.
 @MainActor
 final class LensUITests: XCTestCase {
     let app = XCUIApplication()
     private var run = ""
     /// Printed on the fixture page only, so search finds it only there.
     private var token = ""
+    /// What this test put in the synced staging vault and has not deleted yet.
+    private var leftovers: [Leftover] = []
+
+    private enum Leftover: Equatable {
+        case note(title: String)
+        case inbox(text: String)
+    }
 
     override func setUp() async throws {
         continueAfterFailure = false
         run = "ui-\(UUID().uuidString.prefix(6).lowercased())"
         token = String(Int.random(in: 100_000 ... 999_999))
+        leftovers = []
+        addTeardownBlock { [self] in sweep() }
+    }
+
+    /// The fixture page: the search token, `label`, and the run tag that makes
+    /// a leftover Inbox item sweepable by `[agent]`.
+    private func fixture(_ label: String) -> String {
+        "LENS \(token)|\(label)|[agent] \(run)"
     }
 
     // MARK: Flows
@@ -29,13 +45,14 @@ final class LensUITests: XCTestCase {
     /// Scan document > Searchable PDF > New note > toast > the note with its
     /// PDF, then Search finds the note by a word that is only in the scan.
     func testAScanSavedAsASearchablePDFOpensFromItsToastAndSearchFindsItsText() throws {
-        try openNotes(fixture: "LENS \(token)|HARBOR RECEIPT")
+        try openNotes(fixture: fixture("HARBOR RECEIPT"))
         openScanDocumentFromNotes()
         capturePage()
         XCTAssertTrue(isSelected("lens.mode.searchablePDF"), "a document scan defaults to Searchable PDF")
         tap("lens.destination.newNote")
         let title = "[agent] \(run) lens pdf"
         replaceText(in: element("lens.destination.newNote.title"), with: title)
+        leftovers.append(.note(title: title))
         save()
 
         openFromToast()
@@ -58,7 +75,7 @@ final class LensUITests: XCTestCase {
     /// Every output mode and destination chip selects, and Text only saves
     /// to Inbox, whose item opens from the toast.
     func testModesAndDestinationsSwitchAndTextOnlyGoesToInbox() throws {
-        try openNotes(fixture: "LENS \(token)|INBOX PAGE")
+        try openNotes(fixture: fixture("INBOX PAGE"))
         openScanDocumentFromNotes()
         capturePage()
         for mode in ["images", "documentAndText", "searchablePDF", "ocrText"] {
@@ -83,6 +100,7 @@ final class LensUITests: XCTestCase {
             XCTAssertTrue(isSelected("lens.destination.\(kind)"), "\(kind) did not select")
             XCTAssertTrue(element(control).waitForExistence(timeout: 5), "\(kind) shows no \(control)")
         }
+        leftovers.append(.inbox(text: token))
         save()
 
         openFromToast()
@@ -91,14 +109,15 @@ final class LensUITests: XCTestCase {
         XCTAssertTrue(opened.firstMatch.waitForExistence(timeout: 15), "View did not open the Inbox item")
         openInboxList()
         XCTAssertTrue(row.waitForExistence(timeout: 15), "the scanned text is not in Inbox")
-        deleteFromInbox(row)
+        deleteFromInbox(containing: token)
     }
 
     /// Scan document from a note's paperclip saves Document + Text into that
     /// note: the PDF, then its text below it.
     func testScanDocumentFromTheEditorPutsTheScanAndItsTextInTheOpenNote() throws {
-        try openNotes(fixture: "LENS \(token)|CURRENT NOTE")
+        try openNotes(fixture: fixture("CURRENT NOTE"))
         let title = "[agent] \(run) lens current"
+        leftovers.append(.note(title: title))
         makeNote(title)
         attach("Scan document")
         capturePage()
@@ -121,6 +140,7 @@ final class LensUITests: XCTestCase {
     func testScanTextOnTheSimulatorSaysLiveTextIsUnavailable() throws {
         try openNotes(fixture: nil)
         let title = "[agent] \(run) lens text"
+        leftovers.append(.note(title: title))
         makeNote(title)
         attach("Scan text")
         let notice = app.staticTexts["Live text scanning is unavailable"]
@@ -142,7 +162,7 @@ final class LensUITests: XCTestCase {
     /// row. The review scrolls that chip into view, so the user sees where
     /// the scan goes without scrolling the row.
     func testQuickCaptureScanShowsItsInboxDestinationOnScreen() throws {
-        try openNotes(fixture: "LENS \(token)|QUICK CAPTURE")
+        try openNotes(fixture: fixture("QUICK CAPTURE"))
         let home = app.buttons["Home"].firstMatch
         XCTAssertTrue(home.waitForExistence(timeout: 10))
         home.tap()
@@ -262,12 +282,43 @@ final class LensUITests: XCTestCase {
     private func deleteNote(_ title: String) {
         let back = app.buttons["BackButton"].firstMatch
         while back.exists, back.isHittable { back.tap() }
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        let row = noteRow(title)
         XCTAssertTrue(row.waitForExistence(timeout: 10), "no row for the test note")
         row.press(forDuration: 1)
-        app.buttons["Delete note"].tap()
-        app.buttons["Delete"].firstMatch.tap()
+        let delete = app.buttons["Delete note"].firstMatch
+        XCTAssertTrue(delete.waitForExistence(timeout: 5), "the row's menu offers no Delete note")
+        delete.tap()
+        let confirm = app.buttons["Delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Delete note asked for no confirmation")
+        confirm.tap()
         XCTAssertTrue(row.waitForNonExistence(timeout: 10))
+        leftovers.removeAll { $0 == .note(title: title) }
+    }
+
+    private func noteRow(_ title: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+    }
+
+}
+
+extension LensUITests {
+    // MARK: Cleanup
+
+    /// Deletes what a failed test left in the synced vault. It relaunches
+    /// first, since the failure can leave a sheet or a menu up, and skips an
+    /// item the test never got to save.
+    private func sweep() {
+        guard !leftovers.isEmpty else { return }
+        continueAfterFailure = true
+        app.terminate()
+        guard (try? openNotes(fixture: nil)) != nil else { return }
+        for case let .note(title) in leftovers where noteRow(title).waitForExistence(timeout: 10) {
+            deleteNote(title)
+        }
+        for case let .inbox(text) in leftovers {
+            openInboxTab()
+            deleteFromInbox(containing: text)
+        }
     }
 
     // MARK: Inbox
@@ -284,13 +335,31 @@ final class LensUITests: XCTestCase {
         XCTAssertTrue(add.waitForExistence(timeout: 15), "Inbox did not show its list")
     }
 
-    /// Archive, then Delete permanently from Archived.
-    private func deleteFromInbox(_ row: XCUIElement) {
-        row.swipeLeft()
-        tap("inbox.swipe.archive")
-        XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the archived row stayed")
+    /// Inbox sits in the tab bar or behind Menu.
+    private func openInboxTab() {
+        let tab = app.buttons.matching(NSPredicate(
+            format: "label == 'Inbox' AND identifier != 'inbox.titleMenu'"
+        )).firstMatch
+        if tab.waitForExistence(timeout: 5) {
+            tab.tap()
+        } else {
+            app.buttons["Menu"].firstMatch.tap()
+            tap("menu.inbox")
+        }
+        XCTAssertTrue(app.buttons["inbox.addButton"].firstMatch.waitForExistence(timeout: 20), "Inbox did not open")
+    }
+
+    /// Archive, then Delete permanently from Archived. A row a failed test
+    /// already archived goes straight to the second step.
+    private func deleteFromInbox(containing text: String) {
+        let row = inboxRow(containing: text)
+        if row.waitForExistence(timeout: 10) {
+            row.swipeLeft()
+            tap("inbox.swipe.archive")
+            XCTAssertTrue(row.waitForNonExistence(timeout: 10), "the archived row stayed")
+        }
         selectInboxView("archived")
-        let archived = inboxRow(containing: token)
+        let archived = inboxRow(containing: text)
         XCTAssertTrue(archived.waitForExistence(timeout: 10), "the capture is not under Archived")
         archived.swipeLeft()
         tap("inbox.archived.delete")
@@ -298,6 +367,7 @@ final class LensUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         XCTAssertTrue(archived.waitForNonExistence(timeout: 10), "the capture was not deleted")
+        leftovers.removeAll { $0 == .inbox(text: text) }
         selectInboxView("inbox")
     }
 
