@@ -165,7 +165,7 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "calendar_bindings" [28, Convert => calendar::calendar_bindings]: "calendar_binding records as Electron pushes them; the projection keeps created_at verbatim in created_at_raw"),
     map!(Data Migration "calendar_events" [28, Convert => calendar::calendar_events]: "calendar_event records as Electron pushes them, field clocks kept"),
     map!(Data Migration "calendar_external_events" [28, Convert => calendar::calendar_external_events]: "by source provider: google and caldav as calendar_external_event records, ics and unknown providers into calendar_local_events, apple-eventkit dropped with its source"),
-    map!(Data Migration "calendar_sources" [28, Convert => calendar::calendar_sources]: "calendar_source records as Electron pushes them; apple-eventkit sources never leave the Mac and the core has no EventKit provider, so they are dropped and counted"),
+    map!(Data Migration "calendar_sources" [28, Convert => calendar::calendar_sources]: "calendar_source records as Electron pushes them; apple-eventkit sources never leave the Mac and the core has no EventKit provider, so they are dropped and counted, their calendar ids kept in calendar_device_calendars for write routing"),
     map!(Data Migration "canvas_assets" [29, Convert, "36f"]: "Step 30 canvas asset rows with chunk hashes"),
     map!(Data Migration "canvas_entity_edges" [29, Rebuild]: "derived from the canvas scene by the Step 30 projector"),
     map!(Data Migration "canvas_entity_refs" [29, Rebuild]: "derived from the canvas scene by the Step 30 projector"),

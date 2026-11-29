@@ -70,7 +70,9 @@ pub fn live_binding(
     .map_err(failed)
 }
 
-/// `findCalendarByRemoteId`: Google wins a collision.
+/// `findCalendarByRemoteId`: Google wins a collision. Desktop keeps a device-only provider's
+/// calendars (macOS Calendar) as source rows that never sync; here they are
+/// `calendar_device_calendars`.
 fn calendar_provider_for(
     conn: &Connection,
     remote_calendar_id: &str,
@@ -78,7 +80,9 @@ fn calendar_provider_for(
     let mut stmt = conn
         .prepare(
             "SELECT provider FROM calendar_sources WHERE kind = 'calendar' AND remote_id = ?1
-               AND archived_at IS NULL AND deleted_at IS NULL",
+               AND archived_at IS NULL AND deleted_at IS NULL
+             UNION ALL
+             SELECT provider FROM calendar_device_calendars WHERE remote_id = ?1",
         )
         .map_err(failed)?;
     let providers: Vec<String> = stmt
