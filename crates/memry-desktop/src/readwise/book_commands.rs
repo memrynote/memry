@@ -235,7 +235,12 @@ impl ReadwiseRuns {
             .as_ref()
             .filter(|url| article && !url.is_empty())
         {
-            let images = resolve_images(self.library(), &note.id, &note.path, &[cover.clone()]);
+            let images = resolve_images(
+                self.library(),
+                &note.id,
+                &note.path,
+                std::slice::from_ref(cover),
+            );
             plan = full_plan(&base, &book, &images)?;
         }
 

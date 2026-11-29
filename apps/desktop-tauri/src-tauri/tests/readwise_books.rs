@@ -26,10 +26,12 @@ use serde_json::{Value, json};
 
 /// Readwise: the export answers the books its `ids=` names, Reader's list the document its `id=`
 /// names. Both lists can change between calls; every request target is recorded.
+type Served = Arc<Mutex<Vec<Value>>>;
+
 struct Readwise {
     origin: url::Url,
-    books: Arc<Mutex<Vec<Value>>>,
-    documents: Arc<Mutex<Vec<Value>>>,
+    books: Served,
+    documents: Served,
     requests: Arc<Mutex<Vec<String>>>,
 }
 
@@ -45,7 +47,7 @@ fn readwise() -> Readwise {
     let origin = url::Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
     let (books, documents) = (Arc::default(), Arc::default());
     let requests = Arc::new(Mutex::new(Vec::new()));
-    let (served_books, served_documents): (Arc<Mutex<Vec<Value>>>, Arc<Mutex<Vec<Value>>>) =
+    let (served_books, served_documents): (Served, Served) =
         (Arc::clone(&books), Arc::clone(&documents));
     let seen = Arc::clone(&requests);
     std::thread::spawn(move || {

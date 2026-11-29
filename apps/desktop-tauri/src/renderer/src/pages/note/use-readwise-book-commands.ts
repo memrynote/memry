@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 import type { Note } from '@/hooks/use-notes-query'
 import { extractErrorMessage, unwrapIpcResult } from '@/lib/ipc-error'
+import { readwiseService } from '@/services/readwise-service'
 
 export interface ReadwiseBookCommands {
   /** The note carries a Readwise link (`readwise_url`). */
@@ -34,11 +35,14 @@ export function useReadwiseBookCommands(note: Note | null): ReadwiseBookCommands
   useEffect(() => {
     if (!isLinked) return undefined
     let active = true
-    void window.api.import.readwise
+    void readwiseService
       .status()
       .then((raw) => {
         if (!active) return
-        const status = unwrapIpcResult(raw, t('readwise.commands.failed'))
+        const status = unwrapIpcResult<{
+          thisDevicePulls: boolean
+          pullingDeviceName: string | null
+        }>(raw, t('readwise.commands.failed'))
         setPull({ pullsHere: status.thisDevicePulls, name: status.pullingDeviceName })
       })
       .catch(() => undefined)
@@ -65,11 +69,11 @@ export function useReadwiseBookCommands(note: Note | null): ReadwiseBookCommands
   )
 
   const reimport = useCallback(
-    () => run(window.api.import.readwise.reimportBook, t('readwise.commands.reimported')),
+    () => run(readwiseService.reimportBook, t('readwise.commands.reimported')),
     [run, t]
   )
   const refresh = useCallback(
-    () => run(window.api.import.readwise.refreshBook, t('readwise.commands.refreshed')),
+    () => run(readwiseService.refreshBook, t('readwise.commands.refreshed')),
     [run, t]
   )
 
