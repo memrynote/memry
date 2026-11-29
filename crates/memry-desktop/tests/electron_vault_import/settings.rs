@@ -78,7 +78,7 @@ fn settings_rows_reach_their_owners() {
         .unwrap();
     assert_eq!(
         payload,
-        r#"{"settings":{"general":{"theme":"dark"},"experimental":{"x":1}},"fieldClocks":{"general.theme":{"dev":2}}}"#
+        r#"{"settings":{"general":{"theme":"dark"},"experimental":{"x":1},"journal":{"defaultTemplate":"daily"}},"fieldClocks":{"general.theme":{"dev":2}}}"#
     );
     let clock: String = core
         .query_row(
@@ -119,11 +119,6 @@ fn settings_rows_reach_their_owners() {
                 r#"{"theme":"light"}"#.to_owned(),
                 MODIFIED_MS
             ),
-            (
-                "journal.defaultTemplate".to_owned(),
-                "daily".to_owned(),
-                MODIFIED_MS
-            ),
             ("someFutureKey".to_owned(), "[1]".to_owned(), MODIFIED_MS),
         ]
     );
@@ -141,9 +136,9 @@ fn local_rows(conn: &Connection) -> Vec<(String, String, i64)> {
 
 /// Electron's flat `journal.show*`/`allYearsView`, `tabs.*` and `noteEditor.toolbarMode` rows
 /// become one `local_settings` row per core group, values as Electron's reader reads them
-/// (`readScalarGroup`), each source row counted written; the template key and every other row
-/// stay as they were, a stray row under a group's name keeps its other fields, and a second
-/// run stages the same rows.
+/// (`readScalarGroup`), each source row counted written; every other row stays as it was
+/// (the template key goes to the synced record, `journal_templates.rs`), a stray row under a
+/// group's name keeps its other fields, and a second run stages the same rows.
 #[test]
 fn flat_group_keys_become_one_group_row_each_and_a_rerun_stages_the_same() {
     let vault = Vault::new();
@@ -187,13 +182,7 @@ fn flat_group_keys_become_one_group_row_each_and_a_rerun_stages_the_same() {
     };
     assert_eq!(
         rows.iter().map(|(k, _, _)| k.as_str()).collect::<Vec<_>>(),
-        [
-            "journal",
-            "journal.defaultTemplate",
-            "noteEditor",
-            "tabs",
-            "theme"
-        ]
+        ["journal", "noteEditor", "tabs", "theme"]
     );
     assert_eq!(
         value("journal"),
@@ -214,11 +203,6 @@ fn flat_group_keys_become_one_group_row_each_and_a_rerun_stages_the_same() {
         value("noteEditor"),
         serde_json::json!({"toolbarMode": "sticky"})
     );
-    assert!(rows.contains(&(
-        "journal.defaultTemplate".into(),
-        "daily".into(),
-        MODIFIED_MS
-    )));
     assert!(rows.contains(&("theme".into(), "dark".into(), MODIFIED_MS)));
 }
 

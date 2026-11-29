@@ -14,6 +14,9 @@
 //! - Electron's flat `journal.show*`/`allYearsView`, `tabs.*` and `noteEditor.toolbarMode`
 //!   rows ([`GROUP_FIELDS`]) become fields of the `local_settings` row of their core group,
 //!   each value as Electron's reader reads the row, so a missing row reads as the group default;
+//! - Electron's flat `journal.defaultTemplate` and `journal.weekdayTemplates` rows
+//!   ([`fold_templates`]) become their paths in the synced record, the one place the core reads
+//!   them, valued as Electron's reader reads the rows;
 //! - Readwise run state, the sync state rows and a tag rename cut off mid-run wait for their
 //!   stages;
 //! - every other row is device-local and lands in `local_settings` under its key, value
@@ -35,6 +38,14 @@ const TABLE: &str = "settings";
 /// `SETTINGS_SYNC_SETTINGS_KEY` and `SETTINGS_SYNC_CLOCKS_KEY` (`sync-client/settings-sync.ts`).
 const SYNCED: &str = "synced_settings";
 const SYNCED_CLOCKS: &str = "synced_settings_clocks";
+
+/// Electron's flat rows of the two synced journal template settings
+/// (`settings/journal-template-keys.ts:13,16`).
+const DEFAULT_TEMPLATE: &str = "journal.defaultTemplate";
+const WEEKDAY_TEMPLATES: &str = "journal.weekdayTemplates";
+
+/// The weekday keys Electron keeps (`isWeekdayKey`, `settings/journal-template-keys.ts:28`).
+const WEEKDAYS: [&str; 7] = ["0", "1", "2", "3", "4", "5", "6"];
 
 /// Electron keys the core keeps in `meta` under the same name and value: the key verifier
 /// (`crypto/vault-key-state.ts:17`), the account binding (`vault-account-binding.ts:39`), the
@@ -95,8 +106,6 @@ const KNOWN_LOCAL_KEYS: &[&str] = &[
     "inbox",
     "inbox.reviewLastNotifiedDate",
     "inbox.staleThresholdDays",
-    "journal.defaultTemplate",
-    "journal.weekdayTemplates",
     "keyboard",
     "noteCoverReindexV1",
     "noteTaskIdsReindexV2",
@@ -159,6 +168,8 @@ impl Reading {
 pub enum SettingRule {
     /// Part of the synced settings record.
     Synced,
+    /// A journal template row, folded into the synced settings record.
+    JournalTemplate,
     /// Copied into core `meta`.
     Meta,
     /// Dropped into the report under the reason.
@@ -178,6 +189,7 @@ pub enum SettingRule {
 pub fn rule(key: &str) -> SettingRule {
     match key {
         SYNCED | SYNCED_CLOCKS => SettingRule::Synced,
+        DEFAULT_TEMPLATE | WEEKDAY_TEMPLATES => SettingRule::JournalTemplate,
         key if META_KEYS.contains(&key) => SettingRule::Meta,
         TAG_RENAME_JOB => SettingRule::Pending("tagRename"),
         // The sync state table's rules (`sync_state.rs`): session status, then 36c3's keys.
@@ -225,6 +237,7 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     )?;
     let mut stats = TableStats::default();
     let mut synced: (Option<&Row>, Option<&Row>) = (None, None);
+    let mut templates: (Option<&Row>, Option<&Row>) = (None, None);
     let mut local = Vec::new();
     let mut unknown = 0;
     let mut grouped: Vec<(&str, Map<String, Value>, i64)> = Vec::new();
@@ -232,6 +245,8 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
         match rule(&row.key) {
             SettingRule::Synced if row.key == SYNCED => synced.0 = Some(row),
             SettingRule::Synced => synced.1 = Some(row),
+            SettingRule::JournalTemplate if row.key == DEFAULT_TEMPLATE => templates.0 = Some(row),
+            SettingRule::JournalTemplate => templates.1 = Some(row),
             SettingRule::Meta => {
                 ctx.writer.put_meta(&row.key, &row.value)?;
                 stats.written += 1;
@@ -296,12 +311,28 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
         }
     }
     ctx.writer.put_local_settings(&local)?;
-    if let (None, None) = synced {
-        return Ok(stats);
-    }
+    let weekdays = match templates.1 {
+        Some(row) => weekday_map(row, &mut stats)?,
+        None => Map::new(),
+    };
+    // Each template row lands in the record, or reads as a value the record already states.
+    stats.written += u64::from(templates.0.is_some()) + u64::from(templates.1.is_some());
     let mut payload = Map::new();
     for (key, row) in [("settings", synced.0), ("fieldClocks", synced.1)] {
         payload.insert(key.into(), loaded(row, &mut stats)?);
+    }
+    let folded = match payload.get_mut("settings") {
+        Some(Value::Object(settings)) => fold_templates(
+            settings,
+            templates.0.map(|row| row.value.as_str()),
+            &weekdays,
+        ),
+        _ => false,
+    };
+    if let (None, None) = synced
+        && !folded
+    {
+        return Ok(stats);
     }
     let record = ImportRecord {
         item_type: "settings",
@@ -313,6 +344,90 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     // Each source row lands in the one record.
     stats.written += u64::from(synced.0.is_some()) + u64::from(synced.1.is_some());
     Ok(stats)
+}
+
+/// Electron's journal reader (`getJournalSettings`, `ipc/settings-handlers.ts:463-466`) reads
+/// both template settings from their flat rows alone. A write reaches the synced record only
+/// while the sync runtime is up (`syncSettingsFieldUpdate`, `sync/local-mutations.ts:952`, from
+/// `writeJournalSettings`, `ipc/settings-handlers.ts:501,515`), and a pull writes the record's
+/// values back to the rows (`propagateMergedJournalSettings`,
+/// `sync/item-handlers/settings-handler.ts:383-406`). The core reads them from the record alone
+/// (`journal_ops/settings.rs`), so the record takes what Electron's reader returned: the default
+/// row's text, `null` for a missing default row, each day of the rows' map, and `null` for a day
+/// the map lacks (absent and `null` both fall back, `resolveJournalTemplateId`). A template id
+/// is kept as written, whether or not the import holds its template.
+///
+/// The clocks stay Electron's: a value set without sync is unclocked, as Electron never pushes
+/// it (`seedUnclocked` returns 0, `settings-handler.ts:92`), and a clocked remote value replaces
+/// it on a pull as it replaces Electron's row. Returns whether `settings` changed.
+fn fold_templates(
+    settings: &mut Map<String, Value>,
+    default: Option<&str>,
+    weekdays: &Map<String, Value>,
+) -> bool {
+    let stored = settings.get("journal").and_then(Value::as_object);
+    let mut journal = stored.cloned().unwrap_or_default();
+    match default {
+        Some(id) => {
+            journal.insert("defaultTemplate".into(), Value::String(id.to_owned()));
+        }
+        None if journal.get("defaultTemplate").is_some_and(Value::is_string) => {
+            journal.insert("defaultTemplate".into(), Value::Null);
+        }
+        None => {}
+    }
+    let stored_days = journal.get("weekdayTemplates").and_then(Value::as_object);
+    let mut days = stored_days.cloned().unwrap_or_default();
+    for day in WEEKDAYS {
+        match weekdays.get(day) {
+            Some(value) => {
+                days.insert(day.into(), value.clone());
+            }
+            None if days.get(day).is_some_and(Value::is_string) => {
+                days.insert(day.into(), Value::Null);
+            }
+            None => {}
+        }
+    }
+    if stored_days != Some(&days) && !(stored_days.is_none() && days.is_empty()) {
+        journal.insert("weekdayTemplates".into(), Value::Object(days));
+    }
+    if stored == Some(&journal) || (stored.is_none() && journal.is_empty()) {
+        return false;
+    }
+    settings.insert("journal".into(), Value::Object(journal));
+    true
+}
+
+/// `parseWeekdayTemplateMap` (`settings/journal-template-keys.ts:38-66`): the `"0".."6"` keys
+/// holding a string or `null`; text that does not parse, or is not an object, reads as `{}`.
+fn weekday_map(row: &Row, stats: &mut TableStats) -> Result<Map<String, Value>, ImportError> {
+    if row.value.is_empty() {
+        return Ok(Map::new());
+    }
+    let parsed = match js_json::parse(&row.value) {
+        Ok(value) => value,
+        Err(JsonError::NotJson) => {
+            count(&mut stats.notices, "unreadableWeekdayTemplates");
+            return Ok(Map::new());
+        }
+        Err(JsonError::Unsupported) => {
+            return Err(malformed(
+                TABLE,
+                row.rowid,
+                "weekday templates this import cannot re-serialise",
+            ));
+        }
+    };
+    let Value::Object(map) = parsed else {
+        return Ok(Map::new());
+    };
+    Ok(map
+        .into_iter()
+        .filter(|(day, value)| {
+            WEEKDAYS.contains(&day.as_str()) && (value.is_string() || value.is_null())
+        })
+        .collect())
 }
 
 /// `loadSettings`/`loadClocks`: a missing row or text that does not parse reads as `{}`.
