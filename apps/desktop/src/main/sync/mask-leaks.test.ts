@@ -61,7 +61,8 @@ const PLACES: Array<[string, string]> = [
   ['a callout title', '> [!note] {T}\n> x'],
   ['a toggle summary', '<details>\n<summary>{T}</summary>\n\nx\n\n</details>'],
   ['a math block', '$$\n{T}\n$$'],
-  ['link text', '[{T}](u)']
+  ['link text', '[{T}](u)'],
+  ['a code span across lines after a list item', '- a\nv `b\n{T}\nc`']
 ]
 
 const CASES = PLACES.flatMap(([place, template]) =>
@@ -85,6 +86,21 @@ describe('markdown masks leave no placeholder in the document', () => {
     expect(canonical.match(/MEMRY\w*/)?.[0]).toBeUndefined()
     expect(canonical).toContain('<!-- c -->')
   })
+
+  // A line end inside a code span is the span's bytes, not a break (fz4102-74).
+  it.each([
+    ['- a\nv ```a\nword\\\nc\n  ```', 'a word\\ c '],
+    ['- a\nx `b\\\nc` d', 'b\\ c'],
+    ['`a\\\nb`', 'a\\ b'],
+    ['`a  \nb`', 'a   b']
+  ])(
+    'a hard break spelling in a code span across lines is the code BlockNote reads: %j',
+    async (markdown, code) => {
+      const canonical = await seeded(markdown)
+      expect(canonical.match(/MEMRY\w*|<br>/)?.[0]).toBeUndefined()
+      expect(canonical).toContain(`text ${JSON.stringify(code)} code={}`)
+    }
+  )
 
   it('an address across a hard break is the address BlockNote reads with no mask', async () => {
     expect(await seeded('[a](u  \nv)')).toContain('link={"href":"u"}')

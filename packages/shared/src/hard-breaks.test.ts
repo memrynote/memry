@@ -90,4 +90,16 @@ describe('hard break masking', () => {
       expect(maskHardBreaks(md).markdown).not.toContain('<br>' + md.split('\n')[1].trimStart())
     }
   })
+
+  it('never joins a list item line into a code span or link an earlier line opened', () => {
+    // #given the span opens on a lazy line after the item and closes after the join (fz4102-74)
+    for (const md of [
+      '- a\nv ```a\nword\\\nc\n  ```',
+      '- `a\nb  \nc\nd`',
+      '- a\n[b\nc  \nd\ne](u)'
+    ]) {
+      // #then
+      expect(maskHardBreaks(md).markdown).not.toContain('<br>')
+    }
+  })
 })
