@@ -164,6 +164,7 @@ struct NoteMissingNotice: View {
             Text("It may have been deleted, or this device has no record of it.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("note.missing")
     }
 }
 

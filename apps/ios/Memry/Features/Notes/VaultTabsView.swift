@@ -244,6 +244,10 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                 openVault: vaultId, isShown: { $0.isShown }, tasks: router, journal: journalRouter, notes: .shared
             )
         }
+        // `memry://` links (#4919); one from before this shell waits in `AppLinks`.
+        .appLinkRouting(tasks: router, journal: journalRouter, inbox: inboxRouter, showsMenu: $showsMenu,
+                        showsSearch: $showsSearch, capturing: $capturing, handoffMissing: $handoffMissing,
+                        openSearch: openSearch, newNote: newNote)
         .handoffMissingSheet($handoffMissing)
         .attachmentRefusalAlert(openNote: openNote, openStorage: { router.openSettings(.storage) })
         // A tapped inbox notification or a Share hand-off opens the Inbox.

@@ -130,14 +130,28 @@ struct HandoffActivity: Hashable, Sendable {
     }
 }
 
-/// Why a continued activity opened nothing.
+/// Why a continued activity or `memry://` link opened nothing.
 enum HandoffMissing: Hashable, Identifiable {
     /// The item is in another vault.
     case otherVault(HandoffItem.Kind)
+    /// A `memry://` link targets another vault (for kinds beyond Handoff's three).
+    case otherVaultDestination(AppLinkMissingKind)
     /// The item's page is turned off on this device (Settings › Features).
     case pageOff(VaultTab)
+    /// This device cannot create a note or capture in this vault.
+    case writeUnavailable(AppLinkWriteKind)
 
     var id: Self { self }
+}
+
+/// Destinations beyond Handoff's three that can belong to another vault.
+enum AppLinkMissingKind: String, Hashable, Sendable {
+    case project, inbox, calendar, vault
+}
+
+/// Write destinations that refuse when the vault has no writer or capture path.
+enum AppLinkWriteKind: String, Hashable, Sendable {
+    case newNote, capture
 }
 
 /// A continued activity that arrives before the vault shell exists (sign-in,
@@ -252,11 +266,23 @@ struct HandoffMissingView: View {
                     } description: {
                         Text(HandoffCopy.dayMissingDetail)
                     }
+                case let .otherVaultDestination(kind):
+                    ContentUnavailableView {
+                        Label(HandoffCopy.otherVaultTitle(kind), systemImage: HandoffCopy.otherVaultSymbol(kind))
+                    } description: {
+                        Text(HandoffCopy.otherVaultDetail)
+                    }
                 case let .pageOff(page):
                     ContentUnavailableView {
                         Label(HandoffCopy.pageOffTitle(page), systemImage: "eye.slash")
                     } description: {
                         Text(HandoffCopy.pageOffDetail)
+                    }
+                case let .writeUnavailable(kind):
+                    ContentUnavailableView {
+                        Label(HandoffCopy.writeUnavailableTitle(kind), systemImage: "pencil.slash")
+                    } description: {
+                        Text(HandoffCopy.writeUnavailableDetail)
                     }
                 }
             }
@@ -264,6 +290,7 @@ struct HandoffMissingView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(HandoffCopy.done) { dismiss() }
+                        .accessibilityIdentifier("handoff.missing.done")
                 }
             }
         }
@@ -274,8 +301,32 @@ struct HandoffMissingView: View {
 
 enum HandoffCopy {
     static let dayMissingTitle = "This day is not in this vault"
-    static let dayMissingDetail = "It was open in another vault on your other device."
+    static var dayMissingDetail: String { otherVaultDetail }
+    static func otherVaultTitle(_ kind: AppLinkMissingKind) -> String {
+        switch kind {
+        case .project: "This project is not in this vault"
+        case .inbox: "This inbox item is not in this vault"
+        case .calendar: "This event is not in this vault"
+        case .vault: "This link is for another vault"
+        }
+    }
+    static func otherVaultSymbol(_ kind: AppLinkMissingKind) -> String {
+        switch kind {
+        case .project: "folder.badge.questionmark"
+        case .inbox: "tray"
+        case .calendar: "calendar.badge.exclamationmark"
+        case .vault: "folder.badge.questionmark"
+        }
+    }
+    static var otherVaultDetail: String { "Switch vaults to open it on this \(ThisDevice.noun)." }
     static func pageOffTitle(_ page: VaultTab) -> String { "\(page.title) is off on this \(ThisDevice.noun)" }
-    static let pageOffDetail = "Turn it on in Settings › Features to open what your other device handed off."
+    static let pageOffDetail = "Turn it on in Settings › Features to open it."
+    static func writeUnavailableTitle(_ kind: AppLinkWriteKind) -> String {
+        switch kind {
+        case .newNote: "New notes are not available here"
+        case .capture: "Quick capture is not available here"
+        }
+    }
+    static var writeUnavailableDetail: String { "This \(ThisDevice.noun) cannot write to this vault." }
     static let done = "Done"
 }

@@ -222,6 +222,18 @@ extension TasksStore {
         }
     }
 
+    /// `memry://tasks?tab=`: switches to `tab` and clears any active project
+    /// scope or filters (including a saved filter persisted across launches) so
+    /// a widget link never stays scoped to a project or stale filter.
+    func openTabLink(_ tab: TasksTab) async {
+        forgetSavedFilter()
+        await update { state in
+            state.tab = tab
+            state.projectId = nil
+            state.filters = TaskFilterSpec()
+        }
+    }
+
     func selectProject(_ projectId: String?) async {
         await update { $0.projectId = projectId }
     }

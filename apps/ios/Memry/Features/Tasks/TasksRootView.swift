@@ -14,6 +14,8 @@ struct TasksRootView: View {
     @Environment(TasksRouter.self) private var router
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// The first load and its own pass over a pending link are done.
+    @State private var loadedOnce = false
 
     private var width: LayoutWidth {
         LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass)
@@ -39,12 +41,38 @@ struct TasksRootView: View {
         .repeatPrompts(store: store)
         .task {
             await store.load()
-            await store.openOnDefaultView()
+            if router.requestedTab == nil, router.requestedSavedFilterId == nil {
+                await store.openOnDefaultView()
+            }
+            if store.result != nil { await applyPendingListRequest() }
+            loadedOnce = true
+        }
+        // A link that came while the first load had failed waits for a later
+        // refresh or sync to load the list.
+        .onChange(of: store.result != nil) { _, loaded in
+            guard loaded, loadedOnce else { return }
+            Task { await applyPendingListRequest() }
+        }
+        .onChange(of: router.requestedTab) {
+            guard store.result != nil else { return }
+            Task { await applyPendingListRequest() }
+        }
+        .onChange(of: router.requestedSavedFilterId) {
+            guard store.result != nil else { return }
+            Task { await applyPendingListRequest() }
         }
         // A task ticked in a note, or opened from search, changed the vault
         // while another tab showed: coming back re-reads it.
         .onChange(of: router.selectedTab) { _, tab in
             if tab == .tasks { Task { await store.refresh() } }
+        }
+    }
+
+    private func applyPendingListRequest() async {
+        if let tab = router.takeTabRequest() {
+            await store.openTabLink(tab)
+        } else if let filterId = router.takeSavedFilterRequest() {
+            await store.openSavedFilterLink(filterId)
         }
     }
 }
