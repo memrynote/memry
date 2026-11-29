@@ -12,6 +12,8 @@ use futures_util::FutureExt as _;
 use futures_util::future::{BoxFuture, Shared};
 use tokio::process::Command;
 
+use super::process;
+
 /// `BINARY_DETECTION_TTL_MS` (`binary-detection.ts:20`).
 pub const BINARY_DETECTION_TTL: Duration = Duration::from_secs(5 * 60);
 
@@ -175,19 +177,28 @@ fn is_executable(path: &Path) -> bool {
     path.is_file()
 }
 
-/// `readVersion`: `<cli> --version`, `null` on a failed run or no `x.y.z` in its output.
+/// `readVersion`: `<cli> --version`, `null` on a failed run or no `x.y.z` in its output. Spawned
+/// like a turn's CLI ([`process::spawn_tree`]), so a probe that times out ends with everything
+/// it started (a `.cmd` shim's node, say) and opens no console window.
 async fn read_version(path: &Path, path_var: &OsString, on_stderr: bool) -> Option<String> {
-    let run = Command::new(path)
+    let mut command = Command::new(path);
+    command
         .arg("--version")
         .env("PATH", path_var)
         .stdin(Stdio::null())
-        .kill_on_drop(true)
-        .output();
-    let output = tokio::time::timeout(VERSION_PROBE_TIMEOUT, run)
-        .await
-        .ok()?
-        .ok()
-        .filter(|output| output.status.success())?;
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let (child, mut tree) = process::spawn_tree(&mut command).ok()?;
+    let run = child.wait_with_output();
+    tokio::pin!(run);
+    let Ok(output) = tokio::time::timeout(VERSION_PROBE_TIMEOUT, &mut run).await else {
+        // Before `run` drops the CLI unreaped.
+        tree.force();
+        return None;
+    };
+    tree.exited();
+    let output = output.ok().filter(|output| output.status.success())?;
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     if on_stderr {
         text.push('\n');

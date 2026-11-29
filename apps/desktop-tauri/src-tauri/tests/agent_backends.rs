@@ -2,23 +2,24 @@
 //! vault MCP server (#3545, 28e): the CLI gets Electron's arguments, the prompt on stdin and the
 //! turn's capability in a private config file (never on the command line), its stream becomes
 //! the reply, a missing or failing CLI ends the turn with Electron's message, and stop kills
-//! the CLI and every process it started.
+//! the CLI and every process it started. The MCP server starts with the vault's agent, is shared
+//! by its turns, and stops on close and switch.
 
+use std::io::{Read as _, Write as _};
+use std::net::TcpStream;
 use std::path::Path;
 #[cfg(unix)]
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::time::Duration;
 
 #[cfg(unix)]
 use memry_desktop::agent::backends::agent_workdir;
 use memry_desktop::agent::backends::{CLAUDE, CliBackends, CliConfig};
-use memry_desktop::agent::mcp::VaultMcpServer;
-#[cfg(unix)]
 use memry_desktop::agent::mcp::{McpEndpoint, McpEndpoints as _};
-#[cfg(unix)]
 use memry_desktop::agent::runtime::AgentService;
+use memry_desktop::session::OpenSource;
 use serde_json::{Value, json};
-#[cfg(unix)]
 use tauri::Manager as _;
 
 use crate::agent_chat::{Chat, chat_with};
@@ -28,8 +29,6 @@ struct Cli {
     /// Holds `bin/` (the PATH), what the fake CLI records, and `agent-workdirs/`.
     #[cfg_attr(windows, allow(dead_code, reason = "kept alive for the fake CLI"))]
     dir: tempfile::TempDir,
-    #[cfg_attr(windows, allow(dead_code, reason = "read by the Unix tests"))]
-    mcp: Arc<VaultMcpServer>,
 }
 
 /// A chat whose `claude` is `script` (none: no CLI on PATH).
@@ -44,16 +43,11 @@ fn cli(script: Option<&str>) -> Cli {
         workdirs: dir.path().join("agent-workdirs"),
         path: Some(bin.into_os_string()),
     };
-    let served: Arc<Mutex<Option<Arc<VaultMcpServer>>>> = Arc::default();
-    let slot = Arc::clone(&served);
-    let chat = chat_with(move |service, session| {
-        let mcp = VaultMcpServer::new(Arc::clone(service));
-        mcp.attach(session);
-        *slot.lock().unwrap() = Some(Arc::clone(&mcp));
-        Some(Arc::new(CliBackends::new(config, mcp)))
+    let chat = chat_with(move |service, _| {
+        service.serve_mcp(tauri::async_runtime::handle().inner().clone());
+        Some(Arc::new(CliBackends::new(config, service.clone())))
     });
-    let mcp = served.lock().unwrap().take().unwrap();
-    Cli { chat, dir, mcp }
+    Cli { chat, dir }
 }
 
 impl Cli {
@@ -73,16 +67,85 @@ impl Cli {
         self.chat.ended(sent["turnId"].as_str().unwrap())
     }
 
-    #[cfg(unix)]
+    fn service(&self) -> Arc<AgentService> {
+        Arc::clone(&self.chat.mocked.webview.state::<Arc<AgentService>>())
+    }
+
+    /// What a turn starting now would reach.
+    fn served(&self) -> Option<McpEndpoint> {
+        self.service().endpoint()
+    }
+
     fn endpoint(&self) -> McpEndpoint {
-        tauri::async_runtime::block_on(self.mcp.endpoint()).expect("a running MCP server")
+        self.served().expect("a running MCP server")
     }
 
     #[cfg(unix)]
     fn vault_id(&self) -> String {
-        let service = self.chat.mocked.webview.state::<Arc<AgentService>>();
-        service.current().unwrap().vault_id().to_owned()
+        self.service().current().unwrap().vault_id().to_owned()
     }
+
+    /// Closes the vault and opens a new one.
+    fn switch(&self) {
+        let other = self.chat.mocked.vault.parent().unwrap().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let session = self.chat.mocked.session();
+        session.close();
+        session.open(&other, OpenSource::Select).unwrap();
+    }
+}
+
+/// `GET /healthz` with the bearer: the status code, `None` once the port refuses or drops it.
+fn health(endpoint: &McpEndpoint) -> Option<u16> {
+    let address = endpoint.url.strip_prefix("http://").unwrap();
+    let mut stream = TcpStream::connect(address).ok()?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(30)))
+        .unwrap();
+    let request = format!(
+        "GET /healthz HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {}\r\nConnection: close\r\n\r\n",
+        endpoint.token
+    );
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut response = String::new();
+    stream.read_to_string(&mut response).ok()?;
+    response.split(' ').nth(1)?.parse().ok()
+}
+
+#[test]
+fn the_mcp_server_starts_with_the_agent_and_stops_when_its_vault_closes() {
+    let cli = cli(None);
+    assert_eq!(cli.served(), None, "no agent before the first use");
+    // The first use (Electron's `ensureLazyAgentServicesStarted`) starts it; no turn needed.
+    cli.chat.create();
+    let endpoint = cli.endpoint();
+    assert_eq!(health(&endpoint), Some(200));
+
+    cli.chat.mocked.session().close();
+    assert_eq!(cli.served(), None);
+    cli.chat
+        .wait("the old port to close", |_| health(&endpoint).is_none());
+}
+
+#[test]
+fn a_vault_switch_moves_the_mcp_server_to_the_next_vault() {
+    let cli = cli(None);
+    cli.chat.create();
+    let old = cli.endpoint();
+
+    cli.switch();
+    assert_eq!(
+        cli.served(),
+        None,
+        "the next vault's agent starts on its first use"
+    );
+    cli.chat.create();
+    let new = cli.endpoint();
+    assert_ne!(new.token, old.token);
+    assert_eq!(health(&new), Some(200));
+    // Closed, or (should the port come back) refusing the old bearer.
+    cli.chat
+        .wait("the old server to stop", |_| health(&old) != Some(200));
 }
 
 #[cfg(unix)]
@@ -98,7 +161,10 @@ printf '%s\n' "$@" > "$OUT/argv"
 pwd -P > "$OUT/cwd"
 prev=""
 for arg in "$@"; do
-  if [ "$prev" = "--mcp-config" ]; then cp "$arg" "$OUT/mcp.json"; printf '%s' "$arg" > "$OUT/mcp-path"; fi
+  if [ "$prev" = "--mcp-config" ]; then
+    cp "$arg" "$OUT/mcp.json"; printf '%s' "$arg" > "$OUT/mcp-path"
+    {{ cat "$arg"; echo; }} >> "$OUT/mcp.log"
+  fi
   prev="$arg"
 done
 cat > "$OUT/stdin"
@@ -202,6 +268,67 @@ fn a_cli_that_exits_non_zero_ends_the_turn_with_its_stderr() {
     let end = cli.turn(&cli.chat.create());
     assert_eq!(end["outcome"], "error");
     assert_eq!(end["message"], "Invalid API key");
+}
+
+#[cfg(unix)]
+#[test]
+fn two_turns_at_once_share_one_mcp_server() {
+    // Each CLI waits until both run.
+    let cli = cli(Some(
+        r#"touch "$OUT/started.$$"
+while [ "$(ls "$OUT" | grep -c '^started\.')" -lt 2 ]; do sleep 0.05; done
+echo '{"type":"result","result":"done"}'"#,
+    ));
+    let turns: Vec<String> = [cli.chat.create(), cli.chat.create()]
+        .iter()
+        .map(|conversation| {
+            let sent = cli.chat.send(conversation, "claude_cli", None);
+            sent["turnId"].as_str().unwrap().to_owned()
+        })
+        .collect();
+    for turn in &turns {
+        assert_eq!(cli.chat.ended(turn)["outcome"], "completed");
+    }
+    let endpoint = cli.endpoint();
+    let configs: Vec<Value> = cli
+        .read("mcp.log")
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(configs.len(), 2);
+    for config in configs {
+        let memry = &config["mcpServers"]["memry"];
+        assert_eq!(memry["url"], format!("{}/mcp", endpoint.url));
+        assert_eq!(
+            memry["headers"]["Authorization"],
+            format!("Bearer {}", endpoint.token)
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn closing_the_vault_during_a_turn_leaves_no_mcp_server_running() {
+    let cli = cli(Some(
+        r#"echo $$ > "$OUT/cli.pid"
+exec sleep 600"#,
+    ));
+    let conversation = cli.chat.create();
+    let sent = cli.chat.send(&conversation, "claude_cli", None);
+    cli.chat
+        .wait("the CLI to start", |_| cli.out("cli.pid").exists());
+    let endpoint = cli.endpoint();
+    let pid = cli.read("cli.pid").trim().to_owned();
+
+    cli.chat.mocked.session().close();
+    assert_eq!(
+        cli.chat.ended(sent["turnId"].as_str().unwrap())["outcome"],
+        "cancelled"
+    );
+    assert_eq!(cli.served(), None);
+    cli.chat
+        .wait("the old port to close", |_| health(&endpoint).is_none());
+    cli.chat.wait("the CLI to die", |_| !alive(&pid));
 }
 
 #[cfg(unix)]

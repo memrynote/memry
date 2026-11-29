@@ -94,7 +94,7 @@ impl ChatBackend for ClaudeBackend {
         let Some(program) = status.usable().map(Path::to_path_buf) else {
             return Err(CLAUDE.install_hint.to_owned());
         };
-        let Some(endpoint) = self.mcp.endpoint().await else {
+        let Some(endpoint) = self.mcp.endpoint() else {
             return Err(MCP_NOT_RUNNING.to_owned());
         };
         let failed = |error: std::io::Error| format!("{} failed to start: {error}", CLAUDE.label);

@@ -4,8 +4,10 @@
 //!
 //! Unlike Electron, which signals the CLI alone, a stop ends the CLI's whole process tree: on
 //! Unix the CLI leads its own process group, and on Windows it runs in a job object of its own.
+//! [`spawn_tree`] puts it there before it runs anything.
 
 use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
@@ -69,21 +71,8 @@ pub fn start(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
-    #[cfg(unix)]
-    command.process_group(0);
-    #[cfg(windows)]
-    command.creation_flags(windows_tree::CREATE_NO_WINDOW);
-    let mut child = command
-        .spawn()
+    let (mut child, tree) = spawn_tree(&mut command)
         .map_err(|error| format!("{} failed to start: {error}", cli.label))?;
-    let tree = match Tree::new(&child) {
-        Ok(tree) => tree,
-        Err(error) => {
-            // The CLI is running but could not be put where a stop reaches its children.
-            let _ = child.start_kill();
-            return Err(format!("{} failed to start: {error}", cli.label));
-        }
-    };
     tracing::info!(scope = "AgentCli", cli = cli.label, "spawned");
     if let (Some(stdin), Some(prompt)) = (child.stdin.take(), cli.stdin) {
         tokio::spawn(write_prompt(stdin, prompt, cli.label));
@@ -93,8 +82,8 @@ pub fn start(
     };
     let (events, receiver) = mpsc::unbounded_channel();
     let run = Run {
-        child,
         tree,
+        child,
         events,
         cancel,
         backend: cli.backend,
@@ -107,6 +96,25 @@ pub fn start(
     )))
 }
 
+/// Spawns `command` where a stop reaches everything it starts: on Unix it leads a process group
+/// of its own; on Windows it starts suspended, joins a job of its own and only then runs, so no
+/// process it starts escapes the job. Without a window on Windows.
+pub(super) fn spawn_tree(command: &mut Command) -> io::Result<(Child, Tree)> {
+    #[cfg(unix)]
+    command.process_group(0);
+    #[cfg(windows)]
+    command.creation_flags(windows_tree::CREATE_NO_WINDOW | windows_tree::CREATE_SUSPENDED);
+    let mut child = command.spawn()?;
+    match Tree::new(&child) {
+        Ok(tree) => Ok((child, tree)),
+        Err(error) => {
+            // Started but not where a stop reaches its children (on Windows, still suspended).
+            let _ = child.start_kill();
+            Err(error)
+        }
+    }
+}
+
 /// EPIPE from a CLI that exits before it has read the whole prompt is a warning, not a failure
 /// (`spawn.ts:129-135`).
 async fn write_prompt(mut stdin: ChildStdin, prompt: Vec<u8>, label: &'static str) {
@@ -116,8 +124,9 @@ async fn write_prompt(mut stdin: ChildStdin, prompt: Vec<u8>, label: &'static st
 }
 
 struct Run {
-    child: Child,
+    /// Before `child`: dropped first, it signals the group while the CLI is not yet reaped.
     tree: Tree,
+    child: Child,
     events: mpsc::UnboundedSender<BackendEvent>,
     cancel: CancellationToken,
     backend: AgentBackendId,
@@ -205,12 +214,14 @@ impl Run {
     }
 
     /// `createEscalatingKill`, over the tree: SIGTERM to the group, then SIGKILL to whatever of
-    /// it is left once the CLI is gone or [`KILL_ESCALATION`] has passed.
+    /// it is left once the CLI is gone or [`KILL_ESCALATION`] has passed. The CLI is reaped only
+    /// after the SIGKILL, so the group's id cannot have been reused by then.
     async fn kill(mut self) {
         self.tree.terminate();
-        if tokio::time::timeout(KILL_ESCALATION, self.child.wait())
+        if !self
+            .tree
+            .exits_within(&mut self.child, KILL_ESCALATION)
             .await
-            .is_err()
         {
             tracing::warn!(
                 scope = "AgentCli",
@@ -248,9 +259,13 @@ async fn stderr_tail(mut stderr: impl AsyncRead + Unpin) -> String {
 
 /// The CLI's process group (Unix). Dropped while the CLI may still run, it kills the group.
 #[cfg(unix)]
-struct Tree {
+pub(super) struct Tree {
     group: Option<libc::pid_t>,
 }
+
+/// How often [`Tree::exits_within`] looks.
+#[cfg(unix)]
+const EXIT_POLL: Duration = Duration::from_millis(10);
 
 #[cfg(unix)]
 impl Tree {
@@ -273,14 +288,45 @@ impl Tree {
         self.signal(libc::SIGTERM);
     }
 
-    fn force(&self) {
+    pub(super) fn force(&self) {
         self.signal(libc::SIGKILL);
     }
 
     /// The CLI was reaped and its group is no longer this run's to signal.
-    fn exited(&mut self) {
+    pub(super) fn exited(&mut self) {
         self.group = None;
     }
+
+    /// Whether the CLI exits within `within`, without reaping it: until it is reaped, neither
+    /// its pid nor its group's id can be reused.
+    async fn exits_within(&self, child: &mut Child, within: Duration) -> bool {
+        let Some(pid) = child.id() else {
+            return true;
+        };
+        let deadline = tokio::time::Instant::now() + within;
+        while !exited_unreaped(pid) {
+            if tokio::time::Instant::now() >= deadline {
+                return false;
+            }
+            tokio::time::sleep(EXIT_POLL).await;
+        }
+        true
+    }
+}
+
+/// `waitid(WNOWAIT)`: whether `pid` has exited, leaving it to its `Child` to reap.
+#[cfg(unix)]
+fn exited_unreaped(pid: u32) -> bool {
+    // SAFETY: a zeroed `siginfo_t` is a valid out-parameter; WNOWAIT leaves the child unreaped.
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let flags = libc::WEXITED | libc::WNOHANG | libc::WNOWAIT;
+    let found = unsafe { libc::waitid(libc::P_PID, pid as libc::id_t, &raw mut info, flags) };
+    if found != 0 {
+        // Not a child of ours any more (ECHILD): nothing left to wait for.
+        return io::Error::last_os_error().raw_os_error() != Some(libc::EINTR);
+    }
+    // SAFETY: `waitid` filled `info`, or left it zeroed when the CLI still runs.
+    unsafe { info.si_pid() != 0 }
 }
 
 #[cfg(unix)]
@@ -291,19 +337,26 @@ impl Drop for Tree {
 }
 
 #[cfg(windows)]
-use windows_tree::Tree;
+pub(super) use windows_tree::Tree;
 
 #[cfg(windows)]
 mod windows_tree {
+    use std::time::Duration;
+
     use tokio::process::Child;
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, TH32CS_SNAPTHREAD, THREADENTRY32, Thread32First, Thread32Next,
+    };
     use windows::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
         SetInformationJobObject, TerminateJobObject,
     };
+    use windows::Win32::System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME};
 
     pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    pub const CREATE_SUSPENDED: u32 = 0x0000_0004;
 
     /// A job of the CLI's own that kills everything in it when its handle closes. A raw handle
     /// is not `Send`, so it is kept as an integer.
@@ -312,10 +365,11 @@ mod windows_tree {
     }
 
     impl Tree {
+        /// Puts the suspended `child` in a new job, then lets it run.
         pub fn new(child: &Child) -> std::io::Result<Self> {
-            let process = child
-                .raw_handle()
-                .ok_or_else(|| std::io::Error::other("the CLI exited at once"))?;
+            let gone = || std::io::Error::other("the CLI exited at once");
+            let process = child.raw_handle().ok_or_else(gone)?;
+            let pid = child.id().ok_or_else(gone)?;
             // SAFETY: FFI on a job this run creates and owns, and the child's live handle.
             unsafe {
                 let job = CreateJobObjectW(None, windows::core::PCWSTR::null())
@@ -333,6 +387,7 @@ mod windows_tree {
                 )
                 .map_err(std::io::Error::other)?;
                 AssignProcessToJobObject(job, HANDLE(process)).map_err(std::io::Error::other)?;
+                resume(pid)?;
                 Ok(tree)
             }
         }
@@ -355,6 +410,42 @@ mod windows_tree {
         }
 
         pub fn exited(&mut self) {}
+
+        /// A job handle cannot be reused while it is open, so waiting reaps nothing that matters.
+        pub async fn exits_within(&self, child: &mut Child, within: Duration) -> bool {
+            tokio::time::timeout(within, child.wait()).await.is_ok()
+        }
+    }
+
+    /// Resumes the threads of a process started with `CREATE_SUSPENDED` (one, its main thread);
+    /// `Child` keeps no thread handle, so they are found through a Toolhelp snapshot.
+    fn resume(pid: u32) -> std::io::Result<()> {
+        let mut resumed = false;
+        // SAFETY: FFI on a snapshot and thread handles this function opens and closes.
+        unsafe {
+            let snapshot =
+                CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0).map_err(std::io::Error::other)?;
+            let mut entry = THREADENTRY32 {
+                dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
+                ..Default::default()
+            };
+            let mut next = Thread32First(snapshot, &raw mut entry);
+            while next.is_ok() {
+                if entry.th32OwnerProcessID == pid
+                    && let Ok(thread) = OpenThread(THREAD_SUSPEND_RESUME, false, entry.th32ThreadID)
+                {
+                    resumed |= ResumeThread(thread) != u32::MAX;
+                    let _ = CloseHandle(thread);
+                }
+                next = Thread32Next(snapshot, &raw mut entry);
+            }
+            let _ = CloseHandle(snapshot);
+        }
+        if resumed {
+            Ok(())
+        } else {
+            Err(std::io::Error::other("the CLI could not be resumed"))
+        }
     }
 
     impl Drop for Tree {
@@ -363,5 +454,24 @@ mod windows_tree {
             // SAFETY: the job handle this run created, closed once.
             let _ = unsafe { CloseHandle(self.handle()) };
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn the_wait_before_the_sigkill_leaves_the_cli_unreaped() {
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", "exit 0"]);
+        let (mut child, mut tree) = spawn_tree(&mut command).unwrap();
+        let pid = libc::pid_t::try_from(child.id().unwrap()).unwrap();
+        assert!(tree.exits_within(&mut child, Duration::from_secs(60)).await);
+        // A zombie still holds its pid, so the group's id is not free for reuse yet.
+        // SAFETY: signal 0 only checks that `pid` exists.
+        assert_eq!(unsafe { libc::kill(pid, 0) }, 0);
+        assert_eq!(child.wait().await.unwrap().code(), Some(0));
+        tree.exited();
     }
 }

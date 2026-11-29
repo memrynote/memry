@@ -25,7 +25,7 @@ impl VaultToolHost for Echo {
 
 async fn start() -> (McpServer, Arc<ToolRegistry>) {
     let registry = Arc::new(ToolRegistry::new(Arc::new(Echo)));
-    let server = McpServer::start(registry.clone()).await.unwrap();
+    let server = McpServer::start(registry.clone()).unwrap();
     (server, registry)
 }
 
