@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import { createMockApi } from '@tests/setup-dom'
 
-const commands = vi.hoisted(() => ({ inboxRetryTranscription: vi.fn() }))
-vi.mock('../../../generated/bindings', () => ({ commands }))
+const commands = vi.hoisted(() => ({
+  inboxRetryTranscription: vi.fn(),
+  inboxBulkFile: vi.fn(),
+  inboxBulkTag: vi.fn(),
+  inboxBulkSnooze: vi.fn()
+}))
+const events = vi.hoisted(() => ({ inboxUpdatedEvent: { listen: vi.fn() } }))
+vi.mock('../../../generated/bindings', () => ({ commands, events }))
 const invokeBinary = vi.hoisted(() => vi.fn())
 vi.mock('../lib/ipc-binary', () => ({ invokeBinary }))
 import {
@@ -126,21 +132,58 @@ describe('inbox-service', () => {
     expect(api.inbox.retryMetadata).toHaveBeenCalledWith('item-3')
   })
 
-  it('forwards bulk and stats operations', async () => {
-    await inboxService.bulkFile({
-      itemIds: ['item-1'],
-      destination: { type: 'note', noteId: 'note-1' }
+  it('sends bulk file, tag and snooze over the generated inbox commands', async () => {
+    const response = { success: true, processedCount: 1, errors: [] }
+    commands.inboxBulkFile.mockResolvedValueOnce(response)
+    commands.inboxBulkTag.mockResolvedValueOnce({
+      success: false,
+      processedCount: 0,
+      errors: [{ itemId: 'item-4', error: 'Item not found' }]
     })
-    expect(api.inbox.bulkFile).toHaveBeenCalledWith({
+    commands.inboxBulkSnooze.mockResolvedValueOnce(response)
+
+    await expect(
+      inboxService.bulkFile({
+        itemIds: ['item-1'],
+        destination: { type: 'folder', path: 'Filed' },
+        tags: ['work']
+      })
+    ).resolves.toEqual(response)
+    expect(commands.inboxBulkFile).toHaveBeenCalledWith({
       itemIds: ['item-1'],
-      destination: { type: 'note', noteId: 'note-1' }
+      destination: { type: 'folder', path: 'Filed' },
+      tags: ['work']
     })
 
+    await expect(inboxService.bulkTag({ itemIds: ['item-4'], tags: ['tag'] })).resolves.toEqual({
+      success: false,
+      processedCount: 0,
+      errors: [{ itemId: 'item-4', error: 'Item not found' }]
+    })
+    expect(commands.inboxBulkTag).toHaveBeenCalledWith({ itemIds: ['item-4'], tags: ['tag'] })
+
+    await expect(
+      inboxService.bulkSnooze({ itemIds: ['item-5'], snoozeUntil: '2026-05-12T12:00:00.000Z' })
+    ).resolves.toEqual(response)
+    expect(commands.inboxBulkSnooze).toHaveBeenCalledWith({
+      itemIds: ['item-5'],
+      snoozeUntil: '2026-05-12T12:00:00.000Z'
+    })
+
+    expect(api.inbox.bulkFile).not.toHaveBeenCalled()
+    expect(api.inbox.bulkTag).not.toHaveBeenCalled()
+  })
+
+  it('rejects a bulk call when its command rejects', async () => {
+    commands.inboxBulkFile.mockRejectedValueOnce(new Error('vault locked'))
+    await expect(
+      inboxService.bulkFile({ itemIds: ['item-1'], destination: { type: 'folder', path: '' } })
+    ).rejects.toThrow('vault locked')
+  })
+
+  it('forwards bulk archive and stats operations', async () => {
     await inboxService.bulkArchive({ itemIds: ['item-2', 'item-3'] })
     expect(api.inbox.bulkArchive).toHaveBeenCalledWith({ itemIds: ['item-2', 'item-3'] })
-
-    await inboxService.bulkTag({ itemIds: ['item-4'], tags: ['tag'] })
-    expect(api.inbox.bulkTag).toHaveBeenCalledWith({ itemIds: ['item-4'], tags: ['tag'] })
 
     await inboxService.getStats()
     expect(api.inbox.getStats).toHaveBeenCalled()
@@ -155,7 +198,6 @@ describe('inbox-service', () => {
   it('registers inbox event subscriptions', () => {
     const unsubscribe = vi.fn()
     api.onInboxCaptured = vi.fn(() => unsubscribe)
-    api.onInboxUpdated = vi.fn(() => unsubscribe)
     api.onInboxArchived = vi.fn(() => unsubscribe)
     api.onInboxFiled = vi.fn(() => unsubscribe)
     api.onInboxSnoozed = vi.fn(() => unsubscribe)
@@ -164,13 +206,35 @@ describe('inbox-service', () => {
     api.onInboxProcessingError = vi.fn(() => unsubscribe)
 
     expect(onInboxCaptured(vi.fn())).toBe(unsubscribe)
-    expect(onInboxUpdated(vi.fn())).toBe(unsubscribe)
     expect(onInboxArchived(vi.fn())).toBe(unsubscribe)
     expect(onInboxFiled(vi.fn())).toBe(unsubscribe)
     expect(onInboxSnoozed(vi.fn())).toBe(unsubscribe)
     expect(onInboxTranscriptionComplete(vi.fn())).toBe(unsubscribe)
     expect(onInboxMetadataComplete(vi.fn())).toBe(unsubscribe)
     expect(onInboxProcessingError(vi.fn())).toBe(unsubscribe)
+  })
+
+  it('delivers inbox-updated-event payloads until unsubscribed', async () => {
+    const unlisten = vi.fn()
+    let deliver: (event: { payload: unknown }) => void = () => undefined
+    events.inboxUpdatedEvent.listen.mockImplementationOnce(
+      (handler: (event: { payload: unknown }) => void) => {
+        deliver = handler
+        return Promise.resolve(unlisten)
+      }
+    )
+    const callback = vi.fn()
+
+    const unsubscribe = onInboxUpdated(callback)
+    const payload = { id: 'item-1', changes: { title: 'Renamed' } }
+    deliver({ payload })
+    expect(callback).toHaveBeenCalledWith(payload)
+    expect(api.onInboxUpdated).not.toHaveBeenCalled()
+
+    unsubscribe()
+    deliver({ payload: { id: 'item-2', changes: {} } })
+    expect(callback).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalled())
   })
 
   it('returns expected utility outputs', () => {
