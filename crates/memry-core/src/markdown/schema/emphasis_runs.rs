@@ -21,7 +21,7 @@ pub enum Span {
     Code(String),
 }
 
-const MARKS: [(&str, &str); 3] = [("bold", "**"), ("italic", "*"), ("strike", "~~")];
+pub(crate) const MARKS: [(&str, &str); 3] = [("bold", "**"), ("italic", "*"), ("strike", "~~")];
 
 /// Per process, so note text does not hold a token (BBF-30).
 static PROCESS_WORD: LazyLock<String> = LazyLock::new(random_process_word);
@@ -62,7 +62,7 @@ fn holds(item: &Json, mark: &str) -> bool {
     item.get("props").and_then(|s| s.get(mark)) == Some(&Json::Bool(true))
 }
 
-fn without(item: &Json, mark: &str) -> Json {
+pub(crate) fn without(item: &Json, mark: &str) -> Json {
     let mut next = item.clone();
     if let Some(content) = item.get("content").and_then(Json::as_array) {
         next["content"] = Json::Array(content.iter().map(|c| without(c, mark)).collect());
@@ -79,7 +79,7 @@ fn without(item: &Json, mark: &str) -> Json {
     next
 }
 
-fn run_length(items: &[Json], from: usize, mark: &str) -> usize {
+pub(crate) fn run_length(items: &[Json], from: usize, mark: &str) -> usize {
     items[from..].iter().take_while(|i| holds(i, mark)).count()
 }
 
@@ -99,7 +99,7 @@ fn is_text(item: &Json) -> bool {
 
 /// Adjacent text of equal styles, joined: BlockNote writes each text run of a
 /// link as its own link (BBF-71).
-fn join_texts(items: Vec<Json>) -> Vec<Json> {
+pub(crate) fn join_texts(items: Vec<Json>) -> Vec<Json> {
     let mut out: Vec<Json> = Vec::new();
     for item in items {
         if let Some(last) = out.last_mut()

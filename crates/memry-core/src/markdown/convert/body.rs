@@ -115,6 +115,7 @@ impl BodyParser<'_> {
         Ok(parse_markdown_to_blocks_repaired(
             markdown,
             self.html_comments,
+            true,
         )?)
     }
 
