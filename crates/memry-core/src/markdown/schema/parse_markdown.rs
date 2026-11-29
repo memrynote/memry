@@ -105,26 +105,25 @@ fn repair_runs(runs: &mut Vec<Json>, code: bool, masks: &Masks, starts_line: boo
     let mut emptied = vec![false; runs.len()];
     for index in 0..runs.len() {
         // Link text is prose too, and a hard break in it carries a token.
-        if is_type(&runs[index], "link") {
-            if let Some(href) = str_field(&runs[index], "href")
-                && !href.is_empty()
-            {
-                let restored = restore_link_destinations(
-                    &restore_cell_code_spans(href, &masks.code_chars),
-                    &masks.destinations,
-                );
-                runs[index]["href"] = Json::String(restored);
-            }
+        if is_type(&runs[index], "link")
+            && let Some(href) = str_field(&runs[index], "href")
+            && !href.is_empty()
+        {
+            let restored = restore_link_destinations(
+                &restore_cell_code_spans(href, &masks.code_chars),
+                &masks.destinations,
+            );
+            runs[index]["href"] = Json::String(restored);
         }
         // An inline node's props: an image in a table cell keeps its address
         // and alt here, and a masked pipe can sit in either.
         restore_string_props(&mut runs[index], &|value| {
             restore_cell_code_spans(value, &masks.code_chars)
         });
-        if is_type(&runs[index], "link") {
-            if let Some(Json::Array(inner)) = runs[index].get_mut("content") {
-                repair_runs(inner, code, masks, false);
-            }
+        if is_type(&runs[index], "link")
+            && let Some(Json::Array(inner)) = runs[index].get_mut("content")
+        {
+            repair_runs(inner, code, masks, false);
         }
         if !is_type(&runs[index], "text") {
             continue;

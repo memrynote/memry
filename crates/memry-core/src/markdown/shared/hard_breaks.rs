@@ -308,11 +308,14 @@ fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>) -> String {
         }
         // BlockNote ends a list item at a lazy line and opens a paragraph on
         // it, so a `<br>` opening that line opens a paragraph: a hard break.
-        if has_br && in_list_item && !is_not_paragraph_line(&line) && !is_block_start(&line) {
-            if opens_with_br_before_text(&line) {
-                breaks.push(String::new());
-                lines[index] = format!("{}{};{line}", *HARD_BREAK_TOKEN_PREFIX, breaks.len() - 1);
-            }
+        if has_br
+            && in_list_item
+            && !is_not_paragraph_line(&line)
+            && !is_block_start(&line)
+            && opens_with_br_before_text(&line)
+        {
+            breaks.push(String::new());
+            lines[index] = format!("{}{};{line}", *HARD_BREAK_TOKEN_PREFIX, breaks.len() - 1);
         }
         if js_trim(&line).is_empty() {
             in_other_block = false;

@@ -81,6 +81,7 @@ impl Converter {
                 embeds,
                 serializer: &BlockNoteSerializer,
                 html_comments: true,
+                lossless_blocks: true,
             };
             prepare_fragment_seed(&env, markdown, note_path, writing).ok()
         })
