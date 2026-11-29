@@ -120,6 +120,18 @@ pub(crate) fn modified_ms(meta: &Metadata) -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// The longest mtime tick of a disk the vault can live on: FAT and exFAT keep two seconds.
+pub(crate) const COARSE_TICK_MS: i64 = 2_000;
+
+/// Whether `modified_ms` may come from a disk that keeps whole seconds or coarser (HFS+, FAT,
+/// exFAT, some network shares). There a same-size edit inside the tick keeps size and mtime,
+/// so only the bytes tell it apart (#5925). No clock tells such an edit apart either, since a
+/// share stamps mtimes with the server's: Electron's `vault/added-file-keys` (#5910) also
+/// trusts a whole-second stat only with a content hash.
+pub(crate) fn coarse_mtime(modified_ms: i64) -> bool {
+    modified_ms % 1000 == 0
+}
+
 impl Reconciler {
     pub fn new(
         root: PathBuf,

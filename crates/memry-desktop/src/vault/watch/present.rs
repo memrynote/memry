@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use super::event::VaultEvent;
 use super::home::{Home, spelling_listed};
-use super::reconcile::{ADD_GRACE, HeldAdd, MAX_HELD_ADDS, Reconciler, modified_ms};
+use super::reconcile::{ADD_GRACE, HeldAdd, MAX_HELD_ADDS, Reconciler, coarse_mtime, modified_ms};
 use super::rename::{Pending, observed};
 use super::reported::Seen;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
@@ -35,12 +35,23 @@ impl Reconciler {
         let (size, modified) = (meta.len(), modified_ms(meta));
         let stat = (size, modified);
         let is_markdown = file_type == FileType::Markdown;
+        // Any other file is compared by size and mtime, and by its bytes too when its mtime is
+        // too coarse to show an edit inside the tick (`coarse_mtime`).
+        let coarse = !is_markdown && coarse_mtime(modified);
 
-        let hash = if is_markdown {
+        let read = if is_markdown || coarse {
             match hash_file(&self.root, rel) {
                 Ok(Some(hash)) => Some(hash),
                 // It went between the probe and the read.
                 Ok(None) => return self.vanished(rel, now),
+                // Bytes that did not read prove nothing unchanged: the file counts as changed.
+                Err(error) if coarse => {
+                    tracing::warn!(
+                        scope = "vault_watch",
+                        "a file with a whole-second mtime did not hash; reported as changed: {error}"
+                    );
+                    None
+                }
                 Err(error) => {
                     self.emit(VaultEvent::Unreadable {
                         path: rel.to_owned(),
@@ -52,6 +63,8 @@ impl Reconciler {
         } else {
             None
         };
+        // What reports carry and renames pair on: markdown's hash only.
+        let hash = if is_markdown { read.clone() } else { None };
         if let Some(hash) = &hash
             && self.echo.absorbs_write(rel, hash)
         {
@@ -79,21 +92,23 @@ impl Reconciler {
         // would repeat a report until a consumer updated it, and would miss an edit that
         // returns the file to the row's old content.
         let seen = self.reported.get(rel).cloned();
+        let known_hash = match (&seen, &home) {
+            (Some(seen), _) => seen.hash.as_ref(),
+            (None, Some(home)) => home.hash.as_ref(),
+            (None, None) => None,
+        };
+        let bytes_kept = read.is_some() && known_hash == read.as_ref();
         let unchanged = if is_markdown {
-            let known_hash = match (&seen, &home) {
-                (Some(seen), _) => seen.hash.as_ref(),
-                (None, Some(home)) => home.hash.as_ref(),
-                (None, None) => None,
-            };
-            hash.is_some() && known_hash == hash.as_ref()
+            bytes_kept
         } else {
-            match (&seen, &home) {
+            let stat_kept = match (&seen, &home) {
                 (Some(seen), _) => seen.stat == stat,
                 (None, Some(home)) => {
                     home.size == i64::try_from(size).ok() && modified <= home.indexed_at
                 }
                 (None, None) => false,
-            }
+            };
+            stat_kept && (!coarse || bytes_kept)
         };
         if unchanged && !self.reported.is_owed(rel) {
             return;
@@ -101,7 +116,7 @@ impl Reconciler {
         if let Some(home) = home {
             self.reported.put(Seen {
                 path: rel.to_owned(),
-                hash: hash.clone(),
+                hash: read,
                 stat,
                 note_id: Some(home.note_id.clone()),
             });
@@ -114,7 +129,7 @@ impl Reconciler {
             });
             return;
         }
-        self.unknown_file(rel, file_type, hash, stat, now);
+        self.unknown_file(rel, file_type, (hash, read), stat, now);
     }
 
     /// The note named at `rel` by a report or by its row at exactly that path, without the
@@ -172,7 +187,7 @@ impl Reconciler {
         &mut self,
         rel: &str,
         file_type: FileType,
-        hash: Option<String>,
+        (hash, read): (Option<String>, Option<String>),
         stat: (u64, i64),
         now: Instant,
     ) {
@@ -195,7 +210,7 @@ impl Reconciler {
             });
             return;
         }
-        self.report_added(rel.to_owned(), file_type, stat, hash);
+        self.report_added(rel.to_owned(), file_type, stat, hash, read);
     }
 
     fn report_rename(&mut self, from: Pending, to: String, hash: String, stat: (u64, i64)) {
@@ -220,6 +235,7 @@ impl Reconciler {
         file_type: FileType,
         stat: (u64, i64),
         hash: Option<String>,
+        read: Option<String>,
     ) {
         // A file at the path of a row whose note was reported removed: a consumer that kept the
         // row gives the file to its note without changing the row, which the removal mark would
@@ -233,7 +249,7 @@ impl Reconciler {
         }
         self.reported.put(Seen {
             path: path.clone(),
-            hash: hash.clone(),
+            hash: read,
             stat,
             note_id: None,
         });
@@ -259,7 +275,8 @@ impl Reconciler {
                 self.report_rename(from, add.path, hash.clone(), stat);
             } else if add.due <= now {
                 if std::fs::symlink_metadata(self.root.join(&add.path)).is_ok() {
-                    self.report_added(add.path, add.file_type, stat, add.hash);
+                    let read = add.hash.clone();
+                    self.report_added(add.path, add.file_type, stat, add.hash, read);
                 }
             } else {
                 self.held_adds.push(add);

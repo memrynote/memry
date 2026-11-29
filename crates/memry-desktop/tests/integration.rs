@@ -572,6 +572,8 @@ mod vault_settings;
 mod vault_walk;
 #[path = "vault_watch.rs"]
 mod vault_watch;
+#[path = "vault_watch_coarse_mtime.rs"]
+mod vault_watch_coarse_mtime;
 #[path = "vault_watch_reported.rs"]
 mod vault_watch_reported;
 #[path = "vault_watch_session.rs"]
