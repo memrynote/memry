@@ -129,6 +129,8 @@ mod tags;
 mod tags_pin;
 #[path = "tags_rename.rs"]
 mod tags_rename;
+#[path = "terminal_shim.rs"]
+mod terminal_shim;
 #[path = "vault_config.rs"]
 mod vault_config;
 #[path = "vault_locks.rs"]
