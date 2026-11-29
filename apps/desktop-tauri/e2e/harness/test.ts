@@ -241,7 +241,9 @@ function createTest<F>(recipes: Record<string, Recipe>): TestApi<F> {
       try {
         await runWithFixtures(recipes, fn)
       } finally {
-        current = undefined
+        // A timed-out test's body keeps running after Mocha has started the next test; when it
+        // ends it must not clear that test's context, or the next test's skip turns into a no-op.
+        if (current === this) current = undefined
       }
     })) as TestApi<F>
 

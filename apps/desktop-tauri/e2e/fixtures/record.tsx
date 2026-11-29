@@ -77,11 +77,7 @@ async function installFakeMic(wavBase64: string): Promise<void> {
   fakeMic.dataset.state = 'ready'
 }
 
-Object.assign(window, {
-  __memryFakeMic: installFakeMic,
-  // WebKitGTK exposes the MediaStream API only with its media stream setting on (#3541 G1).
-  __memryFakeMicSupported: typeof AudioContext.prototype.createMediaStreamDestination === 'function'
-})
+Object.assign(window, { __memryFakeMic: installFakeMic })
 
 function RecordPage(): React.JSX.Element {
   const [memo, setMemo] = useState<PreparedVoiceMemo | null>(null)

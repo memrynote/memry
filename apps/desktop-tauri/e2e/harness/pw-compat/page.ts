@@ -10,8 +10,8 @@ import { keyToCodepoint } from './keys'
 import { Locator } from './locator'
 import { type ByRoleOptions, type TextOptions, rootSpec } from './selector-spec'
 
-/** How long one probe of a reload waits for its answer. */
-const RELOAD_PROBE_MS = 2_000
+/** How long one probe of a navigation waits for its answer. */
+const NAVIGATION_PROBE_MS = 2_000
 
 class Keyboard {
   constructor(private readonly core: PageCore) {}
@@ -137,16 +137,29 @@ export class Page {
     return sleep(ms)
   }
 
+  /** Reloads the page and resolves once the new document has loaded. */
+  reload(): Promise<void> {
+    return this.navigate('reload', () => this.core.browser.refresh())
+  }
+
+  /** Opens `url` (relative to the current document) and resolves once its document has loaded. */
+  goto(url: string): Promise<void> {
+    return this.navigate(`goto ${url}`, () =>
+      this.core.browser.execute('location.assign(arguments[0])', url)
+    )
+  }
+
   /**
-   * Reloads the page and resolves once the new document has loaded. The driver's refresh
-   * returns as soon as `location.reload()` ran, and a script sent while the old document unloads
-   * gets no answer until the script timeout, so the wait probes with a short one.
+   * Starts a navigation and resolves once the new document has loaded. The driver's refresh and
+   * a script that assigns `location` return as soon as the navigation started, and a script sent
+   * while the old document unloads gets no answer until the script timeout (as long as a local
+   * test), so the wait probes with a short one.
    */
-  async reload(): Promise<void> {
+  private async navigate(name: string, start: () => Promise<unknown>): Promise<void> {
     const mark = randomUUID()
     await this.core.browser.execute('window.__memryPwDocument = arguments[0]', mark)
-    await this.core.browser.refresh()
-    await this.core.browser.setTimeout({ script: RELOAD_PROBE_MS })
+    await start()
+    await this.core.browser.setTimeout({ script: NAVIGATION_PROBE_MS })
     try {
       const deadline = Date.now() + this.core.timeoutMs
       // A probe sent while the old document unloads fails; the last failure is named if the
@@ -165,7 +178,9 @@ export class Page {
         if (loaded === true) return
         if (Date.now() >= deadline) {
           const cause = lastError === undefined ? '' : `; last probe failed: ${lastError}`
-          throw new HarnessError(`reload: no new document within ${this.core.timeoutMs} ms${cause}`)
+          throw new HarnessError(
+            `${name}: no new document within ${this.core.timeoutMs} ms${cause}`
+          )
         }
         await sleep(100)
       }

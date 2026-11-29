@@ -50,7 +50,6 @@ interface Outcome {
 
 type RecordWindow = Window & {
   __memryFakeMic: (wavBase64: string) => Promise<void>
-  __memryFakeMicSupported: boolean
 }
 
 const testId = (id: string) => `[data-testid="${id}"]`
@@ -68,20 +67,14 @@ function outcome(page: Page): Promise<Outcome> {
 }
 
 /** Opens the record page in the main window with the fake microphone playing the clip. */
-async function openRecordPage(page: Page): Promise<boolean> {
+async function openRecordPage(page: Page): Promise<void> {
   await appReady(page)
-  await page.evaluate(() => location.assign('record.html'))
-  await page.locator(testId('record-state')).waitFor({ state: 'visible' })
-  const supported = await page.evaluate(
-    () => (window as unknown as RecordWindow).__memryFakeMicSupported
-  )
-  if (!supported) return false
+  await page.goto('record.html')
   await page.evaluate(
     (clip: string) => (window as unknown as RecordWindow).__memryFakeMic(clip),
     CLIP.toString('base64')
   )
   await expect(page.locator(testId('fake-mic'))).toHaveAttribute('data-state', 'ready')
-  return true
 }
 
 /** Records the whole clip and returns the WAV the page made of it. */
@@ -103,21 +96,8 @@ async function recordClip(page: Page): Promise<WavSummary> {
   return JSON.parse(wav ?? '') as WavSummary
 }
 
-const MEDIA_STREAM_MISSING =
-  'this webview has no MediaStream API (WebKitGTK without enable-media-stream, #3541 G1)'
-
-/**
- * Opens the record page. Only Linux may skip, until #6017 (G1) turns on WebKitGTK's media stream;
- * on macOS and Windows a missing MediaStream is a regression and fails the test.
- */
-async function openRecordPageOrSkipOnLinux(page: Page): Promise<void> {
-  const supported = await openRecordPage(page)
-  test.skip(!supported && process.platform === 'linux', MEDIA_STREAM_MISSING)
-  if (!supported) throw new Error(MEDIA_STREAM_MISSING)
-}
-
 test('a recording becomes a 16 kHz mono PCM WAV of the whole clip', async ({ page }) => {
-  await openRecordPageOrSkipOnLinux(page)
+  await openRecordPage(page)
 
   const wav = await recordClip(page)
 
@@ -147,25 +127,29 @@ function seedWhisperModel(app: TauriApp, model: string): void {
   copyFileSync(model, join(dir, 'ggml-small.bin'), constants.COPYFILE_FICLONE)
 }
 
-test('the local model transcribes the recording', async ({ app, page }) => {
-  test.skip(!whisperModel, 'MEMRY_TEST_WHISPER_MODEL is unset')
-  test.slow()
-  seedWhisperModel(app, whisperModel ?? '')
-  await openRecordPageOrSkipOnLinux(page)
-  await recordClip(page)
+const TRANSCRIBES = 'the local model transcribes the recording'
 
-  await page.locator(testId('record-transcribe')).click()
-  await expect
-    .poll(
-      async () => {
-        const { transcript, error } = await outcome(page)
-        return transcript !== null || error !== null
-      },
-      { timeout: 180_000 }
-    )
-    .toBe(true)
-  const { transcript, error } = await outcome(page)
-  expect(error).toBeNull()
-  const words = (transcript ?? '').toLowerCase()
-  for (const word of ['quick', 'brown', 'fox', 'lazy', 'dog']) expect(words).toContain(word)
-})
+// Without a model the case is registered as skipped, so it launches no app and touches no file.
+if (!whisperModel) test.skip(TRANSCRIBES, () => {})
+else
+  test(TRANSCRIBES, async ({ app, page }) => {
+    test.slow()
+    seedWhisperModel(app, whisperModel)
+    await openRecordPage(page)
+    await recordClip(page)
+
+    await page.locator(testId('record-transcribe')).click()
+    await expect
+      .poll(
+        async () => {
+          const { transcript, error } = await outcome(page)
+          return transcript !== null || error !== null
+        },
+        { timeout: 180_000 }
+      )
+      .toBe(true)
+    const { transcript, error } = await outcome(page)
+    expect(error).toBeNull()
+    const words = (transcript ?? '').toLowerCase()
+    for (const word of ['quick', 'brown', 'fox', 'lazy', 'dog']) expect(words).toContain(word)
+  })
