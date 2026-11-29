@@ -75,6 +75,10 @@ fn mask_prose(text: &str, breaks: &mut Vec<String>) -> String {
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
     let mut in_list_item = false;
     let mut in_table = false;
+    // A line kept above in this paragraph holds a backtick, so a code span can
+    // be open across the next line end. No join goes in: the [`JOIN`] would be
+    // the span's text (fz4102-74).
+    let mut code_above = false;
     let mut paragraphs = LinkParagraphs::default();
     let mut at = 0;
     while at < lines.len() {
@@ -98,13 +102,16 @@ fn mask_prose(text: &str, breaks: &mut Vec<String>) -> String {
             } else if block_start(&line) {
                 in_list_item = false;
             }
+            if is_blank(&line) || block_start(&line) {
+                code_above = false;
+            }
             if next == lines.len() || is_blank(&lines[next]) {
                 break;
             }
             let spelling = hard_break_spelling(&line).map(str::len);
             // The parser ends a list item at a soft break inside link text too,
             // so `- [a\nb](u)` lost its link and gained a blank line (BBF-106).
-            if in_list_item && spelling.is_none() && !block_start(&lines[next]) {
+            if in_list_item && !code_above && spelling.is_none() && !block_start(&lines[next]) {
                 let end = match open.link_end {
                     Some(end) => (open.depth > 0 && next < end).then_some(end),
                     None => paragraphs
@@ -134,6 +141,7 @@ fn mask_prose(text: &str, breaks: &mut Vec<String>) -> String {
             // lands against the item's soft break; the joined line is read again.
             // A span the join would carry across keeps the split.
             if in_list_item
+                && !code_above
                 && !block_start(&lines[next])
                 && !open.unclean
                 && !lines[next].contains(JOIN_BLOCKERS)
@@ -145,6 +153,7 @@ fn mask_prose(text: &str, breaks: &mut Vec<String>) -> String {
             }
             break;
         }
+        code_above |= line.contains('`');
         out.push(line);
         at = next;
     }
@@ -428,6 +437,14 @@ mod tests {
             );
         }
         assert!(!masked("- [a\n![i](u)](v)").contains("<br>"));
+        // Nor into one a line above opened (fz4102-74).
+        for markdown in [
+            "- a\nv ```a\nword\\\nc\n  ```",
+            "- `a\nb  \nc\nd`",
+            "- a\nx `y\n[b\nc](u)\n| z`",
+        ] {
+            assert!(!masked(markdown).contains("<br>"), "{markdown:?}");
+        }
         assert!(!masked("- [a\nb](u \"t\")").contains("<br>"));
     }
 
