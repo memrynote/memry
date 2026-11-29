@@ -82,6 +82,20 @@ impl Locks<'_> {
         self.change_mode(rel, true, true);
     }
 
+    /// `protectLockedFile`: a file added or replaced outside the app, read-only when a lock
+    /// covers it. Never fails: a lock that cannot be read is logged, and the next open's
+    /// reconcile protects the file.
+    pub fn protect_if_locked(&self, rel: &str) {
+        match self.is_path_locked(rel) {
+            Ok(true) => self.protect_as_found(rel),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(
+                scope = SCOPE,
+                "the lock of a file changed outside the app could not be read: {error}"
+            ),
+        }
+    }
+
     /// `releaseLockedFile`: no lock covers the file any more, so its recorded bits come back
     /// and the record goes.
     pub(super) fn release(&self, rel: &str) {

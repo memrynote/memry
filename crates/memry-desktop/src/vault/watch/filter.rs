@@ -27,6 +27,13 @@ impl WatchFilter {
             || self.excludes(rel)
     }
 
+    /// Whether `rel` is the root attachments folder or under it, and not hidden: what the
+    /// locked attachments look at (Electron's `attachment-watch.ts` ignores only hidden names).
+    pub fn in_attachments(&self, rel: &str) -> bool {
+        rel.split('/').next() == Some(ATTACHMENTS_DIR)
+            && !rel.split('/').any(|name| name.starts_with('.'))
+    }
+
     /// Whether an exclude pattern covers `rel` or a folder above it: the user's own exclusion,
     /// without the hidden names and the root attachments folder the watcher skips as well.
     pub fn excludes(&self, rel: &str) -> bool {

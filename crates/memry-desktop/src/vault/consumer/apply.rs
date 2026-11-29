@@ -112,6 +112,7 @@ impl Applier {
                 new_path,
                 ..
             } => self.renamed(&mut lane, &note_id, &old_path, &new_path),
+            VaultEvent::AttachmentFound { path } => self.protected(&path),
             other => {
                 log_watch(&other);
                 self.report(&other);

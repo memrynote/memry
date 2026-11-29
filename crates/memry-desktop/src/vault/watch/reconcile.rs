@@ -280,6 +280,10 @@ impl Reconciler {
             if self.stopped() {
                 return;
             }
+            if self.filter.in_attachments(&rel) {
+                self.attachments_touched(&rel);
+                continue;
+            }
             if self.filter.ignores(&rel) {
                 continue;
             }

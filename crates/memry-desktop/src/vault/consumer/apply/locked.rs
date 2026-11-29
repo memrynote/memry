@@ -8,6 +8,14 @@ use crate::locks::Locks;
 use crate::vault::note_file::{NoteFile, read_note_lossy};
 
 impl Applier {
+    /// A file in a note's attachments folder appeared or changed outside the app: read-only
+    /// when its note is locked. Under the rows' lane, as a lock change is, so a lock lifted
+    /// meanwhile never leaves it read-only (#5910).
+    pub(super) fn protected(&self, path: &str) -> Step {
+        Locks::new(&self.root, &self.vault).protect_if_locked(path);
+        Step::Done
+    }
+
     /// `Some` when the file is the lock's to answer: its locked text is back (`Done`), or that
     /// failed after its version was kept (`Retry`; a removal waits for the next open's rescan).
     /// `None` when it goes on as any file's.
