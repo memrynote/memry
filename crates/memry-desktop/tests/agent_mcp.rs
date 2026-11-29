@@ -528,9 +528,7 @@ pub(crate) mod http {
     }
 
     async fn server() -> McpServer {
-        McpServer::start(Arc::new(registry(Arc::default())))
-            .await
-            .unwrap()
+        McpServer::start(Arc::new(registry(Arc::default()))).unwrap()
     }
 
     #[tokio::test]
@@ -612,7 +610,7 @@ pub(crate) mod http {
             hold: Some(hold.clone()),
             ..FakeHost::default()
         });
-        let server = McpServer::start(Arc::new(registry(host))).await.unwrap();
+        let server = McpServer::start(Arc::new(registry(host))).unwrap();
         let (url, token) = (server.url().to_owned(), server.token());
         let body = json!({
             "jsonrpc": "2.0", "id": 1, "method": "tools/call",

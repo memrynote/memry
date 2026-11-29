@@ -52,7 +52,7 @@ impl VaultToolHost for Writes {
 }
 
 /// What the fake model does on its next run.
-enum Script {
+pub(crate) enum Script {
     Events(Vec<BackendEvent>),
     /// One delta, then nothing until the turn is stopped.
     Hang,
@@ -119,8 +119,8 @@ fn delta(text: &str) -> BackendEvent {
 
 type Log = Arc<Mutex<Vec<(String, Value)>>>;
 
-struct Chat {
-    mocked: Mocked,
+pub(crate) struct Chat {
+    pub(crate) mocked: Mocked,
     fake: Arc<Fake>,
     notices: Log,
     streams: Log,
@@ -129,6 +129,14 @@ struct Chat {
 }
 
 fn chat() -> Chat {
+    chat_with(|_, _| None)
+}
+
+/// [`chat`] whose turns run on the backends `backends` builds, when it builds them, instead of
+/// the fake model.
+pub(crate) fn chat_with(
+    backends: impl FnOnce(&Arc<AgentService>, &Session) -> Option<Arc<dyn ChatBackends>>,
+) -> Chat {
     let commands = tauri_specta::Builder::<MockRuntime>::new()
         .error_handling(ErrorHandlingMode::Throw)
         .commands(collect_commands![
@@ -178,8 +186,10 @@ fn chat() -> Chat {
         Some(VaultAgent::new(open.vault_id.clone(), registry, Arc::new(host)).with_store(store))
     }));
     service.attach(&app.state::<Session>());
+    let backends = backends(&service, &app.state::<Session>())
+        .unwrap_or_else(|| Arc::new(Backends(Arc::clone(&fake))));
     app.manage(service);
-    app.manage::<Arc<dyn ChatBackends>>(Arc::new(Backends(Arc::clone(&fake))));
+    app.manage::<Arc<dyn ChatBackends>>(backends);
 
     let notices: Log = Arc::default();
     for name in [
@@ -219,11 +229,11 @@ fn chat() -> Chat {
 }
 
 impl Chat {
-    fn invoke(&self, cmd: &str, args: Value) -> Result<Value, Value> {
+    pub(crate) fn invoke(&self, cmd: &str, args: Value) -> Result<Value, Value> {
         self.mocked.invoke(cmd, args)
     }
 
-    fn create(&self) -> String {
+    pub(crate) fn create(&self) -> String {
         let created = self.invoke("agent_create_conversation", json!({})).unwrap();
         created["id"].as_str().unwrap().to_owned()
     }
@@ -242,7 +252,7 @@ impl Chat {
         );
     }
 
-    fn send(&self, conversation: &str, backend: &str, script: Option<Script>) -> Value {
+    pub(crate) fn send(&self, conversation: &str, backend: &str, script: Option<Script>) -> Value {
         if let Some(script) = script {
             self.fake.scripts.lock().unwrap().push_back(script);
         }
@@ -257,13 +267,13 @@ impl Chat {
             .unwrap()
     }
 
-    fn named(&self, name: &str) -> Vec<Value> {
+    pub(crate) fn named(&self, name: &str) -> Vec<Value> {
         let notices = self.notices.lock().unwrap();
         let named = notices.iter().filter(|(n, _)| n == name);
         named.map(|(_, payload)| payload.clone()).collect()
     }
 
-    fn wait(&self, what: &str, done: impl Fn(&Self) -> bool) {
+    pub(crate) fn wait(&self, what: &str, done: impl Fn(&Self) -> bool) {
         let deadline = Instant::now() + WAIT;
         while !done(self) {
             assert!(Instant::now() < deadline, "timed out waiting for {what}");
@@ -272,7 +282,7 @@ impl Chat {
     }
 
     /// The end of the turn `turn_id`.
-    fn ended(&self, turn_id: &str) -> Value {
+    pub(crate) fn ended(&self, turn_id: &str) -> Value {
         let ended = |chat: &Self| {
             chat.named(AgentTurnEndedEvent::NAME)
                 .into_iter()
@@ -338,7 +348,7 @@ impl Chat {
         })
     }
 
-    fn messages(&self, conversation: &str) -> Vec<Value> {
+    pub(crate) fn messages(&self, conversation: &str) -> Vec<Value> {
         let loaded = self.invoke("agent_load_conversation", json!({ "id": conversation }));
         loaded.unwrap()["messages"].as_array().unwrap().clone()
     }
