@@ -81,6 +81,10 @@ pub struct InboxItemChanges {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub filed_action: Option<Option<String>>,
+    /// The tags a bulk tag edit asked for, as sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub tags: Option<Vec<String>>,
 }
 
 impl From<ItemChanges> for InboxItemChanges {
@@ -97,6 +101,7 @@ impl From<ItemChanges> for InboxItemChanges {
             filed_at: changes.filed_at,
             filed_to: changes.filed_to,
             filed_action: changes.filed_action,
+            tags: None,
         }
     }
 }
@@ -107,6 +112,16 @@ impl From<ItemChanges> for InboxItemChanges {
 )]
 pub struct InboxArchivedEvent {
     pub id: String,
+}
+
+/// `InboxSnoozedEvent`: capture `id` was snoozed until `snoozeUntil` (`inbox:snoozed`).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxSnoozedEvent {
+    pub id: String,
+    pub snooze_until: String,
 }
 
 /// `InboxUpdatedEvent`: a job wrote these fields of capture `id`.

@@ -49,6 +49,8 @@ mod events;
 mod folders;
 #[path = "inbox.rs"]
 mod inbox;
+#[path = "inbox_batch.rs"]
+mod inbox_batch;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
 #[path = "inbox_query.rs"]
@@ -83,6 +85,8 @@ mod notes_tag_mint;
 mod page_release;
 #[path = "post_reveal.rs"]
 mod post_reveal;
+#[path = "project_capture.rs"]
+mod project_capture;
 #[path = "properties.rs"]
 mod properties;
 #[path = "registration_layout.rs"]

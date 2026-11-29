@@ -1,7 +1,8 @@
 //! The calendar provider connect flow (#3546 29e): the commands of `ipc/calendar-handlers.ts:
 //! 462-575` that connect, disconnect, test ("discover") and writer-check a provider, each one call
-//! of `memry_desktop::calendar_providers::caldav_accounts::CaldavAccounts`. Only CalDAV runs
-//! here; any other provider answers `Unsupported calendar provider: <id>`
+//! of `memry_desktop::calendar_providers::caldav_accounts::CaldavAccounts`. Google connects and
+//! disconnects through [`super::calendar_google`]; any other provider answers
+//! `Unsupported calendar provider: <id>`
 //! (`registry.ts:114`, byte-identical). A connect failure answers `success: false` with its
 //! `errorCode`; an input the schema refuses, or any other failure, throws.
 
@@ -15,6 +16,7 @@ use memry_desktop::calendar_providers::caldav_discover::ConnectCode;
 use memry_desktop::calendar_providers::caldav_sync::SyncError;
 use memry_desktop::calendar_providers::caldav_transport::{self, CaldavHttp};
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
+use memry_desktop::calendar_providers::google::auth::PROVIDER as GOOGLE;
 use memry_desktop::calendar_providers::provider_status::ProviderStatus;
 use memry_desktop::calendar_providers::writer_compat::{self, WriterCompat};
 use memry_desktop::error::CoreError;
@@ -25,6 +27,7 @@ use memry_desktop::session::{OpenVault, Session};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Wry};
 
+use super::calendar_google;
 use super::error::{CommandError, ErrorKind, log_failure};
 use super::notes::open_vault;
 
@@ -259,6 +262,9 @@ pub async fn calendar_connect_provider(
     const COMMAND: &str = "calendar_connect_provider";
     let (provider, _, connection) = request(input).map_err(|e| thrown(COMMAND, &e))?;
     let open = open_vault(&app)?;
+    if provider == GOOGLE {
+        return calendar_google::connect(&app, &open).await;
+    }
     let accounts = accounts(&app)?;
     if provider != CALDAV {
         return answer(
@@ -365,6 +371,9 @@ pub async fn calendar_disconnect_provider(
     const COMMAND: &str = "calendar_disconnect_provider";
     let (provider, account_id, _) = request(input).map_err(|e| thrown(COMMAND, &e))?;
     let open = open_vault(&app)?;
+    if provider == GOOGLE {
+        return calendar_google::disconnect(&app, &open, account_id.as_deref()).await;
+    }
     let accounts = accounts(&app)?;
     let failure = if provider == CALDAV {
         accounts

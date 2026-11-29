@@ -997,6 +997,11 @@ export const commands = {
 	 *  that is not here (the note stays kept).
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
+	/**
+	 *  Generates the sandbox vault when it is missing, left over from another app version, or
+	 *  `reset`, and resolves to its path. Switching into it stays `vault_switch`.
+	 */
+	vaultPrepareSandbox: (reset: boolean | null) => __TAURI_INVOKE<PrepareSandboxResponse>("vault_prepare_sandbox", { reset }),
 	/**  `inbox:retry-transcription`: transcribes a voice memo again and resolves when it is done. */
 	inboxRetryTranscription: (itemId: string) => __TAURI_INVOKE<TranscriptionResult>("inbox_retry_transcription", { itemId }),
 	/**
@@ -1056,6 +1061,12 @@ export const commands = {
 	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
 	 */
 	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
+	/**  `inbox:bulkArchive`: a schema refusal rejects. */
+	inboxBulkArchive: (input: BulkArchiveInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_archive", { input }),
+	/**  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do. */
+	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
+	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
+	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
 	/**  `inbox:addTag`: device-local, no event and no push. */
 	inboxAddTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_add_tag", { itemId, tag }),
 	/**  `inbox:archive`, tracked as `inbox_archived`. */
@@ -1076,25 +1087,6 @@ export const commands = {
 	inboxUpdate: (input: InboxUpdateInput) => __TAURI_INVOKE<CaptureResponse>("inbox_update", { input }),
 	/**  `inbox:get`: one live capture, or `null`. */
 	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
-	/**  `inbox:getFilingHistory`. */
-	inboxGetFilingHistory: (input: FilingHistoryInput | null) => __TAURI_INVOKE<FilingHistoryResponse>("inbox_get_filing_history", { input }),
-	/**  `inbox:getJobs`. */
-	inboxGetJobs: (input: InboxJobListInput | null) => __TAURI_INVOKE<InboxJobsResponse>("inbox_get_jobs", { input }),
-	/**
-	 *  `inbox:getPatterns`: the empty pattern when the inbox cannot open (no vault, no device
-	 *  identity) or the read fails, as desktop's two `try`/`catch` blocks answer.
-	 */
-	inboxGetPatterns: () => __TAURI_INVOKE<CapturePatternView>("inbox_get_patterns"),
-	/**  `inbox:getStaleThreshold`: the default while no vault is open, as desktop's read does. */
-	inboxGetStaleThreshold: () => __TAURI_INVOKE<number>("inbox_get_stale_threshold"),
-	/**  `inbox:getStats`. */
-	inboxGetStats: () => __TAURI_INVOKE<InboxStatsView>("inbox_get_stats"),
-	/**  `inbox:getTags`. */
-	inboxGetTags: () => __TAURI_INVOKE<InboxTagCount[]>("inbox_get_tags"),
-	/**  `inbox:listArchived`. */
-	inboxListArchived: (input: ListArchivedInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list_archived", { input }),
-	/**  `inbox:setStaleThreshold`: clamped to 1..=365 days. */
-	inboxSetStaleThreshold: (days: number | null) => __TAURI_INVOKE<InboxSuccess>("inbox_set_stale_threshold", { days }),
 	/**  `inbox:list`. */
 	inboxList: (input: InboxListInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list", { input }),
 	/**
@@ -1133,6 +1125,10 @@ export const commands = {
 	tasksUnarchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_unarchive", { id }),
 	tasksUncomplete: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_uncomplete", { id }),
 	tasksUpdate: (input: TaskUpdateInput) => __TAURI_INVOKE<TaskMutation>("tasks_update", { input }),
+	/**  `tasks:project-capture-url`. */
+	tasksProjectCaptureUrl: (input: ProjectCaptureUrlInput) => __TAURI_INVOKE<CaptureUrlResult>("tasks_project_capture_url", { input }),
+	/**  `tasks:project-import-files`. */
+	tasksProjectImportFiles: (input: ProjectImportFilesInput) => __TAURI_INVOKE<ImportFilesToProjectResult>("tasks_project_import_files", { input }),
 	tasksProjectArchive: (id: string) => __TAURI_INVOKE<ProjectMutation>("tasks_project_archive", { id }),
 	tasksProjectCreate: (input: ProjectCreateInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_create", { input }),
 	tasksProjectDelete: (id: string) => __TAURI_INVOKE<ProjectMutation>("tasks_project_delete", { id }),
@@ -1313,6 +1309,7 @@ export const events = {
 	inboxReviewDueEvent: makeEvent<InboxReviewDueEvent, InboxReviewDueEvent>("inbox-review-due-event"),
 	inboxReviewOpenEvent: makeEvent<InboxReviewOpenEvent, InboxReviewOpenEvent>("inbox-review-open-event"),
 	inboxSnoozeDueEvent: makeEvent<InboxSnoozeDueEvent, InboxSnoozeDueEvent>("inbox-snooze-due-event"),
+	inboxSnoozedEvent: makeEvent<InboxSnoozedEvent, InboxSnoozedEvent>("inbox-snoozed-event"),
 	inboxUpdatedEvent: makeEvent<InboxUpdatedEvent, InboxUpdatedEvent>("inbox-updated-event"),
 	journalEntryCreatedEvent: makeEvent<JournalEntryCreatedEvent, JournalEntryCreatedEvent>("journal-entry-created-event"),
 	journalEntryDeletedEvent: makeEvent<JournalEntryDeletedEvent, JournalEntryDeletedEvent>("journal-entry-deleted-event"),
@@ -1942,9 +1939,20 @@ export type BuiltInColumnView = {
 	type: string,
 };
 
+/**  `BulkArchiveSchema`. */
+export type BulkArchiveInput = {
+	itemIds: string[],
+};
+
 /**  `BulkIdsSchema`. */
 export type BulkIdsInput = {
 	ids: string[],
+};
+
+/**  One refused item of a bulk edit; `itemId` is `""` for a refused request. */
+export type BulkItemError = {
+	itemId: string,
+	error: string,
 };
 
 /**  `BulkMoveSchema`. */
@@ -1958,6 +1966,29 @@ export type BulkMutation = {
 	success: boolean,
 	count: number,
 	error?: string | null,
+};
+
+/**  `BulkResponse`. */
+export type BulkResponse = {
+	success: boolean,
+	processedCount: number,
+	errors: BulkItemError[],
+};
+
+/**
+ *  `handleBulkSnooze`'s input. Desktop checks it by hand, not with a schema, and answers a
+ *  missing field with `success: false`.
+ */
+export type BulkSnoozeInput = {
+	itemIds?: string[] | null,
+	snoozeUntil?: string | null,
+	reason?: string | null,
+};
+
+/**  `BulkTagSchema`. */
+export type BulkTagInput = {
+	itemIds: string[],
+	tags: string[],
 };
 
 /**  `CalendarProjectionBinding`. */
@@ -2460,14 +2491,6 @@ export type CaptionRect = {
 	height: number | null,
 };
 
-/**  Desktop's `CapturePattern`: `timeHeatmap[hour][day]`, Monday = 0. */
-export type CapturePatternView = {
-	timeHeatmap: number[][],
-	typeDistribution: InboxTypeShare[],
-	topDomains: InboxDomainCount[],
-	topTags: InboxTagCount[],
-};
-
 /**  `CaptureResponse`. */
 export type CaptureResponse = {
 	success: boolean,
@@ -2484,6 +2507,13 @@ export type CaptureTextInput = {
 	tags?: string[] | null,
 	force?: boolean | null,
 	source?: string | null,
+};
+
+/**  `CaptureUrlResult`. */
+export type CaptureUrlResult = {
+	success: boolean,
+	noteId?: string | null,
+	error?: string | null,
 };
 
 /**  A category's slot after a drag. */
@@ -2937,29 +2967,6 @@ export type FileView = {
 	transcriptionStatus: TranscriptionStatus | null,
 };
 
-/**  Desktop's `FilingHistoryEntry`. */
-export type FilingHistoryEntryView = {
-	id: string,
-	itemId: string,
-	itemType: string,
-	itemTitle: string,
-	filedTo: string,
-	filedAction: string,
-	filedAt: string,
-	tags: string[],
-};
-
-/**  `GetFilingHistorySchema`. */
-export type FilingHistoryInput = {
-	/**  1..=100, default 20. */
-	limit?: number | null,
-};
-
-/**  `FilingHistoryResponse`. */
-export type FilingHistoryResponse = {
-	entries: FilingHistoryEntryView[],
-};
-
 /**  A relation target no object matches: accepting creates a note with this title and tag. */
 export type FillCreate = {
 	title: string,
@@ -3337,6 +3344,13 @@ export type ImportFilesResult = {
 	importedFiles: ImportedFileInfo[],
 };
 
+/**  `ImportFilesToProjectResult`. */
+export type ImportFilesToProjectResult = {
+	success: boolean,
+	linked: string[],
+	failed: ProjectImportFailure[],
+};
+
 /**
  *  The Readwise run started, moved on, ended or failed (`import:readwise:status-changed`): the
  *  page reads the status again.
@@ -3358,13 +3372,6 @@ export type InboxActionResponse = {
 	error?: string | null,
 };
 
-/**  `InboxAgeDistribution`. */
-export type InboxAgeDistribution = {
-	fresh: number,
-	aging: number,
-	stale: number,
-};
-
 /**  `InboxArchivedEvent`: capture `id` was archived (`inbox:archived`). */
 export type InboxArchivedEvent = {
 	id: string,
@@ -3373,12 +3380,6 @@ export type InboxArchivedEvent = {
 /**  A capture was written (`inbox:captured`): the item as the inbox list shows it. */
 export type InboxCapturedEvent = {
 	item: InboxListItemView,
-};
-
-/**  `{ domain, count }`. */
-export type InboxDomainCount = {
-	domain: string,
-	count: number,
 };
 
 /**
@@ -3398,6 +3399,8 @@ export type InboxItemChanges = {
 	filedAt?: string | null,
 	filedTo?: string | null,
 	filedAction?: string | null,
+	/**  The tags a bulk tag edit asked for, as sent. */
+	tags?: string[] | null,
 };
 
 /**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
@@ -3433,36 +3436,6 @@ export type InboxItemView = {
 	captureSource: string | null,
 	tags: string[],
 	isStale: boolean,
-};
-
-/**  `InboxJobListSchema`. */
-export type InboxJobListInput = {
-	itemIds?: string[] | null,
-	statuses?: string[] | null,
-};
-
-/**  Desktop's `InboxJob`. Dates are ISO 8601 in UTC. */
-export type InboxJobView = {
-	id: string,
-	itemId: string,
-	type: string,
-	status: string,
-	runAt: string,
-	attempts: number,
-	maxAttempts: number,
-	/**  The core keeps no job payload or result: always `null`. */
-	payload: Value | null,
-	result: Value | null,
-	lastError: string | null,
-	startedAt: string | null,
-	completedAt: string | null,
-	createdAt: string,
-	updatedAt: string,
-};
-
-/**  `InboxJobsResponse`. */
-export type InboxJobsResponse = {
-	jobs: InboxJobView[],
 };
 
 /**  The link preview `inbox:metadata-complete` carries. */
@@ -3578,41 +3551,10 @@ export type InboxSnoozeDueEvent = {
 	items: SnoozeDueItem[],
 };
 
-/**  Desktop's `InboxStats`. */
-export type InboxStatsView = {
-	totalItems: number,
-	itemsByType: { [key in string]: number },
-	staleCount: number,
-	snoozedCount: number,
-	processedToday: number,
-	capturedToday: number,
-	/**  Minutes. */
-	avgTimeToProcess: number,
-	capturedThisWeek: number,
-	processedThisWeek: number,
-	captureProcessRatio: number | null,
-	ageDistribution: InboxAgeDistribution,
-	oldestItemDays: number,
-	currentStreak: number,
-};
-
-/**  `{ success }`. */
-export type InboxSuccess = {
-	success: boolean,
-};
-
-/**  `{ tag, count }`. */
-export type InboxTagCount = {
-	tag: string,
-	count: number,
-};
-
-/**  One `typeDistribution` entry; `trend` is always `stable`, as desktop answers. */
-export type InboxTypeShare = {
-	type: string,
-	count: number,
-	percentage: number,
-	trend: string,
+/**  `InboxSnoozedEvent`: capture `id` was snoozed until `snoozeUntil` (`inbox:snoozed`). */
+export type InboxSnoozedEvent = {
+	id: string,
+	snoozeUntil: string,
 };
 
 /**  `InboxUpdateSchema`. */
@@ -3993,14 +3935,6 @@ export type LinkingQrView = {
 	sessionId: string,
 	/**  Epoch seconds, as the server sent it. */
 	expiresAt: number,
-};
-
-/**  `ListArchivedSchema`. */
-export type ListArchivedInput = {
-	search?: string | null,
-	/**  1..=200, default 50. */
-	limit?: number | null,
-	offset?: number | null,
 };
 
 /**
@@ -4681,6 +4615,11 @@ export type PortalsUsageChangedEvent = {
 	noteIds: string[],
 };
 
+/**  `PrepareSandboxResponse` (`packages/contracts/src/vault-api.ts:172`). */
+export type PrepareSandboxResponse = {
+	path: string,
+};
+
 /**  `PRESET_KEYS`. */
 export type PresetKey = "person" | "company" | "meeting" | "book";
 
@@ -4716,6 +4655,12 @@ export type PreviewTagView = {
 	color: string,
 };
 
+/**  `ProjectCaptureUrlSchema`. */
+export type ProjectCaptureUrlInput = {
+	projectId: string,
+	url: string,
+};
+
 /**  `ProjectContents['counts']`. */
 export type ProjectContentCounts = {
 	notes: number,
@@ -4748,6 +4693,22 @@ export type ProjectCreatedEvent = {
 /**  A project was deleted with its tasks (`tasks:project-deleted`). */
 export type ProjectDeletedEvent = {
 	id: string,
+};
+
+/**
+ *  One entry of `ImportFilesToProjectResult.failed`: `path` is empty for a file the copy never
+ *  placed.
+ */
+export type ProjectImportFailure = {
+	path: string,
+	error: string,
+};
+
+/**  `ProjectImportFilesSchema`. */
+export type ProjectImportFilesInput = {
+	projectId: string,
+	sourcePaths: string[],
+	plainChecklists?: boolean | null,
 };
 
 /**  `ProjectLinkItemSchema`; `itemType` is `note`, `calendar_event` or `file`. */

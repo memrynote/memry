@@ -178,12 +178,18 @@ impl Session {
         } else {
             counted.count
         };
-        let stored = match self
-            .inner
-            .registry
-            .record_open(&path_text, now_ms(), note_count)
-        {
-            Ok(stored) => Some(stored),
+        // The sandbox stays out of the vault list and out of "last vault", so a relaunch lands
+        // back on the user's own vault (`vault/index.ts:1013`).
+        let recorded = if self.inner.registry.is_sandbox(path) {
+            Ok(None)
+        } else {
+            self.inner
+                .registry
+                .record_open(&path_text, now_ms(), note_count)
+                .map(Some)
+        };
+        let stored = match recorded {
+            Ok(stored) => stored,
             Err(error) => {
                 tracing::error!(%error, "the vault registry was not updated");
                 self.emit(SessionEvent::Error {

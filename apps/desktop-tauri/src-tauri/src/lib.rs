@@ -90,6 +90,7 @@ pub fn register_stages() {
     startup::register(Stage::Handlers, "mount events", mount_events);
     shell::drop_stage::register_stages();
     commands::notes_import::register_stages();
+    commands::project_capture::register_stages();
     shell::vault_boot::register_stages();
     shell::account_sync::register_stages();
     shell::inbox_review::register_stages();

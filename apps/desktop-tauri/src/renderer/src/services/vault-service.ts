@@ -102,9 +102,8 @@ function newestStatus(wire: WireStatus): VaultStatus {
 }
 
 /**
- * Vault service for the renderer. The picker, the registry, the lifecycle and the config go
- * to the Rust `vault_*` commands; embeds, the sandbox and the account vault download stay on
- * `window.api.vault` until Steps 12, 19 and 32 port them.
+ * Vault service for the renderer. The picker, the registry, the lifecycle, the config and the
+ * sandbox go to the Rust `vault_*` commands.
  */
 export const vaultService: VaultClientAPI = {
   /**
@@ -226,7 +225,7 @@ export const vaultService: VaultClientAPI = {
    * Generate the sandbox vault when missing, stale or `reset`; resolves to its path.
    */
   prepareSandbox: (reset?: boolean): Promise<{ path: string }> => {
-    return window.api.vault.prepareSandbox(reset)
+    return commands.vaultPrepareSandbox(reset ?? null)
   }
 }
 
