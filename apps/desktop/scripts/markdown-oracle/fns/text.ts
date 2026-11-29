@@ -113,8 +113,8 @@ function swap(value: unknown, direction: 0 | 1): unknown {
 
 /** Runs `fn` on the arguments with the process words real, and shows the result (awaited, if a promise) with them fixed. */
 export function fixed<A extends unknown[]>(fn: (...args: A) => unknown): (...args: A) => unknown {
-  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- swap maps JSON to JSON of the same shape
   return (...args) => {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- swap maps JSON to JSON of the same shape
     const result = fn(...(swap(args, 0) as A))
     return result instanceof Promise
       ? result.then((value: unknown) => swap(value, 1))
