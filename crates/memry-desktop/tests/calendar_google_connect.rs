@@ -240,4 +240,92 @@ async fn a_vault_closed_during_the_consent_takes_no_write() {
         .unwrap_err();
     assert!(matches!(error, GoogleAccountError::Closed), "{error:?}");
     assert!(google_sources(&open).is_empty());
+    assert_eq!(
+        rig.fake.secret("refresh-token"),
+        None,
+        "no orphan token stays"
+    );
+    assert_eq!(rig.fake.seen("/revoke").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_closed_vault_keeps_the_token_of_an_account_connected_before() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+    let session = rig.session.clone();
+    let closing: Box<OpenBrowser> = {
+        let answer = browser(&Opened::default(), Some("code=c"));
+        Box::new(move |consent: &str| {
+            session.close();
+            answer(consent)
+        })
+    };
+    let error = rig
+        .accounts
+        .connect(&rig.session, &open, &*closing)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, GoogleAccountError::Closed), "{error:?}");
+    assert_eq!(rig.fake.secret("refresh-token").as_deref(), Some("ref-1"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sign_out_revokes_and_forgets_the_tokens_and_keeps_the_rows() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+
+    assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 1);
+    assert_eq!(rig.fake.secret("refresh-token"), None);
+    assert_eq!(rig.fake.secret("access-token"), None);
+    assert_eq!(rig.fake.seen("/revoke").len(), 1);
+    assert!(
+        google_sources(&open)
+            .iter()
+            .all(|s| s.archived_at.is_none()),
+        "the synced rows stay for the other devices"
+    );
+    // `listGoogleAccountIds`: every live account is gone through, token or not.
+    assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sign_out_forgets_an_access_token_left_without_its_refresh_token() {
+    use memry_desktop::seams::secure_store::GenericSecrets;
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+    rig.fake
+        .secrets
+        .delete_secret(SERVICE, &format!("refresh-token-{EMAIL}"))
+        .unwrap();
+
+    assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 1);
+    assert_eq!(rig.fake.secret("access-token"), None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_closed_vault_keeps_the_token_another_vault_connected() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let elsewhere = rig.open("elsewhere").await;
+    rig.connect(&elsewhere).await.unwrap();
+    rig.session.close();
+    let open = rig.open("vault").await;
+    let session = rig.session.clone();
+    let closing: Box<OpenBrowser> = {
+        let answer = browser(&Opened::default(), Some("code=c"));
+        Box::new(move |consent: &str| {
+            session.close();
+            answer(consent)
+        })
+    };
+    let error = rig
+        .accounts
+        .connect(&rig.session, &open, &*closing)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, GoogleAccountError::Closed), "{error:?}");
+    assert_eq!(rig.fake.secret("refresh-token").as_deref(), Some("ref-1"));
+    assert!(rig.fake.seen("/revoke").is_empty(), "the grant stays");
 }

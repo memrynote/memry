@@ -330,6 +330,9 @@ pub async fn calendar_refresh_provider(
     let source_id = input.source_id.clone();
     let (provider, account_id, _) = request(input).map_err(|e| thrown(COMMAND, &e))?;
     let open = open_vault(&app)?;
+    if provider == GOOGLE {
+        return calendar_google::refresh(&app, &open).await;
+    }
     let accounts = accounts(&app)?;
     if provider != CALDAV {
         return answer(
