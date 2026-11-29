@@ -267,6 +267,34 @@ fn a_held_vault_folder_is_skipped_and_the_next_name_is_taken() {
     assert!(folder.join(".memry/core/data.db").is_file());
 }
 
+/// The held vault's folder was deleted: the name is free on disk but the vault is still held, so
+/// the download takes the next name at once. No folder is made under the held name, so a crash
+/// cannot leave an empty one behind, and a held name never aborts the download.
+#[cfg(unix)]
+#[test]
+fn a_held_vault_whose_folder_is_gone_is_skipped_without_making_its_folder() {
+    let f = fixture();
+    cache(&f, json!([{ "vaultUuid": "uuid-work", "name": "Work" }]));
+    let session = with_session(&f);
+    let parent = f.dir.path().join("Memry");
+    let held = parent.join("work");
+    std::fs::create_dir_all(&held).unwrap();
+    session.open(&held, OpenSource::Select).unwrap();
+    let _thread = session.current().unwrap().vault;
+    session.close();
+    std::fs::remove_dir_all(&held).unwrap();
+
+    let target = f
+        .account
+        .prepare_vault_download(&session, "uuid-work", &parent)
+        .unwrap();
+
+    let folder = parent.join("work-2");
+    assert_eq!(target, DownloadTarget::Provisioned(folder.clone()));
+    assert!(folder.join(".memry/core/data.db").is_file());
+    assert!(!held.exists());
+}
+
 /// Windows refuses a folder named after a device (`CON`, `NUL`, `COM1`, ...): a vault named like one downloads into `<slug>-vault`, on every OS, so one name
 /// maps to one folder everywhere.
 #[test]
@@ -293,6 +321,9 @@ fn a_vault_named_like_a_windows_device_downloads_into_a_suffixed_folder() {
         ("prn ", "prn-vault"),
         ("aux.txt", "aux-txt"),
         ("Console", "console"),
+        ("com", "com"),
+        ("com10", "com10"),
+        ("con-2", "con-2"),
     ] {
         assert_eq!(
             suggest_vault_folder("u", Some(name), &parent),

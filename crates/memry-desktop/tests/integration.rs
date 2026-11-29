@@ -20,6 +20,8 @@ mod svg_inert;
 mod unsplash_server;
 mod vault_env;
 
+#[path = "account_device_keys.rs"]
+mod account_device_keys;
 #[path = "account_key_check.rs"]
 mod account_key_check;
 #[path = "account_oauth.rs"]
@@ -46,6 +48,8 @@ mod agent_mcp;
 mod agent_mcp_http;
 #[path = "agent_mcp_parts.rs"]
 mod agent_mcp_parts;
+#[path = "agent_read_inbox.rs"]
+mod agent_read_inbox;
 #[path = "agent_read_notes.rs"]
 mod agent_read_notes;
 #[path = "agent_read_tools.rs"]
@@ -144,6 +148,8 @@ mod calendar_eventkit;
 mod calendar_feeds;
 #[path = "calendar_google.rs"]
 mod calendar_google;
+#[path = "calendar_google_connect.rs"]
+mod calendar_google_connect;
 #[path = "calendar_ics_fetch.rs"]
 mod calendar_ics_fetch;
 #[path = "calendar_settings.rs"]
@@ -154,6 +160,8 @@ mod canvas_assets;
 mod canvas_files;
 #[path = "canvas_folders.rs"]
 mod canvas_folders;
+#[path = "canvas_mirror.rs"]
+mod canvas_mirror;
 #[path = "canvas_reconcile.rs"]
 mod canvas_reconcile;
 #[path = "canvas_service.rs"]
@@ -237,6 +245,8 @@ mod icons;
 mod image_embedding_lane;
 #[path = "image_processing.rs"]
 mod image_processing;
+#[path = "import_checklist.rs"]
+mod import_checklist;
 #[path = "import_copy.rs"]
 mod import_copy;
 #[path = "import_runner.rs"]
@@ -461,6 +471,8 @@ mod property_usage;
 mod reminder_commands;
 #[path = "reminder_scheduler.rs"]
 mod reminder_scheduler;
+#[path = "sandbox_generator.rs"]
+mod sandbox_generator;
 #[path = "sanitize_svg_inert.rs"]
 mod sanitize_svg_inert;
 #[path = "sanitize_svg_untrusted.rs"]

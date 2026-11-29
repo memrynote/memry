@@ -83,6 +83,15 @@ impl GoogleAuth {
         Self::with_timeout(config, http, credentials, REQUEST_TIMEOUT)
     }
 
+    /// The app's: the build's client over [`crate::http::client`].
+    pub fn for_app(config: &RuntimeConfig, credentials: Arc<ProviderCredentials>) -> Arc<Self> {
+        Self::new(
+            GoogleClientConfig::from_runtime(config),
+            crate::http::client(),
+            credentials,
+        )
+    }
+
     /// [`Self::new`] with another request deadline, for tests.
     #[doc(hidden)]
     pub fn with_timeout(

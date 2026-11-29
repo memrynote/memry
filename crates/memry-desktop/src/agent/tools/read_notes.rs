@@ -38,7 +38,7 @@ fn normalized(path: &str) -> &str {
 }
 
 /// `folderPathFromNotePath`: the note's folder, `None` at the vault root.
-fn folder_of(note_path: &str) -> Option<String> {
+pub(super) fn folder_of(note_path: &str) -> Option<String> {
     let parent = note_path.rsplit_once('/').map_or("", |(parent, _)| parent);
     Some(normalized(parent).to_owned()).filter(|folder| !folder.is_empty())
 }

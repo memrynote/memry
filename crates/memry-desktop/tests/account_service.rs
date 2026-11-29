@@ -17,7 +17,7 @@ use memry_core::seams::transport::{
 };
 use memry_desktop::account::otp_clipboard::{OtpClipboardWatch, POLL, TIMEOUT};
 use memry_desktop::account::{AccountError, AccountService, device};
-use memry_desktop::registry::config::AppConfig;
+use memry_desktop::registry::config::{AppConfig, ConfigError};
 use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::telemetry::ios_beta::{self, IosBetaJoinInput, IosBetaSource};
 use memry_desktop::telemetry::report::{self, FeedbackSubmit};
@@ -131,7 +131,8 @@ pub(crate) struct Keychain {
     master_locked: bool,
     /// The master key read errs (a keychain that does not answer) while set.
     pub(crate) master_unreadable: AtomicBool,
-    pub(crate) master_reads: std::sync::atomic::AtomicUsize,
+    /// The device signing key read errs while set.
+    pub(crate) signing_unreadable: AtomicBool,
     pub(crate) access_locked: AtomicBool,
     pub(crate) undeletable: Mutex<Vec<SecureStoreKey>>,
     unsettable: Mutex<Vec<SecureStoreKey>>,
@@ -141,12 +142,11 @@ pub(crate) struct Keychain {
 
 impl SecureStore for Keychain {
     fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
-        if key == SecureStoreKey::MasterKey {
-            self.master_reads.fetch_add(1, Ordering::SeqCst);
-        }
         if (key == SecureStoreKey::MasterKey
             && (self.master_locked || self.master_unreadable.load(Ordering::SeqCst)))
             || (key == SecureStoreKey::AccessToken && self.access_locked.load(Ordering::SeqCst))
+            || (key == SecureStoreKey::DeviceSigningKey
+                && self.signing_unreadable.load(Ordering::SeqCst))
         {
             return Err(SecureStoreError::Locked);
         }
@@ -342,6 +342,12 @@ async fn a_known_device_signs_back_in_without_the_phrase_and_records_its_server_
         f.sync("accountKeyVerifier"),
         keys::account_key_verifier(&MASTER).unwrap().as_str()
     );
+    let (public, _) = sodium::sign_seed_keypair(&[7; 32]).unwrap();
+    assert_eq!(
+        f.sync("signingPublicKey"),
+        keys::base64_encode(&public).as_str(),
+        "the key the server registered, for the launch check"
+    );
 }
 
 #[tokio::test]
@@ -408,19 +414,20 @@ async fn a_failed_registration_keeps_the_device_key_it_had() {
     );
 }
 
-/// A master key the keychain refuses after setup published the keys fails the setup, and the
-/// phrase stays held for the user (as Electron does).
+/// A master key the keychain refuses fails the setup before the keys are published: the phrase
+/// stays held (as Electron holds it) and no unconfirmed phrase is recorded for a later sign-in.
 #[tokio::test]
 async fn a_refused_master_key_write_keeps_the_phrase_held() {
     let f = fixture(Keychain::default());
     f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
-    f.script.answer(200, json!({ "success": true }));
     f.keychain.refuse_set(&[SecureStoreKey::MasterKey]);
 
     f.service.setup_new_account().await.unwrap_err();
 
     assert!(f.service.recovery_phrase().is_some());
+    assert!(!f.script.called("/auth/setup"));
+    assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
 }
 
 #[tokio::test]
@@ -433,6 +440,15 @@ async fn first_device_setup_stores_the_key_and_holds_the_phrase_until_confirmed(
     let device = f.service.setup_new_account().await.unwrap();
 
     assert_eq!(device, "server-device-1");
+    let signing = f
+        .keychain
+        .get(SecureStoreKey::DeviceSigningKey)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        f.sync("signingPublicKey"),
+        keys::base64_encode(&signing[32..]).as_str()
+    );
     let master = f.keychain.get(SecureStoreKey::MasterKey).unwrap().unwrap();
     assert_eq!(
         f.sync("accountKeyVerifier"),
@@ -446,6 +462,41 @@ async fn first_device_setup_stores_the_key_and_holds_the_phrase_until_confirmed(
     f.service.confirm_recovery_phrase(true).unwrap();
     assert_eq!(f.sync("recoveryPhraseConfirmed"), true);
     assert!(f.service.recovery_phrase().is_none());
+}
+
+/// A crash once the server may have accepted the new account's keys, before anyone saw the
+/// phrase, comes back signed in and asking for the phrase to be confirmed, so the launch opens the
+/// recovery step (`CHECK_RECOVERY_PENDING`) instead of syncing an account nobody holds a phrase for.
+#[tokio::test]
+async fn a_crash_while_the_keys_are_published_reopens_the_unconfirmed_phrase() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
+    f.answer_registration("server-device-1");
+    let _accepted = f.script.held_answer(200, json!({ "success": true }));
+    let service = Arc::new(f.service);
+    let setup = tokio::spawn({
+        let service = service.clone();
+        async move { service.setup_new_account().await }
+    });
+    while !f.script.called("/auth/setup") {
+        tokio::task::yield_now().await;
+    }
+    setup.abort();
+    assert!(setup.await.unwrap_err().is_cancelled());
+
+    let relaunched = AccountService::new(
+        Arc::new(Script::default()),
+        f.keychain.clone(),
+        "https://sync.test".into(),
+        device::descriptor("1.0.0"),
+        Arc::new(AppConfig::load(f._dir.path().join("memry-config.json"))),
+    )
+    .unwrap();
+    let info = relaunched.info();
+
+    assert!(info.signed_in);
+    assert!(info.needs_recovery_confirmation);
+    assert!(relaunched.recovery_phrase().is_none());
 }
 
 /// A phrase another device set up the account with, and the account's key material for it.
@@ -496,6 +547,7 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
     assert!(f.service.recovery_phrase().is_none());
     assert!(!f.keychain.has(SecureStoreKey::MasterKey));
     assert!(!f.service.info().signed_in);
+    assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
 
     let (phrase, material) = account_phrase();
     f.script.answer(200, material.clone());
@@ -507,6 +559,7 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
     assert!(f.keychain.has(SecureStoreKey::MasterKey));
     assert_eq!(f.sync("accountKeyVerifier"), material["keyVerifier"]);
     assert!(f.service.info().signed_in);
+    assert!(!f.service.info().needs_recovery_confirmation);
 }
 
 /// A setup that failed before a device was registered gives way to a new sign-in without a
@@ -559,22 +612,79 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
     );
 }
 
-/// Once the keys may be published, a config that cannot be written does not take the phrase
-/// with it: the phrase waits and the master key is stored (`device-registration.ts:178-187`).
+/// The unconfirmed-phrase flag is what keeps sync closed while the new key is unpublished: a
+/// config that refuses it fails the setup before the master key is stored or the keys are
+/// published, so sync never opens under a key the server may refuse.
 #[tokio::test]
-async fn a_config_write_that_fails_after_setup_keeps_the_phrase() {
+async fn a_phrase_flag_the_config_refuses_stops_setup_before_the_keys_are_published() {
     let f = fixture(Keychain::default());
     f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
     f.script.answer(200, json!({ "success": true }));
     std::fs::write(f._dir.path().join("memry-config.json"), "[]").unwrap();
 
-    let device = f.service.setup_new_account().await.unwrap();
+    let error = f.service.setup_new_account().await.unwrap_err();
 
-    assert_eq!(device, "server-device-1");
-    assert!(f.keychain.has(SecureStoreKey::MasterKey));
-    let phrase = f.service.recovery_phrase().expect("the phrase waits");
-    assert_eq!(phrase.split_whitespace().count(), 24);
+    assert!(matches!(error, AccountError::Config(_)), "{error:?}");
+    assert!(!f.keychain.has(SecureStoreKey::MasterKey));
+    assert!(!f.script.called("/auth/setup"));
+    assert!(f.service.recovery_phrase().is_none());
+    assert!(!f.service.info().signed_in);
+}
+
+/// A 409 whose master key cannot be deleted still sends the user to the account's phrase; the
+/// unconfirmed flag stays, so sync stays closed under the refused key.
+#[tokio::test]
+async fn a_refused_setup_whose_key_cannot_be_deleted_still_asks_for_the_accounts_phrase() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
+    f.answer_registration("server-device-1");
+    let refused = f
+        .script
+        .held_answer(409, json!({ "error": "ALREADY_SET_UP" }));
+    let service = Arc::new(f.service);
+    let setup = tokio::spawn({
+        let service = service.clone();
+        async move { service.setup_new_account().await }
+    });
+    while !f.script.called("/auth/setup") {
+        tokio::task::yield_now().await;
+    }
+    f.keychain.refuse_delete(&[SecureStoreKey::MasterKey]);
+    refused.notify_one();
+
+    let error = setup.await.unwrap().unwrap_err();
+
+    assert!(matches!(error, AccountError::SetupConflict), "{error:?}");
+    assert!(service.recovery_phrase().is_none());
+    let config = f.config.read(|c| c.get("sync").cloned()).unwrap();
+    assert_eq!(config["recoveryPhraseConfirmed"], Value::Bool(false));
+    assert_eq!(service.sync_facts(), (true, false));
+}
+
+/// A setup that crashed before `/auth/setup` reached the server leaves an unconfirmed-phrase flag
+/// for a phrase that is not the account's; linking with the account's phrase clears it, so the
+/// device is signed in and syncs instead of asking for a phrase nobody can show.
+#[tokio::test]
+async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
+    let f = fixture(Keychain::default());
+    f.config
+        .update(|c| {
+            c.insert("sync".into(), json!({ "recoveryPhraseConfirmed": false }));
+            Ok::<_, ConfigError>(())
+        })
+        .unwrap();
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, material) = account_phrase();
+    f.script.answer(200, material);
+    f.answer_registration("server-device-1");
+
+    f.service.link_via_recovery(phrase).await.unwrap();
+
+    assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
+    assert!(f.service.info().signed_in);
+    assert!(!f.service.info().needs_recovery_confirmation);
+    assert_eq!(f.service.sync_facts(), (true, true));
 }
 
 #[tokio::test]

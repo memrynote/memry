@@ -10,7 +10,9 @@ use std::time::Duration;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
-use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
+use memry_desktop::calendar_providers::google::auth::{
+    GoogleAuth, GoogleClientConfig, REQUEST_TIMEOUT,
+};
 use memry_desktop::calendar_providers::google::client::{
     GoogleCalendarClient, ListEvents, MAX_BODY,
 };
@@ -28,10 +30,10 @@ const HOSTS: &[&str] = &[
     "oauth2.googleapis.com",
     "www.googleapis.com",
 ];
-const SERVICE: &str = "com.memrynote.memry.calendar.google";
-const EMAIL: &str = "me@example.com";
+pub const SERVICE: &str = "com.memrynote.memry.calendar.google";
+pub const EMAIL: &str = "me@example.com";
 
-fn reply(status: u16, body: Value) -> Reply {
+pub fn reply(status: u16, body: Value) -> Reply {
     Reply::Ok {
         status,
         headers: vec![("content-type", "application/json".to_owned())],
@@ -39,7 +41,7 @@ fn reply(status: u16, body: Value) -> Reply {
     }
 }
 
-fn url_of(seen: &Seen) -> Url {
+pub fn url_of(seen: &Seen) -> Url {
     Url::parse(&format!("https://{}{}", seen.host, seen.target)).unwrap()
 }
 
@@ -53,7 +55,7 @@ fn field(pairs: &[(String, String)], key: &str) -> Option<String> {
     pairs.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
 }
 
-fn tokens(access: &str, refresh: Option<&str>, scope: &str) -> Value {
+pub fn tokens(access: &str, refresh: Option<&str>, scope: &str) -> Value {
     let mut answer =
         json!({"access_token": access, "expires_in": 3599, "scope": scope, "token_type": "Bearer"});
     if let Some(refresh) = refresh {
@@ -62,10 +64,10 @@ fn tokens(access: &str, refresh: Option<&str>, scope: &str) -> Value {
     answer
 }
 
-const GRANTED: &str = "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar";
+pub const GRANTED: &str = "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/calendar";
 
 /// A Google that grants `exchange` for a code and answers the identity and primary calendar.
-fn google(exchange: Value) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
+pub fn google(exchange: Value) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
     move |seen| match (seen.method.as_str(), url_of(seen).path()) {
         ("POST", "/token") => reply(200, exchange.clone()),
         ("POST", "/revoke") => reply(200, json!({})),
@@ -81,14 +83,14 @@ fn google(exchange: Value) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
     }
 }
 
-struct Fake {
-    harness: Harness,
-    secrets: Arc<Secrets>,
-    auth: Arc<GoogleAuth>,
+pub struct Fake {
+    pub harness: Harness,
+    pub secrets: Arc<Secrets>,
+    pub auth: Arc<GoogleAuth>,
 }
 
 impl Fake {
-    async fn new(
+    pub async fn new(
         secret: Option<&str>,
         respond: impl Fn(&Seen) -> Reply + Send + Sync + 'static,
     ) -> Self {
@@ -107,7 +109,7 @@ impl Fake {
         }
     }
 
-    fn secret(&self, key: &str) -> Option<String> {
+    pub fn secret(&self, key: &str) -> Option<String> {
         self.secrets
             .get(SERVICE, &format!("{key}-{EMAIL}"))
             .map(|v| String::from_utf8(v).unwrap())
@@ -124,7 +126,7 @@ impl Fake {
         }
     }
 
-    fn seen(&self, path: &str) -> Vec<Seen> {
+    pub fn seen(&self, path: &str) -> Vec<Seen> {
         self.harness
             .seen()
             .into_iter()
@@ -138,11 +140,11 @@ impl Fake {
 }
 
 /// The consent URL the browser was opened with.
-type Opened = Arc<Mutex<Vec<String>>>;
+pub type Opened = Arc<Mutex<Vec<String>>>;
 
 /// A browser that records the URL and, unless `answer` is `None`, sends the loopback
 /// `?<answer>&state=<state>`.
-fn browser(opened: &Opened, answer: Option<&'static str>) -> Box<OpenBrowser> {
+pub fn browser(opened: &Opened, answer: Option<&'static str>) -> Box<OpenBrowser> {
     let opened = opened.clone();
     Box::new(move |consent: &str| {
         opened.lock().unwrap().push(consent.to_owned());
@@ -671,22 +673,31 @@ async fn an_answer_is_bounded_in_time_size_and_depth() {
     })
     .await;
     fake.seed(Some("t"), Some("r"));
-    let auth = GoogleAuth::with_timeout(
-        GoogleClientConfig::default(),
-        fake.harness.builder().build().unwrap(),
-        Arc::new(ProviderCredentials::new(fake.secrets.clone(), None)),
-        Duration::from_millis(300),
-    );
-    let client = GoogleCalendarClient::new(auth, EMAIL).unwrap();
+    let client_with = |timeout: Duration| {
+        let auth = GoogleAuth::with_timeout(
+            GoogleClientConfig::default(),
+            fake.harness.builder().build().unwrap(),
+            Arc::new(ProviderCredentials::new(fake.secrets.clone(), None)),
+            timeout,
+        );
+        GoogleCalendarClient::new(auth, EMAIL).unwrap()
+    };
     let list = |calendar_id: &str| ListEvents {
         calendar_id: calendar_id.into(),
         ..ListEvents::default()
     };
-    let stalled = client.list_events(&list("stall")).await.unwrap_err();
+    // Only the stall is decided by the deadline, so only it gets a short one. The size and depth
+    // answers carry 32 MiB or a deep tree: on a loaded runner they can take longer than 300 ms to
+    // arrive, and a deadline that fires first hides the bound the case asserts.
+    let stalled = client_with(Duration::from_millis(300))
+        .list_events(&list("stall"))
+        .await
+        .unwrap_err();
     assert!(
         matches!(&stalled, GoogleError::Network(e) if e.is_timeout()),
         "{stalled:?}"
     );
+    let client = client_with(REQUEST_TIMEOUT);
     let huge = client.list_events(&list("huge")).await.unwrap_err();
     assert!(matches!(huge, GoogleError::InvalidResponse), "{huge:?}");
     let deep = client.list_calendars().await.unwrap_err();

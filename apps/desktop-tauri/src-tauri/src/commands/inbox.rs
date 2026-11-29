@@ -19,7 +19,7 @@ use super::error::CommandError;
 use super::notes::open_vault;
 use crate::events::{InboxCapturedEvent, broadcast};
 
-fn opened<R: Runtime>(app: &AppHandle<R>) -> Result<InboxItems, CommandError> {
+pub(super) fn opened<R: Runtime>(app: &AppHandle<R>) -> Result<InboxItems, CommandError> {
     let open = open_vault(app)?;
     let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
     InboxItems::open(&open, store).map_err(|error| CommandError::from_core(&error))

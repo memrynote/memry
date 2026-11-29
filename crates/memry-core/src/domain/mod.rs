@@ -34,6 +34,8 @@ pub mod external_feed;
 // Desktop's attachment text; iOS reads no file text.
 #[cfg(feature = "markdown")]
 pub mod file_text;
+#[cfg(feature = "markdown")]
+pub mod file_text_reads;
 // The desktop note fold cache; iOS folds no note.
 #[cfg(feature = "markdown")]
 pub mod fold_chunks;

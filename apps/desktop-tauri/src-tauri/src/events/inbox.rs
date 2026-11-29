@@ -42,8 +42,9 @@ pub struct InboxSnoozeDueEvent {
     pub items: Vec<SnoozeDueItem>,
 }
 
-/// The capture fields a job wrote (`Partial<InboxItem>`). A field the job did not write is
-/// absent; Electron sent `processingError: null` and `thumbnailPath: null` on a success.
+/// The capture fields a job or an edit wrote (`Partial<InboxItem>`). A field the write did not
+/// touch is absent; Electron sent `processingError: null` and `thumbnailPath: null` on a job's
+/// success. A field an edit cleared (unarchive, undo file) is `null`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct InboxItemChanges {
@@ -59,6 +60,31 @@ pub struct InboxItemChanges {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub content: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub modified_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub viewed_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub archived_at: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub filed_at: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub filed_to: Option<Option<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub filed_action: Option<Option<String>>,
+    /// The tags a bulk tag edit asked for, as sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub tags: Option<Vec<String>>,
 }
 
 impl From<ItemChanges> for InboxItemChanges {
@@ -68,8 +94,34 @@ impl From<ItemChanges> for InboxItemChanges {
             processing_error: changes.processing_error,
             thumbnail_path: changes.thumbnail_path,
             content: changes.content,
+            title: changes.title,
+            modified_at: changes.modified_at,
+            viewed_at: changes.viewed_at,
+            archived_at: changes.archived_at,
+            filed_at: changes.filed_at,
+            filed_to: changes.filed_to,
+            filed_action: changes.filed_action,
+            tags: None,
         }
     }
+}
+
+/// `InboxArchivedEvent`: capture `id` was archived (`inbox:archived`).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event,
+)]
+pub struct InboxArchivedEvent {
+    pub id: String,
+}
+
+/// `InboxSnoozedEvent`: capture `id` was snoozed until `snoozeUntil` (`inbox:snoozed`).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxSnoozedEvent {
+    pub id: String,
+    pub snooze_until: String,
 }
 
 /// `InboxUpdatedEvent`: a job wrote these fields of capture `id`.

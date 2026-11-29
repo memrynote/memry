@@ -997,6 +997,11 @@ export const commands = {
 	 *  that is not here (the note stays kept).
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
+	/**
+	 *  Generates the sandbox vault when it is missing, left over from another app version, or
+	 *  `reset`, and resolves to its path. Switching into it stays `vault_switch`.
+	 */
+	vaultPrepareSandbox: (reset: boolean | null) => __TAURI_INVOKE<PrepareSandboxResponse>("vault_prepare_sandbox", { reset }),
 	/**  `inbox:retry-transcription`: transcribes a voice memo again and resolves when it is done. */
 	inboxRetryTranscription: (itemId: string) => __TAURI_INVOKE<TranscriptionResult>("inbox_retry_transcription", { itemId }),
 	/**
@@ -1056,6 +1061,30 @@ export const commands = {
 	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
 	 */
 	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
+	/**  `inbox:bulkArchive`: a schema refusal rejects. */
+	inboxBulkArchive: (input: BulkArchiveInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_archive", { input }),
+	/**  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do. */
+	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
+	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
+	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
+	/**  `inbox:addTag`: device-local, no event and no push. */
+	inboxAddTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_add_tag", { itemId, tag }),
+	/**  `inbox:archive`, tracked as `inbox_archived`. */
+	inboxArchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_archive", { id }),
+	/**  `inbox:deletePermanent`: a tombstone that syncs, then the capture's files. */
+	inboxDeletePermanent: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_delete_permanent", { id }),
+	/**  `inbox:markViewed`. */
+	inboxMarkViewed: (itemId: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_mark_viewed", { itemId }),
+	/**  `inbox:removeTag`: device-local, no event and no push. */
+	inboxRemoveTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_remove_tag", { itemId, tag }),
+	/**  `inbox:unarchive`. */
+	inboxUnarchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_unarchive", { id }),
+	/**  `inbox:undoArchive`: the archive toast's undo, the same write as `inbox:unarchive`. */
+	inboxUndoArchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_undo_archive", { id }),
+	/**  `inbox:undoFile`: the capture is back in the inbox; the filed note stays. */
+	inboxUndoFile: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_undo_file", { id }),
+	/**  `inbox:update`: title and/or body; a refusal answers `success: false`. */
+	inboxUpdate: (input: InboxUpdateInput) => __TAURI_INVOKE<CaptureResponse>("inbox_update", { input }),
 	/**  `inbox:get`: one live capture, or `null`. */
 	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
 	/**  `inbox:list`. */
@@ -1096,6 +1125,10 @@ export const commands = {
 	tasksUnarchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_unarchive", { id }),
 	tasksUncomplete: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_uncomplete", { id }),
 	tasksUpdate: (input: TaskUpdateInput) => __TAURI_INVOKE<TaskMutation>("tasks_update", { input }),
+	/**  `tasks:project-capture-url`. */
+	tasksProjectCaptureUrl: (input: ProjectCaptureUrlInput) => __TAURI_INVOKE<CaptureUrlResult>("tasks_project_capture_url", { input }),
+	/**  `tasks:project-import-files`. */
+	tasksProjectImportFiles: (input: ProjectImportFilesInput) => __TAURI_INVOKE<ImportFilesToProjectResult>("tasks_project_import_files", { input }),
 	tasksProjectArchive: (id: string) => __TAURI_INVOKE<ProjectMutation>("tasks_project_archive", { id }),
 	tasksProjectCreate: (input: ProjectCreateInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_create", { input }),
 	tasksProjectDelete: (id: string) => __TAURI_INVOKE<ProjectMutation>("tasks_project_delete", { id }),
@@ -1268,6 +1301,7 @@ export const events = {
 	homePageDeletedEvent: makeEvent<HomePageDeletedEvent, HomePageDeletedEvent>("home-page-deleted-event"),
 	homePageUpdatedEvent: makeEvent<HomePageUpdatedEvent, HomePageUpdatedEvent>("home-page-updated-event"),
 	importReadwiseStatusChangedEvent: makeEvent<ImportReadwiseStatusChangedEvent, ImportReadwiseStatusChangedEvent>("import-readwise-status-changed-event"),
+	inboxArchivedEvent: makeEvent<InboxArchivedEvent, InboxArchivedEvent>("inbox-archived-event"),
 	inboxCapturedEvent: makeEvent<InboxCapturedEvent, InboxCapturedEvent>("inbox-captured-event"),
 	inboxMetadataCompleteEvent: makeEvent<InboxMetadataCompleteEvent, InboxMetadataCompleteEvent>("inbox-metadata-complete-event"),
 	inboxOpenItemEvent: makeEvent<InboxOpenItemEvent, InboxOpenItemEvent>("inbox-open-item-event"),
@@ -1275,6 +1309,7 @@ export const events = {
 	inboxReviewDueEvent: makeEvent<InboxReviewDueEvent, InboxReviewDueEvent>("inbox-review-due-event"),
 	inboxReviewOpenEvent: makeEvent<InboxReviewOpenEvent, InboxReviewOpenEvent>("inbox-review-open-event"),
 	inboxSnoozeDueEvent: makeEvent<InboxSnoozeDueEvent, InboxSnoozeDueEvent>("inbox-snooze-due-event"),
+	inboxSnoozedEvent: makeEvent<InboxSnoozedEvent, InboxSnoozedEvent>("inbox-snoozed-event"),
 	inboxUpdatedEvent: makeEvent<InboxUpdatedEvent, InboxUpdatedEvent>("inbox-updated-event"),
 	journalEntryCreatedEvent: makeEvent<JournalEntryCreatedEvent, JournalEntryCreatedEvent>("journal-entry-created-event"),
 	journalEntryDeletedEvent: makeEvent<JournalEntryDeletedEvent, JournalEntryDeletedEvent>("journal-entry-deleted-event"),
@@ -1904,9 +1939,20 @@ export type BuiltInColumnView = {
 	type: string,
 };
 
+/**  `BulkArchiveSchema`. */
+export type BulkArchiveInput = {
+	itemIds: string[],
+};
+
 /**  `BulkIdsSchema`. */
 export type BulkIdsInput = {
 	ids: string[],
+};
+
+/**  One refused item of a bulk edit; `itemId` is `""` for a refused request. */
+export type BulkItemError = {
+	itemId: string,
+	error: string,
 };
 
 /**  `BulkMoveSchema`. */
@@ -1920,6 +1966,29 @@ export type BulkMutation = {
 	success: boolean,
 	count: number,
 	error?: string | null,
+};
+
+/**  `BulkResponse`. */
+export type BulkResponse = {
+	success: boolean,
+	processedCount: number,
+	errors: BulkItemError[],
+};
+
+/**
+ *  `handleBulkSnooze`'s input. Desktop checks it by hand, not with a schema, and answers a
+ *  missing field with `success: false`.
+ */
+export type BulkSnoozeInput = {
+	itemIds?: string[] | null,
+	snoozeUntil?: string | null,
+	reason?: string | null,
+};
+
+/**  `BulkTagSchema`. */
+export type BulkTagInput = {
+	itemIds: string[],
+	tags: string[],
 };
 
 /**  `CalendarProjectionBinding`. */
@@ -2438,6 +2507,13 @@ export type CaptureTextInput = {
 	tags?: string[] | null,
 	force?: boolean | null,
 	source?: string | null,
+};
+
+/**  `CaptureUrlResult`. */
+export type CaptureUrlResult = {
+	success: boolean,
+	noteId?: string | null,
+	error?: string | null,
 };
 
 /**  A category's slot after a drag. */
@@ -3268,6 +3344,13 @@ export type ImportFilesResult = {
 	importedFiles: ImportedFileInfo[],
 };
 
+/**  `ImportFilesToProjectResult`. */
+export type ImportFilesToProjectResult = {
+	success: boolean,
+	linked: string[],
+	failed: ProjectImportFailure[],
+};
+
 /**
  *  The Readwise run started, moved on, ended or failed (`import:readwise:status-changed`): the
  *  page reads the status again.
@@ -3283,20 +3366,41 @@ export type ImportedFileInfo = {
 	fileType: FileType,
 };
 
+/**  `{ success, error? }`, the answer of every edit but `inbox:update`. */
+export type InboxActionResponse = {
+	success: boolean,
+	error?: string | null,
+};
+
+/**  `InboxArchivedEvent`: capture `id` was archived (`inbox:archived`). */
+export type InboxArchivedEvent = {
+	id: string,
+};
+
 /**  A capture was written (`inbox:captured`): the item as the inbox list shows it. */
 export type InboxCapturedEvent = {
 	item: InboxListItemView,
 };
 
 /**
- *  The capture fields a job wrote (`Partial<InboxItem>`). A field the job did not write is
- *  absent; Electron sent `processingError: null` and `thumbnailPath: null` on a success.
+ *  The capture fields a job or an edit wrote (`Partial<InboxItem>`). A field the write did not
+ *  touch is absent; Electron sent `processingError: null` and `thumbnailPath: null` on a job's
+ *  success. A field an edit cleared (unarchive, undo file) is `null`.
  */
 export type InboxItemChanges = {
 	processingStatus?: string | null,
 	processingError?: string | null,
 	thumbnailPath?: string | null,
 	content?: string | null,
+	title?: string | null,
+	modifiedAt?: string | null,
+	viewedAt?: string | null,
+	archivedAt?: string | null,
+	filedAt?: string | null,
+	filedTo?: string | null,
+	filedAction?: string | null,
+	/**  The tags a bulk tag edit asked for, as sent. */
+	tags?: string[] | null,
 };
 
 /**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
@@ -3445,6 +3549,19 @@ export type InboxReviewTestResult = {
 export type InboxSnoozeDueEvent = {
 	count: number,
 	items: SnoozeDueItem[],
+};
+
+/**  `InboxSnoozedEvent`: capture `id` was snoozed until `snoozeUntil` (`inbox:snoozed`). */
+export type InboxSnoozedEvent = {
+	id: string,
+	snoozeUntil: string,
+};
+
+/**  `InboxUpdateSchema`. */
+export type InboxUpdateInput = {
+	id: string,
+	title?: string | null,
+	content?: string | null,
 };
 
 /**  `InboxUpdatedEvent`: a job wrote these fields of capture `id`. */
@@ -4498,6 +4615,11 @@ export type PortalsUsageChangedEvent = {
 	noteIds: string[],
 };
 
+/**  `PrepareSandboxResponse` (`packages/contracts/src/vault-api.ts:172`). */
+export type PrepareSandboxResponse = {
+	path: string,
+};
+
 /**  `PRESET_KEYS`. */
 export type PresetKey = "person" | "company" | "meeting" | "book";
 
@@ -4533,6 +4655,12 @@ export type PreviewTagView = {
 	color: string,
 };
 
+/**  `ProjectCaptureUrlSchema`. */
+export type ProjectCaptureUrlInput = {
+	projectId: string,
+	url: string,
+};
+
 /**  `ProjectContents['counts']`. */
 export type ProjectContentCounts = {
 	notes: number,
@@ -4565,6 +4693,22 @@ export type ProjectCreatedEvent = {
 /**  A project was deleted with its tasks (`tasks:project-deleted`). */
 export type ProjectDeletedEvent = {
 	id: string,
+};
+
+/**
+ *  One entry of `ImportFilesToProjectResult.failed`: `path` is empty for a file the copy never
+ *  placed.
+ */
+export type ProjectImportFailure = {
+	path: string,
+	error: string,
+};
+
+/**  `ProjectImportFilesSchema`. */
+export type ProjectImportFilesInput = {
+	projectId: string,
+	sourcePaths: string[],
+	plainChecklists?: boolean | null,
 };
 
 /**  `ProjectLinkItemSchema`; `itemType` is `note`, `calendar_event` or `file`. */

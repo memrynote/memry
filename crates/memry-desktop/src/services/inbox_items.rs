@@ -204,7 +204,7 @@ pub struct ItemShape<'a> {
     pub stale_days: i64,
 }
 
-fn iso(ms: i64) -> String {
+pub(crate) fn iso(ms: i64) -> String {
     DateTime::from_timestamp_millis(ms)
         .map(|at| at.to_rfc3339_opts(SecondsFormat::Millis, true))
         .unwrap_or_default()
@@ -334,7 +334,7 @@ fn invalid(what: impl Into<String>) -> StorageError {
 }
 
 /// A length as zod counts it: UTF-16 code units.
-fn units(text: &str) -> usize {
+pub(crate) fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
@@ -523,5 +523,13 @@ impl InboxItems {
     }
 }
 
+mod batch;
+mod crud;
 #[cfg(test)]
 mod tests;
+
+pub use batch::{
+    BulkArchiveInput, BulkItemError, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
+    check_bulk_archive, check_bulk_tag,
+};
+pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};

@@ -118,7 +118,7 @@ fn a_rerun_imports_again_a_vault_electron_wrote_after_its_install() {
 }
 
 /// Linux `v10`: the fixed key, so no key source is asked.
-fn v10(plain: &str) -> String {
+pub(super) fn v10(plain: &str) -> String {
     use aes::cipher::{BlockModeEncrypt, KeyIvInit, block_padding::Pkcs7};
     let mut key = [0_u8; 16];
     pbkdf2::pbkdf2_hmac::<sha1::Sha1>(b"peanuts", b"saltysalt", 1, &mut key);

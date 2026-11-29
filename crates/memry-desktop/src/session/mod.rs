@@ -356,6 +356,13 @@ impl Session {
         self.current().map(|open| f(&open))
     }
 
+    /// Runs `f` with the open vault's path, if any, queued behind a running open, close or
+    /// switch like they are (`runVaultLifecycleOperation`); never call it from a hook.
+    pub fn exclusive<T>(&self, f: impl FnOnce(Option<&Path>) -> T) -> T {
+        let _queue = lock(&self.inner.lifecycle);
+        f(self.current().as_ref().map(|open| open.path.as_path()))
+    }
+
     /// Registered before a vault opens; each open starts a lane for it.
     pub fn register_projector(&self, projector: Arc<dyn Projector>) {
         lock(&self.inner.projectors).push(projector);

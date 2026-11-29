@@ -68,14 +68,21 @@ pub enum InboxJobNotice {
     },
 }
 
-/// The changed fields `jobs.ts` and `ingest.ts` send with `inbox:updated`. `None` is a field
-/// the job did not write.
+/// The changed fields `jobs.ts`, `ingest.ts` and `inbox/crud.ts` send with `inbox:updated`.
+/// `None` is a field the write did not touch; `Some(None)` is a field it cleared (`null`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ItemChanges {
     pub processing_status: Option<String>,
     pub processing_error: Option<String>,
     pub thumbnail_path: Option<String>,
     pub content: Option<String>,
+    pub title: Option<String>,
+    pub modified_at: Option<String>,
+    pub viewed_at: Option<String>,
+    pub archived_at: Option<Option<String>>,
+    pub filed_at: Option<Option<String>>,
+    pub filed_to: Option<Option<String>>,
+    pub filed_action: Option<Option<String>>,
 }
 
 #[derive(Debug, thiserror::Error)]

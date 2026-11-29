@@ -5,7 +5,9 @@
 use std::sync::Arc;
 
 use memry_core::crdt::body_edit::BlockEdit;
+use memry_core::domain::file_text::{ExtractedTextMethod, OWN_FILE, TextSource};
 use memry_core::domain::journal_ops::reads::DayHeld;
+use memry_core::domain::note_files::NoteFileStat;
 use memry_core::domain::search::LinkChanges;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::mcp::{CallContext, ToolRegistry};
@@ -29,6 +31,10 @@ fn app() -> App {
             ("Work/alpha.md", "# Alpha\n\nzebracorn lives here\n"),
             ("Work/Plans/beta.md", "# Beta\n\nzebracorn again\n"),
             ("root.md", "# Root\n\nplain\n"),
+            (
+                "Work/dated.md",
+                "---\ndue: 2026-10-07\nemoji: \u{1f9ea}\n---\nDated body\n",
+            ),
             ("journal/2025-01-02.md", "A day\n"),
             ("journal/2025-01-05.md", "Another day\n"),
         ],
@@ -242,6 +248,7 @@ async fn note_reads_after_a_switch_never_read_the_other_vault() {
             "vault_list_journal_entries",
             json!({ "from": "2025-01-01", "to": "2025-01-31" }),
         ),
+        ("vault_read_note", json!({ "id": "any" })),
         ("vault_view_file", json!({ "id": "any" })),
     ] {
         let (refused, error) = app.reply(tool, args).await;
@@ -249,4 +256,105 @@ async fn note_reads_after_a_switch_never_read_the_other_vault() {
         assert_eq!(error["code"], json!("PERMISSION_DENIED"));
         assert_eq!(error["message"], json!(VAULT_CLOSED));
     }
+}
+
+impl App {
+    fn id_of(&self, path: &str) -> String {
+        let open = self.e.session.current().unwrap();
+        let listed = open.vault.note_files().listed_by_path(path).unwrap();
+        listed.unwrap_or_else(|| panic!("{path} not recorded")).id
+    }
+
+    /// No step makes a file note yet (attachments do): its record and row, planted.
+    fn plant(&self, path: &str, title: &str, file_type: &str) -> String {
+        let open = self.e.session.current().unwrap();
+        let id = open
+            .vault
+            .notes_writer(Arc::clone(&self.store))
+            .unwrap()
+            .create(title.into(), None)
+            .unwrap();
+        open.vault
+            .note_files()
+            .upsert_stat(NoteFileStat {
+                note_id: id.clone(),
+                path: path.into(),
+                file_type: file_type.into(),
+                mime_type: None,
+                file_size: Some(9),
+                content_hash: None,
+                file_hash: None,
+                indexed_at: 0,
+            })
+            .unwrap();
+        id
+    }
+
+    fn save_text(&self, note_id: &str, source: &str, part: u32, text: &str) {
+        let open = self.e.session.current().unwrap();
+        let of = TextSource {
+            note_id: note_id.to_owned(),
+            source: source.to_owned(),
+        };
+        open.search
+            .save_extracted_part(of, part, ExtractedTextMethod::PdfText, text.to_owned())
+            .unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn read_note_answers_the_body_fields_attachment_text_and_sync() {
+    let app = app();
+    let id = app.id_of("Work/dated.md");
+    app.save_text(&id, "scan.png", 1, "text in the scan");
+    let note = app.ok("vault_read_note", json!({ "id": id })).await;
+    assert_eq!(note["id"], json!(id));
+    assert_eq!(note["content_markdown"], json!("Dated body\n"), "{note}");
+    assert_eq!(note["folder_path"], json!("Work"));
+    assert_eq!(note["file_type"], json!("markdown"));
+    assert_eq!(note["frontmatter"]["due"], json!("2026-10-07"), "{note}");
+    assert_eq!(note["icon"], json!("\u{1f9ea}"));
+    assert_eq!(
+        note["attachment_text"],
+        json!([{ "file": "scan.png", "text": "text in the scan" }])
+    );
+    assert!(note.get("attachment_text_truncated").is_none());
+    assert!(note["sync"]["state"].is_string(), "{note}");
+
+    let (refused, error) = app.reply("vault_read_note", json!({ "id": "nope" })).await;
+    assert!(refused);
+    assert_eq!(error["code"], json!("NOT_FOUND"));
+    assert_eq!(error["message"], json!("Note nope not found"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn read_note_pages_a_filed_pdf_and_refuses_audio() {
+    let app = app();
+    let pdf = app.plant("Work/doc.pdf", "doc", "pdf");
+    app.save_text(&pdf, OWN_FILE, 1, "first page");
+    app.save_text(&pdf, OWN_FILE, 2, "second page");
+    let note = app.ok("vault_read_note", json!({ "id": pdf })).await;
+    assert_eq!(note["file_type"], json!("pdf"));
+    assert_eq!(note["content_markdown"], json!(""));
+    let text = &note["extracted_text"];
+    assert_eq!(text["status"], json!("extracting"), "{note}");
+    assert_eq!(text["pages_read"], json!(2));
+    assert_eq!(
+        text["pages"],
+        json!([{ "page": 1, "text": "first page" }, { "page": 2, "text": "second page" }])
+    );
+    assert_eq!(text["next_page"], Value::Null);
+    let later = app
+        .ok("vault_read_note", json!({ "id": pdf, "from_page": 2 }))
+        .await;
+    assert_eq!(
+        later["extracted_text"]["pages"],
+        json!([{ "page": 2, "text": "second page" }])
+    );
+
+    let audio = app.plant("clip.mp3", "clip", "audio");
+    let (refused, error) = app.reply("vault_read_note", json!({ "id": audio })).await;
+    assert!(refused);
+    assert_eq!(error["code"], json!("VALIDATION"));
+    assert_eq!(error["details"]["file_type"], json!("audio"), "{error}");
 }

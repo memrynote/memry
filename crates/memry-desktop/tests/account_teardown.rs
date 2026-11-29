@@ -348,6 +348,7 @@ async fn an_unknown_binding_is_checked_again_after_a_minute_and_reported_once() 
         bindings: Arc::new(OpenVaultBinding::default()),
         on_binding: Arc::new(move |state| seen.lock().unwrap().push(state.clone())),
         on_vault_list_changed: Arc::new(|| {}),
+        on_canvas: Arc::new(|_| {}),
         tier: None,
         on_gate: Arc::new(|_| {}),
     });
@@ -659,6 +660,17 @@ async fn a_listed_device_key_restores_the_device_id_and_keeps_every_secret() {
         .config
         .read(|c| c.get("sync").and_then(|s| s.get("deviceId")).cloned());
     assert_eq!(device_id, Some(json!("server-device-7")));
+    let (public, _) = memry_core::crypto::sodium::sign_seed_keypair(&[7; 32]).unwrap();
+    let recorded = s.config.read(|c| {
+        c.get("sync")
+            .and_then(|s| s.get("signingPublicKey"))
+            .cloned()
+    });
+    assert_eq!(
+        recorded,
+        Some(json!(keys::base64_encode(&public))),
+        "the listed key is recorded"
+    );
     for key in ALL {
         assert!(s.keychain.has(key), "{key:?} was deleted");
     }

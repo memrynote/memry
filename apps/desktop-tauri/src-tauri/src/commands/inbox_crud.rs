@@ -1,0 +1,201 @@
+//! The edit commands of `ipc/inbox-crud-handlers.ts` (Step 27, #3544): `inbox:update`,
+//! `archive`, `unarchive`, `addTag`, `removeTag`, `markViewed`, `deletePermanent`, `undoFile`
+//! and `undoArchive`, each one call of `memry_desktop::services::inbox_items`. After a committed
+//! write the shell asks for a push and sends the event, as `syncInboxUpdate` /
+//! `syncInboxDelete` and `emitInboxEvent` do.
+
+use std::sync::Arc;
+
+use memry_desktop::services::inbox_items::{
+    CaptureResponse, InboxActionResponse, InboxUpdateInput, Written, Wrote,
+};
+use memry_desktop::session::Session;
+use memry_desktop::telemetry::Service;
+use tauri::{AppHandle, Manager, Runtime};
+
+use super::blocking;
+use super::error::CommandError;
+use super::inbox::opened;
+use crate::events::{
+    InboxArchivedEvent, InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent, broadcast,
+};
+
+/// Sends what a committed edit wrote: a push request, then its event.
+fn announce<R: Runtime, T>(app: &AppHandle<R>, written: Written<T>) -> T {
+    publish(app, written.wrote);
+    written.response
+}
+
+/// Asks for one push when any write queued an outbox row, then sends each write's event in order.
+pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<Item = Wrote>) {
+    let wrote: Vec<Wrote> = wrote.into_iter().collect();
+    if wrote.iter().any(Wrote::syncs)
+        && let Some(supervisor) = app.state::<Session>().sync_supervisor()
+    {
+        supervisor.request_push();
+    }
+    for wrote in wrote {
+        match wrote {
+            Wrote::Updated { id, changes } => broadcast(
+                app,
+                InboxUpdatedEvent {
+                    id,
+                    changes: (*changes).into(),
+                },
+            ),
+            Wrote::Archived { id } => broadcast(app, InboxArchivedEvent { id }),
+            Wrote::Snoozed { id, snooze_until } => {
+                broadcast(app, InboxSnoozedEvent { id, snooze_until });
+            }
+            Wrote::Tagged { id, tags } => broadcast(
+                app,
+                InboxUpdatedEvent {
+                    id,
+                    changes: InboxItemChanges {
+                        tags: Some(tags),
+                        ..InboxItemChanges::default()
+                    },
+                },
+            ),
+            Wrote::Deleted => {}
+        }
+    }
+}
+
+/// `inbox:update`: title and/or body; a refusal answers `success: false`.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_update<R: Runtime>(
+    app: AppHandle<R>,
+    input: InboxUpdateInput,
+) -> Result<CaptureResponse, CommandError> {
+    blocking("inbox_update", move || {
+        let written = opened(&app)?.update(input);
+        Ok(announce(&app, written))
+    })
+    .await
+}
+
+/// `inbox:archive`, tracked as `inbox_archived`.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_archive<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<InboxActionResponse, CommandError> {
+    blocking("inbox_archive", move || {
+        let response = announce(&app, opened(&app)?.archive(id));
+        if let Some(telemetry) = app.try_state::<Arc<Service>>() {
+            let mut event = Service::event("inbox_archived", "inbox", "archived");
+            event.result = Some(
+                if response.success {
+                    "success"
+                } else {
+                    "failed"
+                }
+                .to_owned(),
+            );
+            telemetry.track_main_event(event);
+        }
+        Ok(response)
+    })
+    .await
+}
+
+/// `inbox:unarchive`.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_unarchive<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<InboxActionResponse, CommandError> {
+    blocking("inbox_unarchive", move || {
+        let written = opened(&app)?.unarchive(id);
+        Ok(announce(&app, written))
+    })
+    .await
+}
+
+/// `inbox:undoArchive`: the archive toast's undo, the same write as `inbox:unarchive`.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_undo_archive<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<InboxActionResponse, CommandError> {
+    blocking("inbox_undo_archive", move || {
+        let written = opened(&app)?.unarchive(id);
+        Ok(announce(&app, written))
+    })
+    .await
+}
+
+/// `inbox:undoFile`: the capture is back in the inbox; the filed note stays.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_undo_file<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<InboxActionResponse, CommandError> {
+    blocking("inbox_undo_file", move || {
+        let written = opened(&app)?.undo_file(id);
+        Ok(announce(&app, written))
+    })
+    .await
+}
+
+/// `inbox:markViewed`.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_mark_viewed<R: Runtime>(
+    app: AppHandle<R>,
+    item_id: String,
+) -> Result<InboxActionResponse, CommandError> {
+    blocking("inbox_mark_viewed", move || {
+        let written = opened(&app)?.mark_viewed(item_id);
+        Ok(announce(&app, written))
+    })
+    .await
+}
+
+/// `inbox:deletePermanent`: a tombstone that syncs, then the capture's files.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_delete_permanent<R: Runtime>(
+    app: AppHandle<R>,
+    id: String,
+) -> Result<InboxActionResponse, CommandError> {
+    blocking("inbox_delete_permanent", move || {
+        let written = opened(&app)?.delete_permanent(id);
+        Ok(announce(&app, written))
+    })
+    .await
+}
+
+/// `inbox:addTag`: device-local, no event and no push.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_add_tag<R: Runtime>(
+    app: AppHandle<R>,
+    item_id: String,
+    tag: String,
+) -> Result<InboxActionResponse, CommandError> {
+    blocking("inbox_add_tag", move || {
+        Ok(opened(&app)?.add_tag(item_id, tag))
+    })
+    .await
+}
+
+/// `inbox:removeTag`: device-local, no event and no push.
+#[tauri::command]
+#[specta::specta]
+pub async fn inbox_remove_tag<R: Runtime>(
+    app: AppHandle<R>,
+    item_id: String,
+    tag: String,
+) -> Result<InboxActionResponse, CommandError> {
+    blocking("inbox_remove_tag", move || {
+        Ok(opened(&app)?.remove_tag(item_id, tag))
+    })
+    .await
+}

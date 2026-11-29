@@ -1,0 +1,52 @@
+// The sandbox vault (Step 32j2, #3549; Electron `prepareSandboxVault` and `ensureSandboxVault`):
+// generated in the app's own data folder from the bundled template, opened like any vault, and
+// kept out of the vault list and out of "last vault", so a relaunch lands on the user's vault.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { appInfo } from '../../harness/tauri-lifecycle'
+import { test, expect } from '../../harness/test'
+import { invoke, vaultList, vaultStatus, type SelectResponse } from '../../harness/vault-commands'
+
+test('the sandbox is generated in the app data folder, opened, and never listed', async ({
+  app,
+  page,
+  testVaultPath
+}) => {
+  const { appDataDir, version } = await appInfo(app)
+  const sandbox = join(appDataDir, 'Sandbox')
+
+  const prepared = await invoke<{ path: string }>(page, 'vault_prepare_sandbox', { reset: null })
+  expect(prepared.path).toBe(sandbox)
+  expect(existsSync(join(sandbox, '.memry', 'core', 'data.db'))).toBe(true)
+  expect(JSON.parse(readFileSync(join(appDataDir, 'sandbox-vault.json'), 'utf8'))).toEqual({
+    appVersion: version
+  })
+
+  const switched = await invoke<SelectResponse>(page, 'vault_switch', { path: sandbox })
+  expect(switched.success).toBe(true)
+  expect((await vaultStatus(page)).path).toBe(sandbox)
+  const listed = await vaultList(page)
+  expect(listed.vaults.map((vault) => vault.path)).not.toContain(sandbox)
+  expect(listed.currentVault).toBe(testVaultPath)
+
+  // Inside the sandbox, a reset is refused and the folder is left as it is.
+  const probe = join(sandbox, 'probe.md')
+  writeFileSync(probe, '# probe\n')
+  const refused = await page.evaluate(() =>
+    window.__TAURI__.core.invoke('vault_prepare_sandbox', { reset: true }).then(
+      () => 'resolved',
+      (error: unknown) => JSON.stringify(error)
+    )
+  )
+  expect(refused).toContain('Leave the sandbox before resetting it')
+  expect(existsSync(probe)).toBe(true)
+
+  // Back on the user's vault, a reset generates a fresh sandbox.
+  expect(
+    (await invoke<SelectResponse>(page, 'vault_switch', { path: testVaultPath })).success
+  ).toBe(true)
+  await invoke(page, 'vault_prepare_sandbox', { reset: true })
+  expect(existsSync(probe)).toBe(false)
+  expect(existsSync(join(sandbox, '.memry', 'core', 'data.db'))).toBe(true)
+})

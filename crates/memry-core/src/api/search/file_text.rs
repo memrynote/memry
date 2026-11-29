@@ -9,6 +9,7 @@ use crate::domain::file_text::{
     self, ExtractedTextMethod, FileTextJob, FileTextJobStatus, JobOutcome, TextSource,
 };
 
+use crate::domain::file_text_reads::{self, AttachmentText, ExtractedPage};
 use crate::domain::search;
 
 use super::{Search, now_ms};
@@ -113,6 +114,34 @@ impl Search {
     ) -> Result<BTreeSet<u32>, StorageError> {
         self.index
             .read_blocking(move |index| file_text::parts_for(index, &of, method))
+    }
+
+    /// [`file_text_reads::count_parts`].
+    pub fn extracted_part_count(&self, of: TextSource) -> Result<u32, StorageError> {
+        self.index
+            .read_blocking(move |index| file_text_reads::count_parts(index, &of))
+    }
+
+    /// [`file_text_reads::read_pages`].
+    pub fn extracted_pages(
+        &self,
+        note_id: &str,
+        from_page: u32,
+        max_chars: usize,
+    ) -> Result<(Vec<ExtractedPage>, Option<u32>), StorageError> {
+        self.index.read_blocking(|index| {
+            file_text_reads::read_pages(index, note_id, from_page, max_chars)
+        })
+    }
+
+    /// [`file_text_reads::read_attachment_text`].
+    pub fn attachment_text(
+        &self,
+        note_id: &str,
+        max_chars: usize,
+    ) -> Result<(Vec<AttachmentText>, bool), StorageError> {
+        self.index
+            .read_blocking(|index| file_text_reads::read_attachment_text(index, note_id, max_chars))
     }
 
     pub fn extracted_text_for_note(&self, note_id: &str) -> Result<String, StorageError> {
