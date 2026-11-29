@@ -1056,6 +1056,12 @@ export const commands = {
 	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
 	 */
 	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
+	/**  `inbox:bulkArchive`: a schema refusal rejects. */
+	inboxBulkArchive: (input: BulkArchiveInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_archive", { input }),
+	/**  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do. */
+	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
+	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
+	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
 	/**  `inbox:addTag`: device-local, no event and no push. */
 	inboxAddTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_add_tag", { itemId, tag }),
 	/**  `inbox:archive`, tracked as `inbox_archived`. */
@@ -1294,6 +1300,7 @@ export const events = {
 	inboxReviewDueEvent: makeEvent<InboxReviewDueEvent, InboxReviewDueEvent>("inbox-review-due-event"),
 	inboxReviewOpenEvent: makeEvent<InboxReviewOpenEvent, InboxReviewOpenEvent>("inbox-review-open-event"),
 	inboxSnoozeDueEvent: makeEvent<InboxSnoozeDueEvent, InboxSnoozeDueEvent>("inbox-snooze-due-event"),
+	inboxSnoozedEvent: makeEvent<InboxSnoozedEvent, InboxSnoozedEvent>("inbox-snoozed-event"),
 	inboxUpdatedEvent: makeEvent<InboxUpdatedEvent, InboxUpdatedEvent>("inbox-updated-event"),
 	journalEntryCreatedEvent: makeEvent<JournalEntryCreatedEvent, JournalEntryCreatedEvent>("journal-entry-created-event"),
 	journalEntryDeletedEvent: makeEvent<JournalEntryDeletedEvent, JournalEntryDeletedEvent>("journal-entry-deleted-event"),
@@ -1923,9 +1930,20 @@ export type BuiltInColumnView = {
 	type: string,
 };
 
+/**  `BulkArchiveSchema`. */
+export type BulkArchiveInput = {
+	itemIds: string[],
+};
+
 /**  `BulkIdsSchema`. */
 export type BulkIdsInput = {
 	ids: string[],
+};
+
+/**  One refused item of a bulk edit; `itemId` is `""` for a refused request. */
+export type BulkItemError = {
+	itemId: string,
+	error: string,
 };
 
 /**  `BulkMoveSchema`. */
@@ -1939,6 +1957,29 @@ export type BulkMutation = {
 	success: boolean,
 	count: number,
 	error?: string | null,
+};
+
+/**  `BulkResponse`. */
+export type BulkResponse = {
+	success: boolean,
+	processedCount: number,
+	errors: BulkItemError[],
+};
+
+/**
+ *  `handleBulkSnooze`'s input. Desktop checks it by hand, not with a schema, and answers a
+ *  missing field with `success: false`.
+ */
+export type BulkSnoozeInput = {
+	itemIds?: string[] | null,
+	snoozeUntil?: string | null,
+	reason?: string | null,
+};
+
+/**  `BulkTagSchema`. */
+export type BulkTagInput = {
+	itemIds: string[],
+	tags: string[],
 };
 
 /**  `CalendarProjectionBinding`. */
@@ -3335,6 +3376,8 @@ export type InboxItemChanges = {
 	filedAt?: string | null,
 	filedTo?: string | null,
 	filedAction?: string | null,
+	/**  The tags a bulk tag edit asked for, as sent. */
+	tags?: string[] | null,
 };
 
 /**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
@@ -3483,6 +3526,12 @@ export type InboxReviewTestResult = {
 export type InboxSnoozeDueEvent = {
 	count: number,
 	items: SnoozeDueItem[],
+};
+
+/**  `InboxSnoozedEvent`: capture `id` was snoozed until `snoozeUntil` (`inbox:snoozed`). */
+export type InboxSnoozedEvent = {
+	id: string,
+	snoozeUntil: string,
 };
 
 /**  `InboxUpdateSchema`. */

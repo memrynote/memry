@@ -523,8 +523,13 @@ impl InboxItems {
     }
 }
 
+mod batch;
 mod crud;
 #[cfg(test)]
 mod tests;
 
+pub use batch::{
+    BulkArchiveInput, BulkItemError, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
+    check_bulk_archive, check_bulk_tag,
+};
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};

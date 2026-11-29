@@ -16,28 +16,50 @@ use tauri::{AppHandle, Manager, Runtime};
 use super::blocking;
 use super::error::CommandError;
 use super::inbox::opened;
-use crate::events::{InboxArchivedEvent, InboxUpdatedEvent, broadcast};
+use crate::events::{
+    InboxArchivedEvent, InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent, broadcast,
+};
 
 /// Sends what a committed edit wrote: a push request, then its event.
 fn announce<R: Runtime, T>(app: &AppHandle<R>, written: Written<T>) -> T {
-    let Some(wrote) = written.wrote else {
-        return written.response;
-    };
-    if let Some(supervisor) = app.state::<Session>().sync_supervisor() {
+    publish(app, written.wrote);
+    written.response
+}
+
+/// Asks for one push when any write queued an outbox row, then sends each write's event in order.
+pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<Item = Wrote>) {
+    let wrote: Vec<Wrote> = wrote.into_iter().collect();
+    if wrote.iter().any(Wrote::syncs)
+        && let Some(supervisor) = app.state::<Session>().sync_supervisor()
+    {
         supervisor.request_push();
     }
-    match wrote {
-        Wrote::Updated { id, changes } => broadcast(
-            app,
-            InboxUpdatedEvent {
-                id,
-                changes: (*changes).into(),
-            },
-        ),
-        Wrote::Archived { id } => broadcast(app, InboxArchivedEvent { id }),
-        Wrote::Deleted => {}
+    for wrote in wrote {
+        match wrote {
+            Wrote::Updated { id, changes } => broadcast(
+                app,
+                InboxUpdatedEvent {
+                    id,
+                    changes: (*changes).into(),
+                },
+            ),
+            Wrote::Archived { id } => broadcast(app, InboxArchivedEvent { id }),
+            Wrote::Snoozed { id, snooze_until } => {
+                broadcast(app, InboxSnoozedEvent { id, snooze_until });
+            }
+            Wrote::Tagged { id, tags } => broadcast(
+                app,
+                InboxUpdatedEvent {
+                    id,
+                    changes: InboxItemChanges {
+                        tags: Some(tags),
+                        ..InboxItemChanges::default()
+                    },
+                },
+            ),
+            Wrote::Deleted => {}
+        }
     }
-    written.response
 }
 
 /// `inbox:update`: title and/or body; a refusal answers `success: false`.
