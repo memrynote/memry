@@ -46,17 +46,17 @@ fn page(base: &str, hero: &str) -> String {
     )
 }
 
-struct Server {
+pub(crate) struct Server {
     addr: SocketAddr,
     seen: Arc<Mutex<Vec<String>>>,
 }
 
 impl Server {
-    fn url(&self, path: &str) -> String {
+    pub(crate) fn url(&self, path: &str) -> String {
         format!("http://news.example.com:{}{path}", self.addr.port())
     }
 
-    fn hits(&self, path: &str) -> usize {
+    pub(crate) fn hits(&self, path: &str) -> usize {
         self.seen
             .lock()
             .unwrap()
@@ -103,17 +103,17 @@ async fn route(path: &str, base: &str, slow_calls: &AtomicUsize) -> Response {
     }
 }
 
-struct World {
+pub(crate) struct World {
     _dir: tempfile::TempDir,
     vault_dir: std::path::PathBuf,
-    _runtime: tokio::runtime::Runtime,
-    server: Server,
+    pub(crate) runtime: tokio::runtime::Runtime,
+    pub(crate) server: Server,
     session: Session,
-    jobs: Arc<InboxJobs>,
+    pub(crate) jobs: Arc<InboxJobs>,
     notices: Receiver<InboxJobNotice>,
 }
 
-fn world() -> World {
+pub(crate) fn world() -> World {
     world_with(PARSE_DEADLINE, with_device_key())
 }
 
@@ -148,7 +148,7 @@ fn world_with(parse_deadline: Duration, store: Arc<dyn SecureStore>) -> World {
     World {
         _dir: dir,
         vault_dir,
-        _runtime: runtime,
+        runtime,
         server,
         session,
         jobs,
@@ -164,7 +164,7 @@ impl Drop for World {
 }
 
 impl World {
-    fn open(&self) -> OpenVault {
+    pub(crate) fn open(&self) -> OpenVault {
         self.session
             .open(&self.vault_dir, OpenSource::Select)
             .expect("open")
@@ -175,7 +175,7 @@ impl World {
         open.vault.inbox(with_device_key()).expect("inbox")
     }
 
-    fn capture(&self, open: &OpenVault, path: &str) -> String {
+    pub(crate) fn capture(&self, open: &OpenVault, path: &str) -> String {
         self.inbox(open)
             .capture_link(self.server.url(path), None, false)
             .expect("capture")
@@ -184,11 +184,11 @@ impl World {
     }
 
     /// The next notice, failing the test rather than hanging it.
-    fn next(&self) -> InboxJobNotice {
+    pub(crate) fn next(&self) -> InboxJobNotice {
         self.notices.recv_timeout(PATIENCE).expect("a notice")
     }
 
-    fn item(&self, open: &OpenVault, id: &str) -> InboxItemRecord {
+    pub(crate) fn item(&self, open: &OpenVault, id: &str) -> InboxItemRecord {
         self.inbox(open)
             .get(id.to_owned())
             .expect("get")

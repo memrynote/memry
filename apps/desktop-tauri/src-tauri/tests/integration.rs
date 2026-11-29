@@ -57,6 +57,8 @@ mod import_start;
 mod inbox;
 #[path = "inbox_batch.rs"]
 mod inbox_batch;
+#[path = "inbox_capture.rs"]
+mod inbox_capture;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
 #[path = "inbox_file.rs"]

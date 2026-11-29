@@ -39,14 +39,14 @@ pub struct InboxActionResponse {
 }
 
 impl InboxActionResponse {
-    fn ok() -> Self {
+    pub(super) fn ok() -> Self {
         Self {
             success: true,
             error: None,
         }
     }
 
-    fn refused(error: String) -> Self {
+    pub(super) fn refused(error: String) -> Self {
         Self {
             success: false,
             error: Some(error),

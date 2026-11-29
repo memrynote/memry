@@ -7,7 +7,9 @@ use serde_json::{Map, Value, json};
 
 use super::run::{Ctx, Halt};
 use super::{InboxJobNotice, ItemChanges};
-use crate::services::web_fetch::{UrlMetadata, is_bot_page_title, is_reddit_url, metascrape};
+use crate::services::web_fetch::{
+    UrlMetadata, WebFetch, is_bot_page_title, is_reddit_url, metascrape,
+};
 
 /// `processMetadataJob`'s message for a capture that is gone or has no URL.
 pub(super) const MISSING_LINK: &str = "Link item not found or missing source URL.";
@@ -38,6 +40,31 @@ fn fetch(ctx: &Ctx<'_>, url: &str) -> Result<UrlMetadata, Halt> {
     let page_url = url.to_owned();
     ctx.off_thread(move |_| metascrape(&html, &page_url))?
         .map_err(|error| Halt::Failed(error.to_string()))
+}
+
+/// [`fetch`] outside a job: the parse runs on a blocking thread and is abandoned after
+/// `deadline` (its result dropped), so one hostile page cannot hold the caller.
+pub(super) async fn fetch_preview(
+    web: &WebFetch,
+    url: &str,
+    deadline: std::time::Duration,
+) -> Result<UrlMetadata, String> {
+    if is_reddit_url(url)
+        && let Some(metadata) = web.reddit_metadata(url).await
+    {
+        return Ok(metadata);
+    }
+    let html = web
+        .metadata_page(url)
+        .await
+        .map_err(|error| error.to_string())?;
+    let page_url = url.to_owned();
+    let parse = tokio::task::spawn_blocking(move || metascrape(&html, &page_url));
+    match tokio::time::timeout(deadline, parse).await {
+        Ok(Ok(scraped)) => scraped.map_err(|error| error.to_string()),
+        Ok(Err(_)) => Err("The page could not be processed.".to_owned()),
+        Err(_) => Err(super::PARSE_TIMED_OUT.to_owned()),
+    }
 }
 
 /// Downloads `image` into `attachments/inbox/<item_id>/`, the vault-relative path back. A
