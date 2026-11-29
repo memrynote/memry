@@ -72,6 +72,41 @@ export const commands = {
 	agentSetLocalProviderSettings: (input: AgentLocalProviderSettingsUpdate) => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_set_local_provider_settings", { input }),
 	/**  `agent:testLocalProvider`: the server answers `GET /models` and lists the model. */
 	agentTestLocalProvider: () => __TAURI_INVOKE<AgentLocalProviderProbeResult>("agent_test_local_provider"),
+	/**
+	 *  `agent:approveTool`: the answer to an approval card. A card that already settled, or that
+	 *  belongs to another conversation, is left alone.
+	 */
+	agentApproveTool: (conversationId: string, toolCallId: string, decision: ApproveToolDecision) => __TAURI_INVOKE<AgentOk>("agent_approve_tool", { conversationId, toolCallId, decision }),
+	/**
+	 *  `agent:cancelTurn`: stops the backend, revokes the turn's write grant and denies its open
+	 *  cards. The turn then ends as `cancelled`.
+	 */
+	agentCancelTurn: (conversationId: string) => __TAURI_INVOKE<AgentOk>("agent_cancel_turn", { conversationId }),
+	/**  `agent:createConversation`. Every window hears `AgentConversationsChangedEvent`. */
+	agentCreateConversation: (vaultId: string | null, backend: AgentBackendId | null, backendModel: string | null) => __TAURI_INVOKE<ConversationView>("agent_create_conversation", { vaultId, backend, backendModel }),
+	/**  The conversation an `AgentConversationUpdatedEvent` names. */
+	agentGetConversation: (conversationId: string) => __TAURI_INVOKE<ConversationView>("agent_get_conversation", { conversationId }),
+	/**  The message an `AgentMessageUpsertedEvent` names. */
+	agentGetMessage: (conversationId: string, messageId: string) => __TAURI_INVOKE<MessageView>("agent_get_message", { conversationId, messageId }),
+	/**  `agent:getWindowId`: the label of the calling window. */
+	agentGetWindowId: () => __TAURI_INVOKE<AgentWindowId>("agent_get_window_id"),
+	/**  `agent:listConversations`. Without an open vault: an empty list. */
+	agentListConversations: (vaultId: string | null) => __TAURI_INVOKE<ConversationView[]>("agent_list_conversations", { vaultId }),
+	/**
+	 *  `agent:loadConversation`: the conversation (`null` when it is not this vault's) and its
+	 *  messages, oldest first.
+	 */
+	agentLoadConversation: (id: string) => __TAURI_INVOKE<LoadedConversation>("agent_load_conversation", { id }),
+	/**
+	 *  `agent:sendTurn`: takes the conversation's turn lock and starts the turn; its progress
+	 *  arrives as events. A refusal is the response envelope the composer renders.
+	 */
+	agentSendTurn: (request: SendTurnRequest) => __TAURI_INVOKE<SendTurnResponse>("agent_send_turn", { request }),
+	/**
+	 *  `agent:setStreamTarget`: the calling window shows `conversation_id` (`null`: Agent Chat with
+	 *  none selected) and takes that conversation's deltas and tool calls over `channel`.
+	 */
+	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -298,6 +333,12 @@ export const commands = {
 	importReadwiseConnect: (token: string) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_connect", { token }),
 	/**  `import:readwise:disconnect`: the token and run state go, the notes stay. */
 	importReadwiseDisconnect: () => __TAURI_INVOKE<null>("import_readwise_disconnect"),
+	/**
+	 *  `import:preview` for Readwise (`readwiseImporter.preview`): what a first import would bring
+	 *  per category, or an error group when Readwise is not connected or refuses. Writes nothing:
+	 *  no claim, no note, no cursor. `import:cancel` with the same `importId` stops it.
+	 */
+	importReadwisePreview: (importId: string) => __TAURI_INVOKE<ImportPreview>("import_readwise_preview", { importId }),
 	/**  `import:readwise:set-options`: writes the given options, answers the status. */
 	importReadwiseSetOptions: (input: ReadwiseOptionsInput) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_set_options", { input }),
 	/**  `import:readwise:status`. */
@@ -1101,6 +1142,18 @@ export const commands = {
 	inboxUndoFile: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_undo_file", { id }),
 	/**  `inbox:update`: title and/or body; a refusal answers `success: false`. */
 	inboxUpdate: (input: InboxUpdateInput) => __TAURI_INVOKE<CaptureResponse>("inbox_update", { input }),
+	/**
+	 *  `inbox:bulkFile`: a schema refusal rejects; a destination other than a folder answers
+	 *  `success: false`; each id is filed on its own.
+	 */
+	inboxBulkFile: (input: BulkFileInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_file", { input }),
+	/**
+	 *  `inbox:file`: a schema refusal rejects; a refused filing answers `success: false`.
+	 *  Tracked as desktop's handler does, `filed_action: folder` for every destination.
+	 */
+	inboxFile: (input: FileItemInput) => __TAURI_INVOKE<FileResponse>("inbox_file", { input }),
+	/**  `inbox:fileAllStale`: every stale capture into `Unsorted`. */
+	inboxFileAllStale: () => __TAURI_INVOKE<BulkResponse>("inbox_file_all_stale"),
 	/**  `inbox:get`: one live capture, or `null`. */
 	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
 	/**  `inbox:getFilingHistory`. */
@@ -1306,7 +1359,11 @@ export const commands = {
 
 /** Events */
 export const events = {
+	agentConversationUpdatedEvent: makeEvent<AgentConversationUpdatedEvent, AgentConversationUpdatedEvent>("agent-conversation-updated-event"),
+	agentConversationsChangedEvent: makeEvent<AgentConversationsChangedEvent, AgentConversationsChangedEvent>("agent-conversations-changed-event"),
 	agentEventEmittedEvent: makeEvent<AgentEventEmittedEvent, AgentEventEmittedEvent>("agent-event-emitted-event"),
+	agentMessageUpsertedEvent: makeEvent<AgentMessageUpsertedEvent, AgentMessageUpsertedEvent>("agent-message-upserted-event"),
+	agentTurnEndedEvent: makeEvent<AgentTurnEndedEvent, AgentTurnEndedEvent>("agent-turn-ended-event"),
 	aiEmbeddingProgressEvent: makeEvent<AiEmbeddingProgressEvent, AiEmbeddingProgressEvent>("ai-embedding-progress-event"),
 	aiInlineSettingsChangedEvent: makeEvent<AiInlineSettingsChangedEvent, AiInlineSettingsChangedEvent>("ai-inline-settings-changed-event"),
 	appNavigationRequestedEvent: makeEvent<AppNavigationRequestedEvent, AppNavigationRequestedEvent>("app-navigation-requested-event"),
@@ -1339,6 +1396,7 @@ export const events = {
 	importReadwiseStatusChangedEvent: makeEvent<ImportReadwiseStatusChangedEvent, ImportReadwiseStatusChangedEvent>("import-readwise-status-changed-event"),
 	inboxArchivedEvent: makeEvent<InboxArchivedEvent, InboxArchivedEvent>("inbox-archived-event"),
 	inboxCapturedEvent: makeEvent<InboxCapturedEvent, InboxCapturedEvent>("inbox-captured-event"),
+	inboxFiledEvent: makeEvent<InboxFiledEvent, InboxFiledEvent>("inbox-filed-event"),
 	inboxMetadataCompleteEvent: makeEvent<InboxMetadataCompleteEvent, InboxMetadataCompleteEvent>("inbox-metadata-complete-event"),
 	inboxOpenItemEvent: makeEvent<InboxOpenItemEvent, InboxOpenItemEvent>("inbox-open-item-event"),
 	inboxProcessingErrorEvent: makeEvent<InboxProcessingErrorEvent, InboxProcessingErrorEvent>("inbox-processing-error-event"),
@@ -1481,6 +1539,34 @@ export type AddReasonInput = {
 	searchQuery: string,
 };
 
+/**  `AgentAccessModeSchema`. */
+export type AgentAccessMode = "vault_only" | "computer_access";
+
+/**  `AgentBackendIdSchema`. */
+export type AgentBackendId = "claude_cli" | "codex_cli" | "antigravity_cli" | "local_openai_compatible";
+
+/**
+ *  `AgentBackendOptionsSchema`: the backend and the knobs of the one chosen. The backend reads
+ *  the knobs that are its own.
+ */
+export type AgentBackendOptions = {
+	backend: AgentBackendId,
+	model?: string | null,
+	claudeEffort?: string | null,
+	reasoningEffort?: string | null,
+	toolsEnabled?: boolean | null,
+};
+
+/**  `conversation_updated`: the conversation's row changed during a turn (backend, title). */
+export type AgentConversationUpdatedEvent = {
+	conversationId: string,
+};
+
+/**  `agent:conversations-changed`: a conversation was created or its trust list rewritten. */
+export type AgentConversationsChangedEvent = {
+	conversationId: string,
+};
+
 /**
  *  The approval-card events, which reach every window. They carry ids and small hints only,
  *  never the tool arguments: a card fetches those through `agent_get_tool_call`, served from
@@ -1488,6 +1574,10 @@ export type AddReasonInput = {
  */
 export type AgentEvent = { kind: "tool_call_pending_approval"; conversationId: string; toolCallId: string; name: string; requiresDiff: boolean; previewKind: PreviewKind; reviewTarget: ReviewTarget | null } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
 
+/**
+ *  The approval cards: `tool_call_pending_approval` and the `tool_call_failed` of a card nobody
+ *  answered.
+ */
 export type AgentEventEmittedEvent = AgentEvent;
 
 export type AgentEventError = {
@@ -1545,15 +1635,43 @@ export type AgentLocalProviderSettingsUpdate = {
 /**  `AgentLocalThinking`: `off` asks a thinking model to answer without thinking. */
 export type AgentLocalThinking = "default" | "off";
 
+/**  `message_upserted`: the message was appended or rewritten. */
+export type AgentMessageUpsertedEvent = {
+	conversationId: string,
+	messageId: string,
+};
+
+export type AgentOk = {
+	ok: boolean,
+};
+
 /**  The open vault's standing tool approvals (`AgentToolGrantsSchema`), for the Settings list. */
 export type AgentToolGrants = {
 	tools: string[],
+};
+
+/**  `turn_completed`, `turn_cancelled` and `turn_error`. `message` only for an error. */
+export type AgentTurnEndedEvent = {
+	conversationId: string,
+	turnId: string,
+	outcome: TurnOutcome,
+	message: string | null,
+};
+
+/**  `AgentTurnPermissionsSchema`. */
+export type AgentTurnPermissions = {
+	accessMode?: AgentAccessMode,
+	webSearchEnabled?: boolean,
 };
 
 /**  The vault branch of `EditTrustListRequestSchema`: grants `add`, then revokes `remove`. */
 export type AgentVaultTrustEdit = {
 	add?: string[],
 	remove?: string[],
+};
+
+export type AgentWindowId = {
+	windowId: string | null,
 };
 
 /**  `EmbeddingProgressEvent.phase`: the model's download and load, then a note embedding pass. */
@@ -1630,6 +1748,9 @@ export type AiSettingsPatch = {
 	summarizeAgent?: FoldAgentChoice | null,
 };
 
+/**  How far a standing "always allow" reaches (`AlwaysAllowScopeSchema`). */
+export type AlwaysAllowScope = "conversation" | "vault";
+
 export type AppInfo = {
 	version: string,
 	platform: string,
@@ -1685,6 +1806,9 @@ export type ApplyTemplateInput = {
 	plainChecklists?: boolean,
 };
 
+/**  `ApproveToolDecisionSchema` (`ipc-agent.ts:570`). */
+export type ApproveToolDecision = { kind: "allow" } | { kind: "allow_always"; scope?: AlwaysAllowScope } | { kind: "edit_allow"; editedArgs?: Value | null } | { kind: "deny" };
+
 /**  The kinds of a note whose file is not markdown. */
 export type AttachedFileType = "pdf" | "image" | "audio" | "video";
 
@@ -1702,6 +1826,13 @@ export type AttachmentInfo = {
 	size: number,
 	mimeType: string,
 	type: AttachmentKind,
+};
+
+/**  `AttachmentInputSchema`. */
+export type AttachmentInput = {
+	kind: string,
+	ref_id: string,
+	label: string,
 };
 
 /**  `image` or `file`; a video stays `file`, which older clients read as a file block (#2190). */
@@ -1978,6 +2109,21 @@ export type BuiltInColumnView = {
 /**  `BulkArchiveSchema`. */
 export type BulkArchiveInput = {
 	itemIds: string[],
+};
+
+/**  `BulkFileSchema.destination`; `type` is `folder`, `note` or `new-note`. */
+export type BulkFileDestination = {
+	type: DestinationKind,
+	path?: string | null,
+	noteId?: string | null,
+};
+
+/**  `BulkFileSchema`. */
+export type BulkFileInput = {
+	itemIds: string[],
+	destination: BulkFileDestination,
+	tags?: string[] | null,
+	plainChecklists?: boolean | null,
 };
 
 /**  `BulkIdsSchema`. */
@@ -2614,6 +2760,18 @@ export type ContextMenuItem = {
 	type?: ItemKind | null,
 };
 
+export type ConversationView = {
+	id: string,
+	vaultId: string,
+	title: string,
+	backend: string,
+	backendModel: string | null,
+	trustList: string[],
+	pinned: boolean,
+	createdAt: number,
+	updatedAt: number,
+};
+
 /**  `ConvertToSubtaskSchema`. */
 export type ConvertToSubtaskInput = {
 	taskId: string,
@@ -2760,6 +2918,9 @@ export type DeletedAttachment = {
 	/**  The notes that still name the file; empty whenever `deleted` is true. */
 	referencedBy: string[],
 };
+
+/**  `destination.type`. */
+export type DestinationKind = "folder" | "note" | "new-note";
 
 export type DeviceListView = {
 	devices: DeviceView[],
@@ -2997,6 +3158,34 @@ export type FieldType = "text" | "number" | "checkbox" | "date" | "url" | "statu
 
 /**  A redacted field: the schema allows a string, a number or a boolean. */
 export type FieldValue = boolean | number | null | string;
+
+/**  `FileItemSchema.destination`. */
+export type FileDestination = {
+	type: DestinationKind,
+	path?: string | null,
+	noteId?: string | null,
+	noteIds?: string[] | null,
+	noteTitle?: string | null,
+	/**  `FilingTargetSchema` items, read by the link-to-notes filing. */
+	targets?: Value[] | null,
+};
+
+/**  `FileItemSchema`. */
+export type FileItemInput = {
+	itemId: string,
+	destination: FileDestination,
+	tags?: string[] | null,
+	imageMode?: ImageMode | null,
+	plainChecklists?: boolean | null,
+};
+
+/**  `FileResponse`: `filedTo` is `null` on a refusal. */
+export type FileResponse = {
+	success: boolean,
+	filedTo: string | null,
+	noteId?: string | null,
+	error?: string | null,
+};
 
 export type FileType = "markdown" | "pdf" | "image" | "audio" | "video";
 
@@ -3388,6 +3577,9 @@ export type IcsSubscribeInput = {
 	title?: string | null,
 };
 
+/**  `imageMode`. */
+export type ImageMode = "embed" | "link";
+
 /**  `ImpactQuery`. */
 export type ImpactQuery = { kind: "remove-field"; tag: string; name: string } | { kind: "rename-field"; name: string } | { kind: "delete-tag"; tag: string } | { kind: "set-extends"; tag: string; parent: string | null } | { kind: "become-objects"; tag: string };
 
@@ -3439,6 +3631,10 @@ export type ImportMessage = {
 };
 
 export type ImportPhase = "scanning" | "importing" | "done";
+
+export type ImportPreview = {
+	groups: PreviewGroup[],
+};
 
 /**
  *  `ImportProgressEvent`: the whole state of a run, sent on every change. Only the last one,
@@ -3530,6 +3726,13 @@ export type InboxCapturedEvent = {
 export type InboxDomainCount = {
 	domain: string,
 	count: number,
+};
+
+/**  A capture was filed (`inbox:filed`): where to and how (`folder`, `note`). */
+export type InboxFiledEvent = {
+	id: string,
+	filedTo: string,
+	filedAction: string,
 };
 
 /**
@@ -4182,6 +4385,11 @@ export type ListView = {
 	complete?: boolean | null,
 };
 
+export type LoadedConversation = {
+	conversation: ConversationView | null,
+	messages: MessageView[],
+};
+
 /**  The UI language changed (`locale:changed`). */
 export type LocaleChangedEvent = {
 	locale: string,
@@ -4224,6 +4432,19 @@ export type MergeTagView = {
 	failedNotes: KeptNoteView[],
 	/**  Merging again can finish every one of them; else some need their file fixed first. */
 	retryFinishes: boolean,
+};
+
+export type MessageView = {
+	id: string,
+	conversationId: string,
+	role: string,
+	/**  `MessageContentSchema`: `{ role, data }`. */
+	content: Value,
+	toolCallId: string | null,
+	attachments: Value,
+	status: string,
+	createdAt: number,
+	updatedAt: number,
 };
 
 export type Metrics = {
@@ -4870,6 +5091,22 @@ export type PresetOfferView = {
 
 /**  `PresetOffer.state`. */
 export type PresetState = "add" | "add-fields" | "added";
+
+/**  `ImportPreviewGroup.counts[]`. */
+export type PreviewCount = {
+	labelKey: string,
+	value: number,
+};
+
+/**  `ImportPreviewGroup`: what one file or project would import. */
+export type PreviewGroup = {
+	label: string,
+	counts: PreviewCount[],
+	sampleTitles?: string[] | null,
+	warnings?: ImportText[] | null,
+	/**  Set when the group could not be read; the other groups still preview. */
+	error?: ImportText | null,
+};
 
 /**  `ChangePreviewKindSchema` (`ipc-agent.ts:618`): the picture the approval card draws. */
 export type PreviewKind = "none" | "fields" | "body" | "loss";
@@ -5861,6 +6098,25 @@ export type SelectVaultResponse = {
 	errorCode?: string | null,
 };
 
+/**  `SendTurnRequestSchema`. */
+export type SendTurnRequest = {
+	conversationId: string,
+	sourceWindowId: string,
+	text: string,
+	attachments: AttachmentInput[],
+	backendOptions?: AgentBackendOptions | null,
+	permissions?: AgentTurnPermissions | null,
+};
+
+/**  `SendTurnResponseSchema`. */
+export type SendTurnResponse = {
+	ok: boolean,
+	error?: string | null,
+	turnId?: string | null,
+	/**  `turn_in_flight` when another turn holds the conversation. */
+	reason?: string | null,
+};
+
 /**  Why the session ended (`SessionExpiredReason`); sync reports only a refused refresh. */
 export type SessionExpiredReason = "refresh_rejected";
 
@@ -6128,6 +6384,12 @@ export type StreakView = {
 	longestStreak: number,
 	lastEntryDate: string | null,
 };
+
+/**
+ *  The per-token and turn-scoped events, for the windows that show the conversation only
+ *  (`AgentEventSchema`'s deltas and tool calls). They carry text, arguments and results.
+ */
+export type StreamEvent = { kind: "assistant_text_delta"; conversationId: string; messageId: string; text: string } | { kind: "assistant_reasoning_delta"; conversationId: string; messageId: string; text: string } | { kind: "tool_call_started"; conversationId: string; toolCallId: string; name: string; args: Value } | { kind: "tool_call_completed"; conversationId: string; toolCallId: string; result: Value } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
 
 /**  `sync:attachment-materialized`: a download of the note's attachment landed. */
 export type SyncAttachmentMaterializedEvent = {
@@ -6869,6 +7131,9 @@ export type TriggerSyncResult = {
 	reason?: SyncNowBlockedReason | null,
 	error?: string | null,
 };
+
+/**  How a turn ended. */
+export type TurnOutcome = "completed" | "cancelled" | "error";
 
 /**  `UndoTagTemplateResponse.status`. */
 export type UndoStatus = "restored" | "stale";

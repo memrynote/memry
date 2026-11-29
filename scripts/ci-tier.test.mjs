@@ -419,6 +419,10 @@ describe('ci tier e2e model leg', () => {
     'apps/desktop-tauri/e2e/specs/notes/semantic-search.e2e.ts',
     'apps/desktop-tauri/e2e/specs/voice-capture.e2e.ts',
     'apps/desktop-tauri/e2e/harness/embedding-model.ts',
+    'apps/desktop-tauri/e2e/harness/pw-compat/page.ts',
+    'apps/desktop-tauri/e2e/fixtures/record.html',
+    'apps/desktop-tauri/e2e/fixtures/record.tsx',
+    'apps/desktop-tauri/vite.config.ts',
     'apps/desktop-tauri/e2e/models.lock',
     '.github/actions/ort-static/action.yml',
     '.github/workflows/desktop-tauri-ci.yml'

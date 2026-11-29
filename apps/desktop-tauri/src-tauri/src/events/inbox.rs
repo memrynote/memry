@@ -124,6 +124,17 @@ pub struct InboxSnoozedEvent {
     pub snooze_until: String,
 }
 
+/// A capture was filed (`inbox:filed`): where to and how (`folder`, `note`).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event,
+)]
+#[serde(rename_all = "camelCase")]
+pub struct InboxFiledEvent {
+    pub id: String,
+    pub filed_to: String,
+    pub filed_action: String,
+}
+
 /// `InboxUpdatedEvent`: a job wrote these fields of capture `id`.
 #[derive(
     Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event,

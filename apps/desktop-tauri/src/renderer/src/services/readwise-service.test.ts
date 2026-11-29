@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
     importReadwiseStatus: vi.fn(),
     importReadwiseConnect: vi.fn(),
     importReadwiseTakeOver: vi.fn(),
+    importReadwisePreview: vi.fn(),
     importReadwiseDisconnect: vi.fn(),
     importReadwiseSyncNow: vi.fn(),
     importReadwiseSetOptions: vi.fn(),
@@ -66,6 +67,26 @@ describe('readwise-service', () => {
       error: 'Readwise syncs on Laptop.'
     })
     await expect(readwiseService.disconnect()).resolves.toEqual({ success: true })
+  })
+
+  it("answers the first-import preview in import:preview's envelope", async () => {
+    const preview = { groups: [{ label: 'books', counts: [], sampleTitles: ['Dune'] }] }
+    mocks.commands.importReadwisePreview.mockResolvedValueOnce(preview)
+    await expect(readwiseService.preview({ importId: 'first' })).resolves.toEqual({
+      success: true,
+      preview
+    })
+    expect(mocks.commands.importReadwisePreview).toHaveBeenCalledWith('first')
+
+    mocks.commands.importReadwisePreview.mockRejectedValueOnce({
+      kind: 'internal',
+      code: 'readwise_preview_failed',
+      message: 'The keychain is locked.'
+    })
+    await expect(readwiseService.preview({ importId: 'second' })).resolves.toEqual({
+      success: false,
+      error: 'The keychain is locked.'
+    })
   })
 
   it('sends only the options given, the rest as unset', async () => {

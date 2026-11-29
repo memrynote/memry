@@ -23,6 +23,7 @@ import { ReadwiseLocationSection } from '@/components/settings/readwise-location
 import { formatImportMessage } from '@/lib/import-message'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { importService } from '@/services/import-service'
+import { readwiseService } from '@/services/readwise-service'
 
 export interface FirstImportState {
   /** The counts are in, so Import can run. */
@@ -79,8 +80,8 @@ export function ReadwiseFirstImportPreview({
     let active = true
     // oxlint-disable-next-line react/set-state-in-effect, react-you-might-not-need-an-effect/no-adjust-state-on-prop-change -- resets to loading before the IPC preview request for the new options; preview is an IPC fetch keyed on options; not derivable during render
     setLoaded({ status: 'loading' })
-    window.api.import
-      .preview({ importId, importerId: 'readwise', sourcePaths: [] })
+    readwiseService
+      .preview({ importId })
       .then((res) => {
         if (!active) return
         if (!res.success) {

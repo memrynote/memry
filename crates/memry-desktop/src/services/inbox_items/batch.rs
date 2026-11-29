@@ -3,7 +3,7 @@
 //! and the others stay written, each with its own outbox row from its own write. The shell sends
 //! every written item's event after its commit and asks for one push.
 //!
-//! `BULK_FILE` and `FILE_ALL_STALE` file through `fileToFolder`, which has no port yet.
+//! `BULK_FILE` and `FILE_ALL_STALE` file through `fileToFolder` (`filing.rs`).
 
 use memry_core::api::errors::StorageError;
 use serde::{Deserialize, Serialize};
@@ -98,7 +98,7 @@ pub fn check_bulk_tag(input: &BulkTagInput) -> Result<(), StorageError> {
     Ok(())
 }
 
-fn refused(error: &str) -> BulkWritten {
+pub(super) fn refused(error: &str) -> BulkWritten {
     BulkWritten {
         response: BulkResponse {
             success: false,
@@ -113,7 +113,7 @@ fn refused(error: &str) -> BulkWritten {
 }
 
 /// Desktop's loop: one write per id, counted or reported in order.
-fn each(
+pub(super) fn each(
     ids: Vec<String>,
     mut write: impl FnMut(String) -> Result<Option<Wrote>, String>,
 ) -> BulkWritten {

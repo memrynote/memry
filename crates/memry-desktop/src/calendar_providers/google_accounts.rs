@@ -135,6 +135,7 @@ impl GoogleAccounts {
             .iana_name()
             .unwrap_or("UTC")
             .to_owned();
+        super::google_push::drop_disconnected(&calendar).await?;
         blocking(move || calendar.google_connect(email, Some(name), primary, calendars, zone))
             .await??;
         tracing::info!(
@@ -206,6 +207,11 @@ impl GoogleAccounts {
             }
         }
         Ok(local.len())
+    }
+
+    /// The device identity the push's local journal is read with.
+    pub(super) fn store(&self) -> Arc<dyn SecureStore> {
+        self.store.clone()
     }
 
     /// The one auth, so the pull shares its single-flight refresh.
