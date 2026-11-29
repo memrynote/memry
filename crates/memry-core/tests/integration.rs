@@ -115,6 +115,8 @@ mod body_edit_columns;
 mod body_edit_merge;
 #[path = "body_edit_ops.rs"]
 mod body_edit_ops;
+#[path = "body_edit_paste.rs"]
+mod body_edit_paste;
 #[path = "body_edit_replace_text.rs"]
 mod body_edit_replace_text;
 #[path = "body_edit_restore.rs"]
