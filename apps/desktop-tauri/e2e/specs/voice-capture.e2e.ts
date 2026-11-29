@@ -106,8 +106,18 @@ async function recordClip(page: Page): Promise<WavSummary> {
 const MEDIA_STREAM_MISSING =
   'this webview has no MediaStream API (WebKitGTK without enable-media-stream, #3541 G1)'
 
+/**
+ * Opens the record page. Only Linux may skip, until #6017 (G1) turns on WebKitGTK's media stream;
+ * on macOS and Windows a missing MediaStream is a regression and fails the test.
+ */
+async function openRecordPageOrSkipOnLinux(page: Page): Promise<void> {
+  const supported = await openRecordPage(page)
+  test.skip(!supported && process.platform === 'linux', MEDIA_STREAM_MISSING)
+  if (!supported) throw new Error(MEDIA_STREAM_MISSING)
+}
+
 test('a recording becomes a 16 kHz mono PCM WAV of the whole clip', async ({ page }) => {
-  test.skip(!(await openRecordPage(page)), MEDIA_STREAM_MISSING)
+  await openRecordPageOrSkipOnLinux(page)
 
   const wav = await recordClip(page)
 
@@ -141,7 +151,7 @@ test('the local model transcribes the recording', async ({ app, page }) => {
   test.skip(!whisperModel, 'MEMRY_TEST_WHISPER_MODEL is unset')
   test.slow()
   seedWhisperModel(app, whisperModel ?? '')
-  test.skip(!(await openRecordPage(page)), MEDIA_STREAM_MISSING)
+  await openRecordPageOrSkipOnLinux(page)
   await recordClip(page)
 
   await page.locator(testId('record-transcribe')).click()
