@@ -533,6 +533,7 @@ pub(super) fn applier(
         emptied: Mutex::default(),
         writeback: None,
         canvas_gone: None,
+        stop: Arc::default(),
     }
 }
 

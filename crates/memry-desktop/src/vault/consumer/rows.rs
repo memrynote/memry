@@ -20,7 +20,8 @@
 //! writes rows of the same vault, and a lane that finds the database written by another
 //! process since its last turn reloads its [`PathIndex`], finishes the app moves that process
 //! left cut short and publishes what changed before it hands out the lane. A lock still held
-//! after its wait is [`RowError::Busy`].
+//! after its wait is [`RowError::Busy`]; work that has no later turn waits again
+//! ([`RowOwner::lane_owed`], [`RowOwner::lane_for`]).
 //!
 //! Lock order: the lane (the line, then `rows.lock`), then the watcher's own-write record (`EchoGuard::removing`, inside
 //! which a journal rename writes its row), then the core's database writer (`call_blocking`).
@@ -41,6 +42,7 @@ use memry_core::domain::note_files::{NoteFile as Row, NoteFileStat, StampMark};
 use memry_core::domain::notes::app_move::{AppMoved, BeginError};
 use tokio::sync::broadcast;
 
+pub(crate) use self::cross::tries;
 use self::cross::{Held, RowsLock};
 use super::line::{Line, Turn};
 use super::{Applied, ChangeSource, MoveKind};
@@ -236,17 +238,6 @@ impl RowOwner {
     pub(crate) fn lane_of(&self, session: RowSession) -> Result<Lane<'_>, RowError> {
         let lane = self.lane()?;
         if lane.state().session != session {
-            return Err(RowError::Closed);
-        }
-        Ok(lane)
-    }
-
-    /// The lane while `vault`, the handle the caller was handed, is the open one, for a caller
-    /// with no session of its own (the sync observer of a vault). The vault is checked under the
-    /// lane: asked before it, the check would wait on the holder outside the line.
-    pub(crate) fn lane_for(&self, vault: &Arc<Vault>) -> Result<Lane<'_>, RowError> {
-        let lane = self.lane()?;
-        if !Arc::ptr_eq(&lane.state().vault, vault) {
             return Err(RowError::Closed);
         }
         Ok(lane)

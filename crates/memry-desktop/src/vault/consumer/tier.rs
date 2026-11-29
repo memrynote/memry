@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 
 use super::apply::Applier;
 use super::identity::{DeferIdentity, IdentityCtx, NoteIdentity};
-use super::rows::{Lane, RowOwner, RowSession, Settle};
+use super::rows::{Lane, RowOwner, RowSession, Settle, tries};
 use super::{AfterWalk, Applied, Consumer, QUEUE_CAPACITY, inbox};
 use crate::editor::EditorHost;
 use crate::journal::folder_follow::follow_after_batch;
@@ -35,6 +35,9 @@ use owed::OwedFiles;
 pub use owed::Taken;
 
 use writeback::after_walk;
+
+/// How many waits for another process's rows the open's interrupted app moves get.
+const OPEN_TRIES: u32 = 3;
 
 /// What the open vault does with a canvas path the watcher saw removed outside the app.
 pub type CanvasGone = Arc<dyn Fn(&OpenVault, &str) + Send + Sync>;
@@ -358,29 +361,35 @@ impl VaultTier {
                 finish_journal_change(at, &JournalFollow::hold());
                 follow_interrupted(&vault.path, &writer);
                 follow_after_batch(&vault.path, &writer, identity.notices().as_deref());
-                let mut lane = self
-                    .rows
-                    .lane_of(session)
-                    .map_err(|error| error.to_string())?;
-                finish_interrupted(&ctx, &writer, &mut lane, &*identity);
-                drop(lane);
                 // The same finish when another process (`memrynote-cli`) wrote the rows while
                 // this one is open: a move it left cut short is settled by the next lane here.
+                // Set before the open's lane, so no lane of this open goes without it.
                 let (root, view, search) = (
                     vault.path.clone(),
                     vault.vault.clone(),
                     vault.search.clone(),
                 );
-                let identity = identity.clone();
+                let (writer, held) = (Arc::new(writer), identity.clone());
+                let settled = writer.clone();
                 let settle: Settle = Arc::new(move |lane: &mut Lane<'_>| {
                     let ctx = IdentityCtx {
                         root: &root,
                         vault: &view,
                         search: &search,
                     };
-                    finish_interrupted(&ctx, &writer, lane, &*identity);
+                    finish_interrupted(&ctx, &settled, lane, &*held);
                 });
                 self.rows.on_foreign_write(session, settle);
+                // A step of another process holds the lock for one operation: the open waits
+                // out a few, so the walk never meets a move it left cut short.
+                let mut lane = (self.rows)
+                    .lane_owed(
+                        session,
+                        "the open's interrupted app moves",
+                        &tries(OPEN_TRIES),
+                    )
+                    .map_err(|error| error.to_string())?;
+                finish_interrupted(&ctx, &writer, &mut lane, &*identity);
                 Ok(())
             });
         if let Err(error) = settled {
@@ -511,6 +520,7 @@ impl VaultTier {
                 let view = vault.clone();
                 Arc::new(move |path: &str| hook(&view, path)) as OpenCanvasGone
             }),
+            stop: Arc::default(),
         };
         let consumer = Consumer::start(applier, inbox, watcher.handle(), exclude, after_walk)
             .map_err(|error| error.to_string())?;

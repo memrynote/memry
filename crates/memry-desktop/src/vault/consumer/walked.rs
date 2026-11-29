@@ -93,7 +93,7 @@ impl Applier {
         };
         let mut lane = match self.rows.lane_of(self.session) {
             Ok(lane) => lane,
-            Err(error) => return Walked::Applied(Step::from(error)),
+            Err(error) => return Walked::Applied(Step::no_lane(path, error)),
         };
         let modified = modified_ms(meta);
         match lane.row_at(path) {
@@ -171,7 +171,7 @@ impl Applier {
     pub(super) fn found_alone(&self, file: Found, scan: &mut ScanActivity) -> Step {
         let mut lane = match self.rows.lane_of(self.session) {
             Ok(lane) => lane,
-            Err(error) => return Step::from(error),
+            Err(error) => return Step::no_lane(&file.path, error),
         };
         self.found(
             &mut lane,

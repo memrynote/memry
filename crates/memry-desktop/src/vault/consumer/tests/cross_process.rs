@@ -7,11 +7,17 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use memry_core::domain::notes::app_move::AppMoved;
+use memry_core::domain::vault_locks::TargetKind;
+use memry_core::sync::driver::{AppliedOutcome, AppliedRecord, ApplyObserver};
 
+use super::late_close::{eventually, two_with};
 use super::*;
 use crate::error::CoreError;
 use crate::notes::error::NotesError;
+use crate::session::OpenSource;
+use crate::sync::disk::DiskObserver;
 use crate::vault::app_move::finish_interrupted;
+use crate::vault::consumer::VaultTier;
 use crate::vault::consumer::rows::{Lane, RowError, Settle};
 use crate::vault::path_key::folded_key;
 
@@ -20,6 +26,10 @@ const CHILD: &str = "MEMRY_ROWS_CHILD";
 const RACED: usize = 40;
 
 fn spawn(f: &Fixture, mode: &str) -> Child {
+    spawn_at(&f.root, mode)
+}
+
+fn spawn_at(root: &Path, mode: &str) -> Child {
     Command::new(std::env::current_exe().expect("test binary"))
         .args([
             "--exact",
@@ -27,7 +37,7 @@ fn spawn(f: &Fixture, mode: &str) -> Child {
             "--test-threads=1",
             "--nocapture",
         ])
-        .env(CHILD, format!("{}|{mode}", f.root.display()))
+        .env(CHILD, format!("{}|{mode}", root.display()))
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -127,8 +137,8 @@ fn child_process() {
             wait_for(&signal(&root, "release"));
         }
         // Records the app move of `arg` from `a.md` to `b.md`, moves the file, and dies
-        // before the move's transaction.
-        "move" => {
+        // before the move's transaction; `move-hold` holds the lane 600 ms first.
+        "move" | "move-hold" => {
             let mut lane = rows.lane_of(session).unwrap();
             let moved = AppMoved {
                 old_path: "a.md",
@@ -138,6 +148,10 @@ fn child_process() {
             };
             lane.begin_move(&writer, arg, moved).unwrap();
             std::fs::rename(root.join("a.md"), root.join("b.md")).unwrap();
+            if mode == "move-hold" {
+                send(&root, "held");
+                std::thread::sleep(Duration::from_millis(600));
+            }
             std::process::exit(0);
         }
         // Creates a note as the command line will: record, row, then file.
@@ -210,12 +224,20 @@ fn processes_racing_case_twins_leave_one_row_per_file() {
 
 /// A lane the other process does not let go of is `Busy` after the wait, for the app's
 /// operation and the consumer alike; nothing is written, and the next try after it lets go
-/// goes ahead.
+/// goes ahead. The consumer retries a file at its path, which the watcher reports again, and
+/// a removal, which it does not, waits for the lane.
 #[test]
 fn a_lane_held_past_the_wait_is_busy() {
     let f = fixture();
     let id = f.note();
+    f.write("c.md", "c\n");
+    f.write("r.md", "r\n");
+    assert_eq!(f.added("c.md"), Step::Done);
+    assert_eq!(f.added("r.md"), Step::Done);
+    let (changed, removed) = (only_note(&f, "c.md"), only_note(&f, "r.md"));
     f.write("q.md", "q\n");
+    f.write("c.md", "changed\n");
+    std::fs::remove_file(f.root.join("r.md")).unwrap();
     let child = spawn(&f, "hold");
     wait_for(&signal(&f.root, "held"));
     f.rows.set_wait(Duration::from_millis(200));
@@ -225,13 +247,104 @@ fn a_lane_held_past_the_wait_is_busy() {
         .expect_err("held by the child");
     assert!(matches!(error, RowError::Busy), "{error}");
     assert_eq!(NotesError::from(error).kind_and_code().1, "vault_busy");
-    assert!(matches!(f.added("q.md"), Step::Retry(_)));
-    assert!(rows_of(&f).is_empty());
-    send(&f.root, "release");
+    assert_eq!(f.added("q.md"), Step::Retry("q.md".into()));
+    assert_eq!(f.changed(&changed, "c.md"), Step::Retry("c.md".into()));
+    std::thread::scope(|scope| {
+        let removal = scope.spawn(|| {
+            f.applier.apply(VaultEvent::Removed {
+                note_id: removed.clone(),
+                path: "r.md".into(),
+            })
+        });
+        std::thread::sleep(Duration::from_millis(700));
+        assert!(!removal.is_finished(), "the removal did not wait");
+        assert!(f.row("r.md").is_some());
+        send(&f.root, "release");
+        assert_eq!(removal.join().unwrap(), Step::Done);
+    });
     finished(child);
+    assert!(f.row("q.md").is_none());
+    assert_eq!(f.added("q.md"), Step::Done);
+    assert_eq!(f.changed(&changed, "c.md"), Step::Done);
+    assert_eq!(f.body(&changed), "changed");
+    assert!(f.row("q.md").is_some());
+    assert!(f.row("r.md").is_none());
     f.rows
         .reserve(f.session(), &id, "busy.md", Fixture::stat(1))
         .unwrap();
+}
+
+/// A lock pulled while another process holds the rows: its reconcile waits past the app's wait
+/// for the lane, never runs without it, and runs once that process lets go.
+#[test]
+fn a_pulled_lock_waits_for_the_other_process_then_reconciles_under_the_lane() {
+    let f = fixture();
+    let tier = VaultTier::new(f.store.clone());
+    let rows = tier.rows();
+    let session = rows.open(&f.root, f.vault.clone()).unwrap();
+    rows.set_wait(Duration::from_millis(200));
+    let id = f.note();
+    f.write("p.md", "p\n");
+    rows.reserve(session, &id, "p.md", Fixture::stat(2))
+        .unwrap();
+    let read_only = || {
+        let meta = std::fs::metadata(f.root.join("p.md")).unwrap();
+        meta.permissions().readonly()
+    };
+    let child = spawn(&f, "hold");
+    wait_for(&signal(&f.root, "held"));
+    f.vault
+        .locks()
+        .set(TargetKind::Note, &id, true, "device-b")
+        .unwrap();
+    let observer = DiskObserver::new(tier.clone(), f.root.clone(), f.vault.clone());
+    let pull = std::thread::spawn(move || {
+        observer.records_applied(&[AppliedRecord {
+            item_type: "vault_lock".into(),
+            item_id: id,
+            outcome: AppliedOutcome::Updated,
+            conflicts: Vec::new(),
+            title_before: None,
+        }]);
+    });
+    std::thread::sleep(Duration::from_millis(700));
+    assert!(!pull.is_finished(), "the reconcile ran without the lane");
+    assert!(!read_only());
+    send(&f.root, "release");
+    finished(child);
+    pull.join().unwrap();
+    assert!(read_only(), "the pulled lock was never reconciled");
+}
+
+/// A move another process left cut short while it still holds the rows for a moment: the open
+/// waits it out and finishes the move before its walk, which then finds the moved file named.
+#[test]
+fn the_open_waits_out_another_process_and_finishes_its_cut_short_move_first() {
+    let t = two_with(Duration::from_secs(5));
+    std::fs::write(t.b.join("a.md"), "a\n").unwrap();
+    let opened = t.session.open(&t.b, OpenSource::Select).unwrap();
+    let files = opened.vault.vault.note_files();
+    let id = eventually("a.md's note", || {
+        let row = files.by_path("a.md").unwrap();
+        row.filter(|row| row.content_hash.is_some())
+            .map(|row| row.note_id)
+    });
+    drop((files, opened));
+    t.session.close();
+    let child = spawn_at(&t.b, &format!("move-hold:{id}"));
+    wait_for(&signal(&t.b, "held"));
+    t.tier.rows().set_wait(Duration::from_millis(500));
+    let opened = t.session.open(&t.b, OpenSource::Select).unwrap();
+    finished(child);
+    let vault = opened.vault.vault.clone();
+    eventually("the walk", || t.tier.rows().walked(&vault).then_some(()));
+    let files = vault.note_files();
+    assert_eq!(files.by_path("b.md").unwrap().expect("a row").note_id, id);
+    assert!(files.by_path("a.md").unwrap().is_none());
+    assert_eq!(files.list_paths().unwrap().len(), 2, "n.md and b.md");
+    let writer = vault.notes_writer(t.store.clone()).unwrap();
+    assert!(writer.pending_app_moves().unwrap().is_empty());
+    t.session.close();
 }
 
 /// The OS lets go of a dead holder's lock.

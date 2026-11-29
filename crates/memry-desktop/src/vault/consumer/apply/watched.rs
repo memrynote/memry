@@ -1,6 +1,8 @@
 //! A watcher's change of a note's file, and the typing of the windows that have the note open
 //! (`editor::typing`).
 
+use std::sync::atomic::Ordering;
+
 use super::super::rows::{Lane, RowError, RowStat};
 use super::{Applier, SCOPE, Step};
 use crate::editor::BARRIER_WAIT;
@@ -9,6 +11,24 @@ use crate::vault::note_file::{large_file_class, record_large_file};
 use crate::vault::watch::VaultEvent;
 
 impl Applier {
+    /// The lane for `event`. The watcher reports a file again when told to forget it
+    /// ([`Step::no_lane`]), but not a removal, a move or a vault fact it settled already: those
+    /// wait for the lane.
+    pub(super) fn event_lane(&self, event: &VaultEvent) -> Result<Lane<'_>, Step> {
+        match event {
+            VaultEvent::Added { path, .. } | VaultEvent::Changed { path, .. } => {
+                (self.rows.lane_of(self.session)).map_err(|e| Step::no_lane(path, e))
+            }
+            other => (self.rows)
+                .lane_owed(self.session, other.kind(), &|| self.stopped())
+                .map_err(|_| Step::Done),
+        }
+    }
+
+    pub(in crate::vault::consumer) fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
     /// A change that feeds the note's document waits for the typing of its windows first
     /// (`hold_typing`): before the lane, so a window that does not answer holds up no write of
     /// the rows, and dropped after the change applied, so a window hears the release after the
@@ -34,7 +54,7 @@ impl Applier {
             .and_then(|editor| editor.hold_typing(note_id, BARRIER_WAIT));
         let mut lane = match self.rows.lane_of(self.session) {
             Ok(lane) => lane,
-            Err(error) => return Step::from(error),
+            Err(error) => return Step::no_lane(path, error),
         };
         self.changed(&mut lane, note_id, path, size, modified_ms, None)
     }
@@ -81,12 +101,15 @@ pub(super) fn refresh_read_back(
     }
 }
 
-/// A lane not taken: a lane another process holds past the wait is retried; a closed vault's
-/// fact is done.
-impl From<RowError> for Step {
-    fn from(error: RowError) -> Self {
+impl Step {
+    /// The file at `path` whose lane was not taken: a lane another process holds past the wait
+    /// is retried at the path, which the watcher then reports again; a closed vault's is done.
+    pub(in crate::vault::consumer) fn no_lane(path: &str, error: RowError) -> Self {
         match error {
-            RowError::Busy => Self::Retry(error.to_string()),
+            RowError::Busy => {
+                tracing::warn!(scope = SCOPE, path, "the file is retried: {error}");
+                Self::Retry(path.to_owned())
+            }
             _ => Self::Done,
         }
     }

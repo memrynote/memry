@@ -19,12 +19,18 @@
 //!
 //! The app alone pays one uncontended `try_lock` and one pragma read per lane.
 
+use std::cell::Cell;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
-use super::{Applied, ChangeSource, Lane, MoveKind, PathIndex, RowError};
+use memry_core::api::vault::Vault;
+
+use super::{
+    Applied, ChangeSource, Lane, MoveKind, PathIndex, RowError, RowOwner, RowSession, RowState,
+};
 use crate::registry::config_lock::{hold_file, unsupported};
 
 /// How long an app lane waits for another process's lane: a step of the command line holds it
@@ -106,6 +112,75 @@ impl RowsLock {
             // Closing the handle at the session's close lets go of it all the same.
             tracing::error!(scope = SCOPE, "the rows lock was not let go: {error}");
         }
+    }
+}
+
+impl RowOwner {
+    /// [`Self::lane_of`] for work that is owed and has no later turn: a lock another process
+    /// holds past the wait is waited for again, logged each time, until it is let go, the
+    /// session closes or `stopped`. Between two waits the line and the rows are let go, so an
+    /// app operation or a close goes ahead. A lane not taken is logged with `what` unless the
+    /// session closed: the work is left for the next open.
+    pub(crate) fn lane_owed(
+        &self,
+        session: RowSession,
+        what: &str,
+        stopped: &dyn Fn() -> bool,
+    ) -> Result<Lane<'_>, RowError> {
+        let open = |state: &RowState| state.session == session;
+        loop {
+            match self.lane_of(session) {
+                Err(RowError::Busy) if !stopped() && self.is_open(open) => waiting(what),
+                Err(RowError::Closed) => return Err(RowError::Closed),
+                Err(error) => {
+                    tracing::warn!(scope = SCOPE, what, "left for the next open: {error}");
+                    return Err(error);
+                }
+                lane => return lane,
+            }
+        }
+    }
+
+    /// The lane while `vault`, the handle the caller was handed, is the open one, for a caller
+    /// with no session of its own: the sync observer of a vault, whose pulled lock's reconcile
+    /// never runs without the lane (`sync::disk`). It waits for another process's lock as long
+    /// as that process holds it, so it fails only when the vault closed (or its rows do not
+    /// read). No deadlock: that process's step never waits on this one's sync, and in this
+    /// process the wait holds the line as any lane does, after the sync's pass gate, which no
+    /// lane holder takes. The vault is checked under the lane: asked before it, the check would
+    /// wait on the holder outside the line.
+    pub(crate) fn lane_for(&self, vault: &Arc<Vault>) -> Result<Lane<'_>, RowError> {
+        let open = |state: &RowState| Arc::ptr_eq(&state.vault, vault);
+        loop {
+            match self.lane() {
+                Ok(lane) if open(lane.state()) => return Ok(lane),
+                Ok(_) => return Err(RowError::Closed),
+                Err(RowError::Busy) if self.is_open(open) => waiting("a pulled lock's reconcile"),
+                Err(RowError::Busy) => return Err(RowError::Closed),
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    fn is_open(&self, open: impl Fn(&RowState) -> bool) -> bool {
+        self.lock().as_ref().is_some_and(open)
+    }
+}
+
+fn waiting(what: &str) {
+    tracing::warn!(
+        scope = SCOPE,
+        what,
+        "another process held the vault's rows past the wait; waiting again"
+    );
+}
+
+/// A `stopped` for [`RowOwner::lane_owed`] that stops after `count` waits.
+pub(crate) fn tries(count: u32) -> impl Fn() -> bool {
+    let waited = Cell::new(0);
+    move || {
+        waited.set(waited.get() + 1);
+        waited.get() >= count
     }
 }
 
