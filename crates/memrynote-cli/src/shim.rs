@@ -411,23 +411,18 @@ fn write_shim_text(file: &mut File, content: &str, platform: Platform) -> io::Re
     Ok(())
 }
 
-/// The refresh's write: replaces a shim that is still ours and never creates one. The file is
-/// checked again on its own descriptor, and an absent file is skipped, so a shim the user
-/// uninstalled after the refresh read it stays removed. The text goes to a new temp file
-/// (`O_EXCL`, mode 0755) beside it that is renamed over it, so a kill mid-write leaves the old
-/// shim. The short window between that check and the rename stays open.
+/// The refresh's write: replaces a shim that is still ours and never creates one. The text goes
+/// to a new temp file (`O_EXCL`, mode 0755) beside the shim, fsynced, so a kill mid-write leaves
+/// the old shim. Only then is the shim checked on its own descriptor and the temp renamed over
+/// it, so no write or fsync sits between that check and the rename: a shim the user uninstalled
+/// after the refresh read it stays removed, and a file that stopped being ours stays.
 fn overwrite_owned(path: &Path, content: &str, platform: Platform) -> Result<(), ShimError> {
-    let not_owned = || ShimError::NotOwned(path.to_path_buf());
-    let mut file = match open_no_follow(path, OpenOptions::new().read(true)) {
-        Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) if is_not_a_file(&error) => return Err(not_owned()),
-        Err(error) => return Err(error.into()),
-    };
-    if !file.metadata()?.is_file() || !read_text(&mut file)?.contains(SHIM_MARKER) {
-        return Err(not_owned());
-    }
-    drop(file);
+    let temp = write_temp(path, content, platform)?;
+    replace_if_owned(&temp, path)
+}
+
+/// Writes `content` to a new fsynced temp file beside `path`.
+fn write_temp(path: &Path, content: &str, platform: Platform) -> io::Result<PathBuf> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let temp = path.with_file_name(format!(
         ".{}.{}-{}.tmp",
@@ -442,12 +437,43 @@ fn overwrite_owned(path: &Path, content: &str, platform: Platform) -> Result<(),
     let mut file = open_no_follow(&temp, &mut create)?;
     let written = write_shim_text(&mut file, content, platform).and_then(|()| file.sync_all());
     drop(file);
-    if let Err(error) = written.and_then(|()| fs::rename(&temp, path)) {
-        // The write or rename error is the one reported; a leftover temp file is only clutter.
+    if let Err(error) = written {
+        // The write error is the one reported; a leftover temp file is only clutter.
         let _ = fs::remove_file(&temp);
-        return Err(error.into());
+        return Err(error);
     }
-    Ok(())
+    Ok(temp)
+}
+
+/// Renames `temp` over `path` when `path` is still a regular, non-symlink file that holds the
+/// marker. An absent `path` is skipped. Every other outcome removes `temp`.
+fn replace_if_owned(temp: &Path, path: &Path) -> Result<(), ShimError> {
+    let replaced = still_owned(path).and_then(|owned| {
+        if owned {
+            fs::rename(temp, path)?;
+        }
+        Ok(owned)
+    });
+    if !matches!(replaced, Ok(true)) {
+        // The check or rename error is the one reported; a leftover temp file is only clutter.
+        let _ = fs::remove_file(temp);
+    }
+    replaced.map(drop)
+}
+
+/// `Ok(false)` when `path` is absent; `NotOwned` when it is not a regular file holding the marker.
+fn still_owned(path: &Path) -> Result<bool, ShimError> {
+    let not_owned = || ShimError::NotOwned(path.to_path_buf());
+    let mut file = match open_no_follow(path, OpenOptions::new().read(true)) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) if is_not_a_file(&error) => return Err(not_owned()),
+        Err(error) => return Err(error.into()),
+    };
+    if !file.metadata()?.is_file() || !read_text(&mut file)?.contains(SHIM_MARKER) {
+        return Err(not_owned());
+    }
+    Ok(true)
 }
 
 /// `removeOwnedShim`: absent is fine; anything that is not our shim stays.
@@ -498,6 +524,38 @@ mod tests {
         fs::write(&path, "#!/bin/sh\necho mine\n").unwrap();
 
         let result = overwrite_owned(&path, LEGACY, Platform::Darwin);
+
+        assert!(matches!(result, Err(ShimError::NotOwned(_))), "{result:?}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "#!/bin/sh\necho mine\n");
+        assert_eq!(entries(dir.path()), [COMMAND_NAME]);
+    }
+
+    /// The settings Uninstall lands after the refresh wrote its temp file and before the check:
+    /// the shim stays removed and the temp file goes.
+    #[test]
+    fn an_uninstall_between_the_temp_write_and_the_check_leaves_no_shim() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(COMMAND_NAME);
+        fs::write(&path, LEGACY).unwrap();
+        let temp = write_temp(&path, "new", Platform::Darwin).unwrap();
+
+        remove_owned(&path).unwrap();
+        replace_if_owned(&temp, &path).unwrap();
+
+        assert!(entries(dir.path()).is_empty(), "{:?}", entries(dir.path()));
+    }
+
+    /// A foreign file put at the shim path after the temp write is not replaced.
+    #[test]
+    fn a_foreign_file_put_there_after_the_temp_write_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(COMMAND_NAME);
+        fs::write(&path, LEGACY).unwrap();
+        let temp = write_temp(&path, "new", Platform::Darwin).unwrap();
+
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, "#!/bin/sh\necho mine\n").unwrap();
+        let result = replace_if_owned(&temp, &path);
 
         assert!(matches!(result, Err(ShimError::NotOwned(_))), "{result:?}");
         assert_eq!(fs::read_to_string(&path).unwrap(), "#!/bin/sh\necho mine\n");
