@@ -3,6 +3,8 @@
 //! this device holds a token for is listed (a sync token, else 90 days back and 365 ahead) and
 //! the core applies the answer (`VaultCalendar::google_pull`). A refused or missing sync
 //! token pulls the calendar in full. One calendar failing marks its row and the pass goes on.
+//! Each pass first reads every such account's calendar list onto its rows
+//! (`discoverGoogleCalendarSources`).
 //!
 //! The runner is owned by the session like [`super::runner::CalendarRunner`]: the open hook and a
 //! connect start it, a close, a disconnect of every account and the `stop-schedulers` step stop
@@ -40,8 +42,8 @@ const DAY_MS: i64 = 86_400_000;
 /// What a pass changed (`emitCalendarChanged`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarChange {
-    /// A calendar row whose answer listed events, or that a failure was written to
-    /// (`entityType: 'calendar_source'`). Listed events need not have changed: Electron sends one
+    /// A calendar row whose answer listed events, that a failure was written to, or that the
+    /// calendar list added or changed (`entityType: 'calendar_source'`). Listed events need not have changed: Electron sends one
     /// after every successful pass.
     Source(String),
     /// A Memry event a Google edit was written onto (`entityType: 'calendar_event'`,
@@ -88,6 +90,23 @@ impl GoogleSync {
         let local = self.accounts.local_accounts(open).await?;
         if local.is_empty() {
             return Ok(());
+        }
+        // `syncGoogleCalendarNow` :671-683: the calendar list every pass, before the sources are
+        // read, so a calendar created in Google shows up without a reconnect. A failure is logged
+        // and the pass goes on.
+        let mut accounts: Vec<&String> = local.iter().collect();
+        accounts.sort();
+        for account in accounts {
+            match self.accounts.discover(open, account).await {
+                Ok(written) => {
+                    for id in written {
+                        (self.on_changed)(CalendarChange::Source(id));
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(scope = SCOPE, "Calendar discovery failed: {error}");
+                }
+            }
         }
         let calendar = self.accounts.calendar(open).await?;
         let reader = calendar.clone();

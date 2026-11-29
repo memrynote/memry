@@ -504,7 +504,7 @@ pub fn connect(
     tx.commit().map_err(failed)
 }
 
-fn upsert(
+pub(super) fn upsert(
     tx: &Connection,
     id: &str,
     fields: Value,

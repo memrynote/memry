@@ -16,7 +16,7 @@ use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::seams::secure_store::SecureStore;
 
 use super::google::auth::{GoogleAuth, PROVIDER};
-use super::google::client::GoogleCalendarClient;
+use super::google::client::{CalendarDescriptor, GoogleCalendarClient};
 use super::google::errors::GoogleError;
 use super::google::oauth::{GoogleOAuth, OpenBrowser};
 use super::provider_status::{self, ProviderStatus};
@@ -119,22 +119,10 @@ impl GoogleAccounts {
             color: primary.color,
             is_primary: primary.is_primary,
         };
-        let calendars: Vec<CalendarGoogleCalendar> = calendars
-            .into_iter()
-            .map(|c| CalendarGoogleCalendar {
-                id: c.id,
-                title: c.title,
-                timezone: c.timezone,
-                color: c.color,
-                is_primary: c.is_primary,
-            })
-            .collect();
+        let calendars: Vec<CalendarGoogleCalendar> = calendars.into_iter().map(listed).collect();
         let count = calendars.len();
         let (email, name) = (connected.account_id.clone(), connected.account.title);
-        let zone = jiff::tz::TimeZone::system()
-            .iana_name()
-            .unwrap_or("UTC")
-            .to_owned();
+        let zone = device_zone();
         super::google_push::drop_disconnected(&calendar).await?;
         blocking(move || calendar.google_connect(email, Some(name), primary, calendars, zone))
             .await??;
@@ -144,6 +132,23 @@ impl GoogleAccounts {
             "connected a Google account"
         );
         Ok(connected.account_id)
+    }
+
+    /// `discoverGoogleCalendarSources` (`sync-service.ts:148-191`): the account's calendar list
+    /// onto its rows, serialised with disconnect like connect's write. Returns the rows written.
+    pub(super) async fn discover(
+        &self,
+        open: &OpenVault,
+        account_id: &str,
+    ) -> Result<Vec<String>, GoogleAccountError> {
+        let calendars = GoogleCalendarClient::new(self.auth.clone(), account_id)?
+            .list_calendars()
+            .await?;
+        let _writes = self.writes.lock().await;
+        let calendar = self.calendar(open).await?;
+        let calendars = calendars.into_iter().map(listed).collect();
+        let email = account_id.to_owned();
+        Ok(blocking(move || calendar.google_discover(email, calendars, device_zone())).await??)
     }
 
     /// `disconnectGoogle`: one account, or every live one. Each account's refresh token is
@@ -274,6 +279,24 @@ fn live_accounts(
         }
     }
     ids
+}
+
+fn listed(c: CalendarDescriptor) -> CalendarGoogleCalendar {
+    CalendarGoogleCalendar {
+        id: c.id,
+        title: c.title,
+        timezone: c.timezone,
+        color: c.color,
+        is_primary: c.is_primary,
+    }
+}
+
+/// `LOCAL_TIMEZONE`, for a calendar Google lists with no zone.
+fn device_zone() -> String {
+    jiff::tz::TimeZone::system()
+        .iana_name()
+        .unwrap_or("UTC")
+        .to_owned()
 }
 
 /// `ownsDatabase()`: the vault the connect started on is still the open one.

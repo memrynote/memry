@@ -16,6 +16,7 @@ use crate::domain::calendar_items::providers::{
 use crate::domain::calendar_items::write::mint_id;
 use crate::storage::repositories::instants;
 
+mod google_discover;
 mod google_pull;
 
 /// One item waiting to be written out.
