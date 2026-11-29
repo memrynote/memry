@@ -353,6 +353,8 @@ mod large_file_sessions;
 mod local_agent_server;
 #[path = "lock_attachment_watch.rs"]
 mod lock_attachment_watch;
+#[path = "lock_folder_watch.rs"]
+mod lock_folder_watch;
 #[path = "lock_outside_edits.rs"]
 mod lock_outside_edits;
 #[path = "lock_service.rs"]
