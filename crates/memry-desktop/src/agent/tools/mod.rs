@@ -8,7 +8,10 @@
 //!
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
+mod note_sync;
 mod read_help;
+mod read_journal;
+mod read_notes;
 mod read_tasks;
 
 use std::fmt::Display;
@@ -20,6 +23,7 @@ use serde_json::Value;
 
 use crate::agent::mcp::{CallContext, ToolError, ToolErrorCode, ToolReply, VaultToolHost};
 use crate::session::{OpenVault, Session};
+use crate::sync::ops::sync_eligible;
 
 /// The refusal of a call that reaches the host after its vault closed.
 pub const VAULT_CLOSED: &str = "The vault this agent was opened for is no longer open.";
@@ -63,12 +67,47 @@ impl VaultToolHost for DesktopToolHost {
                     .map_err(internal)?
                     .map(ToolReply::new)
             }
+            _ if read_notes::TOOLS.contains(&tool) || read_journal::TOOLS.contains(&tool) => {
+                let open = self.open_vault()?;
+                let eligible = sync_eligible(&self.session);
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    note_reads(&tool, &args, &open, identity, eligible)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
             _ => Err(ToolError::new(
                 ToolErrorCode::Internal,
                 format!("{tool} is not available in this build yet."),
             )),
         }
     }
+}
+
+/// The note and journal reads, each note item with its sync state (`withNoteSync`). A day's
+/// entry answers itself, or `null` when the day has no file; the lists answer arrays.
+fn note_reads(
+    tool: &str,
+    args: &Value,
+    open: &OpenVault,
+    identity: Arc<dyn SecureStore>,
+    eligible: bool,
+) -> Result<Value, ToolError> {
+    let mut items = if read_journal::TOOLS.contains(&tool) {
+        read_journal::call(tool, args, open, identity)?
+    } else {
+        read_notes::call(tool, args, open)?
+    };
+    note_sync::with_note_sync(open, eligible, &mut items, |item| {
+        read_notes::is_note(tool, item)
+    });
+    if tool == "vault_get_journal_entry" {
+        return Ok(items.pop().unwrap_or(Value::Null));
+    }
+    Ok(Value::Array(items))
 }
 
 fn arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {

@@ -1,4 +1,3 @@
-#![cfg(feature = "e2e")]
 //! An e2e build's `--cli` runs under its control file, as its window does: the app data
 //! folder the harness gave it, never the real registry (#3552 review).
 

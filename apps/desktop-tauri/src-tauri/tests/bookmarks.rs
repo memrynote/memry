@@ -3,20 +3,14 @@
 //! contract shapes, the refusals, the events each write sends, and desktop's cap of 20 search
 //! reasons.
 
-#[allow(
-    dead_code,
-    reason = "only the open, session and invoke of the harness are used"
-)]
-mod support;
-
 use std::sync::{Arc, Mutex};
 
+use crate::support::{Mocked, WAIT};
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
 use memry_tauri::events::{BookmarkCreatedEvent, BookmarkDeletedEvent, BookmarksReorderedEvent};
 use serde_json::{Value, json};
-use support::{Mocked, WAIT};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
 use tauri_specta::{Event, collect_commands};

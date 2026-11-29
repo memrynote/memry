@@ -3,10 +3,9 @@
 //! Sync Now and pause commands answer from the supervisor the session runs, or as Electron
 //! answers with no engine when none runs.
 
-mod support;
-
 use std::sync::Arc;
 
+use crate::support::{Mocked, WAIT};
 use memry_core::api::errors::SyncError;
 use memry_core::crypto::sodium;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
@@ -25,7 +24,6 @@ use memry_desktop::sync::supervisor::{SupervisorParts, SyncSupervisor};
 use memry_tauri::events::{SettingsChangedEvent, SyncCertificatePinFailedEvent};
 use memry_tauri::shell::services::PinFailures;
 use serde_json::{Value, json};
-use support::{Mocked, WAIT};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
 use tauri_specta::{Event, collect_commands};

@@ -86,6 +86,7 @@ pub struct Harness {
     root: reqwest::Certificate,
     addr: SocketAddr,
     seen: Arc<Mutex<Vec<Seen>>>,
+    hosts: &'static [&'static str],
 }
 
 impl Harness {
@@ -98,7 +99,7 @@ impl Harness {
         let mut builder = memry_desktop::http::builder()
             .add_root_certificate(self.root.clone())
             .no_proxy();
-        for host in HOSTS {
+        for host in self.hosts {
             builder = builder.resolve(host, self.addr);
         }
         builder
@@ -106,9 +107,17 @@ impl Harness {
 }
 
 pub async fn serve(respond: impl Fn(&Seen) -> Reply + Send + Sync + 'static) -> Harness {
+    serve_for(&HOSTS, respond).await
+}
+
+/// [`serve`] for other host names (the Google endpoints).
+pub async fn serve_for(
+    hosts: &'static [&'static str],
+    respond: impl Fn(&Seen) -> Reply + Send + Sync + 'static,
+) -> Harness {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let key = KeyPair::generate().expect("key pair");
-    let cert = CertificateParams::new(HOSTS.map(str::to_owned).to_vec())
+    let cert = CertificateParams::new(hosts.iter().map(|h| (*h).to_owned()).collect::<Vec<_>>())
         .expect("params")
         .self_signed(&key)
         .expect("certificate");
@@ -141,7 +150,12 @@ pub async fn serve(respond: impl Fn(&Seen) -> Reply + Send + Sync + 'static) -> 
             });
         }
     });
-    Harness { root, addr, seen }
+    Harness {
+        root,
+        addr,
+        seen,
+        hosts,
+    }
 }
 
 /// Reads one request (head and `Content-Length` body), records it, answers what `respond` says.

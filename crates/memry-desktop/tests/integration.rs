@@ -46,6 +46,8 @@ mod agent_mcp;
 mod agent_mcp_http;
 #[path = "agent_mcp_parts.rs"]
 mod agent_mcp_parts;
+#[path = "agent_read_notes.rs"]
+mod agent_read_notes;
 #[path = "agent_read_tools.rs"]
 mod agent_read_tools;
 #[path = "agent_store.rs"]
@@ -138,6 +140,8 @@ mod calendar_caldav_sync;
 mod calendar_eventkit;
 #[path = "calendar_feeds.rs"]
 mod calendar_feeds;
+#[path = "calendar_google.rs"]
+mod calendar_google;
 #[path = "calendar_ics_fetch.rs"]
 mod calendar_ics_fetch;
 #[path = "calendar_settings.rs"]
@@ -459,6 +463,8 @@ mod sanitize_svg_inert;
 mod sanitize_svg_untrusted;
 #[path = "sanitize_svg_vectors.rs"]
 mod sanitize_svg_vectors;
+#[path = "saved_filters_service.rs"]
+mod saved_filters_service;
 #[path = "seams_tls.rs"]
 mod seams_tls;
 #[path = "seams_transport.rs"]

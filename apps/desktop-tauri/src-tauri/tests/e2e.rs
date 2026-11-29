@@ -1,5 +1,3 @@
-#![cfg(feature = "e2e")]
-
 use memry_desktop::e2e::E2eGate;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_tauri::e2e::{self, commands};

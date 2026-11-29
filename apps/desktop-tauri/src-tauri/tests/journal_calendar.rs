@@ -2,19 +2,17 @@
 //! vault, vault tier and note index (#3530 13m-4, 13m-4b, On this day #4411): the argument names the generated bindings
 //! send, the contract's field names in the answers, and a year out of range refused by its code.
 
-mod support;
-
 use std::fs;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::support::{Mocked, WAIT};
 use memry_desktop::notes::links::NoteLinks;
 use memry_desktop::session::Session;
 use memry_tauri::events::{
     JournalEntryCreatedEvent, JournalEntryDeletedEvent, JournalEntryUpdatedEvent,
 };
 use serde_json::{Value, json};
-use support::{Mocked, WAIT};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
 use tauri_specta::Event;

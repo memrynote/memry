@@ -2,9 +2,9 @@
 //! environment a build is for, and the production release gate that names a missing variable.
 
 #[path = "../build_env.rs"]
-mod build_env;
+mod subject;
 
-use build_env::{Inputs, environment, parse_env_file, resolve};
+use self::subject::{Inputs, environment, parse_env_file, resolve};
 
 fn run(
     profile: &str,

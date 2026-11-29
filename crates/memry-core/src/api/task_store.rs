@@ -26,9 +26,11 @@ use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 mod project_writes;
+mod saved_filters;
 mod writes;
 
 pub use project_writes::{NoteNames, ProjectRefusal, StoredProject};
+pub use saved_filters::SavedFilterEdit;
 pub use writes::NewDesktopTask;
 
 /// Built by [`crate::api::vault::Vault::task_store`].
