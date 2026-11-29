@@ -27,6 +27,7 @@ import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
 import {
   markdownToYFragment,
   yDocToCanonicalMarkdown,
+  yDocToMarkdown,
   yFragmentToBlocks
 } from './blocknote-converter'
 
@@ -90,6 +91,130 @@ describe('a backtick fence whose info string holds a backtick', () => {
       expect(blocks[0]).toEqual(['codeBlock', 'code', []])
       expect(blocks[1]).toEqual(['paragraph', text, []])
     }
+  })
+})
+
+describe('a comment on the opening line of a fence whose info string holds a backtick', () => {
+  /** The last block's type, language and text, and its comment nodes' sources. */
+  async function lastBlock(markdown: string): Promise<[string, unknown, string, string[]]> {
+    const blocks = (await yFragmentToBlocks(
+      (await seed(markdown)).getXmlFragment(CRDT_FRAGMENT_NAME)
+    )) as Block[]
+    const block = blocks.at(-1)
+    const runs = Array.isArray(block?.content) ? (block.content as unknown as Run[]) : []
+    return [
+      block?.type ?? '',
+      (block?.props as { language?: unknown } | undefined)?.language,
+      runs.map(textOf).join(''),
+      runs.filter((run) => run.type === 'htmlComment').map(textOf)
+    ]
+  }
+
+  it.each([
+    ['an HTML comment', '``````<!--[``\n- y ` -->```x', '<!--[``', '- y ` -->```x'],
+    [
+      'an HTML comment, the line indented by a tab',
+      '\t``````<!--[``\n- y ` -->```x',
+      '<!--[``',
+      '- y ` -->```x'
+    ],
+    ['an HTML comment, the fence closed', '\t```a`<!-- b\nc -->\n```', 'a`<!-- b', 'c -->'],
+    ['an HTML comment, after a list item', '- i\n```a`<!-- b\nc -->\n```', 'a`<!-- b', 'c -->'],
+    ['a %% comment', '```a`%% b\nc %%\nd\n```', 'a`%% b', 'c %%\nd'],
+    ['a %% comment, the line indented by a tab', '\t```a`%% b\nc %%\n```', 'a`%% b', 'c %%']
+  ])(
+    'ends at the line end, so %s leaves the lines after it to the code',
+    async (_name, md, language, code) => {
+      expect(await lastBlock(md)).toEqual(['codeBlock', language, code, []])
+      const once = (await yDocToCanonicalMarkdown(await seed(md))) ?? ''
+      expect(await lastBlock(once)).toEqual(['codeBlock', language, code, []])
+    }
+  )
+
+  it.each([
+    ['an HTML comment, after a heading', '# h\n ```a`<!-- b\nc -->\n```', 'a`<!-- b', 'c -->'],
+    ['a %% comment, after an empty heading', '#\n  ```a`%% b\nc %%\nd\n```', 'a`%% b', 'c %%\nd'],
+    ['a %% comment, after a rule', '***\n  ```a`%% b\nc %%\nd\n```', 'a`%% b', 'c %%\nd'],
+    ['an HTML comment, after an underline', 'p\n---\n ```a`<!-- b\nc -->\n```', 'a`<!-- b', 'c -->']
+  ])(
+    'ends at the line end where a block ended on the line above, so %s leaves the lines after it to the code',
+    async (_name, md, language, code) => {
+      expect(await lastBlock(md)).toEqual(['codeBlock', language, code, []])
+    }
+  )
+
+  it.each([
+    ['a %% comment, after a setext underline', 'a\n===\n ```x`%% b\nc %%\n```', 'x`%% b', 'c %%'],
+    ['a %% comment, after a heading in a quote', '> # h\n ```x`%% b\nc %%\n```', 'x`%% b', 'c %%'],
+    ['an HTML comment, after a list item', '- a\n ```x`<!-- b\nc -->\n```', 'x`<!-- b', 'c -->'],
+    ['a %% comment, after an empty list item', '-\n ```x`%% b\nc %%\n```', 'x`%% b', 'c %%'],
+    [
+      'a %% comment, after a table row',
+      '| a | b |\n|---|---|\n| 1 | 2 |\n  ```x`%% b\nc %%\n```',
+      'x`%% b',
+      'c %%'
+    ],
+    [
+      'a %% comment, after a heading that a comment crossing lines closes on',
+      '# h %% a\nb %%\n ```x`%% c\nd %%\n```',
+      'x`%% c',
+      'd %%'
+    ]
+  ])(
+    'ends at the line end where the parser starts a block under the line above, so %s leaves the lines after it to the code',
+    async (_name, md, language, code) => {
+      expect(await lastBlock(md)).toEqual(['codeBlock', language, code, []])
+    }
+  )
+
+  it.each([
+    ['under a paragraph line', 'p\n ```x`%% b\nc %%\n```', 'p\n``x%% b\nc %%'],
+    [
+      'under a paragraph line a comment crossing lines closes on',
+      '%% a\n# b %%\n ```x`%% c\nd %%\n```',
+      '%% a\n# b %%\n``x%% c\nd %%'
+    ],
+    [
+      'under a pipe row with no delimiter row',
+      '| a | b |\n ```x`%% b\nc %%\n```',
+      '| a | b |\n``x%% b\nc %%'
+    ],
+    [
+      'under a setext underline with nothing above it',
+      '===\n ```x`%% b\nc %%\n```',
+      '===\n``x%% b\nc %%'
+    ]
+  ])('is paragraph text %s, so a comment on it may cross lines', async (_name, md, text) => {
+    const blocks = await read(md)
+    expect(blocks.at(-2)?.slice(0, 2)).toEqual(['paragraph', text])
+  })
+
+  it.each([
+    ['an HTML comment, before a heading', '# h <!-- x\n ```a` -->', 'a` -->', ''],
+    ['a %% comment, before a heading', '%% a\n# h\n ```b`%% c\nd\n```', 'b`%% c', 'd'],
+    ['an HTML comment, before a rule', 'x <!--\n***\n ```a`\n-->', 'a`', '-->'],
+    ['a %% comment, before a closed fence', '%% a\n```\nx\n```\n ```b`%% c\nd\n```', 'b`%% c', 'd'],
+    ['a %% comment, before a list item', '%% a\n- i\n ```b`%% c\nd\n```', 'b`%% c', 'd']
+  ])(
+    'is a fence the search for a comment close stops at, so %s does not close in it',
+    async (_name, md, language, code) => {
+      expect(await lastBlock(md)).toEqual(['codeBlock', language, code, []])
+    }
+  )
+
+  it.each([
+    '\t```js\nconst x\n```\n',
+    '\t```js \nb',
+    '\t~~~py\nb\n~~~',
+    '\t````a`b\nc\n````',
+    '\t``````<!--[``\n- y ` -->```x\n'
+  ])('writes a fence a tab-indented first line opens back as its bytes: %j', async (md) => {
+    expect(await yDocToMarkdown(await seed(md))).toBe(md)
+  })
+
+  it('stays a comment when the line continues a paragraph', async () => {
+    const [type, , , comments] = await lastBlock('para\n ```a`<!-- b\nc -->')
+    expect([type, comments]).toEqual(['paragraph', ['<!-- b\nc -->']])
   })
 })
 

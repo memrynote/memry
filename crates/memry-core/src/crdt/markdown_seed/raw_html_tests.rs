@@ -230,18 +230,36 @@ fn a_tag_is_read_whole_only_within_the_bound_in_utf16_units() {
     assert_eq!(hidden(&emoji((BOUND - 8) / 2 + 1)), ["<"]);
 }
 
+/// 4x the line may take at most 8x the time: a linear scan takes about 4x, a
+/// quadratic one about 16x. Each size keeps its best of 7 runs, and the sizes
+/// alternate, so a loaded runner slows both alike where a wall-clock bound
+/// flakes (`tests/markdown_seed_limits.rs` `scales_linearly`).
 #[test]
 fn a_long_line_of_unfinished_constructs_is_read_in_linear_time() {
-    for markdown in [
-        "<a ".repeat(200_000),
-        "<x a=\"".repeat(100_000),
-        "<?".repeat(200_000),
-        "<![CDATA[".repeat(100_000),
-        "`<x ".repeat(100_000),
-    ] {
+    let timed = |markdown: &str| {
         let started = std::time::Instant::now();
-        scan(&markdown, true);
-        assert!(started.elapsed().as_secs() < 2);
+        std::hint::black_box(scan(markdown, true));
+        started.elapsed()
+    };
+    for (unit, n) in [
+        ("<a ", 50_000),
+        ("<x a=\"", 25_000),
+        ("<?", 50_000),
+        ("<![CDATA[", 25_000),
+        ("`<x ", 25_000),
+    ] {
+        let (short, long) = (unit.repeat(n), unit.repeat(4 * n));
+        let (mut small, mut large) = (std::time::Duration::MAX, std::time::Duration::MAX);
+        for _ in 0..7 {
+            small = small.min(timed(&short));
+            large = large.min(timed(&long));
+        }
+        let ratio = large.as_secs_f64() / small.as_secs_f64();
+        eprintln!("{unit:?}: n={n} in {small:?}, 4n in {large:?}, {ratio:.1}x");
+        assert!(
+            ratio <= 8.0,
+            "{unit:?}: 4x the line took {ratio:.1}x the time ({small:?} -> {large:?})"
+        );
     }
 }
 

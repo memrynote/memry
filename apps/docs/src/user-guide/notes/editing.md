@@ -816,6 +816,8 @@ Color and underline are kept on separate nested spans, so an older version of Me
 
 Note snippets (search results, note lists) and journal previews show the colored or underlined text without the span tags.
 
+A span tag that lands in a code block's language, a comment or a link address colors nothing there and keeps its characters as typed.
+
 Formatting applied in MemryNote round-trips. Underline written any other way — Obsidian's `<u>` tags, for example — is not read back, and is dropped the next time MemryNote saves the note.
 
 ### Text alignment
@@ -1113,7 +1115,9 @@ is that nothing is _lost_ on the way through:
   hard or soft, ends the link there and starts it again on the next line, both halves pointing at
   the same address. Bold, italic and strikethrough in that text are kept, written around the link,
   and saving again does not change the line. In a list item, a soft line break inside link text
-  stays inside one link, so the item keeps its link and gains no blank line.
+  stays inside one link, so the item keeps its link and gains no blank line. Inline code that
+  runs over two lines is not a line break: the backslash or spaces ending its first line stay
+  part of the code.
 - **Raw HTML MemryNote does not render stays text.** `<kbd>Ctrl</kbd>+<kbd>K</kbd>`, `<sup>`,
   `<mark>`, `<div>`, `<summary>`, `<x-y>`, a `<script>` or `<style>` block with its body, a
   declaration (`<!x>`), a processing instruction (`<?x?>`) and a CDATA section keep every
@@ -1152,6 +1156,12 @@ is that nothing is _lost_ on the way through:
 - **A code fence with no language keeps no language.** A bare ` ` ``` fence is not given one,
   wherever it sits, inside a quote or not, which is what an Obsidian Kanban board's settings
   block needs to keep working.
+- **A code fence's language ends at the end of its line.** In a fence like `` ```a`b <!-- note ``,
+  where the language holds a backtick, a comment that opens in the language and closes on a
+  later line stays part of the language line, and the lines after it show as the block's code
+  instead of being folded into the language. The same holds for such a fence indented up to
+  three spaces right under a heading, a divider (`***`), another code block, a title underlined
+  with `===`, a list item, a table, or a heading inside a quote.
 - **An indented code block stays a code block.** A run of lines indented four spaces or one tab
   stays code, written back as a fence with no language, and a line break inside a table cell keeps its row intact rather than cutting the
   table off there.

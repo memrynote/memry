@@ -316,7 +316,9 @@ fn inline_code(closers: &mut Closers, start: usize) -> Option<(String, usize)> {
     {
         code = code[1..code.len() - 1].to_vec();
     }
-    Some((collect(&code), close + (from - start)))
+    // A code span's text is literal, so a join there is the `<br>` desktop
+    // reads, never the mark itself (`hard_breaks` module docs).
+    Some((collect(&code).replace(JOIN, "<br>"), close + (from - start)))
 }
 
 fn delimited(
@@ -391,6 +393,22 @@ mod tests {
             content,
             vec![SeedInline::Text {
                 text: "x".to_owned(),
+                marks: code
+            }]
+        );
+    }
+
+    #[test]
+    fn a_join_in_a_code_span_is_the_br_desktop_reads() {
+        let content = inline_content("`a\u{1}b`", &[], false).expect("supported");
+        let code = SeedMarks {
+            code: true,
+            ..SeedMarks::default()
+        };
+        assert_eq!(
+            content,
+            vec![SeedInline::Text {
+                text: "a<br>b".to_owned(),
                 marks: code
             }]
         );

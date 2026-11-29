@@ -9,12 +9,12 @@ use crate::domain::journal_rules::{is_js_whitespace, js_trim};
 
 use super::prepare::fence_line;
 use super::shapes::{
-    is_pipe_row, is_rule, is_setext_underline, is_table_separator, leading_ws, skip_chars,
-    starts_list_item, starts_quote,
+    is_pipe_row, is_rule, is_setext_h1, is_setext_underline, is_table_separator, leading_ws,
+    list_marker, skip_chars, starts_list_item, starts_quote,
 };
 
 /// `HEADING`, `/^#{1,6}(?:\s|$)/`.
-fn heading(line: &str) -> bool {
+pub(super) fn heading(line: &str) -> bool {
     let hashes = line.chars().take_while(|c| *c == '#').count();
     (1..=6).contains(&hashes) && line[hashes..].chars().next().is_none_or(is_js_whitespace)
 }
@@ -77,6 +77,80 @@ pub(super) fn opens_block(lines: &[&str], i: usize, first: usize, above: &Above)
         || is_rule(previous)
         || above.item
         || above.table
+}
+
+/// `endsBlock`: whether the parser starts a block under `above`, the line over
+/// `lines[index]`. It does under a line that is a block of its own (a heading,
+/// which the editor reads empty too, a fence's closing line or a thematic
+/// break), under a list item's first line, which the line under it leaves or
+/// opens the item's content with, and under a bare item marker where the
+/// editor reads one as an empty item. It does under a quote line whose content
+/// is a heading, a thematic break or a list item, a setext `=` underline, and a
+/// table's delimiter or body row when the line holds no pipe. A paragraph
+/// line, a list item's or a quote's other lines and an HTML block line go on
+/// into the line under them. Read from these lines alone, an item's later line
+/// is left out: the parser's reading of it depends on its indent.
+pub(super) fn ends_block(lines: &[&str], index: usize, above: &str) -> bool {
+    if heading(above)
+        || fence_line(above).is_some_and(|(_, _, rest)| js_trim(rest).is_empty())
+        || is_rule(above)
+        || starts_list_item(above)
+    {
+        return true;
+    }
+    let over = index.checked_sub(2).map(|over| lines[over]);
+    if bare_item(above) {
+        return over.is_none_or(|over| {
+            js_trim(over).is_empty() || starts_list_item(over) || bare_item(over)
+        });
+    }
+    if let Some(quoted) = quote_content(above) {
+        return heading(quoted) || is_rule(quoted) || starts_list_item(quoted);
+    }
+    if is_setext_h1(above) {
+        return over.is_some_and(|over| {
+            !js_trim(over).is_empty()
+                && !heading(over)
+                && !is_rule(over)
+                && fence_line(over).is_none()
+        });
+    }
+    !lines[index].contains('|') && in_table_body(lines, index - 1)
+}
+
+/// `BARE_ITEM`, `/^[ \t]*(?:[-*+]|\d{1,9}[.)])$/`: a marker alone, an empty item
+/// where a list item can start without ending a paragraph.
+fn bare_item(line: &str) -> bool {
+    list_marker(line.trim_start_matches([' ', '\t']))
+        .is_some_and(|(marker, rest)| rest.is_empty() && marker.len() <= 10)
+}
+
+/// `quoteContent`: a quote line with every `/^\s{0,3}>\s?/` taken off, or
+/// `None` when it is no quote.
+fn quote_content(line: &str) -> Option<&str> {
+    let mut content = None;
+    let mut rest = line;
+    while let Some(after) = (leading_ws(rest) <= 3)
+        .then(|| skip_chars(rest, leading_ws(rest)).strip_prefix('>'))
+        .flatten()
+    {
+        rest = after.strip_prefix(is_js_whitespace).unwrap_or(after);
+        content = Some(rest);
+    }
+    content
+}
+
+/// `inTableBody`: `lines[row]` and the lines over it up to the header hold a
+/// pipe, and a delimiter row with a header over it is among them.
+fn in_table_body(lines: &[&str], row: usize) -> bool {
+    let mut at = row;
+    while at > 0 && lines[at].contains('|') && lines[at - 1].contains('|') {
+        if is_table_separator(lines[at]) {
+            return true;
+        }
+        at -= 1;
+    }
+    false
 }
 
 /// `endsParagraphBefore`: BlockNote ends a paragraph before `line`, or before
