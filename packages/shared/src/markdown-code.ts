@@ -134,6 +134,16 @@ const INDENTED_LINE = new RegExp(INDENTED.source, 'm')
 const HTML_BLOCK_COMMENT =
   /^(?: {0,3}(?:>(?:[ \t]|(?![ \t]))|(?:[-*+]|\d{1,9}[.)]) {1,4}(?! )))* {0,3}<!--/
 
+/**
+ * Whether the parser opens a backtick fence on `line` even when its info string
+ * holds a backtick, which CommonMark does not: flush left, where a paragraph
+ * stops for it, or up to three spaces in at a block start. Its info string ends
+ * with the line, and the lines after it are code to its closer.
+ */
+function opensTickedFence(line: string, blockStart: boolean): boolean {
+  return line[0] === '`' || blockStart
+}
+
 /** A list item or footnote definition, whose indented lines are its content. */
 const CONTAINER_START = /^ {0,3}(?:[-*+]|\d{1,9}[.)]|\[\^[^\]\s]+\]:)(?:\s|$)/
 
@@ -204,7 +214,7 @@ function walkMarkdown(markdown: string, legacy: LegacyReading, visit: Visitor): 
       pending = null
       line = line.slice(end)
       closesComment = true
-    } else if (fence.consume(withoutCr(line))) {
+    } else if (fence.consume(withoutCr(line), opensTickedFence(line, blockStart))) {
       out.push(visit.codeLine(line))
       blockStart = true
       indentedCode = false
@@ -386,7 +396,7 @@ function findLaterClose(
   const fence = createFenceTracker()
   for (let next = index + 1; next < lines.length; next++) {
     const line = lines[next]
-    if (fence.consume(withoutCr(line))) {
+    if (fence.consume(withoutCr(line), opensTickedFence(line, lines[next - 1].trim() === ''))) {
       if (form.proseOnly) continue
       if (inline) return 'text'
     }

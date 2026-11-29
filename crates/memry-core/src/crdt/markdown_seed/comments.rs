@@ -140,7 +140,7 @@ pub(super) fn mask(markdown: &str) -> Masked {
             pending = None;
             line = &line[end..];
             closes_comment = true;
-        } else if fence.consume(without_cr(line)) {
+        } else if fence.consume_ticked(without_cr(line), opens_ticked_fence(line, block_start)) {
             out.push(line.to_owned());
             block_start = true;
             indented_code = false;
@@ -332,6 +332,15 @@ fn ends_cell(line: &str, ticks: &BacktickRuns, from: usize, limit: usize) -> boo
         i += 1;
     }
     false
+}
+
+/// `opensTickedFence`: whether the parser opens a backtick fence on `line`
+/// even when its info string holds a backtick, which CommonMark does not:
+/// flush left, where a paragraph stops for it, or up to three spaces in at a
+/// block start. Its info string ends with the line, and the lines after it are
+/// code to its closer.
+pub(super) fn opens_ticked_fence(line: &str, block_start: bool) -> bool {
+    line.starts_with('`') || block_start
 }
 
 /// The fence pattern cannot match past a CRLF note's trailing `\r`.

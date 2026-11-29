@@ -166,12 +166,19 @@ impl FenceTracker {
     /// Whether `line` is inside a fence, its opening and closing lines
     /// included.
     pub(super) fn consume(&mut self, line: &str) -> bool {
+        self.consume_ticked(line, false)
+    }
+
+    /// [`Self::consume`], where `ticked_info` opens a backtick fence whose
+    /// info string holds a backtick, as BlockNote's parser does where it
+    /// starts a block (`createFenceTracker`'s `tickedInfo`).
+    pub(super) fn consume_ticked(&mut self, line: &str, ticked_info: bool) -> bool {
         let Some((fence_char, length, rest)) = fence_line(line) else {
             return self.open.is_some();
         };
         match self.open {
             None => {
-                if fence_char == '`' && rest.contains('`') {
+                if fence_char == '`' && rest.contains('`') && !ticked_info {
                     return false;
                 }
                 self.open = Some((fence_char, length));

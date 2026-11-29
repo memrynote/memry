@@ -16,15 +16,19 @@
  * process's code block.
  */
 export interface MarkdownFenceTracker {
-  /** True when `line` is inside a fence — the opening/closing lines included. */
-  consume: (line: string) => boolean
+  /**
+   * True when `line` is inside a fence — the opening/closing lines included.
+   * `tickedInfo` opens a backtick fence whose info string holds a backtick, as
+   * BlockNote's parser does where it starts a block.
+   */
+  consume: (line: string, tickedInfo?: boolean) => boolean
 }
 
 export function createFenceTracker(): MarkdownFenceTracker {
   let open: { char: string; length: number } | null = null
 
   return {
-    consume: (line) => {
+    consume: (line, tickedInfo = false) => {
       const match = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/)
       if (!match) return open !== null
 
@@ -32,7 +36,7 @@ export function createFenceTracker(): MarkdownFenceTracker {
       const length = match[1].length
       if (open === null) {
         // An info string may not contain a backtick (CommonMark 4.5).
-        if (char === '`' && match[2].includes('`')) return false
+        if (char === '`' && match[2].includes('`') && !tickedInfo) return false
         open = { char, length }
         return true
       }

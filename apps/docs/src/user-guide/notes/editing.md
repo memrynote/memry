@@ -1152,6 +1152,10 @@ is that nothing is _lost_ on the way through:
 - **A code fence with no language keeps no language.** A bare ` ` ``` fence is not given one,
   wherever it sits, inside a quote or not, which is what an Obsidian Kanban board's settings
   block needs to keep working.
+- **A code fence's language ends at the end of its line.** In a fence like `` ```a`b <!-- note ``,
+  where the language holds a backtick, a comment that opens in the language and closes on a
+  later line stays part of the language line, and the lines after it show as the block's code
+  instead of being folded into the language.
 - **An indented code block stays a code block.** A run of lines indented four spaces or one tab
   stays code, written back as a fence with no language, and a line break inside a table cell keeps its row intact rather than cutting the
   table off there.

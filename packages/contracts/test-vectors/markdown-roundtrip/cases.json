@@ -3010,9 +3010,9 @@
       "sha256": "489c6f7a7c8408aab144fd783e3dd1421802c0e31180b475f423e2ca21077007"
     },
     {
-      "name": "code language that is a comment across lines",
+      "name": "code language holding a comment that closes on a code line",
       "markdown": "```%% a`\n`%%\nc\n```",
-      "canonical": null,
+      "canonical": "~~~%% a`\n`%%\nc\n~~~",
       "pending": null,
       "sha256": "05230bf43acab4fd17b87d7adc45736437573717070c2940f597c06a18590ab1"
     },

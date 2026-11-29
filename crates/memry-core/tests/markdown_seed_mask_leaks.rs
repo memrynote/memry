@@ -103,6 +103,41 @@ fn a_comment_in_a_fence_info_string_is_the_language_as_written() {
     );
 }
 
+/// The last block's language and text, which must be a code block's.
+fn last_code_block(markdown: &str) -> (String, String) {
+    let seeded = plan(markdown);
+    let block = seeded.blocks.last().expect("a block");
+    let SeedKind::CodeBlock { language } = &block.kind else {
+        panic!("no code block last in {markdown:?}: {:?}", seeded.blocks);
+    };
+    let text = block
+        .content
+        .iter()
+        .map(|run| match run {
+            SeedInline::Text { text, .. } => text.as_str(),
+            _ => "\n",
+        })
+        .collect();
+    (language.clone(), text)
+}
+
+#[test]
+fn a_comment_on_a_ticked_fence_opener_ends_with_its_line() {
+    for (markdown, language, code) in [
+        ("``````<!--[``\n- y ` -->```x", "<!--[``", "- y ` -->```x"),
+        ("\t``````<!--[``\n- y ` -->```x", "<!--[``", "- y ` -->```x"),
+        ("- i\n```a`<!-- b\nc -->\n```", "a`<!-- b", "c -->"),
+        ("```a`%% b\nc %%\nd\n```", "a`%% b", "c %%\nd"),
+        ("\t```a`%% b\nc %%\n```", "a`%% b", "c %%"),
+    ] {
+        assert_eq!(
+            last_code_block(markdown),
+            (language.to_owned(), code.to_owned()),
+            "{markdown:?}"
+        );
+    }
+}
+
 #[test]
 fn an_address_across_a_hard_break_is_the_address_before_it() {
     let seeded = plan("[a](u  \nv)");
