@@ -56,13 +56,16 @@ struct AppLink: Equatable, Hashable, Sendable {
         else { return nil }
 
         let items = components.queryItems ?? []
-        let vault = items.first { $0.name == "vault" }?.value.flatMap { $0.isEmpty ? nil : $0 }
+        // A `vault` item that is empty or does not decode names no vault, and
+        // reading it as absent would open the link in the current vault.
+        let vaultItem = items.first { $0.name == "vault" }
+        if let vaultItem, vaultItem.value?.isEmpty != false { return nil }
 
         guard let destination = Self.parseDestination(host: host, segments: segments, items: items) else {
             return nil
         }
         self.destination = destination
-        vaultId = vault
+        vaultId = vaultItem?.value
     }
 
     var url: URL {

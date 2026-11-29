@@ -5,7 +5,7 @@ import Testing
 @testable import Memry
 
 // #4919: `memry://` parser/builder grammar, guarded routing, TasksRouter tab
-// and saved-filter requests, and DeepLinkTelemetry host mapping.
+// and saved-filter requests. Shell wiring: `AppLinkShellWiringTests.swift`.
 
 @Suite("AppLink parser and builder")
 struct AppLinkParsingTests {
@@ -120,7 +120,10 @@ struct AppLinkParsingTests {
             "memry://new",
             "memry://new/project",
             "memry://new/task/extra",
-            "memry://task/%FF"
+            "memry://task/%FF",
+            "memry://task/t-1?vault=%FF",
+            "memry://task/t-1?vault=",
+            "memry://task/t-1?vault"
         ]
 
         for raw in rejected {
@@ -372,39 +375,9 @@ struct AppLinkRoutingTests {
         #expect(vault.store.state.projectId == nil)
         #expect(vault.store.state.filters == TaskFilterSpec())
     }
-}
 
-@Suite("DeepLinkTelemetry")
-struct DeepLinkTelemetryTests {
-    @Test func reports_only_the_host_and_never_ids_or_urls() throws {
-        let expected: [(String, String)] = [
-            ("memry://task/secret-task-id?vault=v1", "task"),
-            ("memry://project/secret-project-id", "project"),
-            ("memry://note/secret-note-id?label=Private#Heading", "note"),
-            ("memry://notes", "notes"),
-            ("memry://journal/2026-09-24", "journal"),
-            ("memry://journal/today", "journal"),
-            ("memry://inbox/secret-inbox-id", "inbox"),
-            ("memry://inbox", "inbox"),
-            ("memry://calendar?date=2026-09-24&event=secret-ev", "calendar"),
-            ("memry://calendar/event/secret-ev?date=2026-09-24", "calendar"),
-            ("memry://tasks?tab=today", "tasks"),
-            ("memry://tasks?filter=secret-filter", "tasks"),
-            ("memry://search", "search"),
-            ("memry://capture?kind=inbox", "capture"),
-            ("memry://new/task", "new"),
-            ("memry://new/note", "new"),
-            ("memry://open", "open"),
-            ("memry://pair", "pair"),
-            ("memry://oauth/callback", "oauth"),
-            ("memry://billing/start", "billing_start"),
-            ("memry://billing/complete", "billing_complete"),
-            ("memry://bogus/secret", "unknown")
-        ]
-
-        for (raw, target) in expected {
-            let url = try #require(URL(string: raw))
-            #expect(DeepLinkTelemetry.target(url) == target, "mismatch for \(raw)")
-        }
+    @Test func journal_other_vault_copy_is_device_neutral() {
+        #expect(HandoffCopy.dayMissingDetail == HandoffCopy.otherVaultDetail)
+        #expect(!HandoffCopy.dayMissingDetail.localizedCaseInsensitiveContains("other device"))
     }
 }

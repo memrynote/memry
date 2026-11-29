@@ -14,6 +14,8 @@ struct TasksRootView: View {
     @Environment(TasksRouter.self) private var router
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// The first load and its own pass over a pending link are done.
+    @State private var loadedOnce = false
 
     private var width: LayoutWidth {
         LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass)
@@ -42,7 +44,14 @@ struct TasksRootView: View {
             if router.requestedTab == nil, router.requestedSavedFilterId == nil {
                 await store.openOnDefaultView()
             }
-            await applyPendingListRequest()
+            if store.result != nil { await applyPendingListRequest() }
+            loadedOnce = true
+        }
+        // A link that came while the first load had failed waits for a later
+        // refresh or sync to load the list.
+        .onChange(of: store.result != nil) { _, loaded in
+            guard loaded, loadedOnce else { return }
+            Task { await applyPendingListRequest() }
         }
         .onChange(of: router.requestedTab) {
             guard store.result != nil else { return }

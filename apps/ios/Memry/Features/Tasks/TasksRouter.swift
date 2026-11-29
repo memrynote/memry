@@ -151,7 +151,7 @@ final class TasksRouter {
     /// the request when it shows (`takeComposerRequest`).
     func newTask() {
         selectedTab = .tasks
-        if tasksSplit { listPath = [] } else { path = [] }
+        listStack = []
         composerRequested = true
     }
 
@@ -159,21 +159,21 @@ final class TasksRouter {
     /// current tab and filters.
     func openTasks() {
         selectedTab = .tasks
-        if tasksSplit { listPath = [] } else { path = [] }
+        listStack = []
     }
 
     /// Selects the Tasks tab and opens this project hub at the root of the
     /// list stack (clearing stale routes so repeated links do not pile up).
     func openProject(_ id: String) {
         selectedTab = .tasks
-        if tasksSplit { listPath = [.project(id)] } else { path = [.project(id)] }
+        listStack = [.project(id)]
     }
 
     /// Selects the Tasks tab and asks the list to switch to `tab`, clearing
     /// any active project scope or saved filter.
     func openTab(_ tab: TasksTab) {
         selectedTab = .tasks
-        if tasksSplit { listPath = [] } else { path = [] }
+        listStack = []
         requestedSavedFilterId = nil
         requestedTab = tab
     }
@@ -182,7 +182,7 @@ final class TasksRouter {
     /// clearing any active project scope.
     func openSavedFilter(_ id: String) {
         selectedTab = .tasks
-        if tasksSplit { listPath = [] } else { path = [] }
+        listStack = []
         requestedTab = nil
         requestedSavedFilterId = id
     }
@@ -213,6 +213,22 @@ final class TasksRouter {
     func setTasksSplit(_ split: Bool) {
         guard split != tasksSplit else { return }
         tasksSplit = split
+    }
+
+    /// The split view shows the Kanban board, whose one stack is the whole
+    /// `path`: a card's task pushes over the board (`TasksSplitView`).
+    private(set) var tasksBoard = false
+
+    func setTasksBoard(_ board: Bool) {
+        guard board != tasksBoard else { return }
+        tasksBoard = board
+    }
+
+    /// The stack the task list sits at the root of: the list column's in the
+    /// split list, the whole `path` on the phone and under the board.
+    private var listStack: [TasksRoute] {
+        get { tasksSplit && !tasksBoard ? listPath : path }
+        set { if tasksSplit && !tasksBoard { listPath = newValue } else { path = newValue } }
     }
 
     /// The list column's stack: the routes before the first task. A task

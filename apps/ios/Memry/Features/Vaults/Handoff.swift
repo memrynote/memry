@@ -301,7 +301,7 @@ struct HandoffMissingView: View {
 
 enum HandoffCopy {
     static let dayMissingTitle = "This day is not in this vault"
-    static let dayMissingDetail = "It was open in another vault on your other device."
+    static var dayMissingDetail: String { otherVaultDetail }
     static func otherVaultTitle(_ kind: AppLinkMissingKind) -> String {
         switch kind {
         case .project: "This project is not in this vault"
