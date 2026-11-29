@@ -28,6 +28,7 @@ use memry_desktop::notes::view::RefsKept;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, Session};
 use memry_desktop::vault::consumer::{Applied, VaultTier};
+use memry_tauri::commands::folders::notes_rename_folder;
 use memry_tauri::commands::notes::{
     notes_apply_template, notes_create, notes_get_all_positions, notes_move, notes_rename,
     notes_reorder, notes_update,
@@ -273,6 +274,128 @@ fn a_rename_rewrites_the_links_to_it_and_tells_the_renderer_as_an_outside_edit()
     let event = f.updated_for(&ideas);
     assert_eq!(event["source"], "external");
     assert!(event["changes"].is_object(), "{event}");
+}
+
+/// The note `id`'s incoming links, once the index holds one.
+fn linked(f: &Fixture, id: &str) {
+    let open = f.app.state::<Session>().current().unwrap();
+    let links = NoteLinks::new(&open);
+    let deadline = Instant::now() + WAIT;
+    while links.get(id).unwrap().incoming.is_empty() {
+        assert!(Instant::now() < deadline, "the link was not indexed");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// The id of the note `target` opens.
+fn opens(f: &Fixture, target: &str) -> Option<String> {
+    let open = f.app.state::<Session>().current().unwrap();
+    let found = open.search.resolve_link_target(target).unwrap();
+    found.map(|(target, _)| target.id)
+}
+
+#[test]
+fn a_numbered_move_points_the_path_links_at_the_moved_note_not_the_one_holding_its_name() {
+    let f = opened();
+    let alpha = f.create("alpha", "Work");
+    let other = f.create("alpha", "Shelf");
+    f.create_with("linker", "", "See [[Work/alpha]] and [[alpha]].");
+    linked(&f, &alpha);
+
+    assert_eq!(f.move_to(&alpha, "Shelf"), Ok("Shelf/alpha 1.md".into()));
+
+    // Electron's text (`noteLinkStem` of the new path); the title link names no new title.
+    assert_eq!(
+        fs::read_to_string(f.vault.join("linker.md")).unwrap(),
+        "See [[Shelf/alpha 1]] and [[alpha]].\n"
+    );
+    assert_eq!(opens(&f, "Shelf/alpha 1"), Some(alpha));
+    assert_eq!(opens(&f, "Shelf/alpha.md"), Some(other));
+}
+
+#[test]
+fn a_numbered_rename_points_the_path_links_at_its_numbered_file() {
+    let f = opened();
+    let alpha = f.create("alpha", "Work");
+    let beta = f.create("beta", "Work");
+    f.create_with("linker", "", "See [[Work/alpha]] and [[alpha]].");
+    linked(&f, &alpha);
+
+    assert_eq!(
+        f.rename(&alpha, "beta"),
+        Ok(("Work/beta 1.md".into(), "beta".into()))
+    );
+
+    assert_eq!(
+        fs::read_to_string(f.vault.join("linker.md")).unwrap(),
+        "See [[Work/beta 1]] and [[beta]].\n"
+    );
+    assert_eq!(opens(&f, "Work/beta 1"), Some(alpha));
+    assert_eq!(opens(&f, "Work/beta"), Some(beta));
+}
+
+/// `Shelf` holding `alpha.md` and the numbered `alpha 1.md` titled `alpha` too, `Other`
+/// holding its own `alpha.md`, and a note linking both Shelf files by path: (Shelf's alpha, the
+/// numbered one, Other's alpha).
+fn numbered_beside_its_name(f: &Fixture) -> (String, String, String) {
+    let shelf = f.create("alpha", "Shelf");
+    let numbered = f.create("alpha", "Work");
+    let other = f.create("alpha", "Other");
+    assert_eq!(f.move_to(&numbered, "Shelf"), Ok("Shelf/alpha 1.md".into()));
+    f.create_with("linker", "", "See [[Shelf/alpha]] and [[Shelf/alpha 1]].");
+    linked(f, &numbered);
+    (shelf, numbered, other)
+}
+
+#[test]
+fn moving_a_numbered_note_follows_its_own_links_and_leaves_its_siblings() {
+    let f = opened();
+    let (shelf, numbered, other) = numbered_beside_its_name(&f);
+
+    // The file keeps its name, `Other` holds the name its title makes: the links spell the file.
+    assert_eq!(f.move_to(&numbered, "Other"), Ok("Other/alpha 1.md".into()));
+
+    assert_eq!(
+        fs::read_to_string(f.vault.join("linker.md")).unwrap(),
+        "See [[Shelf/alpha]] and [[Other/alpha 1]].\n"
+    );
+    assert_eq!(opens(&f, "Shelf/alpha"), Some(shelf));
+    assert_eq!(opens(&f, "Other/alpha 1"), Some(numbered));
+    assert_eq!(opens(&f, "Other/alpha"), Some(other));
+}
+
+#[test]
+fn renaming_a_numbered_note_follows_its_own_links_and_leaves_its_siblings() {
+    let f = opened();
+    let (shelf, numbered, _) = numbered_beside_its_name(&f);
+
+    assert_eq!(
+        f.rename(&numbered, "gamma"),
+        Ok(("Shelf/gamma.md".into(), "gamma".into()))
+    );
+
+    assert_eq!(
+        fs::read_to_string(f.vault.join("linker.md")).unwrap(),
+        "See [[Shelf/alpha]] and [[Shelf/gamma]].\n"
+    );
+    assert_eq!(opens(&f, "Shelf/alpha"), Some(shelf));
+    assert_eq!(opens(&f, "Shelf/gamma"), Some(numbered));
+}
+
+#[test]
+fn a_folder_move_follows_the_links_to_a_numbered_note_in_it() {
+    let f = opened();
+    let (shelf, numbered, _) = numbered_beside_its_name(&f);
+
+    let call = notes_rename_folder(f.app.handle().clone(), "Shelf".into(), "Box".into());
+    tauri::async_runtime::block_on(call).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(f.vault.join("linker.md")).unwrap(),
+        "See [[Box/alpha]] and [[Box/alpha 1]].\n"
+    );
+    assert_eq!(opens(&f, "Box/alpha"), Some(shelf));
+    assert_eq!(opens(&f, "Box/alpha 1"), Some(numbered));
 }
 
 #[test]
