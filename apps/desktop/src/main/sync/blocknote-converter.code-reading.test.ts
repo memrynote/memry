@@ -144,10 +144,57 @@ describe('a comment on the opening line of a fence whose info string holds a bac
   )
 
   it.each([
+    ['a %% comment, after a setext underline', 'a\n===\n ```x`%% b\nc %%\n```', 'x`%% b', 'c %%'],
+    ['a %% comment, after a heading in a quote', '> # h\n ```x`%% b\nc %%\n```', 'x`%% b', 'c %%'],
+    ['an HTML comment, after a list item', '- a\n ```x`<!-- b\nc -->\n```', 'x`<!-- b', 'c -->'],
+    ['a %% comment, after an empty list item', '-\n ```x`%% b\nc %%\n```', 'x`%% b', 'c %%'],
+    [
+      'a %% comment, after a table row',
+      '| a | b |\n|---|---|\n| 1 | 2 |\n  ```x`%% b\nc %%\n```',
+      'x`%% b',
+      'c %%'
+    ],
+    [
+      'a %% comment, after a heading that a comment crossing lines closes on',
+      '# h %% a\nb %%\n ```x`%% c\nd %%\n```',
+      'x`%% c',
+      'd %%'
+    ]
+  ])(
+    'ends at the line end where the parser starts a block under the line above, so %s leaves the lines after it to the code',
+    async (_name, md, language, code) => {
+      expect(await lastBlock(md)).toEqual(['codeBlock', language, code, []])
+    }
+  )
+
+  it.each([
+    ['under a paragraph line', 'p\n ```x`%% b\nc %%\n```', 'p\n``x%% b\nc %%'],
+    [
+      'under a paragraph line a comment crossing lines closes on',
+      '%% a\n# b %%\n ```x`%% c\nd %%\n```',
+      '%% a\n# b %%\n``x%% c\nd %%'
+    ],
+    [
+      'under a pipe row with no delimiter row',
+      '| a | b |\n ```x`%% b\nc %%\n```',
+      '| a | b |\n``x%% b\nc %%'
+    ],
+    [
+      'under a setext underline with nothing above it',
+      '===\n ```x`%% b\nc %%\n```',
+      '===\n``x%% b\nc %%'
+    ]
+  ])('is paragraph text %s, so a comment on it may cross lines', async (_name, md, text) => {
+    const blocks = await read(md)
+    expect(blocks.at(-2)?.slice(0, 2)).toEqual(['paragraph', text])
+  })
+
+  it.each([
     ['an HTML comment, before a heading', '# h <!-- x\n ```a` -->', 'a` -->', ''],
     ['a %% comment, before a heading', '%% a\n# h\n ```b`%% c\nd\n```', 'b`%% c', 'd'],
     ['an HTML comment, before a rule', 'x <!--\n***\n ```a`\n-->', 'a`', '-->'],
-    ['a %% comment, before a closed fence', '%% a\n```\nx\n```\n ```b`%% c\nd\n```', 'b`%% c', 'd']
+    ['a %% comment, before a closed fence', '%% a\n```\nx\n```\n ```b`%% c\nd\n```', 'b`%% c', 'd'],
+    ['a %% comment, before a list item', '%% a\n- i\n ```b`%% c\nd\n```', 'b`%% c', 'd']
   ])(
     'is a fence the search for a comment close stops at, so %s does not close in it',
     async (_name, md, language, code) => {

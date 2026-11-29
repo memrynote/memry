@@ -141,18 +141,52 @@ const HTML_BLOCK_COMMENT =
  * info string ends with the line, and the lines after it are code to its closer.
  * The comment walk and the search for a comment's close both ask here.
  *
- * A block starts on the first line, and after a blank line or a line that is a
- * block of its own (`ONE_LINE_BLOCK`). The line above is read as written, also
- * when it closes a comment that crossed lines.
+ * A block starts on the first line, and after a blank line or a line that
+ * ends a block (`endsBlock`). `above` is the line above as the parser reads
+ * it, which the walk passes when that line closes a comment that crossed
+ * lines: the parser reads the comment as one word on its opening line.
  */
-function opensTickedFence(lines: readonly string[], index: number): boolean {
-  const above = lines[index - 1]
+function opensTickedFence(
+  lines: readonly string[],
+  index: number,
+  above: string | undefined = lines[index - 1]
+): boolean {
   return (
     lines[index][0] === '`' ||
     above === undefined ||
     above.trim() === '' ||
-    ONE_LINE_BLOCK.test(above)
+    (INDENTED_TICKS.test(lines[index]) && endsBlock(lines, index, above))
   )
+}
+
+const INDENTED_TICKS = /^ {1,3}`/
+
+/**
+ * Whether the parser starts a block under `above`, the line over
+ * `lines[index]`. It does under a line that is a block of its own
+ * (`ONE_LINE_BLOCK`), under a list item's first line, which the line under it
+ * leaves or opens the item's content with, and under a bare item marker where
+ * the editor reads one as an empty item. It does under a quote line whose
+ * content is a heading, a thematic break or a list item, a setext `=`
+ * underline, and a table's delimiter or body row when the line holds no pipe.
+ * A paragraph line, a list item's or a quote's other lines and an HTML block
+ * line go on into the line under them. Read from these lines alone, an item's
+ * later line is left out: the parser's reading of it depends on its indent.
+ */
+function endsBlock(lines: readonly string[], index: number, above: string): boolean {
+  if (ONE_LINE_BLOCK.test(above) || LIST_ITEM.test(above)) return true
+  const over = lines[index - 2]
+  if (BARE_ITEM.test(above)) {
+    return over === undefined || over.trim() === '' || LIST_ITEM.test(over) || BARE_ITEM.test(over)
+  }
+  const quoted = quoteContent(above)
+  if (quoted !== null) return QUOTED_ONE_LINE_BLOCK.test(quoted) || LIST_ITEM.test(quoted)
+  if (SETEXT_UNDERLINE.test(above)) {
+    return (
+      over !== undefined && over.trim() !== '' && !ONE_LINE_BLOCK.test(over) && !FENCE.test(over)
+    )
+  }
+  return !lines[index].includes('|') && inTableBody(lines, index - 1)
 }
 
 /**
@@ -162,6 +196,52 @@ function opensTickedFence(lines: readonly string[], index: number): boolean {
  */
 const ONE_LINE_BLOCK =
   /^(?:#{1,6}(?:\s|$)| {0,3}(?:`{3,}|~{3,})\s*$|\s{0,3}([-*_])\s*(?:\1\s*){2,}$)/
+
+/** `ONE_LINE_BLOCK` but a fence line, which in a quote may open a fence the walk does not track. */
+const QUOTED_ONE_LINE_BLOCK = /^(?:#{1,6}(?:\s|$)|\s{0,3}([-*_])\s*(?:\1\s*){2,}$)/
+
+/** The parser's list item: a marker, then whitespace. */
+const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/
+
+/**
+ * A marker alone, an empty item where a list item can start without ending a
+ * paragraph: first, after a blank line or another item (`maskEmptyBlockLines`).
+ */
+const BARE_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])$/
+
+/** The parser's setext underline: the line above it is a level 1 heading. */
+const SETEXT_UNDERLINE = /^=+\s*$/
+
+const FENCE = /^ {0,3}(?:`{3,}|~{3,})/
+
+/** A table's delimiter row, as the parser matches it. */
+const TABLE_DELIMITER = /^\s*(?:\|\s*)?:?-+:?\s*(?:\|\s*:?-+:?\s*)*(?:\|\s*)?$/
+
+/**
+ * The content of a quote line with every `>` marker taken off, one at a time
+ * as the parser does, or null when the line is no quote. A loop rather than a
+ * repeated group, which backtracks through every split of a failing line.
+ */
+function quoteContent(line: string): string | null {
+  let content: string | null = null
+  for (let marker = QUOTE_MARKER.exec(line); marker; marker = QUOTE_MARKER.exec(content)) {
+    content = (content ?? line).slice(marker[0].length)
+  }
+  return content
+}
+
+const QUOTE_MARKER = /^\s{0,3}>\s?/
+
+/**
+ * Whether `lines[row]` is in a table: it and the lines over it up to the
+ * header hold a pipe, and a delimiter row with a header over it is among them.
+ */
+function inTableBody(lines: readonly string[], row: number): boolean {
+  for (let at = row; at > 0 && lines[at].includes('|') && lines[at - 1].includes('|'); at--) {
+    if (TABLE_DELIMITER.test(lines[at])) return true
+  }
+  return false
+}
 
 /** A list item or footnote definition, whose indented lines are its content. */
 const CONTAINER_START = /^ {0,3}(?:[-*+]|\d{1,9}[.)]|\[\^[^\]\s]+\]:)(?:\s|$)/
@@ -206,16 +286,23 @@ function walkMarkdown(markdown: string, legacy: LegacyReading, visit: Visitor): 
     close: CommentClose | null
     htmlBlock: boolean
     opensBlock: boolean
+    /** The parser's text of the line before the comment, which it reads as one word. */
+    seen: string
   } | null = null
   let blockStart = true
   let indentedCode = false
   let container = false
+  /** The line above as the parser reads it, when it closed a comment that crossed lines. */
+  let seenAbove: string | undefined
 
   for (let index = 0; index < lines.length; index++) {
     let line = lines[index]
     let result = ''
     let closesComment = false
     let htmlBlock = false
+    let seen = ''
+    const above = seenAbove
+    seenAbove = undefined
 
     if (pending) {
       if (pending.close?.line !== index) {
@@ -230,10 +317,11 @@ function walkMarkdown(markdown: string, legacy: LegacyReading, visit: Visitor): 
         pending.prefix +
         visit.comment(pending.source + '\n' + line.slice(0, end), true, false, blockGoesOn)
       htmlBlock = pending.htmlBlock
+      seen = pending.seen + 'x'
       pending = null
       line = line.slice(end)
       closesComment = true
-    } else if (fence.consume(withoutCr(line), opensTickedFence(lines, index))) {
+    } else if (fence.consume(withoutCr(line), opensTickedFence(lines, index, above))) {
       out.push(visit.codeLine(line))
       blockStart = true
       indentedCode = false
@@ -299,7 +387,8 @@ function walkMarkdown(markdown: string, legacy: LegacyReading, visit: Visitor): 
           source: line.slice(at),
           close: later,
           htmlBlock,
-          opensBlock: opensHtmlBlock(htmlBlock, closesComment, i, form)
+          opensBlock: opensHtmlBlock(htmlBlock, closesComment, i, form),
+          seen: seen + line.slice(0, at)
         }
         break
       }
@@ -326,6 +415,7 @@ function walkMarkdown(markdown: string, legacy: LegacyReading, visit: Visitor): 
     }
     result += line.slice(i)
     out.push(result)
+    if (closesComment) seenAbove = seen + line
   }
   return out.join('\n')
 }

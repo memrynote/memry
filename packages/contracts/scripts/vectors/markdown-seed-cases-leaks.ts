@@ -29,6 +29,12 @@ export const MARKDOWN_SEED_LEAK_CASES: ReadonlyArray<{
     pins: 'after a heading, a thematic break or a fence closing line the parser starts a block, so a fence indented up to three spaces opens there and a comment on its opening line is text; the search for a comment close stops at such a fence, so a comment before it that closes only inside it is text'
   },
   {
+    name: 'comment on an indented fence whose info string holds a backtick, under a line the parser ends a block with',
+    markdown:
+      'a\n===\n ```x`%% b\nc %%\n```\n- i\n ```x`%% f\ng %%\n```\n\n-\n ```x`%% h\ni %%\n```\n| a | b |\n|---|---|\n| 1 | 2 |\n  ```x`%% j\nk %%\n```\n# h %% l\nm %%\n ```x`%% n\no %%\n```\n%% p\n# r %%\n ```x`%% s\nt %%',
+    pins: 'the parser starts a block under a setext = underline, a list item first line, an empty item and a table row, and reads a comment that crossed lines as one word on the line it opened on, so a fence indented up to three spaces opens under each and a comment on its opening line is text; under a line that closes a comment it opens only where that word ends no block'
+  },
+  {
     name: 'comment on a tab-indented first line that opens a fence',
     markdown: '\t```a`%% b\nc %%\n```',
     pins: 'the note is trimmed before the parse, so a first line indented by a tab opens the fence, and a comment on it ends with the line'
