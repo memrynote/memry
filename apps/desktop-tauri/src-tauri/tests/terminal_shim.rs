@@ -10,10 +10,9 @@ use std::time::{Duration, Instant};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, Session};
 use memry_tauri::shell::terminal_shim;
-use memrynote_cli::shim::{self, Launcher, Platform, SHIM_MARKER, ShimError, ShimOptions};
+use memrynote_cli::shim::{self, Launcher, Platform, SHIM_MARKER, ShimOptions};
 
 const WAIT: Duration = Duration::from_secs(30);
-const FOREIGN: &str = "#!/bin/sh\necho mine\n";
 
 fn legacy_shim() -> String {
     format!(
@@ -47,6 +46,10 @@ fn wait_for(path: &Path, expected: &str) {
 #[test]
 fn opening_a_vault_refreshes_a_legacy_shim_and_leaves_foreign_files_and_symlinks() {
     use std::os::unix::fs::{PermissionsExt, symlink};
+
+    use memrynote_cli::shim::ShimError;
+
+    const FOREIGN: &str = "#!/bin/sh\necho mine\n";
 
     let root = tempfile::tempdir().unwrap();
     let foreign_dir = root.path().join("foreign");
