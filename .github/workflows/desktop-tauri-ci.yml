@@ -25,6 +25,7 @@ on:
       - '.github/actions/libsodium-dist/**'
       - '.github/actions/ort-static/**'
       - '.github/actions/paths-changed/**'
+      - '.github/actions/sccache/**'
       - '.github/actions/setup-pnpm/**'
       - '.github/actions/tesseract-sources/**'
       - 'scripts/check-renderer-no-sync-host*.mjs'
@@ -157,7 +158,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal)/)'
+          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal)/)'
 
   static:
     name: Static checks
@@ -230,6 +231,12 @@ jobs:
         with:
           toolchain: '1.98.1'
 
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -258,6 +265,10 @@ jobs:
           TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
           TURBO_CACHE: local:rw,remote:r
         run: pnpm typecheck
+
+      - name: sccache stats
+        if: always() && env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
 
       - name: Format
         run: pnpm format:check
@@ -414,6 +425,12 @@ jobs:
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
 
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
       # install (Windows ARM spent 6.5 minutes installing).
@@ -450,6 +467,10 @@ jobs:
             *) target=linux-arm64 ;;
           esac
           node scripts/fetch-pdfium.mjs --target "$target"
+
+      - name: sccache stats
+        if: env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
 
       - name: Locate binary
         id: binary
@@ -777,6 +798,12 @@ jobs:
       - name: Drop a partial cargo cache
         if: steps.cargo-cache.outcome == 'failure'
         run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
