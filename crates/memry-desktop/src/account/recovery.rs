@@ -44,13 +44,17 @@ impl AccountService {
         // an account whose phrase nobody saw and nothing that asks for it. Here the next launch
         // finds a signed-in device with `recoveryPhraseConfirmed: false` and opens the recovery
         // step (`CHECK_RECOVERY_PENDING`), as Electron does for a phrase a restart lost.
+        // The flag is what keeps sync closed while the key is unpublished, so a failed write
+        // stops the setup before anything is stored or published.
         if let Err(error) = self.write_sync(|sync| {
             sync.insert("recoveryPhraseConfirmed".into(), Value::Bool(false));
         }) {
-            tracing::warn!(
+            *self.phrase.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            tracing::error!(
                 scope = "Account",
                 "the unconfirmed phrase could not be recorded: {error}"
             );
+            return Err(error.into());
         }
         if let Err(error) = self.keep_master_key(&master, &verifier, &device_id) {
             self.forget_unpublished_setup();
@@ -67,11 +71,15 @@ impl AccountService {
         {
             Err(ApiError::Status { status: 409, .. }) => {
                 *self.phrase.lock().unwrap_or_else(|e| e.into_inner()) = None;
-                // A master key that cannot be deleted keeps the flag, so sync stays closed.
-                self.store
-                    .delete(SecureStoreKey::MasterKey)
-                    .map_err(AuthError::from)?;
-                self.forget_unpublished_setup();
+                // A master key that cannot be deleted keeps the flag, so sync stays closed and
+                // the account's phrase still links the device.
+                match self.store.delete(SecureStoreKey::MasterKey) {
+                    Ok(()) => self.forget_unpublished_setup(),
+                    Err(error) => tracing::error!(
+                        scope = "Account",
+                        "the refused setup's master key could not be deleted: {error}"
+                    ),
+                }
                 return Err(AccountError::SetupConflict);
             }
             Err(error) => {
@@ -154,6 +162,18 @@ impl AccountService {
             None => self.register().await?,
         };
         self.keep_master_key(&master, &verifier, &device_id)?;
+        // The user typed the account's phrase, so an unconfirmed-phrase flag left by a setup
+        // that crashed before `/auth/setup` reached the server is stale. Electron never meets
+        // one: it records the flag only after `/auth/setup` answers
+        // (`auth-device-handlers.ts:166-178`). A failed removal keeps sync closed.
+        if let Err(error) = self.write_sync(|sync| {
+            sync.remove("recoveryPhraseConfirmed");
+        }) {
+            tracing::warn!(
+                scope = "Account",
+                "the stale phrase flag could not be removed: {error}"
+            );
+        }
         Ok(device_id)
     }
 

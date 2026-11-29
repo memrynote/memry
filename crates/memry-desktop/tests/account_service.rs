@@ -17,7 +17,7 @@ use memry_core::seams::transport::{
 };
 use memry_desktop::account::otp_clipboard::{OtpClipboardWatch, POLL, TIMEOUT};
 use memry_desktop::account::{AccountError, AccountService, device};
-use memry_desktop::registry::config::AppConfig;
+use memry_desktop::registry::config::{AppConfig, ConfigError};
 use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::telemetry::ios_beta::{self, IosBetaJoinInput, IosBetaSource};
 use memry_desktop::telemetry::report::{self, FeedbackSubmit};
@@ -612,22 +612,79 @@ async fn a_setup_token_that_aged_out_is_renewed_before_the_phrase_is_checked() {
     );
 }
 
-/// Once the keys may be published, a config that cannot be written does not take the phrase
-/// with it: the phrase waits and the master key is stored (`device-registration.ts:178-187`).
+/// The unconfirmed-phrase flag is what keeps sync closed while the new key is unpublished: a
+/// config that refuses it fails the setup before the master key is stored or the keys are
+/// published, so sync never opens under a key the server may refuse.
 #[tokio::test]
-async fn a_config_write_that_fails_after_setup_keeps_the_phrase() {
+async fn a_phrase_flag_the_config_refuses_stops_setup_before_the_keys_are_published() {
     let f = fixture(Keychain::default());
     f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
     f.script.answer(200, json!({ "success": true }));
     std::fs::write(f._dir.path().join("memry-config.json"), "[]").unwrap();
 
-    let device = f.service.setup_new_account().await.unwrap();
+    let error = f.service.setup_new_account().await.unwrap_err();
 
-    assert_eq!(device, "server-device-1");
-    assert!(f.keychain.has(SecureStoreKey::MasterKey));
-    let phrase = f.service.recovery_phrase().expect("the phrase waits");
-    assert_eq!(phrase.split_whitespace().count(), 24);
+    assert!(matches!(error, AccountError::Config(_)), "{error:?}");
+    assert!(!f.keychain.has(SecureStoreKey::MasterKey));
+    assert!(!f.script.called("/auth/setup"));
+    assert!(f.service.recovery_phrase().is_none());
+    assert!(!f.service.info().signed_in);
+}
+
+/// A 409 whose master key cannot be deleted still sends the user to the account's phrase; the
+/// unconfirmed flag stays, so sync stays closed under the refused key.
+#[tokio::test]
+async fn a_refused_setup_whose_key_cannot_be_deleted_still_asks_for_the_accounts_phrase() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
+    f.answer_registration("server-device-1");
+    let refused = f
+        .script
+        .held_answer(409, json!({ "error": "ALREADY_SET_UP" }));
+    let service = Arc::new(f.service);
+    let setup = tokio::spawn({
+        let service = service.clone();
+        async move { service.setup_new_account().await }
+    });
+    while !f.script.called("/auth/setup") {
+        tokio::task::yield_now().await;
+    }
+    f.keychain.refuse_delete(&[SecureStoreKey::MasterKey]);
+    refused.notify_one();
+
+    let error = setup.await.unwrap().unwrap_err();
+
+    assert!(matches!(error, AccountError::SetupConflict), "{error:?}");
+    assert!(service.recovery_phrase().is_none());
+    let config = f.config.read(|c| c.get("sync").cloned()).unwrap();
+    assert_eq!(config["recoveryPhraseConfirmed"], Value::Bool(false));
+    assert_eq!(service.sync_facts(), (true, false));
+}
+
+/// A setup that crashed before `/auth/setup` reached the server leaves an unconfirmed-phrase flag
+/// for a phrase that is not the account's; linking with the account's phrase clears it, so the
+/// device is signed in and syncs instead of asking for a phrase nobody can show.
+#[tokio::test]
+async fn linking_with_the_accounts_phrase_clears_a_stale_unconfirmed_flag() {
+    let f = fixture(Keychain::default());
+    f.config
+        .update(|c| {
+            c.insert("sync".into(), json!({ "recoveryPhraseConfirmed": false }));
+            Ok::<_, ConfigError>(())
+        })
+        .unwrap();
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, material) = account_phrase();
+    f.script.answer(200, material);
+    f.answer_registration("server-device-1");
+
+    f.service.link_via_recovery(phrase).await.unwrap();
+
+    assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
+    assert!(f.service.info().signed_in);
+    assert!(!f.service.info().needs_recovery_confirmation);
+    assert_eq!(f.service.sync_facts(), (true, true));
 }
 
 #[tokio::test]
