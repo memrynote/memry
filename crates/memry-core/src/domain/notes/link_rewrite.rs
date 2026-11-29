@@ -66,8 +66,8 @@ pub struct LinkNames {
     /// extension is not projected, so its path form cannot be rebuilt.
     pub markdown: bool,
     /// The stem of the note's file, where a path link spells that instead of the folder and
-    /// title: a note the desktop numbered into `Shelf/alpha 1.md` beside the `alpha` the
-    /// folder holds, whose folder and title name that other note too (#6074).
+    /// title: a file named other than its title, such as `Shelf/alpha 1.md` titled `alpha`
+    /// beside the `alpha` the folder holds, whose folder and title name that other note (#6074).
     pub file_stem: Option<String>,
 }
 

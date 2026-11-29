@@ -65,7 +65,6 @@ use std::path::{Component, Path};
 
 use memry_core::domain::folders::valid_path;
 use memry_core::domain::notes::app_move::AppMoved;
-use memry_core::domain::notes::link_rewrite::LinkNames;
 
 use super::error::{NotesError, SCOPE};
 use super::folders::{respells_a_sibling, tree_filter, vault_folder};
@@ -239,15 +238,7 @@ impl NotesService {
         drop(settings);
         let carried = carried?;
         for note in carried.iter().filter(|note| note.keeps_kind) {
-            let names = |path: &str| Named {
-                path: path.to_owned(),
-                link: LinkNames {
-                    title: note.title.clone(),
-                    folder: path.rsplit_once('/').map(|(folder, _)| folder.to_owned()),
-                    markdown: note.markdown,
-                    file_stem: None,
-                },
-            };
+            let names = |path: &str| Named::at(path, &note.title, note.markdown);
             self.rewrite_inbound(open, &note.note_id, &names(&note.old), &names(&note.new));
         }
         Ok(())

@@ -237,23 +237,9 @@ impl NotesService {
             return Err(error);
         }
         let markdown = row.file_type == FileType::Markdown.as_str();
-        let names = |title: &str, path: &str, file_stem: Option<String>| Named {
-            path: path.to_owned(),
-            link: LinkNames {
-                title: title.to_owned(),
-                folder: path.rsplit_once('/').map(|(folder, _)| folder.to_owned()),
-                markdown,
-                file_stem,
-            },
-        };
-        // [`free_target`] numbered the file (`Shelf/alpha 1.md`): the folder and title name the
-        // note holding the name too, so a path link spells the file, as Electron's does (#6074).
-        let numbered = new.rsplit('/').next() != Some(name.as_str());
-        let file_stem =
-            (markdown && numbered).then(|| new[..new.len() - extension_of(&new).len()].to_owned());
         let renamed = keeps_kind.then(|| {
-            let to = names(moved.title.unwrap_or(&listed.title), &new, file_stem);
-            (names(&listed.title, &old, None), to)
+            let to = Named::at(&new, moved.title.unwrap_or(&listed.title), markdown);
+            (Named::at(&old, &listed.title, markdown), to)
         });
         lane.publish(Applied::Renamed {
             note_id: note_id.to_owned(),
@@ -272,6 +258,29 @@ impl NotesService {
 pub(super) struct Named {
     pub path: String,
     pub link: LinkNames,
+}
+
+impl Named {
+    /// The note titled `title` at `path`. A file named other than its title (`Shelf/alpha 1.md`
+    /// titled `alpha`, numbered beside the `alpha` its folder holds, or a frontmatter title) has
+    /// its path links spell the file, as Electron's `noteLinkStem(path)` does
+    /// (`notes-rename.ts:328-329`, #6074): its folder and title name another note.
+    pub(super) fn at(path: &str, title: &str, markdown: bool) -> Self {
+        let (folder, name) = path
+            .rsplit_once('/')
+            .map_or((None, path), |(folder, name)| (Some(folder), name));
+        let file_stem = (markdown && name_for(name, title) != name)
+            .then(|| path[..path.len() - extension_of(name).len()].to_owned());
+        Self {
+            path: path.to_owned(),
+            link: LinkNames {
+                title: title.to_owned(),
+                folder: folder.map(str::to_owned),
+                markdown,
+                file_stem,
+            },
+        }
+    }
 }
 
 /// The file name `title` gives the note whose file is `name`, its extension kept. A file that
