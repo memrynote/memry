@@ -15,7 +15,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Where an attachment's bytes come from: the paperclip menu and the
-/// catalog's media rows.
+/// catalog's media rows. `scan` opens Lens (`LensFlowSheet`) and `scanText`
+/// the Scan text sheet (`LiveTextScannerSheet`), whose text goes in at the
+/// caret rather than as an attachment.
 enum EditorAttachmentSource: Equatable, Sendable {
     case photos
     case videos
@@ -23,6 +25,7 @@ enum EditorAttachmentSource: Equatable, Sendable {
     case files
     case audio
     case scan
+    case scanText
 }
 
 struct AttachmentBlock: Equatable {

@@ -811,11 +811,17 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     }
 
     /// The edit menu over a selection gains a Format submenu: the same marks
-    /// the keyboard toolbar's `Aa` panel writes.
+    /// the keyboard toolbar's `Aa` panel writes. At a caret it offers Scan
+    /// Text, as Apple Notes does, when the camera allows it.
     func textView(
         _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]
     ) -> UIMenu? {
-        guard range.length > 0, let session else { return nil }
+        guard let session else { return nil }
+        guard range.length > 0 else {
+            return FormatEditMenu.caretMenu(
+                suggested: suggestedActions, scanText: CameraTextCapture.editMenuAction(for: textView)
+            )
+        }
         return UIMenu(children: [FormatEditMenu.menu(session: session, field: self)] + suggestedActions)
     }
 }

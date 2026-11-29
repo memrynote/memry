@@ -8,7 +8,6 @@
 //
 
 import SwiftUI
-import VisionKit
 
 /// The toolbar's items. `pinned` stay in view at the row's leading edge;
 /// `scrolling(for:)` is the rest, in the order the scrolling row draws them.
@@ -306,8 +305,11 @@ private struct AttachmentMenu: View {
                 Button("Camera", systemImage: "camera") { attach(.camera) }
             }
             Button("Files", systemImage: "folder") { attach(.files) }
-            if VNDocumentCameraViewController.isSupported {
+            // Offered without a camera too: Lens and Scan text each fall back
+            // to recognizing text in a chosen photo.
+            Section {
                 Button("Scan document", systemImage: "doc.viewfinder") { attach(.scan) }
+                Button("Scan text", systemImage: "text.viewfinder") { attach(.scanText) }
             }
         } label: {
             Image(systemName: "paperclip")
