@@ -19,10 +19,11 @@ use super::inbox::opened;
 use super::inbox_crud::publish;
 
 /// Publishes the writes and tracks the call as `trackBulk` does.
-fn finish<R: Runtime>(
+pub(super) fn finish<R: Runtime>(
     app: &AppHandle<R>,
     written: BulkWritten,
     tracked: Option<(&str, &str)>,
+    source: &str,
 ) -> BulkResponse {
     publish(app, written.wrote);
     let response = written.response;
@@ -30,7 +31,7 @@ fn finish<R: Runtime>(
         && let Some(telemetry) = app.try_state::<Arc<Service>>()
     {
         let mut event = Service::event(name, "inbox", action);
-        event.source = Some("bulk".to_owned());
+        event.source = Some(source.to_owned());
         event.result = Some(
             if response.success {
                 "success"
@@ -57,7 +58,12 @@ pub async fn inbox_bulk_snooze<R: Runtime>(
 ) -> Result<BulkResponse, CommandError> {
     blocking("inbox_bulk_snooze", move || {
         let written = opened(&app)?.bulk_snooze(input);
-        Ok(finish(&app, written, Some(("inbox_snoozed", "snoozed"))))
+        Ok(finish(
+            &app,
+            written,
+            Some(("inbox_snoozed", "snoozed")),
+            "bulk",
+        ))
     })
     .await
 }
@@ -72,7 +78,12 @@ pub async fn inbox_bulk_archive<R: Runtime>(
     blocking("inbox_bulk_archive", move || {
         inbox_items::check_bulk_archive(&input).map_err(|e| CommandError::from_core(&e))?;
         let written = opened(&app)?.bulk_archive(input);
-        Ok(finish(&app, written, Some(("inbox_archived", "archived"))))
+        Ok(finish(
+            &app,
+            written,
+            Some(("inbox_archived", "archived")),
+            "bulk",
+        ))
     })
     .await
 }
@@ -87,7 +98,7 @@ pub async fn inbox_bulk_tag<R: Runtime>(
     blocking("inbox_bulk_tag", move || {
         inbox_items::check_bulk_tag(&input).map_err(|e| CommandError::from_core(&e))?;
         let written = opened(&app)?.bulk_tag(input);
-        Ok(finish(&app, written, None))
+        Ok(finish(&app, written, None, "bulk"))
     })
     .await
 }
