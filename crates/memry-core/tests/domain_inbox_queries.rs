@@ -155,6 +155,32 @@ fn archived_snoozed_history_and_recent_folders() {
 }
 
 #[test]
+fn the_archive_page_is_bounded_and_counted_with_desktops_untrimmed_search() {
+    let db = open("archive-page");
+    db.call_blocking(|conn| {
+        for (n, title) in ["Walrus one", "Walrus two", "Narwhal"].iter().enumerate() {
+            put(conn, &format!("arch-{n}"), {
+                let mut v = row("note", title, NOW - DAY);
+                v["archivedAt"] = json!(iso(NOW - HOUR * (n as i64 + 1)));
+                v
+            });
+        }
+        let page = inbox::archived_matching(conn, None, 1, 1)?;
+        assert_eq!(page.len(), 1);
+        assert_eq!(page[0].id, "arch-1");
+        assert_eq!(inbox::archived_count(conn, None)?, 3);
+        assert_eq!(inbox::archived_count(conn, Some("Walrus"))?, 2);
+        // `'%' + search + '%'`: spaces are matched, not trimmed away.
+        assert_eq!(inbox::archived_count(conn, Some(" "))?, 2);
+        assert_eq!(inbox::archived_count(conn, Some("Narwhal "))?, 0);
+        assert!(inbox::archived_matching(conn, Some("Narwhal "), 50, 0)?.is_empty());
+        assert_eq!(inbox::archived(conn, Some("Narwhal "), 50, 0)?.len(), 1);
+        Ok(())
+    })
+    .expect("archive page");
+}
+
+#[test]
 fn stats_match_desktops_definitions() {
     let db = open("stats");
     db.call_blocking(|conn| {
