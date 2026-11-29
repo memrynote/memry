@@ -302,6 +302,51 @@ fn an_owed_merge_whose_foreign_doc_holds_state_is_refused() {
     );
 }
 
+/// An owed merge of a foreign id that still holds the day's file (`ensureJournalDay` never ran,
+/// as for a tombstone of `F`, `journal-handler.ts:274-281`) keeps no `fallbackMarkdown`: the
+/// drain reads the day file of the live holder instead (`localHolderText`,
+/// `journal-day-merge.ts:519-524,687-688`). That text is this device's, so the vault is refused.
+#[test]
+fn an_owed_merge_of_the_live_holder_with_day_text_is_refused() {
+    let vault = Vault::new();
+    seed_markdown(&vault, "f", "journal/2026-02-01.md", Some("2026-02-01"));
+    std::fs::create_dir_all(vault.root.join("journal")).unwrap();
+    std::fs::write(
+        vault.root.join("journal/2026-02-01.md"),
+        "---\ntags: []\n---\nMy unpushed day\n",
+    )
+    .unwrap();
+    let (key, value) = owed_day(
+        "f",
+        json!({"foreignId": "f", "date": "2026-02-01", "clock": {"dev-A": 2}, "deleted": true}),
+    );
+    seed_key(&vault, &key, &value, DEBT_AT_S);
+    assert_refused_for(&vault, Vec::new(), "f");
+}
+
+/// The same merge whose live holder's day file holds no body text has nothing of this device's
+/// to fold (`fallback?.trim()`, `journal-day-merge.ts:519`): it is carried.
+#[test]
+fn an_owed_merge_of_the_live_holder_with_a_blank_day_is_carried() {
+    let vault = Vault::new();
+    seed_markdown(&vault, "f", "journal/2026-02-01.md", Some("2026-02-01"));
+    std::fs::create_dir_all(vault.root.join("journal")).unwrap();
+    std::fs::write(
+        vault.root.join("journal/2026-02-01.md"),
+        "---\ntags: []\n---\n  \n",
+    )
+    .unwrap();
+    let (key, value) = owed_day(
+        "f",
+        json!({"foreignId": "f", "date": "2026-02-01", "clock": {"dev-A": 2}, "deleted": true}),
+    );
+    seed_key(&vault, &key, &value, DEBT_AT_S);
+    import(&vault);
+    let owed = journal_day_merge::owed(&core_conn(&vault)).unwrap();
+    assert_eq!(owed.len(), 1);
+    assert_eq!(owed[0].foreign_id, "f");
+}
+
 /// `noteCoverForPush`: a note whose cover this device held and whose file has none pushes
 /// `cover: null`. The `note_metadata` importer reads the marker into that payload.
 #[test]

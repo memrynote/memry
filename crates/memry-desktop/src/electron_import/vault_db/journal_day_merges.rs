@@ -11,13 +11,17 @@
 //! the core's push (VERIFY-5166B/C/D), so such a vault is refused until Electron drains it.
 
 use std::collections::HashSet;
+use std::path::Path;
 
 use memry_core::sync::journal_day_merge::OwedMerge;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::source::source_error;
 use super::sync_state::{Carried, SyncStatePlan, plan};
+use super::tables::SourceDb;
+use super::tables::note_file::journal_fields;
 use super::{FoldedDoc, ImportError};
 
 /// Electron's `EMPTY_DOC_UPDATE_BYTES` (`crdt-provider.ts:89`): a doc whose encoded state is
@@ -97,11 +101,14 @@ pub(super) fn journal_day_merge(plan: &mut SyncStatePlan, value: &str) -> Carrie
 
 /// [`ImportError::UndrainedJournalDay`] when an owed merge still needs this device's state of
 /// its foreign day: the holder text, tags or attachment references its owed row keeps
-/// ([`journal_day_merge`]), or the foreign doc's local Yjs state, which Electron's drain folds
-/// even when another device deleted the id (`absorbBody`, `journal-day-merge.ts:554`).
+/// ([`journal_day_merge`]), the foreign doc's local Yjs state, which Electron's drain folds
+/// even when another device deleted the id (`absorbBody`, `journal-day-merge.ts:554`), or the
+/// day file's text while the foreign id still holds the day, which the drain folds when the
+/// owed row keeps none (`localHolderText`, `journal-day-merge.ts:519-524,687-688`).
 /// An owed merge that needs none of them is carried as the core's. Runs before any write.
 pub(super) fn refuse_local_folds(
     source: &Connection,
+    vault_dir: &Path,
     docs: &[FoldedDoc],
 ) -> Result<(), ImportError> {
     let plan = plan(source)?;
@@ -111,16 +118,46 @@ pub(super) fn refuse_local_folds(
         .filter(|doc| doc.state.len() > EMPTY_DOC_UPDATE_BYTES)
         .map(|doc| doc.doc_id.as_str())
         .collect();
-    let foreign_ids: Vec<String> = plan
-        .state
-        .journal_merges
-        .iter()
-        .map(|merge| merge.foreign_id.as_str())
-        .filter(|id| local.contains(id) || with_state.contains(id))
-        .map(str::to_owned)
-        .collect();
+    let mut foreign_ids = Vec::new();
+    for merge in &plan.state.journal_merges {
+        let id = merge.foreign_id.as_str();
+        if local.contains(id)
+            || with_state.contains(id)
+            || live_holder_text(source, vault_dir, merge)?.is_some_and(|text| !text.is_empty())
+        {
+            foreign_ids.push(merge.foreign_id.clone());
+        }
+    }
     if foreign_ids.is_empty() {
         return Ok(());
     }
     Err(ImportError::UndrainedJournalDay { foreign_ids })
+}
+
+/// `localHolderText`: the day file's body (`readDayBody`, trimmed by `parseJournalEntry`) when
+/// the `note_metadata` row at the day's path is the foreign id's; `None` when another row holds
+/// the day or the file does not read.
+fn live_holder_text(
+    source: &Connection,
+    vault_dir: &Path,
+    merge: &OwedMerge,
+) -> Result<Option<String>, ImportError> {
+    let Ok(rel) = crate::journal::day_path(vault_dir, &merge.date) else {
+        return Ok(None);
+    };
+    let holder: Option<String> = source
+        .query_row(
+            "SELECT id FROM note_metadata WHERE path = ?1",
+            [&rel],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    if holder.as_deref() != Some(merge.foreign_id.as_str()) {
+        return Ok(None);
+    }
+    Ok(
+        journal_fields(vault_dir, &merge.foreign_id, &rel, &merge.date, true)
+            .and_then(|fields| fields.content),
+    )
 }
