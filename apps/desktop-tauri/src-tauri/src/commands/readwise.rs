@@ -1,17 +1,20 @@
 //! The Readwise page (`import:readwise:*` of `ipc/readwise-import-handlers.ts`): status,
 //! connect, "Sync here instead", disconnect, Sync now, options, cancel and the error toast's
-//! claim, over the open
-//! vault's run service (`shell::readwise`). A failure reaches the user as Electron's sentence
-//! (`describeReadwiseError`, `syncReadwiseNow`).
+//! claim, plus the first-import preview (`import:preview` for `importerId: 'readwise'`), over
+//! the open vault's run service (`shell::readwise`). A failure reaches the user as Electron's
+//! sentence (`describeReadwiseError`, `syncReadwiseNow`).
 
 use std::sync::Arc;
 
 use memry_desktop::i18n::{self, Arg, Args};
+use memry_desktop::import::ImportPreview;
+use memry_desktop::import::runner::ImportRunner;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::readwise::connection::{
     OptionsError, ReadwiseOptionsInput, ReadwiseStatus, Sentence, connect_sentence,
     sync_now_sentence,
 };
+use memry_desktop::readwise::preview::PreviewFailure;
 use memry_desktop::readwise::scheduler::ReadwiseRuns;
 use memry_desktop::readwise::slot::ReadwiseSlot;
 use tauri::{AppHandle, Manager, Runtime, Wry};
@@ -79,7 +82,9 @@ async fn status_of(
 /// `import:readwise:status`.
 #[tauri::command]
 #[specta::specta]
-pub async fn import_readwise_status(app: AppHandle<Wry>) -> Result<ReadwiseStatus, CommandError> {
+pub async fn import_readwise_status<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<ReadwiseStatus, CommandError> {
     status_of(
         runs(&app, "import_readwise_status")?,
         "import_readwise_status",
@@ -122,6 +127,44 @@ pub async fn import_readwise_take_over<R: Runtime>(
             sentence(&app, connect_sentence(&error)),
         )
     })
+}
+
+/// `import:preview` for Readwise (`readwiseImporter.preview`): what a first import would bring
+/// per category, or an error group when Readwise is not connected or refuses. Writes nothing:
+/// no claim, no note, no cursor. `import:cancel` with the same `importId` stops it.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_readwise_preview<R: Runtime>(
+    app: AppHandle<R>,
+    import_id: String,
+) -> Result<ImportPreview, CommandError> {
+    const COMMAND: &str = "import_readwise_preview";
+    if import_id.is_empty() {
+        return Err(CommandError::new(
+            ErrorKind::Invalid,
+            "invalid_input",
+            "Invalid input: importId must not be empty",
+        ));
+    }
+    let runs = runs(&app, COMMAND)?;
+    let runner = app
+        .try_state::<Arc<ImportRunner>>()
+        .map(|runner| runner.inner().clone())
+        .ok_or_else(|| failed(COMMAND, "import_runner_missing", "no runner"))?;
+    let (_registered, cancel) = runner.register(&import_id).map_err(|error| {
+        CommandError::new(ErrorKind::Invalid, "import_failed", error.to_string())
+    })?;
+    match runs.preview(&cancel).await {
+        Ok(preview) => Ok(preview),
+        Err(PreviewFailure::Cancelled) => Err(CommandError::new(
+            ErrorKind::Internal,
+            "readwise_preview_cancelled",
+            PreviewFailure::Cancelled.to_string(),
+        )),
+        Err(PreviewFailure::Failed(error)) => {
+            Err(failed(COMMAND, "readwise_preview_failed", error))
+        }
+    }
 }
 
 /// `import:readwise:disconnect`: the token and run state go, the notes stay.
