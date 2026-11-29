@@ -67,6 +67,7 @@ async fn sign_out<R: Runtime>(
         mapped
     })?;
     crate::shell::readwise::cancel_run(app);
+    super::calendar_google::sign_out(app).await;
     report_binding(app);
     Ok(SignOutResult {
         success: true,

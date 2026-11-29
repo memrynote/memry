@@ -191,6 +191,22 @@ impl GoogleAccounts {
         Ok(local_auth(&self.auth, &sources).await)
     }
 
+    /// Sign-out (`session-teardown.ts` logout): every account connected here is revoked and its
+    /// tokens forgotten; the synced rows stay, so another device keeps syncing them. A failure is
+    /// logged. Returns how many it forgot.
+    pub async fn forget_local(&self, open: &OpenVault) -> Result<usize, GoogleAccountError> {
+        let local = self.local_accounts(open).await?;
+        for id in &local {
+            if let Err(error) = self.oauth.disconnect(id).await {
+                tracing::warn!(
+                    scope = SCOPE,
+                    "Google Calendar disconnect failed during logout: {error}"
+                );
+            }
+        }
+        Ok(local.len())
+    }
+
     /// The one auth, so the pull shares its single-flight refresh.
     pub fn auth(&self) -> Arc<GoogleAuth> {
         self.auth.clone()

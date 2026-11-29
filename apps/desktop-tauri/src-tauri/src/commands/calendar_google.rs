@@ -21,7 +21,7 @@ use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::telemetry::events::Metrics;
 use memry_desktop::telemetry::service::Service;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::calendar_providers::ProviderMutationView;
 use super::error::{CommandError, ErrorKind, log_failure};
@@ -254,4 +254,34 @@ pub(super) async fn refresh(
         Err(error) => return Err(thrown(COMMAND, &error)),
     };
     answer(COMMAND, &accounts, open, error).await
+}
+
+/// Sign-out (`session-teardown.ts:61-75`, `teardownSession('logout')`): the runner stops, every
+/// Google account connected here is revoked and forgotten (its rows stay), then the runner starts
+/// again, which ends at once with no token left. Nothing to do with no vault open.
+pub async fn sign_out<R: Runtime>(app: &AppHandle<R>) {
+    let runner = app
+        .try_state::<Arc<GoogleRunner>>()
+        .map(|runner| runner.inner().clone());
+    if let Some(runner) = runner.clone()
+        && let Err(error) = tokio::task::spawn_blocking(move || runner.stop(STOP_WAIT)).await
+    {
+        tracing::warn!(
+            scope = SCOPE,
+            "the Google Calendar runner did not stop: {error}"
+        );
+    }
+    let (Some(accounts), Some(open)) = (
+        app.try_state::<Arc<GoogleAccounts>>(),
+        app.try_state::<Session>()
+            .and_then(|session| session.current()),
+    ) else {
+        return;
+    };
+    if let Err(error) = accounts.forget_local(&open).await {
+        tracing::warn!(scope = SCOPE, "Google Calendar sign-out failed: {error}");
+    }
+    if let Some(runner) = runner {
+        runner.start(&open);
+    }
 }

@@ -269,3 +269,22 @@ async fn a_closed_vault_keeps_the_token_of_an_account_connected_before() {
     assert!(matches!(error, GoogleAccountError::Closed), "{error:?}");
     assert_eq!(rig.fake.secret("refresh-token").as_deref(), Some("ref-1"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sign_out_revokes_and_forgets_the_tokens_and_keeps_the_rows() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+
+    assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 1);
+    assert_eq!(rig.fake.secret("refresh-token"), None);
+    assert_eq!(rig.fake.secret("access-token"), None);
+    assert_eq!(rig.fake.seen("/revoke").len(), 1);
+    assert!(
+        google_sources(&open)
+            .iter()
+            .all(|s| s.archived_at.is_none()),
+        "the synced rows stay for the other devices"
+    );
+    assert_eq!(rig.accounts.forget_local(&open).await.unwrap(), 0);
+}
