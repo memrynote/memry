@@ -156,6 +156,8 @@ mod calendar_google;
 mod calendar_google_connect;
 #[path = "calendar_google_discover.rs"]
 mod calendar_google_discover;
+#[path = "calendar_google_incremental.rs"]
+mod calendar_google_incremental;
 #[path = "calendar_google_memry.rs"]
 mod calendar_google_memry;
 #[path = "calendar_google_push.rs"]

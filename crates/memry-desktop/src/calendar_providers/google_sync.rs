@@ -2,7 +2,9 @@
 //! and its runner (`google/google-sync-runner.ts`): every selected Google calendar of an account
 //! this device holds a token for is listed (a sync token, else 90 days back and 365 ahead) and
 //! the core applies the answer (`VaultCalendar::google_pull`). A refused or missing sync
-//! token pulls the calendar in full. One calendar failing marks its row and the pass goes on.
+//! token pulls the calendar in full; a token refused before it ever worked suspends incremental
+//! requests for a week (`incremental-sync-state.ts`). One calendar failing marks its row and the
+//! pass goes on.
 //! Each pass first reads every such account's calendar list onto its rows
 //! (`discoverGoogleCalendarSources`) and, unless the one-way mode is on, makes sure the account
 //! has its Memry-managed `memrynote` calendar (`ensureMemryCalendarSource`), the push target of
@@ -19,27 +21,21 @@ use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_records::CalendarSourceRecord;
-use memry_core::domain::calendar_items::providers::google::Pulled;
-use serde_json::Value;
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, broadcast};
 use tokio_util::sync::CancellationToken;
 
 use super::google::auth::PROVIDER;
-use super::google::client::{GoogleCalendarClient, ListEvents};
 use super::google_accounts::{GoogleAccountError, GoogleAccounts, blocking};
 use super::runner::STOP_WAIT;
-use super::zones::named_zones;
 use crate::session::{OpenStage, OpenVault, Session};
 use crate::shell::power::PowerEvent;
 use crate::shell::shutdown::StepFn;
 
 /// `RUN_INTERVAL_MS`.
 pub const TICK: Duration = Duration::from_secs(5 * 60);
-const SCOPE: &str = "calendar_google_sync";
-const DAY_MS: i64 = 86_400_000;
+pub(super) const SCOPE: &str = "calendar_google_sync";
 
 /// What a pass changed (`emitCalendarChanged`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,39 +161,6 @@ impl GoogleSync {
         }
         first.map_or(Ok(()), Err)
     }
-
-    /// `syncGoogleCalendarSourceInner`, without the incremental-suspension metadata. What the core
-    /// applied.
-    async fn sync_source(
-        &self,
-        calendar: &Arc<VaultCalendar>,
-        source: &CalendarSourceRecord,
-    ) -> Result<Pulled, GoogleAccountError> {
-        let account = source.account_id.as_deref().unwrap_or_default();
-        let client = GoogleCalendarClient::new(self.accounts.auth(), account)?;
-        let cursor = source.sync_cursor.clone().filter(|c| !c.is_empty());
-        let incremental = cursor.is_some();
-        let mut page = client.list_events(&list(source, cursor)).await?;
-        if incremental && page.next_sync_cursor.is_none() {
-            if page.cursor_gone {
-                tracing::info!(scope = SCOPE, source = %source.id, "Google expired the sync token; re-syncing from scratch");
-            } else {
-                tracing::warn!(scope = SCOPE, source = %source.id, "Google returned no nextSyncToken for an incremental pass; re-syncing from scratch");
-            }
-            page = client.list_events(&list(source, None)).await?;
-        }
-        // The core drops the answer for a calendar disconnected or turned off meanwhile
-        // (`rereadSyncableSource`), on the write connection a disconnect takes too.
-        let zones = named_zones(zone_ids(source, &page.events), now_ms());
-        let events = serde_json::to_string(&page.events).unwrap_or_else(|_| "[]".to_owned());
-        let (writer, id, remote) = (
-            calendar.clone(),
-            source.id.clone(),
-            source.remote_id.clone(),
-        );
-        let next = page.next_sync_cursor;
-        Ok(blocking(move || writer.google_pull(id, remote, events, next, zones)).await??)
-    }
 }
 
 /// A selected, live, non-Memry calendar of an account connected here.
@@ -211,38 +174,6 @@ fn pulled(source: &CalendarSourceRecord, local: &HashSet<String>) -> bool {
             .account_id
             .as_deref()
             .is_some_and(|account| local.contains(account))
-}
-
-fn list(source: &CalendarSourceRecord, cursor: Option<String>) -> ListEvents {
-    let window = |days: i64| {
-        jiff::Timestamp::from_millisecond(now_ms() + days * DAY_MS)
-            .map(|t| t.to_string())
-            .ok()
-    };
-    let full = cursor.is_none();
-    ListEvents {
-        calendar_id: source.remote_id.clone(),
-        sync_cursor: cursor,
-        time_min: if full { window(-90) } else { None },
-        time_max: if full { window(365) } else { None },
-    }
-}
-
-/// The calendar's zone and each `start`/`end` `timeZone` the events name.
-fn zone_ids(source: &CalendarSourceRecord, events: &[Value]) -> HashSet<String> {
-    let mut ids: HashSet<String> = source.timezone.iter().cloned().collect();
-    for event in events {
-        for edge in ["start", "end"] {
-            if let Some(zone) = event[edge]["timeZone"].as_str() {
-                ids.insert(zone.to_owned());
-            }
-        }
-    }
-    ids
-}
-
-fn now_ms() -> i64 {
-    jiff::Timestamp::now().as_millisecond()
 }
 
 /// Why a pass is asked for now (`triggerGoogleCalendarSyncNow(reason)`).
