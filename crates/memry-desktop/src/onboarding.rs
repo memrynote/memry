@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ai::local_provider::AgentLocalProviderPreset;
+use crate::import::source_paths::ImportGrants;
 use crate::vault::layout::MEMRY_DIR;
 
 /// `obsidian.json` holds a few hundred bytes. A larger file is refused before it is parsed.
@@ -50,6 +51,24 @@ pub struct OnboardingSources {
 /// The folders `installedMacApps` looks in (`detect.ts:91`).
 pub fn mac_app_roots(home: &Path) -> Vec<PathBuf> {
     vec![PathBuf::from("/Applications"), home.join("Applications")]
+}
+
+/// [`detect_sources`], and each Obsidian vault it found becomes a path an import run may read
+/// ([`ImportGrants::grant_run`]): the wizard imports a vault the user ticks, which no picker
+/// returned. Main found these paths, not the renderer.
+pub fn detect_and_grant(
+    app_data: &Path,
+    app_roots: &[PathBuf],
+    grants: &ImportGrants,
+) -> OnboardingSources {
+    let sources = detect_sources(app_data, app_roots);
+    let vaults: Vec<PathBuf> = sources
+        .obsidian_vaults
+        .iter()
+        .map(|vault| PathBuf::from(&vault.path))
+        .collect();
+    grants.grant_run(&vaults);
+    sources
 }
 
 /// `detectSources` (`detect.ts:99`). `app_data` is Electron's `app.getPath('appData')`, the OS

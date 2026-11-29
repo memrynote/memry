@@ -79,6 +79,12 @@ impl ImportRunner {
         &self.registry
     }
 
+    /// Whether a run or preview of `import_id` is in flight, so a second one would be refused
+    /// with [`ImportError::DuplicateImport`].
+    pub fn is_running(&self, import_id: &str) -> bool {
+        lock(&self.active).contains_key(import_id)
+    }
+
     /// `cancelImport`: the importer stops at its next check and the run returns what it did.
     pub fn cancel(&self, import_id: &str) {
         if let Some(token) = lock(&self.active).get(import_id) {
