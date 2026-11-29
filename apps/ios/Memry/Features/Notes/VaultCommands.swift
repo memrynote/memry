@@ -16,6 +16,10 @@ struct VaultCommands {
     let newNote: (() -> Void)?
     /// `nil` when the vault has no capture writers.
     let quickCapture: (() -> Void)?
+    /// ⇧⌘D and ⇧⌘T (#5981): `nil` when the vault cannot save a scan, or the
+    /// device has no live text scanner.
+    var scanDocument: (() -> Void)?
+    var scanText: (() -> Void)?
     let search: () -> Void
     /// ⇧⌘B toggles the Day Panel where a rail fits.
     let sideRails: SideRails
@@ -89,8 +93,7 @@ struct VaultCommands {
 
     func can(_ command: AppCommand) -> Bool {
         switch command {
-        case .newNote: newNote != nil
-        case .quickCapture: quickCapture != nil
+        case .newNote, .quickCapture, .scanDocument, .scanText: supplied(command) != nil
         case .newTask: VaultTab.tasks.isShown
         case .search, .commandPalette, .settings: true
         case .today: VaultTab.journal.isShown
@@ -102,11 +105,21 @@ struct VaultCommands {
         }
     }
 
+    /// The shell's own action for a command it may not offer.
+    private func supplied(_ command: AppCommand) -> (() -> Void)? {
+        switch command {
+        case .newNote: newNote
+        case .quickCapture: quickCapture
+        case .scanDocument: scanDocument
+        case .scanText: scanText
+        default: nil
+        }
+    }
+
     func run(_ command: AppCommand) {
         guard can(command) else { return }
         switch command {
-        case .newNote: newNote?()
-        case .quickCapture: quickCapture?()
+        case .newNote, .quickCapture, .scanDocument, .scanText: supplied(command)?()
         case .newTask: tasks.newTask()
         case .search: search()
         case .commandPalette: commandPalette(self)

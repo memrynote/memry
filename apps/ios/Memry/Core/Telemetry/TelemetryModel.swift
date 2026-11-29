@@ -71,6 +71,8 @@ enum TelemetryEventName: String, Codable, Sendable {
     case canvasCreated = "canvas_created"
     case canvasOpened = "canvas_opened"
     case canvasDeleted = "canvas_deleted"
+    case lensScanCompleted = "lens_scan_completed"
+    case lensOcrCompleted = "lens_ocr_completed"
 }
 
 enum TelemetrySurface: String, Codable, Sendable {

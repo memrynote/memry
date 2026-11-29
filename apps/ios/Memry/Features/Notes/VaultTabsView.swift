@@ -83,6 +83,10 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     /// Quick capture: Home's "+" and ⇧⌘N open the same sheet from here.
     @State private var capturing = false
     @State private var captureReceipt: CaptureReceipt?
+    /// A Lens flow to open (#5981), and one Quick Capture asked for, held
+    /// until its sheet is gone: one sheet never opens over another.
+    @State private var lensRequest: LensEntry?
+    @State private var lensAfterCapture: LensEntry?
     @Environment(\.quickCapture) private var capture
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -183,13 +187,18 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
         }
         // Settings is a split view in the sidebar's width (#4348).
         .onChange(of: width, initial: true) { _, width in router.setSettingsSplit(width == .regular) }
-        .sheet(isPresented: $capturing) {
+        .sheet(isPresented: $capturing, onDismiss: openLensAfterCapture) {
             if let capture {
                 QuickCaptureSheet(
                     kinds: CaptureKind.allCases.filter(\.isShown),
                     capture: capture,
-                    draft: capture.homeDraft
-                ) { captureReceipt = $0 }
+                    draft: capture.homeDraft,
+                    captured: { captureReceipt = $0 },
+                    scan: { scan, kind in
+                        lensAfterCapture = .quickCapture(scan, kind: kind, today: capture.today)
+                        capturing = false
+                    }
+                )
             }
         }
         .task(id: captureReceipt) {
@@ -204,6 +213,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                 .presentationBackground(.clear)
         }
         .commandPalette($commandPalette, width: width)
+        .lensPresenter($lensRequest, receipt: $captureReceipt, openCapture: openCapture)
     }
 
     private func routes(_ shell: some View) -> some View {
@@ -289,12 +299,16 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
         if browse?.writer != nil { newNote = self.newNote }
         var quickCapture: (() -> Void)?
         if capture != nil { quickCapture = openCapture }
+        let inboxOn = local.isOn(.inbox) && inboxStore != nil
         return VaultCommands(
             tasks: router,
             journal: journalRouter,
             pages: pages,
             newNote: newNote,
             quickCapture: quickCapture,
+            scanDocument: browse?.writer == nil && inboxStore == nil
+                ? nil : { lensRequest = .scanDocumentCommand(inboxOn: inboxOn) },
+            scanText: capture != nil && LensEntryAvailability.liveText ? { lensRequest = .scanTextCommand } : nil,
             search: openSearch,
             sideRails: sideRails,
             commandPalette: { $commandPalette.open($0, width: width) }
@@ -302,6 +316,9 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     }
 
     private func openCapture() { capturing = true }
+
+    /// Quick Capture is gone: open the scan it asked for (#5981).
+    private func openLensAfterCapture() { (lensRequest, lensAfterCapture) = (lensAfterCapture, nil) }
 
     /// ⌘N: the Notes page makes the note, as its "+" does.
     private func newNote() {

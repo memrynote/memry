@@ -13,7 +13,7 @@ struct CommandPaletteTests {
     private let journal = JournalRouter()
     private let rails = SideRails(defaults: UserDefaults(suiteName: "CommandPaletteTests.\(UUID())") ?? .standard)
 
-    /// Every command runnable: a writer, capture, a journal day on screen, and
+    /// Every command runnable: a writer, capture, both scans, a journal day on screen, and
     /// room for the Day Panel.
     private func commands() -> VaultCommands {
         journal.tabs = tasks
@@ -26,6 +26,8 @@ struct CommandPaletteTests {
             pages: VaultTabLayout(savedOrder: [], width: .regular) { _ in true }.commandPages,
             newNote: {},
             quickCapture: {},
+            scanDocument: {},
+            scanText: {},
             search: {},
             sideRails: rails,
             commandPalette: { _ in }
@@ -70,14 +72,14 @@ struct CommandPaletteTests {
     /// in the menu bar but not the palette.
     @Test func every_command_but_the_pages_is_in_fixed() {
         let all: [AppCommand] = [
-            .newNote, .quickCapture, .newTask, .search, .commandPalette, .settings, .today, .previousDay, .nextDay,
-            .dayPanel, .splitRight, .closeSplit,
+            .newNote, .quickCapture, .scanDocument, .scanText, .newTask, .search, .commandPalette, .settings, .today,
+            .previousDay, .nextDay, .dayPanel, .splitRight, .closeSplit,
         ]
         for command in all {
             // Exhaustive: a new case does not compile until it is listed above.
             switch command {
-            case .newNote, .quickCapture, .newTask, .search, .commandPalette, .settings, .today, .previousDay,
-                 .nextDay, .dayPanel, .splitRight, .closeSplit, .page: break
+            case .newNote, .quickCapture, .scanDocument, .scanText, .newTask, .search, .commandPalette, .settings,
+                 .today, .previousDay, .nextDay, .dayPanel, .splitRight, .closeSplit, .page: break
             }
         }
         let menuBar = AppCommand.newItem + [.settings] + AppCommand.find + AppCommand.journal + AppCommand.view

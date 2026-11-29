@@ -12,6 +12,9 @@ struct QuickCaptureSheet: View {
     /// Owned by the presenter's `QuickCapture`, so it outlives this sheet.
     @Bindable var draft: CaptureDraft
     let captured: (CaptureReceipt) -> Void
+    /// Lens (#5981): the presenter closes this sheet and opens the scan with
+    /// the picked chip. `nil` hides the scan buttons.
+    var scan: ((LensScanKind, CaptureKind) -> Void)?
 
     @FocusState private var focused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -53,6 +56,16 @@ struct QuickCaptureSheet: View {
                 } else {
                     Spacer()
                 }
+                if let scan {
+                    scanButton(LensEntryCopy.scanDocument, LensEntryCopy.scanDocumentSymbol, id: "document") {
+                        scan(.document, kind)
+                    }
+                    if LensEntryAvailability.liveText {
+                        scanButton(LensEntryCopy.scanText, LensEntryCopy.scanTextSymbol, id: "text") {
+                            scan(.text, kind)
+                        }
+                    }
+                }
                 SheetConfirmButton(label: QuickCaptureCopy.send, isEnabled: draft.canSave) { save() }
                     .accessibilityIdentifier("capture.send")
             }
@@ -78,6 +91,20 @@ struct QuickCaptureSheet: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("capture.kind.\(option.rawValue)")
+    }
+
+    private func scanButton(_ label: String, _ symbol: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(Tokens.Typography.body.font)
+                .foregroundStyle(Tokens.Text.secondary.color)
+                .frame(minWidth: Tokens.Size.minimumHitArea, minHeight: Tokens.Size.minimumHitArea)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(draft.saving)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("capture.scan.\(id)")
     }
 
     private func save() {

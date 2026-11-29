@@ -35,6 +35,7 @@ struct JournalMoreMenu: View {
     @State private var showingBacklinks = false
     @State private var confirmingDelete = false
     @State private var local = LocalSettings.shared
+    @Environment(\.openLens) private var openLens
 
     /// The day's record id: favorites and backlinks name a day by it.
     private var entryId: String? { store.cachedDay(date)?.id }
@@ -68,6 +69,21 @@ struct JournalMoreMenu: View {
                     reminderSheet = JournalBellSheet.forDay(store, date)
                 }
                 .accessibilityIdentifier("journal.more.reminder")
+            }
+            if let openLens {
+                // Lens (#5981): a scan saved to the day shown, by its date.
+                Section {
+                    Button(LensEntryCopy.scanDocument, systemImage: LensEntryCopy.scanDocumentSymbol) {
+                        openLens(.document(.journal(date: date), from: .journal))
+                    }
+                    .accessibilityIdentifier("journal.more.scanDocument")
+                    if LensEntryAvailability.liveText {
+                        Button(LensEntryCopy.scanText, systemImage: LensEntryCopy.scanTextSymbol) {
+                            openLens(.text(.save(.journal(date: date)), from: .journal))
+                        }
+                        .accessibilityIdentifier("journal.more.scanText")
+                    }
+                }
             }
             if entryId != nil {
                 let export = Self.noteExport(date: date, text: exportText)

@@ -22,6 +22,8 @@ import UIKit
 
 enum AppCommand: Hashable {
     case newNote, quickCapture, newTask, search, commandPalette, settings, today, previousDay, nextDay, dayPanel
+    /// Lens (#5981).
+    case scanDocument, scanText
     case splitRight, closeSplit
     /// The `n`th page in the visible order, 1–9.
     case page(Int)
@@ -45,6 +47,9 @@ enum AppCommand: Hashable {
         case .closeSplit: "tabs.closeSplit"
         // An iPad addition with no catalog entry yet (desktop #4384).
         case .quickCapture: "capture.quick"
+        // Lens (#5981), iPad additions with no catalog entry yet.
+        case .scanDocument: "capture.scanDocument"
+        case .scanText: "capture.scanText"
         case let .page(number): "page.\(number)"
         }
     }
@@ -67,6 +72,8 @@ enum AppCommand: Hashable {
         case .settings: KeyboardShortcut(",", modifiers: .command)
         // iPad additions (epic #4334); desktop follow-up #4384.
         case .quickCapture: KeyboardShortcut("n", modifiers: [.shift, .command])
+        case .scanDocument: KeyboardShortcut("d", modifiers: [.shift, .command])
+        case .scanText: KeyboardShortcut("t", modifiers: [.shift, .command])
         case .newTask: KeyboardShortcut("n", modifiers: [.option, .command])
         case .today: KeyboardShortcut("t", modifiers: .command)
         // Desktop pages days with bare ← →, which a text view needs for its
@@ -101,6 +108,8 @@ enum AppCommand: Hashable {
         switch self {
         case .newNote: CommandCopy.newNote
         case .quickCapture: QuickCaptureCopy.commandTitle
+        case .scanDocument: CommandCopy.scanDocument
+        case .scanText: CommandCopy.scanText
         case .newTask: CommandCopy.newTask
         case .search: CommandCopy.search
         case .commandPalette: CommandCopy.commandPalette
@@ -116,7 +125,7 @@ enum AppCommand: Hashable {
     }
 
     /// The menu bar's groups, in menu order.
-    static let newItem: [AppCommand] = [.newNote, .quickCapture, .newTask]
+    static let newItem: [AppCommand] = [.newNote, .quickCapture, .scanDocument, .scanText, .newTask]
     static let find: [AppCommand] = [.search, .commandPalette]
     static let journal: [AppCommand] = [.today, .previousDay, .nextDay]
     static let view: [AppCommand] = [.dayPanel, .splitRight, .closeSplit]
@@ -136,6 +145,8 @@ enum CommandContext {
 enum CommandCopy {
     static let newNote = "New Note"
     static let newTask = "New Task"
+    static let scanDocument = "Scan Document"
+    static let scanText = "Scan Text"
     static let search = "Search"
     static let commandPalette = "Command Palette"
     static let settings = "Open Settings"
