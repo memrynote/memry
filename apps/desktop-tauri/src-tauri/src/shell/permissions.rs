@@ -4,7 +4,9 @@
 //! - Windows: `ICoreWebView2::add_PermissionRequested`. Every request is answered, allow or
 //!   deny, so none reaches WebView2's own prompt.
 //! - Linux: WebKitGTK's `permission-request`. Audio-only user media for a trusted origin is
-//!   allowed; notifications and everything else are denied (`allowed_without_frame`).
+//!   allowed; the camera, screen capture, notifications and everything else are denied
+//!   (`allowed_without_frame`). wry turns on Web Audio only, so `install` also turns on the
+//!   media stream setting, without which `getUserMedia` does not exist.
 //! - macOS: wry hands the handler the kind of permission only, so the camera is denied for every
 //!   frame and the microphone keeps WKWebView's own prompt (the app's Info.plist names it).
 //!
@@ -144,42 +146,60 @@ mod windows_impl {
 #[cfg(target_os = "linux")]
 mod linux_impl {
     use webkit2gtk::glib::prelude::Cast;
+    use webkit2gtk::glib::translate::{ToGlibPtr, from_glib};
     use webkit2gtk::{
-        NotificationPermissionRequest, PermissionRequestExt, UserMediaPermissionRequest,
-        UserMediaPermissionRequestExt, WebViewExt,
+        NotificationPermissionRequest, PermissionRequestExt, SettingsExt,
+        UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebViewExt,
     };
 
     use super::{Permission, WebviewWindow, Wry, allowed_without_frame, log_denied};
 
     pub fn install(window: &WebviewWindow<Wry>, dev_origin: Option<String>) {
         let result = window.with_webview(move |webview| {
-            webview
-                .inner()
-                .connect_permission_request(move |view, request| {
-                    let origin = view.uri().map(|uri| uri.to_string());
-                    let permission =
-                        if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
-                            Permission::Media {
-                                audio: media.is_for_audio_device(),
-                                video: media.is_for_video_device(),
-                            }
-                        } else if request
-                            .downcast_ref::<NotificationPermissionRequest>()
-                            .is_some()
-                        {
-                            Permission::Notifications
-                        } else {
-                            Permission::Other
+            let view = webview.inner();
+            view.connect_permission_request(move |view, request| {
+                let origin = view.uri().map(|uri| uri.to_string());
+                let permission =
+                    if let Some(media) = request.downcast_ref::<UserMediaPermissionRequest>() {
+                        // SAFETY: `media` is the live request of this signal, on the UI
+                        // thread. WebKitGTK 2.34 added the call; the crate binds it in -sys only.
+                        let display: bool = unsafe {
+                            from_glib(
+                                webkit2gtk::ffi::webkit_user_media_permission_is_for_display_device(
+                                    media.to_glib_none().0,
+                                ),
+                            )
                         };
-                    // The request names no frame, so `origin` is the top page whichever frame asked.
-                    if allowed_without_frame(permission, origin.as_deref(), dev_origin.as_deref()) {
-                        request.allow();
+                        Permission::user_media(
+                            media.is_for_audio_device(),
+                            media.is_for_video_device(),
+                            display,
+                        )
+                    } else if request
+                        .downcast_ref::<NotificationPermissionRequest>()
+                        .is_some()
+                    {
+                        Permission::Notifications
                     } else {
-                        log_denied(permission, origin.as_deref());
-                        request.deny();
-                    }
-                    true
-                });
+                        Permission::Other
+                    };
+                // The request names no frame, so `origin` is the top page whichever frame asked.
+                if allowed_without_frame(permission, origin.as_deref(), dev_origin.as_deref()) {
+                    request.allow();
+                } else {
+                    log_denied(permission, origin.as_deref());
+                    request.deny();
+                }
+                true
+            });
+            // After the handler, so no microphone request reaches WebKitGTK unanswered.
+            match view.settings() {
+                Some(settings) => settings.set_enable_media_stream(true),
+                None => tracing::error!(
+                    scope = "Permissions",
+                    "the webview has no settings: voice capture cannot open the microphone"
+                ),
+            }
         });
         if let Err(error) = result {
             tracing::error!(
