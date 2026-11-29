@@ -22,21 +22,38 @@ fn parse(event_json: &str) -> Result<Value, StorageError> {
 impl VaultCalendar {
     /// Merges `event_json`, Google's event resource for the item's binding, into the item
     /// ([`google_conflict::merge_remote`]): the queue stamp the retry's `push_done` takes, and the
-    /// body keys the retry leaves out.
+    /// body keys the retry leaves out. `posted_json`, the body of a recovered create, is the merge
+    /// base in place of the binding's snapshot.
     pub fn google_merge_conflict(
         &self,
         source_type: String,
         source_id: String,
         event_json: String,
+        posted_json: Option<String>,
     ) -> Result<Merged, StorageError> {
         let raw = parse(&event_json)?;
+        let posted = posted_json.as_deref().map(parse).transpose()?;
         let target = Target {
             source_type,
             source_id,
         };
         self.write(move |conn, device, now| {
-            google_conflict::merge_remote(conn, &target, &raw, device, now)
+            google_conflict::merge_remote(conn, &target, &raw, posted.as_ref(), device, now)
         })
+    }
+
+    /// A push Google refused for good whose event Google answers 404 for: the item stays, its
+    /// binding retires and it leaves the queue ([`google_conflict::unbind`]).
+    pub fn google_unbind(
+        &self,
+        source_type: String,
+        source_id: String,
+    ) -> Result<(), StorageError> {
+        let target = Target {
+            source_type,
+            source_id,
+        };
+        self.write(move |conn, device, now| google_conflict::unbind(conn, &target, device, now))
     }
 
     /// A push Google refused for good: `event_json`, Google's event resource for the item's

@@ -12,9 +12,10 @@
 //! kept in the device-local `calendar.google.pendingCreates` before the `POST`, with the queue
 //! stamp it was sent from. A create whose answer was lost finds its event by that id on the next
 //! pass and records it, and a `POST` Google refuses as a duplicate (409) does the same; if the
-//! item was edited since that create was sent, the edit goes out at once as an update. A create
-//! routed to another calendar since deletes the earlier one first. An update or delete replays
-//! harmlessly.
+//! item was edited since that create was sent, what Google changed against the body sent merges
+//! into the item and the edit goes out at once as an update. A create routed to another calendar
+//! since deletes the earlier one first; a refused delete leaves it there, never the create. An
+//! update or delete replays harmlessly.
 //!
 //! **Conflicts.** An update sends the binding's ETag as `If-Match`. A 412 fetches Google's copy,
 //! the core merges it into the item (each field Google changed takes Google's value) and the
@@ -22,8 +23,12 @@
 //!
 //! **Refused for good.** Google refusing a write with a status no retry changes (any 4xx but
 //! 401 and 429, and a 412 after the last conflict send) ends the local change as Electron's next
-//! pull does: Google's copy is written over a bound item and the item leaves the queue. A refused
-//! token, a limit, a 5xx or no network keep the item queued for the next pass.
+//! pull does: Google's copy is written over a bound item and the item leaves the queue. Only a
+//! copy Google shows cancelled, or a 410, deletes the item; a 404 is also a calendar removed or no
+//! longer shared, so the item stays as it is and only its binding retires (Electron's failed push
+//! only logs, `local-sync-effects.ts`, and deletes on a pull listing the event cancelled,
+//! `sync-service.ts`). A refused token, a limit, a 5xx or no network keep the item queued for the
+//! next pass.
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -42,6 +47,8 @@ use super::google_accounts::{GoogleAccountError, blocking};
 use super::google_sync::{CalendarChange, GoogleSync};
 use super::zones::named_zones;
 use crate::session::OpenVault;
+
+mod create;
 
 const SCOPE: &str = "calendar_google_push";
 /// The creates whose `POST` may have landed without being recorded, by `<type>:<id>`.
@@ -200,7 +207,7 @@ impl GoogleSync {
         let client = GoogleCalendarClient::new(self.accounts().auth(), &account)?;
         let sent = match (plan.action.as_str(), plan.remote_event_id.is_some()) {
             ("upsert", false) => self.create(pass, item, &plan, &client).await,
-            ("upsert", true) => self.update(pass, item, plan, &client).await,
+            ("upsert", true) => self.update(pass, item, plan, &client, Map::new()).await,
             ("delete", _) => self.delete(pass, item, &plan, &client).await,
             _ => Ok(Outcome::Waiting),
         };
@@ -216,8 +223,9 @@ impl GoogleSync {
         }
     }
 
-    /// Google refused the write for good: a bound item takes Google's copy and leaves the queue,
-    /// any other leaves it as it is.
+    /// Google refused the write for good: a bound item takes Google's copy and leaves the queue
+    /// (a copy Google shows cancelled, or a 410, deletes it; a 404 only retires its binding), any
+    /// other leaves it as it is.
     async fn give_up(
         &self,
         pass: &Pass<'_>,
@@ -237,7 +245,19 @@ impl GoogleSync {
         };
         let raw = match client.get_event(&plan.calendar_id, &event_id).await {
             Ok(raw) => raw,
-            Err(error) if gone(&error) => json!({ "id": event_id, "status": "cancelled" }),
+            Err(error) if error.status() == Some(410) => {
+                json!({ "id": event_id, "status": "cancelled" })
+            }
+            // Deleted, or in a calendar this account no longer reaches: the item stays, unbound.
+            Err(error) if error.status() == Some(404) => {
+                let (writer, t, id) = (
+                    pass.calendar.clone(),
+                    item.source_type.clone(),
+                    item.source_id.clone(),
+                );
+                blocking(move || writer.google_unbind(t, id)).await??;
+                return Ok(Outcome::Skipped);
+            }
             Err(error) if holds_account(&error) => return Err(error.into()),
             Err(error) => {
                 tracing::warn!(scope = SCOPE, "Google's copy is out of reach: {error}");
@@ -351,101 +371,18 @@ impl GoogleSync {
         Ok(Outcome::Pushed)
     }
 
-    async fn create(
-        &self,
-        pass: &Pass<'_>,
-        item: &mut CalendarPushItem,
-        plan: &CalendarPushPlan,
-        client: &GoogleCalendarClient,
-    ) -> Result<Outcome, GoogleAccountError> {
-        let key = key(item);
-        let mut pending = self.pending(pass.open).await?;
-        let entry = pending.get(&key).cloned().unwrap_or(Value::Null);
-        let mut event_id = None;
-        if let (Some(calendar_id), Some(earlier)) =
-            (entry["calendarId"].as_str(), entry["eventId"].as_str())
-        {
-            if calendar_id == plan.calendar_id {
-                match client.get_event(calendar_id, earlier).await {
-                    // The earlier create landed: record it, send nothing new.
-                    Ok(event) => {
-                        // An entry without its stamp is taken as sent before any edit.
-                        let sent_at = entry["queuedAt"].as_i64().unwrap_or(i64::MIN);
-                        return self
-                            .created(pass, item, client, pending, (calendar_id, sent_at), &event)
-                            .await;
-                    }
-                    Err(error) if gone(&error) => event_id = Some(earlier.to_owned()),
-                    Err(error) => return Err(error.into()),
-                }
-            } else {
-                // Routed to another calendar since: an earlier create there would be a
-                // duplicate. A 404 is already gone.
-                client.delete_event(calendar_id, earlier).await?;
-            }
-        }
-        let event_id = event_id.unwrap_or_else(|| uuid::Uuid::new_v4().simple().to_string());
-        pending.insert(
-            key,
-            json!({ "calendarId": plan.calendar_id, "eventId": event_id, "queuedAt": item.queued_at }),
-        );
-        self.set_pending(pass.open, pending.clone()).await?;
-        let mut body = body(plan)?;
-        body["id"] = json!(event_id);
-        let (event, sent_at) = match client
-            .upsert_event(&plan.calendar_id, None, None, body)
-            .await
-        {
-            Ok(event) => (event, item.queued_at),
-            // Google already holds an event under the id this device minted: its own earlier
-            // create, whose body may predate the item's last edit.
-            Err(error) if error.status() == Some(409) => (
-                client.get_event(&plan.calendar_id, &event_id).await?,
-                i64::MIN,
-            ),
-            Err(error) => return Err(error.into()),
-        };
-        let landed = (plan.calendar_id.as_str(), sent_at);
-        self.created(pass, item, client, pending, landed, &event)
-            .await
-    }
-
-    /// A create landed in `calendar_id` from the item as queued at `sent_at`. An edit queued since stays queued
-    /// and goes out now as an update, so the older body Google holds never comes back over it.
-    async fn created(
-        &self,
-        pass: &Pass<'_>,
-        item: &mut CalendarPushItem,
-        client: &GoogleCalendarClient,
-        mut pending: Map<String, Value>,
-        (calendar_id, sent_at): (&str, i64),
-        event: &Value,
-    ) -> Result<Outcome, GoogleAccountError> {
-        let outcome = self.done(pass, item, sent_at, calendar_id, event).await?;
-        pending.remove(&key(item));
-        self.set_pending(pass.open, pending).await?;
-        if sent_at == item.queued_at {
-            return Ok(outcome);
-        }
-        let plan = self.plan(pass, item).await?;
-        if plan.action != "upsert" || plan.remote_event_id.is_none() {
-            return Ok(outcome);
-        }
-        self.update(pass, item, plan, client).await
-    }
-
     /// `pushEventWithConflictRetry`: a 412 merges Google's copy into the item and sends again
-    /// with its ETag.
+    /// with its ETag. `keep_remote` holds body fields sent with Google's value.
     async fn update(
         &self,
         pass: &Pass<'_>,
         item: &mut CalendarPushItem,
         mut plan: CalendarPushPlan,
         client: &GoogleCalendarClient,
+        mut keep_remote: Map<String, Value>,
     ) -> Result<Outcome, GoogleAccountError> {
         let event_id = plan.remote_event_id.clone().unwrap_or_default();
         let mut if_match = plan.if_match.clone();
-        let mut keep_remote = Map::new();
         let mut last = None;
         for attempt in 0..CONFLICT_ATTEMPTS {
             let mut body = body(&plan)?;
@@ -490,7 +427,8 @@ impl GoogleSync {
                 item.source_id.clone(),
                 remote.to_string(),
             );
-            let merged = blocking(move || writer.google_merge_conflict(t, id, text)).await??;
+            let merged =
+                blocking(move || writer.google_merge_conflict(t, id, text, None)).await??;
             self.event_changed(item);
             // Deleted in Google meanwhile: the item took the delete and left the queue.
             let Some(stamp) = merged.queued_at else {
@@ -533,26 +471,6 @@ impl GoogleSync {
         );
         blocking(move || writer.push_deleted(t, id, binding)).await??;
         Ok(Outcome::Pushed)
-    }
-
-    async fn pending(&self, open: &OpenVault) -> Result<Map<String, Value>, GoogleAccountError> {
-        let settings = open.vault.app_settings(self.accounts().store())?;
-        Ok(
-            match blocking(move || settings.get_local(PENDING_CREATES_KEY)).await?? {
-                Some(Value::Object(map)) => map,
-                _ => Map::new(),
-            },
-        )
-    }
-
-    async fn set_pending(
-        &self,
-        open: &OpenVault,
-        map: Map<String, Value>,
-    ) -> Result<(), GoogleAccountError> {
-        let settings = open.vault.app_settings(self.accounts().store())?;
-        blocking(move || settings.set_local(PENDING_CREATES_KEY, &Value::Object(map))).await??;
-        Ok(())
     }
 }
 

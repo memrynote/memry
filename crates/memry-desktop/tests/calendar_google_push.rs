@@ -3,7 +3,8 @@
 //! and the pull after it sends nothing back; a create whose answer was lost is found by its own
 //! id, not created twice, and an edit made after it still goes out; a 412 merges Google's copy
 //! (each field Google changed wins, the rest keep the local edit) and retries with its ETag; a
-//! write Google refuses for good takes Google's copy; a failed push stays queued and lands on the
+//! write Google refuses for good takes Google's copy, deletes only an event Google shows cancelled
+//! or gone (410) and keeps one it answers 404 for, unbound; a failed push stays queued and lands on the
 //! next pass; an account with no token here
 //! waits and pushes after its reconnect; a disconnected calendar and the one-way mode push
 //! nothing. Google is a stateful fake on the local TLS server of `calendar_google.rs`.
@@ -44,6 +45,10 @@ struct Cal {
     patch_fails: VecDeque<u16>,
     /// The next `POST` lands, but its answer is a 500.
     lose_post: bool,
+    /// Statuses the next `DELETE`s answer instead of applying.
+    delete_fails: VecDeque<u16>,
+    /// What a request for an event Google does not hold answers (404 when unset).
+    absent: Option<u16>,
 }
 
 impl Cal {
@@ -96,13 +101,18 @@ impl Cal {
         {
             return Some(reply(status, json!({})));
         }
+        if seen.method == "DELETE"
+            && let Some(status) = self.delete_fails.pop_front()
+        {
+            return Some(reply(status, json!({})));
+        }
         let Some(stored) = self
             .events
             .get(&id)
             .filter(|_| self.calendar_of.get(&id).map(String::as_str) == Some(calendar))
             .cloned()
         else {
-            return Some(reply(404, json!({})));
+            return Some(reply(self.absent.unwrap_or(404), json!({})));
         };
         Some(match seen.method.as_str() {
             "GET" => reply(200, stored),
@@ -586,6 +596,56 @@ async fn a_create_routed_elsewhere_after_a_lost_answer_leaves_no_duplicate() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_create_routed_elsewhere_goes_out_though_google_refuses_to_delete_the_earlier_one() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let id = new_event(&open, "Plan");
+    rig.cal.lock().unwrap().lose_post = true;
+    rig.sync.sync_now(&open).await.unwrap();
+    rig.cal.lock().unwrap().delete_fails = VecDeque::from([403]);
+
+    change(&open, &id, |c| c.target_calendar_id = set(TEAM));
+    rig.sync.sync_now(&open).await.unwrap();
+    assert!(queued(&open).is_empty());
+    let cal = rig.cal.lock().unwrap();
+    assert_eq!(
+        cal.events.len(),
+        2,
+        "the refused delete leaves the earlier event"
+    );
+    assert!(
+        cal.calendar_of.values().any(|c| c == TEAM),
+        "the event is created in the calendar it was routed to"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_google_edit_made_before_a_lost_create_was_found_survives_the_edit_sent_after_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let id = new_event(&open, "Plan");
+    rig.cal.lock().unwrap().lose_post = true;
+    rig.sync.sync_now(&open).await.unwrap();
+    let renamed = rig.edit_in_google(|e| e["summary"] = json!("Renamed in Google"));
+
+    relocate(&open, &id, "Room 2");
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(rig.writes("POST").len(), 1, "never created twice");
+    let patches = rig.writes("PATCH");
+    assert_eq!(patches.len(), 1);
+    assert_eq!(
+        patches[0].if_match.as_deref(),
+        renamed["etag"].as_str(),
+        "sent against the event found"
+    );
+    let remote = &rig.remote()[0];
+    assert_eq!(remote["summary"], json!("Renamed in Google"));
+    assert_eq!(remote["location"], json!("Room 2"));
+    assert_eq!(title(&open, &id), "Renamed in Google");
+    assert!(queued(&open).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_412_retry_leaves_a_colour_google_changed_alone() {
     let rig = Rig::new().await;
     let open = rig.connected().await;
@@ -611,9 +671,15 @@ async fn a_412_retry_leaves_a_colour_google_changed_alone() {
     assert_eq!(remote["location"], json!("Room 2"));
 }
 
-/// `applyProviderDelete` reached through a push: an event deleted in Google whose update met
-/// `status` is deleted here too and named (`calendar_event`), though no pull lists it again.
-async fn a_push_to_an_event_deleted_in_google_deletes_it_and_reports_it(status: u16) {
+/// How Google shows the bound event when an update of it met a status.
+enum Shown {
+    /// Not held: a request for it answers this status.
+    Absent(u16),
+    Cancelled,
+}
+
+/// The item's update met `status` while Google showed its event as `shown`.
+async fn an_update_met(status: u16, shown: Shown) -> (Rig, OpenVault, String) {
     let rig = Rig::new().await;
     let open = rig.connected().await;
     let id = new_event(&open, "Plan");
@@ -621,12 +687,28 @@ async fn a_push_to_an_event_deleted_in_google_deletes_it_and_reports_it(status: 
     rig.changes.lock().unwrap().clear();
     {
         let mut cal = rig.cal.lock().unwrap();
-        cal.events.clear();
+        match shown {
+            Shown::Absent(answer) => {
+                cal.events.clear();
+                cal.absent = Some(answer);
+            }
+            Shown::Cancelled => {
+                for event in cal.events.values_mut() {
+                    event["status"] = json!("cancelled");
+                }
+            }
+        }
         cal.patch_fails = VecDeque::from([status]);
     }
-
     retitle(&open, &id, "Plan B");
     rig.sync.sync_now(&open).await.unwrap();
+    (rig, open, id)
+}
+
+/// `applyProviderDelete` reached through a push: an event Google shows deleted is deleted here
+/// too and named (`calendar_event`), though no pull lists it again.
+async fn an_event_google_shows_deleted_is_deleted(status: u16, shown: Shown) {
+    let (rig, open, id) = an_update_met(status, shown).await;
     assert!(calendar(&open).event(id.clone()).unwrap().is_none());
     assert!(queued(&open).is_empty());
     assert!(rig.event_changed(&id), "{status}: the delete is reported");
@@ -634,10 +716,43 @@ async fn a_push_to_an_event_deleted_in_google_deletes_it_and_reports_it(status: 
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_412_on_an_event_deleted_in_google_deletes_it_and_reports_it() {
-    a_push_to_an_event_deleted_in_google_deletes_it_and_reports_it(412).await;
+    an_event_google_shows_deleted_is_deleted(412, Shown::Absent(404)).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_403_on_an_event_deleted_in_google_deletes_it_and_reports_it() {
-    a_push_to_an_event_deleted_in_google_deletes_it_and_reports_it(403).await;
+async fn a_refused_update_of_an_event_google_shows_cancelled_deletes_it() {
+    an_event_google_shows_deleted_is_deleted(403, Shown::Cancelled).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_update_of_an_event_google_answers_gone_deletes_it() {
+    an_event_google_shows_deleted_is_deleted(403, Shown::Absent(410)).await;
+}
+
+/// A 404 is also a calendar removed or no longer shared: the event and its edit stay, and only
+/// the binding retires, so the next edit creates it anew.
+async fn a_refused_update_of_an_event_google_answers_404_for_keeps_it_unbound(status: u16) {
+    let (rig, open, id) = an_update_met(status, Shown::Absent(404)).await;
+    assert_eq!(
+        title(&open, &id),
+        "Plan B",
+        "{status}: the item and its edit stay"
+    );
+    assert!(queued(&open).is_empty());
+    assert_eq!(rig.writes("POST").len(), 1);
+
+    retitle(&open, &id, "Plan C");
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(rig.writes("POST").len(), 2, "{status}: the binding retired");
+    assert_eq!(summary(rig.writes("POST").last().unwrap()), "Plan C");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_403_on_an_event_google_answers_404_for_keeps_it_unbound() {
+    a_refused_update_of_an_event_google_answers_404_for_keeps_it_unbound(403).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_404_on_an_event_google_answers_404_for_keeps_it_unbound() {
+    a_refused_update_of_an_event_google_answers_404_for_keeps_it_unbound(404).await;
 }

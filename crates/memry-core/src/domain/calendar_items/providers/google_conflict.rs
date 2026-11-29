@@ -6,12 +6,16 @@
 //! other fields the push sends (recurrence, attendees, reminders, visibility, colour) carry
 //! Google's own value on the retry when Google changed them, so Google keeps it. With no snapshot to
 //! compare against (none recorded, or `{}` after an edit made during a push) every field counts
-//! as changed: Google wins, as Electron's merge without a base. Only events merge; a task,
-//! reminder or snooze retries as it is. An event deleted in Google meanwhile takes the delete,
-//! as a pull would.
+//! as changed: Google wins, as Electron's merge without a base. A create whose answer was lost
+//! and that was edited since merges the same way against the body it `POST`ed, so a change made
+//! in Google before it was found survives the update that follows. Only events merge; a task,
+//! reminder or snooze retries as it is. An event Google shows cancelled takes the delete, as a
+//! pull would.
 //!
 //! A push Google refuses for good ([`take_remote`]) ends the local change: Google's copy is
-//! written over the item, as Electron's next pull would.
+//! written over the item, as Electron's next pull would. One whose event Google answers 404 for
+//! ([`unbind`]) keeps the item and retires its binding: Electron deletes only on a pull listing
+//! the event cancelled.
 
 use std::collections::HashMap;
 
@@ -37,11 +41,13 @@ pub struct Merged {
     pub keep_remote: Map<String, Value>,
 }
 
-/// Merges `raw`, Google's copy of the item's bound event, into the item.
+/// Merges `raw`, Google's copy of the item's bound event, into the item. The base is `posted`,
+/// the body a recovered create sent, when given, and the binding's snapshot otherwise.
 pub fn merge_remote(
     conn: &Connection,
     target: &Target,
     raw: &Value,
+    posted: Option<&Value>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Merged, StorageError> {
@@ -51,7 +57,16 @@ pub fn merge_remote(
         if remote["status"].as_str() == Some("cancelled") {
             super::apply_remote_delete(conn, target, &binding.id, device_id, now_ms)?;
         } else if target.source_type == "event" {
-            let base = base(binding.snapshot.as_ref());
+            // Read as Google's copy is, so the two compare field by field.
+            let sent = posted.map(|body| {
+                let mut sent = google::remote_event(&binding.remote_calendar_id, body);
+                sent["recurrence"] = body["recurrence"].clone();
+                sent
+            });
+            let base = match &sent {
+                Some(sent) => sent.as_object(),
+                None => base(binding.snapshot.as_ref()),
+            };
             let changed = |key: &str| changed(base, &remote, key);
             let text = |key: &str| remote[key].as_str().map(str::to_owned);
             let patch = EventPatch {
@@ -106,6 +121,20 @@ pub fn take_remote(
     google::write_back(
         conn, target, &remote, zone, zone_id, named, device_id, now_ms,
     )
+}
+
+/// A refused push whose event Google answers 404 for: deleted, or in a calendar this account no
+/// longer reaches. The item stays as it is; its binding retires and it leaves the queue.
+pub fn unbind(
+    conn: &Connection,
+    target: &Target,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    if let Some(binding) = bindings::find(conn, GOOGLE, target)? {
+        bindings::record_delete(conn, &binding.id, device_id, now_ms)?;
+    }
+    super::dequeue(conn, target)
 }
 
 /// The last pushed snapshot. A missing one, or `{}`, holds no field: each counts as changed.
