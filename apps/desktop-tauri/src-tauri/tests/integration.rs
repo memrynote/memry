@@ -99,6 +99,8 @@ mod project_capture;
 mod properties;
 #[path = "readwise.rs"]
 mod readwise;
+#[path = "readwise_books.rs"]
+mod readwise_books;
 #[path = "readwise_preview.rs"]
 mod readwise_preview;
 #[path = "registration_layout.rs"]
