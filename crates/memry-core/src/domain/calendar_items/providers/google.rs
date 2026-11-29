@@ -10,6 +10,7 @@ use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
 use super::bindings;
+pub use super::google_incremental::set_source_cursor;
 use super::{GOOGLE, Target, local_day};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
@@ -347,10 +348,38 @@ pub fn apply_pull(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Pulled, StorageError> {
-    let mut pulled = Pulled::default();
     if !syncable(conn, source_id)? {
-        return Ok(pulled);
+        return Ok(Pulled::default());
     }
+    let pulled = apply_events(
+        conn,
+        source_id,
+        calendar_id,
+        raw_events,
+        zone,
+        zone_id,
+        named,
+        device_id,
+        now_ms,
+    )?;
+    set_source_cursor(conn, source_id, next_cursor, "ok", device_id, now_ms)?;
+    Ok(pulled)
+}
+
+#[allow(clippy::too_many_arguments)]
+/// Every event of an answer: mirrored, or written back into the item it is bound to.
+pub(super) fn apply_events(
+    conn: &Connection,
+    source_id: &str,
+    calendar_id: &str,
+    raw_events: &[Value],
+    zone: &dyn LocalZone,
+    zone_id: &str,
+    named: &HashMap<String, CalendarZone>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Pulled, StorageError> {
+    let mut pulled = Pulled::default();
     for raw in raw_events {
         let event = remote_event(calendar_id, raw);
         let remote_id = event["id"].as_str().unwrap_or("");
@@ -378,43 +407,16 @@ pub fn apply_pull(
         tx.commit().map_err(failed)?;
         pulled.listed += 1;
     }
-    set_source_cursor(conn, source_id, next_cursor, "ok", device_id, now_ms)?;
     Ok(pulled)
 }
 
-fn syncable(conn: &Connection, source_id: &str) -> Result<bool, StorageError> {
+pub(super) fn syncable(conn: &Connection, source_id: &str) -> Result<bool, StorageError> {
     conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND archived_at IS NULL AND deleted_at IS NULL AND is_selected = 1)",
         [source_id],
         |row| row.get(0),
     )
     .map_err(failed)
-}
-
-/// The synced source row's cursor, status and time.
-pub fn set_source_cursor(
-    conn: &Connection,
-    source_id: &str,
-    cursor: Option<&str>,
-    status: &str,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<(), StorageError> {
-    let tx = nested_tx::begin(conn).map_err(failed)?;
-    let Some(stored) = live_payload(&tx, SOURCE_TYPE, source_id)? else {
-        return Ok(());
-    };
-    let at = iso(now_ms)?;
-    let changes = vec![
-        ("syncCursor", Change::Set(json!(cursor))),
-        ("syncStatus", Change::Set(json!(status))),
-        ("lastSyncedAt", Change::Set(json!(at))),
-        ("modifiedAt", Change::Set(json!(at))),
-        ("clock", Change::Set(next_clock(&stored, device_id)?)),
-    ];
-    sync_items::apply_local_edit_in(&tx, SOURCE_TYPE, source_id, &changes, now_ms)?;
-    outbox::enqueue(&tx, &outbox::Change::upsert(SOURCE_TYPE, source_id), now_ms)?;
-    tx.commit().map_err(failed)
 }
 
 /// A Google calendar `calendarList` returned.
