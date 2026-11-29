@@ -12,8 +12,13 @@ protocol AttachmentOCRStoring: Sendable {
     func job(owner: FileTextOwner, source: String) async throws -> FileTextJobRecord?
     /// Parts already saved, so an interrupted job resumes at the next page.
     func storedParts(owner: FileTextOwner, source: String) async throws -> [UInt32]
+    /// Whether any saved part was unreadable.
+    func hasUnreadableParts(owner: FileTextOwner, source: String) async throws -> Bool
     /// Drops the old parts and queues a pending job for `signature`.
     func reset(owner: FileTextOwner, source: String, signature: String, appVersion: String) async throws
+    /// Drops the unreadable parts and queues the job again under its
+    /// signature. The text it read stays.
+    func retry(owner: FileTextOwner, source: String, appVersion: String) async throws
     func savePart(
         owner: FileTextOwner, source: String, part: UInt32, method: ExtractedTextMethod, text: String
     ) async throws
@@ -42,11 +47,23 @@ extension CoreVaultSearch: AttachmentOCRStoring {
         return try await executor.run { try search.storedFileTextParts(owner: owner, source: source) }
     }
 
+    func hasUnreadableParts(owner: FileTextOwner, source: String) async throws -> Bool {
+        let search = search
+        return try await executor.run {
+            try search.hasFileTextPartsReadAs(owner: owner, source: source, method: .unreadable)
+        }
+    }
+
     func reset(owner: FileTextOwner, source: String, signature: String, appVersion: String) async throws {
         let search = search
         try await executor.run {
             try search.resetFileText(owner: owner, source: source, signature: signature, appVersion: appVersion)
         }
+    }
+
+    func retry(owner: FileTextOwner, source: String, appVersion: String) async throws {
+        let search = search
+        try await executor.run { try search.retryFileText(owner: owner, source: source, appVersion: appVersion) }
     }
 
     func savePart(

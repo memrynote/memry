@@ -650,6 +650,80 @@ fn uniffi_methods_reject_invalid_part_and_pending_finish() {
 }
 
 #[test]
+fn uniffi_retry_requeues_a_done_job_with_unreadable_parts_keeping_read_text() {
+    let (_db, vault, _dir) = scratch_vault("retry");
+    let search = vault.search(None).expect("search");
+    let owner = FileTextOwner::note("n1");
+    let source = "scan.pdf".to_owned();
+    let has_unreadable = || {
+        search
+            .has_file_text_parts_read_as(
+                owner.clone(),
+                source.clone(),
+                ExtractedTextMethod::Unreadable,
+            )
+            .expect("has parts")
+    };
+    search
+        .reset_file_text(
+            owner.clone(),
+            source.clone(),
+            "1:1".to_owned(),
+            "1.0".to_owned(),
+        )
+        .expect("reset");
+    search
+        .save_extracted_text_part(
+            owner.clone(),
+            source.clone(),
+            1,
+            ExtractedTextMethod::Ocr,
+            "kept".to_owned(),
+        )
+        .expect("save 1");
+    search
+        .save_extracted_text_part(
+            owner.clone(),
+            source.clone(),
+            2,
+            ExtractedTextMethod::Unreadable,
+            String::new(),
+        )
+        .expect("save 2");
+    search
+        .finish_file_text_job(
+            owner.clone(),
+            source.clone(),
+            FileTextJobStatus::Done,
+            Some(2),
+            None,
+            None,
+        )
+        .expect("finish");
+    assert!(has_unreadable());
+
+    search
+        .retry_file_text(owner.clone(), source.clone(), "1.1".to_owned())
+        .expect("retry");
+
+    assert!(!has_unreadable());
+    assert_eq!(
+        search
+            .stored_file_text_parts(owner.clone(), source.clone())
+            .expect("parts"),
+        vec![1]
+    );
+    let job = search
+        .file_text_job(owner.clone(), source.clone())
+        .expect("job")
+        .expect("job row");
+    assert_eq!(job.status, FileTextJobStatus::Pending);
+    assert_eq!(job.app_version, "1.1");
+    assert_eq!(job.signature, "1:1");
+    assert_eq!(search.extracted_text_for(owner).expect("text"), "kept");
+}
+
+#[test]
 fn list_indexable_attachments_is_deterministic_for_duplicate_basenames() {
     let (db, vault, dir) = scratch_vault("dup-basenames");
     let images = dir.join("images");

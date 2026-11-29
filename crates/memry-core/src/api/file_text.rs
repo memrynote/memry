@@ -96,6 +96,21 @@ impl Search {
         })
     }
 
+    /// Queues a failed job, or a done one with unreadable parts, again under
+    /// the same signature: drops its unreadable parts and keeps the text it
+    /// read, so the job resumes at the parts it has no row for.
+    pub fn retry_file_text(
+        &self,
+        owner: FileTextOwner,
+        source: String,
+        app_version: String,
+    ) -> Result<(), StorageError> {
+        let target = TextSource::new(owner, source);
+        let now = now_ms();
+        self.index
+            .call_blocking(move |index| file_text::retry(index, &target, &app_version, now))
+    }
+
     /// Upserts normalized text for a 1-based page or image part.
     pub fn save_extracted_text_part(
         &self,
@@ -155,6 +170,19 @@ impl Search {
                 .into_iter()
                 .collect())
         })
+    }
+
+    /// Whether `(owner, source)` has any part read as `method`, such as a
+    /// page that was `Unreadable`.
+    pub fn has_file_text_parts_read_as(
+        &self,
+        owner: FileTextOwner,
+        source: String,
+        method: ExtractedTextMethod,
+    ) -> Result<bool, StorageError> {
+        let target = TextSource::new(owner, source);
+        self.index
+            .call_blocking(move |index| file_text::has_parts_read_as(index, &target, method))
     }
 
     /// Removes all extracted parts and job state for `(owner, source)`.
