@@ -65,6 +65,17 @@ pub enum Wrote {
     Archived { id: String },
     /// A tombstone: a push and no event (`syncInboxDelete`).
     Deleted,
+    /// `inbox:snoozed` with the instant as the caller sent it.
+    Snoozed { id: String, snooze_until: String },
+    /// `inbox:updated` with `changes: { tags }`: device-local, so no push.
+    Tagged { id: String, tags: Vec<String> },
+}
+
+impl Wrote {
+    /// Whether the write queued an outbox row the shell should push now.
+    pub fn syncs(&self) -> bool {
+        !matches!(self, Self::Tagged { .. })
+    }
 }
 
 /// An edit's answer and what it wrote: `None` when nothing was written.
@@ -75,7 +86,7 @@ pub struct Written<T> {
 }
 
 /// The message desktop answers: its own `Item not found`, the rule's text, else the error.
-fn message(error: &StorageError) -> String {
+pub(super) fn message(error: &StorageError) -> String {
     match error {
         StorageError::NotFound { .. } => "Item not found".to_owned(),
         StorageError::Invalid { what } => what.clone(),
@@ -100,7 +111,7 @@ fn update_refusal(input: &InboxUpdateInput) -> Option<&'static str> {
 impl InboxItems {
     /// `upsertInboxItem` / `deleteFtsInboxItem`: the capture's search row follows the write. A
     /// failed index write is logged; the edit landed and the next reindex pass catches up.
-    fn reindex(&self, id: &str) {
+    pub(super) fn reindex(&self, id: &str) {
         if let Err(error) = self.search.refresh_inbox_item(id) {
             tracing::warn!(scope = "Inbox", %error, "an edit landed but search still has the old capture");
         }

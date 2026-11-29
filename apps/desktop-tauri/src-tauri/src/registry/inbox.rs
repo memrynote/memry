@@ -4,6 +4,9 @@ macro_rules! inbox {
     (commands $($chain:tt)*) => {
         chain!(commands [
             crate::commands::inbox::inbox_capture_text::<Wry>,
+            crate::commands::inbox_batch::inbox_bulk_archive::<Wry>,
+            crate::commands::inbox_batch::inbox_bulk_snooze::<Wry>,
+            crate::commands::inbox_batch::inbox_bulk_tag::<Wry>,
             crate::commands::inbox_crud::inbox_add_tag::<Wry>,
             crate::commands::inbox_crud::inbox_archive::<Wry>,
             crate::commands::inbox_crud::inbox_delete_permanent::<Wry>,
@@ -28,6 +31,7 @@ macro_rules! inbox {
             crate::events::InboxReviewDueEvent,
             crate::events::InboxReviewOpenEvent,
             crate::events::InboxSnoozeDueEvent,
+            crate::events::InboxSnoozedEvent,
             crate::events::InboxUpdatedEvent,
         ] $($chain)*)
     };

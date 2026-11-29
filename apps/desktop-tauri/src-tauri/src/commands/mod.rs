@@ -31,6 +31,7 @@ pub mod folders;
 pub mod graph;
 pub mod home_pages;
 pub mod inbox;
+pub mod inbox_batch;
 pub mod inbox_crud;
 pub mod ios_beta;
 pub mod journal;
