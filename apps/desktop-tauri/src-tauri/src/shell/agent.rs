@@ -7,12 +7,14 @@
 use std::sync::Arc;
 
 use memry_desktop::account::vault_sync::SyncWiring;
-use memry_desktop::agent::chat::{ChatBackends, NoBackends, StreamTargets};
-use memry_desktop::agent::mcp::ToolRegistry;
+use memry_desktop::agent::backends::{CliBackends, CliConfig};
+use memry_desktop::agent::chat::{ChatBackends, StreamTargets};
+use memry_desktop::agent::mcp::{ToolRegistry, VaultMcpServer};
 use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
+use memry_desktop::paths::AppPaths;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::services::file_text::{PdfReader, WorkerHandle};
 use memry_desktop::services::image_processing::ImageService;
@@ -99,9 +101,16 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     };
     let service = AgentService::new(Arc::new(build));
     service.attach(&session);
+    // The CLI backends reach the vault through it; Codex, Antigravity and the local engine
+    // join in the next stages of 28e.
+    let mcp = VaultMcpServer::new(Arc::clone(&service));
+    mcp.attach(&session);
+    let config = CliConfig {
+        workdirs: app.state::<AppPaths>().data_dir.join("agent-workdirs"),
+        path: None,
+    };
     app.manage(service);
     app.manage(Arc::new(StreamTargets::default()));
-    // The CLI backends and the local engine join in 28e.
-    app.manage::<Arc<dyn ChatBackends>>(Arc::new(NoBackends));
+    app.manage::<Arc<dyn ChatBackends>>(Arc::new(CliBackends::new(config, mcp)));
     Ok(())
 }
