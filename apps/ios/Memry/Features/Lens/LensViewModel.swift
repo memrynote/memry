@@ -297,8 +297,7 @@ private extension LensViewModel {
         cancelOCR()
         guard !pages.isEmpty else {
             ocrState = .idle
-            lastAssembledText = ""
-            if !hasUserEditedText { applyAutoOCRText("") }
+            applyAssembledOCRText("")
             return
         }
         if force, pages.allSatisfy({ ocrCache.contains($0.id) }) {

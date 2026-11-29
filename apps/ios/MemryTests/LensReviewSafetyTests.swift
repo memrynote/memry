@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import MemryCore
 import Synchronization
 import Testing
@@ -141,13 +142,43 @@ struct LensReviewSafetyTests {
         #expect(harness.inbox.texts.map(\.text) == ["Page one\n\nPage two"])
     }
 
-    @Test("Imported photo data decodes no larger than the OCR/PDF long edge, keeping orientation")
+    @Test("Removing every page one by one clears edited text so the next capture fills it from OCR")
+    func removingAllPagesResetsEditedText() async {
+        let ocr = StubLensOCR(pagesByBatch: [
+            [LensOCRPage(pageIndex: 0, lines: [ocrLine("Old")], fullText: "Old")],
+            [LensOCRPage(pageIndex: 0, lines: [ocrLine("New")], fullText: "New")]
+        ])
+        let model = makeModel(source: .documentScan, harness: LensHarness(), ocr: ocr)
+        model.appendPages([makeTestImage(color: .white)])
+        await waitUntil { if case .ready = model.ocrState { true } else { false } }
+        model.editableText = "Old edited"
+
+        model.removePage(id: model.pages[0].id)
+        #expect(!model.isEditedTextStale)
+        #expect(model.editableText.isEmpty)
+
+        model.appendPages([makeTestImage(color: .white)])
+        await waitUntil { if case .ready = model.ocrState { true } else { false } }
+        #expect(!model.isEditedTextStale)
+        #expect(model.editableText == "New")
+    }
+
+    @Test("Imported photo data decodes no larger than the OCR/PDF long edge, keeping EXIF orientation")
     func importedPhotosAreDownsampled() throws {
-        let large = makeTestImage(color: .orange, size: CGSize(width: 4000, height: 3000))
-        let data = try #require(large.jpegData(compressionQuality: 0.5))
-        let image = try #require(LensImageImport.downsample(data))
-        #expect(max(image.size.width, image.size.height) * image.scale == VisionLensOCR.maxPDFRenderLongEdge)
-        #expect(image.size.width > image.size.height)
+        // 4000x3000 pixels tagged EXIF orientation 6 (rotate 90 CW) display as 3000x4000 portrait.
+        let pixels = try #require(makeTestImage(color: .orange, size: CGSize(width: 4000, height: 3000)).cgImage)
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil))
+        let properties: [CFString: Any] = [
+            kCGImagePropertyOrientation: 6,
+            kCGImageDestinationLossyCompressionQuality: 0.5
+        ]
+        CGImageDestinationAddImage(destination, pixels, properties as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let image = try #require(LensImageImport.downsample(data as Data))
+        #expect(image.size.height * image.scale == VisionLensOCR.maxPDFRenderLongEdge)
+        #expect(image.size.height > image.size.width)
 
         let small = makeTestImage(color: .orange, size: CGSize(width: 300, height: 200))
         let smallData = try #require(small.pngData())
