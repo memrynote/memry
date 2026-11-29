@@ -11,6 +11,9 @@
 //!   hold this device's fields (`onboardingCompleted`, `clockFormat`, `zoomFactor`, editor
 //!   `width`), and the core reads of a group skip the synced fields of its row, so the synced
 //!   record and `.memry/config.json` still own theirs;
+//! - Electron's flat `journal.show*`/`allYearsView`, `tabs.*` and `noteEditor.toolbarMode`
+//!   rows ([`GROUP_FIELDS`]) become fields of the `local_settings` row of their core group,
+//!   each value as Electron's reader reads the row, so a missing row reads as the group default;
 //! - Readwise run state, the sync state rows and a tag rename cut off mid-run wait for their
 //!   stages;
 //! - every other row is device-local and lands in `local_settings` under its key, value
@@ -92,17 +95,10 @@ const KNOWN_LOCAL_KEYS: &[&str] = &[
     "inbox",
     "inbox.reviewLastNotifiedDate",
     "inbox.staleThresholdDays",
-    "journal.allYearsView",
     "journal.defaultTemplate",
-    "journal.showAIConnections",
-    "journal.showOnThisDay",
-    "journal.showSchedule",
-    "journal.showStatsFooter",
-    "journal.showTasks",
     "journal.weekdayTemplates",
     "keyboard",
     "noteCoverReindexV1",
-    "noteEditor.toolbarMode",
     "noteTaskIdsReindexV2",
     "projectFrontmatterBackfill",
     "propertyDefinitionsFileBackfillV1",
@@ -116,8 +112,6 @@ const KNOWN_LOCAL_KEYS: &[&str] = &[
     "sidebar.sortModes",
     "sticky",
     "sync",
-    "tabs.restoreSessionOnStart",
-    "tabs.tabCloseButton",
     "tagSearches",
     "tasks",
     "templates.importedFromFiles",
@@ -125,6 +119,40 @@ const KNOWN_LOCAL_KEYS: &[&str] = &[
     "vaultIcon",
     "voiceTranscription",
 ];
+
+/// Electron's flat `<group>.<field>` rows of the core's `journal`, `tabs` and `noteEditor`
+/// groups, with the value `readScalarGroup` (`packages/app-core/src/settings.ts`) reads from a
+/// present row: the four panels are on unless `'false'`, the footer and the all-years view are on only when `'true'`,
+/// a present restore flag is on only when `'true'`, and the two choices are the row's text.
+const GROUP_FIELDS: [(&str, &str, Reading); 9] = [
+    ("journal", "showSchedule", Reading::NotFalse),
+    ("journal", "showTasks", Reading::NotFalse),
+    ("journal", "showAIConnections", Reading::NotFalse),
+    ("journal", "showOnThisDay", Reading::NotFalse),
+    ("journal", "showStatsFooter", Reading::IsTrue),
+    ("journal", "allYearsView", Reading::IsTrue),
+    ("tabs", "restoreSessionOnStart", Reading::IsTrue),
+    ("tabs", "tabCloseButton", Reading::Text),
+    ("noteEditor", "toolbarMode", Reading::Text),
+];
+
+/// How Electron's reader turns a flat row's text into its group field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reading {
+    NotFalse,
+    IsTrue,
+    Text,
+}
+
+impl Reading {
+    fn read(self, raw: &str) -> Value {
+        match self {
+            Self::NotFalse => Value::Bool(raw != "false"),
+            Self::IsTrue => Value::Bool(raw == "true"),
+            Self::Text => Value::String(raw.to_owned()),
+        }
+    }
+}
 
 /// What the import does with one settings key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,6 +165,12 @@ pub enum SettingRule {
     Skip(&'static str),
     /// Carried once the named stage writes it; a source holding it fails with `NotReady`.
     Pending(&'static str),
+    /// A field of a core group's `local_settings` row.
+    GroupField {
+        group: &'static str,
+        field: &'static str,
+        reading: Reading,
+    },
     /// Copied into `local_settings`; `known` is false for a key Electron's code does not name.
     Local { known: bool },
 }
@@ -150,6 +184,16 @@ pub fn rule(key: &str) -> SettingRule {
         "lastSyncAt" => SettingRule::Skip("settingsSessionStatus"),
         "syncPaused" | "quarantinedItems" => SettingRule::Pending("36c3"),
         key if READWISE_RUN_STATE.contains(&key) => SettingRule::Pending("36f"),
+        key if let Some(&(group, field, reading)) = GROUP_FIELDS
+            .iter()
+            .find(|(group, field, _)| key.split_once('.') == Some((group, field))) =>
+        {
+            SettingRule::GroupField {
+                group,
+                field,
+                reading,
+            }
+        }
         key => SettingRule::Local {
             known: KNOWN_LOCAL_KEYS.contains(&key),
         },
@@ -183,6 +227,7 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     let mut synced: (Option<&Row>, Option<&Row>) = (None, None);
     let mut local = Vec::new();
     let mut unknown = 0;
+    let mut grouped: Vec<(&str, Map<String, Value>, i64)> = Vec::new();
     for row in &rows {
         match rule(&row.key) {
             SettingRule::Synced if row.key == SYNCED => synced.0 = Some(row),
@@ -199,6 +244,23 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
                     detail: format!("settings key of stage {stage} reached its importer"),
                 });
             }
+            SettingRule::GroupField {
+                group,
+                field,
+                reading,
+            } => {
+                match grouped.iter_mut().find(|(name, ..)| *name == group) {
+                    Some((_, fields, at)) => {
+                        fields.insert(field.into(), reading.read(&row.value));
+                        *at = (*at).max(row.updated_at);
+                    }
+                    None => {
+                        let fields = Map::from_iter([(field.to_owned(), reading.read(&row.value))]);
+                        grouped.push((group, fields, row.updated_at));
+                    }
+                }
+                stats.written += 1;
+            }
             SettingRule::Local { known } => {
                 unknown += u64::from(!known);
                 local.push(ImportLocalSetting {
@@ -212,8 +274,28 @@ pub fn settings(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {
     if unknown > 0 {
         stats.notices.push(("unknownSettingsKeys", unknown));
     }
-    ctx.writer.put_local_settings(&local)?;
     stats.written += local.len() as u64;
+    for (group, fields, updated_at) in grouped {
+        // Electron never writes a row under a group's own name and never reads one: a stray
+        // object row keeps its other fields under the converted ones; any other value is
+        // replaced, as the core's own group write replaces it.
+        let stray = local.iter().position(|row| row.key == group);
+        let mut value = match stray.map(|at| serde_json::from_str::<Value>(&local[at].value)) {
+            Some(Ok(Value::Object(stored))) => stored,
+            _ => Map::new(),
+        };
+        value.extend(fields);
+        let row = ImportLocalSetting {
+            key: group.to_owned(),
+            value: Value::Object(value).to_string(),
+            updated_at: stray.map_or(updated_at, |at| updated_at.max(local[at].updated_at)),
+        };
+        match stray {
+            Some(at) => local[at] = row,
+            None => local.push(row),
+        }
+    }
+    ctx.writer.put_local_settings(&local)?;
     if let (None, None) = synced {
         return Ok(stats);
     }

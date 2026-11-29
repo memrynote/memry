@@ -8,7 +8,7 @@ use memry_desktop::electron_import::vault_db::stage_vault_import;
 use rusqlite::Connection;
 use rusqlite::types::Value;
 
-use super::{Vault, electron_db, import};
+use super::{Vault, electron_db, import, staged};
 
 const MODIFIED: &str = "2026-01-03T03:04:05.123Z";
 const MODIFIED_MS: i64 = 1_767_409_445_123;
@@ -127,6 +127,99 @@ fn settings_rows_reach_their_owners() {
             ("someFutureKey".to_owned(), "[1]".to_owned(), MODIFIED_MS),
         ]
     );
+}
+
+fn local_rows(conn: &Connection) -> Vec<(String, String, i64)> {
+    let mut stmt = conn
+        .prepare("SELECT key, value, updated_at FROM local_settings ORDER BY key")
+        .unwrap();
+    stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+/// Electron's flat `journal.show*`/`allYearsView`, `tabs.*` and `noteEditor.toolbarMode` rows
+/// become one `local_settings` row per core group, values as Electron's reader reads them
+/// (`readScalarGroup`), each source row counted written; the template key and every other row
+/// stay as they were, a stray row under a group's name keeps its other fields, and a second
+/// run stages the same rows.
+#[test]
+fn flat_group_keys_become_one_group_row_each_and_a_rerun_stages_the_same() {
+    let vault = Vault::new();
+    let conn = vault.data_conn();
+    for (key, value) in [
+        ("journal.showSchedule", "false"),
+        ("journal.showTasks", "anything"),
+        ("journal.showAIConnections", "true"),
+        ("journal.showOnThisDay", "false"),
+        ("journal.showStatsFooter", "true"),
+        ("journal.allYearsView", "TRUE"),
+        ("journal.defaultTemplate", "daily"),
+        ("tabs.restoreSessionOnStart", "true"),
+        ("tabs.tabCloseButton", "sometimes"),
+        ("noteEditor.toolbarMode", "sticky"),
+        ("theme", "dark"),
+        ("tabs", r#"{"x":1,"tabCloseButton":"active"}"#),
+    ] {
+        seed(&conn, key, value);
+    }
+    drop(conn);
+
+    let run = staged(stage_vault_import(vault.input()).unwrap());
+    let first = local_rows(&Connection::open(vault.staging().join(DATA_FILE)).unwrap());
+    drop(run);
+    let report = import(&vault);
+    let table = &report.tables["data.db/settings"];
+    assert_eq!(
+        (table.source_count, table.dropped, table.target_count),
+        (12, 0, 12)
+    );
+    // The stray `tabs` row: Electron's code never names it.
+    assert_eq!(report.notices.get("unknownSettingsKeys"), Some(&1));
+
+    let rows = local_rows(&installed(&vault));
+    assert_eq!(rows, first);
+    let value = |key: &str| -> serde_json::Value {
+        let (_, text, at) = rows.iter().find(|(k, _, _)| k == key).unwrap();
+        assert_eq!(*at, MODIFIED_MS, "{key}");
+        serde_json::from_str(text).unwrap()
+    };
+    assert_eq!(
+        rows.iter().map(|(k, _, _)| k.as_str()).collect::<Vec<_>>(),
+        [
+            "journal",
+            "journal.defaultTemplate",
+            "noteEditor",
+            "tabs",
+            "theme"
+        ]
+    );
+    assert_eq!(
+        value("journal"),
+        serde_json::json!({
+            "showSchedule": false,
+            "showTasks": true,
+            "showAIConnections": true,
+            "showOnThisDay": false,
+            "showStatsFooter": true,
+            "allYearsView": false
+        })
+    );
+    assert_eq!(
+        value("tabs"),
+        serde_json::json!({"x": 1, "restoreSessionOnStart": true, "tabCloseButton": "sometimes"})
+    );
+    assert_eq!(
+        value("noteEditor"),
+        serde_json::json!({"toolbarMode": "sticky"})
+    );
+    assert!(rows.contains(&(
+        "journal.defaultTemplate".into(),
+        "daily".into(),
+        MODIFIED_MS
+    )));
+    assert!(rows.contains(&("theme".into(), "dark".into(), MODIFIED_MS)));
 }
 
 #[test]

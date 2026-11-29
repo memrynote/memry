@@ -171,6 +171,87 @@ fn local_settings_survive_the_import_and_the_first_open() {
     }
 }
 
+fn groups(o: &Opened) -> [serde_json::Value; 3] {
+    let settings = SettingsService::new(
+        o.store.clone(),
+        Arc::new(AppConfig::load(
+            o.e._dir.path().join("settings-config.json"),
+        )),
+    );
+    let open = o.e.session.current().unwrap();
+    settings.on_open(&open).unwrap();
+    ["journal", "tabs", "noteEditor"].map(|group| {
+        serde_json::Value::Object(settings.read_group(Some(&open), group).unwrap().value)
+    })
+}
+
+/// Electron keeps the journal panels, the tab and the note toolbar preferences as flat rows
+/// (`journal.showSchedule`, ...); the core reads them from the `journal`, `tabs` and
+/// `noteEditor` groups. Every preference set away from its default reads back the same after
+/// the import and the first open.
+#[test]
+fn flat_journal_tab_and_toolbar_keys_read_back_from_their_groups() {
+    let o = import_and_open(&[], |conn, _| {
+        for (key, value) in [
+            ("journal.showSchedule", "false"),
+            ("journal.showTasks", "false"),
+            ("journal.showAIConnections", "false"),
+            ("journal.showOnThisDay", "false"),
+            ("journal.showStatsFooter", "true"),
+            ("journal.allYearsView", "true"),
+            ("tabs.restoreSessionOnStart", "false"),
+            ("tabs.tabCloseButton", "always"),
+            ("noteEditor.toolbarMode", "sticky"),
+        ] {
+            seed(conn, key, value);
+        }
+    });
+    let [journal, tabs, note_editor] = groups(&o);
+    for (field, value) in [
+        ("showSchedule", false),
+        ("showTasks", false),
+        ("showAIConnections", false),
+        ("showOnThisDay", false),
+        ("showStatsFooter", true),
+        ("allYearsView", true),
+    ] {
+        assert_eq!(journal.get(field), Some(&json!(value)), "journal.{field}");
+    }
+    assert_eq!(
+        tabs,
+        json!({"restoreSessionOnStart": false, "tabCloseButton": "always"})
+    );
+    assert_eq!(note_editor, json!({"toolbarMode": "sticky"}));
+}
+
+/// A value Electron's reader does not recognise reads as Electron read it (`!== 'false'`,
+/// `=== 'true'`, a present restore flag that is not `'true'` is off, the two text fields
+/// verbatim), and a missing key reads as the group default.
+#[test]
+fn malformed_and_missing_flat_keys_read_as_electron_read_them() {
+    let o = import_and_open(&[], |conn, _| {
+        seed(conn, "journal.showSchedule", "no");
+        seed(conn, "journal.showStatsFooter", "yes");
+        seed(conn, "tabs.restoreSessionOnStart", "1");
+    });
+    let [journal, tabs, note_editor] = groups(&o);
+    for (field, value) in [
+        ("showSchedule", true),
+        ("showTasks", true),
+        ("showAIConnections", true),
+        ("showOnThisDay", true),
+        ("showStatsFooter", false),
+        ("allYearsView", false),
+    ] {
+        assert_eq!(journal.get(field), Some(&json!(value)), "journal.{field}");
+    }
+    assert_eq!(
+        tabs,
+        json!({"restoreSessionOnStart": false, "tabCloseButton": "hover"})
+    );
+    assert_eq!(note_editor, json!({"toolbarMode": "floating"}));
+}
+
 #[cfg(unix)]
 fn mode(e: &Env, rel: &str) -> u32 {
     use std::os::unix::fs::PermissionsExt;
