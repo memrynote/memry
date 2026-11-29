@@ -32,6 +32,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use tokio::sync::watch;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -42,10 +43,13 @@ use memry_core::domain::notes::{self, NewNote};
 use memry_core::protocol::account::DeviceSigner;
 use memry_core::protocol::attachments::{AttachmentError, SignerResolver};
 use memry_core::protocol::http::{ClientIdentity, HttpClient};
+use memry_core::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
 use memry_core::storage::Db;
 use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::holds::{NOTE_PROBE_DOMAIN, canvas_asset_holder_id, holder_id};
-use memry_core::sync::attachments::outbox::{UploadDrain, drain_uploads};
+use memry_core::sync::attachments::outbox::{MAX_CONCURRENT_UPLOADS, UploadDrain, drain_uploads};
 use memry_core::sync::attachments::plan::RELEASE_GRACE_MS;
 use memry_core::sync::attachments::queue::{
     DownloadFn, DownloadQueue, DownloadRequest, DownloadSource, QueueCleared, VaultFiles,
@@ -860,9 +864,13 @@ mod backfill {
 }
 
 fn transfer(server: &Server) -> Arc<AttachmentTransfer> {
+    transfer_over(server, server.transport.clone())
+}
+
+fn transfer_over(server: &Server, transport: Arc<dyn Transport>) -> Arc<AttachmentTransfer> {
     let (_, secret) = sodium::sign_seed_keypair(&[11u8; 32]).unwrap();
     let http = HttpClient::new(
-        server.transport.clone(),
+        transport,
         "https://sync.example",
         ClientIdentity::new("desktop", "1.2.3").unwrap(),
     )
@@ -1031,6 +1039,33 @@ async fn a_revival_reupload_waits_for_its_vault() {
     );
 }
 
+/// Answers no request until `slots` of them are in flight, so the first refusal cannot land
+/// while a row is still ahead of its check of the drain's revoked flag. Without the gate the
+/// rows already running when the refusal lands is a scheduling accident, not a guarantee.
+struct HeldUntilInFlight {
+    inner: Arc<FakeTransport>,
+    arrived: watch::Sender<usize>,
+    slots: usize,
+}
+
+#[async_trait::async_trait]
+impl Transport for HeldUntilInFlight {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        self.arrived.send_modify(|arrived| *arrived += 1);
+        let slots = self.slots;
+        let _ = self.arrived.subscribe().wait_for(|n| *n >= slots).await;
+        self.inner.send(request).await
+    }
+
+    fn open_socket(
+        &self,
+        request: SocketRequest,
+        listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        self.inner.open_socket(request, listener)
+    }
+}
+
 #[tokio::test]
 async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
     let db = scratch_data_db("drain-revoked");
@@ -1054,9 +1089,16 @@ async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
             .push(error_response(401, "AUTH_DEVICE_REVOKED", "revoked"));
     }
 
+    // Three rows run at once and each is refused; the other two wait for a slot, and by then
+    // the refusal is known.
+    let gated = Arc::new(HeldUntilInFlight {
+        inner: server.transport.clone(),
+        arrived: watch::channel(0).0,
+        slots: MAX_CONCURRENT_UPLOADS,
+    });
     let report = drain_uploads(
         (*db).clone(),
-        transfer(&server),
+        transfer_over(&server, gated),
         vault.clone(),
         DEVICE.into(),
     )
