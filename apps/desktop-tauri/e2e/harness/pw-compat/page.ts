@@ -142,7 +142,11 @@ export class Page {
     return this.navigate('reload', () => this.core.browser.refresh())
   }
 
-  /** Opens `url` (relative to the current document) and resolves once its document has loaded. */
+  /**
+   * Opens `url` (relative to the current document) and resolves once its document has loaded.
+   * Only a navigation to a new document is supported: a same-document one (`#hash`) fails at the
+   * wait limit.
+   */
   goto(url: string): Promise<void> {
     return this.navigate(`goto ${url}`, () =>
       this.core.browser.execute('location.assign(arguments[0])', url)
