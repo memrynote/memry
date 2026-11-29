@@ -295,6 +295,24 @@ test(
   }
 )
 
+test('a repair deletes the live tree it replaces', { skip: unsupported }, async () => {
+  await withFixture(async ({ electronDir, install }) => {
+    const seed = await settled(install())
+    assert.equal(seed.code, 0, seed.output)
+    const first = fs.readlinkSync(path.join(electronDir, 'dist'))
+    // Without `path.txt` the install is broken, so the next run swaps in a new tree.
+    fs.rmSync(path.join(electronDir, 'path.txt'))
+
+    const repair = await settled(install())
+
+    assert.equal(repair.code, 0, repair.output)
+    assert.ok(readerSeesValidInstall(electronDir))
+    const live = fs.readdirSync(electronDir).filter((entry) => entry.startsWith('.dist-live-'))
+    assert.deepEqual(live, [fs.readlinkSync(path.join(electronDir, 'dist'))])
+    assert.notEqual(live[0], first, 'the repair did not publish a new tree')
+  })
+})
+
 test(
   'concurrent installs are serialised instead of corrupting dist/',
   { skip: unsupported },
