@@ -169,6 +169,10 @@ struct AuthRootView: View {
     /// signed into — and an unlock completing.
     private func route(for state: AuthState) {
         guard state == .registered else {
+            // "Sign in again" on an expired session signs out first. The
+            // sign-in form is what the user asked for, not the welcome pages
+            // or a local vault.
+            if state == .sessionExpired { wantsSignIn = true }
             unlock = nil
             link = nil
             vaults = nil

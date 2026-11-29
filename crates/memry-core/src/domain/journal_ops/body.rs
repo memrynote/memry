@@ -16,7 +16,7 @@
 use rusqlite::Connection;
 
 use crate::api::errors::StorageError;
-use crate::crdt::body_edit::BlockEdit;
+use crate::crdt::body_edit::{self, BlockEdit};
 use crate::crdt::errors::CrdtError;
 use crate::domain::body_write;
 use crate::domain::journal::{self, ITEM_TYPE};
@@ -96,6 +96,55 @@ pub fn edit_entry(
     body_write::append_in(&tx, ITEM_TYPE, id, &update, now_ms)?;
     tx.commit().map_err(storage_failed)?;
     Ok(true)
+}
+
+/// Reads one block's snapshot from a live journal day's body. Returns `None`
+/// when `date` has no live entry; never creates or revives one (D2).
+pub fn snapshot_day_block(
+    conn: &Connection,
+    date: &str,
+    block_id: &str,
+    device_id: &str,
+) -> Result<Option<String>, CrdtError> {
+    let Some(id) = journal::live_entry(conn, date)? else {
+        return Ok(None);
+    };
+    body_write::snapshot_block(conn, &id, block_id, device_id).map(Some)
+}
+
+/// Appends a block snapshot (from any note or journal day) to the end of
+/// `date`'s body, creating or reviving the day when it has no live entry (D2,
+/// D5), in one transaction.
+pub fn append_snapshot_to_day(
+    conn: &Connection,
+    date: &str,
+    snapshot: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<EditDayOutcome, CrdtError> {
+    let tx = nested_tx::begin(conn).map_err(storage_failed)?;
+    let opened = journal::open_day_in(&tx, date, device_id, now_ms)?;
+    let id = opened.id;
+    let Some(update) = body_write::author_with(&tx, &id, device_id, |document| {
+        body_edit::append_snapshot(document, snapshot)
+    })?
+    else {
+        return Ok(EditDayOutcome {
+            id,
+            created: false,
+            revived: false,
+            changed: false,
+        });
+    };
+    body_write::append_in(&tx, ITEM_TYPE, &id, &update, now_ms)?;
+    tx.commit().map_err(storage_failed)?;
+
+    Ok(EditDayOutcome {
+        id,
+        created: opened.created,
+        revived: opened.revived,
+        changed: true,
+    })
 }
 
 fn storage_failed(error: rusqlite::Error) -> CrdtError {

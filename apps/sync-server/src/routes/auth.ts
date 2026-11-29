@@ -34,7 +34,15 @@ import {
 } from '../services/auth'
 import { isActiveDeviceKey, listDeviceSigningKeys } from '../services/device'
 import { sendEmail } from '../services/email'
-import { generateOtp, storeOtp, verifyOtp, checkEmailRateLimit } from '../services/otp'
+import {
+  generateOtp,
+  storeOtp,
+  verifyOtp,
+  checkEmailRateLimit,
+  hasStagingTestOtp,
+  isStagingTestOtpEmail,
+  matchesStagingTestOtp
+} from '../services/otp'
 import {
   getOrCreateUserByEmail,
   getUserByEmail,
@@ -65,6 +73,7 @@ import type { AppContext, Bindings } from '../types'
 const logger = createLogger('Auth')
 
 const OTP_EXPIRY_MINUTES = 10
+const STAGING_TEST_OTP_IP_MULTIPLIER = 10
 // oxlint-disable-next-line no-control-regex -- strips control characters from device names on purpose
 const DEVICE_TEXT_UNSAFE_CHARS = /[\u0000-\u001F\u007F<>"'`&]/g
 const CHECKOUT_TOKEN_TTL_SECONDS = 10 * 60
@@ -75,7 +84,10 @@ const sanitizeDeviceText = (value: string, maxLength: number): string =>
 const otpIpRateLimit = createRateLimiter({
   maxRequests: 10,
   windowSeconds: 3600,
-  keyPrefix: 'otp-ip'
+  keyPrefix: 'otp-ip',
+  // Staging/dev agents share one IP across parallel sign-ins; widen the bucket
+  // only when the staging test OTP secrets are configured, never in production.
+  getElevatedLimits: (c) => (hasStagingTestOtp(c.env) ? STAGING_TEST_OTP_IP_MULTIPLIER : null)
 })
 
 const refreshRateLimit = createRateLimiter({
@@ -106,6 +118,10 @@ const handleOtpRequest = async (c: Parameters<typeof otpIpRateLimit>[0]): Promis
   }
 
   const { email } = parsed.data
+
+  if (isStagingTestOtpEmail(c.env, email)) {
+    return c.json({ success: true, expiresIn: OTP_EXPIRY_MINUTES * 60 })
+  }
 
   await checkEmailRateLimit(c.env.DB, email)
 
@@ -256,7 +272,9 @@ auth.post('/otp/verify', otpIpRateLimit, async (c) => {
 
   const { email, code, sessionNonce, devicePublicKey } = parsed.data
 
-  await verifyOtp(c.env.DB, email, code, c.env.OTP_HMAC_KEY)
+  if (!(await matchesStagingTestOtp(c.env, email, code))) {
+    await verifyOtp(c.env.DB, email, code, c.env.OTP_HMAC_KEY)
+  }
 
   const { user, isNewUser } = await getOrCreateUserByEmail(c.env.DB, email, {
     authMethod: 'otp'

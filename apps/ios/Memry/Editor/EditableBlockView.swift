@@ -111,9 +111,10 @@ struct EditableBlockView: UIViewRepresentable {
         return BlockField(block: block, session: session, style: style, alignment: alignment)
     }
 
-    /// A ticked checklist item, drawn struck through.
+    /// A ticked or canceled checklist item, drawn struck through.
     private var struck: Bool {
-        block.kind == "checkListItem" && block.props.contains { $0.name == "checked" && $0.value == "true" }
+        block.kind == "checkListItem"
+            && block.props.contains { ($0.name == "checked" || $0.name == "canceled") && $0.value == "true" }
     }
 
     /// The text view with its first baseline where its first line's is,
@@ -157,6 +158,8 @@ final class BlockTextView: UITextView {
     var backspaceAtStart: (() -> Void)?
     /// The view moved into a window, or out of one (#4457).
     var movedToWindow: ((UIWindow?) -> Void)?
+    /// The view was laid out again, as when the page beside a list changes width.
+    var laidOut: (() -> Void)?
     /// The editor's hardware keys (#4354): which apply now, and the handler.
     var editorKeys: (() -> [EditorKeyCommand])?
     var editorKeyPressed: ((EditorKeyCommand) -> Void)?
@@ -196,6 +199,11 @@ final class BlockTextView: UITextView {
     override func didMoveToWindow() {
         super.didMoveToWindow()
         movedToWindow?(window)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        laidOut?()
     }
 
     /// Ahead of the text view's own, so Tab nests instead of typing a tab
@@ -360,6 +368,10 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
         textView.movedToWindow = { [weak self] window in
             guard let self else { return }
             self.session?.field(self, movedInto: window)
+        }
+        textView.laidOut = { [weak self] in
+            guard let self, self.session?.field === self else { return }
+            self.session?.placeToolbar()
         }
         textView.editorKeys = { [weak self] in
             EditorKeyCommand.active(menuOpen: self?.session?.menuOpen ?? false)
@@ -728,7 +740,8 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     func commitTyping() {
         let blockId = blockId
         var then: (@MainActor () async -> Void)?
-        if typed, block.kind == "checkListItem", let convert = session?.convertTypedChecklist {
+        let isCanceled = block.props.contains { $0.name == "canceled" && $0.value == "true" }
+        if typed, block.kind == "checkListItem", !isCanceled, let convert = session?.convertTypedChecklist {
             then = { await convert(blockId) }
         }
         // A row a shortcut is redrawing hands `typed` on (`takeOver`).
@@ -798,11 +811,17 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     }
 
     /// The edit menu over a selection gains a Format submenu: the same marks
-    /// the keyboard toolbar's `Aa` panel writes.
+    /// the keyboard toolbar's `Aa` panel writes. At a caret it offers Scan
+    /// Text, as Apple Notes does, when the camera allows it.
     func textView(
         _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]
     ) -> UIMenu? {
-        guard range.length > 0, let session else { return nil }
+        guard let session else { return nil }
+        guard range.length > 0 else {
+            return FormatEditMenu.caretMenu(
+                suggested: suggestedActions, scanText: CameraTextCapture.editMenuAction(for: textView)
+            )
+        }
         return UIMenu(children: [FormatEditMenu.menu(session: session, field: self)] + suggestedActions)
     }
 }

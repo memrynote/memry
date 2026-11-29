@@ -230,6 +230,119 @@ struct EditorDropTests {
         #expect(field.textDroppableView(field.textView, proposalForDrop: request).operation == .forbidden)
     }
 
+    // MARK: Off the lines
+
+    /// Waits up to two seconds for `condition`.
+    private func until(_ condition: () -> Bool) async throws -> Bool {
+        for _ in 0 ..< 100 where !condition() {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        return condition()
+    }
+
+    /// The note with a second line, "the end", which the page has not drawn.
+    private func twoLines(_ f: Fixture) async throws -> Block {
+        let writer = try f.vault.vault.notesWriter(store: TaskTestKeychain())
+        _ = try writer.editBlock(
+            noteId: f.source,
+            edit: .insertBlock(kind: "paragraph", afterBlockId: "p1", text: "the end", newBlockId: "p2")
+        )
+        let read = try await blocks(f)
+        f.session.blocks = { read }
+        return try #require(read.last)
+    }
+
+    private func toolbarProposal(_ session: EditorSession, _ providers: [NSItemProvider]) -> UIDropOperation {
+        let drop = ToolbarNoteDrop(session: session)
+        return drop.dropInteraction(UIDropInteraction(delegate: drop), sessionDidUpdate: FakeDropSession(providers)).operation
+    }
+
+    @Test func the_toolbar_takes_no_note_where_the_page_takes_none() async throws {
+        let f = try await fixture()
+        f.session.drawn(f.field)
+        f.session.blocks = { [f.field.block] }
+        let drop = ToolbarNoteDrop(session: f.session)
+
+        // A journal day keeps its line-only drop.
+        let journal = drop.dropInteraction(UIDropInteraction(delegate: drop), canHandle: FakeDropSession([try await noteProvider(f)]))
+        #expect(!journal, "the journal's toolbar took a note off its lines")
+
+        f.session.takesPageDrops = true
+        #expect(drop.dropInteraction(UIDropInteraction(delegate: drop), canHandle: FakeDropSession([try await noteProvider(f)])))
+        #expect(toolbarProposal(f.session, [try await noteProvider(f)]) == .copy)
+    }
+
+    @Test func the_toolbar_refuses_a_note_it_cannot_place() async throws {
+        let f = try await fixture()
+        let provider = try await noteProvider(f)
+        let detached = EditorSession()
+        detached.takesPageDrops = true
+        #expect(toolbarProposal(detached, [provider]) == .forbidden, "accepted with no editor model")
+
+        let code = Block(id: "c", kind: "codeBlock", depth: 0, props: [], inline: [])
+        let field = BlockField(block: code, session: f.session, style: f.field.style, alignment: .natural)
+        f.session.drawn(field)
+        f.session.blocks = { [code] }
+        f.session.takesPageDrops = true
+        #expect(toolbarProposal(f.session, [provider]) == .forbidden, "accepted with only a code block to link in")
+    }
+
+    /// The page builds rows as they scroll into view (#5507): the last line
+    /// may have no row, and the link waits for it.
+    @Test func a_note_dropped_with_no_caret_links_at_the_notes_last_line() async throws {
+        let f = try await fixture()
+        let last = try await twoLines(f)
+        f.session.drawn(f.field)
+        f.session.takesPageDrops = true
+
+        #expect(f.session.dropNotesOnPage([try await noteProvider(f)]))
+        #expect(try await until { f.session.pendingFocus == "p2" }, "the last line was not asked to take the caret")
+
+        var reloads = 0
+        f.session.reload = { reloads += 1 }
+        let row = BlockField(block: last, session: f.session, style: f.field.style, alignment: .natural)
+        row.render()
+        f.session.drawn(row)
+        f.session.focusChanged(to: row)
+        #expect(try await until { reloads > 0 })
+
+        let read = try await blocks(f)
+        #expect(BlockText.shown(read[0].inline) == "see ", "the link went in the last line drawn")
+        #expect(BlockText.shown(read[1].inline) == "the end \u{FFFC} ")
+    }
+
+    @Test func a_dropped_note_waits_for_a_line_that_takes_the_caret_on_arrival() async throws {
+        let f = try await fixture()
+        // The line a Return in the title made: not yet in the window.
+        f.session.titleBurst = TitleBurst(target: "p1") { _ in (held: nil, late: nil) }
+
+        await f.session.dropNotes([try await noteProvider(f)], at: 4, in: f.field)
+        await f.session.tail?.value
+        #expect(BlockText.shown(try await blocks(f).flatMap(\.inline)) == "see ", "linked before the line took the caret")
+
+        f.session.titleBurst = nil
+        var reloads = 0
+        f.session.reload = { reloads += 1 }
+        f.session.focusChanged(to: f.field)
+        #expect(try await until { reloads > 0 })
+        #expect(BlockText.shown(try await blocks(f).flatMap(\.inline)) == "see \u{FFFC} ")
+    }
+
+    @Test func a_waiting_drop_another_line_takes_the_caret_from_is_reported() async throws {
+        let f = try await fixture()
+        let last = try await twoLines(f)
+        f.session.drawn(f.field)
+        f.session.takesPageDrops = true
+        #expect(f.session.dropNotesOnPage([try await noteProvider(f)]))
+        #expect(try await until { f.session.pendingFocus == last.id })
+
+        f.session.focusChanged(to: f.field)
+        await f.session.tail?.value
+
+        #expect(f.session.failure?.code == ErrorMapping.noteDropMissedItsLine(1).code)
+        #expect(try await blocks(f).allSatisfy { !BlockText.shown($0.inline).contains("\u{FFFC}") })
+    }
+
     // MARK: Files
 
     private static func pngProvider(name: String) throws -> NSItemProvider {

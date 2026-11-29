@@ -49,7 +49,9 @@ final class JournalDayPageModel {
             filler: context.filler,
             reachability: PathReachability.forAttachments
         )
-        let editor = NoteEditorViewModel(noteId: id, editor: bridge, notes: context.writer)
+        let editor = NoteEditorViewModel(
+            noteId: id, editor: bridge, notes: context.writer, vaultEditor: context.editor
+        )
         self.editor = editor
         metadata = NoteMetadataViewModel(
             noteId: id,

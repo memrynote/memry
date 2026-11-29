@@ -159,6 +159,11 @@ pub const INDEX_MIGRATIONS: &[Migration] = &[
         name: "fts_inbox",
         sql: include_str!("migrations/index/0003_fts_inbox.sql"),
     },
+    Migration {
+        version: 4,
+        name: "file_text",
+        sql: include_str!("migrations/index/0004_file_text.sql"),
+    },
 ];
 
 /// `vectors.db`: the semantic-search cache. Unlike `index.db` it migrates
@@ -350,10 +355,12 @@ mod tests {
         let version = db
             .call_blocking(|conn| user_version(conn))
             .expect("user_version");
-        assert_eq!(version, 3);
+        assert_eq!(version, 4);
 
         let names = table_names(&db);
         for expected in [
+            "extracted_text",
+            "file_text_jobs",
             "fts_inbox",
             "fts_notes",
             "fts_tasks",

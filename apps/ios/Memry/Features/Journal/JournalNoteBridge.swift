@@ -166,6 +166,11 @@ struct JournalNoteBridge: NotesReading, BlockEditing {
         return true
     }
 
+    func snapshot(noteId: String, blockId: String) async throws -> String? {
+        let date = date
+        return try await store.attempt { core in try core.blockSnapshot(date: date, blockId: blockId) }
+    }
+
     /// Promotes this bridge's date. Not through `perform`, whose re-read and
     /// banner do not fit a write the page makes after each pull: the page
     /// re-reads and asks for the sync when the body changed.

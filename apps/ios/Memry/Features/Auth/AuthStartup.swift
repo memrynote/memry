@@ -265,6 +265,14 @@ final class AuthStartup {
         phase = .ready(SignInViewModel(session: session, executor: executor, state: state, google: google))
     }
 
+    /// `RevocationWatch`'s handler for a session the core ended. Published
+    /// once: every call failing on the same dead session lands here.
+    private func sessionExpired() {
+        guard let session, case let .ready(model) = phase, model.state == .registered else { return }
+        Log.auth.notice("the session expired, sign-in is required")
+        publish(session.state())
+    }
+
     /// `RevocationWatch`'s handler. `false` means the destruction did not run,
     /// and the watch then unlatches so the next refusal tries again.
     private func revocationDetected() async -> Bool {
@@ -347,6 +355,8 @@ final class AuthStartup {
                 publish: { [weak self] state in self?.publish(state) }
             )
             let watched = RevocationWatch(session: session) { [weak self] in
+                await self?.sessionExpired()
+            } onRevoked: { [weak self] in
                 guard let self else { return false }
                 return await revocationDetected()
             }

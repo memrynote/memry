@@ -1,12 +1,15 @@
 import { markdownToHTML } from '@blocknote/core'
+import { maskMarkdownCode } from '@memry/shared/markdown-code'
 import { describe, expect, it } from 'vitest'
 import { endsParagraphBefore, opensBlock } from './blocks/block-starts'
 import { escapePrefixedDetailsMarkup } from './blocks/markdown'
 import { spellsRunsWithUnderscores, trimEmphasisEdges } from './inline/emphasis-runs'
 import { maskCellCodeSpans } from './inline/cell-code-spans'
+import { maskCodeAcrossLines } from './inline/code-mask'
 import { maskEmptyLinks } from './inline/empty-links'
 import { maskLinkDestinations } from './inline/link-destinations'
 import { escapeMarkdownText } from './inline/markdown-escapes'
+import { escapeUnwritableLinks } from './inline/unwritable-links'
 import { liftImagesOutOfTextBlocks } from './lift-images'
 import { widenTables } from './table-width'
 
@@ -123,6 +126,13 @@ const cases: Array<[string, () => unknown]> = [
   ['BlockNote reads many hard breaks', () => markdownToHTML(`${'a  \n'.repeat(8000)}b`)]
 ]
 
+// No run of 2 to 1501 backticks has a closer of its length, so each retries against the shorter runs that
+// follow it on the line: the first of each length, found once for the whole line. The line is read beside
+// a twin of as many characters that holds no such run: a read that scans the line again for each run costs
+// several times its twin, where a linear one costs about as much.
+const retryingRuns = Array.from({ length: 1500 }, (_, i) => `${'`'.repeat(1501 - i)}x `).join('')
+const singles = 'a ` '.repeat(60_000)
+
 const elapsed = (run: () => unknown): number => {
   const start = performance.now()
   run()
@@ -141,21 +151,125 @@ const unclosedOpeners: Array<[string, (openers: number) => string, number]> = [
   ['declarations', (openers) => `a ${'<!a'.repeat(openers)}`, 1250]
 ]
 
-const growth = (short: string, long: string): number => {
+/** How much longer `long` takes than `short`: each keeps its fastest of seven runs, taken in turn. */
+const growth = (short: () => unknown, long: () => unknown): number => {
   let shortMs = Infinity
   let longMs = Infinity
   for (let run = 0; run < 7; run++) {
-    shortMs = Math.min(
-      shortMs,
-      elapsed(() => markdownToHTML(short))
-    )
-    longMs = Math.min(
-      longMs,
-      elapsed(() => markdownToHTML(long))
-    )
+    shortMs = Math.min(shortMs, elapsed(short))
+    longMs = Math.min(longMs, elapsed(long))
   }
   return longMs / shortMs
 }
+
+// These readers are linear in their input. Each case is built at a size and at the size that holds 16 times
+// the characters: a reader that reads the rest of the input again for each opener costs about 256 times as
+// much for the long one, and a linear one 16. The short and long reads are timed in turn and each keeps its
+// fastest of seven, so a loaded runner slows both alike, where a limit in milliseconds failed 9 cases at a
+// load of 315.
+const scaling: Array<[string, (size: number) => () => unknown, number, number]> = [
+  // Each tag a mark boundary cuts is found once, and each run is split once.
+  [
+    'many runs, each cutting a tag',
+    (size) => {
+      const runs = Array.from({ length: size }, (_, index) => ({
+        type: 'text',
+        text: index % 2 === 0 ? '<x a="' : '">',
+        styles: index % 4 === 0 ? { bold: true } : {}
+      }))
+      return () => escapeMarkdownText(runs, 'paragraph')
+    },
+    1250,
+    20_000
+  ],
+  [
+    'a line of links whose address leaves a parenthesis open',
+    (size) => {
+      const text = '[a](x(y\nz) '.repeat(size)
+      return () => escapeUnwritableLinks(text)
+    },
+    1250,
+    20_000
+  ],
+  [
+    'a line of links no parenthesis closes',
+    (size) => {
+      const text = '[a](x(y z '.repeat(size)
+      return () => escapeUnwritableLinks(text)
+    },
+    1875,
+    30_000
+  ],
+  // The lines hold 1 to `size` backticks after a letter (three or more at a line's start open a fence), so 4
+  // times the lines are 16 times the characters.
+  [
+    'lines of backtick runs of every length, none closing another',
+    (size) => {
+      const text = Array.from({ length: size }, (_, i) => `a${'`'.repeat(i + 1)}`).join('\n')
+      return () => maskCodeAcrossLines(text)
+    },
+    375,
+    1500
+  ],
+  [
+    'lines of single backticks in one paragraph',
+    (size) => {
+      const text = 'a`\n'.repeat(size)
+      return () => maskCodeAcrossLines(text)
+    },
+    1250,
+    20_000
+  ],
+  // Every tick of a line is a candidate opener, and a line holds no more than one pass of work.
+  [
+    'one line of single backticks',
+    (size) => {
+      const text = 'a`'.repeat(size)
+      return () => maskCodeAcrossLines(text)
+    },
+    6250,
+    100_000
+  ],
+  // The scan reads each paragraph left to right, and a strike, a run or a link that opens before a backtick
+  // takes its text first. Each opener asks where its closer is, which one pass over the text answers.
+  [
+    'a paragraph of strikes no `~~` closes, each followed by a backtick',
+    (size) => {
+      const text = '~~a ` '.repeat(size)
+      return () => maskCodeAcrossLines(text)
+    },
+    1250,
+    20_000
+  ],
+  [
+    'a paragraph of italics no `*` closes, each followed by a backtick',
+    (size) => {
+      const text = '*a ` '.repeat(size)
+      return () => maskCodeAcrossLines(text)
+    },
+    1250,
+    20_000
+  ],
+  [
+    'a paragraph of links no parenthesis closes, each label holding a backtick',
+    (size) => {
+      const text = '[a `](b '.repeat(size)
+      return () => maskCodeAcrossLines(text)
+    },
+    1250,
+    20_000
+  ],
+  // The line walk of the shared scan asks the same of its backticks.
+  [
+    'one line of single backticks, walked by the shared scan',
+    (size) => {
+      const text = 'a`'.repeat(size)
+      return () => maskMarkdownCode(text)
+    },
+    6250,
+    100_000
+  ]
+]
 
 describe('adversarial markdown input', () => {
   // Each nested link costs the parser a few stack frames. Before its code is optimized, 0.54.2 read links
@@ -170,10 +284,30 @@ describe('adversarial markdown input', () => {
     expect(elapsed(run)).toBeLessThan(LIMIT_MS)
   })
 
+  it.each(scaling)('%s is read in linear time', (_name, build, small, large) => {
+    expect(growth(build(small), build(large))).toBeLessThan(64)
+  })
+
+  it('a line of backtick runs no run closes is read beside a line without them', () => {
+    const retrying = `${retryingRuns}${singles}`
+    const twin = `${'x'.repeat(retryingRuns.length)}${singles}`
+    expect(
+      growth(
+        () => maskMarkdownCode(twin),
+        () => maskMarkdownCode(retrying)
+      )
+    ).toBeLessThan(4)
+  })
+
   it.each(unclosedOpeners)(
     'BlockNote reads many unclosed %s in linear time',
     (_name, line, openers) => {
-      expect(growth(line(openers), line(openers * 16))).toBeLessThan(64)
+      expect(
+        growth(
+          () => markdownToHTML(line(openers)),
+          () => markdownToHTML(line(openers * 16))
+        )
+      ).toBeLessThan(64)
     }
   )
 

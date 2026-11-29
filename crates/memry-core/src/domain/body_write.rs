@@ -81,6 +81,22 @@ pub(crate) fn author(
     })
 }
 
+/// Reads one block's subtree snapshot from `doc_id`'s durable log, authoring
+/// nothing. Liveness is the caller's to check.
+pub fn snapshot_block(
+    conn: &Connection,
+    doc_id: &str,
+    block_id: &str,
+    device_id: &str,
+) -> Result<String, CrdtError> {
+    let sink: UpdateSink = Arc::new(|_, _| {});
+    let document = crate::crdt::DocumentRegistry::new(device_id, sink).get_or_open(doc_id)?;
+    for blob in update_log::load_plan(conn, doc_id)?.blobs() {
+        document.apply_durable_update(blob)?;
+    }
+    body_edit::snapshot_block(&document, block_id)
+}
+
 /// Appends a block snapshot ([`body_edit::snapshot_block`]) to the end of a
 /// note's body: the target half of moving a block to another note (desktop's
 /// block menu "Move to").

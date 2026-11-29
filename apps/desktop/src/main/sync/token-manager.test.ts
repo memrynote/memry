@@ -335,26 +335,27 @@ describe('token-manager', () => {
       expect(mockPostToServer).toHaveBeenCalledTimes(3)
     })
 
-    it('goes terminal at once when the refresh token itself expired', async () => {
-      // #given a refresh token past its own exp
-      const { win } = givenDeadRefreshToken()
-      const { SyncServerError } = await import('./http-client')
-      mockPostToServer.mockRejectedValue(
-        new SyncServerError('Refresh token has expired', 401, 'AUTH_TOKEN_EXPIRED')
-      )
+    it.each(['AUTH_TOKEN_EXPIRED', 'AUTH_INVALID_TOKEN'])(
+      'goes terminal at once on the server verdict %s',
+      async (code) => {
+        // #given a refresh token the server refused: past its own exp, or revoked
+        const { win } = givenDeadRefreshToken()
+        const { SyncServerError } = await import('./http-client')
+        mockPostToServer.mockRejectedValue(new SyncServerError('Refresh token refused', 401, code))
 
-      // #when
-      await getValidAccessToken()
-      await vi.advanceTimersByTimeAsync(301_000)
-      await getValidAccessToken()
+        // #when
+        await getValidAccessToken()
+        await vi.advanceTimersByTimeAsync(301_000)
+        await getValidAccessToken()
 
-      // #then one request, and the session ended on it
-      expect(mockPostToServer).toHaveBeenCalledTimes(1)
-      expect(hasSessionEnded()).toBe(true)
-      expect(win.webContents.send).toHaveBeenCalledWith('auth:session-expired', {
-        reason: 'refresh_rejected'
-      })
-    })
+        // #then one request, and the session ended on it
+        expect(mockPostToServer).toHaveBeenCalledTimes(1)
+        expect(hasSessionEnded()).toBe(true)
+        expect(win.webContents.send).toHaveBeenCalledWith('auth:session-expired', {
+          reason: 'refresh_rejected'
+        })
+      }
+    )
 
     it('reports the session ended once, on the terminal rejection only (#5342)', async () => {
       // #given

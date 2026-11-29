@@ -1,0 +1,117 @@
+//
+//  EditorScanText.swift
+//  Lens step 06 (#5979): text from Scan text or an attachment's OCR goes
+//  into the body through the session's own writes, so a peer's concurrent
+//  typing survives and one undo takes the whole insert back.
+//
+
+import Foundation
+import MemryCore
+import UIKit
+
+/// Where scanned text goes: a block, with the selection in it and the text
+/// it held when Scan text opened, or with neither for "after this block".
+struct ScanTextTarget: Equatable {
+    let blockId: String
+    let selection: NSRange
+    /// The block as this pane last wrote or drew it, which `selection`
+    /// counts in. `nil` puts the text after the block.
+    let text: String?
+
+    init(blockId: String, selection: NSRange = NSRange(), text: String? = nil) {
+        self.blockId = blockId
+        self.selection = selection
+        self.text = text
+    }
+}
+
+extension EditorSession {
+    /// `field`'s typing written, then its selection and text, both after
+    /// that write: the commit can draw a typed `[[link]]` as a one-character
+    /// chip, which moves every offset after it.
+    func scanTarget(committing field: BlockField) -> ScanTextTarget {
+        let selection = field.textView.selectedRange
+        let move = commit(field)
+        let start = move(selection.location)
+        return ScanTextTarget(
+            blockId: field.blockId,
+            selection: NSRange(location: start, length: max(0, move(NSMaxRange(selection)) - start)),
+            text: field.base
+        )
+    }
+
+    /// Scanned paragraphs into the body, one undo step for all of them.
+    ///
+    /// With `target`'s text: one paragraph replaces its selection, and the
+    /// first of several fills it when it was empty (never a code block).
+    /// Each is a `ReplaceText` from that text, so the core places the scan
+    /// by the text around it, past whatever a peer or a redraw changed
+    /// since. The rest, or all of them, go in as paragraphs after the
+    /// block, in order. A block deleted while the scanner was open takes
+    /// them at the note's end instead.
+    ///
+    /// `target` `nil` puts them after the caret's block, or at the end.
+    /// `focusing` puts the caret after the last one.
+    func insertScannedText(_ paragraphs: [String], at target: ScanTextTarget?, focusing: Bool = true) {
+        let lines = paragraphs
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return }
+        // Typing before the scan is its own step: undo takes back the scan only.
+        if let row = target.flatMap({ drawnRow($0.blockId) }) { commit(row) }
+        if let field { commit(field) }
+        let anchor = target?.blockId ?? field?.blockId
+        enqueue { [weak self] in
+            guard let self, let model = self.model else { return }
+            let block = anchor.flatMap { id in self.blocks().first { $0.id == id } }
+            var forward: [BlockEdit] = []
+            var backward: [BlockEdit] = []
+            var rest = lines[...]
+            var caret: Int?
+            if let block, let target, target.blockId == block.id, let base = target.text,
+               let scan = Self.scanned(rest, into: base, at: target.selection, kind: block.kind),
+               await model.commit(scan.text, for: target.blockId, base: base).landed {
+                forward.append(.replaceText(blockId: target.blockId, text: scan.text, base: base))
+                backward.append(.replaceText(blockId: target.blockId, text: base, base: scan.text))
+                caret = scan.caret
+                rest = rest.dropFirst()
+            }
+            var last = block?.id
+            for text in rest {
+                guard let newId = await model.insert("paragraph", after: last, text: text) else { break }
+                forward.append(.insertBlock(kind: "paragraph", afterBlockId: last, text: text, newBlockId: newId))
+                backward.append(.delete(blockId: newId))
+                last = newId
+            }
+            if let step = forward.first, let undo = backward.first {
+                self.history.record(EditorUndoStep(
+                    name: "Scan text", backward: undo, forward: step,
+                    forwardProps: Array(forward.dropFirst()), backwardAfter: Array(backward.dropFirst())
+                ))
+                if focusing, rest.isEmpty, let caret, let blockId = block?.id {
+                    self.drawnRow(blockId)?.pendingSelection = NSRange(location: caret, length: 0)
+                } else if focusing, let last {
+                    self.focus(last)
+                }
+            }
+            await self.didChange()
+        }
+    }
+
+    /// `base` with the scan in it and the caret after it: one paragraph
+    /// over `selection`, or the first of several in an empty block. `nil`
+    /// when the block takes none of it.
+    private static func scanned(
+        _ lines: ArraySlice<String>, into base: String, at selection: NSRange, kind: String
+    ) -> (text: String, caret: Int)? {
+        guard let first = lines.first else { return nil }
+        let length = (first as NSString).length
+        if lines.count == 1 {
+            let whole = base as NSString
+            let location = min(selection.location, whole.length)
+            let range = NSRange(location: location, length: min(selection.length, whole.length - location))
+            return (whole.replacingCharacters(in: range, with: first), location + length)
+        }
+        return base.isEmpty && kind != "codeBlock" ? (first, length) : nil
+    }
+}

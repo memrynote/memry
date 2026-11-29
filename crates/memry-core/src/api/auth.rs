@@ -16,7 +16,7 @@
 //! (`protocol::auth::refresh_delay_ms`); whoever drives the timer calls
 //! `refresh` and the machine records the transition.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
@@ -32,133 +32,14 @@ use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 use crate::seams::transport::Transport;
 
 mod identity;
+mod machine;
 mod oauth;
 mod restore;
 
 pub use identity::ensure_device_identity;
+use machine::state_name;
+pub use machine::{AuthEvent, AuthState, transition};
 pub use oauth::{AuthProvider, ProviderSignInOutcome};
-
-/// Data-model §C.1, one variant per drawn state.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum AuthState {
-    SignedOut,
-    /// A code was requested. The email is carried so the shell can render
-    /// "we sent a code to …" without holding its own copy.
-    AwaitingOtp {
-        email: String,
-    },
-    AwaitingProviderToken {
-        provider: String,
-    },
-    /// A setup token is held and no device is registered yet.
-    SetupPending,
-    /// The setup token aged out. Recoverable **only** when a
-    /// `devicePublicKey` was committed at sign-in (chapter 02 §2.5).
-    SetupExpired,
-    Registered,
-    Refreshing,
-    SessionExpired,
-    /// Terminal until the user acts. Local vault content is removed **before**
-    /// this is shown, not after (data-model §C.1).
-    Revoked,
-}
-
-/// The events that drive it. One per labelled edge.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum AuthEvent {
-    OtpRequested {
-        email: String,
-    },
-    ProviderSheetOpened {
-        provider: String,
-    },
-    SetupTokenIssued,
-    /// Cancelled, expired, or rejected: §C.1 draws one edge for all three.
-    SignInFailed,
-    DeviceRegistered,
-    SetupTokenExpired,
-    SetupTokenRenewed,
-    SetupNotRenewable,
-    RefreshStarted,
-    RefreshSucceeded,
-    RefreshRefused,
-    DeviceRevoked,
-    SignedOutByUser,
-    /// The process restarted and the secure store still holds a refresh token
-    /// (spec-defect 121). **Appended last**, so every variant that existed
-    /// before keeps its discriminant and its meaning: nothing that used to be
-    /// `SignedOutByUser` is now this, and a shell built against the previous
-    /// binding still lifts every value it could lift before.
-    SessionRestored,
-}
-
-/// The transition table. `None` is "not an edge", which the caller reports
-/// rather than swallows.
-pub fn transition(state: &AuthState, event: &AuthEvent) -> Option<AuthState> {
-    use AuthEvent as E;
-    use AuthState as S;
-    Some(match (state, event) {
-        (S::SignedOut, E::OtpRequested { email }) => S::AwaitingOtp {
-            email: email.clone(),
-        },
-        (S::SignedOut, E::ProviderSheetOpened { provider }) => S::AwaitingProviderToken {
-            provider: provider.clone(),
-        },
-        // spec-defect 121. The third and last edge out of `SignedOut`, and the
-        // only one that is not a user action: the other two need an OTP or a
-        // consent sheet, so before this a registered user who quit the app was
-        // shown the sign-in screen with a working session in their keychain.
-        //
-        // It lands in `Registered` rather than in a tenth "maybe signed in"
-        // state because `Registered` is a *claim* the server adjudicates, not
-        // an assertion that the token is good: `SessionExpired` and `Revoked`
-        // are both edges **out of** `Registered`, so restoring here is what
-        // makes them reachable at all. Restoring into `SignedOut` — today's
-        // behaviour — is what collapses the three.
-        (S::SignedOut, E::SessionRestored) => S::Registered,
-
-        (S::AwaitingOtp { .. } | S::AwaitingProviderToken { .. }, E::SetupTokenIssued) => {
-            S::SetupPending
-        }
-        (S::AwaitingOtp { .. } | S::AwaitingProviderToken { .. }, E::SignInFailed) => S::SignedOut,
-
-        (S::SetupPending, E::DeviceRegistered) => S::Registered,
-        (S::SetupPending, E::SetupTokenExpired) => S::SetupExpired,
-
-        (S::SetupExpired, E::SetupTokenRenewed) => S::SetupPending,
-        (S::SetupExpired, E::SetupNotRenewable) => S::SignedOut,
-
-        (S::Registered, E::RefreshStarted) => S::Refreshing,
-        (S::Registered, E::RefreshRefused) => S::SessionExpired,
-        (S::Registered, E::DeviceRevoked) => S::Revoked,
-        (S::Registered, E::SignedOutByUser) => S::SignedOut,
-
-        (S::Refreshing, E::RefreshSucceeded) => S::Registered,
-        (S::Refreshing, E::RefreshRefused) => S::SessionExpired,
-
-        (S::SessionExpired, E::RefreshSucceeded) => S::Registered,
-        (S::SessionExpired, E::SignedOutByUser) => S::SignedOut,
-
-        (S::Revoked, E::SignedOutByUser) => S::SignedOut,
-
-        _ => return None,
-    })
-}
-
-fn state_name(state: &AuthState) -> String {
-    match state {
-        AuthState::SignedOut => "SignedOut",
-        AuthState::AwaitingOtp { .. } => "AwaitingOtp",
-        AuthState::AwaitingProviderToken { .. } => "AwaitingProviderToken",
-        AuthState::SetupPending => "SetupPending",
-        AuthState::SetupExpired => "SetupExpired",
-        AuthState::Registered => "Registered",
-        AuthState::Refreshing => "Refreshing",
-        AuthState::SessionExpired => "SessionExpired",
-        AuthState::Revoked => "Revoked",
-    }
-    .to_string()
-}
 
 /// What `POST /auth/devices` needs that only the shell knows.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -226,12 +107,29 @@ impl AuthSession {
     }
 
     fn state_now(&self) -> AuthState {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.locked_state().clone()
+    }
+
+    /// The state, with a refusal the token manager latched applied first.
+    ///
+    /// Most refreshes are demand-driven: an ordinary call's 401 refreshes
+    /// inside the HTTP client (chapter 02 §2.10.1), which never passes through
+    /// [`Self::refresh`]. When that refresh ends the session, this applies the
+    /// same `RefreshRefused` edge, so the shell reads `SessionExpired` and asks
+    /// for a sign-in instead of showing a registered session no call can use.
+    fn locked_state(&self) -> MutexGuard<'_, AuthState> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if self.tokens.refresh_block_ms() == Some(0)
+            && let Some(next) = transition(&state, &AuthEvent::RefreshRefused)
+        {
+            *state = next;
+        }
+        state
     }
 
     /// Applies an edge, or reports that the call was not one.
     fn apply(&self, event: AuthEvent, action: &str) -> Result<AuthState, AuthError> {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.locked_state();
         match transition(&state, &event) {
             Some(next) => {
                 *state = next.clone();

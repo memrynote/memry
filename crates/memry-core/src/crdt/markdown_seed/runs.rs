@@ -5,7 +5,7 @@ use crate::domain::journal_rules::{is_js_whitespace, js_trim};
 
 use super::code_spans::{restore_code_whitespace, space_token, tab_token};
 use super::collapse::collapse_blank_paragraph;
-use super::hard_breaks::unmask_hard_breaks;
+use super::hard_breaks::{restore_hard_break_spelling, unmask_hard_breaks};
 use super::inline::{Html, Tag};
 use super::links::allowed_href;
 use super::media::{Media, alt_width};
@@ -196,7 +196,9 @@ fn flatten(nodes: &[Html], marks: &SeedMarks, in_link: bool, out: &mut Vec<PmNod
             Html::Link { href, children } => {
                 let mut inner = marks.clone();
                 if !href.is_empty() && allowed_href(href) && !inner.code {
-                    inner.link = Some(href.clone());
+                    // A break is no part of an address: with no spelling to
+                    // give back, its token is deleted (`repairRuns`).
+                    inner.link = Some(restore_hard_break_spelling(href, &[]));
                 }
                 flatten(children, &inner, true, out);
             }
@@ -292,7 +294,7 @@ fn repair(runs: &mut Vec<Run>, breaks: &[String]) {
         let keep = match run {
             Run::Text(text, marks) => {
                 let opens_line = !marks.code && (first || previous_ends_line);
-                !repair_text(text, opens_line, breaks)
+                !repair_text(text, opens_line, marks.code, breaks)
             }
             Run::Link(_, content) => {
                 repair_link_text(content, breaks);
@@ -311,17 +313,18 @@ fn repair(runs: &mut Vec<Run>, breaks: &[String]) {
 fn repair_link_text(content: &mut Vec<(String, SeedMarks)>, breaks: &[String]) {
     let mut previous_ends_line = false;
     content.retain_mut(|(text, marks)| {
-        let emptied = repair_text(text, !marks.code && previous_ends_line, breaks);
+        let emptied = repair_text(text, !marks.code && previous_ends_line, marks.code, breaks);
         previous_ends_line = text.ends_with('\n');
         !emptied
     });
 }
 
 /// `BREAK_ARTIFACT` and, on a run that opens a line,
-/// `LEADING_BREAK_ARTIFACT` stripped, then the hard-break tokens unmasked and
-/// the mention and date tokens put back.
-/// Returns whether the strip emptied the run.
-fn repair_text(text: &mut String, opens_line: bool, breaks: &[String]) -> bool {
+/// `LEADING_BREAK_ARTIFACT` stripped, then the hard-break tokens unmasked, or
+/// given their spelling back in a code span, which reads a line end as a space
+/// and keeps the `\` or the spaces before it, and the mention and date tokens
+/// put back. Returns whether the strip emptied the run.
+fn repair_text(text: &mut String, opens_line: bool, code: bool, breaks: &[String]) -> bool {
     let mut stripped = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -344,6 +347,8 @@ fn repair_text(text: &mut String, opens_line: bool, breaks: &[String]) -> bool {
     let emptied = stripped.is_empty() && !text.is_empty();
     let unmasked = if breaks.is_empty() {
         stripped
+    } else if code {
+        restore_hard_break_spelling(&stripped, breaks)
     } else {
         unmask_hard_breaks(&stripped)
     };
@@ -351,35 +356,38 @@ fn repair_text(text: &mut String, opens_line: bool, breaks: &[String]) -> bool {
     emptied
 }
 
+/// `inlineContentToNodes` for one run's text: split on `\n` into hard breaks,
+/// empty pieces dropped.
+pub(super) fn push_text(out: &mut Vec<SeedInline>, text: &str, marks: &SeedMarks) {
+    for (index, piece) in text.split('\n').enumerate() {
+        if index > 0 {
+            out.push(SeedInline::HardBreak {
+                marks: marks.clone(),
+            });
+        }
+        if !piece.is_empty() {
+            out.push(SeedInline::Text {
+                text: piece.to_owned(),
+                marks: marks.clone(),
+            });
+        }
+    }
+}
+
 /// `inlineContentToNodes`: text split on `\n` into hard breaks, empty pieces
 /// dropped, a link's mark added to its text.
 pub(super) fn expand(runs: Vec<Run>) -> Vec<SeedInline> {
     let mut out = Vec::new();
-    let split = |out: &mut Vec<SeedInline>, text: &str, marks: &SeedMarks| {
-        for (index, piece) in text.split('\n').enumerate() {
-            if index > 0 {
-                out.push(SeedInline::HardBreak {
-                    marks: marks.clone(),
-                });
-            }
-            if !piece.is_empty() {
-                out.push(SeedInline::Text {
-                    text: piece.to_owned(),
-                    marks: marks.clone(),
-                });
-            }
-        }
-    };
     for run in runs {
         match run {
-            Run::Text(text, marks) => split(&mut out, &text, &marks),
+            Run::Text(text, marks) => push_text(&mut out, &text, &marks),
             Run::Link(href, content) => {
                 for (text, marks) in content {
                     let marks = SeedMarks {
                         link: Some(href.clone()),
                         ..marks
                     };
-                    split(&mut out, &text, &marks);
+                    push_text(&mut out, &text, &marks);
                 }
             }
             Run::Node(node) => out.push(node),

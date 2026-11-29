@@ -198,6 +198,41 @@ impl Journal {
             .map_err(CrdtError::from)?
     }
 
+    /// Reads one block's snapshot from a live journal day's body, for undo and
+    /// for moving a block to another day or note. Never creates or revives the
+    /// day (D2): returns `None` when `date` has no live entry.
+    pub fn block_snapshot(
+        &self,
+        date: String,
+        block_id: String,
+    ) -> Result<Option<String>, CrdtError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| {
+                Ok(body::snapshot_day_block(conn, &date, &block_id, &device_id))
+            })
+            .map_err(CrdtError::from)?
+    }
+
+    /// Appends a block snapshot (from any note or journal day) to the end of
+    /// `date`'s body, creating or reviving the day in the same transaction
+    /// (D2, D5). The caller deletes the source block only after this succeeds.
+    pub fn append_block_snapshot(
+        &self,
+        date: String,
+        snapshot: String,
+    ) -> Result<JournalEditResult, CrdtError> {
+        let device_id = self.device_id.clone();
+        self.db
+            .call_blocking(move |conn| {
+                Ok(
+                    body::append_snapshot_to_day(conn, &date, &snapshot, &device_id, now_ms())
+                        .map(Into::into),
+                )
+            })
+            .map_err(CrdtError::from)?
+    }
+
     /// Makes the `((date:…))` and `((mention:…))` tokens the day's body holds
     /// as text its date and link mention nodes, as
     /// [`crate::api::notes_write::NotesWriter::promote_mention_tokens`] does

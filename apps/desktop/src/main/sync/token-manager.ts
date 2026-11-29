@@ -139,9 +139,11 @@ export const hasSessionEnded = (): boolean =>
  */
 const handleRefreshRejected = (error: SyncServerError): void => {
   refreshRejections += 1
-  // The spacing is for a transient 401. AUTH_TOKEN_EXPIRED is the refresh
-  // token's own `exp` passing, which no later attempt can undo.
-  if (error.serverError === 'AUTH_TOKEN_EXPIRED') {
+  // The spacing is for a transient 401. The server's two verdicts on the token
+  // are not: AUTH_TOKEN_EXPIRED is its own `exp` passing, and AUTH_INVALID_TOKEN
+  // a token the server no longer holds live, after which it revoked every token
+  // of the device. No later attempt can undo either.
+  if (error.serverError === 'AUTH_TOKEN_EXPIRED' || error.serverError === 'AUTH_INVALID_TOKEN') {
     refreshRejections = REFRESH_REJECT_TERMINAL_ATTEMPTS
   }
   cancelTokenRefresh()

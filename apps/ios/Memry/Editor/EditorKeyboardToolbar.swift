@@ -8,7 +8,6 @@
 //
 
 import SwiftUI
-import VisionKit
 
 /// The toolbar's items. `pinned` stay in view at the row's leading edge;
 /// `scrolling(for:)` is the rest, in the order the scrolling row draws them.
@@ -255,10 +254,23 @@ private struct BlockMoreMenu: View {
         let runner = session.focusedRunner
         Menu {
             if let runner {
+                if runner.target.isChecklistItem {
+                    Button(
+                        runner.target.isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem,
+                        systemImage: runner.target.isCanceled ? "arrow.uturn.backward.circle" : "xmark.circle"
+                    ) {
+                        runner.toggleCanceled()
+                    }
+                }
                 Button("Duplicate", systemImage: "plus.square.on.square") { runner.duplicate() }
                 if session.canMoveToNote {
                     Button("Move to\u{2026}", systemImage: "arrow.right.doc.on.clipboard") {
                         session.requestMoveToNote()
+                    }
+                }
+                if session.canMoveToJournal {
+                    Button(TasksCopy.moveToJournalDay, systemImage: "calendar") {
+                        session.requestMoveToJournal()
                     }
                 }
                 Button("Copy text", systemImage: "doc.on.doc") { session.copyFocusedText() }
@@ -293,8 +305,11 @@ private struct AttachmentMenu: View {
                 Button("Camera", systemImage: "camera") { attach(.camera) }
             }
             Button("Files", systemImage: "folder") { attach(.files) }
-            if VNDocumentCameraViewController.isSupported {
+            // Offered without a camera too: Lens and Scan text each fall back
+            // to recognizing text in a chosen photo.
+            Section {
                 Button("Scan document", systemImage: "doc.viewfinder") { attach(.scan) }
+                Button("Scan text", systemImage: "text.viewfinder") { attach(.scanText) }
             }
         } label: {
             Image(systemName: "paperclip")

@@ -1,0 +1,146 @@
+# Scanning on iPhone and iPad
+
+Paper notes, receipts, whiteboards and printed pages hold text that search cannot find. Lens turns them into something Memry can search. It scans pages with the camera, reads their text on your device, and saves the result to a note, a journal day or the Inbox.
+
+Lens has two tools:
+
+- **Scan document** captures one or more pages and saves them as a searchable PDF, as images, as text, or as a PDF with its text below it.
+- **Scan text** reads text live through the camera and puts it where you are typing.
+
+Lens is in the iPhone and iPad app only. The desktop app has no Lens, but it opens the PDFs and images Lens saves, and it searches their text (see [Text in PDFs and images](/user-guide/search#text-in-pdfs-and-images)).
+
+## Where to start a scan
+
+| Where                                                                                                                | Scan document saves to                                                                          | Scan text puts its text                        |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| In a note or journal day: the paperclip in the keyboard toolbar, the **+** (Insert a block) panel, or the slash menu | The page you are editing                                                                        | At the cursor                                  |
+| The edit menu at the cursor in a note or journal day                                                                 | Not offered                                                                                     | At the cursor, through iOS's own **Scan Text** |
+| Quick Capture                                                                                                        | Where the selected chip files: Inbox or Task to the Inbox, Note to a new note, Journal to today | Into the Quick Capture draft                   |
+| The Inbox composer's paperclip                                                                                       | The Inbox                                                                                       | Into the composer field, unsent                |
+| The **+** menu in Notes                                                                                              | A new note in the folder you are viewing                                                        | Straight into a new note                       |
+| The **…** menu of a journal day                                                                                      | That day                                                                                        | Straight into that day                         |
+| <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>D</kbd> on iPad with a keyboard                                                       | The Inbox, or a new note when the Inbox is turned off                                           | Not offered                                    |
+| <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> on iPad with a keyboard                                                       | Not offered                                                                                     | Into the Quick Capture draft                   |
+
+The table shows where a document scan starts. You can choose another destination before you save it (see [Choose where it goes](#choose-where-it-goes)).
+
+From Quick Capture, a scan you cancel without saving takes you back to Quick Capture with your draft as you left it.
+
+## Scan document
+
+1. Start **Scan document** from one of the places above.
+2. Scan the pages. The iOS document scanner finds the page edges and straightens each page.
+3. Check the pages, the output mode and the destination in **Review scan**.
+4. Tap **Save**.
+
+A toast confirms where the scan went, such as "Saved as new note" or "Added to today's journal". When the scan went somewhere other than the page you are on, **View** opens it.
+
+### Other ways to add pages
+
+When the device has no document scanner, or no camera, Lens opens a **Capture or import** screen instead. Its choices are **Scan document**, **Take photo** and **Choose from Photos**. Choices that need missing hardware are turned off. **Choose from Photos** always works.
+
+When camera access is off, Lens says so. If you turned it off, **Open Settings** takes you to the switch. If a device profile or Screen Time blocks the camera, there is no switch you can change, so Lens offers **Choose from Photos** only.
+
+### Review the pages
+
+**Review scan** shows the pages in a strip. Select a page to see it larger. From there you can move it earlier or later, or remove it.
+
+The **+** button adds pages with **Scan more**, **Take photo** or **Choose photos**. **Retake all** removes every page and starts over. One scan holds up to 100 pages.
+
+**Cancel** and **Retake all** ask before they discard pages or text you edited.
+
+### Choose an output mode
+
+**Save as** has four modes:
+
+| Mode                                     | What it saves                                                                                                                                    |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Searchable PDF**                       | One PDF of all the pages, with the recognized text as an invisible layer under each page. You can select and search that text in any PDF viewer. |
+| **Image** (**Images** for several pages) | One JPEG per page.                                                                                                                               |
+| **Text only (OCR)**                      | The recognized text as paragraphs, with no file.                                                                                                 |
+| **Document + Text**                      | The searchable PDF, followed by the recognized text as paragraphs.                                                                               |
+
+A document scan starts on **Searchable PDF**. Photos you take or choose start on **Image**.
+
+The two modes with text show **Recognized text** below the pages. Lens reads each page as you add it. You can edit the text before you save. When you change the pages after you edit the text, Lens keeps your edits and offers **Update from pages** to replace them with the text of the current pages.
+
+When a page has no text, Lens says "No text was found on this scan." The PDF and image modes still save the pages. **Text only (OCR)** needs text to save, so type some or pick another mode. When text recognition fails, **Retry text recognition** tries again, and the PDF and image modes still work.
+
+### Choose where it goes
+
+**Save to** lists the destinations:
+
+- **Current Note** adds the scan after the block your cursor is in. It shows only when you started from a note or a journal day. One undo removes the scan.
+- **New Note** creates a note. Lens fills in the title from the first line of recognized text. Change it in **Note title**, and pick the folder with **Folder**. Without recognized text, the title is "Untitled Scan".
+- **Existing Note** opens a note picker with search. The scan goes at the end of the note.
+- **Journal** adds the scan to the end of today's entry. **Pick date** chooses another day.
+- **Inbox** saves the scan as an Inbox capture to file later.
+
+**Journal** and **Inbox** show only when those sections are turned on.
+
+In the Inbox, each mode saves differently:
+
+- A searchable PDF becomes one capture.
+- Images become one capture per page.
+- Text only becomes a text capture.
+- Document + Text becomes a PDF capture with the recognized text as its content.
+
+If a save fails, Lens shows why and keeps the pages in **Review scan** so you can try again. When a file fails to upload, Lens removes the files from that scan it already uploaded, and discards a note or journal day it created for the scan.
+
+## Scan text
+
+Scan text reads printed or handwritten text through the live camera, without taking a photo.
+
+1. Start **Scan text** from one of the places in the table.
+2. Point the camera at the text. **Live preview** shows the text the camera reads now.
+3. Tap **Capture** to keep it. Tap a line in the camera view to keep only that line. Move to more text and tap **Append** to add it below.
+4. Edit the text in **Captured text** if you need to. **Clear** empties it.
+5. Tap **Insert**.
+
+When you tap **Insert** before you capture anything, Lens inserts the text in the live preview.
+
+In a note or a journal day, the text goes in at the cursor. A single paragraph replaces the selected text. Several paragraphs go in as paragraphs after the block. One undo removes all of it.
+
+From the Notes **+** menu or a journal day's **…** menu, the text saves as text, the same as **Text only (OCR)**. If that save fails, the text goes into Quick Capture instead, so it is not lost.
+
+### Devices that cannot scan live text
+
+Scan text needs a camera that supports Live Text. The iOS Simulator and older devices have none.
+
+- The Quick Capture button, the Inbox composer, the Notes **+** menu, the journal day menu and <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> hide **Scan text** on those devices.
+- In a note or journal day, **Scan text** still shows. It opens a notice that live scanning is unavailable, with **Choose photo for OCR**. That opens Lens on your photo library, so you can pick a photo and save its text with **Text only (OCR)**.
+
+When camera access is off, Scan text offers **Open Settings**. When a device profile or Screen Time blocks the camera, it says so and offers no switch.
+
+## Text in attachments you already have
+
+A photo or PDF already in a note has text Lens can read.
+
+- Touch and hold the attachment, then choose **Extract text below**. Memry reads the text and adds it as paragraphs right after the attachment. One undo removes them.
+- Choose **Copy text** to put the text on the clipboard instead.
+
+Memry reads the first 30 pages of a PDF. While it works, the attachment shows "Reading text". It shows "No text found" when there is none. **Extract text below** appears only where you can edit the page. An image inside a table cell or a line of text offers **Copy text** only.
+
+### Live Text on images
+
+On a device that supports Live Text, you can select the text in an image inside a note, as you would in Photos. Touch and hold a word to select it and copy it. Touch and hold elsewhere on the image for the attachment menu.
+
+## Search scans offline
+
+Memry finds the words inside the PDFs and images in your notes, journal days and Inbox captures. A match brings up the note, the day or the capture in [search](/user-guide/search#on-iphone).
+
+- The app reads attachments in the background, at low priority, and only while it is open. It pauses when you leave the app and continues where it stopped.
+- A PDF page that already has a text layer, such as a Lens searchable PDF, is read from that layer. Other pages, photos and screenshots go through on-device text recognition.
+- A file is read only once it is downloaded to the device. An attachment that has not synced to this device yet becomes searchable after it arrives.
+- The first pages of a long PDF are searchable before the rest are read.
+- A file whose contents change is read again. A file that could not be read is tried again a day later, or after an app update.
+
+The text lives in the search index on this device and does not sync. Each device reads its own copy of the files. All of it works offline.
+
+## Privacy
+
+- Text recognition runs on the device with Apple's Vision framework. No page, photo or recognized text goes to a server to be read.
+- Lens holds pages in memory until you save. Nothing is written or uploaded before you tap **Save**.
+- What you save syncs like any note, journal entry or Inbox capture, end-to-end encrypted (see [Cryptography](/architecture/cryptography)). The server stores only ciphertext.
+- Recognized text for search stays in the index on the device and never syncs.
+- When **Share Anonymous Usage Metrics** in **Settings > General** is on, Lens records the capture source, output mode, destination type, page count, outcome and duration of each scan. Its events have no field for recognized text, titles, file names or note IDs. Turning the setting off sends nothing. See [Observability & Telemetry](/architecture/observability).

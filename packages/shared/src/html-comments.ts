@@ -5,7 +5,7 @@ import {
   TABLE_LAYOUT_LINE_REGEX
 } from './block-markers.ts'
 import { parseLinkCardMarker } from './link-card-marker.ts'
-import { replaceMarkdownComments } from './markdown-code.ts'
+import { type LegacyReading, replaceMarkdownComments } from './markdown-code.ts'
 import { MASK_WORD } from './mask-word.ts'
 
 /**
@@ -40,9 +40,15 @@ const TOKEN_REGEX = new RegExp(`${TOKEN_PREFIX}([0-9a-f]*)X`, 'g')
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
+/**
+ * A token carries the comment's bytes, never another token: a scan that runs
+ * twice can read a comment around one the first scan masked, and one decode
+ * would leave the inner token in the document.
+ */
 export function encodeHtmlCommentToken(source: string): string {
   let hex = ''
-  for (const byte of encoder.encode(source)) hex += byte.toString(16).padStart(2, '0')
+  for (const byte of encoder.encode(decodeHtmlCommentTokens(source)))
+    hex += byte.toString(16).padStart(2, '0')
   return `${TOKEN_PREFIX}${hex}X`
 }
 
@@ -110,8 +116,8 @@ function isMemryMarker(comment: string, wholeLine: boolean): boolean {
  * back as the code block's own text (`parseMarkdownToBlocksRepaired`).
  * A `<!--` that never closes and opens an HTML block hides the rest of the
  * note in CommonMark, so only the opener becomes a node and the text after it
- * stays visible (BBF-101). `losslessTables: false` reads a table row the way
- * builds before lossless tables did (`replaceMarkdownComments`).
+ * stays visible (BBF-101). `legacy` reads the note as an earlier build did
+ * (`LegacyReading`).
  */
 /**
  * A `link-card` line is a marker only when it names a valid setting and sits
@@ -167,7 +173,7 @@ function linkParagraphFollows(
 
 export function maskHtmlComments(
   markdown: string,
-  { losslessTables = true }: { losslessTables?: boolean } = {}
+  { legacy = {} }: { legacy?: LegacyReading } = {}
 ): string {
   const follows = new Map<number, boolean>()
   const kept = markdown.replace(LINK_CARD_LINE, (line, offset: number) =>
@@ -181,6 +187,6 @@ export function maskHtmlComments(
       isMemryMarker(source, wholeLine) ? source : encodeHtmlCommentToken(source),
     '<!--',
     encodeHtmlCommentToken('<!--'),
-    !losslessTables
+    legacy
   ).replaceAll(LINK_CARD_KEEP, '<!--')
 }

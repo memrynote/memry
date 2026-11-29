@@ -47,6 +47,9 @@ final class EditorSession {
     /// Opens an attachment picker; `nil` hides the paperclip menu and the
     /// catalog's media rows.
     var attach: ((EditorAttachmentSource) -> Void)?
+    /// Where Scan text's result goes: the caret and the block's text as the
+    /// sheet opened, which has left the block by the time the text comes back.
+    @ObservationIgnored var scanTextTarget: ScanTextTarget?
     /// Uploads files dropped on a block, each into a block after it (#4357),
     /// through the pickers' path. `nil` where `attach` is: no drop is taken.
     @ObservationIgnored var attachDropped: (([NSItemProvider], _ after: String) -> Void)?
@@ -79,6 +82,11 @@ final class EditorSession {
     @ObservationIgnored var whiteboards: (any WhiteboardBoards)?
     /// The note's title, which names a new whiteboard.
     @ObservationIgnored var noteTitle: () -> String? = { nil }
+    /// Appends a block snapshot to another journal day (YYYY-MM-DD) and returns
+    /// that day's record id. `nil` hides "Move to journal day…".
+    @ObservationIgnored var appendToJournalDay: (@MainActor (_ snapshot: String, _ targetDate: String) async throws -> String)?
+    /// Called once a block lands on another journal day, e.g. to show a toast.
+    @ObservationIgnored var onMovedToJournalDay: (@MainActor (_ targetDate: String) -> Void)?
 
     // MARK: State the toolbar draws
 
@@ -122,6 +130,8 @@ final class EditorSession {
     private(set) var formatting = false
     /// A block waiting for the note picker (the `...` menu's Move to).
     private(set) var moveRequest: BlockMoveRequest?
+    /// A block waiting for the journal date picker ("Move to journal day…").
+    private(set) var moveToJournalRequest: BlockMoveRequest?
     /// Why the last Move to, or the last new whiteboard, did not land, for
     /// the page's alert.
     var failure: UserFacingError?
@@ -208,6 +218,13 @@ final class EditorSession {
     @ObservationIgnored private nonisolated(unsafe) var keyboardObservers: [NSObjectProtocol] = []
     /// Looks again while anything is presented over the page (`syncToolbar`).
     @ObservationIgnored private var coveredWatch: Timer?
+    /// The keys UIKit last reported: whether they are this app's, and on
+    /// which screen (#4344).
+    @ObservationIgnored private var keys: (local: Bool, screen: UIScreen?)?
+    /// The caret's line was in view as the keys began to move (`revealCaret`).
+    @ObservationIgnored private var caretShownBeforeKeys = true
+    /// A block took the caret and its line has not been revealed yet.
+    @ObservationIgnored private var revealPending = false
     @ObservationIgnored private var leaving: AnyCancellable?
     /// Background tasks held until their resign's writes land. Each resign
     /// ends only its own, so a later resign's write stays protected.
@@ -232,6 +249,7 @@ final class EditorSession {
                 let screen = note.object as? UIScreen
                 let isLocal = note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false
                 MainActor.assumeIsolated {
+                    self?.keys = (isLocal, screen)
                     // #4344: a keyboard on another screen, or another app's
                     // on this one (Split View, Stage Manager), says nothing
                     // about this window's.
@@ -257,11 +275,15 @@ final class EditorSession {
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     self.syncToolbar()
+                    self.placeToolbar()
+                    self.keys = (isLocal, screen)
                     // #4344, as for the keys showing: only this window's keys.
-                    guard name == UIResponder.keyboardDidChangeFrameNotification, isLocal, self.panel == .none,
-                          let screen, screen === self.field?.textView.window?.windowScene?.screen
+                    guard isLocal, self.panel == .none, let screen, screen === self.field?.textView.window?.windowScene?.screen
                     else { return }
-                    DispatchQueue.main.async { [weak self] in self?.revealCaret() }
+                    guard name == UIResponder.keyboardDidChangeFrameNotification else {
+                        return self.caretShownBeforeKeys = self.caretLineShown()
+                    }
+                    DispatchQueue.main.async { [weak self] in self?.revealCaret(afterKeysMoved: true) }
                 }
             }
         }
@@ -309,31 +331,62 @@ final class EditorSession {
     }
 
     /// Scrolls the page until the line with the caret clears the toolbar.
-    /// The page's bottom inset counts the keys and not the toolbar above
-    /// them, so the reveals UIKit runs for each keyboard change leave a line
-    /// under the toolbar: on an iPad mini in landscape, a new note's first
-    /// line after Return in the title. This one runs after them, a turn
-    /// later: one of them still reveals the title's caret. Only a line on
-    /// screen that the toolbar covers moves: a page the user scrolled away
-    /// from the caret stays where it is as the keys change.
-    private func revealCaret() {
-        guard let textView = field?.textView, textView.isFirstResponder, accessory.window != nil,
-              let caret = textView.selectedTextRange?.end
-        else { return }
-        var ancestor = textView.superview
-        while let view = ancestor, !Self.scrollsVertically(view) { ancestor = view.superview }
-        guard let page = ancestor as? UIScrollView else { return }
-        var line = textView.convert(textView.caretRect(for: caret), to: page)
+    /// The reveals UIKit runs for each keyboard change leave the line under
+    /// the toolbar or the keys: on an iPad mini in landscape, a new note's
+    /// first line after Return in the title. This one runs after them, a turn
+    /// later: one of them still reveals the title's caret. The page's bottom
+    /// inset counts the keys and, once UIKit has sized it, the toolbar too.
+    /// Only a line inside the page that the toolbar or the keys cover moves.
+    /// After the keys move, only a line that was in view as they began to,
+    /// or one a block took the caret on and not yet revealed: a page the
+    /// user scrolled away from the caret stays where it is as the keys
+    /// change.
+    private func revealCaret(afterKeysMoved: Bool) {
+        guard accessory.window != nil, let (page, line) = caretLine() else { return }
+        let wanted = !afterKeysMoved || caretShownBeforeKeys || revealPending
+        revealPending = false
         let toolbarTop = accessory.convert(accessory.bounds, to: page).minY
-        let visible = page.bounds.inset(by: page.adjustedContentInset)
-        guard visible.minY <= line.minY, line.maxY <= visible.maxY, line.maxY > toolbarTop else { return }
-        line.size.height += visible.maxY - toolbarTop
-        page.scrollRectToVisible(line, animated: true)
+        let insets = page.adjustedContentInset
+        let inside = page.bounds.inset(by: UIEdgeInsets(top: insets.top, left: 0, bottom: 0, right: 0))
+        guard wanted, inside.minY <= line.minY, line.maxY <= inside.maxY, line.maxY > toolbarTop else { return }
+        var shown = line
+        shown.size.height += max(0, page.bounds.maxY - insets.bottom - toolbarTop)
+        page.scrollRectToVisible(shown, animated: true)
     }
 
-    private static func scrollsVertically(_ view: UIView) -> Bool {
-        guard let scrollView = view as? UIScrollView else { return false }
-        return scrollView.alwaysBounceVertical || scrollView.contentSize.height > scrollView.bounds.height
+    /// The caret's line clears the page's top inset, the keys and the
+    /// toolbar. Without a caret line to read, it counts as shown.
+    private func caretLineShown() -> Bool {
+        guard let (page, line) = caretLine() else { return true }
+        let insets = page.adjustedContentInset
+        var bottom = page.bounds.maxY - insets.bottom
+        if accessory.window != nil { bottom = min(bottom, accessory.convert(accessory.bounds, to: page).minY) }
+        return line.minY >= page.bounds.minY + insets.top && line.maxY <= bottom
+    }
+
+    /// The page holding the caret, and the caret's line in it.
+    private func caretLine() -> (page: UIScrollView, line: CGRect)? {
+        guard let textView = field?.textView, textView.isFirstResponder,
+              let caret = textView.selectedTextRange?.end, let page = Self.page(holding: textView)
+        else { return nil }
+        return (page, textView.convert(textView.caretRect(for: caret), to: page))
+    }
+
+    /// The vertically scrolling page `view` sits in.
+    static func page(holding view: UIView) -> UIScrollView? {
+        var ancestor = view.superview
+        while let candidate = ancestor {
+            if let page = candidate as? UIScrollView,
+               page.alwaysBounceVertical || page.contentSize.height > page.bounds.height { return page }
+            ancestor = candidate.superview
+        }
+        return nil
+    }
+
+    /// The keys UIKit last reported are this app's, on `field`'s screen. Yes
+    /// before any report: a hardware keyboard may send none.
+    private func keysAreHere(for field: BlockField) -> Bool {
+        keys.map { $0.local && $0.screen === field.textView.window?.windowScene?.screen } ?? true
     }
 
     private func stopWatchingCover() {
@@ -369,7 +422,14 @@ final class EditorSession {
 
     // MARK: Input views
 
-    @ObservationIgnored lazy var accessory: UIView = floatingAccessory(EditorKeyboardToolbar(session: self))
+    @ObservationIgnored lazy var accessory: AccessoryStrip = floatingAccessory(EditorKeyboardToolbar(session: self))
+    /// Held here: an interaction holds its delegate weakly.
+    @ObservationIgnored private lazy var toolbarDrop = ToolbarNoteDrop(session: self)
+    /// The page takes a note dropped off its lines (`NotePageDrop`); the
+    /// journal keeps its line-only drop.
+    @ObservationIgnored var takesPageDrops = false
+    /// Notes dropped for a line that has not taken the caret yet.
+    @ObservationIgnored var pendingDrop: PendingNoteDrop?
     @ObservationIgnored private lazy var panelView: UIInputView = host(EditorPanelView(session: self), height: keyboardHeight)
 
     private func host<Content: View>(_ content: Content, height: CGFloat?) -> UIInputView {
@@ -406,11 +466,13 @@ final class EditorSession {
     /// redraw, which reloads the input views: the main thread never rested,
     /// and the menu took no tap. Auto Layout sizes the view from its content,
     /// which says when its height changes, as when a `[[` menu opens.
-    private func floatingAccessory<Content: View>(_ content: Content) -> UIView {
+    private func floatingAccessory<Content: View>(_ content: Content) -> AccessoryStrip {
         weak var hosted: UIView?
+        weak var strip: AccessoryStrip?
         let view = UIHostingConfiguration {
             content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in
                 hosted?.invalidateIntrinsicContentSize()
+                strip?.invalidateIntrinsicContentSize()
             }
         }
         .margins(.all, 0)
@@ -420,7 +482,10 @@ final class EditorSession {
         view.accessibilityIdentifier = "editor.keyboardToolbar"
         view.backgroundColor = .clear
         view.translatesAutoresizingMaskIntoConstraints = false
-        return view
+        let accessory = AccessoryStrip(toolbar: view)
+        accessory.addInteraction(UIDropInteraction(delegate: toolbarDrop))
+        strip = accessory
+        return accessory
     }
 
     nonisolated(unsafe) private static var hostingKey: UInt8 = 0
@@ -530,6 +595,14 @@ final class EditorSession {
         if let field {
             focusMemory.forget()
             self.field = field
+            placeToolbar()
+            placePendingDrop(in: field)
+            // With the keys already up, as after Return in the title, the
+            // keys do not move and no keyboard change reveals the line.
+            if panel == .none, keysAreHere(for: field) {
+                revealPending = true
+                DispatchQueue.main.async { [weak self] in self?.revealCaret(afterKeysMoved: false) }
+            }
             readFocusedBlock(of: field)
             selectionChanged(in: field)
         } else {
@@ -1105,6 +1178,31 @@ final class EditorSession {
         moveRequest = nil
     }
 
+    var canMoveToJournal: Bool {
+        guard let focusedBlockId else { return false }
+        return canMoveBlockToJournal(focusedBlockId)
+    }
+
+    func canMoveBlockToJournal(_ blockId: String) -> Bool {
+        guard model != nil, appendToJournalDay != nil else { return false }
+        let blocks = blocks()
+        guard let index = blocks.firstIndex(where: { $0.id == blockId }) else { return false }
+        return !Self.carriesAttachment(at: index, in: blocks)
+    }
+
+    /// Opens the calendar sheet to move `blockId` (or the focused block) to
+    /// another day's journal. Dismisses the keyboard first so pending typing
+    /// lands before the snapshot is taken.
+    func requestMoveToJournal(_ blockId: String? = nil) {
+        guard let id = blockId ?? focusedBlockId, canMoveBlockToJournal(id) else { return }
+        dismissKeyboard()
+        moveToJournalRequest = BlockMoveRequest(blockId: id)
+    }
+
+    func cancelMoveToJournal() {
+        moveToJournalRequest = nil
+    }
+
     // MARK: Dates
 
     /// Opens the editor for a tapped date or reminder chip.
@@ -1237,7 +1335,102 @@ final class EditorSession {
         }
     }
 
-    // MARK: Nesting and attachments
+    /// Moves the requested block (with its props and nested children) to
+    /// `targetDate`'s journal entry, relinking any moved task blocks to the
+    /// target day's record id.
+    func moveToJournalDay(_ targetDate: String) {
+        guard let request = moveToJournalRequest, let append = appendToJournalDay else { return }
+        moveToJournalRequest = nil
+        enqueue { [weak self] in
+            guard let self, let model = self.model else { return }
+            let blocks = self.blocks()
+            let taskIds = blocks.firstIndex { $0.id == request.blockId }
+                .map { Self.taskIds(at: $0, in: blocks) } ?? []
+            let outcome = await model.moveBlock(request.blockId, toJournalDay: targetDate, append: append)
+            if let failure = outcome.failure {
+                self.failure = failure
+            } else {
+                if let targetId = outcome.targetId, let relink = self.relinkTask {
+                    for taskId in taskIds { await relink(taskId, targetId) }
+                }
+                self.onMovedToJournalDay?(targetDate)
+            }
+            await self.didChange()
+        }
+    }
+
+    /// Cancels or restores a checklist item without deleting it. Canceling a
+    /// checked item also clears `checked` so the two states never collide;
+    /// undo restores both.
+    func toggleChecklistCanceled(_ blockId: String) {
+        runBlockAction { [weak self] model in
+            guard let self else { return }
+            let block = self.blocks().first { $0.id == blockId }
+            guard block?.kind == "checkListItem" else { return }
+            let wasCanceled = block?.props.contains { $0.name == "canceled" && $0.value == "true" } ?? false
+            let wasChecked = block?.props.contains { $0.name == "checked" && $0.value == "true" } ?? false
+            let nextCanceled = !wasCanceled
+            let forward = BlockEdit.setProp(
+                blockId: blockId, name: "canceled", value: nextCanceled ? "true" : "false"
+            )
+            let backward = BlockEdit.setProp(
+                blockId: blockId, name: "canceled", value: wasCanceled ? "true" : "false"
+            )
+            var forwardProps: [BlockEdit] = []
+            var backwardAfter: [BlockEdit] = []
+            if nextCanceled && wasChecked {
+                forwardProps.append(.setProp(blockId: blockId, name: "checked", value: "false"))
+                backwardAfter.append(.setProp(blockId: blockId, name: "checked", value: "true"))
+            }
+            let step = EditorUndoStep(
+                name: nextCanceled ? TasksCopy.cancelChecklistItem : TasksCopy.restoreChecklistItem,
+                backward: backward,
+                forward: forward,
+                forwardProps: forwardProps,
+                backwardAfter: backwardAfter
+            )
+            await model.apply(step.forward)
+            for edit in step.forwardProps { await model.apply(edit) }
+            self.history.record(step)
+            if self.focusedBlockId == blockId {
+                self.focusedProps["canceled"] = nextCanceled ? "true" : "false"
+                if nextCanceled && wasChecked {
+                    self.focusedProps["checked"] = "false"
+                }
+            }
+        }
+    }
+
+    /// Taps on a checklist item's box: restores a canceled item, otherwise
+    /// toggles `checked`. Serialized behind typing and recorded on undo.
+    func toggleChecklistBox(_ blockId: String) {
+        runBlockAction { [weak self] model in
+            guard let self else { return }
+            let block = self.blocks().first { $0.id == blockId }
+            guard block?.kind == "checkListItem" else { return }
+            let wasCanceled = block?.props.contains { $0.name == "canceled" && $0.value == "true" } ?? false
+            if wasCanceled {
+                let step = EditorUndoStep.prop(
+                    blockId: blockId, name: "canceled", from: "true", to: "false",
+                    label: TasksCopy.restoreChecklistItem
+                )
+                await model.apply(step.forward)
+                self.history.record(step)
+                if self.focusedBlockId == blockId { self.focusedProps["canceled"] = "false" }
+                return
+            }
+            let wasChecked = block?.props.contains { $0.name == "checked" && $0.value == "true" } ?? false
+            let nextValue = wasChecked ? "false" : "true"
+            let step = EditorUndoStep.prop(
+                blockId: blockId, name: "checked",
+                from: wasChecked ? "true" : "false", to: nextValue,
+                label: wasChecked ? TasksCopy.taskNotDone : TasksCopy.taskDone
+            )
+            await model.apply(step.forward)
+            self.history.record(step)
+            if self.focusedBlockId == blockId { self.focusedProps["checked"] = nextValue }
+        }
+    }
 
     /// Nests the caret's block under its previous sibling (`true`), or lifts
     /// it out a level; the core refuses an indent with nothing to nest under.
@@ -1255,7 +1448,11 @@ final class EditorSession {
     /// already on screen.
     func openAttachment(_ source: EditorAttachmentSource) {
         guard let attach else { return }
-        if let field { commit(field) }
+        if source == .scanText {
+            scanTextTarget = field.map(scanTarget(committing:))
+        } else if let field {
+            commit(field)
+        }
         enqueue { attach(source) }
     }
 

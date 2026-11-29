@@ -6,6 +6,41 @@ const OTP_EXPIRY_SECONDS = 600
 const MAX_ATTEMPTS = 5
 const MAX_EMAIL_REQUESTS = 3
 const EMAIL_WINDOW_SECONDS = 600
+const STAGING_TEST_OTP_RE = /^\d{6}$/
+
+export interface StagingTestOtpConfig {
+  ENVIRONMENT?: string
+  STAGING_TEST_OTP_EMAIL?: string
+  STAGING_TEST_OTP_CODE?: string
+}
+
+const resolveStagingTestOtp = (
+  env: StagingTestOtpConfig
+): { email: string; code: string } | null => {
+  if (env.ENVIRONMENT !== 'staging' && env.ENVIRONMENT !== 'development') return null
+  const rawEmail = env.STAGING_TEST_OTP_EMAIL?.trim()
+  const rawCode = env.STAGING_TEST_OTP_CODE?.trim()
+  if (!rawEmail || !rawCode || !STAGING_TEST_OTP_RE.test(rawCode)) return null
+  return { email: normalizeEmail(rawEmail), code: rawCode }
+}
+
+export const hasStagingTestOtp = (env: StagingTestOtpConfig): boolean =>
+  resolveStagingTestOtp(env) !== null
+
+export const isStagingTestOtpEmail = (env: StagingTestOtpConfig, email: string): boolean => {
+  const config = resolveStagingTestOtp(env)
+  return config !== null && normalizeEmail(email) === config.email
+}
+
+export const matchesStagingTestOtp = async (
+  env: StagingTestOtpConfig,
+  email: string,
+  code: string
+): Promise<boolean> => {
+  const config = resolveStagingTestOtp(env)
+  if (!config || normalizeEmail(email) !== config.email) return false
+  return constantTimeCompare(code, config.code)
+}
 
 const MAX_UNBIASED = 4_294_000_000
 

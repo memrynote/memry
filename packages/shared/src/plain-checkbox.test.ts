@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  hasCanceledCheckboxMarker,
   hasPlainCheckboxMarker,
   normalizePlainCheckboxes,
   withPlainCheckboxMarkers,
@@ -94,6 +95,48 @@ describe('plain checkbox marker', () => {
 
   it('reads the marker off raw line text', () => {
     expect(hasPlainCheckboxMarker('Passport {check} ')).toBe(true)
+    expect(hasPlainCheckboxMarker('Passport {check} {canceled}')).toBe(true)
     expect(hasPlainCheckboxMarker('{check} the oven')).toBe(false)
+    expect(hasCanceledCheckboxMarker('Old errand {canceled} ')).toBe(true)
+    expect(hasCanceledCheckboxMarker('Old errand {canceled} {check}')).toBe(true)
+    expect(hasCanceledCheckboxMarker('{canceled} the meeting')).toBe(false)
+  })
+
+  it('parses, serializes, and round-trips `{canceled}` alone and beside `{check}`', () => {
+    const input: PlainCheckboxBlock[] = [
+      {
+        type: 'checkListItem',
+        props: { checked: false },
+        content: [text('Old errand {canceled}')]
+      },
+      {
+        type: 'checkListItem',
+        props: { checked: false },
+        content: [text('Passport {check} {canceled}')]
+      },
+      {
+        type: 'checkListItem',
+        props: { checked: false },
+        content: [text('Reversed {canceled} {check}')]
+      }
+    ]
+
+    const { blocks: parsed, didChange } = normalizePlainCheckboxes(input)
+    expect(didChange).toBe(true)
+    expect(parsed[0].props).toEqual({ checked: false, canceled: true })
+    expect(parsed[0].content).toEqual([text('Old errand')])
+    expect(parsed[1].props).toEqual({ checked: false, plain: true, canceled: true })
+    expect(parsed[1].content).toEqual([text('Passport')])
+    expect(parsed[2].props).toEqual({ checked: false, plain: true, canceled: true })
+    expect(parsed[2].content).toEqual([text('Reversed')])
+
+    const marked = withPlainCheckboxMarkers(parsed)
+    expect(marked[0].content).toEqual([text('Old errand'), text(' {canceled}')])
+    expect(marked[1].content).toEqual([text('Passport'), text(' {check} {canceled}')])
+    expect(marked[2].content).toEqual([text('Reversed'), text(' {check} {canceled}')])
+
+    const back = normalizePlainCheckboxes(marked).blocks
+    expect(back[0].props).toEqual({ checked: false, canceled: true })
+    expect(back[1].props).toEqual({ checked: false, plain: true, canceled: true })
   })
 })

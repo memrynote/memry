@@ -19,6 +19,9 @@ struct NotesCreateButton: View {
     let newFolder: () -> Void
     /// `nil` hides "From template" (no templates, or no way to write one).
     var fromTemplate: (() -> Void)?
+    /// Lens (#5981): `nil` hides each scan.
+    var scanDocument: (() -> Void)?
+    var scanText: (() -> Void)?
     /// In the split view's list column toolbar (`DESIGN.md` › Tablet, D4):
     /// `square.and.pencil`, drawn by the toolbar rather than as a glass disc.
     var inToolbar = false
@@ -35,6 +38,18 @@ struct NotesCreateButton: View {
             if let fromTemplate {
                 Button(NotesCreateCopy.fromTemplate, systemImage: "doc.on.doc") { usedMenu(fromTemplate) }
                     .accessibilityIdentifier("notes.create.template")
+            }
+            Section {
+                if let scanDocument {
+                    Button(LensEntryCopy.scanDocument, systemImage: LensEntryCopy.scanDocumentSymbol) {
+                        usedMenu(scanDocument)
+                    }
+                        .accessibilityIdentifier("notes.create.scanDocument")
+                }
+                if let scanText {
+                    Button(LensEntryCopy.scanText, systemImage: LensEntryCopy.scanTextSymbol) { usedMenu(scanText) }
+                        .accessibilityIdentifier("notes.create.scanText")
+                }
             }
         } label: {
             if inToolbar {
@@ -63,6 +78,8 @@ struct NotesCreateButton: View {
             if let fromTemplate {
                 Button(NotesCreateCopy.fromTemplate) { usedMenu(fromTemplate) }
             }
+            if let scanDocument { Button(LensEntryCopy.scanDocument) { usedMenu(scanDocument) } }
+            if let scanText { Button(LensEntryCopy.scanText) { usedMenu(scanText) } }
         }
         .accessibilityIdentifier("notes.addButton")
     }
@@ -116,6 +133,7 @@ private struct NotesCreateControl: ViewModifier {
     @State private var isNamingFolder = false
     @State private var draftFolderName = ""
     @State private var isPickingTemplate = false
+    @Environment(\.openLens) private var openLens
 
     func body(content: Content) -> some View {
         content
@@ -163,8 +181,17 @@ private struct NotesCreateControl: ViewModifier {
                 isNamingFolder = true
             },
             fromTemplate: { isPickingTemplate = true },
+            scanDocument: openLens.map { open in { open(.document(newNote, from: .notes)) } },
+            scanText: openLens.flatMap { open in
+                LensEntryAvailability.liveText ? { open(.text(.save(newNote), from: .notes)) } : nil
+            },
             inToolbar: inToolbar
         )
+    }
+
+    /// A scan's new note, where this list's "+" makes one.
+    private var newNote: LensDestination {
+        .newNote(title: "", folderPath: folderPath)
     }
 }
 
@@ -187,7 +214,7 @@ enum NotesCreateCopy {
     static let newNote = "New note"
     static let newFolder = "New folder"
     static let fromTemplate = "From template…"
-    static let holdHint = "Hold for a new folder or a note from a template"
+    static let holdHint = "Hold for a new folder, a note from a template, or a scan"
     static let tipTitle = "Hold + for more"
     static let tipMessage = "Make a folder, or start a note from a template."
 }

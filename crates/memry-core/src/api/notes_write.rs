@@ -26,10 +26,8 @@
 use std::sync::Arc;
 
 use crate::api::errors::{AuthError, PropertyWriteError, StorageError};
-use crate::crdt::body_edit::{self, BlockEdit};
+use crate::crdt::body_edit::BlockEdit;
 use crate::crdt::errors::CrdtError;
-use crate::crdt::registry::UpdateSink;
-use crate::crdt::{DocumentRegistry, update_log};
 use crate::crypto::{keys, sodium};
 use crate::domain::body_write;
 use crate::domain::bookmarks;
@@ -239,15 +237,7 @@ impl NotesWriter {
                 if !crate::domain::reads::note_exists(conn, &note_id) {
                     return Ok(Ok(None));
                 }
-                let read = || -> Result<Option<String>, CrdtError> {
-                    let sink: UpdateSink = Arc::new(|_, _| {});
-                    let document = DocumentRegistry::new(&device_id, sink).get_or_open(&note_id)?;
-                    for blob in update_log::load_plan(conn, &note_id)?.blobs() {
-                        document.apply_durable_update(blob)?;
-                    }
-                    body_edit::snapshot_block(&document, &block_id).map(Some)
-                };
-                Ok(read())
+                Ok(body_write::snapshot_block(conn, &note_id, &block_id, &device_id).map(Some))
             })
             .map_err(CrdtError::from)?
     }

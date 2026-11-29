@@ -178,23 +178,20 @@ fn is_link_reference_definition(line: &str) -> bool {
 /// superset of the line shapes desktop claims outside BlockNote's parser or
 /// that BlockNote turns into a block this seed does not build.
 pub(super) fn line_fallback(line: &str) -> Option<&'static str> {
-    let chars: Vec<char> = line.chars().collect();
-    if chars.windows(2).any(|pair| {
-        pair[0] == '<' && (pair[1].is_ascii_alphabetic() || matches!(pair[1], '/' | '!' | '?'))
-    }) {
-        return Some("HTML");
-    }
     if super::mentions::undecided(line) {
         return Some("mention or date token this port cannot decide");
     }
     if line.contains("{task:") {
         return Some("task block");
     }
-    // Desktop strips the marker into the `plain` prop
-    // (`shared/src/plain-checkbox.ts`); kept as text it would be a line the
+    // Desktop strips the marker into the `plain` / `canceled` props
+    // (`shared/src/plain-checkbox.ts`); kept as text they would be lines the
     // user never typed.
     if line.contains("{check}") {
         return Some("plain checkbox");
+    }
+    if line.contains("{canceled}") {
+        return Some("canceled checkbox");
     }
     if line == ">" || line.starts_with("> >") {
         return Some("structured quote");

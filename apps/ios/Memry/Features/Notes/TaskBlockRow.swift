@@ -17,6 +17,7 @@ struct TaskBlockRow: View {
     let title: String
     let isChecked: Bool
     let card: TaskCard?
+    var moveToJournal: (() -> Void)?
 
     @Environment(\.noteTasks) private var actions
 
@@ -76,6 +77,12 @@ struct TaskBlockRow: View {
                 Button(action: open) {
                     Label(TasksCopy.openInTasks, systemImage: "arrow.up.forward.square")
                 }
+            }
+            if let moveToJournal {
+                Button(action: moveToJournal) {
+                    Label(TasksCopy.moveToJournalDay, systemImage: "calendar")
+                }
+                .accessibilityIdentifier("tasks.noteBlock.moveToJournal")
             }
         }
     }
@@ -143,6 +150,9 @@ struct TaskBlockRow: View {
                     }
                     if let open = row.open {
                         Button(TasksCopy.openInTasks, action: open)
+                    }
+                    if let moveToJournal = row.moveToJournal {
+                        Button(TasksCopy.moveToJournalDay, action: moveToJournal)
                     }
                 }
         }

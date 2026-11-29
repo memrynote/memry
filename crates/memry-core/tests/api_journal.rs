@@ -491,3 +491,108 @@ fn a_revived_day_pushes_a_body_a_fresh_device_can_read_without_the_purged_one() 
     let local = journal.day(TODAY.into()).expect("day").expect("live");
     assert_eq!(local.id, "j2099-06-15");
 }
+
+#[test]
+fn moving_a_checklist_item_between_journal_days_preserves_props_and_children() {
+    let (_dir, vault, journal) = open("move-checklist-day");
+    let tomorrow = "2099-06-16";
+
+    assert_eq!(
+        journal
+            .block_snapshot(TODAY.into(), "c1".into())
+            .expect("empty day snapshot"),
+        None,
+        "reading a missing day's snapshot creates nothing"
+    );
+    assert_eq!(journal.day(TODAY.into()).expect("still none"), None);
+
+    journal
+        .edit_day(
+            TODAY.into(),
+            BlockEdit::InsertBlock {
+                kind: "checkListItem".into(),
+                after_block_id: None,
+                text: "Call dentist".into(),
+                new_block_id: "c1".into(),
+            },
+        )
+        .expect("insert checkListItem");
+    journal
+        .edit_day(
+            TODAY.into(),
+            BlockEdit::SetProp {
+                block_id: "c1".into(),
+                name: "canceled".into(),
+                value: "true".into(),
+            },
+        )
+        .expect("cancel item");
+    journal
+        .edit_day(
+            TODAY.into(),
+            BlockEdit::InsertBlock {
+                kind: "checkListItem".into(),
+                after_block_id: Some("c1".into()),
+                text: "Ask about Tuesday".into(),
+                new_block_id: "c2".into(),
+            },
+        )
+        .expect("insert child");
+    journal
+        .edit_day(
+            TODAY.into(),
+            BlockEdit::Indent {
+                block_id: "c2".into(),
+            },
+        )
+        .expect("indent child");
+
+    let snapshot = journal
+        .block_snapshot(TODAY.into(), "c1".into())
+        .expect("snapshot")
+        .expect("live day");
+    let moved = journal
+        .append_block_snapshot(tomorrow.into(), snapshot)
+        .expect("append to tomorrow");
+    assert!(moved.created && moved.changed);
+    assert_eq!(moved.id, "j2099-06-16");
+
+    journal
+        .edit_day(
+            TODAY.into(),
+            BlockEdit::Delete {
+                block_id: "c1".into(),
+            },
+        )
+        .expect("delete from today");
+
+    let source_blocks = vault
+        .notes()
+        .blocks("j2099-06-15".into())
+        .expect("source blocks")
+        .expect("some");
+    assert!(
+        source_blocks.is_empty(),
+        "source block and child removed: {source_blocks:?}"
+    );
+
+    let target_blocks = vault
+        .notes()
+        .blocks(moved.id)
+        .expect("target blocks")
+        .expect("some");
+    assert_eq!(target_blocks.len(), 2);
+    assert_eq!(target_blocks[0].kind, "checkListItem");
+    assert_eq!(text_of(&target_blocks[0]), "Call dentist");
+    assert!(
+        target_blocks[0]
+            .props
+            .iter()
+            .any(|p| p.name == "canceled" && p.value == "true"),
+        "canceled prop survives move: {:?}",
+        target_blocks[0].props
+    );
+    assert_eq!(target_blocks[1].kind, "checkListItem");
+    assert_eq!(target_blocks[1].depth, 1);
+    assert_eq!(text_of(&target_blocks[1]), "Ask about Tuesday");
+}

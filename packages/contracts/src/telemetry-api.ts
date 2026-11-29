@@ -87,7 +87,9 @@ export const TelemetryEventNameSchema = z.enum([
   'home_board_customized',
   'reminder_created',
   'reminder_deleted',
-  'sync_bootstrap'
+  'sync_bootstrap',
+  'lens_scan_completed',
+  'lens_ocr_completed'
 ])
 
 export const TelemetrySurfaceSchema = z.enum([

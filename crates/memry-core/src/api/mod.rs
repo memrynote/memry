@@ -17,6 +17,7 @@ pub mod diagnostics;
 pub mod embedding_input_conformance;
 pub mod errors;
 pub mod feedback;
+pub mod file_text;
 pub mod inbox;
 pub mod inbox_conformance;
 pub mod inbox_enrich;

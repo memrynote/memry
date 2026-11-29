@@ -38,6 +38,7 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
     /// The session underneath. Held as the protocol so the whole type is
     /// testable against a scripted core.
     private let session: any AuthSessionProtocol
+    private let onSessionExpired: @Sendable () async -> Void
     private let onRevoked: @Sendable () async -> Bool
     /// One wipe, not one per concurrent caller. Fifteen calls can fail on the
     /// same revocation — chapter 02 §2.10 records exactly that shape for a dead
@@ -53,8 +54,16 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
     ///   not run — a locked keychain is the case — and the latch is then
     ///   released so the next refusal tries again. Latching on a failure would
     ///   leave a revoked phone holding its vault until it is relaunched.
-    init(session: any AuthSessionProtocol, onRevoked: @escaping @Sendable () async -> Bool) {
+    /// - Parameter onSessionExpired: publishes the core's state after a call
+    ///   failed with the session ended, so the sign-in screen replaces the one
+    ///   that made the call. Awaited for the same reason as `onRevoked`.
+    init(
+        session: any AuthSessionProtocol,
+        onSessionExpired: @escaping @Sendable () async -> Void,
+        onRevoked: @escaping @Sendable () async -> Bool
+    ) {
         self.session = session
+        self.onSessionExpired = onSessionExpired
         self.onRevoked = onRevoked
     }
 
@@ -66,7 +75,10 @@ final class RevocationWatch: AuthSessionProtocol, @unchecked Sendable {
             guard RevocationSignal.isRevocation(error) else {
                 // The overwhelmingly common path, and the one that must stay
                 // boring: a 503, a dropped connection, a rejected code. Nothing
-                // is deleted for any of them.
+                // is deleted for any of them. A refresh the server refused
+                // moved the core to `SessionExpired` (chapter 02 §2.10), and
+                // only that state is published: the core decided it.
+                if session.state() == .sessionExpired { await onSessionExpired() }
                 throw error
             }
             if claim() {
