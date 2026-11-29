@@ -239,7 +239,11 @@ fn stage(input: &VaultImportInput<'_>, paths: &Paths) -> Result<VaultStageReport
         &paths.staging,
     )?;
     let preflight = preflight::run(&sources)?;
-    journal_day_merges::refuse_local_folds(sources.conn(tables::SourceDb::Data), &input.docs)?;
+    journal_day_merges::refuse_local_folds(
+        sources.conn(tables::SourceDb::Data),
+        &input.vault_dir,
+        &input.docs,
+    )?;
     let mut writer = ImportWriter::create(&paths.staging)?;
     crash::point("stage:writer-created");
 
