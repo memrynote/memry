@@ -264,6 +264,8 @@ impl Reachability for Net {
 pub(crate) struct Attach {
     gate: Arc<SyncAttach>,
     recovered: broadcast::Sender<()>,
+    /// Keeps `recovered.send` infallible when the gate's own retry ended the hold first.
+    _recovered_rx: broadcast::Receiver<()>,
     net: Arc<Net>,
     attaches: Arc<AtomicUsize>,
     statuses: Arc<Mutex<Vec<SyncStatus>>>,
@@ -282,6 +284,7 @@ impl Attach {
                 net.as_ref(),
                 Arc::new(move |status: &SyncStatus| sink.lock().unwrap().push(status.clone())),
             )),
+            _recovered_rx: recovered.subscribe(),
             recovered,
             net,
             attaches: Arc::default(),
@@ -319,6 +322,18 @@ impl Attach {
             self.attaches(),
             0,
             "sync attached before the check answered"
+        );
+    }
+
+    /// Until the runtime check (`check_sync_start`) found the keychain unreadable and the gate
+    /// holds on it: the launch's device-key check and `info()` read the master key first, so a
+    /// read count cannot tell. A keychain answering from now on is read by the next check only.
+    async fn held_on_the_keychain(&self) {
+        self.held_until(|| !self.statuses.lock().unwrap().is_empty())
+            .await;
+        assert_eq!(
+            self.statuses.lock().unwrap()[0].error_category,
+            Some(SyncErrorCategory::KeychainUnavailable)
         );
     }
 }
@@ -394,10 +409,7 @@ async fn an_unreadable_keychain_holds_sync_until_it_answers_then_a_wrong_key_nev
     let attach = Attach::new(&s);
 
     let run = attach.run(&s, AttachTrigger::Launch);
-    // `info()` reads the master key, then the check does.
-    attach
-        .held_until(|| s.keychain.master_reads.load(Ordering::SeqCst) >= 2)
-        .await;
+    attach.held_on_the_keychain().await;
     assert!(heard.lock().unwrap().is_empty());
     s.keychain.master_unreadable.store(false, Ordering::SeqCst);
     attach.recovered.send(()).unwrap();
@@ -422,9 +434,7 @@ async fn an_unreadable_keychain_with_the_right_key_attaches_once_it_answers() {
     let attach = Attach::new(&s);
 
     let run = attach.run(&s, AttachTrigger::Launch);
-    attach
-        .held_until(|| s.keychain.master_reads.load(Ordering::SeqCst) >= 2)
-        .await;
+    attach.held_on_the_keychain().await;
     s.keychain.master_unreadable.store(false, Ordering::SeqCst);
     attach.recovered.send(()).unwrap();
     run.await.unwrap();

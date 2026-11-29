@@ -20,11 +20,12 @@ use memry_core::api::errors::AuthError;
 use memry_core::crypto::keys;
 use memry_core::seams::secure_store::SecureStoreKey;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
 use super::teardown::Reason;
 use super::{AccountError, AccountService};
+use crate::registry::config::{AppConfig, ConfigError};
 use crate::session::Session;
 
 /// `AccountKeyCheck`.
@@ -51,9 +52,10 @@ pub enum AccountKeyCheck {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceKeyCheck {
     /// No registered device, or both keys are here and the signing key is the registered one (or
-    /// no registered key was recorded, as Electron's `signingPublicKey` column can be null).
+    /// no registered key was recorded: an install registered before it was recorded).
     Kept,
-    /// A key read failed: Electron's `readKeyForIntegrity` skips the whole integrity check.
+    /// A key read failed (`readKeyForIntegrity`), or the signing key is not 64 bytes (the throw of
+    /// `getDevicePublicKey`): Electron skips the rest of the integrity check.
     Unreadable,
     /// Signed out the `integrity` way: the master key or the signing key is gone, or the signing
     /// key is not the one this device registered (#2218), so the device must register again.
@@ -232,15 +234,16 @@ impl AccountService {
                     "the signing key is missing from the keychain but the device is registered",
                 ));
             };
-            let held = signing_public_key(&Zeroizing::new(signing));
-            Ok(match (registered, held) {
-                (Some(registered), Some(held)) if registered != held => Some(
+            // `crypto_sign_ed25519_sk_to_pk` throws on a key that is not 64 bytes, and
+            // `checkSyncIntegrity`'s catch ends the check there.
+            let Some(held) = signing_public_key(&Zeroizing::new(signing)) else {
+                tracing::error!(scope = "Sync", "the device signing key is malformed");
+                return Err(());
+            };
+            Ok(match registered {
+                Some(registered) if registered != held => Some(
                     "the keychain's signing key is not the key this device is registered under",
                 ),
-                (Some(_), None) => {
-                    tracing::error!(scope = "Sync", "the device signing key is malformed");
-                    None
-                }
                 _ => None,
             })
         })
@@ -388,10 +391,31 @@ impl AccountService {
 }
 
 /// `memry-config.json` `sync` key for the public half of the signing key this device registered
-/// with, base64 as Electron's `sync_devices.signing_public_key` (data migration 0012). Absent on
-/// installs registered before it was recorded, which skip the mismatch check as Electron does for
-/// a null column.
+/// with, base64 as Electron's `sync_devices.signing_public_key` (data migration 0012, NOT NULL
+/// since 0013). Recorded at registration and from the row an Electron import read; absent on
+/// installs registered before it was recorded, which skip the mismatch check.
 const SIGNING_PUBLIC_KEY: &str = "signingPublicKey";
+
+/// Records the registered signing key an Electron import read from the vault's current-device
+/// row, after the import matched it with the keychain's key. Best effort, as
+/// [`AccountService::record_signing_key`]: a key that cannot be recorded only skips the check.
+pub fn record_imported_signing_key(config: &AppConfig, key: &str) {
+    let recorded = config.update(|config| {
+        let sync = config
+            .entry("sync")
+            .or_insert_with(|| Value::Object(Map::new()));
+        if let Value::Object(sync) = sync {
+            sync.insert(SIGNING_PUBLIC_KEY.into(), Value::from(key));
+        }
+        Ok::<_, ConfigError>(())
+    });
+    if let Err(error) = recorded {
+        tracing::warn!(
+            scope = "ElectronImport",
+            "the registered signing key could not be recorded: {error}"
+        );
+    }
+}
 
 /// `getDevicePublicKey`: libsodium keeps the public key in the tail of the 64-byte secret key.
 fn signing_public_key(secret: &[u8]) -> Option<String> {

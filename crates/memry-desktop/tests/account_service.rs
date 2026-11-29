@@ -131,7 +131,6 @@ pub(crate) struct Keychain {
     master_locked: bool,
     /// The master key read errs (a keychain that does not answer) while set.
     pub(crate) master_unreadable: AtomicBool,
-    pub(crate) master_reads: std::sync::atomic::AtomicUsize,
     /// The device signing key read errs while set.
     pub(crate) signing_unreadable: AtomicBool,
     pub(crate) access_locked: AtomicBool,
@@ -143,9 +142,6 @@ pub(crate) struct Keychain {
 
 impl SecureStore for Keychain {
     fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
-        if key == SecureStoreKey::MasterKey {
-            self.master_reads.fetch_add(1, Ordering::SeqCst);
-        }
         if (key == SecureStoreKey::MasterKey
             && (self.master_locked || self.master_unreadable.load(Ordering::SeqCst)))
             || (key == SecureStoreKey::AccessToken && self.access_locked.load(Ordering::SeqCst))

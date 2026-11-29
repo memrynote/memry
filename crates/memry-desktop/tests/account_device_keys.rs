@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use memry_core::api::auth::AuthState;
 use memry_core::crypto::{keys, sodium};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_desktop::account::VaultRecoveryReason;
 use memry_desktop::account::sync_attach::AttachTrigger;
 use serde_json::{Value, json};
 
@@ -132,6 +133,35 @@ async fn an_unreadable_signing_key_deletes_nothing() {
 
     assert_eq!(attach.attaches(), 1);
     assert_eq!(s.account.session().state(), AuthState::Registered);
+    for key in ALL {
+        assert!(s.keychain.has(key), "{key:?} was deleted");
+    }
+}
+
+/// `getDevicePublicKey` throws on a signing key that is not 64 bytes, and `checkSyncIntegrity`'s
+/// catch ends it before the account step: the session stays, and the runtime's account check
+/// asks for recovery on a wrong master key instead of the launch's integrity sign-out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_malformed_signing_key_skips_the_integrity_check_and_keeps_the_session() {
+    let s = signed_in();
+    set_sync(
+        &s,
+        json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
+                "accountKeyVerifier": verifier([1; 32]), "signingPublicKey": held_public_key() }),
+    );
+    s.keychain
+        .set(SecureStoreKey::DeviceSigningKey, vec![7; 32])
+        .unwrap();
+    let heard = listen(&s);
+
+    let attach = launch(&s).await;
+
+    assert_eq!(attach.attaches(), 0);
+    assert_eq!(s.account.session().state(), AuthState::Registered);
+    assert_eq!(
+        *heard.lock().unwrap(),
+        vec![VaultRecoveryReason::VaultKeyMismatch]
+    );
     for key in ALL {
         assert!(s.keychain.has(key), "{key:?} was deleted");
     }
