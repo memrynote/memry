@@ -4,6 +4,7 @@
 //! | ------------------------------------------------------ | ----------------------------------- |
 //! | a text capture writes desktop's full row and queues it | `captureTextItem`, full-row push    |
 //! | a duplicate text or link comes back unless forced      | `findDuplicateBy*`, `force`         |
+//! | a tagged text capture writes its tags in the capture   | `insertItemWithTags`                |
 //! | a link capture awaits enrichment; x.com is social      | `captureLink`, `storeSocialMetadata`|
 //! | snooze, unsnooze, archive, unarchive push explicit null| `snooze.ts`, `crud.ts`              |
 //! | a resurface pass that cannot clear one clears none     | `processDueItems`, one transaction  |
@@ -854,4 +855,34 @@ fn filing_merges_tags_by_the_tag_fold() {
         Ok(())
     })
     .expect("merge");
+}
+
+/// `insertItemWithTags`: a text capture's tags land with it, one per tag identity, and stay off
+/// the push (tags never sync).
+#[test]
+fn a_tagged_text_capture_writes_its_tags_in_the_capture() {
+    let db = open("tagged");
+    db.call_blocking(|conn| {
+        let tags = ["work".to_owned(), "Work".to_owned(), "ideas".to_owned()];
+        let item = created(write::capture_text_tagged(
+            conn,
+            "[agent] tagged at capture",
+            Some("Tagged"),
+            Some("api"),
+            &tags,
+            true,
+            DEVICE,
+            NOW,
+        )?);
+        let mut stored = inbox::get(conn, &item.id)?.expect("the capture").tags;
+        stored.sort();
+        assert_eq!(stored, ["ideas", "work"]);
+        assert_eq!(item.title, "Tagged");
+        assert_eq!(
+            outbox(conn),
+            [("inbox".to_owned(), item.id.clone(), "upsert".to_owned())]
+        );
+        Ok(())
+    })
+    .expect("tagged");
 }

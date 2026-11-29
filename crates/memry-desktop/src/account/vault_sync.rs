@@ -237,7 +237,13 @@ impl SyncWiring {
         )
         .with_vault_root(open.path.clone())
         .with_first_sync(open.first_sync.clone())
-        .with_attachments(attachments);
+        .with_attachments(attachments)
+        .with_vault_recovery({
+            let account = Arc::clone(&self.account);
+            Arc::new(move |error| {
+                account.raise_vault_recovery_needed(error);
+            })
+        });
         let backend = match &self.tier {
             Some(tier) => backend
                 .with_own_writes(tier.own_files())

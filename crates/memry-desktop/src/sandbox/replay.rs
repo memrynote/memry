@@ -5,14 +5,16 @@
 //! target, so a failure or a crash never leaves a half-made vault and never touches the previous
 //! one:
 //! 1. The template's files are copied with their dates moved to today ([`super::rebase`]) and
-//!    every note id the template minted replaced by one the core minted. Two template files that
-//!    land on one path (two past-year journal days on Feb 28) keep the later note row's file,
-//!    as the generator's later write won.
-//! 2. Each markdown note that is not a journal day is created in the core under its new id,
+//!    every note and row id the template minted replaced by one the core minted. Two template
+//!    files that land on one path (two past-year journal days on Feb 28) keep the later note
+//!    row's file, as the generator's later write won.
+//! 2. The project, task, task activity, calendar event and Inbox rows are written into a new
+//!    core pair through the import writer, under minted ids ([`rows`]).
+//! 3. Each markdown note that is not a journal day is created in the core under its new id,
 //!    with the body its file gives it ([`notes`]). The open walk claims each note for its file
 //!    by folder, title and body (`identity::adopt`), so the ids in other notes' links hold. The
 //!    walk makes notes of journal days and other files, which no template text names by id.
-//! 3. The vault icon, then the rename. A previous sandbox is moved aside first and deleted only
+//! 4. The vault icon, then the rename. A previous sandbox is moved aside first and deleted only
 //!    once the new one is in place; a failed rename puts it back. An empty folder moved aside is
 //!    removed only while still empty, so a file added during the build stops the replay.
 //!
@@ -25,6 +27,7 @@
 
 mod notes;
 mod plan;
+mod rows;
 
 use std::fs;
 use std::io;
@@ -37,6 +40,7 @@ use memry_core::seams::secure_store::SecureStore;
 
 use super::{Manifest, Rebase, SandboxError, device_zone_name};
 use crate::registry::{config_lock, vault_icon};
+use crate::session::prepare_core_dir;
 use crate::vault::config as vault_config;
 
 pub use plan::{MAX_DEPTH, MAX_FILE_BYTES, MAX_FILES};
@@ -90,6 +94,12 @@ pub struct SeedCounts {
     pub files: usize,
     /// `.excalidraw` canvas files.
     pub canvases: usize,
+    /// Project records, the Inbox project included.
+    pub projects: usize,
+    pub tasks: usize,
+    pub task_activity: usize,
+    pub calendar_events: usize,
+    pub inbox_items: usize,
 }
 
 /// Replays `template` into `target`, which is created or (with `replace`) replaced. The
@@ -129,10 +139,17 @@ fn build(
     if let Some(rebase) = &rebase {
         rebase.manifest(&mut manifest);
     }
-    let plan = plan::plan(template, &manifest, rebase.as_ref(), |_| {
+    let row_ids = rows::mint_ids(&manifest);
+    let plan = plan::plan(template, &manifest, rebase.as_ref(), row_ids, |_| {
         NotesWriter::new_note_id()
     })?;
+    let mut counts = plan.counts;
+    let rows = rows::plan(&manifest, &plan.ids, &mut counts)?;
     plan.write(staging)?;
+    // The import writer creates the core pair, so it runs before the notes open it.
+    let core =
+        prepare_core_dir(staging, None).map_err(|error| SandboxError::Core(error.to_string()))?;
+    rows.write(&core, options.now.timestamp_millis())?;
     notes::create(staging, store, &plan.notes)?;
     vault_icon::adopt(
         staging,
@@ -151,7 +168,7 @@ fn build(
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => return Err(io_error(&lock, &error)),
     }
-    Ok(plan.counts)
+    Ok(counts)
 }
 
 fn parent_and_name(target: &Path) -> Result<(&Path, &str), SandboxError> {

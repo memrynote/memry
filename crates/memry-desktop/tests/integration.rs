@@ -20,6 +20,8 @@ mod svg_inert;
 mod unsplash_server;
 mod vault_env;
 
+#[path = "account_device_keys.rs"]
+mod account_device_keys;
 #[path = "account_key_check.rs"]
 mod account_key_check;
 #[path = "account_oauth.rs"]
@@ -241,6 +243,8 @@ mod image_processing;
 mod import_copy;
 #[path = "import_runner.rs"]
 mod import_runner;
+#[path = "import_task_writes.rs"]
+mod import_task_writes;
 #[path = "importer_bear.rs"]
 mod importer_bear;
 #[path = "importer_google_keep.rs"]
@@ -465,6 +469,8 @@ mod sanitize_svg_inert;
 mod sanitize_svg_untrusted;
 #[path = "sanitize_svg_vectors.rs"]
 mod sanitize_svg_vectors;
+#[path = "saved_filters_service.rs"]
+mod saved_filters_service;
 #[path = "seams_tls.rs"]
 mod seams_tls;
 #[path = "seams_transport.rs"]

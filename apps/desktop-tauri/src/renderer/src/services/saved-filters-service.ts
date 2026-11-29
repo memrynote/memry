@@ -1,9 +1,21 @@
 /**
- * Saved Filters service client.
- * Thin wrapper around window.api.savedFilters for type-safe access.
+ * Saved Filters service client: the saved-filter commands (`commands/saved_filters.rs`) in the
+ * shapes of Electron's `saved-filters:*` channels. A missing filter answers
+ * `{ success: false, error }`; a refused input or a storage failure rejects, as Electron's
+ * validated handlers do.
  *
  * @module services/saved-filters-service
  */
+
+import type { TaskFilterGroup } from '@memry/domain-tasks/filtering'
+import {
+  commands,
+  events,
+  type SavedFilterMutation,
+  type SavedFilterView,
+  type Value
+} from '../../../generated/bindings'
+import { subscribeToEvent } from './tauri-event'
 
 // ============================================================================
 // Types
@@ -64,6 +76,8 @@ export interface SavedFilter {
   id: string
   name: string
   config: SavedFilterConfig
+  /** Advanced rules beside `config`; null when the filter has none. */
+  expression: TaskFilterGroup | null
   position: number
   createdAt: string
 }
@@ -71,13 +85,63 @@ export interface SavedFilter {
 export interface SavedFilterCreateInput {
   name: string
   config: SavedFilterConfig
+  expression?: TaskFilterGroup | null
 }
 
 export interface SavedFilterUpdateInput {
   id: string
   name?: string
+  /** Merged key by key into the stored config, so keys a newer build wrote survive. */
   config?: SavedFilterConfig
+  starred?: boolean
+  expression?: TaskFilterGroup | null
   position?: number
+}
+
+// ============================================================================
+// Wire Shapes
+// ============================================================================
+
+// `config` and `expression` cross the command boundary as untyped JSON, verbatim as this or a peer's build
+// wrote it from SavedFilterConfigSchema and TaskFilterGroupSchema; the renderer reads it with defaults.
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- T is the caller's assertion about the stored JSON's shape
+function fromJson<T>(value: Value): T {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above: stored from the saved-filter schemas
+  return value as T
+}
+
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- any plain JSON object the command carries as is
+function toJson<T>(value: T): Value {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- a SavedFilterConfig or TaskFilterGroup is plain JSON
+  return value as Value
+}
+
+/** A filter as stored. */
+function toSavedFilter(view: SavedFilterView): SavedFilter {
+  return {
+    ...view,
+    config: fromJson<SavedFilterConfig>(view.config),
+    expression: view.expression === null ? null : fromJson<TaskFilterGroup>(view.expression)
+  }
+}
+
+function toMutation({ success, savedFilter, error }: SavedFilterMutation): {
+  success: boolean
+  savedFilter: SavedFilter | null
+  error?: string
+} {
+  return {
+    success,
+    savedFilter: savedFilter ? toSavedFilter(savedFilter) : null,
+    ...(error ? { error } : {})
+  }
+}
+
+function toResult({ success, error }: { success: boolean; error?: string | null }): {
+  success: boolean
+  error?: string
+} {
+  return error ? { success, error } : { success }
 }
 
 // ============================================================================
@@ -89,33 +153,54 @@ export const savedFiltersService = {
    * List all saved filters
    */
   list: async (): Promise<{ savedFilters: SavedFilter[] }> => {
-    return window.api.savedFilters.list()
+    const { savedFilters } = await commands.savedFiltersList()
+    return { savedFilters: savedFilters.map(toSavedFilter) }
   },
 
   /**
    * Create a new saved filter
    */
-  create: async (
-    input: SavedFilterCreateInput
-  ): Promise<{ success: boolean; savedFilter: SavedFilter | null; error?: string }> => {
-    return window.api.savedFilters.create(input)
-  },
+  create: async ({
+    expression,
+    ...input
+  }: SavedFilterCreateInput): Promise<{
+    success: boolean
+    savedFilter: SavedFilter | null
+    error?: string
+  }> =>
+    toMutation(
+      await commands.savedFiltersCreate({
+        name: input.name,
+        config: toJson(input.config),
+        ...(expression === undefined ? {} : { expression: expression && toJson(expression) })
+      })
+    ),
 
   /**
    * Update an existing saved filter
    */
-  update: async (
-    input: SavedFilterUpdateInput
-  ): Promise<{ success: boolean; savedFilter: SavedFilter | null; error?: string }> => {
-    return window.api.savedFilters.update(input)
-  },
+  update: async ({
+    config,
+    expression,
+    ...input
+  }: SavedFilterUpdateInput): Promise<{
+    success: boolean
+    savedFilter: SavedFilter | null
+    error?: string
+  }> =>
+    toMutation(
+      await commands.savedFiltersUpdate({
+        ...input,
+        ...(config === undefined ? {} : { config: toJson(config) }),
+        ...(expression === undefined ? {} : { expression: expression && toJson(expression) })
+      })
+    ),
 
   /**
    * Delete a saved filter
    */
-  delete: async (id: string): Promise<{ success: boolean; error?: string }> => {
-    return window.api.savedFilters.delete(id)
-  },
+  delete: async (id: string): Promise<{ success: boolean; error?: string }> =>
+    toResult(await commands.savedFiltersDelete(id)),
 
   /**
    * Reorder saved filters
@@ -123,9 +208,8 @@ export const savedFiltersService = {
   reorder: async (
     ids: string[],
     positions: number[]
-  ): Promise<{ success: boolean; error?: string }> => {
-    return window.api.savedFilters.reorder(ids, positions)
-  }
+  ): Promise<{ success: boolean; error?: string }> =>
+    toResult(await commands.savedFiltersReorder({ ids, positions }))
 }
 
 // ============================================================================
@@ -138,7 +222,9 @@ export const savedFiltersService = {
 export function onSavedFilterCreated(
   callback: (event: { savedFilter: SavedFilter }) => void
 ): () => void {
-  return window.api.onSavedFilterCreated(callback)
+  return subscribeToEvent(events.savedFilterCreatedEvent, ({ savedFilter }) =>
+    callback({ savedFilter: toSavedFilter(savedFilter) })
+  )
 }
 
 /**
@@ -147,14 +233,16 @@ export function onSavedFilterCreated(
 export function onSavedFilterUpdated(
   callback: (event: { id: string; savedFilter: SavedFilter }) => void
 ): () => void {
-  return window.api.onSavedFilterUpdated(callback)
+  return subscribeToEvent(events.savedFilterUpdatedEvent, ({ id, savedFilter }) =>
+    callback({ id, savedFilter: toSavedFilter(savedFilter) })
+  )
 }
 
 /**
  * Subscribe to saved filter deleted events
  */
 export function onSavedFilterDeleted(callback: (event: { id: string }) => void): () => void {
-  return window.api.onSavedFilterDeleted(callback)
+  return subscribeToEvent(events.savedFilterDeletedEvent, callback)
 }
 
 // Default export

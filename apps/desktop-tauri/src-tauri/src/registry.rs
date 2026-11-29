@@ -77,6 +77,7 @@ macro_rules! areas {
             inbox
             tasks
             projects
+            saved_filters
             bookmarks
             reminders
             stickies
@@ -155,6 +156,8 @@ mod onboarding;
 mod portals;
 #[macro_use]
 mod projects;
+#[macro_use]
+mod saved_filters;
 #[macro_use]
 mod properties;
 #[macro_use]

@@ -162,6 +162,9 @@ pub trait SyncBackend: Send + Sync {
     }
 }
 
+/// Told the message of a vault key that failed to open.
+pub type RaiseVaultRecovery = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// The open vault's backend over the app's session and keychain.
 pub struct VaultSyncBackend {
     vault: Arc<Vault>,
@@ -186,6 +189,8 @@ pub struct VaultSyncBackend {
     /// The vault's attachment drivers: they hear every driver this backend opens, and run while
     /// it is open.
     attachments: Option<AttachmentSync>,
+    /// Told the message of each open whose vault key failed (`AccountService::raise_vault_recovery_needed`).
+    vault_recovery: Option<RaiseVaultRecovery>,
 }
 
 impl VaultSyncBackend {
@@ -215,7 +220,15 @@ impl VaultSyncBackend {
             guard: Arc::default(),
             closes: Arc::default(),
             attachments: None,
+            vault_recovery: None,
         }
+    }
+
+    /// Told the message of each open whose vault key failed, as `startSyncRuntime` raises vault
+    /// recovery from it (`sync/runtime.ts:452-466`).
+    pub fn with_vault_recovery(mut self, raise: RaiseVaultRecovery) -> Self {
+        self.vault_recovery = Some(raise);
+        self
     }
 
     pub fn with_attachments(mut self, attachments: AttachmentSync) -> Self {
@@ -301,7 +314,7 @@ impl SyncBackend for VaultSyncBackend {
         let generation = *crate::session::lock(&self.closes);
         // The at-rest key is the vault key, installed only while the master key is readable. The
         // session's owner keeps it installed while the agent holds it too.
-        tokio::task::spawn_blocking(move || -> Result<(), SyncError> {
+        let keyed = tokio::task::spawn_blocking(move || -> Result<(), SyncError> {
             let guard = keys.acquire(&vault)?;
             let closed = crate::session::lock(&closes);
             if *closed != generation {
@@ -316,7 +329,11 @@ impl SyncBackend for VaultSyncBackend {
             source: memry_core::api::errors::StorageError::Failed {
                 what: format!("the at-rest key task failed: {error}"),
             },
-        })??;
+        })?;
+        if let (Err(error), Some(raise)) = (&keyed, &self.vault_recovery) {
+            raise(&error.to_string());
+        }
+        keyed?;
         let driver = self
             .vault
             .sync_driver(

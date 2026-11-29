@@ -59,17 +59,22 @@ impl Session {
         let key = canonical(path);
         let end = Instant::now() + self.inner.hook_deadline;
         loop {
-            let mut held = lock(&self.inner.held);
-            held.retain(|_, (vault, search)| vault.strong_count() > 0 || search.strong_count() > 0);
-            if !held.contains_key(&key) {
+            if !self.held_now(&key) {
                 return Ok(());
             }
-            drop(held);
             if Instant::now() >= end {
                 return Err(SessionError::Held(path.display().to_string()));
             }
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// Whether a thread that outlived a close still holds the vault stored under the canonical
+    /// path `key`. Forgets the entries whose holders are gone.
+    pub(super) fn held_now(&self, key: &Path) -> bool {
+        let mut held = lock(&self.inner.held);
+        held.retain(|_, (vault, search)| vault.strong_count() > 0 || search.strong_count() > 0);
+        held.contains_key(key)
     }
 }
 

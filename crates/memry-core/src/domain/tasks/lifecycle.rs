@@ -111,6 +111,10 @@ pub struct Completing {
     pub roll: bool,
     /// The `completedAt` to stamp, an ISO instant; `None` is `now_ms`.
     pub completed_at: Option<String>,
+    /// A task already in a done status but without a `completedAt` takes one and keeps its
+    /// status, as Electron's domain `completeTask` (which its importers call) stamps every
+    /// task. Off leaves such a task alone.
+    pub stamp_done: bool,
 }
 
 impl Default for Completing {
@@ -119,6 +123,7 @@ impl Default for Completing {
             subtasks: true,
             roll: true,
             completed_at: None,
+            stamp_done: false,
         }
     }
 }
@@ -135,7 +140,14 @@ pub fn complete_with(
     let mut batch = Batch::open(conn, device_id, now_ms)?;
     let task = load_live(batch.conn(), task_id)?;
     let statuses = ProjectStatuses::load(batch.conn(), task.project_id())?;
+    let at = match &how.completed_at {
+        Some(at) => json!(at),
+        None => json!(iso(now_ms)?),
+    };
     if is_complete(&task, &statuses) {
+        if how.stamp_done && !task.is_completed() {
+            batch.edit(task_id, vec![("completedAt", at)])?;
+        }
         return Ok(Completion {
             write: batch.commit()?,
             ..Completion::default()
@@ -144,10 +156,6 @@ pub fn complete_with(
 
     let series = if how.roll { series_of(&task) } else { None };
 
-    let at = match &how.completed_at {
-        Some(at) => json!(at),
-        None => json!(iso(now_ms)?),
-    };
     let done = done_status(&task, &statuses);
     let mut changes = vec![("statusId", done), ("completedAt", at.clone())];
     if series.is_some() {

@@ -276,6 +276,18 @@ fn a_field_rename_a_locked_note_held_finishes_after_the_import() {
             .unwrap();
     assert!(dismissed);
 
+    // The first open's own resume runs once the index is built and holds the rename's claim
+    // while it does: an unlock that lands in that window finds the claim taken and resumes
+    // nothing (the rename is not lost, the first open's pass or the next open finishes it).
+    // The unlock must come after that pass, which keeps the job for the locked note.
+    o.resumed
+        .recv_timeout(WAIT)
+        .expect("the first open resumes the imported rename");
+    assert!(
+        o.e.core().field_rename_recorded().unwrap().is_some(),
+        "the first open dropped the rename Elif.md holds"
+    );
+
     let open = o.e.session.current().unwrap();
     // The rename finds its notes through the index, which reads a new note after the walk.
     let deadline = Instant::now() + WAIT;

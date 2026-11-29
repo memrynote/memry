@@ -32,6 +32,7 @@ pub mod roam;
 pub mod runner;
 pub mod sink;
 pub mod source_paths;
+pub mod task_writes;
 pub mod ticktick;
 pub mod todoist;
 pub mod zip;
