@@ -37,7 +37,7 @@ use crate::vault::note_file::{
     NoteFile, large_by_size, large_file_class, read_note, record_large_file,
 };
 use crate::vault::path_key::folded_key;
-use crate::vault::watch::reconcile::modified_ms;
+use crate::vault::watch::reconcile::{coarse_mtime, modified_ms};
 
 const SCOPE: &str = "vault_consumer";
 
@@ -79,7 +79,8 @@ impl Applier {
     /// is not read again, as the rescan does: reading every file costs a vault-sized read. A
     /// markdown row is, unless both its hashes name the same bytes: one without a content hash
     /// (its text never reached the note), and one whose file hash is missing or names other
-    /// bytes (a row an older build wrote, or one salvaged), which the read mends. A markdown
+    /// bytes (a row an older build wrote, or one salvaged), which the read mends. Any other file
+    /// is, when its mtime is whole seconds: an edit inside the tick keeps it. A markdown
     /// file no row names is put aside. What the activity log is told goes into `scan`.
     pub(super) fn walked(
         &self,
@@ -99,8 +100,11 @@ impl Applier {
                 scan.known += 1;
                 if row.file_size == i64::try_from(meta.len()).ok()
                     && modified <= row.indexed_at
-                    && (file_type != FileType::Markdown
-                        || (row.content_hash.is_some() && row.file_hash == row.content_hash))
+                    && if file_type == FileType::Markdown {
+                        row.content_hash.is_some() && row.file_hash == row.content_hash
+                    } else {
+                        !coarse_mtime(modified)
+                    }
                 {
                     return Walked::Applied(Step::Done);
                 }

@@ -24,9 +24,27 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::service::{ModelProgress, Phase};
+use crate::launch_env::LaunchEnv;
 
 /// Where the model files are served: `<host>/<repo>/resolve/<revision>/<path>`.
 pub const HUB_HOST: &str = "https://huggingface.co";
+
+/// The model host of this run: [`HUB_HOST`], or, in an e2e build under an open e2e gate, the
+/// `MEMRY_MODEL_BASE_URL` an end-to-end test serves the pinned files from. A build without the
+/// `e2e` feature (every release) compiles neither the name nor the read, so the variable does
+/// nothing there. Whatever the host, every file is checked against its pin.
+pub fn model_host(env: &LaunchEnv) -> String {
+    #[cfg(feature = "e2e")]
+    if crate::e2e::E2eGate::from_env(env).is_open()
+        && let Some(host) = env
+            .get("MEMRY_MODEL_BASE_URL")
+            .filter(|host| !host.is_empty())
+    {
+        return host.to_owned();
+    }
+    let _ = env;
+    HUB_HOST.to_owned()
+}
 
 /// One file of a pinned model revision, `path` relative to the model directory with `/`
 /// separators (`memry_ml::ModelFile`). The paths come from the compiled pin table, never from

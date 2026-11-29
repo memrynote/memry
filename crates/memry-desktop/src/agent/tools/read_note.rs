@@ -165,7 +165,7 @@ fn extracted_text(open: &OpenVault, id: &str, from_page: u32) -> Result<Value, T
 /// `fileSpelledProperties`: a top-level YAML date as the file spells it. The frontmatter holds
 /// a date as js-yaml's `Date` serializes (`2026-10-07T00:00:00.000Z`), or as the index's JSON
 /// text of one, quotes included; a date at UTC midnight reads `2026-10-07`.
-fn file_spelled(frontmatter: Map<String, Value>) -> Map<String, Value> {
+pub(super) fn file_spelled(frontmatter: Map<String, Value>) -> Map<String, Value> {
     frontmatter
         .into_iter()
         .map(|(name, value)| {

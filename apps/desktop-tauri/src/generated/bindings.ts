@@ -333,12 +333,23 @@ export const commands = {
 	importReadwiseConnect: (token: string) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_connect", { token }),
 	/**  `import:readwise:disconnect`: the token and run state go, the notes stay. */
 	importReadwiseDisconnect: () => __TAURI_INVOKE<null>("import_readwise_disconnect"),
+	/**  `import:readwise:list-deleted`: the books whose note the user deleted. Writes nothing. */
+	importReadwiseListDeleted: () => __TAURI_INVOKE<ReadwiseDeletedBook[]>("import_readwise_list_deleted"),
 	/**
 	 *  `import:preview` for Readwise (`readwiseImporter.preview`): what a first import would bring
 	 *  per category, or an error group when Readwise is not connected or refuses. Writes nothing:
 	 *  no claim, no note, no cursor. `import:cancel` with the same `importId` stops it.
 	 */
 	importReadwisePreview: (importId: string) => __TAURI_INVOKE<ImportPreview>("import_readwise_preview", { importId }),
+	/**  `import:readwise:refresh-book`: the book's Readwise fields, cover and missing tags. */
+	importReadwiseRefreshBook: (noteId: string) => __TAURI_INVOKE<null>("import_readwise_refresh_book", { noteId }),
+	/**  `import:readwise:reimport-book`: the note's section is written again from the full book. */
+	importReadwiseReimportBook: (noteId: string) => __TAURI_INVOKE<null>("import_readwise_reimport_book", { noteId }),
+	/**
+	 *  `import:readwise:restore-book`: a deleted book's note, by exactly one of a v2 book id or a
+	 *  Reader document id (`ReadwiseRestoreBookSchema`).
+	 */
+	importReadwiseRestoreBook: (readwiseBookId: number | null, readerDocumentId: string | null) => __TAURI_INVOKE<null>("import_readwise_restore_book", { readwiseBookId, readerDocumentId }),
 	/**  `import:readwise:set-options`: writes the given options, answers the status. */
 	importReadwiseSetOptions: (input: ReadwiseOptionsInput) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_set_options", { input }),
 	/**  `import:readwise:status`. */
@@ -1124,6 +1135,25 @@ export const commands = {
 	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
 	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
 	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
+	/**  `inbox:capture-clip`: Electron's stub; nothing is written. */
+	inboxCaptureClip: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_clip", { input }),
+	/**
+	 *  `inbox:capture-link`: a schema refusal rejects; a write the core refuses (not a web address)
+	 *  answers `success: false`; a duplicate of a live capture answers it unless `force`.
+	 */
+	inboxCaptureLink: (input: CaptureLinkInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_link", { input }),
+	/**  `inbox:capture-pdf`: Electron's stub; nothing is written. */
+	inboxCapturePdf: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_pdf", { input }),
+	/**
+	 *  `inbox:preview-link`: the page's preview, or the title and domain the URL gives when the
+	 *  fetch fails. Writes nothing.
+	 */
+	inboxPreviewLink: (url: string) => __TAURI_INVOKE<LinkPreviewView>("inbox_preview_link", { url }),
+	/**
+	 *  `inbox:retry-metadata`: a capture that is gone, not a link, or has no URL answers Electron's
+	 *  refusal; else the link is `pending` again and its job queued with attempts reset.
+	 */
+	inboxRetryMetadata: (itemId: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_retry_metadata", { itemId }),
 	/**  `inbox:addTag`: device-local, no event and no push. */
 	inboxAddTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_add_tag", { itemId, tag }),
 	/**  `inbox:archive`, tracked as `inbox_archived`. */
@@ -2673,6 +2703,14 @@ export type CaptionRect = {
 	height: number | null,
 };
 
+/**  `CaptureLinkSchema`. */
+export type CaptureLinkInput = {
+	url: string,
+	tags?: string[] | null,
+	force?: boolean | null,
+	source?: string | null,
+};
+
 /**  Desktop's `CapturePattern`: `timeHeatmap[hour][day]`, Monday = 0. */
 export type CapturePatternView = {
 	timeHeatmap: number[][],
@@ -3166,8 +3204,11 @@ export type FileDestination = {
 	noteId?: string | null,
 	noteIds?: string[] | null,
 	noteTitle?: string | null,
-	/**  `FilingTargetSchema` items, read by the link-to-notes filing. */
-	targets?: Value[] | null,
+	/**
+	 *  The notes a `note` destination links into, in order; `noteIds` and `noteId` are the
+	 *  shapes before it, still accepted.
+	 */
+	targets?: FilingTarget[] | null,
 };
 
 /**  `FileItemSchema`. */
@@ -3227,6 +3268,9 @@ export type FilingHistoryInput = {
 export type FilingHistoryResponse = {
 	entries: FilingHistoryEntryView[],
 };
+
+/**  `FilingTargetSchema`: a note, or one staged by title in the picker. */
+export type FilingTarget = { kind: "note"; noteId: string } | { kind: "new"; title: string };
 
 /**  A relation target no object matches: accepting creates a note with this title and tag. */
 export type FillCreate = {
@@ -4292,6 +4336,16 @@ export type LevelWords = {
  *  the finalize reports through `SyncLinkingFinalizedEvent`.
  */
 export type LinkPollView = { status: "waiting" } | { status: "rateLimited" } | { status: "linked"; vaults: string[] | null };
+
+/**  The answer of `inbox:preview-link`: a field the page did not give is absent. */
+export type LinkPreviewView = {
+	title: string,
+	domain: string,
+	favicon?: string | null,
+	image?: string | null,
+	description?: string | null,
+	siteName?: string | null,
+};
 
 /**  `WikiLinkResolution`, and `WikiLinkTargetResolution` with `heading`. */
 export type LinkResolutionView = {
@@ -5448,6 +5502,17 @@ export type ReadwiseCategoriesInput = {
 	tweets: boolean | null,
 	podcasts: boolean | null,
 	supplementals: boolean | null,
+};
+
+/**  `ReadwiseDeletedBook`: a row of the Deleted books list. */
+export type ReadwiseDeletedBook = {
+	/**  `None` for a Reader document that has no v2 book: restore it by `reader_document_id`. */
+	readwiseBookId: number | null,
+	readerDocumentId: string | null,
+	title: string,
+	/**  ISO time the link row went to `note-deleted`. */
+	deletedAt: string,
+	highlightCount: number,
 };
 
 /**  `ReadwiseFolderLayout`. */

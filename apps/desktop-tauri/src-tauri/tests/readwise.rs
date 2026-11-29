@@ -2,7 +2,7 @@
 //! through the IPC a renderer calls, over a real vault, a local Readwise stand-in and a sync
 //! view whose claim reaches the server at once. The ordering and the data-loss cases live in
 //! memry-desktop's `readwise_run/takeover.rs`; this holds the command's contract. The fixture
-//! serves `readwise_preview.rs` too.
+//! serves `readwise_preview.rs` and `readwise_books.rs` too.
 
 use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Write as _};
@@ -28,6 +28,7 @@ use memry_desktop::readwise::scheduler::{ReadwiseRuns, RunsParts};
 use memry_desktop::readwise::slot::ReadwiseSlot;
 use memry_desktop::readwise::token::{ReadwiseToken, TOKEN_SERVICE, token_account};
 use memry_desktop::seams::secure_store::GenericSecrets;
+use memry_desktop::session::OpenSource;
 use memry_desktop::vault::activity::ActivityLog;
 use serde_json::{Value, json};
 use tauri::Manager;
@@ -158,7 +159,11 @@ pub(crate) fn fixture_at(origin: url::Url) -> Fixture {
             .error_handling(tauri_specta::ErrorHandlingMode::Throw)
             .commands(collect_commands![
                 memry_tauri::commands::import::import_cancel::<MockRuntime>,
+                memry_tauri::commands::readwise::import_readwise_list_deleted::<MockRuntime>,
                 memry_tauri::commands::readwise::import_readwise_preview::<MockRuntime>,
+                memry_tauri::commands::readwise::import_readwise_refresh_book::<MockRuntime>,
+                memry_tauri::commands::readwise::import_readwise_reimport_book::<MockRuntime>,
+                memry_tauri::commands::readwise::import_readwise_restore_book::<MockRuntime>,
                 memry_tauri::commands::readwise::import_readwise_status::<MockRuntime>,
                 memry_tauri::commands::readwise::import_readwise_take_over::<MockRuntime>,
             ]),
@@ -166,13 +171,22 @@ pub(crate) fn fixture_at(origin: url::Url) -> Fixture {
     mocked
         .webview
         .manage(Arc::new(ImportRunner::new(Arc::new(Registry::builtin()))));
+    // The shell's editor host serves the open vault; a host that serves none counts every note
+    // as busy. It starts serving at an open, so the vault opens again.
+    let editor = EditorHost::new(mocked.store.clone(), |_| {});
+    editor.register(&mocked.session());
+    mocked.session().close();
+    mocked
+        .session()
+        .open(&mocked.vault, OpenSource::Select)
+        .unwrap();
     let open = mocked.session().current().unwrap();
     let notes = mocked.webview.state::<Arc<NotesService>>().inner().clone();
     let runtime = tauri::async_runtime::handle().inner().clone();
     let library = Library::new(
         open.clone(),
         notes,
-        EditorHost::new(mocked.store.clone(), |_| {}),
+        editor,
         Arc::new(RemoteImages::new(memry_desktop::http::builder().no_proxy()).unwrap()),
         Arc::new(|| false),
         runtime,

@@ -10,7 +10,7 @@ use super::event::VaultEvent;
 use super::gone::{is_gone_from_disk, is_vault_reachable};
 use super::handle::NewFiles;
 use super::home::{Home, home_of_row};
-use super::reconcile::{Probe, Reconciler, modified_ms, probe};
+use super::reconcile::{COARSE_TICK_MS, Probe, Reconciler, coarse_mtime, modified_ms, probe};
 use super::rename::{Pending, RENAME_WINDOW, observed};
 use crate::vault::walk::walk_vault_with;
 use memry_core::api::errors::StorageError;
@@ -116,14 +116,23 @@ impl Reconciler {
         }
         // Edited since indexed: a later modification time, or another size. An edit that keeps
         // both (a sync tool restoring times, a same-length change) is not seen here; reading
-        // every file for it would cost a vault-sized read on every rescan.
+        // every file for it would cost a vault-sized read on every rescan. Except inside a
+        // whole-second mtime's tick: a row taken less than a tick after it may predate a
+        // same-size edit in the same tick, so its file is read (git's "racy clean" rule).
+        // Only those rows are read, and `file_present` decides by their bytes.
         let changed: Vec<&Home> = if with_changes {
             homes
                 .iter()
                 .filter(|home| listed.contains(home.path.as_str()))
                 .filter(|home| {
                     std::fs::metadata(self.root.join(&home.path)).is_ok_and(|m| {
-                        modified_ms(&m) > home.indexed_at
+                        let modified = modified_ms(&m);
+                        let tick = if coarse_mtime(modified) {
+                            COARSE_TICK_MS
+                        } else {
+                            0
+                        };
+                        modified.saturating_add(tick) > home.indexed_at
                             || home
                                 .size
                                 .is_some_and(|size| i64::try_from(m.len()) != Ok(size))

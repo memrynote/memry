@@ -26,9 +26,15 @@ const billing = vi.hoisted(() => ({
   accountPreviewPlanChange: vi.fn(),
   accountChangePlan: vi.fn()
 }))
+const terminal = vi.hoisted(() => ({
+  settingsGetTerminalCommandStatus: vi.fn(),
+  settingsInstallTerminalCommand: vi.fn(),
+  settingsUninstallTerminalCommand: vi.fn(),
+  settingsSetTerminalCommandDefaultVault: vi.fn()
+}))
 vi.mock('../../../../generated/bindings', async (importOriginal) => {
   const actual = await importOriginal<typeof Bindings>()
-  return { ...actual, commands: { ...actual.commands, ...localProvider, ...billing } }
+  return { ...actual, commands: { ...actual.commands, ...localProvider, ...billing, ...terminal } }
 })
 
 const mocks = vi.hoisted(() => ({
@@ -515,88 +521,58 @@ function installWindowApi() {
         autoSync: true,
         attachmentAutoDownload: true
       }),
-      setSyncSettings: vi.fn().mockResolvedValue({ success: true }),
-      getTerminalCommandStatus: vi.fn().mockResolvedValue({
-        supported: true,
-        installed: false,
-        command: 'memrynote',
-        platform: 'darwin',
-        shimPath: '/Users/kaan/.local/bin/memrynote',
-        binDir: '/Users/kaan/.local/bin',
-        targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-        inPath: true,
-        pathHint: null,
-        defaultVaultPath: '/vaults/personal',
-        vaults: [
-          { path: '/vaults/personal', name: 'personal', isDefault: true },
-          { path: '/vaults/work', name: 'work', isDefault: false }
-        ]
-      }),
-      installTerminalCommand: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: true,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/personal',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: true },
-            { path: '/vaults/work', name: 'work', isDefault: false }
-          ]
-        }
-      }),
-      uninstallTerminalCommand: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: false,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/personal',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: true },
-            { path: '/vaults/work', name: 'work', isDefault: false }
-          ]
-        }
-      }),
-      setTerminalCommandDefaultVault: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: false,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/work',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: false },
-            { path: '/vaults/work', name: 'work', isDefault: true }
-          ]
-        }
-      })
+      setSyncSettings: vi.fn().mockResolvedValue({ success: true })
     }
   }
+}
+
+function terminalStatus(
+  overrides: Partial<Bindings.TerminalCommandStatus> = {}
+): Bindings.TerminalCommandStatus {
+  return {
+    supported: true,
+    installed: false,
+    command: 'memrynote',
+    platform: 'darwin',
+    shimPath: '/Users/kaan/.local/bin/memrynote',
+    binDir: '/Users/kaan/.local/bin',
+    targetPath: '/Applications/MemryNote.app/Contents/MacOS/memrynote-cli',
+    inPath: true,
+    pathHint: null,
+    defaultVaultPath: '/vaults/personal',
+    vaults: [
+      { path: '/vaults/personal', name: 'personal', isDefault: true },
+      { path: '/vaults/work', name: 'work', isDefault: false }
+    ],
+    ...overrides
+  }
+}
+
+function installTerminalCommands(): void {
+  terminal.settingsGetTerminalCommandStatus.mockReset().mockResolvedValue(terminalStatus())
+  terminal.settingsInstallTerminalCommand
+    .mockReset()
+    .mockResolvedValue({ success: true, status: terminalStatus({ installed: true }) })
+  terminal.settingsUninstallTerminalCommand
+    .mockReset()
+    .mockResolvedValue({ success: true, status: terminalStatus() })
+  terminal.settingsSetTerminalCommandDefaultVault.mockReset().mockResolvedValue({
+    success: true,
+    status: terminalStatus({
+      defaultVaultPath: '/vaults/work',
+      vaults: [
+        { path: '/vaults/personal', name: 'personal', isDefault: false },
+        { path: '/vaults/work', name: 'work', isDefault: true }
+      ]
+    })
+  })
 }
 
 describe('settings section coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     installWindowApi()
+    installTerminalCommands()
     installBillingCommands()
     mocks.authState = { status: 'authenticated', email: 'kaan@example.com' }
     mocks.syncStatus.status = 'idle'
@@ -1301,8 +1277,26 @@ describe('settings section coverage', () => {
     await screen.findByText('commandLine.command.descriptionNotInstalled')
     fireEvent.click(screen.getByRole('switch'))
 
-    await waitFor(() => expect(window.api.settings.installTerminalCommand).toHaveBeenCalled())
+    await waitFor(() => expect(terminal.settingsInstallTerminalCommand).toHaveBeenCalled())
     expect(toast.success).toHaveBeenCalledWith('commandLine.status.installedToast')
+  })
+
+  it('shows the refusal when a file the app did not create is at the shim path', async () => {
+    const refusal =
+      '/Users/kaan/.local/bin/memrynote already exists and was not created by memrynote'
+    terminal.settingsInstallTerminalCommand.mockResolvedValue({
+      success: false,
+      error: refusal,
+      status: terminalStatus()
+    })
+    render(<CommandLineSettings />)
+
+    await screen.findByText('commandLine.command.descriptionNotInstalled')
+    fireEvent.click(screen.getByRole('switch'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal))
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(screen.getByRole('switch')).not.toBeChecked()
   })
 
   it('sets the default CLI vault from command line settings', async () => {
@@ -1312,9 +1306,7 @@ describe('settings section coverage', () => {
     fireEvent.click(screen.getByText('work'))
 
     await waitFor(() =>
-      expect(window.api.settings.setTerminalCommandDefaultVault).toHaveBeenCalledWith(
-        '/vaults/work'
-      )
+      expect(terminal.settingsSetTerminalCommandDefaultVault).toHaveBeenCalledWith('/vaults/work')
     )
     expect(toast.success).toHaveBeenCalledWith('commandLine.status.defaultVaultUpdatedToast')
   })

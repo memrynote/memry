@@ -27,11 +27,13 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
 use memry_core::api::errors::{AuthError, StorageError};
-use memry_core::domain::inbox::jobs::{InboxJob, InboxJobType};
+use memry_core::api::inbox_records::InboxItemRecord;
+use memry_core::domain::inbox::jobs::InboxJob;
+pub use memry_core::domain::inbox::jobs::InboxJobType;
 use memry_core::seams::secure_store::SecureStore;
 use tokio::runtime::Handle;
 
-use crate::services::web_fetch::WebFetch;
+use crate::services::web_fetch::{UrlMetadata, WebFetch};
 use crate::session::{OpenStage, OpenVault, Session, lock};
 
 /// How often a waiting or working runner checks whether it must stop.
@@ -173,6 +175,27 @@ impl InboxJobs {
             .enqueue_job(item_id.to_owned(), job_type)?;
         self.wake_runner();
         Ok(job)
+    }
+
+    /// `retryMetadata`: link `item_id` is `pending` again and its metadata job queued, attempts
+    /// reset, in one write; the runner is woken.
+    pub fn requeue_link(
+        &self,
+        open: &OpenVault,
+        item_id: &str,
+    ) -> Result<InboxItemRecord, InboxJobsError> {
+        let item = open
+            .vault
+            .inbox(self.store.clone())?
+            .requeue_link(item_id.to_owned())?;
+        self.wake_runner();
+        Ok(item)
+    }
+
+    /// `fetchUrlMetadata` for `inbox:preview-link`: the metadata job's fetch and scrape, with
+    /// the page parse bounded by the jobs' parse deadline. Writes nothing.
+    pub async fn url_metadata(&self, url: &str) -> Result<UrlMetadata, String> {
+        metadata::fetch_preview(&self.web, url, self.parse_deadline).await
     }
 
     /// `teardownInboxJobScheduler` (`stop-schedulers`): the runner claims nothing more and

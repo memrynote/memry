@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
+import { commands } from '../../../generated/bindings'
 import { QuickCapture } from './quick-capture'
 
 const mocks = vi.hoisted(() => ({
@@ -231,8 +232,8 @@ describe('QuickCapture', () => {
         read: vi.fn().mockRejectedValue(new Error('no clipboard'))
       }
     })
+    vi.spyOn(commands, 'inboxPreviewLink').mockImplementation(mocks.previewLink)
     const api = (window as any).api
-    api.inbox = { previewLink: mocks.previewLink }
     api.quickCapture = {
       close: mocks.close,
       resize: mocks.resize,

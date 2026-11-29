@@ -5,6 +5,7 @@
 
 mod desktop_args;
 pub mod errors;
+pub mod lifecycle;
 mod refine;
 pub mod registry;
 pub mod reply_cap;
@@ -14,6 +15,7 @@ pub mod session;
 mod zod;
 
 pub use errors::{ToolError, ToolErrorCode};
+pub use lifecycle::{McpEndpoint, McpEndpoints};
 pub use registry::{
     GateDecision, GateRequest, ToolImage, ToolRegistry, ToolReply, VaultToolHost, WriteGate,
 };

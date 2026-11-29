@@ -553,6 +553,7 @@ mod late_close;
 mod lock_window;
 mod outside_edit;
 mod pipeline;
+mod pulled_lock_protect;
 #[cfg(windows)]
 mod replace_race;
 mod rewatch;

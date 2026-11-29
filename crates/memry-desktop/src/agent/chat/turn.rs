@@ -91,6 +91,7 @@ async fn drive(
     let _tracked = agent.track_backend(conversation_id, Arc::new(move || kill.cancel()));
     let run = BackendRun {
         prompt: input.text.clone(),
+        vault_id: agent.vault_id().to_owned(),
         conversation_id: input.conversation_id.clone(),
         window_id: input.window_id.clone(),
         write_grant: turn.grant().to_owned(),

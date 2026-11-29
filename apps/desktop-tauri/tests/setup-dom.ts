@@ -148,9 +148,20 @@ vi.mock('../src/generated/bindings', () => {
     window.api.tasks as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   const listedTasks = async (result: Promise<unknown>) =>
     ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
+  // `window.api.inbox` keeps the Electron names; component tests still set the bulk calls.
+  const inbox = () =>
+    window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
+      inboxBulkTag: (input: unknown) => inbox().bulkTag(input),
+      inboxBulkSnooze: (input: unknown) => inbox().bulkSnooze(input),
+      inboxCaptureLink: (input: unknown) => inbox().captureLink(input),
+      inboxPreviewLink: (url: string) => inbox().previewLink(url),
+      inboxRetryMetadata: (itemId: string) => inbox().retryMetadata(itemId),
+      inboxCapturePdf: (input: unknown) => inbox().capturePdf(input),
+      inboxCaptureClip: (input: unknown) => inbox().captureClip(input),
       tasksCreate: (input: unknown) => tasks().create(input),
       tasksGet: (id: string) => tasks().get(id),
       tasksUpdate: (input: unknown) => tasks().update(input),
@@ -606,6 +617,10 @@ vi.mock('../src/generated/bindings', () => {
       reminderDueEvent: { listen: async () => () => undefined },
       reminderClickedEvent: { listen: async () => () => undefined },
       inboxSnoozeDueEvent: event(() => api().onInboxSnoozeDue),
+      inboxUpdatedEvent: event(() => api().onInboxUpdated),
+      inboxCapturedEvent: event(() => api().onInboxCaptured),
+      inboxMetadataCompleteEvent: event(() => api().onInboxMetadataComplete),
+      inboxProcessingErrorEvent: event(() => api().onInboxProcessingError),
       journalEntryCreatedEvent: event(() => api().onJournalEntryCreated),
       journalEntryUpdatedEvent: event(() => api().onJournalEntryUpdated),
       journalEntryDeletedEvent: event(() => api().onJournalEntryDeleted),

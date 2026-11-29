@@ -36,6 +36,7 @@
 //!   zero-width space after every `[` that a `[` or `\[` follows; any other line keeps
 //!   TypeScript's bytes (`text::escape_line`).
 
+pub mod book_commands;
 pub mod claim;
 pub mod client;
 pub mod connection;

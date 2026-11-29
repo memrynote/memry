@@ -7,10 +7,11 @@ use serde_json::{Map, Value};
 
 use crate::api::errors::StorageError;
 use crate::storage::repositories::Change;
-use crate::sync::outbox::Durable;
+use crate::sync::outbox::{self, Durable};
 
-use super::write::{edit, require_live};
-use super::{InboxItem, urls};
+use super::jobs::{self, InboxJobType};
+use super::write::{edit, edit_in, read_back, require_live};
+use super::{ITEM_TYPE, InboxItem, urls};
 
 /// Merges keys into `metadata` without dropping ones a peer wrote.
 ///
@@ -46,6 +47,29 @@ pub fn merge_metadata(
         changes.push(("processingStatus", Change::set(status)));
     }
     edit(conn, item_id, changes, device_id, now_ms)
+}
+
+/// `retryMetadata` (`domain-inbox/commands.ts`): the link is `pending` again
+/// and its metadata job is queued with its attempts reset, in one transaction,
+/// so a quit between the two never leaves a pending link whose job already
+/// failed (the open-time sweep queues only links with no job).
+pub fn requeue_link(
+    conn: &Connection,
+    item_id: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<InboxItem>, StorageError> {
+    outbox::commit(
+        conn,
+        &outbox::Change::upsert(ITEM_TYPE, item_id),
+        now_ms,
+        |tx| {
+            let changes = vec![("processingStatus", Change::set("pending"))];
+            edit_in(tx, item_id, changes, device_id, now_ms)?;
+            jobs::enqueue(tx, item_id, InboxJobType::MetadataScrape, now_ms)?;
+            read_back(tx, item_id)
+        },
+    )
 }
 
 /// Writes the enrichment result for a link: title (only when the stored one is

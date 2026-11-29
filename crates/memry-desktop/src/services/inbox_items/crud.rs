@@ -11,7 +11,7 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::inbox_records::InboxItemRecord;
 use serde::{Deserialize, Serialize};
 
-use super::filing::drop_journal;
+use super::filing::{drop_journal, one_filing};
 use super::{CaptureResponse, InboxItems, iso, units};
 use crate::services::inbox_jobs::ItemChanges;
 
@@ -39,14 +39,14 @@ pub struct InboxActionResponse {
 }
 
 impl InboxActionResponse {
-    fn ok() -> Self {
+    pub(super) fn ok() -> Self {
         Self {
             success: true,
             error: None,
         }
     }
 
-    fn refused(error: String) -> Self {
+    pub(super) fn refused(error: String) -> Self {
         Self {
             success: false,
             error: Some(error),
@@ -201,8 +201,10 @@ impl InboxItems {
         }
     }
 
-    /// `handleArchive`; an archived capture drops the filing journal a crash left behind.
+    /// `handleArchive`; an archived capture drops the filing journal a crash left behind. It
+    /// waits for a filing in progress, which would otherwise write its journal after the drop.
     pub fn archive(&self, id: String) -> Written<InboxActionResponse> {
+        let _filing = one_filing();
         let written = self.edit(
             "archive",
             &id,
@@ -305,8 +307,9 @@ impl InboxItems {
     /// `handleDeletePermanent`: the tombstone, tags and upload bookkeeping commit first, then
     /// `deleteInboxAttachments` removes `attachments/inbox/{id}/`. Desktop removed the files
     /// before the row; after the commit, a failed removal leaves files behind, never a live
-    /// capture without its files.
+    /// capture without its files. It waits for a filing in progress, as [`Self::archive`].
     pub fn delete_permanent(&self, id: String) -> Written<InboxActionResponse> {
+        let _filing = one_filing();
         match self.inbox.delete_permanently(id.clone()) {
             Ok(()) => {
                 self.reindex(&id);

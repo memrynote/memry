@@ -21,4 +21,5 @@ pub mod pdf;
 pub mod permissions;
 pub mod readwise;
 pub mod services;
+pub mod terminal_shim;
 pub mod vault_boot;

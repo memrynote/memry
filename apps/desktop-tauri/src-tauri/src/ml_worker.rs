@@ -11,11 +11,13 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use memry_desktop::ai::features;
+use memry_desktop::embedding::download::model_host;
 use memry_desktop::embedding::image_projector::ImageEmbeddingProjector;
 use memry_desktop::embedding::projector::{self, NoteEmbeddingProjector};
 use memry_desktop::embedding::service::{self, EmbeddingService, Timing};
 use memry_desktop::embedding::voice_projector::VoiceEmbeddingProjector;
 use memry_desktop::embedding::worker::{WorkerModel, exit_telemetry};
+use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::paths::AppPaths;
 use memry_desktop::services::file_text::ocr::OcrEngine;
@@ -58,6 +60,7 @@ fn manage(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let telemetry = app.clone();
     let model = WorkerModel::new(
         &paths,
+        model_host(&app.state::<LaunchEnv>()),
         app.state::<AppPaths>()
             .data_dir
             .join("models")

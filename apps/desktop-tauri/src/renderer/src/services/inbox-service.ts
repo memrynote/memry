@@ -16,7 +16,6 @@ import type {
   InboxBulkResponse as BulkResponse,
   InboxCapturePattern as CapturePattern,
   InboxCaptureResponse as CaptureResponse,
-  InboxCapturedEvent,
   InboxClientAPI,
   InboxFileResponse as FileResponse,
   InboxFiledEvent,
@@ -28,22 +27,28 @@ import type {
   InboxJobsResponse as JobsResponse,
   InboxListInput,
   InboxListResponse,
-  InboxMetadataCompleteEvent,
-  InboxProcessingErrorEvent,
   InboxSnoozedEvent,
   InboxStats,
   InboxSuggestionsResponse as SuggestionsResponse,
   InboxTranscriptionCompleteEvent,
   InboxUpdateInput,
-  InboxUpdatedEvent,
   LinkPreviewData,
   ListArchivedInput,
   SnoozeInput,
   TranscribeAudioInput,
   TranscribeAudioResponse
 } from '@memry/rpc/inbox'
-import { commands, events, type InboxSnoozeDueEvent } from '../../../generated/bindings'
+import {
+  commands,
+  events,
+  type InboxCapturedEvent,
+  type InboxMetadataCompleteEvent,
+  type InboxProcessingErrorEvent,
+  type InboxSnoozeDueEvent,
+  type InboxUpdatedEvent
+} from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
+import { toActionResponse, toCaptureResponse, toLinkPreview } from './inbox-capture-view'
 import { subscribeToEvent } from './tauri-event'
 import { createWindowApiForwarder } from './window-api-forwarder'
 
@@ -92,11 +97,27 @@ export type {
 }
 
 /**
- * Transcription runs over Rust commands (Step 24, #3541): dictation sends the recording as a
- * raw body, a retry resolves once the memo is transcribed again. Every other name still reaches
- * `window.api.inbox`.
+ * The names that run over Rust commands. Transcription (Step 24, #3541): dictation sends the
+ * recording as a raw body, a retry resolves once the memo is transcribed again. Bulk file, tag
+ * and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture, preview and
+ * metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer Electron's
+ * "Not implemented yet" stub. Every other name still reaches `window.api.inbox`.
  */
-const transcription = {
+const ported = {
+  captureLink: async (input: CaptureLinkInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCaptureLink(input)),
+  previewLink: async (url: string): Promise<LinkPreviewData> =>
+    toLinkPreview(await commands.inboxPreviewLink(url)),
+  retryMetadata: async (itemId: string): Promise<{ success: boolean; error?: string }> =>
+    toActionResponse(await commands.inboxRetryMetadata(itemId)),
+  // Electron's stubs (ipc/inbox-handlers.ts:30-36) read no field of the input: none is sent.
+  capturePdf: async (_input: CapturePdfInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCapturePdf({})),
+  captureClip: async (_input: CaptureClipInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCaptureClip({})),
+  bulkFile: (input: BulkFileInput): Promise<BulkResponse> => commands.inboxBulkFile(input),
+  bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),
+  bulkSnooze: (input: BulkSnoozeInput): Promise<BulkResponse> => commands.inboxBulkSnooze(input),
   transcribeAudio: (input: TranscribeAudioInput): Promise<TranscribeAudioResponse> =>
     invokeBinary<TranscribeAudioResponse>('inbox_transcribe_audio', new Uint8Array(input.data), {
       format: input.format,
@@ -110,15 +131,16 @@ const transcription = {
 
 export const inboxService: InboxClientAPI = createWindowApiForwarder<
   InboxClientAPI,
-  keyof typeof transcription
->(() => window.api.inbox, transcription)
+  keyof typeof ported
+>(() => window.api.inbox, ported)
 
 export function onInboxCaptured(callback: (event: InboxCapturedEvent) => void): () => void {
-  return window.api.onInboxCaptured(callback)
+  return subscribeToEvent(events.inboxCapturedEvent, callback)
 }
 
+/** A capture's fields changed: an edit, a bulk tag, or a job that wrote metadata. */
 export function onInboxUpdated(callback: (event: InboxUpdatedEvent) => void): () => void {
-  return window.api.onInboxUpdated(callback)
+  return subscribeToEvent(events.inboxUpdatedEvent, callback)
 }
 
 export function onInboxArchived(callback: (event: InboxArchivedEvent) => void): () => void {
@@ -157,13 +179,13 @@ export function onInboxTranscriptionComplete(
 export function onInboxMetadataComplete(
   callback: (event: InboxMetadataCompleteEvent) => void
 ): () => void {
-  return window.api.onInboxMetadataComplete(callback)
+  return subscribeToEvent(events.inboxMetadataCompleteEvent, callback)
 }
 
 export function onInboxProcessingError(
   callback: (event: InboxProcessingErrorEvent) => void
 ): () => void {
-  return window.api.onInboxProcessingError(callback)
+  return subscribeToEvent(events.inboxProcessingErrorEvent, callback)
 }
 
 export function getInboxItemIcon(type: InboxItem['type']): string {

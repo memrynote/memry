@@ -274,6 +274,37 @@ async fn a_missing_helper_is_unavailable_and_a_disposed_bridge_refuses() {
 }
 
 #[tokio::test]
+async fn dispose_stops_the_helper() {
+    let fake = Fake::new(
+        "    authorizationStatus) echo $$ > \"$dir/pid\"; printf '{\"id\":%s,\"result\":\"denied\"}\\n' \"$id\" ;;\n",
+    );
+    let bridge = fake.bridge();
+    bridge.authorization_status().await.unwrap();
+    let pid = fake.read("pid").concat();
+    assert!(running(&pid), "the helper runs before dispose");
+
+    bridge.dispose().await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while running(&pid) {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the helper {pid} outlived dispose"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// A zombie has stopped; only its parent has yet to reap it.
+fn running(pid: &str) -> bool {
+    let ps = std::process::Command::new("ps")
+        .args(["-o", "stat=", "-p", pid])
+        .output()
+        .expect("run ps");
+    let stat = String::from_utf8_lossy(&ps.stdout);
+    !stat.trim().is_empty() && !stat.trim_start().starts_with('Z')
+}
+
+#[tokio::test]
 async fn off_macos_nothing_is_spawned_and_access_is_unsupported_platform() {
     let fake = Fake::new(&answer("authorizationStatus", r#""result":"full_access""#));
     for os in ["windows", "linux"] {
@@ -325,10 +356,11 @@ async fn access_prompts_only_when_never_answered() {
     );
 
     for answered in ["denied", "restricted", "write_only", "full_access"] {
-        let fake = Fake::new(&answer(
-            "authorizationStatus",
-            &format!(r#""result":"{answered}""#),
-        ));
+        // The prompt arm answers too, so a call past the guard fails here instead of hanging.
+        let fake = Fake::new(
+            &(answer("authorizationStatus", &format!(r#""result":"{answered}""#))
+                + &answer("requestFullAccess", &format!(r#""result":"{answered}""#))),
+        );
         let eventkit = EventKit::new("macos", fake.helper.clone());
         assert!(eventkit.request_access().await.is_ok());
         assert_eq!(methods(&fake), ["authorizationStatus"], "{answered}");

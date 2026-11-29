@@ -59,6 +59,11 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
             memry_tauri::commands::inbox_batch::inbox_bulk_archive::<MockRuntime>,
             memry_tauri::commands::inbox_batch::inbox_bulk_snooze::<MockRuntime>,
             memry_tauri::commands::inbox_batch::inbox_bulk_tag::<MockRuntime>,
+            memry_tauri::commands::inbox_capture::inbox_capture_clip,
+            memry_tauri::commands::inbox_capture::inbox_capture_link::<MockRuntime>,
+            memry_tauri::commands::inbox_capture::inbox_capture_pdf,
+            memry_tauri::commands::inbox_capture::inbox_preview_link::<MockRuntime>,
+            memry_tauri::commands::inbox_capture::inbox_retry_metadata::<MockRuntime>,
             memry_tauri::commands::inbox_crud::inbox_add_tag::<MockRuntime>,
             memry_tauri::commands::inbox_crud::inbox_archive::<MockRuntime>,
             memry_tauri::commands::inbox_crud::inbox_delete_permanent::<MockRuntime>,
@@ -84,7 +89,12 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
 }
 
 pub(crate) fn opened() -> Fixture {
-    let mocked = Mocked::open(&[], commands());
+    opened_with(&[])
+}
+
+/// [`opened`] over a vault holding `files`, walked.
+pub(crate) fn opened_with(files: &[(&str, &str)]) -> Fixture {
+    let mocked = Mocked::open(files, commands());
     let keys = tempfile::tempdir().unwrap();
     let keychain = Keychain(keyring_core::mock::Store::new().unwrap());
     let keyring = Arc::new(KeyringStore::with_factory(keychain, None, WAIT));

@@ -7,11 +7,10 @@
 use std::sync::Arc;
 
 use memry_desktop::services::inbox_items::{
-    self, BulkFileInput, BulkResponse, DestinationKind, FileResponse, FileTarget,
+    self, BulkFileInput, BulkResponse, DestinationKind, FileResponse, FileTarget, FilingTarget,
 };
 use memry_desktop::telemetry::Service;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
@@ -56,10 +55,11 @@ pub struct FileDestination {
     #[serde(default)]
     #[specta(optional)]
     pub note_title: Option<String>,
-    /// `FilingTargetSchema` items, read by the link-to-notes filing.
+    /// The notes a `note` destination links into, in order; `noteIds` and `noteId` are the
+    /// shapes before it, still accepted.
     #[serde(default)]
     #[specta(optional)]
-    pub targets: Option<Vec<Value>>,
+    pub targets: Option<Vec<FilingTarget>>,
 }
 
 /// `imageMode`.
@@ -86,8 +86,19 @@ fn check_file_item(input: &FileItemInput) -> Result<(), CommandError> {
             "noteTitle must be at most 200 characters".to_owned(),
         ));
     }
-    if destination.targets.as_ref().is_some_and(|t| t.len() > 20) {
+    let targets = destination.targets.as_deref().unwrap_or_default();
+    if targets.len() > 20 {
         return Err(invalid("targets must hold at most 20 notes".to_owned()));
+    }
+    // `FilingTargetSchema`'s `title: z.string().min(1).max(200)`.
+    let titled = |title: &str| (1..=200).contains(&title.encode_utf16().count());
+    if targets
+        .iter()
+        .any(|target| matches!(target, FilingTarget::New { title } if !titled(title)))
+    {
+        return Err(invalid(
+            "a staged note's title must hold 1 to 200 characters".to_owned(),
+        ));
     }
     Ok(())
 }
@@ -101,6 +112,25 @@ fn track<R: Runtime>(app: &AppHandle<R>, filed_action: &str, success: bool) {
     event.result = Some(if success { "success" } else { "failed" }.to_owned());
     event.dimensions = Some([("filed_action".to_owned(), filed_action.to_owned())].into());
     telemetry.track_main_event(event);
+}
+
+/// `fileItem`'s `note` targets (`domain-inbox/src/commands.ts:238`): `targets` when it holds
+/// any, else `noteIds`, else `noteId`.
+fn link_targets(
+    targets: Option<Vec<FilingTarget>>,
+    note_ids: Option<Vec<String>>,
+    note_id: Option<String>,
+) -> Vec<FilingTarget> {
+    if let Some(targets) = targets.filter(|targets| !targets.is_empty()) {
+        return targets;
+    }
+    let ids = match note_ids.filter(|ids| !ids.is_empty()) {
+        Some(ids) => ids,
+        None => note_id.filter(|id| !id.is_empty()).into_iter().collect(),
+    };
+    ids.into_iter()
+        .map(|note_id| FilingTarget::Note { note_id })
+        .collect()
 }
 
 /// `inbox:file`: a schema refusal rejects; a refused filing answers `success: false`.
@@ -120,34 +150,32 @@ pub async fn inbox_file<R: Runtime>(
             plain_checklists,
             ..
         } = input;
-        let target = match destination.kind {
-            DestinationKind::Folder => FileTarget::Folder {
-                path: destination.path.unwrap_or_default(),
-                tags: tags.unwrap_or_default(),
-            },
-            DestinationKind::NewNote => FileTarget::NewNote,
-            DestinationKind::Note => {
-                let named = destination.targets.is_some_and(|t| !t.is_empty())
-                    || destination.note_ids.is_some_and(|ids| !ids.is_empty())
-                    || destination.note_id.is_some_and(|id| !id.is_empty());
-                let response = FileResponse::refused(if named {
-                    "Filing into a note is not available yet"
-                } else {
-                    "At least one note ID required for linking"
-                });
-                track(&app, "folder", false);
-                return Ok(response);
-            }
-        };
+        let plain = plain_checklists.unwrap_or(false);
         let open = open_vault(&app)?;
         let notes = service(&app)?;
-        let written = opened(&app)?.file(
-            &notes,
-            &open,
-            item_id,
-            target,
-            plain_checklists.unwrap_or(false),
-        );
+        let items = opened(&app)?;
+        let written = match destination.kind {
+            DestinationKind::Folder => {
+                let target = FileTarget::Folder {
+                    path: destination.path.unwrap_or_default(),
+                    tags: tags.unwrap_or_default(),
+                };
+                items.file(&notes, &open, item_id, target, plain)
+            }
+            DestinationKind::NewNote => {
+                items.file(&notes, &open, item_id, FileTarget::NewNote, plain)
+            }
+            DestinationKind::Note => {
+                let targets = link_targets(
+                    destination.targets,
+                    destination.note_ids,
+                    destination.note_id,
+                );
+                let folder = destination.path.unwrap_or_default();
+                let tags = tags.unwrap_or_default();
+                items.link(&notes, &open, item_id, targets, &folder, &tags, plain)
+            }
+        };
         let response = written.response;
         publish(&app, written.wrote);
         track(&app, "folder", response.success);

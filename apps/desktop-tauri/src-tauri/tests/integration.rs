@@ -10,6 +10,8 @@ mod support;
 
 #[path = "acl.rs"]
 mod acl;
+#[path = "agent_backends.rs"]
+mod agent_backends;
 #[path = "agent_chat.rs"]
 mod agent_chat;
 #[path = "agent_local_provider.rs"]
@@ -57,10 +59,14 @@ mod import_start;
 mod inbox;
 #[path = "inbox_batch.rs"]
 mod inbox_batch;
+#[path = "inbox_capture.rs"]
+mod inbox_capture;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
 #[path = "inbox_file.rs"]
 mod inbox_file;
+#[path = "inbox_link.rs"]
+mod inbox_link;
 #[path = "inbox_query.rs"]
 mod inbox_query;
 #[path = "ipc_round_trip.rs"]
@@ -99,6 +105,8 @@ mod project_capture;
 mod properties;
 #[path = "readwise.rs"]
 mod readwise;
+#[path = "readwise_books.rs"]
+mod readwise_books;
 #[path = "readwise_preview.rs"]
 mod readwise_preview;
 #[path = "registration_layout.rs"]
@@ -125,6 +133,8 @@ mod tags;
 mod tags_pin;
 #[path = "tags_rename.rs"]
 mod tags_rename;
+#[path = "terminal_shim.rs"]
+mod terminal_shim;
 #[path = "vault_config.rs"]
 mod vault_config;
 #[path = "vault_locks.rs"]
