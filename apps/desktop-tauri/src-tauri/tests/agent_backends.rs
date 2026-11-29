@@ -163,7 +163,7 @@ prev=""
 for arg in "$@"; do
   if [ "$prev" = "--mcp-config" ]; then
     cp "$arg" "$OUT/mcp.json"; printf '%s' "$arg" > "$OUT/mcp-path"
-    {{ cat "$arg"; echo; }} >> "$OUT/mcp.log"
+    cp "$arg" "$OUT/turn-mcp.$$"
   fi
   prev="$arg"
 done
@@ -290,10 +290,11 @@ echo '{"type":"result","result":"done"}'"#,
         assert_eq!(cli.chat.ended(turn)["outcome"], "completed");
     }
     let endpoint = cli.endpoint();
-    let configs: Vec<Value> = cli
-        .read("mcp.log")
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
+    let configs: Vec<Value> = std::fs::read_dir(cli.dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.starts_with("turn-mcp."))
+        .map(|name| serde_json::from_str(&cli.read(&name)).unwrap())
         .collect();
     assert_eq!(configs.len(), 2);
     for config in configs {
@@ -390,7 +391,7 @@ fn stop_kills_the_cli_and_every_process_it_started() {
     let started = dir.path().join("started");
     let cli = cli(Some(&format!(
         "echo {{\"type\":\"result\",\"result\":\"partial\"}}\r\n\
-         start \"\" /b %SystemRoot%\\System32\\cmd.exe /c \"rem {token}& %SystemRoot%\\System32\\ping.exe -n 600 127.0.0.1 >nul\"\r\n\
+         start \"\" /b %SystemRoot%\\System32\\cmd.exe /c \"set MEMRY_FAKE={token}& %SystemRoot%\\System32\\ping.exe -n 600 127.0.0.1 >nul\"\r\n\
          echo started> \"{}\"\r\n\
          %SystemRoot%\\System32\\ping.exe -n 600 127.0.0.1 >nul",
         started.display()
