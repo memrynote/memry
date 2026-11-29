@@ -146,16 +146,23 @@ export class Page {
    * Opens `url` (relative to the current document) and resolves once its document has loaded.
    * Only a navigation to a new document is supported: a same-document one (`#hash`) fails at the
    * wait limit.
+   *
+   * The script only schedules the assignment and returns: on WebView2 (msedgedriver) a script
+   * that starts a new-document navigation itself never answers, since its document goes away
+   * first, and the call fails at the script timeout.
    */
   goto(url: string): Promise<void> {
     return this.navigate(`goto ${url}`, () =>
-      this.core.browser.execute('location.assign(arguments[0])', url)
+      this.core.browser.execute(
+        'const url = arguments[0]; setTimeout(() => location.assign(url), 0)',
+        url
+      )
     )
   }
 
   /**
    * Starts a navigation and resolves once the new document has loaded. The driver's refresh and
-   * a script that assigns `location` return as soon as the navigation started, and a script sent
+   * the script that schedules a `location` assignment return before the new document loads, and a script sent
    * while the old document unloads gets no answer until the script timeout (as long as a local
    * test), so the wait probes with a short one.
    */
