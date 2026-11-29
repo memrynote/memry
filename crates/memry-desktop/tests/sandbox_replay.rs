@@ -100,6 +100,140 @@ fn files(root: &Path) -> BTreeSet<String> {
     out
 }
 
+/// The replayed rows are in the core's tables under minted ids, every reference between them
+/// resolves once the first open made the journal days.
+fn replayed_rows_hold_together(vault: &Path, template: &Template, counts: &SeedCounts) {
+    let db = data_db(vault);
+    let count = |sql: &str| -> usize {
+        let n: i64 = db.query_row(sql, [], |row| row.get(0)).unwrap();
+        usize::try_from(n).unwrap()
+    };
+    for (table, expected) in [
+        ("projects", counts.projects),
+        ("tasks", counts.tasks),
+        ("task_activity", counts.task_activity),
+        ("calendar_events", counts.calendar_events),
+        ("inbox_items", counts.inbox_items),
+    ] {
+        assert_eq!(
+            count(&format!("SELECT count(*) FROM {table}")),
+            expected,
+            "{table}"
+        );
+    }
+    let data = &template.manifest.data;
+    let rows = |table: &str| data[table].len();
+    assert_eq!(
+        count("SELECT count(*) FROM project_statuses"),
+        rows("statuses")
+    );
+    // The open links notes to their projects itself; the template's links are the others.
+    assert_eq!(
+        count("SELECT count(*) FROM project_links WHERE item_type != 'note'"),
+        rows("project_links")
+    );
+    assert_eq!(
+        count("SELECT count(*) FROM inbox_item_tags"),
+        rows("inbox_item_tags")
+    );
+    let dangling = [
+        "SELECT count(*) FROM tasks t WHERE NOT EXISTS \
+         (SELECT 1 FROM projects p WHERE p.id = t.project_id)",
+        "SELECT count(*) FROM tasks t WHERE t.status_id IS NOT NULL AND NOT EXISTS \
+         (SELECT 1 FROM project_statuses s WHERE s.id = t.status_id AND s.project_id = t.project_id)",
+        "SELECT count(*) FROM tasks t WHERE t.parent_id IS NOT NULL AND NOT EXISTS \
+         (SELECT 1 FROM tasks p WHERE p.id = t.parent_id)",
+        // A task made from a journal day names the day's note.
+        "SELECT count(*) FROM tasks t WHERE t.source_note_id IS NOT NULL AND NOT EXISTS \
+         (SELECT 1 FROM notes n WHERE n.id = t.source_note_id) AND NOT EXISTS \
+         (SELECT 1 FROM journal_entries j WHERE j.id = t.source_note_id)",
+        "SELECT count(*) FROM tasks t, json_each(t.linked_note_ids) j WHERE NOT EXISTS \
+         (SELECT 1 FROM notes n WHERE n.id = j.value)",
+        "SELECT count(*) FROM task_activity a WHERE NOT EXISTS \
+         (SELECT 1 FROM tasks t WHERE t.id = a.task_id)",
+        "SELECT count(*) FROM project_links l WHERE l.item_type = 'calendar_event' AND NOT EXISTS \
+         (SELECT 1 FROM calendar_events c WHERE c.id = l.item_id)",
+        "SELECT count(*) FROM projects p WHERE p.home_note_id IS NOT NULL AND NOT EXISTS \
+         (SELECT 1 FROM notes n WHERE n.id = p.home_note_id)",
+        "SELECT count(*) FROM inbox_items i WHERE i.filed_action = 'task' AND NOT EXISTS \
+         (SELECT 1 FROM tasks t WHERE t.id = i.filed_to)",
+        "SELECT count(*) FROM inbox_item_tags g WHERE NOT EXISTS \
+         (SELECT 1 FROM inbox_items i WHERE i.id = g.item_id)",
+    ];
+    for sql in dangling {
+        assert_eq!(count(sql), 0, "{sql}");
+    }
+
+    // Every row id is minted, except the Inbox project and its statuses, whose ids every
+    // desktop vault shares (`projects::ensure_inbox`).
+    let template_ids: BTreeSet<&str> = ["projects", "statuses", "tasks", "task_activity"]
+        .into_iter()
+        .chain(["calendar_events", "inbox_items", "project_links"])
+        .flat_map(|table| data[table].iter())
+        .filter(|row| row["id"] != "inbox" && row.get("project_id") != Some(&json!("inbox")))
+        .map(|row| row["id"].as_str().unwrap())
+        .collect();
+    let mut stmt = db
+        .prepare("SELECT payload FROM sync_items WHERE item_type != 'note'")
+        .unwrap();
+    let payloads: Vec<String> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert!(!payloads.is_empty());
+    for payload in &payloads {
+        let value: Value = serde_json::from_str(payload).unwrap();
+        for id in &template_ids {
+            assert!(!payload.contains(id), "{id} is a template id: {value}");
+        }
+    }
+    // A checklist's `{task:<id>}`, an event link and a canvas's `entityId` follow the new ids.
+    for rel in files(vault)
+        .iter()
+        .filter(|rel| rel.ends_with(".md") || rel.ends_with(".excalidraw"))
+    {
+        let text = fs::read_to_string(vault.join(rel)).unwrap();
+        for id in &template_ids {
+            assert!(!text.contains(id), "{rel} keeps the template id {id}");
+        }
+    }
+    // The local columns the Inbox view reads from the payload survive.
+    assert_eq!(
+        count("SELECT count(*) FROM inbox_view WHERE viewed_at_raw IS NOT NULL"),
+        data["inbox_items"]
+            .iter()
+            .filter(|row| !row["viewed_at"].is_null())
+            .count()
+    );
+    // A capture's file keeps the template's folder name, which the files were copied under.
+    let mut stmt = db
+        .prepare("SELECT attachment_path FROM inbox_view WHERE attachment_path IS NOT NULL")
+        .unwrap();
+    let attachments: Vec<String> = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        attachments.len(),
+        data["inbox_items"]
+            .iter()
+            .filter(|row| !row["attachment_path"].is_null())
+            .count()
+    );
+    for path in &attachments {
+        assert!(vault.join(path).is_file(), "{path} is missing");
+    }
+    assert_eq!(
+        count("SELECT count(*) FROM tasks WHERE completed_at IS NOT NULL"),
+        data["tasks"]
+            .iter()
+            .filter(|row| !row["completed_at"].is_null())
+            .count()
+    );
+}
+
 fn siblings(dir: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(dir)
         .unwrap()
@@ -132,10 +266,26 @@ fn replayed_notes_keep_their_core_ids_through_the_first_open() {
             journal_entries: count("journal entries"),
             files: count("files"),
             canvases: count("canvases"),
+            projects: count("projects"),
+            tasks: count("tasks"),
+            task_activity: count("task activity"),
+            calendar_events: count("calendar events"),
+            inbox_items: count("inbox items"),
         }
     );
     let created = core_notes(&e.vault);
     assert_eq!(created.len(), counts.notes);
+    // Notes are created through the notes writer, which queues them as on any vault; the
+    // rows queue nothing.
+    let queued: i64 = data_db(&e.vault)
+        .query_row(
+            "SELECT count(*) FROM outbox WHERE item_type IN \
+             ('project', 'task', 'task_activity', 'calendar_event', 'inbox')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(queued, 0, "a replayed row was queued");
 
     e.drain();
     e.open();
@@ -163,6 +313,7 @@ fn replayed_notes_keep_their_core_ids_through_the_first_open() {
         orphans, 0,
         "a replayed note has no file: the open made a second one"
     );
+    replayed_rows_hold_together(&e.vault, &template, &counts);
 
     // Every note link in the vault names a note the open kept; no template note id is left.
     let row_ids: BTreeSet<&str> = rows.iter().map(|(id, _)| id.as_str()).collect();

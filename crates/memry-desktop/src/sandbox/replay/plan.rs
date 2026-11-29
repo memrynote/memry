@@ -31,9 +31,19 @@ pub const MAX_FILE_BYTES: u64 = 64 * 1024 * 1024;
 const TEXT_EXTENSIONS: &[&str] = &["md", "excalidraw", "json", "txt", "html"];
 /// The core's databases, which a template never carries.
 const CORE_DIR: &str = ".memry/core";
-const ID_PREFIX: &str = "note_";
-/// `note_` and a nanoid of 12, as the generator mints note ids.
-const ID_LEN: usize = ID_PREFIX.len() + 12;
+/// The prefixes of the ids the generator mints, each followed by a nanoid of 12.
+const ID_PREFIXES: &[&str] = &[
+    "note_",
+    "journal_",
+    "project_",
+    "status_",
+    "plink_",
+    "task_",
+    "activity_",
+    "calendar_",
+    "inbox_",
+];
+const ID_TAIL: usize = 12;
 
 /// A markdown note to create in the core before its file is claimed.
 #[derive(Debug, Clone)]
@@ -54,14 +64,17 @@ pub(super) struct Plan {
     files: BTreeMap<String, Content>,
     pub notes: Vec<NewNote>,
     pub counts: SeedCounts,
+    /// Each template id the plan replaced, to its replacement.
+    pub ids: HashMap<String, String>,
 }
 
 /// The plan for `manifest` (already rebased) over `template`'s files, with each kept markdown
-/// note's id replaced by `mint`'s.
+/// note's id replaced by `mint`'s and every id `row_ids` holds by its value.
 pub(super) fn plan<Tz: TimeZone>(
     template: &Template,
     manifest: &Manifest,
     rebase: Option<&Rebase<Tz>>,
+    row_ids: HashMap<String, String>,
     mut mint: impl FnMut(&str) -> String,
 ) -> Result<Plan, SandboxError> {
     let found = walk(&template.vault)?;
@@ -107,7 +120,7 @@ pub(super) fn plan<Tz: TimeZone>(
         kept.insert(path, at);
     }
 
-    let mut ids = HashMap::new();
+    let mut ids = row_ids;
     let mut counts = SeedCounts::default();
     let mut pending = Vec::new();
     for (path, &at) in &kept {
@@ -164,6 +177,7 @@ pub(super) fn plan<Tz: TimeZone>(
         files,
         notes,
         counts,
+        ids,
     })
 }
 
@@ -286,8 +300,9 @@ fn walk(root: &Path) -> Result<Vec<String>, SandboxError> {
     Ok(found)
 }
 
-/// `text` with each template note id `lookup` knows replaced. One pass, one lookup per
-/// `note_` the text holds.
+/// `text` with each template id `lookup` knows replaced: one of [`ID_PREFIXES`] and a tail of
+/// [`ID_TAIL`] id characters. One pass, at most one lookup per `_` the text holds: no prefix
+/// ends another, so one prefix at most ends at a given `_`.
 pub(super) fn rewrite_ids<'t>(
     text: &'t str,
     mut lookup: impl FnMut(&str) -> Option<String>,
@@ -297,21 +312,29 @@ pub(super) fn rewrite_ids<'t>(
     let mut out = String::new();
     let mut copied = 0;
     let mut from = 0;
-    while let Some(found) = text[from..].find(ID_PREFIX) {
-        let start = from + found;
-        let end = start + ID_LEN;
-        let candidate = bytes.get(start + ID_PREFIX.len()..end);
-        match candidate
-            .filter(|tail| tail.iter().all(|&b| id_char(b)))
-            .and_then(|_| lookup(&text[start..end]))
-        {
-            Some(new) => {
+    while let Some(found) = text[from..].find('_') {
+        let tail = from + found + 1;
+        let end = tail + ID_TAIL;
+        // An ASCII prefix that matches the bytes starts on a char boundary.
+        let start = ID_PREFIXES.iter().find_map(|prefix| {
+            let start = tail.checked_sub(prefix.len())?;
+            (start >= copied && bytes[start..tail] == *prefix.as_bytes()).then_some(start)
+        });
+        let new = start
+            .filter(|_| {
+                bytes
+                    .get(tail..end)
+                    .is_some_and(|id| id.iter().all(|&b| id_char(b)))
+            })
+            .and_then(|start| Some((start, lookup(&text[start..end])?)));
+        match new {
+            Some((start, new)) => {
                 out.push_str(&text[copied..start]);
                 out.push_str(&new);
                 copied = end;
                 from = end;
             }
-            None => from = start + ID_PREFIX.len(),
+            None => from = tail,
         }
     }
     if copied == 0 {
@@ -334,14 +357,23 @@ mod tests {
 
     #[test]
     fn rewrite_replaces_only_known_ids() {
-        let ids = map(&[("note_AyzpvW1VSKE1", "abc123")]);
+        let ids = map(&[
+            ("note_AyzpvW1VSKE1", "abc123"),
+            ("task_FP69asmrPJXp", "T"),
+            ("calendar_2r_-2rx20XUu", "E"),
+            ("inbox_m-HTU89HmGbq", "I"),
+        ]);
         let text = "related: 'memry://note/note_AyzpvW1VSKE1'\nother: note_zzzzzzzzzzzz\n\
-                    short: note_abc\nattachments/note_AyzpvW1VSKE1/a.png";
+                    short: note_abc\nattachments/note_AyzpvW1VSKE1/a.png\n\
+                    - [ ] a {task:task_FP69asmrPJXp} memry://event/calendar_2r_-2rx20XUu\n\
+                    attachments/inbox/inbox_m-HTU89HmGbq/a.png canvas_4kN5sNvvJvTA";
         let out = rewrite_ids(text, |old| ids.get(old).cloned());
         assert_eq!(
             out,
             "related: 'memry://note/abc123'\nother: note_zzzzzzzzzzzz\n\
-             short: note_abc\nattachments/abc123/a.png"
+             short: note_abc\nattachments/abc123/a.png\n\
+             - [ ] a {task:T} memry://event/E\n\
+             attachments/inbox/I/a.png canvas_4kN5sNvvJvTA"
         );
         assert!(matches!(
             rewrite_ids("no ids here", |_| None),
@@ -386,8 +418,10 @@ mod tests {
             vault,
             assets: dir.path().join("assets"),
         };
-        let plan =
-            plan::<chrono::Utc>(&template, &template.manifest, None, |_| "../x".into()).unwrap();
+        let plan = plan::<chrono::Utc>(&template, &template.manifest, None, HashMap::new(), |_| {
+            "../x".into()
+        })
+        .unwrap();
         let root = dir.path().join("out");
         let refused = plan.write(&root);
         assert!(
