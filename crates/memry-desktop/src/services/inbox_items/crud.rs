@@ -4,7 +4,8 @@
 //! sends the event and asks for a push after the commit, as `syncInboxUpdate` does. A write that
 //! desktop projects (`inbox.upserted` / `inbox.deleted`) refreshes the capture's `fts_inbox` row.
 
-use std::path::{Component, Path};
+use std::ffi::OsStr;
+use std::path::Path;
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::inbox_records::InboxItemRecord;
@@ -303,26 +304,65 @@ impl InboxItems {
     }
 }
 
-/// `deleteInboxAttachments`. The id comes from a synced row, so one that is not a single plain
-/// path component names no folder of this vault.
+/// `deleteInboxAttachments`. The id comes from a synced row, so only an id in the minted
+/// alphabet removes a folder: nanoid's `[A-Za-z0-9_-]` (desktop's `generateId`, the core's
+/// `mint_id`), which also covers a UUID. Desktop's `path.join` folds `foo/`, `foo/.` and, on
+/// Windows, `foo.` and `foo ` into `foo`, another capture's folder; such an id is skipped here
+/// and the row delete stands.
 fn remove_files(vault: &Path, id: &str) {
-    let mut parts = Path::new(id).components();
-    if !matches!(
-        (parts.next(), parts.next()),
-        (Some(Component::Normal(_)), None)
-    ) {
+    let inbox = vault.join("attachments").join("inbox");
+    let dir = inbox.join(id);
+    let minted = !id.is_empty()
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
+    if !minted || dir.parent() != Some(inbox.as_path()) || dir.file_name() != Some(OsStr::new(id)) {
         tracing::warn!(
             scope = "Inbox",
             "a deleted capture's id names no attachment folder"
         );
         return;
     }
-    let dir = vault.join("attachments").join("inbox").join(id);
     match std::fs::remove_dir_all(&dir) {
         Ok(()) => {}
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
         Err(error) => {
             tracing::warn!(scope = "Inbox", %error, "a deleted capture's files stay on disk");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A synced id that `path.join` would fold onto capture `foo` leaves `foo`'s files alone.
+    #[test]
+    fn an_id_outside_the_minted_alphabet_removes_no_folder() {
+        let vault = tempfile::tempdir().unwrap();
+        let inbox = vault.path().join("attachments/inbox");
+        std::fs::create_dir_all(inbox.join("foo")).unwrap();
+        std::fs::write(inbox.join("foo/x.png"), b"png").unwrap();
+        let outside = vault.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        let absolute = outside.to_string_lossy().into_owned();
+
+        for id in [
+            "", ".", "..", "foo/", "foo/.", "foo//", "foo.", "foo ", "foo\\", "a/../foo", &absolute,
+        ] {
+            remove_files(vault.path(), id);
+            assert!(inbox.join("foo/x.png").exists(), "id {id:?} removed foo");
+            assert!(
+                outside.exists(),
+                "id {id:?} removed a folder outside the inbox"
+            );
+            assert!(vault.path().join("attachments").exists(), "id {id:?}");
+        }
+
+        std::fs::create_dir_all(inbox.join("V1StGXR8_Z5jdHi6B-myT")).unwrap();
+        remove_files(vault.path(), "V1StGXR8_Z5jdHi6B-myT");
+        assert!(!inbox.join("V1StGXR8_Z5jdHi6B-myT").exists());
+        remove_files(vault.path(), "foo");
+        assert!(!inbox.join("foo").exists());
     }
 }
