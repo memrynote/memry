@@ -1214,17 +1214,18 @@ survive, including unnamed ones).**
 **Normative** (`packages/editor-schema/src/blocks/markdown.ts`), the forms that
 are not plain CommonMark:
 
-| Block            | On-disk form                                                                                                                                                                                                                                                                                                           | Anchor                                  |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| callout          | `> [!<type>]` (optionally `-` closed or `+` open right after the `]`, the `fold` prop; no suffix is `none`) alone on its line, `<type>` one of `CALLOUT_TYPE_VALUES` or a user-defined type (§12.6.2) in lowercase, then the own line and child blocks, one `> ` per line and a bare `>` per blank line between blocks | `:42`, `:64`, `:84`                     |
-| structured quote | one `> ` per line, a bare `>` for each blank line between the quote's own blocks                                                                                                                                                                                                                                       | `:113-116`                              |
-| youtube embed    | `![alt](videoUrl)` with a YouTube URL; Memry writes alt `embed`, any other alt is kept                                                                                                                                                                                                                                 | `:341`, `:350`                          |
-| bookmark         | `![bookmark](url)`                                                                                                                                                                                                                                                                                                     | `:315`, `:357`                          |
-| whiteboard       | `![whiteboard](memry://canvas/<id>)`, the canvas by id; a block with no canvas writes no line                                                                                                                                                                                                                          | `:370`, `:372`, `:381`                  |
-| file             | `<!-- file:{…} -->`, an HTML comment with JSON props                                                                                                                                                                                                                                                                   | `:425`, `:434`, `:484`                  |
-| math             | `$$` alone on its line, the LaTeX source, then `$$`; the body's blank lines are dropped                                                                                                                                                                                                                                | `:512`, `:524`                          |
-| toggle           | `<details data-memry-toggle>` / `<summary>…</summary>` / blank / body / blank / `</details>`; the expanded variant adds ` open`                                                                                                                                                                                        | `:612`, `:619-620`, `:660`              |
-| plain checkbox   | `- [ ] text {check}`: a `checkListItem` whose `plain` prop is `true`; the marker ends the line, after one space                                                                                                                                                                                                        | `packages/shared/src/plain-checkbox.ts` |
+| Block             | On-disk form                                                                                                                                                                                                                                                                                                           | Anchor                                  |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| callout           | `> [!<type>]` (optionally `-` closed or `+` open right after the `]`, the `fold` prop; no suffix is `none`) alone on its line, `<type>` one of `CALLOUT_TYPE_VALUES` or a user-defined type (§12.6.2) in lowercase, then the own line and child blocks, one `> ` per line and a bare `>` per blank line between blocks | `:42`, `:64`, `:84`                     |
+| structured quote  | one `> ` per line, a bare `>` for each blank line between the quote's own blocks                                                                                                                                                                                                                                       | `:113-116`                              |
+| youtube embed     | `![alt](videoUrl)` with a YouTube URL; Memry writes alt `embed`, any other alt is kept                                                                                                                                                                                                                                 | `:341`, `:350`                          |
+| bookmark          | `![bookmark](url)`                                                                                                                                                                                                                                                                                                     | `:315`, `:357`                          |
+| whiteboard        | `![whiteboard](memry://canvas/<id>)`, the canvas by id; a block with no canvas writes no line                                                                                                                                                                                                                          | `:370`, `:372`, `:381`                  |
+| file              | `<!-- file:{…} -->`, an HTML comment with JSON props                                                                                                                                                                                                                                                                   | `:425`, `:434`, `:484`                  |
+| math              | `$$` alone on its line, the LaTeX source, then `$$`; the body's blank lines are dropped                                                                                                                                                                                                                                | `:512`, `:524`                          |
+| toggle            | `<details data-memry-toggle>` / `<summary>…</summary>` / blank / body / blank / `</details>`; the expanded variant adds ` open`                                                                                                                                                                                        | `:612`, `:619-620`, `:660`              |
+| plain checkbox    | `- [ ] text {check}`: a `checkListItem` whose `plain` prop is `true`; the marker ends the line, after one space                                                                                                                                                                                                        | `packages/shared/src/plain-checkbox.ts` |
+| canceled checkbox | `- [ ] text {canceled}`: a `checkListItem` whose `canceled` prop is `true`; may combine with `{check}` in either order (`{check} {canceled}`) at the end of the line                                                                                                                                                   | `packages/shared/src/plain-checkbox.ts` |
 
 **Claiming rules matter as much as the forms:**
 
@@ -1806,16 +1807,18 @@ defaults of the same name
 (`packages/editor-schema/src/schema.ts:187-213`, where `impl.blocks` is spread over
 `defaultBlockSpecs`).
 
-`checkListItem` is BlockNote's own with one prop added, `plain` (boolean,
-default `false`, `packages/editor-schema/src/blocks/plain-checkbox.ts`). A plain
-checkbox is one the user keeps as a checkbox: a client that turns checkboxes
-into tasks MUST skip it (desktop `scan-task-intents.ts`, the core's
-`conversion_candidates`). A writer emits `plain=false` like every other
-declared default. A reader built before the prop existed ignores the attribute
-rather than deleting the node, so the only cost of an old client is that it
-converts the line into a task, as it did every checkbox. On disk the flag is the
-`{check}` marker (§12.6); a markdown seed that does not strip it MUST fall back
-for that line rather than keep the marker as text.
+`checkListItem` is BlockNote's own with two props added, `plain` and `canceled`
+(both boolean, default `false`, `packages/editor-schema/src/blocks/plain-checkbox.ts`).
+A plain checkbox is one the user keeps as a checkbox; a canceled checkbox is one
+the user canceled without deleting it. A client that turns checkboxes into tasks
+MUST skip both (desktop `scan-task-intents.ts`, the core's
+`conversion_candidates`). A writer emits `plain=false` and `canceled=false` like
+every other declared default. A reader built before either prop existed ignores
+the unknown attribute rather than deleting the node. On disk the flags are the
+`{check}` and `{canceled}` markers (§12.6), written at the end of the line (with
+`{check}` before `{canceled}` when both are set, and accepted in either order on
+read); a markdown seed that does not strip them MUST fall back for that line
+rather than keep either marker as text.
 
 `diagram` is a Mermaid diagram, and it is the one type whose renderer spec comes
 from a third-party package (`@blocknote/diagram-block`) rather than from

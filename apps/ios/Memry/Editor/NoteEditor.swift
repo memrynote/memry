@@ -302,6 +302,34 @@ final class NoteEditorViewModel {
         }
     }
 
+    /// Moves a block (with its props and nested children) from this note or
+    /// journal day to the end of `targetDate`'s journal entry. The append
+    /// lands first so a failed write never drops the source block.
+    func moveBlock(
+        _ blockId: String,
+        toJournalDay targetDate: String,
+        append: @MainActor (String, String) async throws -> String
+    ) async -> (targetId: String?, failure: UserFacingError?) {
+        guard let editor else { return (nil, ErrorMapping.unknownNote) }
+        status = .saving
+        do {
+            guard let snapshot = try await editor.snapshot(noteId: noteId, blockId: blockId) else {
+                status = .failed(ErrorMapping.unknownNote)
+                return (nil, ErrorMapping.unknownNote)
+            }
+            let targetId = try await append(snapshot, targetDate)
+            _ = try await editor.edit(noteId: noteId, .delete(blockId: blockId))
+            drafts[blockId] = nil
+            status = .idle
+            return (targetId, nil)
+        } catch {
+            Log.storage.error("a block did not move to another journal day")
+            let mapped = ErrorMapping.userFacing(error)
+            status = .failed(mapped)
+            return (nil, mapped)
+        }
+    }
+
     /// Deletes a block outright.
     func delete(_ blockId: String) async {
         await run(.delete(blockId: blockId)) { [weak self] in self?.drafts[blockId] = nil }

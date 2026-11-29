@@ -4663,6 +4663,20 @@ public func FfiConverterTypeInbox_lower(_ value: Inbox) -> UInt64 {
 public protocol JournalProtocol: AnyObject, Sendable {
     
     /**
+     * Appends a block snapshot (from any note or journal day) to the end of
+     * `date`'s body, creating or reviving the day in the same transaction
+     * (D2, D5). The caller deletes the source block only after this succeeds.
+     */
+    func appendBlockSnapshot(date: String, snapshot: String) throws  -> JournalEditResult
+    
+    /**
+     * Reads one block's snapshot from a live journal day's body, for undo and
+     * for moving a block to another day or note. Never creates or revives the
+     * day (D2): returns `None` when `date` has no live entry.
+     */
+    func blockSnapshot(date: String, blockId: String) throws  -> String?
+    
+    /**
      * Clears one property, leaving the key present and `null` (§13.4).
      */
     func clearProperty(date: String, name: String) throws 
@@ -4878,6 +4892,38 @@ open class Journal: JournalProtocol, @unchecked Sendable {
 
     
 
+    
+    /**
+     * Appends a block snapshot (from any note or journal day) to the end of
+     * `date`'s body, creating or reviving the day in the same transaction
+     * (D2, D5). The caller deletes the source block only after this succeeds.
+     */
+open func appendBlockSnapshot(date: String, snapshot: String)throws  -> JournalEditResult  {
+    return try  FfiConverterTypeJournalEditResult_lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_journal_append_block_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(date),
+        FfiConverterString.lower(snapshot),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Reads one block's snapshot from a live journal day's body, for undo and
+     * for moving a block to another day or note. Never creates or revives the
+     * day (D2): returns `None` when `date` has no live entry.
+     */
+open func blockSnapshot(date: String, blockId: String)throws  -> String?  {
+    return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_journal_block_snapshot(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(date),
+        FfiConverterString.lower(blockId),uniffiCallStatus
+    )
+})
+}
     
     /**
      * Clears one property, leaving the key present and `null` (§13.4).
@@ -39251,6 +39297,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_inbox_unsnooze() != 24252) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_journal_append_block_snapshot() != 34617) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_journal_block_snapshot() != 35013) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_journal_clear_property() != 32403) {

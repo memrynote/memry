@@ -27,6 +27,11 @@ extension TasksCopy {
     // MARK: Checklist → task (desktop's checklist context menu)
 
     static let convertToTask = "Convert to task"
+    static let cancelChecklistItem = "Cancel item"
+    static let restoreChecklistItem = "Restore item"
+    static let checklistCanceled = "Canceled"
+    static let restoreChecklistHint = "Restores this item"
+    static let moveToJournalDay = "Move to journal day\u{2026}"
     static let indentLine = "Indent"
     static let outdentLine = "Outdent"
     static let convertRefusedTitle = "This line cannot become a task"
