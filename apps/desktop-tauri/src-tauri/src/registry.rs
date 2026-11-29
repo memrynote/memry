@@ -71,6 +71,7 @@ macro_rules! areas {
             unsplash
             updater
             vault
+            sandbox
             voice
             window
             calendar
@@ -196,6 +197,8 @@ mod terminal_command;
 mod unsplash;
 #[macro_use]
 mod updater;
+#[macro_use]
+mod sandbox;
 #[macro_use]
 mod vault;
 #[macro_use]

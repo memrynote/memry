@@ -469,6 +469,8 @@ mod property_usage;
 mod reminder_commands;
 #[path = "reminder_scheduler.rs"]
 mod reminder_scheduler;
+#[path = "sandbox_generator.rs"]
+mod sandbox_generator;
 #[path = "sanitize_svg_inert.rs"]
 mod sanitize_svg_inert;
 #[path = "sanitize_svg_untrusted.rs"]
