@@ -1,0 +1,243 @@
+//! The Google connect flow over a real vault (`google-provider.ts` `connectGoogle`,
+//! `disconnectGoogle`, `status.ts`): connect writes the account row and one row per calendar
+//! (the primary shown), a failed calendar list still connects the primary, disconnect revokes,
+//! forgets and archives, and a vault closed during the consent takes no write. Google is the
+//! local fake of `calendar_google.rs`; the keychain is a fake. No real account is used.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use memry_core::api::calendar_records::CalendarSourceRecord;
+use memry_desktop::calendar_providers::google::errors::GoogleError;
+use memry_desktop::calendar_providers::google::oauth::OpenBrowser;
+use memry_desktop::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccounts};
+use memry_desktop::calendar_providers::provider_status::AccountConnection;
+use memry_desktop::registry::{AppConfig, VaultRegistry};
+use memry_desktop::session::{OpenSource, OpenVault, Session};
+use serde_json::{Value, json};
+
+use crate::caldav_server::{Reply, Seen};
+use crate::calendar_google::{
+    EMAIL, Fake, GRANTED, Opened, SERVICE, browser, google, reply, tokens, url_of,
+};
+use crate::device_key::with_device_key;
+
+/// [`google`], plus the account's calendar list (`calendarList`), or `list` as a status.
+fn account(list: Result<Value, u16>) -> impl Fn(&Seen) -> Reply + Send + Sync + 'static {
+    let base = google(tokens("acc-1", Some("ref-1"), GRANTED));
+    move |seen| {
+        if url_of(seen).path() == "/calendar/v3/users/me/calendarList" {
+            return match &list {
+                Ok(body) => reply(200, body.clone()),
+                Err(status) => reply(*status, json!({})),
+            };
+        }
+        base(seen)
+    }
+}
+
+fn two_calendars() -> Value {
+    json!({"items": [
+        {"id": EMAIL, "summary": "Mine", "timeZone": "Europe/Istanbul", "backgroundColor": "#112233", "primary": true},
+        {"id": "work@group.calendar.google.com", "summary": "Work", "backgroundColor": "#445566"},
+    ]})
+}
+
+struct Rig {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    session: Session,
+    fake: Fake,
+    accounts: GoogleAccounts,
+}
+
+impl Rig {
+    async fn new(list: Result<Value, u16>) -> Self {
+        let fake = Fake::new(None, account(list)).await;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        std::fs::create_dir_all(root.join("app")).unwrap();
+        let config = AppConfig::load(root.join("app").join("memry-config.json"));
+        let session = Session::new(VaultRegistry::new(Arc::new(config)));
+        let accounts = GoogleAccounts::new(fake.auth.clone(), with_device_key());
+        Self {
+            _dir: dir,
+            root,
+            session,
+            fake,
+            accounts,
+        }
+    }
+
+    async fn open(&self, name: &str) -> OpenVault {
+        let (session, vault) = (self.session.clone(), self.root.join(name));
+        std::fs::create_dir_all(&vault).unwrap();
+        tokio::task::spawn_blocking(move || session.open(&vault, OpenSource::Select).unwrap().vault)
+            .await
+            .unwrap()
+    }
+
+    async fn connect(&self, open: &OpenVault) -> Result<String, GoogleAccountError> {
+        let opened = Opened::default();
+        self.accounts
+            .connect(&self.session, open, &*browser(&opened, Some("code=c")))
+            .await
+    }
+}
+
+fn google_sources(open: &OpenVault) -> Vec<CalendarSourceRecord> {
+    let mut sources = open
+        .vault
+        .calendar(with_device_key())
+        .unwrap()
+        .sources()
+        .unwrap()
+        .into_iter()
+        .filter(|s| s.provider == "google")
+        .collect::<Vec<_>>();
+    sources.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.title.cmp(&b.title)));
+    sources
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn connect_writes_the_account_and_every_calendar_and_reads_connected() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    assert_eq!(rig.connect(&open).await.unwrap(), EMAIL);
+
+    let sources = google_sources(&open);
+    let rows: Vec<(&str, &str, &str, bool)> = sources
+        .iter()
+        .map(|s| {
+            (
+                s.id.as_str(),
+                s.kind.as_str(),
+                s.title.as_str(),
+                s.is_selected,
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("google-account:me@example.com", "account", "Me", false),
+            ("google-calendar:me@example.com", "calendar", "Mine", true),
+            (
+                "google-calendar:work@group.calendar.google.com",
+                "calendar",
+                "Work",
+                false
+            ),
+        ]
+    );
+    assert!(
+        sources
+            .iter()
+            .all(|s| s.account_id.as_deref() == Some(EMAIL))
+    );
+    assert_eq!(rig.fake.secret("refresh-token").as_deref(), Some("ref-1"));
+
+    let status = rig.accounts.status(&open).await.unwrap();
+    assert!(status.connected && status.has_local_auth);
+    assert_eq!(status.accounts.len(), 1);
+    assert_eq!(status.accounts[0].email, EMAIL);
+    assert_eq!(status.accounts[0].status, AccountConnection::Connected);
+    assert_eq!((status.calendars.total, status.calendars.selected), (2, 1));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_calendar_list_still_connects_the_primary() {
+    let rig = Rig::new(Err(500)).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+    let ids: Vec<String> = google_sources(&open).into_iter().map(|s| s.id).collect();
+    assert_eq!(
+        ids,
+        [
+            "google-account:me@example.com",
+            "google-calendar:me@example.com"
+        ]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn disconnect_revokes_forgets_and_archives_every_account() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+    assert_eq!(rig.accounts.disconnect(&open, None).await.unwrap(), 1);
+
+    let revoked = rig.fake.seen("/revoke");
+    assert_eq!(revoked.len(), 1);
+    assert!(revoked[0].body.contains("token=ref-1"));
+    assert_eq!(rig.fake.secret("refresh-token"), None);
+    assert_eq!(rig.fake.secret("access-token"), None);
+    assert!(google_sources(&open).is_empty());
+    let status = rig.accounts.status(&open).await.unwrap();
+    assert!(!status.connected && !status.has_local_auth);
+
+    // Reconnecting revives the archived rows and shows the primary again.
+    rig.connect(&open).await.unwrap();
+    assert_eq!(google_sources(&open).len(), 3);
+    let status = rig.accounts.status(&open).await.unwrap();
+    assert_eq!(status.accounts[0].status, AccountConnection::Connected);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_token_lost_on_this_device_reads_reconnect_required() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+    use memry_desktop::seams::secure_store::GenericSecrets;
+    rig.fake
+        .secrets
+        .delete_secret(SERVICE, &format!("refresh-token-{EMAIL}"))
+        .unwrap();
+    let status = rig.accounts.status(&open).await.unwrap();
+    assert!(status.connected && !status.has_local_auth);
+    assert_eq!(
+        status.accounts[0].status,
+        AccountConnection::ReconnectRequired
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_declined_consent_writes_nothing() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    let error = rig
+        .accounts
+        .connect(
+            &rig.session,
+            &open,
+            &*browser(&Opened::default(), Some("error=access_denied")),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, GoogleAccountError::Google(GoogleError::Denied)),
+        "{error:?}"
+    );
+    assert!(google_sources(&open).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_vault_closed_during_the_consent_takes_no_write() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    let session = rig.session.clone();
+    let closing: Box<OpenBrowser> = {
+        let answer = browser(&Opened::default(), Some("code=c"));
+        Box::new(move |consent: &str| {
+            session.close();
+            answer(consent)
+        })
+    };
+    let error = rig
+        .accounts
+        .connect(&rig.session, &open, &*closing)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, GoogleAccountError::Closed), "{error:?}");
+    assert!(google_sources(&open).is_empty());
+}
