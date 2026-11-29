@@ -162,6 +162,9 @@ final class BlockTextView: UITextView {
     var editorKeyPressed: ((EditorKeyCommand) -> Void)?
     /// A hardware key went down, with the text it types.
     var keyWentDown: ((String) -> Void)?
+    /// Offered the pasteboard's text on a paste: `true` when it took it
+    /// (`EditorSession.pasteMarkdown`), else the text view pastes it.
+    var pastesText: ((String) -> Bool)?
 
     init() {
         let storage = NSTextStorage()
@@ -182,6 +185,12 @@ final class BlockTextView: UITextView {
               let backspaceAtStart
         else { return super.deleteBackward() }
         backspaceAtStart()
+    }
+
+    override func paste(_ sender: Any?) {
+        let pasteboard = UIPasteboard.general
+        if !pasteboard.hasImages, let text = pasteboard.string, pastesText?(text) == true { return }
+        super.paste(sender)
     }
 
     override func didMoveToWindow() {
@@ -362,6 +371,10 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
             guard let self else { return }
             self.session?.keyWentDown(characters, in: self)
         }
+        textView.pastesText = { [weak self] text in
+            guard let self else { return false }
+            return self.session?.pasteMarkdown(text, in: self) ?? false
+        }
         let undo = textView.editorUndo
         undo.typing = { [weak textView] in textView?.typingUndo }
         undo.sessionUndo = { [weak self] in self?.session?.undo() }
@@ -481,6 +494,7 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
         let changed = block != next || restyled
         let behind = BlockText.shown(next.inline) != base
         block = next
+        if changed { session?.readFocusedBlock(of: self) }
         if changed || stale || behind, !dirty { render() }
         return changed
     }
@@ -750,6 +764,7 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
         // Held for the block a Return is making, as typed (#4692).
         if let session, session.holdsKeys(self), let holds = session.holdsEdit(range, text, in: self) { return holds }
         if let session, session.carriesEdit(range, text, in: self) { return false }
+        session?.willType(text, replacing: range, in: self)
         let string = textView.text as NSString
         // `[[` becomes `[[]]` with the caret between (desktop's autocomplete),
         // outside a code block, whose text stays literal.
@@ -853,7 +868,7 @@ extension EditorSession {
         startReturnBurst(in: field, makes: pressed.nested ? nil : pressed.next ?? kind, cut: cut)
     }
 
-    private func hasNestedBlocks(_ blockId: String) -> Bool {
+    func hasNestedBlocks(_ blockId: String) -> Bool {
         let blocks = blocks()
         guard let index = blocks.firstIndex(where: { $0.id == blockId }), index + 1 < blocks.count else { return false }
         return blocks[index + 1].depth > blocks[index].depth
