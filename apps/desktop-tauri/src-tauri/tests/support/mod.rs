@@ -30,9 +30,9 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 use tokio::sync::broadcast::error::TryRecvError;
 
 #[cfg(windows)]
-const LOCAL_ORIGIN: &str = "http://tauri.localhost";
+pub const LOCAL_ORIGIN: &str = "http://tauri.localhost";
 #[cfg(not(windows))]
-const LOCAL_ORIGIN: &str = "tauri://localhost";
+pub const LOCAL_ORIGIN: &str = "tauri://localhost";
 
 pub const WAIT: Duration = Duration::from_secs(25);
 

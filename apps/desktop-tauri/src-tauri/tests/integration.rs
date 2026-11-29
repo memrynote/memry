@@ -10,6 +10,8 @@ mod support;
 
 #[path = "acl.rs"]
 mod acl;
+#[path = "agent_chat.rs"]
+mod agent_chat;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
 #[path = "ai_inline.rs"]
