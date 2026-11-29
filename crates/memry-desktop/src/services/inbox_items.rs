@@ -525,6 +525,8 @@ impl InboxItems {
 
 mod batch;
 mod crud;
+mod filed_note;
+mod filing;
 #[cfg(test)]
 mod tests;
 
@@ -533,3 +535,7 @@ pub use batch::{
     check_bulk_archive, check_bulk_tag,
 };
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};
+pub use filing::{
+    BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
+    check_bulk_file, check_tags,
+};

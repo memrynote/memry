@@ -17,7 +17,8 @@ use super::blocking;
 use super::error::CommandError;
 use super::inbox::opened;
 use crate::events::{
-    InboxArchivedEvent, InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent, broadcast,
+    InboxArchivedEvent, InboxFiledEvent, InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent,
+    NoteTagsChangedEvent, broadcast,
 };
 
 /// Sends what a committed edit wrote: a push request, then its event.
@@ -57,6 +58,21 @@ pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<I
                     },
                 },
             ),
+            Wrote::Filed {
+                id,
+                filed_to,
+                filed_action,
+            } => {
+                broadcast(
+                    app,
+                    InboxFiledEvent {
+                        id,
+                        filed_to,
+                        filed_action,
+                    },
+                );
+                broadcast(app, NoteTagsChangedEvent);
+            }
             Wrote::Deleted => {}
         }
     }

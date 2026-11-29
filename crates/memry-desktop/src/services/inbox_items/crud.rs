@@ -69,6 +69,13 @@ pub enum Wrote {
     Snoozed { id: String, snooze_until: String },
     /// `inbox:updated` with `changes: { tags }`: device-local, so no push.
     Tagged { id: String, tags: Vec<String> },
+    /// `inbox:filed`: the capture is filed into a new note, whose `inbox` header tag also
+    /// changes the tag lists.
+    Filed {
+        id: String,
+        filed_to: String,
+        filed_action: String,
+    },
 }
 
 impl Wrote {
@@ -323,11 +330,10 @@ impl InboxItems {
 fn remove_files(vault: &Path, id: &str) {
     let inbox = vault.join("attachments").join("inbox");
     let dir = inbox.join(id);
-    let minted = !id.is_empty()
-        && id
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-');
-    if !minted || dir.parent() != Some(inbox.as_path()) || dir.file_name() != Some(OsStr::new(id)) {
+    if !is_minted(id)
+        || dir.parent() != Some(inbox.as_path())
+        || dir.file_name() != Some(OsStr::new(id))
+    {
         tracing::warn!(
             scope = "Inbox",
             "a deleted capture's id names no attachment folder"
@@ -341,6 +347,14 @@ fn remove_files(vault: &Path, id: &str) {
             tracing::warn!(scope = "Inbox", %error, "a deleted capture's files stay on disk");
         }
     }
+}
+
+/// Whether `id` is in the minted alphabet, so it names one plain path segment.
+pub(super) fn is_minted(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
 
 #[cfg(test)]

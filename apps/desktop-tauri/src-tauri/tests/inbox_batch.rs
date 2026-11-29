@@ -15,9 +15,9 @@ use crate::inbox::{Fixture, counted_sync, opened, wait_until};
 
 const LATER: &str = "2999-01-01T00:00:00.000Z";
 
-type Heard = Arc<Mutex<Vec<Value>>>;
+pub(crate) type Heard = Arc<Mutex<Vec<Value>>>;
 
-fn listen(f: &Fixture, name: &str) -> Heard {
+pub(crate) fn listen(f: &Fixture, name: &str) -> Heard {
     let heard: Heard = Arc::default();
     let sink = Arc::clone(&heard);
     f.mocked
@@ -31,12 +31,12 @@ fn listen(f: &Fixture, name: &str) -> Heard {
     heard
 }
 
-fn take(heard: &Heard) -> Vec<Value> {
+pub(crate) fn take(heard: &Heard) -> Vec<Value> {
     std::mem::take(&mut *heard.lock().unwrap())
 }
 
 /// Captures with an empty outbox, so each later row is the bulk write's own.
-fn captures(f: &Fixture, n: usize) -> Vec<String> {
+pub(crate) fn captures(f: &Fixture, n: usize) -> Vec<String> {
     let ids = (0..n)
         .map(|i| {
             let answer = f.capture(json!({ "content": format!("bulk capture {i}") }));
@@ -48,7 +48,7 @@ fn captures(f: &Fixture, n: usize) -> Vec<String> {
     ids
 }
 
-fn db<T: Send + 'static>(
+pub(crate) fn db<T: Send + 'static>(
     f: &Fixture,
     read: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T> + Send + 'static,
 ) -> T {
@@ -62,14 +62,14 @@ fn db<T: Send + 'static>(
         .unwrap()
 }
 
-fn queued(f: &Fixture, id: &str) -> usize {
+pub(crate) fn queued(f: &Fixture, id: &str) -> usize {
     let id = id.to_owned();
     db(f, move |conn| {
         Ok(memry_core::sync::outbox::queued_for(conn, &id).unwrap())
     })
 }
 
-fn get(f: &Fixture, id: &str) -> Value {
+pub(crate) fn get(f: &Fixture, id: &str) -> Value {
     f.ok("inbox_get", json!({ "id": id }))
 }
 

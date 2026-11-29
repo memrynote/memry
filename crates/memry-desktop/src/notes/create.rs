@@ -159,6 +159,19 @@ impl NotesService {
         self.create_checked(open, note, &mut || {}, &mut || Ok(()))
     }
 
+    /// [`Self::create`] that hands `reserved` the new note's id once its record and row exist
+    /// and before its file is written, so a caller can record which note it made before a
+    /// crash could leave it unknown (inbox filing, `services::inbox_items::filing`). An error
+    /// from `reserved` takes the record and the row back and fails the create.
+    pub fn create_reserving(
+        &self,
+        open: &OpenVault,
+        note: NewNoteFile,
+        reserved: &mut dyn FnMut(&str) -> Result<(), NotesError>,
+    ) -> Result<NoteView, NotesError> {
+        self.create_inner(open, note, reserved, &mut || {}, &mut || Ok(()))
+    }
+
     /// [`Self::create`] with two hooks for tests: `before_file` runs with the row reserved and
     /// before the file is written, `after_file` once the file landed and before its body is
     /// seeded, so a test can fail the step after it.
@@ -167,6 +180,17 @@ impl NotesService {
         &self,
         open: &OpenVault,
         note: NewNoteFile,
+        before_file: &mut dyn FnMut(),
+        after_file: &mut dyn FnMut() -> Result<(), NotesError>,
+    ) -> Result<NoteView, NotesError> {
+        self.create_inner(open, note, &mut |_| Ok(()), before_file, after_file)
+    }
+
+    fn create_inner(
+        &self,
+        open: &OpenVault,
+        note: NewNoteFile,
+        reserved: &mut dyn FnMut(&str) -> Result<(), NotesError>,
         before_file: &mut dyn FnMut(),
         after_file: &mut dyn FnMut() -> Result<(), NotesError>,
     ) -> Result<NoteView, NotesError> {
@@ -215,6 +239,11 @@ impl NotesService {
         if let Err(error) = lane.put(&id, &rel, unseeded) {
             undo_record(&writer, &id);
             return Err(error.into());
+        }
+        if let Err(error) = reserved(&id) {
+            undo_record(&writer, &id);
+            remove_row(&mut lane, &id);
+            return Err(error);
         }
         before_file();
         let echo = self.tier.echo();

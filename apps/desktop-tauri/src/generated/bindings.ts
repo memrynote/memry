@@ -1085,6 +1085,18 @@ export const commands = {
 	inboxUndoFile: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_undo_file", { id }),
 	/**  `inbox:update`: title and/or body; a refusal answers `success: false`. */
 	inboxUpdate: (input: InboxUpdateInput) => __TAURI_INVOKE<CaptureResponse>("inbox_update", { input }),
+	/**
+	 *  `inbox:bulkFile`: a schema refusal rejects; a destination other than a folder answers
+	 *  `success: false`; each id is filed on its own.
+	 */
+	inboxBulkFile: (input: BulkFileInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_file", { input }),
+	/**
+	 *  `inbox:file`: a schema refusal rejects; a refused filing answers `success: false`.
+	 *  Tracked as desktop's handler does, `filed_action: folder` for every destination.
+	 */
+	inboxFile: (input: FileItemInput) => __TAURI_INVOKE<FileResponse>("inbox_file", { input }),
+	/**  `inbox:fileAllStale`: every stale capture into `Unsorted`. */
+	inboxFileAllStale: () => __TAURI_INVOKE<BulkResponse>("inbox_file_all_stale"),
 	/**  `inbox:get`: one live capture, or `null`. */
 	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
 	/**  `inbox:list`. */
@@ -1299,6 +1311,7 @@ export const events = {
 	importReadwiseStatusChangedEvent: makeEvent<ImportReadwiseStatusChangedEvent, ImportReadwiseStatusChangedEvent>("import-readwise-status-changed-event"),
 	inboxArchivedEvent: makeEvent<InboxArchivedEvent, InboxArchivedEvent>("inbox-archived-event"),
 	inboxCapturedEvent: makeEvent<InboxCapturedEvent, InboxCapturedEvent>("inbox-captured-event"),
+	inboxFiledEvent: makeEvent<InboxFiledEvent, InboxFiledEvent>("inbox-filed-event"),
 	inboxMetadataCompleteEvent: makeEvent<InboxMetadataCompleteEvent, InboxMetadataCompleteEvent>("inbox-metadata-complete-event"),
 	inboxOpenItemEvent: makeEvent<InboxOpenItemEvent, InboxOpenItemEvent>("inbox-open-item-event"),
 	inboxProcessingErrorEvent: makeEvent<InboxProcessingErrorEvent, InboxProcessingErrorEvent>("inbox-processing-error-event"),
@@ -1938,6 +1951,21 @@ export type BuiltInColumnView = {
 /**  `BulkArchiveSchema`. */
 export type BulkArchiveInput = {
 	itemIds: string[],
+};
+
+/**  `BulkFileSchema.destination`; `type` is `folder`, `note` or `new-note`. */
+export type BulkFileDestination = {
+	type: DestinationKind,
+	path?: string | null,
+	noteId?: string | null,
+};
+
+/**  `BulkFileSchema`. */
+export type BulkFileInput = {
+	itemIds: string[],
+	destination: BulkFileDestination,
+	tags?: string[] | null,
+	plainChecklists?: boolean | null,
 };
 
 /**  `BulkIdsSchema`. */
@@ -2706,6 +2734,9 @@ export type DeletedAttachment = {
 	referencedBy: string[],
 };
 
+/**  `destination.type`. */
+export type DestinationKind = "folder" | "note" | "new-note";
+
 export type DeviceListView = {
 	devices: DeviceView[],
 	email: string | null,
@@ -2937,6 +2968,34 @@ export type FieldType = "text" | "number" | "checkbox" | "date" | "url" | "statu
 
 /**  A redacted field: the schema allows a string, a number or a boolean. */
 export type FieldValue = boolean | number | null | string;
+
+/**  `FileItemSchema.destination`. */
+export type FileDestination = {
+	type: DestinationKind,
+	path?: string | null,
+	noteId?: string | null,
+	noteIds?: string[] | null,
+	noteTitle?: string | null,
+	/**  `FilingTargetSchema` items, read by the link-to-notes filing. */
+	targets?: Value[] | null,
+};
+
+/**  `FileItemSchema`. */
+export type FileItemInput = {
+	itemId: string,
+	destination: FileDestination,
+	tags?: string[] | null,
+	imageMode?: ImageMode | null,
+	plainChecklists?: boolean | null,
+};
+
+/**  `FileResponse`: `filedTo` is `null` on a refusal. */
+export type FileResponse = {
+	success: boolean,
+	filedTo: string | null,
+	noteId?: string | null,
+	error?: string | null,
+};
 
 export type FileType = "markdown" | "pdf" | "image" | "audio" | "video";
 
@@ -3305,6 +3364,9 @@ export type IcsSubscribeInput = {
 	title?: string | null,
 };
 
+/**  `imageMode`. */
+export type ImageMode = "embed" | "link";
+
 /**  `ImpactQuery`. */
 export type ImpactQuery = { kind: "remove-field"; tag: string; name: string } | { kind: "rename-field"; name: string } | { kind: "delete-tag"; tag: string } | { kind: "set-extends"; tag: string; parent: string | null } | { kind: "become-objects"; tag: string };
 
@@ -3362,6 +3424,13 @@ export type InboxArchivedEvent = {
 /**  A capture was written (`inbox:captured`): the item as the inbox list shows it. */
 export type InboxCapturedEvent = {
 	item: InboxListItemView,
+};
+
+/**  A capture was filed (`inbox:filed`): where to and how (`folder`, `note`). */
+export type InboxFiledEvent = {
+	id: string,
+	filedTo: string,
+	filedAction: string,
 };
 
 /**
