@@ -407,7 +407,7 @@ impl BodyParser<'_> {
                     &mut |md| self.parse_md(md).map_err(|e| e.to_string()),
                     &mut |blocks| {
                         self.serializer
-                            .serialize_blocks(blocks)
+                            .serialize_blocks(blocks, self.callout_types)
                             .map_err(|e| e.to_string())
                     },
                 )
@@ -449,7 +449,7 @@ impl BodyParser<'_> {
                         &mut |md| self.parse_md(md).map_err(|e| e.to_string()),
                         &mut |blocks| {
                             self.serializer
-                                .serialize_blocks(blocks)
+                                .serialize_blocks(blocks, self.callout_types)
                                 .map_err(|e| e.to_string())
                         },
                     )

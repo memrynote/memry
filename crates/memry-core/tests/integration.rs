@@ -439,6 +439,8 @@ mod markdown_atomic;
 mod markdown_bn_parse_vectors;
 #[path = "markdown_class_vectors.rs"]
 mod markdown_class_vectors;
+#[path = "markdown_custom_callout_write.rs"]
+mod markdown_custom_callout_write;
 #[path = "markdown_depth.rs"]
 mod markdown_depth;
 #[path = "markdown_depth_untrusted.rs"]

@@ -139,7 +139,7 @@ pub fn doc_to_markdown<T: ReadTxn>(
     fragment: &str,
     options: &SerializeOptions,
 ) -> Option<SerializedBody> {
-    let canonical = serialize_canonical(txn, fragment, None)?;
+    let canonical = serialize_canonical(txn, fragment, env.callout_types, None)?;
     let Some(record) = read_markdown_source_record(txn) else {
         return done(canonical, SourceRestoreOutcome::NoRecord);
     };
