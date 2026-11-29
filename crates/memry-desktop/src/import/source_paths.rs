@@ -265,6 +265,8 @@ fn admit_each(
 /// Whether `path`, as spelled, names something below the absolute `root` through plain names
 /// only.
 fn staged_as_spelled(root: &Path, path: &Path) -> bool {
+    #[cfg(test)]
+    tests::visit();
     root.is_absolute()
         && path.strip_prefix(root).is_ok_and(|rest| {
             let mut parts = rest.components().peekable();
@@ -281,7 +283,9 @@ mod tests {
     use super::{ImportGrants, SourceRefused};
 
     thread_local! {
-        /// Picks examined on this thread; `admit_run` does not leave the calling thread.
+        /// Index lookups ([`super::picks_naming`]) and pick comparisons
+        /// ([`super::staged_as_spelled`]) made on this thread; `admit_run` does not leave the
+        /// calling thread.
         static VISITS: Cell<usize> = const { Cell::new(0) };
     }
 
