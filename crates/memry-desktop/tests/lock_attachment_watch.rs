@@ -54,9 +54,30 @@ fn a_locked_attachment_replaced_outside_is_read_only_again() {
 
     // A tool that replaces the file: a new one written beside it, renamed over it.
     let staged = e.vault.parent().unwrap().join("photo.tmp");
+    let target = e.vault.join(&photo);
     fs::write(&staged, b"replaced").unwrap();
-    fs::rename(&staged, e.vault.join(&photo)).unwrap();
-    assert!(!read_only(&e, &photo));
+    assert!(!fs::metadata(&staged).unwrap().permissions().readonly());
+
+    // Windows refuses a rename over a read-only file, so there the lock holds. A tool that
+    // forces it clears the attribute first; the watch may protect the file again before the
+    // rename lands, so the tool tries again.
+    #[cfg(windows)]
+    {
+        let refused = fs::rename(&staged, &target).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(fs::read(&target).unwrap(), b"bytes");
+    }
+    until("the tool replaces the file", || {
+        #[cfg(windows)]
+        {
+            let mut permissions = fs::metadata(&target).unwrap().permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            permissions.set_readonly(false);
+            fs::set_permissions(&target, permissions).unwrap();
+        }
+        fs::rename(&staged, &target).is_ok()
+    });
+    assert_eq!(fs::read(&target).unwrap(), b"replaced");
 
     until("the replaced file is read-only", || read_only(&e, &photo));
 }
