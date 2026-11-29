@@ -232,7 +232,8 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
       rust_linux_arm64: false,
       rust_models: false,
       e2e_only: false,
-      post_merge: false
+      post_merge: false,
+      e2e_models: false
     })
   })
 
@@ -395,6 +396,66 @@ describe('ci tier Linux arm64 worker leg', () => {
       )[1]
     )
     for (const file of arm64Files) assert.match(file, include, file)
+  })
+})
+
+// The e2e model leg builds the app and the ML worker and seeds ~700 MB of models: it runs only where a
+// diff can change what its specs read, and every 6 hours on feat/tauri-v2.
+describe('ci tier e2e model leg', () => {
+  const touching = [
+    'crates/memry-ml/src/lib.rs',
+    'crates/memry-ml-worker/src/main.rs',
+    'crates/memry-media/src/lib.rs',
+    'crates/memry-core/src/semantic/mod.rs',
+    'crates/memry-desktop/src/embedding/worker.rs',
+    'crates/memry-desktop/src/search/mod.rs',
+    'crates/memry-desktop/src/services/voice/model.rs',
+    'crates/Cargo.lock',
+    'apps/desktop-tauri/src-tauri/src/ml_worker.rs',
+    'apps/desktop-tauri/src-tauri/src/commands/search.rs',
+    'apps/desktop-tauri/src-tauri/src/commands/voice.rs',
+    'apps/desktop-tauri/src/renderer/src/components/search/search-palette.tsx',
+    'apps/desktop-tauri/src/renderer/src/hooks/use-voice-capture.ts',
+    'apps/desktop-tauri/e2e/specs/notes/semantic-search.e2e.ts',
+    'apps/desktop-tauri/e2e/specs/voice-capture.e2e.ts',
+    'apps/desktop-tauri/e2e/harness/embedding-model.ts',
+    'apps/desktop-tauri/e2e/models.lock',
+    '.github/actions/ort-static/action.yml',
+    '.github/workflows/desktop-tauri-ci.yml'
+  ]
+  const unrelated = [
+    'apps/desktop-tauri/src/renderer/src/components/tasks/task-row.tsx',
+    'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts',
+    'crates/memry-desktop/src/tasks/mod.rs',
+    'apps/docs/src/contribute/testing.md'
+  ]
+
+  it('runs on a PR and in the merge queue only for a diff that can change search, embeddings or voice', () => {
+    for (const file of touching) {
+      assert.equal(tier({ files: [file], patches: {} }).e2e_models, true, file)
+      assert.equal(tier({ event: 'merge_group', base: '', files: [file] }).e2e_models, true, file)
+    }
+    for (const file of unrelated) {
+      assert.equal(tier({ files: [file], patches: {} }).e2e_models, false, file)
+      assert.equal(tier({ event: 'merge_group', base: '', files: [file] }).e2e_models, false, file)
+    }
+  })
+
+  it('runs with full-ci, for an unreadable list and on the schedule, never on a covered run', () => {
+    const file = unrelated[0]
+    assert.equal(tier({ files: [file], patches: {}, labels: 'full-ci' }).e2e_models, true)
+    assert.equal(tier({ files: [], listed: false }).e2e_models, true)
+    const schedule = { event: 'schedule', ref: 'refs/heads/feat/tauri-v2', base: '', files: [] }
+    assert.equal(tier({ ...schedule, listed: false }).e2e_models, true)
+    assert.equal(tier({ ...schedule, listed: false, scheduleTested: true }).e2e_models, false)
+    const push = { event: 'push', ref: 'refs/heads/feat/tauri-v2', base: '', files: [file] }
+    assert.equal(tier({ ...push, queueTested: true }).e2e_models, false)
+  })
+
+  it('starts Desktop Tauri CI for every file that adds the leg', () => {
+    const tauri = readFileSync(join(repo, '.github/workflows/desktop-tauri-ci.yml'), 'utf8')
+    const include = tauri.match(/include: '([^']+)'/)[1]
+    for (const file of touching) assert.equal(pathsChanged([file], include), 'true', file)
   })
 })
 
@@ -1254,7 +1315,8 @@ describe('ci tier outside PRs into feat/tauri-v2', () => {
       rust_linux_arm64: true,
       rust_models: true,
       e2e_only: false,
-      post_merge: false
+      post_merge: false,
+      e2e_models: true
     })
   })
 })
