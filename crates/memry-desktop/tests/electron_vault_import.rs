@@ -38,6 +38,8 @@ mod electron_db;
 mod first_open;
 #[path = "electron_vault_import/inbox_calendar.rs"]
 mod inbox_calendar;
+#[path = "electron_vault_import/journal_templates.rs"]
+mod journal_templates;
 #[path = "electron_vault_import/ledger_ends.rs"]
 mod ledger_ends;
 #[path = "electron_vault_import/notes.rs"]
