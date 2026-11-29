@@ -414,19 +414,20 @@ async fn a_failed_registration_keeps_the_device_key_it_had() {
     );
 }
 
-/// A master key the keychain refuses after setup published the keys fails the setup, and the
-/// phrase stays held for the user (as Electron does).
+/// A master key the keychain refuses fails the setup before the keys are published: the phrase
+/// stays held (as Electron holds it) and no unconfirmed phrase is recorded for a later sign-in.
 #[tokio::test]
 async fn a_refused_master_key_write_keeps_the_phrase_held() {
     let f = fixture(Keychain::default());
     f.verify(json!({ "needsSetup": true })).await.unwrap();
     f.answer_registration("server-device-1");
-    f.script.answer(200, json!({ "success": true }));
     f.keychain.refuse_set(&[SecureStoreKey::MasterKey]);
 
     f.service.setup_new_account().await.unwrap_err();
 
     assert!(f.service.recovery_phrase().is_some());
+    assert!(!f.script.called("/auth/setup"));
+    assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
 }
 
 #[tokio::test]
@@ -461,6 +462,41 @@ async fn first_device_setup_stores_the_key_and_holds_the_phrase_until_confirmed(
     f.service.confirm_recovery_phrase(true).unwrap();
     assert_eq!(f.sync("recoveryPhraseConfirmed"), true);
     assert!(f.service.recovery_phrase().is_none());
+}
+
+/// A crash once the server may have accepted the new account's keys, before anyone saw the
+/// phrase, comes back signed in and asking for the phrase to be confirmed, so the launch opens the
+/// recovery step (`CHECK_RECOVERY_PENDING`) instead of syncing an account nobody holds a phrase for.
+#[tokio::test]
+async fn a_crash_while_the_keys_are_published_reopens_the_unconfirmed_phrase() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": true })).await.unwrap();
+    f.answer_registration("server-device-1");
+    let _accepted = f.script.held_answer(200, json!({ "success": true }));
+    let service = Arc::new(f.service);
+    let setup = tokio::spawn({
+        let service = service.clone();
+        async move { service.setup_new_account().await }
+    });
+    while !f.script.called("/auth/setup") {
+        tokio::task::yield_now().await;
+    }
+    setup.abort();
+    assert!(setup.await.unwrap_err().is_cancelled());
+
+    let relaunched = AccountService::new(
+        Arc::new(Script::default()),
+        f.keychain.clone(),
+        "https://sync.test".into(),
+        device::descriptor("1.0.0"),
+        Arc::new(AppConfig::load(f._dir.path().join("memry-config.json"))),
+    )
+    .unwrap();
+    let info = relaunched.info();
+
+    assert!(info.signed_in);
+    assert!(info.needs_recovery_confirmation);
+    assert!(relaunched.recovery_phrase().is_none());
 }
 
 /// A phrase another device set up the account with, and the account's key material for it.
@@ -511,6 +547,7 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
     assert!(f.service.recovery_phrase().is_none());
     assert!(!f.keychain.has(SecureStoreKey::MasterKey));
     assert!(!f.service.info().signed_in);
+    assert_eq!(f.sync("recoveryPhraseConfirmed"), Value::Null);
 
     let (phrase, material) = account_phrase();
     f.script.answer(200, material.clone());
@@ -522,6 +559,7 @@ async fn a_setup_another_device_finished_first_links_with_the_accounts_phrase() 
     assert!(f.keychain.has(SecureStoreKey::MasterKey));
     assert_eq!(f.sync("accountKeyVerifier"), material["keyVerifier"]);
     assert!(f.service.info().signed_in);
+    assert!(!f.service.info().needs_recovery_confirmation);
 }
 
 /// A setup that failed before a device was registered gives way to a new sign-in without a
