@@ -18,13 +18,13 @@ use crate::journal_folder::daily;
 use crate::vault_env::Env;
 use crate::vault_settings::opened_noticing;
 
-struct App {
-    e: Env,
+pub(crate) struct App {
+    pub(crate) e: Env,
     registry: ToolRegistry,
-    store: Arc<dyn SecureStore>,
+    pub(crate) store: Arc<dyn SecureStore>,
 }
 
-fn app() -> App {
+pub(crate) fn app() -> App {
     let (e, store, _) = opened_noticing(
         daily("journal"),
         &[
@@ -54,7 +54,7 @@ fn app() -> App {
 }
 
 impl App {
-    async fn reply(&self, tool: &str, args: Value) -> (bool, Value) {
+    pub(crate) async fn reply(&self, tool: &str, args: Value) -> (bool, Value) {
         let result = self
             .registry
             .call(tool, args.as_object().cloned(), &CallContext::default())
@@ -65,7 +65,7 @@ impl App {
         (result.is_error == Some(true), text)
     }
 
-    async fn ok(&self, tool: &str, args: Value) -> Value {
+    pub(crate) async fn ok(&self, tool: &str, args: Value) -> Value {
         let (refused, value) = self.reply(tool, args).await;
         assert!(!refused, "{tool}: {value}");
         value
@@ -235,7 +235,7 @@ async fn journal_list_skips_a_day_with_no_file_and_every_listed_day_reads() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn note_reads_after_a_switch_never_read_the_other_vault() {
+async fn vault_reads_after_a_switch_never_read_the_other_vault() {
     let app = app();
     let other = app.e.vault.parent().unwrap().join("other");
     std::fs::create_dir_all(&other).unwrap();
@@ -249,6 +249,11 @@ async fn note_reads_after_a_switch_never_read_the_other_vault() {
             json!({ "from": "2025-01-01", "to": "2025-01-31" }),
         ),
         ("vault_read_note", json!({ "id": "any" })),
+        ("vault_list_inbox_items", json!({})),
+        ("vault_get_inbox_item", json!({ "id": "any" })),
+        ("vault_list_canvases", json!({})),
+        ("vault_read_canvas", json!({ "id": "any" })),
+        ("vault_read_canvas_elements", json!({ "id": "any" })),
     ] {
         let (refused, error) = app.reply(tool, args).await;
         assert!(refused, "{tool}");
@@ -258,7 +263,7 @@ async fn note_reads_after_a_switch_never_read_the_other_vault() {
 }
 
 impl App {
-    fn id_of(&self, path: &str) -> String {
+    pub(crate) fn id_of(&self, path: &str) -> String {
         let open = self.e.session.current().unwrap();
         let listed = open.vault.note_files().listed_by_path(path).unwrap();
         listed.unwrap_or_else(|| panic!("{path} not recorded")).id

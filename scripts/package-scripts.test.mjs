@@ -41,11 +41,11 @@ describe('bench scripts', () => {
 })
 
 describe('sandbox vault script', () => {
-  it('runs the CLI generator under Electron so the shared better-sqlite3 build stays put', () => {
+  it('builds the sandbox with cargo xtask and keeps the CLI generator', () => {
     const cliPackage = JSON.parse(
       readFileSync(new URL('../apps/cli/package.json', import.meta.url), 'utf8')
     )
-    assert.equal(rootPackage.scripts.sandbox, 'pnpm --filter @memry/cli sandbox')
+    assert.equal(rootPackage.scripts.sandbox, 'cd crates && cargo xtask sandbox')
     assert.equal(cliPackage.scripts.sandbox, 'node bin/sandbox.mjs')
     assert.match(
       readFileSync(new URL('../apps/cli/bin/sandbox.mjs', import.meta.url), 'utf8'),

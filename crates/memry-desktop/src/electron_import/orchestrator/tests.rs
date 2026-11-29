@@ -15,6 +15,7 @@ use super::marker::{MARKER_FILE, Marker};
 use super::*;
 use crate::electron_import::progress::ProgressRecorder;
 use crate::electron_import::secrets::{FixedKeySource, NoKeytar};
+use crate::electron_import::tests::copy_dir;
 use crate::electron_import::vault_db::electron_db;
 use crate::electron_import::{HostOs, vault_db};
 use crate::registry::VaultRegistry;
@@ -92,6 +93,18 @@ impl World {
             "spellCheck": true,
             "sync": { "deviceId": "device-electron" },
         }));
+        world
+    }
+
+    /// A world of its own with `template`'s vault folders copied in, the Electron databases
+    /// included. Building those replays Electron's whole migration history, one fsync per
+    /// statement, which costs a Windows runner more than the import under test.
+    fn copy_of(template: &World, vaults: &[(&str, Option<&str>)]) -> Self {
+        let world = Self::new(vaults);
+        copy_dir(
+            &template.root.path().join("vaults"),
+            &world.root.path().join("vaults"),
+        );
         world
     }
 
@@ -258,8 +271,10 @@ fn electron_files(w: &World, vaults: &[&str]) -> Vec<(PathBuf, Vec<u8>)> {
     files
 }
 
+const TWO_VAULTS: [(&str, Option<&str>); 2] = [("Work", None), ("Home", None)];
+
 fn two_vault_world() -> World {
-    let w = World::new(&[("Work", None), ("Home", None)]);
+    let w = World::new(&TWO_VAULTS);
     w.electron_vault("Work", Some("4a5b6c7d-0000-4000-8000-000000000001"));
     w.electron_vault("Home", Some("4a5b6c7d-0000-4000-8000-000000000002"));
     w
@@ -329,7 +344,8 @@ fn first_launch_imports_every_vault_and_writes_the_marker_last() {
 
 #[test]
 fn a_crash_after_any_phase_or_install_point_reruns_to_the_same_report() {
-    let clean = two_vault_world();
+    let template = two_vault_world();
+    let clean = World::copy_of(&template, &TWO_VAULTS);
     clean.run().unwrap();
     let expected = clean.report();
     let points = ["app-state", "secrets", "vault", "finish"].iter().chain(
@@ -338,7 +354,7 @@ fn a_crash_after_any_phase_or_install_point_reruns_to_the_same_report() {
             .filter(|p| !p.starts_with("native-first")),
     );
     for point in points {
-        let w = two_vault_world();
+        let w = World::copy_of(&template, &TWO_VAULTS);
         let crashed = catch_unwind(AssertUnwindSafe(|| w.run_with(&w.ctx(Some(point)))));
         assert!(crashed.is_err(), "{point} crashed");
         assert!(!w.data.join(MARKER_FILE).exists(), "{point}: no marker yet");

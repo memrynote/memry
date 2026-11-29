@@ -10,6 +10,7 @@ pub mod folders;
 pub mod library;
 pub mod live;
 pub mod mirror;
+mod peek;
 pub mod reconcile;
 pub mod scene_file;
 pub mod service;

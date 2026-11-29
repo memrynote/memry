@@ -1,5 +1,5 @@
 //! The project commands (`tasks:project-*` of `ipc/tasks-handlers.ts`, other than `capture-url`
-//! and `import-files`), each one call of `memry_desktop::tasks::service::TasksService`. A refusal
+//! and `import-files`, which live in `project_capture`), each one call of `memry_desktop::tasks::service::TasksService`. A refusal
 //! stays Electron's envelope; a broken `tasks-api.ts` bound and a storage failure reject with the
 //! `CommandError`. Each landed write sends the events the service lists
 //! ([`super::tasks::announce`]); a link, unlink, rename or delete also writes the linked markdown

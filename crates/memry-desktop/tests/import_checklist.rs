@@ -79,7 +79,7 @@ fn converted_lines_become_tasks_and_every_other_line_stays_as_written(nested: bo
 
     let out = convert_checklists_to_tasks(
         &writes,
-        Some(&fx.project),
+        || Some(fx.project.clone()),
         "note-1",
         &markdown,
         |_| false,
@@ -186,7 +186,7 @@ fn a_completion_that_fails_keeps_the_task_and_rewrites_its_line() {
 
     let out = convert_checklists_to_tasks(
         &writes,
-        Some(&fx.project),
+        || Some(fx.project.clone()),
         "n",
         markdown,
         |_| false,
@@ -218,13 +218,13 @@ fn a_kept_line_and_a_missing_project_leave_the_note_as_written() {
     let writes = writes(&fx);
     let markdown = "- [ ] Parent\n  - [ ] Child";
 
-    let none = convert_checklists_to_tasks(&writes, None, "n", markdown, |_| false, now(), &Utc);
+    let none = convert_checklists_to_tasks(&writes, || None, "n", markdown, |_| false, now(), &Utc);
     assert_eq!(none.markdown, markdown);
     assert!(none.created.is_empty());
 
     let kept = convert_checklists_to_tasks(
         &writes,
-        Some(&fx.project),
+        || Some(fx.project.clone()),
         "n",
         markdown,
         |line| line == 0,
@@ -256,7 +256,7 @@ fn a_line_with_more_tags_than_the_create_accepts_lands_clamped() {
 
     let out = convert_checklists_to_tasks(
         &writes,
-        Some(&fx.project),
+        || Some(fx.project.clone()),
         "n",
         &markdown,
         |_| false,
@@ -286,7 +286,7 @@ fn a_title_over_the_create_bound_stays_markdown() {
 
     let out = convert_checklists_to_tasks(
         &writes,
-        Some(&fx.project),
+        || Some(fx.project.clone()),
         "n",
         &markdown,
         |_| false,
@@ -299,5 +299,39 @@ fn a_title_over_the_create_bound_stays_markdown() {
     assert!(
         out.markdown
             .starts_with(&format!("- [ ] {}\n", "a".repeat(501)))
+    );
+}
+
+#[test]
+fn the_import_target_is_read_only_once_a_line_needs_a_task() {
+    let fx = Fixture::new();
+    let writes = writes(&fx);
+    let asked = std::cell::Cell::new(0);
+    let target = || {
+        asked.set(asked.get() + 1);
+        Some(fx.project.clone())
+    };
+
+    let plain = "# Title\nplain text\n* bullet\n";
+    let out = convert_checklists_to_tasks(&writes, target, "n", plain, |_| false, now(), &Utc);
+    assert_eq!(
+        (out.markdown.as_str(), asked.get()),
+        (plain, 0),
+        "no checkbox, no read"
+    );
+
+    let markdown = "- [ ] Kept\n- [ ] Kept too";
+    let out = convert_checklists_to_tasks(&writes, target, "n", markdown, |_| true, now(), &Utc);
+    assert_eq!(
+        (out.markdown.as_str(), asked.get()),
+        (markdown, 0),
+        "every line kept, no read"
+    );
+
+    let out = convert_checklists_to_tasks(&writes, target, "n", markdown, |_| false, now(), &Utc);
+    assert_eq!(
+        (out.created.len(), asked.get()),
+        (2, 1),
+        "one read for the note"
     );
 }

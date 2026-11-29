@@ -245,6 +245,7 @@ vi.mock('../src/generated/bindings', () => {
       vaultRemove: (path: string) => vault().remove(path),
       vaultReveal: () => vault().reveal(),
       vaultSetIcon: (path: string, icon: string | null) => vault().setIcon(path, icon),
+      vaultPrepareSandbox: (reset: boolean | null) => vault().prepareSandbox(reset ?? undefined),
       vaultListAccount: () => vault().listAccount(),
       vaultDeleteFromAccount: (vaultUuid: string) => vault().deleteFromAccount(vaultUuid),
       vaultDownloadRemote: (vaultUuid: string, parent: string | null) =>

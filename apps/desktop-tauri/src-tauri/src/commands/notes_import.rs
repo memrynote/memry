@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use memry_desktop::i18n::{self, Args};
-use memry_desktop::import::source_paths::ImportGrants;
+use memry_desktop::import::source_paths::{ImportGrants, ImportSource};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::import_files::{ImportFilesInput, ImportFilesResult, import_folder};
 use memry_desktop::shell::drop_stage::DropStaging;
@@ -46,6 +46,25 @@ fn grants<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<ImportGrants>, CommandEr
     app.try_state::<Arc<ImportGrants>>()
         .map(|grants| grants.inner().clone())
         .ok_or_else(|| CommandError::new(ErrorKind::Internal, "import_grants_missing", "no grants"))
+}
+
+/// The files of `paths` an import may read ([`ImportGrants::admit`]); a path neither dropped nor
+/// picked refuses the call with `import_path_refused`.
+pub(super) fn admit<R: Runtime>(
+    app: &AppHandle<R>,
+    paths: &[String],
+) -> Result<Vec<ImportSource>, CommandError> {
+    let staging: PathBuf = app
+        .try_state::<Arc<DropStaging>>()
+        .map(|staging| staging.root().to_path_buf())
+        .unwrap_or_default();
+    grants(app)?.admit(&staging, paths).map_err(|refused| {
+        CommandError::new(
+            ErrorKind::Invalid,
+            "import_path_refused",
+            refused.to_string(),
+        )
+    })
 }
 
 /// `notes:show-import-dialog`: files to import, from the supported types or any. What it returns
@@ -93,19 +112,7 @@ pub async fn notes_import_files<R: Runtime>(
         // Before the admit, so a refused folder takes no pick of the import dialog.
         let folder =
             import_folder(&open, input.target_folder.as_deref()).map_err(|error| failed(&error))?;
-        let staging: PathBuf = app
-            .try_state::<Arc<DropStaging>>()
-            .map(|staging| staging.root().to_path_buf())
-            .unwrap_or_default();
-        let sources = grants(&app)?
-            .admit(&staging, &input.source_paths)
-            .map_err(|refused| {
-                CommandError::new(
-                    ErrorKind::Invalid,
-                    "import_path_refused",
-                    refused.to_string(),
-                )
-            })?;
+        let sources = admit(&app, &input.source_paths)?;
         let plain = input
             .options
             .and_then(|options| options.plain_checklists)

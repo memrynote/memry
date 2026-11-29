@@ -228,6 +228,32 @@ fn an_element_read_reports_geometry_bindings_entities_and_links() {
     assert_eq!(by_id("free").text.as_deref(), Some("Loose"));
 }
 
+/// The text an agent reads is Electron's `JSON.stringify` of the view: keys
+/// in its order, absent fields left out, `1` never `1.0`, `-0` as `0`.
+#[test]
+fn an_element_view_serializes_as_electrons_object() {
+    let elements = json!([
+        {"id": "c", "type": "rectangle", "x": 10, "y": 20.5, "width": 2.0, "height": -0.0,
+         "angle": 3, "name": "Box", "frameId": "f", "link": "https://a.example",
+         "backgroundColor": "#fff", "strokeColor": "#000", "text": "t",
+         "startBinding": {"elementId": "s"}, "endBinding": {"elementId": "e"},
+         "customData": {"entityType": "note", "entityId": "n1"}},
+        {"id": "cap", "type": "text", "text": "L", "containerId": "c"},
+        {"id": "p", "type": "ellipse", "x": 1e-7, "y": 0.1},
+    ]);
+    let read = read_elements(&scene(elements));
+    assert_eq!(
+        serde_json::to_string(&read.elements).unwrap(),
+        concat!(
+            r##"[{"id":"c","type":"rectangle","x":10,"y":20.5,"width":2,"height":0,"##,
+            r##""entityType":"note","entityId":"n1","angle":3,"text":"t","label":"L","##,
+            r##""strokeColor":"#000","backgroundColor":"#fff","link":"https://a.example","##,
+            r##""startElementId":"s","endElementId":"e","frameId":"f","name":"Box"},"##,
+            r##"{"id":"p","type":"ellipse","x":1e-7,"y":0.1,"width":0,"height":0}]"##,
+        )
+    );
+}
+
 #[test]
 fn an_element_read_caps_at_its_limit_and_says_so() {
     let many: Vec<Value> = (0..MAX_ELEMENT_VIEWS + 1)

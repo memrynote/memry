@@ -61,6 +61,9 @@ async fn sign_out<R: Runtime>(
 ) -> Result<SignOutResult, CommandError> {
     let account = app.state::<Arc<AccountService>>().inner().clone();
     let session = app.state::<Session>().inner().clone();
+    // Google first and whatever the account teardown returns (`session-teardown.ts:61-75`): a
+    // failed teardown leaves no Google token on the device.
+    super::calendar_google::sign_out(app).await;
     let signed_out = account.sign_out(&session).await.map_err(|error| {
         let mapped = CommandError::from_core(&error);
         log_failure(command, &mapped);
