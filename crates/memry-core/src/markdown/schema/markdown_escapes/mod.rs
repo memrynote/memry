@@ -321,17 +321,16 @@ fn is_markup(
     }
 }
 
-/// The UTF-16 offset of each char of `text`, and the total, for mapping
-/// `code_span_ranges` onto chars.
-fn char_at_unit(text: &[char], unit: usize) -> usize {
-    let mut units = 0;
-    for (i, c) in text.iter().enumerate() {
-        if units >= unit {
-            return i;
-        }
-        units += c.len_utf16();
-    }
-    text.len()
+/// The UTF-16 offset of each char of `text`, for mapping `code_span_ranges`
+/// onto chars.
+fn unit_offsets(text: &[char]) -> Vec<usize> {
+    text.iter()
+        .scan(0, |units, c| {
+            let at = *units;
+            *units += c.len_utf16();
+            Some(at)
+        })
+        .collect()
 }
 
 struct Escaper<'a> {
@@ -347,9 +346,11 @@ impl Escaper<'_> {
         let mut keep = HashSet::new();
         if segment.in_link {
             let text: String = segment.text.iter().collect();
+            let offsets = unit_offsets(&segment.text);
+            let char_at = |unit: usize| offsets.partition_point(|&u| u < unit);
             for (at, length) in code_span_ranges(&text) {
-                let from = char_at_unit(&segment.text, at);
-                let to = char_at_unit(&segment.text, at + length);
+                let from = char_at(at);
+                let to = char_at(at + length);
                 keep.extend((from..to).map(|i| segment.at + i));
             }
         }
@@ -538,5 +539,26 @@ mod tests {
             Some("paragraph"),
         );
         assert_eq!(out[0]["text"], "\\# no\n\\- no\n1\\. no");
+    }
+
+    fn link(text: &str) -> Json {
+        json!([{"type": "link", "href": "https://x",
+            "content": [{"type": "text", "text": text, "styles": {}}]}])
+    }
+
+    #[test]
+    fn escape_of_link_text_with_many_code_spans_stays_linear() {
+        // Code spans after emoji and CJK sit at UTF-16 offsets past their char offsets.
+        let out = escaped(link("🙂 `a*b` 漢 *c* `d`"), Some("paragraph"));
+        assert_eq!(out[0]["content"][0]["text"], "🙂 `a*b` 漢 \\*c\\* `d`");
+
+        let text = "`a` ".repeat(10_000);
+        let started = std::time::Instant::now();
+        let out = escaped(link(&text), Some("paragraph"));
+        let elapsed = started.elapsed();
+        assert_eq!(out[0]["content"][0]["text"], text.as_str());
+        // timing-bound: the quadratic offset scan this replaced took 18 s on
+        // 10,000 spans in a debug build, the linear one a fraction of a second.
+        assert!(elapsed < std::time::Duration::from_secs(5), "{elapsed:?}");
     }
 }
