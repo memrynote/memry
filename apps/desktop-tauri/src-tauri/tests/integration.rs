@@ -10,6 +10,8 @@ mod support;
 
 #[path = "acl.rs"]
 mod acl;
+#[path = "agent_backends.rs"]
+mod agent_backends;
 #[path = "agent_chat.rs"]
 mod agent_chat;
 #[path = "agent_local_provider.rs"]
@@ -57,6 +59,8 @@ mod import_start;
 mod inbox;
 #[path = "inbox_batch.rs"]
 mod inbox_batch;
+#[path = "inbox_capture.rs"]
+mod inbox_capture;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
 #[path = "inbox_file.rs"]

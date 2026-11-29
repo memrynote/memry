@@ -6,9 +6,19 @@ const commands = vi.hoisted(() => ({
   inboxBulkFile: vi.fn(),
   inboxBulkArchive: vi.fn(),
   inboxBulkTag: vi.fn(),
-  inboxBulkSnooze: vi.fn()
+  inboxBulkSnooze: vi.fn(),
+  inboxCaptureLink: vi.fn(),
+  inboxPreviewLink: vi.fn(),
+  inboxRetryMetadata: vi.fn(),
+  inboxCapturePdf: vi.fn(),
+  inboxCaptureClip: vi.fn()
 }))
-const events = vi.hoisted(() => ({ inboxUpdatedEvent: { listen: vi.fn() } }))
+const events = vi.hoisted(() => ({
+  inboxUpdatedEvent: { listen: vi.fn() },
+  inboxCapturedEvent: { listen: vi.fn() },
+  inboxMetadataCompleteEvent: { listen: vi.fn() },
+  inboxProcessingErrorEvent: { listen: vi.fn() }
+}))
 vi.mock('../../../generated/bindings', () => ({ commands, events }))
 const invokeBinary = vi.hoisted(() => vi.fn())
 vi.mock('../lib/ipc-binary', () => ({ invokeBinary }))
@@ -28,6 +38,36 @@ import {
   formatTimeAgo,
   isItemStale
 } from './inbox-service'
+
+const linkView = {
+  id: 'link-1',
+  type: 'link',
+  title: 'example.com',
+  content: null,
+  createdAt: '2026-05-12T12:00:00.000Z',
+  modifiedAt: '2026-05-12T12:00:00.000Z',
+  filedAt: null,
+  filedTo: null,
+  filedAction: null,
+  snoozedUntil: null,
+  snoozeReason: null,
+  viewedAt: null,
+  archivedAt: null,
+  processingStatus: 'pending',
+  processingError: null,
+  metadata: null,
+  attachmentPath: null,
+  attachmentUrl: null,
+  thumbnailPath: null,
+  thumbnailUrl: null,
+  transcription: null,
+  transcriptionStatus: null,
+  sourceUrl: 'https://example.com/a',
+  sourceTitle: null,
+  captureSource: 'quick-capture',
+  tags: ['read'],
+  isStale: false
+}
 
 describe('inbox-service', () => {
   let api: any
@@ -105,9 +145,6 @@ describe('inbox-service', () => {
     await inboxService.captureText({ content: 'Hello' })
     expect(api.inbox.captureText).toHaveBeenCalledWith({ content: 'Hello' })
 
-    await inboxService.captureLink({ url: 'https://example.com' })
-    expect(api.inbox.captureLink).toHaveBeenCalledWith({ url: 'https://example.com' })
-
     const imageData = new ArrayBuffer(8)
     await inboxService.captureImage({ data: imageData, filename: 'img.png', mimeType: 'image/png' })
     expect(api.inbox.captureImage).toHaveBeenCalledWith({
@@ -127,10 +164,131 @@ describe('inbox-service', () => {
 
     await inboxService.snooze({ itemId: 'item-2', snoozeUntil: '2025-01-02' })
     expect(api.inbox.snooze).toHaveBeenCalledWith({ itemId: 'item-2', snoozeUntil: '2025-01-02' })
-
-    await inboxService.retryMetadata('item-3')
-    expect(api.inbox.retryMetadata).toHaveBeenCalledWith('item-3')
   })
+
+  it('captures a link over inbox_capture_link and answers the item with dates', async () => {
+    commands.inboxCaptureLink.mockResolvedValueOnce({ success: true, item: linkView })
+
+    const result = await inboxService.captureLink({
+      url: 'https://example.com/a',
+      force: true,
+      source: 'quick-capture'
+    })
+
+    expect(commands.inboxCaptureLink).toHaveBeenCalledWith({
+      url: 'https://example.com/a',
+      force: true,
+      source: 'quick-capture'
+    })
+    expect(api.inbox.captureLink).not.toHaveBeenCalled()
+    expect(result.success).toBe(true)
+    expect(result.item?.id).toBe('link-1')
+    expect(result.item?.type).toBe('link')
+    expect(result.item?.processingStatus).toBe('pending')
+    expect(result.item?.createdAt).toEqual(new Date('2026-05-12T12:00:00.000Z'))
+    expect(result.item?.tags).toEqual(['read'])
+    expect(result).not.toHaveProperty('error')
+  })
+
+  it('answers a refused link capture with its error and no item', async () => {
+    commands.inboxCaptureLink.mockResolvedValueOnce({
+      success: false,
+      item: null,
+      error: 'that is not a web address',
+      duplicate: null
+    })
+
+    await expect(inboxService.captureLink({ url: 'nope' })).resolves.toEqual({
+      success: false,
+      item: null,
+      error: 'that is not a web address'
+    })
+  })
+
+  it('previews a link over inbox_preview_link without empty fields', async () => {
+    commands.inboxPreviewLink.mockResolvedValueOnce({
+      title: 'Example',
+      domain: 'example.com',
+      favicon: null,
+      image: 'https://example.com/og.png',
+      description: null,
+      siteName: null
+    })
+
+    await expect(inboxService.previewLink('https://example.com')).resolves.toEqual({
+      title: 'Example',
+      domain: 'example.com',
+      image: 'https://example.com/og.png'
+    })
+    expect(commands.inboxPreviewLink).toHaveBeenCalledWith('https://example.com')
+  })
+
+  it('retries metadata over inbox_retry_metadata', async () => {
+    commands.inboxRetryMetadata
+      .mockResolvedValueOnce({ success: true, error: null })
+      .mockResolvedValueOnce({ success: false, error: 'Item is not a link' })
+
+    await expect(inboxService.retryMetadata('item-3')).resolves.toEqual({ success: true })
+    await expect(inboxService.retryMetadata('note-1')).resolves.toEqual({
+      success: false,
+      error: 'Item is not a link'
+    })
+    expect(commands.inboxRetryMetadata).toHaveBeenCalledWith('item-3')
+    expect(api.inbox.retryMetadata).not.toHaveBeenCalled()
+  })
+
+  it("answers pdf and clip captures as Electron's stubs do", async () => {
+    const stub = { success: false, item: null, error: 'Not implemented yet' }
+    commands.inboxCapturePdf.mockResolvedValueOnce(stub)
+    commands.inboxCaptureClip.mockResolvedValueOnce(stub)
+
+    await expect(
+      inboxService.capturePdf({ data: new ArrayBuffer(4), filename: 'a.pdf' })
+    ).resolves.toEqual(stub)
+    await expect(
+      inboxService.captureClip({
+        html: '<p>x</p>',
+        text: 'x',
+        sourceUrl: 'https://e.com',
+        sourceTitle: 'E'
+      })
+    ).resolves.toEqual(stub)
+    expect(commands.inboxCapturePdf).toHaveBeenCalled()
+    expect(commands.inboxCaptureClip).toHaveBeenCalled()
+  })
+
+  it.each([
+    ['captured', onInboxCaptured, events.inboxCapturedEvent, 'onInboxCaptured'],
+    [
+      'metadata complete',
+      onInboxMetadataComplete,
+      events.inboxMetadataCompleteEvent,
+      'onInboxMetadataComplete'
+    ],
+    [
+      'processing error',
+      onInboxProcessingError,
+      events.inboxProcessingErrorEvent,
+      'onInboxProcessingError'
+    ]
+  ] as const)(
+    'delivers inbox %s events from the Rust event',
+    (_name, subscribe, event, preload) => {
+      let deliver: (event: { payload: unknown }) => void = () => undefined
+      event.listen.mockImplementationOnce((handler: (event: { payload: unknown }) => void) => {
+        deliver = handler
+        return Promise.resolve(vi.fn())
+      })
+      const callback = vi.fn()
+
+      const unsubscribe = (subscribe as (cb: (payload: unknown) => void) => () => void)(callback)
+      deliver({ payload: { id: 'item-1' } })
+
+      expect(callback).toHaveBeenCalledWith({ id: 'item-1' })
+      expect(api[preload]).not.toHaveBeenCalled()
+      unsubscribe()
+    }
+  )
 
   it('sends bulk file, tag and snooze over the generated inbox commands', async () => {
     const response = { success: true, processedCount: 1, errors: [] }
@@ -212,21 +370,15 @@ describe('inbox-service', () => {
 
   it('registers inbox event subscriptions', () => {
     const unsubscribe = vi.fn()
-    api.onInboxCaptured = vi.fn(() => unsubscribe)
     api.onInboxArchived = vi.fn(() => unsubscribe)
     api.onInboxFiled = vi.fn(() => unsubscribe)
     api.onInboxSnoozed = vi.fn(() => unsubscribe)
     api.onInboxTranscriptionComplete = vi.fn(() => unsubscribe)
-    api.onInboxMetadataComplete = vi.fn(() => unsubscribe)
-    api.onInboxProcessingError = vi.fn(() => unsubscribe)
 
-    expect(onInboxCaptured(vi.fn())).toBe(unsubscribe)
     expect(onInboxArchived(vi.fn())).toBe(unsubscribe)
     expect(onInboxFiled(vi.fn())).toBe(unsubscribe)
     expect(onInboxSnoozed(vi.fn())).toBe(unsubscribe)
     expect(onInboxTranscriptionComplete(vi.fn())).toBe(unsubscribe)
-    expect(onInboxMetadataComplete(vi.fn())).toBe(unsubscribe)
-    expect(onInboxProcessingError(vi.fn())).toBe(unsubscribe)
   })
 
   it('delivers inbox-updated-event payloads until unsubscribed', async () => {

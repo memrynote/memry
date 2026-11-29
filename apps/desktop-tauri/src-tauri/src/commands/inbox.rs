@@ -26,7 +26,7 @@ pub(super) fn opened<R: Runtime>(app: &AppHandle<R>) -> Result<InboxItems, Comma
 }
 
 /// `trackInboxCaptured`.
-fn track<R: Runtime>(app: &AppHandle<R>, capture_type: &str, success: bool) {
+pub(super) fn track<R: Runtime>(app: &AppHandle<R>, capture_type: &str, success: bool) {
     let Some(telemetry) = app.try_state::<Arc<Service>>() else {
         return;
     };
@@ -51,23 +51,28 @@ pub async fn inbox_capture_text<R: Runtime>(
         let response = items.capture_text(input);
         track(&app, "text", response.success);
         if let Some(item) = &response.item {
-            // `emitCapturedAndSync`: the outbox row goes out now, not at the next 60 s tick.
-            if let Some(supervisor) = app.state::<Session>().sync_supervisor() {
-                supervisor.request_push();
-            }
-            match items.list_item(item.id.clone()) {
-                Ok(Some(item)) => broadcast(&app, InboxCapturedEvent { item }),
-                Ok(None) => {}
-                Err(error) => tracing::warn!(
-                    scope = "Inbox",
-                    %error,
-                    "a capture landed but its event was not sent"
-                ),
-            }
+            announce(&app, &items, &item.id);
         }
         Ok(response)
     })
     .await
+}
+
+/// `emitCapturedAndSync`: the outbox row goes out now, not at the next 60 s tick, and the
+/// capture is announced as the inbox list shows it.
+pub(super) fn announce<R: Runtime>(app: &AppHandle<R>, items: &InboxItems, id: &str) {
+    if let Some(supervisor) = app.state::<Session>().sync_supervisor() {
+        supervisor.request_push();
+    }
+    match items.list_item(id.to_owned()) {
+        Ok(Some(item)) => broadcast(app, InboxCapturedEvent { item }),
+        Ok(None) => {}
+        Err(error) => tracing::warn!(
+            scope = "Inbox",
+            %error,
+            "a capture landed but its event was not sent"
+        ),
+    }
 }
 
 /// `inbox:list`.

@@ -1,0 +1,114 @@
+import type {
+  CaptureSource,
+  InboxCaptureResponse,
+  InboxFilingAction,
+  InboxItem,
+  InboxItemType,
+  InboxProcessingStatus,
+  LinkPreviewData
+} from '@memry/rpc/inbox'
+import type {
+  CaptureResponse,
+  InboxActionResponse,
+  InboxItemView,
+  LinkPreviewView,
+  Value
+} from '../../../generated/bindings'
+
+const ITEM_TYPES: readonly InboxItemType[] = [
+  'link',
+  'note',
+  'image',
+  'voice',
+  'video',
+  'clip',
+  'pdf',
+  'social',
+  'reminder'
+]
+const STATUSES: readonly InboxProcessingStatus[] = ['pending', 'processing', 'complete', 'failed']
+const FILING_ACTIONS: readonly InboxFilingAction[] = [
+  'folder',
+  'note',
+  'linked',
+  'task',
+  'event',
+  'reminder'
+]
+const SOURCES: readonly CaptureSource[] = [
+  'quick-capture',
+  'inline',
+  'browser-extension',
+  'api',
+  'reminder'
+]
+
+function oneOf<T extends string>(values: readonly T[], value: string | null): T | null {
+  return values.find((known) => known === value) ?? null
+}
+
+function isRecord(value: Value | null): value is { [key in string]: Value } {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+const date = (iso: string | null): Date | null => (iso === null ? null : new Date(iso))
+
+/** A capture as `toInboxItem` answered it over Electron's IPC: dates as `Date`. */
+export function toInboxItem(view: InboxItemView): InboxItem {
+  return {
+    id: view.id,
+    type: oneOf(ITEM_TYPES, view.type) ?? 'note',
+    title: view.title,
+    content: view.content,
+    createdAt: new Date(view.createdAt),
+    modifiedAt: new Date(view.modifiedAt),
+    filedAt: date(view.filedAt),
+    filedTo: view.filedTo,
+    filedAction: oneOf(FILING_ACTIONS, view.filedAction),
+    snoozedUntil: date(view.snoozedUntil),
+    snoozeReason: view.snoozeReason,
+    viewedAt: date(view.viewedAt),
+    processingStatus: oneOf(STATUSES, view.processingStatus) ?? 'complete',
+    processingError: view.processingError,
+    metadata: isRecord(view.metadata) ? view.metadata : null,
+    attachmentPath: view.attachmentPath,
+    attachmentUrl: view.attachmentUrl,
+    thumbnailPath: view.thumbnailPath,
+    thumbnailUrl: view.thumbnailUrl,
+    transcription: view.transcription,
+    transcriptionStatus: oneOf(STATUSES, view.transcriptionStatus),
+    sourceUrl: view.sourceUrl,
+    sourceTitle: view.sourceTitle,
+    captureSource: oneOf(SOURCES, view.captureSource),
+    tags: view.tags,
+    isStale: view.isStale
+  }
+}
+
+/** `CaptureResponse` as Electron answered it: absent fields stay absent. */
+export function toCaptureResponse(view: CaptureResponse): InboxCaptureResponse {
+  return {
+    success: view.success,
+    item: view.item ? toInboxItem(view.item) : null,
+    ...(view.error != null && { error: view.error }),
+    ...(view.duplicate != null && { duplicate: view.duplicate }),
+    ...(view.existingItem != null && { existingItem: view.existingItem })
+  }
+}
+
+export function toActionResponse(view: InboxActionResponse): { success: boolean; error?: string } {
+  return view.error != null
+    ? { success: view.success, error: view.error }
+    : { success: view.success }
+}
+
+export function toLinkPreview(view: LinkPreviewView): LinkPreviewData {
+  return {
+    title: view.title,
+    domain: view.domain,
+    ...(view.favicon != null && { favicon: view.favicon }),
+    ...(view.image != null && { image: view.image }),
+    ...(view.description != null && { description: view.description }),
+    ...(view.siteName != null && { siteName: view.siteName })
+  }
+}

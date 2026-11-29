@@ -16,7 +16,6 @@ import type {
   InboxBulkResponse as BulkResponse,
   InboxCapturePattern as CapturePattern,
   InboxCaptureResponse as CaptureResponse,
-  InboxCapturedEvent,
   InboxClientAPI,
   InboxFileResponse as FileResponse,
   InboxFiledEvent,
@@ -28,8 +27,6 @@ import type {
   InboxJobsResponse as JobsResponse,
   InboxListInput,
   InboxListResponse,
-  InboxMetadataCompleteEvent,
-  InboxProcessingErrorEvent,
   InboxSnoozedEvent,
   InboxStats,
   InboxSuggestionsResponse as SuggestionsResponse,
@@ -44,10 +41,14 @@ import type {
 import {
   commands,
   events,
+  type InboxCapturedEvent,
+  type InboxMetadataCompleteEvent,
+  type InboxProcessingErrorEvent,
   type InboxSnoozeDueEvent,
   type InboxUpdatedEvent
 } from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
+import { toActionResponse, toCaptureResponse, toLinkPreview } from './inbox-capture-view'
 import { subscribeToEvent } from './tauri-event'
 import { createWindowApiForwarder } from './window-api-forwarder'
 
@@ -98,10 +99,22 @@ export type {
 /**
  * The names that run over Rust commands. Transcription (Step 24, #3541): dictation sends the
  * recording as a raw body, a retry resolves once the memo is transcribed again. Bulk file,
- * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Every other name
- * still reaches `window.api.inbox`.
+ * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture,
+ * preview and metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer
+ * Electron's "Not implemented yet" stub. Every other name still reaches `window.api.inbox`.
  */
 const ported = {
+  captureLink: async (input: CaptureLinkInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCaptureLink(input)),
+  previewLink: async (url: string): Promise<LinkPreviewData> =>
+    toLinkPreview(await commands.inboxPreviewLink(url)),
+  retryMetadata: async (itemId: string): Promise<{ success: boolean; error?: string }> =>
+    toActionResponse(await commands.inboxRetryMetadata(itemId)),
+  // Electron's stubs (ipc/inbox-handlers.ts:30-36) read no field of the input: none is sent.
+  capturePdf: async (_input: CapturePdfInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCapturePdf({})),
+  captureClip: async (_input: CaptureClipInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCaptureClip({})),
   bulkFile: (input: BulkFileInput): Promise<BulkResponse> => commands.inboxBulkFile(input),
   bulkArchive: (input: BulkArchiveInput): Promise<BulkResponse> => commands.inboxBulkArchive(input),
   bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),
@@ -123,7 +136,7 @@ export const inboxService: InboxClientAPI = createWindowApiForwarder<
 >(() => window.api.inbox, ported)
 
 export function onInboxCaptured(callback: (event: InboxCapturedEvent) => void): () => void {
-  return window.api.onInboxCaptured(callback)
+  return subscribeToEvent(events.inboxCapturedEvent, callback)
 }
 
 /** A capture's fields changed: an edit, a bulk tag, or a job that wrote metadata. */
@@ -167,13 +180,13 @@ export function onInboxTranscriptionComplete(
 export function onInboxMetadataComplete(
   callback: (event: InboxMetadataCompleteEvent) => void
 ): () => void {
-  return window.api.onInboxMetadataComplete(callback)
+  return subscribeToEvent(events.inboxMetadataCompleteEvent, callback)
 }
 
 export function onInboxProcessingError(
   callback: (event: InboxProcessingErrorEvent) => void
 ): () => void {
-  return window.api.onInboxProcessingError(callback)
+  return subscribeToEvent(events.inboxProcessingErrorEvent, callback)
 }
 
 export function getInboxItemIcon(type: InboxItem['type']): string {

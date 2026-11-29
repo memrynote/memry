@@ -391,6 +391,7 @@ mod journal;
 mod locks;
 mod perf;
 mod place;
+mod pulled_locks;
 mod reconcile;
 mod schedule;
 mod triggers;

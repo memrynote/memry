@@ -1135,6 +1135,25 @@ export const commands = {
 	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
 	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
 	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
+	/**  `inbox:capture-clip`: Electron's stub; nothing is written. */
+	inboxCaptureClip: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_clip", { input }),
+	/**
+	 *  `inbox:capture-link`: a schema refusal rejects; a write the core refuses (not a web address)
+	 *  answers `success: false`; a duplicate of a live capture answers it unless `force`.
+	 */
+	inboxCaptureLink: (input: CaptureLinkInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_link", { input }),
+	/**  `inbox:capture-pdf`: Electron's stub; nothing is written. */
+	inboxCapturePdf: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_pdf", { input }),
+	/**
+	 *  `inbox:preview-link`: the page's preview, or the title and domain the URL gives when the
+	 *  fetch fails. Writes nothing.
+	 */
+	inboxPreviewLink: (url: string) => __TAURI_INVOKE<LinkPreviewView>("inbox_preview_link", { url }),
+	/**
+	 *  `inbox:retry-metadata`: a capture that is gone, not a link, or has no URL answers Electron's
+	 *  refusal; else the link is `pending` again and its job queued with attempts reset.
+	 */
+	inboxRetryMetadata: (itemId: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_retry_metadata", { itemId }),
 	/**  `inbox:addTag`: device-local, no event and no push. */
 	inboxAddTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_add_tag", { itemId, tag }),
 	/**  `inbox:archive`, tracked as `inbox_archived`. */
@@ -2682,6 +2701,14 @@ export type CaptionRect = {
 	y: number | null,
 	width: number | null,
 	height: number | null,
+};
+
+/**  `CaptureLinkSchema`. */
+export type CaptureLinkInput = {
+	url: string,
+	tags?: string[] | null,
+	force?: boolean | null,
+	source?: string | null,
 };
 
 /**  Desktop's `CapturePattern`: `timeHeatmap[hour][day]`, Monday = 0. */
@@ -4309,6 +4336,16 @@ export type LevelWords = {
  *  the finalize reports through `SyncLinkingFinalizedEvent`.
  */
 export type LinkPollView = { status: "waiting" } | { status: "rateLimited" } | { status: "linked"; vaults: string[] | null };
+
+/**  The answer of `inbox:preview-link`: a field the page did not give is absent. */
+export type LinkPreviewView = {
+	title: string,
+	domain: string,
+	favicon?: string | null,
+	image?: string | null,
+	description?: string | null,
+	siteName?: string | null,
+};
 
 /**  `WikiLinkResolution`, and `WikiLinkTargetResolution` with `heading`. */
 export type LinkResolutionView = {

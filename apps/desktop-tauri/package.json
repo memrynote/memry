@@ -8,8 +8,8 @@
   "scripts": {
     "dev:renderer": "cross-env VITE_MEMRY_DEV_API_PROXY=1 vite",
     "dev:worker": "node scripts/dev-worker.mjs",
-    "build:renderer": "cross-env VITE_MEMRY_DEV_API_PROXY=1 vite build",
-    "build:renderer:e2e": "cross-env VITE_MEMRY_E2E=1 VITE_MEMRY_DEV_API_PROXY=1 vite build",
+    "build:renderer": "cross-env VITE_MEMRY_DEV_API_PROXY=1 node --max-old-space-size=6144 node_modules/vite/bin/vite.js build",
+    "build:renderer:e2e": "cross-env VITE_MEMRY_E2E=1 VITE_MEMRY_DEV_API_PROXY=1 node --max-old-space-size=6144 node_modules/vite/bin/vite.js build",
     "tauri": "tauri",
     "tauri:dev": "cross-env VITE_MEMRY_DEV_API_PROXY=1 MEMRY_ENV=development MEMRY_DEVICE=dev tauri dev",
     "tauri:dev:a": "cross-env VITE_MEMRY_DEV_API_PROXY=1 MEMRY_ENV=development MEMRY_DEVICE=A tauri dev",

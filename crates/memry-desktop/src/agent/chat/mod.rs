@@ -123,6 +123,8 @@ pub type BackendEvents = Pin<Box<dyn Stream<Item = BackendEvent> + Send>>;
 /// One chat run (`runTurn` input of `backends/types.ts`).
 pub struct BackendRun {
     pub prompt: String,
+    /// The open vault's id; a CLI runs in that vault's agent folder.
+    pub vault_id: String,
     pub conversation_id: String,
     pub window_id: String,
     /// The turn's write capability (`X-Memry-Turn`, `MEMRY_AGENT_TURN`).
@@ -239,13 +241,4 @@ impl StreamEvent {
 pub trait ChatSink: Send + Sync {
     fn notice(&self, notice: ChatNotice);
     fn stream(&self, event: StreamEvent);
-}
-
-/// A build that runs no backend yet: every turn ends with `Unknown agent backend`.
-pub struct NoBackends;
-
-impl ChatBackends for NoBackends {
-    fn get(&self, _: AgentBackendId) -> Option<Arc<dyn ChatBackend>> {
-        None
-    }
 }

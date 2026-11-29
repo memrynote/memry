@@ -54,9 +54,12 @@ pub struct McpServer {
 }
 
 impl McpServer {
-    /// Binds `127.0.0.1:0` and serves. Call inside a tokio runtime.
-    pub async fn start(registry: Arc<ToolRegistry>) -> io::Result<Self> {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+    /// Binds `127.0.0.1:0` and serves. Call inside a tokio runtime. Synchronous, so the agent
+    /// starts its server under the vault lifecycle and no close slips in between.
+    pub fn start(registry: Arc<ToolRegistry>) -> io::Result<Self> {
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        listener.set_nonblocking(true)?;
+        let listener = TcpListener::from_std(listener)?;
         let port = listener.local_addr()?.port();
         let session = Arc::new(Session::new());
         let shutdown = CancellationToken::new();
