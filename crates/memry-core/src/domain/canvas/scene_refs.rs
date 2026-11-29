@@ -13,6 +13,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use serde::{Serialize, Serializer};
 use serde_json::value::RawValue;
 use serde_json::{Map, Value};
 
@@ -63,27 +64,66 @@ pub struct CanvasSceneSummary {
     pub texts_truncated: bool,
 }
 
-/// `CanvasElementView` (`packages/contracts/src/canvas-draw.ts`).
-#[derive(Debug, Clone, Default, PartialEq)]
+/// `CanvasElementView` (`packages/contracts/src/canvas-draw.ts`). It serializes
+/// as Electron's object does: its keys in Electron's order, an absent field
+/// left out and each number as `JSON.stringify` prints it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CanvasElementView {
     pub id: String,
+    #[serde(rename = "type")]
     pub element_type: String,
+    #[serde(serialize_with = "js_number")]
     pub x: f64,
+    #[serde(serialize_with = "js_number")]
     pub y: f64,
+    #[serde(serialize_with = "js_number")]
     pub width: f64,
+    #[serde(serialize_with = "js_number")]
     pub height: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub entity_type: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub entity_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "js_angle")]
     pub angle: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub stroke_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub background_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub start_element_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub end_element_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub frame_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+
+/// A number as `JSON.stringify` prints it: an integral value without a
+/// fraction (`1`, where serde prints `1.0`) and `-0` as `0`. A value read from
+/// JSON is always finite.
+fn js_number<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    // Below 2^63 an integral f64 is exactly an i64, and JS prints it in full.
+    if value.fract() == 0.0 && value.abs() < 9_223_372_036_854_775_808.0 {
+        serializer.serialize_i64(*value as i64)
+    } else {
+        serializer.serialize_f64(*value)
+    }
+}
+
+fn js_angle<S: Serializer>(angle: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+    match angle {
+        Some(angle) => js_number(angle, serializer),
+        None => serializer.serialize_none(),
+    }
 }
 
 /// `CanvasSceneElements`.

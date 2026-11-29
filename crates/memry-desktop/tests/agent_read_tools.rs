@@ -249,10 +249,12 @@ async fn help_tools_answer_from_the_bundled_guide() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_read_tool_not_ported_yet_says_so() {
     let app = app();
-    let (code, message) = app.refused("vault_list_canvases", json!({})).await;
+    let (code, message) = app
+        .refused("vault_desktop_read", json!({ "operation": "notes.list" }))
+        .await;
     assert_eq!(code, "INTERNAL");
     assert_eq!(
         message,
-        "vault_list_canvases is not available in this build yet."
+        "vault_desktop_read is not available in this build yet."
     );
 }

@@ -52,6 +52,9 @@ pub const PAGES: Pages = Pages {
 pub struct GoogleConnection {
     /// The account's email.
     pub account_id: String,
+    /// This device held the account's refresh token before the consent
+    /// (`hasGoogleCalendarLocalAuth`), so a connect that does not finish leaves it.
+    pub had_token: bool,
     pub account: ConnectedAccount,
     pub primary_calendar: PrimaryCalendar,
 }
@@ -269,6 +272,7 @@ impl GoogleOAuth {
         optional_bool(&user, "verified_email")?;
 
         let existing = self.auth.tokens(&email).await?.refresh;
+        let had_token = existing.as_deref().is_some_and(|t| !t.trim().is_empty());
         let refresh = tokens
             .refresh
             .or(existing)
@@ -292,6 +296,7 @@ impl GoogleOAuth {
         let timezone = optional_text(&primary, "timeZone")?;
         Ok(GoogleConnection {
             account_id: email.clone(),
+            had_token,
             account: ConnectedAccount {
                 remote_id: remote_id.clone(),
                 email,
