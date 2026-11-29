@@ -63,9 +63,9 @@ impl TasksService {
         self.store.nested_subtasks()
     }
 
-    /// The `tasks.defaultProjectId` setting: where a task with no project is filed.
-    pub fn default_project_id(&self) -> Result<Option<String>, StorageError> {
-        self.store.default_project_id()
+    /// `resolveImportTarget` ([`memry_core::api::task_store::TaskStore::import_target`]).
+    pub fn import_target(&self) -> Result<Option<String>, StorageError> {
+        self.store.import_target()
     }
 
     /// `tasks:project-get`.

@@ -116,27 +116,13 @@ impl ImportTaskWrites {
         })
     }
 
-    /// `resolveImportTarget`: the project an imported note's checklist tasks land in. The
-    /// configured default (`tasks.defaultProjectId`), then the Inbox, then the first project;
-    /// an archived project is never one (`listProjects`). `None` when the vault has no
-    /// project, or the read fails (logged): the checklist then stays markdown.
+    /// `resolveImportTarget` ([`TasksService::import_target`]). `None` when the vault has no
+    /// live project, or the read fails (logged): the checklist then stays markdown.
     pub fn import_target(&self) -> Option<String> {
-        let projects = match self.tasks.projects() {
-            Ok(list) => list.projects,
-            Err(error) => {
-                tracing::warn!(scope = "import", %error, "listing the projects for an import failed");
-                return None;
-            }
-        };
-        let configured = self.tasks.default_project_id().unwrap_or_else(|error| {
-            tracing::warn!(scope = "import", %error, "reading tasks.defaultProjectId failed");
+        self.tasks.import_target().unwrap_or_else(|error| {
+            tracing::warn!(scope = "import", %error, "reading the import target project failed");
             None
-        });
-        let project = configured
-            .and_then(|id| projects.iter().find(|p| p.project.id == id))
-            .or_else(|| projects.iter().find(|p| p.project.is_inbox))
-            .or_else(|| projects.first())?;
-        Some(project.project.id.clone())
+        })
     }
 
     /// `deleteImportedTasks`: takes back the rows one note's checklist step created when the

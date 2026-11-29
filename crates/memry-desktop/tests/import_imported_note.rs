@@ -412,3 +412,62 @@ async fn a_vault_with_no_project_imports_the_checklist_as_written() {
     let text = run.e.read(&path);
     assert!(text.contains("- [ ] Stays a checkbox"), "{text}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_checkbox_free_note_imports_into_a_vault_with_no_project() {
+    let run = Run::new();
+    run.tasks
+        .delete_project(run.project.clone(), false)
+        .unwrap();
+    run.source_file("a.md", "# Plain\nno checkbox here\n");
+
+    let summary = run.import().await;
+
+    assert_eq!((summary.imported, summary.failed.len()), (1, 0));
+    let (_, path) = run.sink.written.lock().unwrap()[0].clone();
+    assert!(run.e.read(&path).contains("no checkbox here"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_whose_preset_id_a_note_holds_is_refused_and_overwrites_nothing() {
+    let run = Run::new();
+    let (notes, open, writes) = (&run.sink.notes, &run.sink.open, &run.sink.writes);
+    let held = create_imported_note(
+        notes,
+        open,
+        writes,
+        NewNoteFile {
+            title: "Held".to_owned(),
+            content: "held body\n".to_owned(),
+            ..NewNoteFile::default()
+        },
+    )
+    .unwrap();
+    let before = run.e.read(&held.path);
+
+    let refused = create_imported_note(
+        notes,
+        open,
+        writes,
+        NewNoteFile {
+            id: Some(held.id.clone()),
+            title: "Intruder".to_owned(),
+            content: "- [ ] Intruder task\n  - [ ] Its child\n".to_owned(),
+            ..NewNoteFile::default()
+        },
+    );
+
+    assert!(refused.is_err(), "a held id is never written over");
+    assert_eq!(run.e.read(&held.path), before, "the held note is unchanged");
+    assert_eq!(
+        run.live_tasks(),
+        Vec::<String>::new(),
+        "its tasks are taken back"
+    );
+    let deleted = run.sql_ids("SELECT id FROM tasks WHERE deleted_at IS NOT NULL ORDER BY id");
+    assert_eq!(
+        deleted.len(),
+        2,
+        "both checklist rows were made, then deleted"
+    );
+}

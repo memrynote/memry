@@ -158,10 +158,20 @@ impl TaskStore {
             .read_blocking(|conn| task_settings::read(conn).map(|s| s.nested_subtasks))
     }
 
-    /// The `tasks.defaultProjectId` setting (Settings > Tasks).
-    pub fn default_project_id(&self) -> Result<Option<String>, StorageError> {
-        self.db
-            .read_blocking(|conn| task_settings::read(conn).map(|s| s.default_project_id))
+    /// `resolveImportTarget`: the project an imported note's checklist tasks land in. The
+    /// configured default (`tasks.defaultProjectId`), then the Inbox, then the first by
+    /// position; never an archived one. `None` when the vault has no live project. One read of
+    /// the project rows, with no task counts.
+    pub fn import_target(&self) -> Result<Option<String>, StorageError> {
+        self.db.read_blocking(|conn| {
+            let configured = task_settings::read(conn)?.default_project_id;
+            let live = projects::list(conn, false)?;
+            let target = configured
+                .and_then(|id| live.iter().find(|p| p.id == id))
+                .or_else(|| live.iter().find(|p| p.is_inbox))
+                .or_else(|| live.first());
+            Ok(target.map(|p| p.id.clone()))
+        })
     }
 
     /// `tasks:status-delete` ([`projects::delete_status`]): the project the

@@ -39,7 +39,7 @@ pub fn create_imported_note(
     }
     let planned = convert_checklists_to_tasks(
         writes,
-        writes.import_target().as_deref(),
+        || writes.import_target(),
         &id,
         &note.content,
         |_| false,
