@@ -263,6 +263,59 @@ fn a_filing_stopped_between_targets_adds_each_line_once_on_retry() {
     assert!(!journal(&f, &id).exists());
 }
 
+/// Two captures with the same line, filed into one note, leave two lines: Electron adds the line
+/// on every filing (`filing.ts:1552`). Only a retry skips a line, the one its own crash wrote.
+#[test]
+fn two_captures_with_the_same_line_link_twice_into_one_note() {
+    let (f, alpha, _) = opened_with_targets();
+    for _ in 0..2 {
+        let id = f.capture(json!({ "content": "Buy milk" }))["item"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+
+        let linked = link(&f, &id, notes(&[&alpha]));
+
+        assert_eq!(linked["success"], true, "{linked}");
+    }
+    assert_eq!(
+        lines(&read(&f, "Alpha.md"), "- [[Buy milk]] - Buy milk *("),
+        2
+    );
+}
+
+/// A retry that takes the note a crashed filing made names that note in its line, not a title
+/// made again at the retry (a fallback `Inbox Note - <minute>` title moves with the clock).
+#[test]
+fn a_retry_links_the_note_it_takes_from_the_journal() {
+    let f = opened_with(&[("Alpha.md", ALPHA), ("Captures/Picked.md", "Picked body\n")]);
+    let (alpha, picked) = (id_at(&f, "Alpha.md"), id_at(&f, "Captures/Picked.md"));
+    let id = captures(&f, 1).remove(0);
+    crash_filed_marks(&f);
+    let crashed = f.ok(
+        "inbox_file",
+        json!({ "input": { "itemId": id, "destination": { "type": "folder", "path": "Captures" } } }),
+    );
+    assert_eq!(crashed["success"], false, "{crashed}");
+    heal_filed_marks(&f);
+    // As a note made earlier under another title than the one the retry would make.
+    let path = journal(&f, &id);
+    let mut journaled: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    journaled["noteId"] = json!(picked);
+    std::fs::write(&path, journaled.to_string()).unwrap();
+
+    let retried = link(&f, &id, notes(&[&alpha]));
+
+    assert_eq!(retried["success"], true, "{retried}");
+    let text = read(&f, "Alpha.md");
+    assert_eq!(
+        lines(&text, "- [[Picked]] - bulk capture 0 *("),
+        1,
+        "{text}"
+    );
+    assert_eq!(lines(&text, "[[bulk capture 0]]"), 0, "{text}");
+}
+
 /// A locked target refuses the whole filing before anything is made (`assertNoteWritable`).
 #[test]
 fn a_locked_target_refuses_before_anything_is_written() {

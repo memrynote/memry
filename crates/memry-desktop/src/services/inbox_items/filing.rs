@@ -317,7 +317,7 @@ impl InboxItems {
         item: &InboxItemRecord,
         folder: &str,
         tags: &[String],
-    ) -> Option<(Journaled, String)> {
+    ) -> Option<(Journaled, String, String)> {
         let journaled = read_journal(&self.vault, &item.id)?;
         if journaled.folder.as_deref() != Some(folder) || journaled.tags.as_deref() != Some(tags) {
             tracing::info!(
@@ -334,7 +334,9 @@ impl InboxItems {
             return None;
         }
         match read::get(open, &journaled.note_id, None) {
-            Ok(Some(note)) if open.path.join(&note.path).is_file() => Some((journaled, note.path)),
+            Ok(Some(note)) if open.path.join(&note.path).is_file() => {
+                Some((journaled, note.path, note.title))
+            }
             Ok(_) => None,
             Err(error) => {
                 tracing::warn!(scope = "Inbox", %error, "a journaled filing note is unreadable");
@@ -344,8 +346,9 @@ impl InboxItems {
     }
 
     /// The note for a text capture filed to `folder` with `tags`: the journaled one, else a new
-    /// one, journaled with `entry` before its file is written. Answers its journal and path.
-    #[allow(clippy::too_many_arguments)]
+    /// one, journaled before its file is written. Answers its journal, path and title: the
+    /// title it was made with, which a link filing's line names (`generateNoteTitle` once for
+    /// both, `filing.ts:1530`), so a fallback title's minute is read once.
     pub(super) fn filed_note(
         &self,
         notes: &NotesService,
@@ -354,8 +357,7 @@ impl InboxItems {
         folder: &str,
         tags: &[String],
         plain_checklists: bool,
-        entry: Option<String>,
-    ) -> Result<(Journaled, String), NotesError> {
+    ) -> Result<(Journaled, String, String), NotesError> {
         if let Some(note) = self.journaled_note(open, item, folder, tags) {
             return Ok(note);
         }
@@ -364,9 +366,10 @@ impl InboxItems {
             notes.create_folder(open, folder)?;
         }
         let now = Local::now();
+        let title = filed_note::title(item, &now);
         let note = NewNoteFile {
             id: None,
-            title: filed_note::title(item, &now),
+            title: title.clone(),
             content: filed_note::content(&self.vault, item, &now),
             folder: (!folder.is_empty()).then(|| folder.to_owned()),
             tags: merged_tags(&item.tags, tags),
@@ -383,7 +386,7 @@ impl InboxItems {
             folder: Some(folder.to_owned()),
             tags: Some(tags.to_vec()),
             capture: Some(capture_print(item)),
-            entry,
+            entry: None,
             linked: Vec::new(),
         };
         let created = notes.create_reserving(open, note, &mut |note_id| {
@@ -391,7 +394,7 @@ impl InboxItems {
             write_journal(&self.vault, &item.id, &journaled)
         })?;
         journaled.note_id = created.id;
-        Ok((journaled, created.path))
+        Ok((journaled, created.path, title))
     }
 
     /// The capture `id` as a filing takes it, under [`one_filing`]: live and not filed. A journal
@@ -473,8 +476,8 @@ impl InboxItems {
             FileTarget::NewNote => ("", &[][..]),
         };
         let (note_id, path) =
-            match self.filed_note(notes, open, &item, folder, tags, plain_checklists, None) {
-                Ok((journaled, path)) => (journaled.note_id, path),
+            match self.filed_note(notes, open, &item, folder, tags, plain_checklists) {
+                Ok((journaled, path, _)) => (journaled.note_id, path),
                 Err(error) => {
                     tracing::warn!(scope = "Inbox", %error, "a capture's note was not made");
                     return refused(error.to_string());

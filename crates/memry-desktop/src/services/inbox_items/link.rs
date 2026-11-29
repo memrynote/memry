@@ -14,10 +14,14 @@
 //!
 //! A crash can fall between any two steps. The capture's journal (`filing.rs`) holds the
 //! capture's note, the line and the targets that took it, each written before the next step. A
-//! retry takes the journaled note and line, skips the targets that took it, and adds it to no
-//! target whose body holds it already (one the crash fell after), so each target holds the line
-//! once and the capture is filed or not, never half. A retry to another folder or with other
-//! tags, or of a capture edited since, makes a fresh note and line, as Electron's retry did.
+//! retry takes the journaled note and line and skips the targets that took it. Only when the
+//! journal held the line already (a link filing of this capture got as far as the targets) does
+//! it add the line to no target whose body holds it (the one a crash fell after, before the
+//! journal said so), so each target holds this capture's line once and the capture is filed or
+//! not, never half. A first filing adds its line even where an equal one is, as Electron does:
+//! two captures with the same title and first line filed the same day leave two lines. A retry
+//! to another folder or with other tags, or of a capture edited since, makes a fresh note and
+//! line, as Electron's retry did.
 //!
 //! Not ported yet: a target staged by title (`{ kind: 'new' }`, made at filing,
 //! `resolveFilingTargets`) and a file capture (`linkBinaryToNotes`) answer `success: false` and
@@ -32,7 +36,7 @@ use serde::{Deserialize, Serialize};
 
 use super::crud::{Written, Wrote, message};
 use super::filing::{FileResponse, drop_journal, one_filing, write_journal};
-use super::{InboxItems, filed_note, units};
+use super::{InboxItems, units};
 use crate::locks::Locks;
 use crate::notes::error::NotesError;
 use crate::notes::read;
@@ -102,12 +106,17 @@ fn heading_end(body: &str) -> Option<usize> {
 }
 
 /// The note file `text` with `entry` under its `## Inbox Captures` heading (`filing.ts:1541`),
-/// or `None` when its body holds `entry` already. The frontmatter keeps its bytes. The entry
-/// goes in as written: Electron's `String.replace` read `$&` and `$1` in it as patterns.
-pub(super) fn with_entry(text: &str, entry: &str) -> Result<Option<String>, NotesError> {
+/// or `None` on a `retry` when its body holds `entry` already. The frontmatter keeps its bytes.
+/// The entry goes in as written: Electron's `String.replace` read `$&` and `$1` in it as
+/// patterns.
+pub(super) fn with_entry(
+    text: &str,
+    entry: &str,
+    retry: bool,
+) -> Result<Option<String>, NotesError> {
     let parsed = parse_markdown_note(text)?;
     let body = parsed.content.as_str();
-    if body.contains(entry) {
+    if retry && body.contains(entry) {
         return Ok(None);
     }
     let content = match heading_end(body) {
@@ -185,27 +194,19 @@ impl InboxItems {
                 Err(error) => return refused(error.to_string()),
             }
         }
-        let now = Local::now();
-        let entry = capture_entry(&item, &filed_note::title(&item, &now), &now);
-        let filed = self.filed_note(
-            notes,
-            open,
-            &item,
-            folder,
-            tags,
-            plain_checklists,
-            Some(entry.clone()),
-        );
-        let mut journaled = match filed {
-            Ok((journaled, _)) => journaled,
+        let filed = self.filed_note(notes, open, &item, folder, tags, plain_checklists);
+        let (mut journaled, title) = match filed {
+            Ok((journaled, _, title)) => (journaled, title),
             Err(error) => {
                 tracing::warn!(scope = "Inbox", %error, "a capture's note was not made");
                 return refused(error.to_string());
             }
         };
-        // A journal of a folder filing to the same folder holds the note and no line.
-        if journaled.entry.is_none() {
-            journaled.entry = Some(entry);
+        // The journal of a new note, or of a crashed folder filing to the same folder, holds no
+        // line: no target took this capture's line yet.
+        let retry = journaled.entry.is_some();
+        if !retry {
+            journaled.entry = Some(capture_entry(&item, &title, &Local::now()));
             if let Err(error) = write_journal(&self.vault, &id, &journaled) {
                 return refused(error.to_string());
             }
@@ -216,7 +217,7 @@ impl InboxItems {
                 continue;
             }
             if let Err(error) =
-                notes.edit_held(open, note_id, path, |text| with_entry(text, &entry))
+                notes.edit_held(open, note_id, path, |text| with_entry(text, &entry, retry))
             {
                 tracing::warn!(scope = "Inbox", %error, "a capture was not linked into a note");
                 return refused(error.to_string());
@@ -277,12 +278,12 @@ mod tests {
     #[test]
     fn the_entry_goes_under_the_heading_or_a_new_one_at_the_end() {
         let entry = "- [[Idea]] - first *(2025-01-02)*";
-        let under = with_entry("Top\n\n## Inbox Captures\n\n- [[Old]]\n", entry).unwrap();
+        let under = with_entry("Top\n\n## Inbox Captures\n\n- [[Old]]\n", entry, false).unwrap();
         assert_eq!(
             under.as_deref(),
             Some("Top\n\n## Inbox Captures\n- [[Idea]] - first *(2025-01-02)*\n\n- [[Old]]\n")
         );
-        let appended = with_entry("---\nkeep: 1\n---\nTop\n\n\n", entry).unwrap();
+        let appended = with_entry("---\nkeep: 1\n---\nTop\n\n\n", entry, false).unwrap();
         assert_eq!(
             appended.as_deref(),
             Some(
@@ -290,9 +291,17 @@ mod tests {
             )
         );
         let held = under.unwrap();
-        assert_eq!(with_entry(&held, entry).unwrap(), None);
+        assert_eq!(with_entry(&held, entry, true).unwrap(), None);
+        // A first filing adds its line next to an equal one (Electron adds one per filing).
+        let twice = with_entry(&held, entry, false).unwrap().unwrap();
+        assert_eq!(twice.matches(entry).count(), 2);
         // A heading inside a longer line is no heading; the file keeps its line ends.
-        let crlf = with_entry("## Inbox Captures Old\r\n## Inbox Captures\r\n", entry).unwrap();
+        let crlf = with_entry(
+            "## Inbox Captures Old\r\n## Inbox Captures\r\n",
+            entry,
+            false,
+        )
+        .unwrap();
         assert_eq!(
             crlf.as_deref(),
             Some(
