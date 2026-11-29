@@ -7,6 +7,7 @@ use serde_json::Value as Json;
 use super::{BlockSerializer, ConvertError};
 use crate::markdown::bn::export::export_blocks_html;
 use crate::markdown::bn::html_to_md::clean_html_to_markdown;
+use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::html_comment::write_html_comment_tokens;
 use crate::markdown::shared::empty_lines::normalize_serialized_markdown;
 use crate::markdown::shared::inline_colors::{
@@ -27,7 +28,7 @@ pub fn serialize_blocks(blocks: &[Json]) -> Result<String, ConvertError> {
     let mut marked = blocks.to_vec();
     with_plain_checkbox_markers(&mut marked);
     let (wrapped, replacements) = extract_inline_color_runs(&marked);
-    let markdown = write_html_comment_tokens(&wrapped, |tokened| {
+    let markdown = write_html_comment_tokens(&wrapped, &CalloutTypes::default(), |tokened| {
         let html = export_blocks_html(tokened)?;
         Ok(clean_html_to_markdown(&html))
     })?;

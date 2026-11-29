@@ -10,11 +10,12 @@ use super::ConvertError;
 use super::serialize::serialize_blocks;
 use crate::markdown::frontmatter::js::js_trim;
 use crate::markdown::schema::blocks::callout::serialize_callout_block;
+use crate::markdown::schema::blocks::callout::serialize_quote_of_blocks;
 use crate::markdown::schema::blocks::file::{FileBlockProps, serialize_file_block};
 use crate::markdown::schema::blocks::math::serialize_math_block;
 use crate::markdown::schema::blocks::toggle::serialize_toggle_block;
+use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::columns::serialize_column_list_block;
-use crate::markdown::schema::quote::serialize_quote_block;
 use crate::markdown::shared::block_colors::{
     has_non_default_colors, serialize_block_colors_marker,
 };
@@ -195,7 +196,12 @@ fn serialize_quote(block: &Json) -> Result<String, ConvertError> {
     let mut run = vec![as_paragraph(block, json!({}))];
     run.extend(children_of(block).iter().cloned());
     let inner = blocks_to_markdown_preserving(&run)?;
-    Ok(serialize_quote_block(js_trim(&inner)))
+    // The escaper judges the quote's own line as a paragraph's, so a line
+    // that reads back as a callout marker is escaped here.
+    Ok(serialize_quote_of_blocks(
+        js_trim(&inner),
+        &CalloutTypes::default(),
+    ))
 }
 
 /// `serializeCalloutWithChildren`.
