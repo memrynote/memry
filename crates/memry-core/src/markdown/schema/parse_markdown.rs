@@ -10,7 +10,7 @@ use crate::markdown::bn::html_to_blocks::html_to_blocks_raw;
 use crate::markdown::bn::md_to_html::markdown_to_html;
 use crate::markdown::frontmatter::js::is_js_whitespace;
 use crate::markdown::schema::blocks::toggle::restore_details_markup;
-use crate::markdown::schema::cell_code_spaces::{mask_cell_code_spaces, restore_cell_code_spaces};
+use crate::markdown::schema::cell_code_spans::{mask_cell_code_spans, restore_cell_code_spans};
 use crate::markdown::schema::lift_images::lift_images_out_of_text_blocks;
 use crate::markdown::schema::link_code_spans::link_code_as_text;
 use crate::markdown::schema::link_destinations::{
@@ -128,7 +128,7 @@ fn repair_runs(runs: &mut Vec<Json>, code: bool, masks: &Masks, starts_line: boo
         }
         let unmasked = unmask_run(&stripped, code, &masks.breaks);
         let restored = restore_link_destinations(
-            &restore_cell_code_spaces(
+            &restore_cell_code_spans(
                 &restore_inline_tokens(&restore_details_markup(&unmasked), &masks.tokens),
                 &masks.spaces,
             ),
@@ -292,7 +292,7 @@ pub fn parse_markdown_to_blocks_repaired(
     html_comments: bool,
 ) -> Result<Vec<Json>, ParseError> {
     let comments_masked = if html_comments {
-        mask_html_comments(markdown)
+        mask_html_comments(markdown, true)
     } else {
         markdown.to_string()
     };
@@ -301,7 +301,7 @@ pub fn parse_markdown_to_blocks_repaired(
     let hard = mask_hard_breaks(&source);
     let dest = mask_link_destinations(&hard.markdown);
     let tokens = mask_inline_tokens(&dest.markdown);
-    let cells = mask_cell_code_spaces(&tokens.markdown);
+    let cells = mask_cell_code_spans(&tokens.markdown, true);
     let masked = cells.markdown;
 
     let link_code = masked.contains('`') && (masked.contains(']') || has_tag_start(&masked, "<a"));
@@ -323,7 +323,7 @@ pub fn parse_markdown_to_blocks_repaired(
     let masks = Masks {
         breaks: hard.breaks,
         tokens: tokens.tokens,
-        spaces: cells.spaces,
+        spaces: cells.chars,
         destinations: dest.destinations,
     };
     repair_blocks(&mut parsed, &masks);

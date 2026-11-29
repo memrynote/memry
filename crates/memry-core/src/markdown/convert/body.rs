@@ -137,7 +137,7 @@ impl BodyParser<'_> {
         // HTML comments come off before anything splits the note into lines, so a
         // multi-line comment holding blank lines or a fence stays one comment.
         let masked = if self.html_comments {
-            mask_html_comments(markdown)
+            mask_html_comments(markdown, true)
         } else {
             markdown.to_owned()
         };

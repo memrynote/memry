@@ -66,7 +66,7 @@ pub fn blank_markdown_code(markdown: &str) -> String {
     if !may_hold_code(markdown) {
         return markdown.to_owned();
     }
-    walk_markdown(markdown, &mut Blank)
+    walk_markdown(markdown, false, &mut Blank)
 }
 
 /// `maskMarkdownCode`: code blanked to spaces of the same UTF-16 length.
@@ -89,24 +89,32 @@ pub fn mask_markdown_code(markdown: &str) -> String {
     if !may_hold_code(markdown) {
         return markdown.to_owned();
     }
-    walk_markdown(markdown, &mut Mask)
+    walk_markdown(markdown, false, &mut Mask)
 }
 
 /// `stripMarkdownComments`.
 pub fn strip_markdown_comments(markdown: &str) -> String {
-    replace_markdown_comments(markdown, &mut |_, _, _| String::new(), "<!--", "<!--")
+    replace_markdown_comments(
+        markdown,
+        &mut |_, _, _| String::new(),
+        "<!--",
+        "<!--",
+        false,
+    )
 }
 
 /// `replaceMarkdownComments`: every closed comment outside code replaced by
 /// `replace(source, whole_line, block_goes_on)`. A `<!--` read as text, or one
 /// that never closes, becomes `text_open`, except one that never closes and
 /// opens an HTML block, which becomes `unclosed_open`. The TypeScript default
-/// for both is `<!--`.
+/// for both is `<!--`. `legacy_tables` reads a table row's cells as builds
+/// before lossless tables did, splitting them on a code span's pipe.
 pub fn replace_markdown_comments(
     markdown: &str,
     replace: &mut dyn FnMut(&str, bool, bool) -> String,
     text_open: &str,
     unclosed_open: &str,
+    legacy_tables: bool,
 ) -> String {
     struct Replace<'a> {
         replace: &'a mut dyn FnMut(&str, bool, bool) -> String,
@@ -151,6 +159,7 @@ pub fn replace_markdown_comments(
     }
     walk_markdown(
         markdown,
+        legacy_tables,
         &mut Replace {
             replace,
             text_open,
@@ -372,13 +381,24 @@ fn next_comment_open(line: &str, from: usize) -> Option<(CommentForm, usize)> {
 }
 
 /// The next unescaped `|` after `from` that ends a cell, or the line's length.
-fn cell_pipe(line: &str, from: usize) -> usize {
+/// A pipe inside `[[target|alias]]` is part of the link, and one inside a code
+/// span is part of the span, as the table reader splits the row
+/// (`mask_cell_code_spans`). Builds before lossless tables split on that pipe,
+/// so a `legacy_tables` read does too.
+fn cell_pipe(line: &str, from: usize, legacy_tables: bool) -> usize {
     let bytes = line.as_bytes();
     let mut depth = 0;
     let mut i = from;
     while i < bytes.len() {
         if bytes[i] == b'\\' {
             i += 1;
+        } else if bytes[i] == b'`' && !legacy_tables {
+            let mut run_end = i;
+            while bytes.get(run_end) == Some(&b'`') {
+                run_end += 1;
+            }
+            let length = run_end - i;
+            i = find_closing_run(line, run_end, length).map_or(run_end, |close| close + length) - 1;
         } else if bytes[i..].starts_with(b"[[") {
             depth += 1;
             i += 1;
@@ -397,7 +417,7 @@ fn opens_html_block(html_block: bool, closes_comment: bool, i: usize, form: Comm
     html_block && !closes_comment && i == 0 && !form.prose_only
 }
 
-fn walk_markdown(markdown: &str, visit: &mut dyn Visitor) -> String {
+fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -> String {
     let lines: Vec<&str> = markdown.split('\n').collect();
     let mut fence = FenceTracker::new();
     let mut out: Vec<String> = Vec::new();
@@ -473,7 +493,7 @@ fn walk_markdown(markdown: &str, visit: &mut dyn Visitor) -> String {
                     .map(|n| at + form.open.len() + n);
                 // GFM splits a row into cells before it reads inline syntax, so a
                 // comment in a cell ends in that cell or is text (BBF-51).
-                if table_row && close.is_none_or(|c| c > cell_pipe(line, at)) {
+                if table_row && close.is_none_or(|c| c > cell_pipe(line, at, legacy_tables)) {
                     result.push_str(&line[i..at]);
                     result.push_str(&visit.text_open(form.open));
                     i = at + form.open.len();

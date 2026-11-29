@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::markdown::shared::empty_lines::JS_WS;
 use crate::markdown::shared::markdown_code::replace_markdown_comments;
+use crate::markdown::shared::mask_word::mask_word;
 
 static TOKEN_PREFIX: OnceLock<String> = OnceLock::new();
 
@@ -165,8 +166,6 @@ fn is_memry_marker(comment: &str, whole_line: bool) -> bool {
     WRITING_MARKER.is_match(comment) || (whole_line && MARKER_COMMENT.is_match(comment))
 }
 
-const LINK_CARD_KEEP: &str = "MEMRYLINKCARD";
-
 /// A run of `**`, `~~`, `*` or `_` tokens (`(?:\*\*|~~|\*|_)*`) read from `at`:
 /// where it ends, or `None` when a lone `~` cannot be tokenised.
 fn emphasis_run_end(text: &str, at: usize) -> Option<usize> {
@@ -293,8 +292,10 @@ fn is_valid_link_card_marker(line: &str) -> bool {
 }
 
 /// Every HTML and `%% … %%` comment outside code replaced by its token, except
-/// Memry's own markers and a valid `link-card` line (#2845).
-pub fn mask_html_comments(markdown: &str) -> String {
+/// Memry's own markers and a valid `link-card` line (#2845). `lossless_tables:
+/// false` reads a table row the way builds before lossless tables did.
+pub fn mask_html_comments(markdown: &str, lossless_tables: bool) -> String {
+    let link_card_keep = format!("MEMRYLINKCARD{}", mask_word());
     let mut kept = String::with_capacity(markdown.len());
     let mut last = 0;
     let mut start = 0;
@@ -310,7 +311,7 @@ pub fn mask_html_comments(markdown: &str) -> String {
             let line = &markdown[line_start..end];
             kept.push_str(&markdown[last..line_start]);
             if is_valid_link_card_marker(line) {
-                kept.push_str(LINK_CARD_KEEP);
+                kept.push_str(&link_card_keep);
                 kept.push_str(&line["<!--".len()..]);
             } else {
                 kept.push_str(line);
@@ -333,8 +334,9 @@ pub fn mask_html_comments(markdown: &str) -> String {
         },
         "<!--",
         &open_token,
+        !lossless_tables,
     )
-    .replace(LINK_CARD_KEEP, "<!--")
+    .replace(&link_card_keep, "<!--")
 }
 
 #[cfg(test)]

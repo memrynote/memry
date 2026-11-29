@@ -14,7 +14,7 @@ mod support;
 use std::collections::BTreeMap;
 
 use memry_core::markdown::schema::{
-    cell_code_spaces, link_code_spans, link_destinations, token_masking,
+    cell_code_spans, link_code_spans, link_destinations, token_masking,
 };
 use memry_core::markdown::shared::{
     block_nesting, empty_lines, hard_breaks, html_comments, link_references, markdown_code,
@@ -143,6 +143,7 @@ fn replace_markdown_comments(args: &[Json]) -> Result<Json, String> {
         &mut *replace,
         open,
         unclosed,
+        false,
     )))
 }
 
@@ -189,9 +190,11 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
         "htmlComments.splitHtmlCommentTokens" => {
             to_json(&html_comments::split_html_comment_tokens(s(0)?))?
         }
-        "htmlComments.maskHtmlComments" => Json::String(html_comments::mask_html_comments(s(0)?)),
+        "htmlComments.maskHtmlComments" => {
+            Json::String(html_comments::mask_html_comments(s(0)?, true))
+        }
         "htmlComments.maskDecodeSplit" => {
-            let masked = html_comments::mask_html_comments(s(0)?);
+            let masked = html_comments::mask_html_comments(s(0)?, true);
             json!({
                 "masked": masked,
                 "decoded": html_comments::decode_html_comment_tokens(&masked),
@@ -317,17 +320,19 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
         "linkCodeSpans.linkCodeAsText" => Json::String(link_code_spans::link_code_as_text(s(0)?)),
         "linkCodeSpans.codeSpanRanges" => to_json(&link_code_spans::code_span_ranges(s(0)?))?,
 
-        "cellCodeSpaces.maskCellCodeSpaces" => {
-            to_json(&cell_code_spaces::mask_cell_code_spaces(s(0)?))?
-        }
-        "cellCodeSpaces.maskRestore" => {
-            let masked = cell_code_spaces::mask_cell_code_spaces(s(0)?);
+        "cellCodeSpans.maskCellCodeSpans" => to_json(&cell_code_spans::mask_cell_code_spans(
+            s(0)?,
+            args.get(1).and_then(Json::as_bool).unwrap_or(true),
+        ))?,
+        "cellCodeSpans.maskRestore" => {
+            let pipes = args.get(1).and_then(Json::as_bool).unwrap_or(true);
+            let masked = cell_code_spans::mask_cell_code_spans(s(0)?, pipes);
             let restored =
-                cell_code_spaces::restore_cell_code_spaces(&masked.markdown, &masked.spaces);
+                cell_code_spans::restore_cell_code_spans(&masked.markdown, &masked.chars);
             json!({"masked": masked, "restored": restored})
         }
-        "cellCodeSpaces.restoreCellCodeSpaces" => Json::String(
-            cell_code_spaces::restore_cell_code_spaces(s(0)?, &strings(args, 1)?),
+        "cellCodeSpans.restoreCellCodeSpans" => Json::String(
+            cell_code_spans::restore_cell_code_spans(s(0)?, &strings(args, 1)?),
         ),
 
         other => return Err(format!("no Rust function for {other}")),
