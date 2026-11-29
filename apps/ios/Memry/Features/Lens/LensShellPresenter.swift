@@ -68,6 +68,8 @@ private struct LensShellPresenter: ViewModifier {
     /// The session just dismissed: `onDismiss` runs after the item is cleared.
     @State private var closingScan: LensScanSession?
     @State private var closingText: LensTextSession?
+    /// A failed Scan text save asked for Quick Capture while a Lens sheet showed.
+    @State private var captureAfterLens = false
 
     func body(content: Content) -> some View {
         content
@@ -137,7 +139,8 @@ private struct LensShellPresenter: ViewModifier {
                 surface: session.entry.surface
             ))
         }
-        if !session.saved, session.entry.returnsToCapture { openCapture() }
+        if !session.saved, session.entry.returnsToCapture { captureAfterLens = true }
+        openPendingCapture()
     }
 
     private func finishText() {
@@ -152,10 +155,28 @@ private struct LensShellPresenter: ViewModifier {
         switch session.target {
         case let .captureDraft(kind):
             if let text = session.scanned?.plainText { capture?.homeDraft.appendScanned(text, kind: kind) }
-            openCapture()
+            captureAfterLens = true
         case let .save(destination):
-            guard let scanned = session.scanned else { return }
-            Task { await save(scanned, to: destination) }
+            if let scanned = session.scanned { Task { await save(scanned, to: destination) } }
+        }
+        openPendingCapture()
+    }
+
+    private func openPendingCapture() {
+        guard captureAfterLens else { return }
+        captureAfterLens = false
+        openCapture()
+    }
+
+    /// SwiftUI drops a sheet asked for over another one, which would leave
+    /// Quick Capture's `capturing` stuck true. Over a Lens sheet, Quick Capture
+    /// opens when that sheet closes. Over any other sheet, the text stays in
+    /// the draft for the next time Quick Capture opens.
+    private func reopenCapture() {
+        if scan != nil || textScan != nil {
+            captureAfterLens = true
+        } else if !MemryCommands.isPresenting {
+            openCapture()
         }
     }
 
@@ -170,7 +191,7 @@ private struct LensShellPresenter: ViewModifier {
         case let .failure(error):
             Log.capture.error("a scanned text did not save; kept in quick capture", .code(error.code))
             capture?.homeDraft.appendScanned(scanned.plainText, kind: destination.captureKind)
-            openCapture()
+            reopenCapture()
         }
     }
 }

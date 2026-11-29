@@ -63,7 +63,7 @@ struct LensEntry: Equatable {
     }
 
     /// ⇧⌘T from anywhere: the text goes to Quick Capture to be filed.
-    static let scanTextCommand = text(.captureDraft(nil), from: .app)
+    static func scanTextCommand() -> LensEntry { text(.captureDraft(nil), from: .app) }
 }
 
 /// The two Lens flows an entry point offers.

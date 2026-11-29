@@ -308,7 +308,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
             quickCapture: quickCapture,
             scanDocument: browse?.writer == nil && inboxStore == nil
                 ? nil : { lensRequest = .scanDocumentCommand(inboxOn: inboxOn) },
-            scanText: capture != nil && LensEntryAvailability.liveText ? { lensRequest = .scanTextCommand } : nil,
+            scanText: capture != nil && LensEntryAvailability.liveText ? { lensRequest = .scanTextCommand() } : nil,
             search: openSearch,
             sideRails: sideRails,
             commandPalette: { $commandPalette.open($0, width: width) }

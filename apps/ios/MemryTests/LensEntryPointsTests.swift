@@ -48,7 +48,8 @@ struct LensEntryPointsTests {
         #expect(LensEntry.scanDocumentCommand(inboxOn: false).kind == .document(LensLaunchRequest(
             initialSource: .documentScan, defaultDestination: .newNote(title: "", folderPath: nil)
         )))
-        #expect(LensEntry.scanTextCommand.kind == .text(.captureDraft(nil)))
+        #expect(LensEntry.scanTextCommand().kind == .text(.captureDraft(nil)))
+        #expect(LensEntry.scanTextCommand() != LensEntry.scanTextCommand(), "each ⇧⌘T is a fresh request")
     }
 
     // MARK: Quick Capture draft (data loss)

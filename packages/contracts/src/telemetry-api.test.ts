@@ -554,6 +554,13 @@ describe('canvas rollout telemetry', () => {
   })
 })
 
+describe('iOS Lens telemetry', () => {
+  it('accepts the Lens scan and OCR event names', () => {
+    expect(TelemetryEventNameSchema.safeParse('lens_scan_completed').success).toBe(true)
+    expect(TelemetryEventNameSchema.safeParse('lens_ocr_completed').success).toBe(true)
+  })
+})
+
 describe('toErrorCode', () => {
   describe('ZodError', () => {
     const parseError = (schema: z.ZodType, input: unknown): unknown => {
