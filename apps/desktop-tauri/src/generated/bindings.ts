@@ -72,6 +72,41 @@ export const commands = {
 	agentSetLocalProviderSettings: (input: AgentLocalProviderSettingsUpdate) => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_set_local_provider_settings", { input }),
 	/**  `agent:testLocalProvider`: the server answers `GET /models` and lists the model. */
 	agentTestLocalProvider: () => __TAURI_INVOKE<AgentLocalProviderProbeResult>("agent_test_local_provider"),
+	/**
+	 *  `agent:approveTool`: the answer to an approval card. A card that already settled, or that
+	 *  belongs to another conversation, is left alone.
+	 */
+	agentApproveTool: (conversationId: string, toolCallId: string, decision: ApproveToolDecision) => __TAURI_INVOKE<AgentOk>("agent_approve_tool", { conversationId, toolCallId, decision }),
+	/**
+	 *  `agent:cancelTurn`: stops the backend, revokes the turn's write grant and denies its open
+	 *  cards. The turn then ends as `cancelled`.
+	 */
+	agentCancelTurn: (conversationId: string) => __TAURI_INVOKE<AgentOk>("agent_cancel_turn", { conversationId }),
+	/**  `agent:createConversation`. Every window hears `AgentConversationsChangedEvent`. */
+	agentCreateConversation: (vaultId: string | null, backend: AgentBackendId | null, backendModel: string | null) => __TAURI_INVOKE<ConversationView>("agent_create_conversation", { vaultId, backend, backendModel }),
+	/**  The conversation an `AgentConversationUpdatedEvent` names. */
+	agentGetConversation: (conversationId: string) => __TAURI_INVOKE<ConversationView>("agent_get_conversation", { conversationId }),
+	/**  The message an `AgentMessageUpsertedEvent` names. */
+	agentGetMessage: (conversationId: string, messageId: string) => __TAURI_INVOKE<MessageView>("agent_get_message", { conversationId, messageId }),
+	/**  `agent:getWindowId`: the label of the calling window. */
+	agentGetWindowId: () => __TAURI_INVOKE<AgentWindowId>("agent_get_window_id"),
+	/**  `agent:listConversations`. Without an open vault: an empty list. */
+	agentListConversations: (vaultId: string | null) => __TAURI_INVOKE<ConversationView[]>("agent_list_conversations", { vaultId }),
+	/**
+	 *  `agent:loadConversation`: the conversation (`null` when it is not this vault's) and its
+	 *  messages, oldest first.
+	 */
+	agentLoadConversation: (id: string) => __TAURI_INVOKE<LoadedConversation>("agent_load_conversation", { id }),
+	/**
+	 *  `agent:sendTurn`: takes the conversation's turn lock and starts the turn; its progress
+	 *  arrives as events. A refusal is the response envelope the composer renders.
+	 */
+	agentSendTurn: (request: SendTurnRequest) => __TAURI_INVOKE<SendTurnResponse>("agent_send_turn", { request }),
+	/**
+	 *  `agent:setStreamTarget`: the calling window shows `conversation_id` (`null`: Agent Chat with
+	 *  none selected) and takes that conversation's deltas and tool calls over `channel`.
+	 */
+	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -1290,7 +1325,11 @@ export const commands = {
 
 /** Events */
 export const events = {
+	agentConversationUpdatedEvent: makeEvent<AgentConversationUpdatedEvent, AgentConversationUpdatedEvent>("agent-conversation-updated-event"),
+	agentConversationsChangedEvent: makeEvent<AgentConversationsChangedEvent, AgentConversationsChangedEvent>("agent-conversations-changed-event"),
 	agentEventEmittedEvent: makeEvent<AgentEventEmittedEvent, AgentEventEmittedEvent>("agent-event-emitted-event"),
+	agentMessageUpsertedEvent: makeEvent<AgentMessageUpsertedEvent, AgentMessageUpsertedEvent>("agent-message-upserted-event"),
+	agentTurnEndedEvent: makeEvent<AgentTurnEndedEvent, AgentTurnEndedEvent>("agent-turn-ended-event"),
 	aiEmbeddingProgressEvent: makeEvent<AiEmbeddingProgressEvent, AiEmbeddingProgressEvent>("ai-embedding-progress-event"),
 	aiInlineSettingsChangedEvent: makeEvent<AiInlineSettingsChangedEvent, AiInlineSettingsChangedEvent>("ai-inline-settings-changed-event"),
 	appNavigationRequestedEvent: makeEvent<AppNavigationRequestedEvent, AppNavigationRequestedEvent>("app-navigation-requested-event"),
@@ -1464,6 +1503,34 @@ export type AddReasonInput = {
 	searchQuery: string,
 };
 
+/**  `AgentAccessModeSchema`. */
+export type AgentAccessMode = "vault_only" | "computer_access";
+
+/**  `AgentBackendIdSchema`. */
+export type AgentBackendId = "claude_cli" | "codex_cli" | "antigravity_cli" | "local_openai_compatible";
+
+/**
+ *  `AgentBackendOptionsSchema`: the backend and the knobs of the one chosen. The backend reads
+ *  the knobs that are its own.
+ */
+export type AgentBackendOptions = {
+	backend: AgentBackendId,
+	model?: string | null,
+	claudeEffort?: string | null,
+	reasoningEffort?: string | null,
+	toolsEnabled?: boolean | null,
+};
+
+/**  `conversation_updated`: the conversation's row changed during a turn (backend, title). */
+export type AgentConversationUpdatedEvent = {
+	conversationId: string,
+};
+
+/**  `agent:conversations-changed`: a conversation was created or its trust list rewritten. */
+export type AgentConversationsChangedEvent = {
+	conversationId: string,
+};
+
 /**
  *  The approval-card events, which reach every window. They carry ids and small hints only,
  *  never the tool arguments: a card fetches those through `agent_get_tool_call`, served from
@@ -1471,6 +1538,10 @@ export type AddReasonInput = {
  */
 export type AgentEvent = { kind: "tool_call_pending_approval"; conversationId: string; toolCallId: string; name: string; requiresDiff: boolean; previewKind: PreviewKind; reviewTarget: ReviewTarget | null } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
 
+/**
+ *  The approval cards: `tool_call_pending_approval` and the `tool_call_failed` of a card nobody
+ *  answered.
+ */
 export type AgentEventEmittedEvent = AgentEvent;
 
 export type AgentEventError = {
@@ -1528,15 +1599,43 @@ export type AgentLocalProviderSettingsUpdate = {
 /**  `AgentLocalThinking`: `off` asks a thinking model to answer without thinking. */
 export type AgentLocalThinking = "default" | "off";
 
+/**  `message_upserted`: the message was appended or rewritten. */
+export type AgentMessageUpsertedEvent = {
+	conversationId: string,
+	messageId: string,
+};
+
+export type AgentOk = {
+	ok: boolean,
+};
+
 /**  The open vault's standing tool approvals (`AgentToolGrantsSchema`), for the Settings list. */
 export type AgentToolGrants = {
 	tools: string[],
+};
+
+/**  `turn_completed`, `turn_cancelled` and `turn_error`. `message` only for an error. */
+export type AgentTurnEndedEvent = {
+	conversationId: string,
+	turnId: string,
+	outcome: TurnOutcome,
+	message: string | null,
+};
+
+/**  `AgentTurnPermissionsSchema`. */
+export type AgentTurnPermissions = {
+	accessMode?: AgentAccessMode,
+	webSearchEnabled?: boolean,
 };
 
 /**  The vault branch of `EditTrustListRequestSchema`: grants `add`, then revokes `remove`. */
 export type AgentVaultTrustEdit = {
 	add?: string[],
 	remove?: string[],
+};
+
+export type AgentWindowId = {
+	windowId: string | null,
 };
 
 /**  `EmbeddingProgressEvent.phase`: the model's download and load, then a note embedding pass. */
@@ -1613,6 +1712,9 @@ export type AiSettingsPatch = {
 	summarizeAgent?: FoldAgentChoice | null,
 };
 
+/**  How far a standing "always allow" reaches (`AlwaysAllowScopeSchema`). */
+export type AlwaysAllowScope = "conversation" | "vault";
+
 export type AppInfo = {
 	version: string,
 	platform: string,
@@ -1668,6 +1770,9 @@ export type ApplyTemplateInput = {
 	plainChecklists?: boolean,
 };
 
+/**  `ApproveToolDecisionSchema` (`ipc-agent.ts:570`). */
+export type ApproveToolDecision = { kind: "allow" } | { kind: "allow_always"; scope?: AlwaysAllowScope } | { kind: "edit_allow"; editedArgs?: Value | null } | { kind: "deny" };
+
 /**  The kinds of a note whose file is not markdown. */
 export type AttachedFileType = "pdf" | "image" | "audio" | "video";
 
@@ -1685,6 +1790,13 @@ export type AttachmentInfo = {
 	size: number,
 	mimeType: string,
 	type: AttachmentKind,
+};
+
+/**  `AttachmentInputSchema`. */
+export type AttachmentInput = {
+	kind: string,
+	ref_id: string,
+	label: string,
 };
 
 /**  `image` or `file`; a video stays `file`, which older clients read as a file block (#2190). */
@@ -2595,6 +2707,18 @@ export type ContextMenuItem = {
 	accelerator?: string | null,
 	disabled?: boolean | null,
 	type?: ItemKind | null,
+};
+
+export type ConversationView = {
+	id: string,
+	vaultId: string,
+	title: string,
+	backend: string,
+	backendModel: string | null,
+	trustList: string[],
+	pinned: boolean,
+	createdAt: number,
+	updatedAt: number,
 };
 
 /**  `ConvertToSubtaskSchema`. */
@@ -4095,6 +4219,11 @@ export type ListView = {
 	complete?: boolean | null,
 };
 
+export type LoadedConversation = {
+	conversation: ConversationView | null,
+	messages: MessageView[],
+};
+
 /**  The UI language changed (`locale:changed`). */
 export type LocaleChangedEvent = {
 	locale: string,
@@ -4137,6 +4266,19 @@ export type MergeTagView = {
 	failedNotes: KeptNoteView[],
 	/**  Merging again can finish every one of them; else some need their file fixed first. */
 	retryFinishes: boolean,
+};
+
+export type MessageView = {
+	id: string,
+	conversationId: string,
+	role: string,
+	/**  `MessageContentSchema`: `{ role, data }`. */
+	content: Value,
+	toolCallId: string | null,
+	attachments: Value,
+	status: string,
+	createdAt: number,
+	updatedAt: number,
 };
 
 export type Metrics = {
@@ -5774,6 +5916,25 @@ export type SelectVaultResponse = {
 	errorCode?: string | null,
 };
 
+/**  `SendTurnRequestSchema`. */
+export type SendTurnRequest = {
+	conversationId: string,
+	sourceWindowId: string,
+	text: string,
+	attachments: AttachmentInput[],
+	backendOptions?: AgentBackendOptions | null,
+	permissions?: AgentTurnPermissions | null,
+};
+
+/**  `SendTurnResponseSchema`. */
+export type SendTurnResponse = {
+	ok: boolean,
+	error?: string | null,
+	turnId?: string | null,
+	/**  `turn_in_flight` when another turn holds the conversation. */
+	reason?: string | null,
+};
+
 /**  Why the session ended (`SessionExpiredReason`); sync reports only a refused refresh. */
 export type SessionExpiredReason = "refresh_rejected";
 
@@ -6035,6 +6196,12 @@ export type StreakView = {
 	longestStreak: number,
 	lastEntryDate: string | null,
 };
+
+/**
+ *  The per-token and turn-scoped events, for the windows that show the conversation only
+ *  (`AgentEventSchema`'s deltas and tool calls). They carry text, arguments and results.
+ */
+export type StreamEvent = { kind: "assistant_text_delta"; conversationId: string; messageId: string; text: string } | { kind: "assistant_reasoning_delta"; conversationId: string; messageId: string; text: string } | { kind: "tool_call_started"; conversationId: string; toolCallId: string; name: string; args: Value } | { kind: "tool_call_completed"; conversationId: string; toolCallId: string; result: Value } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
 
 /**  `sync:attachment-materialized`: a download of the note's attachment landed. */
 export type SyncAttachmentMaterializedEvent = {
@@ -6776,6 +6943,9 @@ export type TriggerSyncResult = {
 	reason?: SyncNowBlockedReason | null,
 	error?: string | null,
 };
+
+/**  How a turn ended. */
+export type TurnOutcome = "completed" | "cancelled" | "error";
 
 /**  `UndoTagTemplateResponse.status`. */
 export type UndoStatus = "restored" | "stale";

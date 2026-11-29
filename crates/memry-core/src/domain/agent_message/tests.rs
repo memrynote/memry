@@ -337,3 +337,32 @@ fn storage(error: AgentError) -> StorageError {
         what: error.to_string(),
     }
 }
+
+/// A turn appends the user message and the reply in one millisecond; ids are random, so only the
+/// insertion order keeps the reply after the question (`listByConversation` on SQLite).
+#[test]
+fn messages_of_one_millisecond_read_back_in_append_order() {
+    let (db, _dir) = open("agent-message-same-ms");
+    db.call_blocking(|conn| {
+        let key = key();
+        for id in ["z-question", "a-reply"] {
+            append(
+                conn,
+                &key,
+                &new(id, &text(id), &json!([]), "completed"),
+                Queue::Outbox,
+                DEVICE,
+                NOW,
+            )
+            .map_err(storage)?;
+        }
+        let ids: Vec<String> = get_by_conversation(conn, &key, "conv-1")
+            .map_err(storage)?
+            .into_iter()
+            .map(|message| message.id)
+            .collect();
+        assert_eq!(ids, ["z-question", "a-reply"]);
+        Ok(())
+    })
+    .expect("message writes");
+}

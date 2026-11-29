@@ -30,7 +30,7 @@ pub const APPROVAL_ABANDONED_MESSAGE: &str =
 pub const APPROVAL_ABANDONED_CODE: &str = "APPROVAL_ABANDONED";
 
 /// How far a standing "always allow" reaches (`AlwaysAllowScopeSchema`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum AlwaysAllowScope {
     #[default]
@@ -39,7 +39,7 @@ pub enum AlwaysAllowScope {
 }
 
 /// `ApproveToolDecisionSchema` (`ipc-agent.ts:570`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ApproveToolDecision {
     Allow,
@@ -47,7 +47,7 @@ pub enum ApproveToolDecision {
         #[serde(default)]
         scope: AlwaysAllowScope,
     },
-    /// Absent or null `editedArgs` keep the parsed arguments, as `decision.args ?? parsedArgs`.
+    // Absent or null `editedArgs` keep the parsed arguments, as `decision.args ?? parsedArgs`.
     EditAllow {
         #[serde(rename = "editedArgs", default)]
         edited_args: Option<Value>,

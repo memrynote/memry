@@ -13,6 +13,7 @@ use serde_json::Value;
 use super::turns::{KillBackend, TrackedBackend, Turn, TurnError, Turns};
 use super::write_gate::{AgentWriteGate, GateHost};
 use crate::agent::mcp::ToolRegistry;
+use crate::agent::store::AgentStore;
 use crate::session::{OpenVault, Session};
 use crate::shell::shutdown::StepFn;
 
@@ -21,6 +22,7 @@ pub struct VaultAgent {
     registry: Arc<ToolRegistry>,
     gate: Arc<AgentWriteGate>,
     turns: Arc<Turns>,
+    store: Option<Arc<AgentStore>>,
 }
 
 impl VaultAgent {
@@ -33,7 +35,19 @@ impl VaultAgent {
             registry,
             turns: Turns::new(Arc::clone(&gate)),
             gate,
+            store: None,
         }
+    }
+
+    /// The vault's conversations and messages, which the chat commands read and its turns write.
+    /// An agent without them runs tools but no chat.
+    pub fn with_store(mut self, store: Arc<AgentStore>) -> Self {
+        self.store = Some(store);
+        self
+    }
+
+    pub fn store(&self) -> Option<&Arc<AgentStore>> {
+        self.store.as_ref()
     }
 
     pub fn vault_id(&self) -> &str {

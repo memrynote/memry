@@ -4571,6 +4571,7 @@ dependencies = [
  "crash-handler",
  "dunce",
  "font-kit",
+ "futures-util",
  "gtk",
  "keyring-core",
  "libc",

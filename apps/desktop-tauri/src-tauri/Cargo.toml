@@ -164,6 +164,8 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 objc2-web-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKNavigationAction", "WKFrameInfo", "WKNavigationDelegate"] }
 
 [dev-dependencies]
+# `tests/agent_chat.rs` streams a fake model backend's events.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 # `tests/sync_commands.rs` implements the supervisor's `SyncBackend` seam.
 async-trait = { workspace = true }
 keyring-core = "1.0.1"

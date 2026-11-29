@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use memry_desktop::account::vault_sync::SyncWiring;
+use memry_desktop::agent::chat::{ChatBackends, NoBackends, StreamTargets};
 use memry_desktop::agent::mcp::ToolRegistry;
 use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
 use memry_desktop::agent::store::gate::EntitlementGate;
@@ -68,7 +69,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         let host = VaultGateHost::new(HostParts {
             vault_id: open.vault_id.clone(),
             config: config.clone(),
-            store,
+            store: Arc::clone(&store),
             events: Arc::new(move |event| {
                 broadcast(&events_app, AgentEventEmittedEvent(event));
             }),
@@ -84,14 +85,13 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             identity.clone(),
         );
         let registry = Arc::new(ToolRegistry::new(Arc::new(tools)));
-        Some(VaultAgent::new(
-            open.vault_id.clone(),
-            registry,
-            Arc::new(host),
-        ))
+        Some(VaultAgent::new(open.vault_id.clone(), registry, Arc::new(host)).with_store(store))
     };
     let service = AgentService::new(Arc::new(build));
     service.attach(&session);
     app.manage(service);
+    app.manage(Arc::new(StreamTargets::default()));
+    // The CLI backends and the local engine join in 28e.
+    app.manage::<Arc<dyn ChatBackends>>(Arc::new(NoBackends));
     Ok(())
 }
