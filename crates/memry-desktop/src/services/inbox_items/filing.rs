@@ -27,6 +27,7 @@ use std::sync::Mutex;
 
 use chrono::Local;
 use memry_core::api::inbox_records::InboxItemRecord;
+use memry_core::markdown::frontmatter::YamlMap;
 use serde::{Deserialize, Serialize};
 
 use super::batch::{BulkWritten, each, refused};
@@ -314,6 +315,9 @@ impl InboxItems {
             emoji: None,
             template: None,
             plain_checklists,
+            file_values: YamlMap::new(),
+            created: None,
+            modified: None,
         };
         let created = notes.create_reserving(open, note, &mut |note_id| {
             let journaled = Journaled {
