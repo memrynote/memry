@@ -3,6 +3,8 @@
 macro_rules! projects {
     (commands $($chain:tt)*) => {
         chain!(commands [
+            crate::commands::project_capture::tasks_project_capture_url::<Wry>,
+            crate::commands::project_capture::tasks_project_import_files::<Wry>,
             crate::commands::task_projects::tasks_project_archive::<Wry>,
             crate::commands::task_projects::tasks_project_create::<Wry>,
             crate::commands::task_projects::tasks_project_delete::<Wry>,
