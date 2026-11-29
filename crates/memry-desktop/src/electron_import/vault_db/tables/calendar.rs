@@ -1,7 +1,8 @@
 //! Stage 36d1, the calendar and bookmarks. Each synced row becomes the record its handler pushes
 //! (`buildPushPayload`, key for key). Where a row lives follows Electron's provider scopes
 //! (`calendar/provider/capabilities.ts`): an EventKit calendar never leaves the Mac and the core
-//! has no EventKit provider, so its source and mirrored events are dropped and counted; the
+//! has no EventKit provider, so its source and mirrored events are dropped and counted (its
+//! remote id stays in `calendar_device_calendars`, for write routing); the
 //! events of an ICS feed (`mirrorScope: 'device'`) go to `calendar_local_events`, which the core
 //! keeps per device as Electron does. Every other mirror syncs, as the shared handlers decide
 //! (`DEVICE_LOCAL_CALENDAR_PROVIDERS`, `calendar-api.ts:318`): an unknown provider's events and
@@ -153,7 +154,25 @@ pub fn calendar_sources(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportErro
         &format!("WHERE provider IS NOT {EVENTKIT}"),
     )?;
     push_dropped(&mut stats, "eventkitCalendars", eventkit);
+    let calendars = eventkit_calendars(ctx)?;
+    ctx.writer.put_device_calendars(&calendars)?;
     Ok(stats)
+}
+
+/// The live EventKit calendars, as `(provider, remote_id)`. Electron routes an event targeting
+/// one to EventKit, which never writes (`write-routing.ts:217-227`, `findCalendarByRemoteId`
+/// `:79-96`; `capabilities.ts:63-66`); the core keeps them so its route does the same.
+fn eventkit_calendars(ctx: &TableCtx<'_>) -> Result<Vec<(String, String)>, ImportError> {
+    let mut stmt = ctx
+        .source
+        .prepare(&format!(
+            "SELECT provider, remote_id FROM calendar_sources
+              WHERE provider = {EVENTKIT} AND kind = 'calendar' AND archived_at IS NULL"
+        ))
+        .map_err(|e| source_error(SourceDb::Data, e))?;
+    stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .and_then(|rows| rows.collect())
+        .map_err(|e| source_error(SourceDb::Data, e))
 }
 
 pub fn calendar_events(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> {

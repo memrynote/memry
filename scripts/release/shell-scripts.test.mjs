@@ -280,13 +280,24 @@ describe('the sidecar entitlements table in sign-macos-bundle.sh', () => {
   const table = readFileSync(path.join(here, 'sign-macos-bundle.sh'), 'utf8').match(
     /^sidecars='([^']*)'$/m
   )
-  const rows = Object.fromEntries((table?.[1] ?? '').split('\n').map((row) => row.split(' ')))
+  const lines = (table?.[1] ?? '').split('\n').map((row) => row.split(' '))
+  const rows = Object.fromEntries(lines)
   // The grants each sidecar's code uses (the script's comment above the table says why).
   const grants = {
     'memry-ml-worker': [],
     'memrynote-cli': [],
     'memry-eventkit': ['com.apple.security.personal-information.calendars']
   }
+
+  // The script signs with the first row of a name and the object above keeps the last.
+  it('names each sidecar once', () => {
+    const names = lines.map(([name]) => name)
+    assert.deepEqual(
+      names.filter((name, index) => names.indexOf(name) !== index),
+      [],
+      'repeated sidecar rows'
+    )
+  })
 
   it('names every macOS executable of the payload manifest but the main binary', () => {
     const manifest = JSON.parse(readFileSync(path.join(here, 'payload-manifest.json'), 'utf8'))
