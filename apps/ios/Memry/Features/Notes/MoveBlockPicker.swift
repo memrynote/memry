@@ -16,6 +16,10 @@ struct MoveBlockPresenter: ViewModifier {
     let notes: [NoteSummary]
     /// The note the block moves out of; never offered as a target.
     let currentNoteId: String
+    /// When editing a journal day, its `YYYY-MM-DD` date key so the calendar
+    /// sheet defaults to the next day and prevents moving onto the same day.
+    var currentJournalDate: String?
+    var today: String = JournalDates.key(Date())
 
     func body(content: Content) -> some View {
         content
@@ -25,6 +29,14 @@ struct MoveBlockPresenter: ViewModifier {
             )) { _ in
                 MoveBlockPicker(notes: notes.filter { $0.id != currentNoteId }) { target in
                     session.moveToNote(target)
+                }
+            }
+            .sheet(item: Binding(
+                get: { session.moveToJournalRequest },
+                set: { if $0 == nil { session.cancelMoveToJournal() } }
+            )) { _ in
+                MoveToJournalSheet(currentJournalDate: currentJournalDate, today: today) { targetDate in
+                    session.moveToJournalDay(targetDate)
                 }
             }
             .alert(

@@ -6,10 +6,10 @@
     "class": "markdown-roundtrip",
     "chapter": "docs/protocol/12-note-body-format.md",
     "source": "packages/editor-schema/src/conformance.ts",
-    "exportedCaseCount": 465,
+    "exportedCaseCount": 467,
     "storageCaseCount": 4,
     "outOfBandCaseCount": 6,
-    "caseCount": 475,
+    "caseCount": 477,
     "secondImplementationAsserts": "byte preservation only; the editor bundle owns conversion"
   },
   "cases": [
@@ -1265,6 +1265,20 @@
       "canonical": null,
       "pending": null,
       "sha256": "b62578ab0c4c318bd753eb324656a80b52999037596dd2801bcb2d28219b3542"
+    },
+    {
+      "name": "canceled checkbox",
+      "markdown": "- [ ] Old errand {canceled}",
+      "canonical": null,
+      "pending": null,
+      "sha256": "fb7f4b0c9470bf5cef17d3c9c49dcab2a3fb4bbbf1f735b919c14869f58869a6"
+    },
+    {
+      "name": "plain canceled checkbox",
+      "markdown": "- [ ] Passport {check} {canceled}",
+      "canonical": null,
+      "pending": null,
+      "sha256": "129f4e56cead9fe88a80cabcdda73ed951a2ca20ff7370d91e2617246b6edf73"
     },
     {
       "name": "callout nested under a list item",

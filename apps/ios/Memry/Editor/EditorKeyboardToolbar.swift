@@ -255,10 +255,23 @@ private struct BlockMoreMenu: View {
         let runner = session.focusedRunner
         Menu {
             if let runner {
+                if runner.target.isChecklistItem {
+                    Button(
+                        runner.target.isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem,
+                        systemImage: runner.target.isCanceled ? "arrow.uturn.backward.circle" : "xmark.circle"
+                    ) {
+                        runner.toggleCanceled()
+                    }
+                }
                 Button("Duplicate", systemImage: "plus.square.on.square") { runner.duplicate() }
                 if session.canMoveToNote {
                     Button("Move to\u{2026}", systemImage: "arrow.right.doc.on.clipboard") {
                         session.requestMoveToNote()
+                    }
+                }
+                if session.canMoveToJournal {
+                    Button(TasksCopy.moveToJournalDay, systemImage: "calendar") {
+                        session.requestMoveToJournal()
                     }
                 }
                 Button("Copy text", systemImage: "doc.on.doc") { session.copyFocusedText() }

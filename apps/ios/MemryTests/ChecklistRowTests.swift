@@ -117,6 +117,22 @@ extension KeyWindowSuites {
             }
         }
 
+        @Test(.timeLimit(.minutes(1))) func canceling_an_item_strikes_its_text_and_restoring_clears_it() async throws {
+            try await drawn(Self.item("Skip dentist")) { view, model in
+                #expect(!Self.struck(view))
+
+                await model.setProp("c1", "canceled", "true")
+                await model.session.didChange()
+                try await Task.sleep(for: .milliseconds(200))
+                #expect(Self.struck(view))
+
+                await model.setProp("c1", "canceled", "false")
+                await model.session.didChange()
+                try await Task.sleep(for: .milliseconds(200))
+                #expect(!Self.struck(view))
+            }
+        }
+
         /// UIKit puts an empty text view's first baseline at its top, so the row
         /// aligned the box's baseline with it and drew the caret a line below.
         @Test(.timeLimit(.minutes(1))) func an_empty_items_text_sits_where_a_typed_items_does() async throws {
