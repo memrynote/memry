@@ -82,9 +82,6 @@ impl GoogleAccounts {
         open: &OpenVault,
         browser: &OpenBrowser,
     ) -> Result<String, GoogleAccountError> {
-        // The accounts this device already holds a token for: a consent that ends on a closed
-        // vault forgets only a token it added.
-        let known = self.local_accounts(open).await?;
         let connected = self.oauth.connect(browser).await?;
         let calendars = match GoogleCalendarClient::new(self.auth.clone(), &connected.account_id)?
             .list_calendars()
@@ -100,7 +97,9 @@ impl GoogleAccounts {
             }
         };
         if !still_open(session, open) {
-            if !known.contains(&connected.account_id)
+            // Forget only a token this consent added: tokens are per device, so another vault
+            // may use one this device held before.
+            if !connected.had_token
                 && let Err(error) = self.oauth.disconnect(&connected.account_id).await
             {
                 tracing::warn!(
@@ -191,11 +190,13 @@ impl GoogleAccounts {
         Ok(local_auth(&self.auth, &sources).await)
     }
 
-    /// Sign-out (`session-teardown.ts` logout): every account connected here is revoked and its
-    /// tokens forgotten; the synced rows stay, so another device keeps syncing them. A failure is
-    /// logged. Returns how many it forgot.
+    /// Sign-out (`session-teardown.ts` logout): every live account of the vault is revoked and
+    /// both its tokens forgotten, whatever its refresh token reads as
+    /// (`listGoogleAccountIds`); the synced rows stay, so another device keeps syncing them. A
+    /// failure is logged. Returns how many it went through.
     pub async fn forget_local(&self, open: &OpenVault) -> Result<usize, GoogleAccountError> {
-        let local = self.local_accounts(open).await?;
+        let calendar = self.calendar(open).await?;
+        let local = self.account_ids(&calendar).await?;
         for id in &local {
             if let Err(error) = self.oauth.disconnect(id).await {
                 tracing::warn!(

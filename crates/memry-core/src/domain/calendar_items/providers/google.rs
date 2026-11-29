@@ -180,6 +180,12 @@ fn upsert_mirror(
     if cancelled && existing.is_none() {
         return Ok(());
     }
+    // A tombstone keeps its archive time, so listing it again changes nothing (sync-service.ts:601).
+    let archived_at = match existing.as_ref().and_then(|e| e.get("archivedAt")) {
+        Some(kept) if cancelled && !kept.is_null() => kept.clone(),
+        _ if cancelled => json!(at),
+        _ => Value::Null,
+    };
     let fields = json!({
         "sourceId": source_id,
         "remoteEventId": remote_id,
@@ -200,7 +206,7 @@ fn upsert_mirror(
         "colorId": event["colorId"],
         "conferenceData": event["conferenceData"],
         "rawPayload": event["raw"],
-        "archivedAt": if cancelled { json!(at) } else { Value::Null },
+        "archivedAt": archived_at,
         "modifiedAt": at,
     });
     match existing {
@@ -310,8 +316,8 @@ pub(super) fn apply_remote_fields(
 }
 
 #[allow(clippy::too_many_arguments)]
-/// `syncGoogleCalendarSourceInner` after the list call: every event applied,
-/// then the cursor, status and time on the synced source row.
+/// `syncGoogleCalendarSourceInner` after the list call: every event, then the source's cursor,
+/// status and time. A source disconnected or turned off meanwhile takes nothing (reread).
 pub fn apply_pull(
     conn: &Connection,
     source_id: &str,
@@ -324,6 +330,9 @@ pub fn apply_pull(
     device_id: &str,
     now_ms: i64,
 ) -> Result<usize, StorageError> {
+    if !syncable(conn, source_id)? {
+        return Ok(0);
+    }
     let mut changed = 0;
     for raw in raw_events {
         let event = remote_event(calendar_id, raw);
@@ -349,6 +358,15 @@ pub fn apply_pull(
     }
     set_source_cursor(conn, source_id, next_cursor, "ok", device_id, now_ms)?;
     Ok(changed)
+}
+
+fn syncable(conn: &Connection, source_id: &str) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND archived_at IS NULL AND deleted_at IS NULL AND is_selected = 1)",
+        [source_id],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// The synced source row's cursor, status and time.

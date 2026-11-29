@@ -12,7 +12,6 @@ use memry_desktop::calendar_providers::google::auth::GoogleAuth;
 use memry_desktop::calendar_providers::google::errors::{GoogleError, GoogleMessage};
 use memry_desktop::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccounts};
 use memry_desktop::calendar_providers::google_sync::{self, GoogleRunner, GoogleSync};
-use memry_desktop::calendar_providers::runner::STOP_WAIT;
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::locale::LocaleService;
@@ -86,10 +85,11 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
     };
     let runner = GoogleRunner::new(
         GoogleSync::new(accounts),
+        session.clone(),
         tauri::async_runtime::handle().inner().clone(),
         google_sync::TICK,
     );
-    runner.register(session);
+    runner.register();
     if let Err(error) = app
         .state::<ShutdownService>()
         .register("stop-schedulers", runner.shutdown_step())
@@ -191,19 +191,11 @@ pub(super) async fn disconnect(
 ) -> Result<ProviderMutationView, CommandError> {
     const COMMAND: &str = "calendar_disconnect_provider";
     let accounts = accounts(app)?;
-    // `stopGoogleCalendarSyncRunner` before every account goes; one account's calendars drop out
-    // of the next pass with its token.
-    if let Some(runner) = runner(app).filter(|_| account_id.is_none()) {
-        tokio::task::spawn_blocking(move || runner.stop(STOP_WAIT))
-            .await
-            .map_err(|error| {
-                CommandError::new(ErrorKind::Internal, "task_failed", error.to_string())
-            })?;
+    let count = match runner(app) {
+        Some(runner) => runner.disconnect(open, account_id).await,
+        None => accounts.disconnect(open, account_id).await,
     }
-    let count = accounts
-        .disconnect(open, account_id)
-        .await
-        .map_err(|e| thrown(COMMAND, &e))?;
+    .map_err(|e| thrown(COMMAND, &e))?;
     track(
         app,
         "calendar_google_disconnected",
@@ -256,32 +248,10 @@ pub(super) async fn refresh(
     answer(COMMAND, &accounts, open, error).await
 }
 
-/// Sign-out (`session-teardown.ts:61-75`, `teardownSession('logout')`): the runner stops, every
-/// Google account connected here is revoked and forgotten (its rows stay), then the runner starts
-/// again, which ends at once with no token left. Nothing to do with no vault open.
+/// Sign-out (`session-teardown.ts:61-75`, `teardownSession('logout')`): stop, forget every
+/// Google token of the open vault, restart (`GoogleRunner::sign_out`).
 pub async fn sign_out<R: Runtime>(app: &AppHandle<R>) {
-    let runner = app
-        .try_state::<Arc<GoogleRunner>>()
-        .map(|runner| runner.inner().clone());
-    if let Some(runner) = runner.clone()
-        && let Err(error) = tokio::task::spawn_blocking(move || runner.stop(STOP_WAIT)).await
-    {
-        tracing::warn!(
-            scope = SCOPE,
-            "the Google Calendar runner did not stop: {error}"
-        );
-    }
-    let (Some(accounts), Some(open)) = (
-        app.try_state::<Arc<GoogleAccounts>>(),
-        app.try_state::<Session>()
-            .and_then(|session| session.current()),
-    ) else {
-        return;
-    };
-    if let Err(error) = accounts.forget_local(&open).await {
-        tracing::warn!(scope = SCOPE, "Google Calendar sign-out failed: {error}");
-    }
-    if let Some(runner) = runner {
-        runner.start(&open);
+    if let Some(runner) = app.try_state::<Arc<GoogleRunner>>() {
+        runner.inner().clone().sign_out().await;
     }
 }

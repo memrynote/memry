@@ -98,16 +98,8 @@ impl GoogleSync {
             }
             page = client.list_events(&list(source, None)).await?;
         }
-        // `rereadSyncableSource`: a calendar disconnected or turned off meanwhile takes nothing.
-        let reader = calendar.clone();
-        let current = blocking(move || reader.sources()).await??;
-        if !current
-            .iter()
-            .any(|s| s.id == source.id && s.archived_at.is_none() && s.is_selected)
-        {
-            tracing::info!(scope = SCOPE, source = %source.id, "Dropping Google sync result for a source removed mid-sync");
-            return Ok(());
-        }
+        // The core drops the answer for a calendar disconnected or turned off meanwhile
+        // (`rereadSyncableSource`), on the write connection a disconnect takes too.
         let zones = named_zones(zone_ids(source, &page.events), now_ms());
         let events = serde_json::to_string(&page.events).unwrap_or_else(|_| "[]".to_owned());
         let (writer, id, remote) = (
@@ -182,6 +174,8 @@ struct State {
 /// `startGoogleCalendarSyncRunner` / `stopGoogleCalendarSyncRunner`.
 pub struct GoogleRunner {
     sync: Arc<GoogleSync>,
+    /// A start polls only the vault open now.
+    session: Session,
     runtime: Handle,
     tick: Duration,
     state: Mutex<State>,
@@ -189,9 +183,15 @@ pub struct GoogleRunner {
 
 impl GoogleRunner {
     /// `tick` is [`TICK`] in the app.
-    pub fn new(sync: Arc<GoogleSync>, runtime: Handle, tick: Duration) -> Arc<Self> {
+    pub fn new(
+        sync: Arc<GoogleSync>,
+        session: Session,
+        runtime: Handle,
+        tick: Duration,
+    ) -> Arc<Self> {
         Arc::new(Self {
             sync,
+            session,
             runtime,
             tick,
             state: Mutex::new(State::default()),
@@ -203,9 +203,9 @@ impl GoogleRunner {
     }
 
     /// Starts with every open and stops with every close.
-    pub fn register(self: &Arc<Self>, session: &Session) {
+    pub fn register(self: &Arc<Self>) {
         let runner = self.clone();
-        session.on_open(
+        self.session.on_open(
             "calendar-google-runner",
             OpenStage::SyncStart,
             Arc::new(move |open| {
@@ -214,7 +214,7 @@ impl GoogleRunner {
             }),
         );
         let runner = self.clone();
-        session.on_close(
+        self.session.on_close(
             "calendar-google",
             Arc::new(move |_| {
                 runner.stop(STOP_WAIT);
@@ -242,12 +242,22 @@ impl GoogleRunner {
         })
     }
 
-    /// A no-op while it already polls `open`. Otherwise the first pass runs at once, then one
-    /// every tick; with no account connected here the task ends at once, as Electron's start
-    /// returns before arming its interval.
+    /// A no-op while it already polls `open`, and when `open` is no longer the open vault (a
+    /// caller that awaited meanwhile must not replace the runner the new vault started).
+    /// Otherwise the first pass runs at once, then one every tick; with no account connected
+    /// here the task ends at once, as Electron's start returns before arming its interval.
     pub fn start(&self, open: &OpenVault) {
         let mut state = lock(&self.state);
         if state.halted {
+            return;
+        }
+        // Under the state lock: a switch's close hook stops after this start, and its open hook
+        // starts after `current` names the new vault.
+        if !self
+            .session
+            .current()
+            .is_some_and(|current| Arc::ptr_eq(&current.vault, &open.vault))
+        {
             return;
         }
         if let Some(running) = &state.running {
@@ -313,6 +323,42 @@ impl GoogleRunner {
                 false
             }
         }
+    }
+
+    /// Sign-out (`session-teardown.ts:61-75`): the runner stops, every Google account of the open
+    /// vault is revoked and forgotten (its rows stay), then the runner starts again, which ends
+    /// at once with no token left. Nothing to forget with no vault open.
+    pub async fn sign_out(self: &Arc<Self>) {
+        let runner = self.clone();
+        if let Err(error) = tokio::task::spawn_blocking(move || runner.stop(STOP_WAIT)).await {
+            tracing::warn!(
+                scope = SCOPE,
+                "the Google Calendar runner did not stop: {error}"
+            );
+        }
+        let Some(open) = self.session.current() else {
+            return;
+        };
+        if let Err(error) = self.sync.accounts.forget_local(&open).await {
+            tracing::warn!(scope = SCOPE, "Google Calendar sign-out failed: {error}");
+        }
+        self.start(&open);
+    }
+
+    /// `disconnectGoogle`: with every account going the runner stops first
+    /// (`stopGoogleCalendarSyncRunner`), so no pass reads a token being forgotten; one account's
+    /// calendars drop out of the next pass with its token, and the core refuses a pass's answer
+    /// for a disconnected calendar.
+    pub async fn disconnect(
+        self: &Arc<Self>,
+        open: &OpenVault,
+        account_id: Option<&str>,
+    ) -> Result<usize, GoogleAccountError> {
+        if account_id.is_none() {
+            let runner = self.clone();
+            blocking(move || runner.stop(STOP_WAIT)).await?;
+        }
+        self.sync.accounts.disconnect(open, account_id).await
     }
 
     /// A task is polling (it has not ended on its own).
