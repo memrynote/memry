@@ -36,6 +36,7 @@ pub mod inbox_ingest;
 pub mod inbox_jobs;
 pub mod inbox_records;
 pub mod inbox_settings;
+pub mod inbox_sources;
 pub mod inbox_suggest;
 pub mod inbox_write;
 pub mod journal;

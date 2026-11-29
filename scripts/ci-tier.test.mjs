@@ -684,16 +684,21 @@ describe('ci tier on the repo itself', () => {
     for (const name of ['power/mac', 'autostart/mac', 'notifications/mac', 'shutdown/mac_quit']) {
       assert.equal(found[`${src}/${name}`], 'mac', name)
     }
-    const inline = new Set(
-      gated.filter(([prefix]) => prefix.endsWith('.rs')).map(([, os, at]) => `${at} ${os}`)
-    )
-    for (const decl of [
-      `${src}/shell/permissions.rs:68 win`,
-      'crates/memry-desktop/tests/move_dir.rs:764 win',
-      'crates/memry-desktop/tests/electron_secrets_live.rs:75 mac',
-      'crates/memry-desktop/tests/electron_secrets_live.rs:346 win'
+    // tier.sh reads only the prefix and the OS; the `<file>:<line>` field names the declaration. It
+    // is checked against the file itself, so an unrelated edit that moves the module passes.
+    for (const [file, mod, os] of [
+      [`${src}/shell/permissions.rs`, 'windows_impl', 'win'],
+      ['crates/memry-desktop/tests/move_dir.rs', 'windows_holds', 'win'],
+      ['crates/memry-desktop/tests/electron_secrets_live.rs', 'macos', 'mac'],
+      ['crates/memry-desktop/tests/electron_secrets_live.rs', 'windows_live', 'win']
     ]) {
-      assert.ok(inline.has(decl), decl)
+      const lines = readFileSync(join(repo, file), 'utf8').split('\n')
+      const decls = gated
+        .filter(([prefix, gatedOs]) => prefix === file && gatedOs === os)
+        .map(([, , at]) => Number(at.slice(file.length + 1)))
+        .filter((n) => new RegExp(`^\\s*mod\\s+${mod}\\b`).test(lines[n - 1] ?? ''))
+      assert.equal(decls.length, 1, `${file} mod ${mod} ${os}`)
+      assert.match(lines[decls[0] - 2], /#\[cfg\(/, `${file}:${decls[0] - 1} holds the cfg`)
     }
   })
 

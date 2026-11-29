@@ -124,11 +124,23 @@ pub fn create(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
+    create_dated(conn, note, device_id, now_ms, (now_ms, now_ms))
+}
+
+/// [`create`] with the note's `createdAt` and `modifiedAt` given, as an import keeps its
+/// source file's dates (`NoteCreateInput.created`/`modified`).
+pub fn create_dated(
+    conn: &Connection,
+    note: &NewNote<'_>,
+    device_id: &str,
+    now_ms: i64,
+    dates: (i64, i64),
+) -> Result<Durable<String>, StorageError> {
     outbox::commit(
         conn,
         &outbox::Change::upsert(ITEM_TYPE, note.id),
         now_ms,
-        |tx| create_in(tx, note, device_id, now_ms),
+        |tx| create_dated_in(tx, note, device_id, now_ms, dates),
     )
 }
 

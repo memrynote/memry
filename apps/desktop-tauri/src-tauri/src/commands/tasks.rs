@@ -56,17 +56,22 @@ where
 /// The events of one task write, after it committed, in the order the service lists them.
 pub fn announce<R: Runtime, M>(app: &AppHandle<R>, written: &TaskWritten<M>) {
     for event in &written.events {
-        match event {
-            TaskEvent::Created(id) => broadcast(app, TaskCreatedEvent { id: id.clone() }),
-            TaskEvent::Updated(id) => broadcast(app, TaskUpdatedEvent { id: id.clone() }),
-            TaskEvent::Deleted(id) => broadcast(app, TaskDeletedEvent { id: id.clone() }),
-            TaskEvent::Completed(id) => broadcast(app, TaskCompletedEvent { id: id.clone() }),
-            TaskEvent::Moved(id) => broadcast(app, TaskMovedEvent { id: id.clone() }),
-            TaskEvent::TagsChanged => broadcast(app, NoteTagsChangedEvent),
-            TaskEvent::ProjectCreated(id) => broadcast(app, ProjectCreatedEvent { id: id.clone() }),
-            TaskEvent::ProjectUpdated(id) => broadcast(app, ProjectUpdatedEvent { id: id.clone() }),
-            TaskEvent::ProjectDeleted(id) => broadcast(app, ProjectDeletedEvent { id: id.clone() }),
-        }
+        announce_event(app, event);
+    }
+}
+
+/// The renderer event of one task write's `event`.
+pub fn announce_event<R: Runtime>(app: &AppHandle<R>, event: &TaskEvent) {
+    match event {
+        TaskEvent::Created(id) => broadcast(app, TaskCreatedEvent { id: id.clone() }),
+        TaskEvent::Updated(id) => broadcast(app, TaskUpdatedEvent { id: id.clone() }),
+        TaskEvent::Deleted(id) => broadcast(app, TaskDeletedEvent { id: id.clone() }),
+        TaskEvent::Completed(id) => broadcast(app, TaskCompletedEvent { id: id.clone() }),
+        TaskEvent::Moved(id) => broadcast(app, TaskMovedEvent { id: id.clone() }),
+        TaskEvent::TagsChanged => broadcast(app, NoteTagsChangedEvent),
+        TaskEvent::ProjectCreated(id) => broadcast(app, ProjectCreatedEvent { id: id.clone() }),
+        TaskEvent::ProjectUpdated(id) => broadcast(app, ProjectUpdatedEvent { id: id.clone() }),
+        TaskEvent::ProjectDeleted(id) => broadcast(app, ProjectDeletedEvent { id: id.clone() }),
     }
 }
 

@@ -279,6 +279,17 @@ export const commands = {
 	/**  Saves how the cover sits in its band; only the fields that changed are sent. */
 	homePagesSetCoverFraming: (id: string, changes: CoverFramingInput) => __TAURI_INVOKE<HomePageView>("home_pages_set_cover_framing", { id, changes }),
 	homePagesUpdate: (input: HomePageUpdateInput) => __TAURI_INVOKE<HomePageView>("home_pages_update", { input }),
+	/**
+	 *  `import:cancel`: the run of `importId` stops at its importer's next check. An id with no
+	 *  run in flight is a no-op, as in Electron.
+	 */
+	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
+	/**
+	 *  `import:start`: runs the import and answers its summary. A run that failed as a whole (an
+	 *  unknown importer, a folder that could not be listed) rejects with its message, as
+	 *  Electron's envelope carried it.
+	 */
+	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
 	importReadwiseAckErrorToast: () => __TAURI_INVOKE<boolean>("import_readwise_ack_error_toast"),
 	/**  `import:readwise:cancel`: stops the run in progress at its next book. */
@@ -1087,6 +1098,25 @@ export const commands = {
 	inboxUpdate: (input: InboxUpdateInput) => __TAURI_INVOKE<CaptureResponse>("inbox_update", { input }),
 	/**  `inbox:get`: one live capture, or `null`. */
 	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
+	/**  `inbox:getFilingHistory`. */
+	inboxGetFilingHistory: (input: FilingHistoryInput | null) => __TAURI_INVOKE<FilingHistoryResponse>("inbox_get_filing_history", { input }),
+	/**  `inbox:getJobs`. */
+	inboxGetJobs: (input: InboxJobListInput | null) => __TAURI_INVOKE<InboxJobsResponse>("inbox_get_jobs", { input }),
+	/**
+	 *  `inbox:getPatterns`: the empty pattern when the inbox cannot open (no vault, no device
+	 *  identity) or the read fails, as desktop's two `try`/`catch` blocks answer.
+	 */
+	inboxGetPatterns: () => __TAURI_INVOKE<CapturePatternView>("inbox_get_patterns"),
+	/**  `inbox:getStaleThreshold`: the default while no vault is open, as desktop's read does. */
+	inboxGetStaleThreshold: () => __TAURI_INVOKE<number>("inbox_get_stale_threshold"),
+	/**  `inbox:getStats`. */
+	inboxGetStats: () => __TAURI_INVOKE<InboxStatsView>("inbox_get_stats"),
+	/**  `inbox:getTags`. */
+	inboxGetTags: () => __TAURI_INVOKE<InboxTagCount[]>("inbox_get_tags"),
+	/**  `inbox:listArchived`. */
+	inboxListArchived: (input: ListArchivedInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list_archived", { input }),
+	/**  `inbox:setStaleThreshold`: clamped to 1..=365 days. */
+	inboxSetStaleThreshold: (days: number | null) => __TAURI_INVOKE<InboxSuccess>("inbox_set_stale_threshold", { days }),
 	/**  `inbox:list`. */
 	inboxList: (input: InboxListInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list", { input }),
 	/**
@@ -1300,6 +1330,7 @@ export const events = {
 	homePageCreatedEvent: makeEvent<HomePageCreatedEvent, HomePageCreatedEvent>("home-page-created-event"),
 	homePageDeletedEvent: makeEvent<HomePageDeletedEvent, HomePageDeletedEvent>("home-page-deleted-event"),
 	homePageUpdatedEvent: makeEvent<HomePageUpdatedEvent, HomePageUpdatedEvent>("home-page-updated-event"),
+	importProgressEvent: makeEvent<ImportProgressEvent, ImportProgressEvent>("import-progress-event"),
 	importReadwiseStatusChangedEvent: makeEvent<ImportReadwiseStatusChangedEvent, ImportReadwiseStatusChangedEvent>("import-readwise-status-changed-event"),
 	inboxArchivedEvent: makeEvent<InboxArchivedEvent, InboxArchivedEvent>("inbox-archived-event"),
 	inboxCapturedEvent: makeEvent<InboxCapturedEvent, InboxCapturedEvent>("inbox-captured-event"),
@@ -2491,6 +2522,14 @@ export type CaptionRect = {
 	height: number | null,
 };
 
+/**  Desktop's `CapturePattern`: `timeHeatmap[hour][day]`, Monday = 0. */
+export type CapturePatternView = {
+	timeHeatmap: number[][],
+	typeDistribution: InboxTypeShare[],
+	topDomains: InboxDomainCount[],
+	topTags: InboxTagCount[],
+};
+
 /**  `CaptureResponse`. */
 export type CaptureResponse = {
 	success: boolean,
@@ -2870,6 +2909,11 @@ export type ExportResult = {
 	error?: string | null,
 };
 
+export type FailedItem = {
+	item: string,
+	error: string,
+};
+
 export type FailureDetail = {
 	httpStatus?: number | null,
 	serverCode?: string | null,
@@ -2965,6 +3009,29 @@ export type FileView = {
 	/**  The text of the voice capture filed as this file, when one was. */
 	transcription: string | null,
 	transcriptionStatus: TranscriptionStatus | null,
+};
+
+/**  Desktop's `FilingHistoryEntry`. */
+export type FilingHistoryEntryView = {
+	id: string,
+	itemId: string,
+	itemType: string,
+	itemTitle: string,
+	filedTo: string,
+	filedAction: string,
+	filedAt: string,
+	tags: string[],
+};
+
+/**  `GetFilingHistorySchema`. */
+export type FilingHistoryInput = {
+	/**  1..=100, default 20. */
+	limit?: number | null,
+};
+
+/**  `FilingHistoryResponse`. */
+export type FilingHistoryResponse = {
+	entries: FilingHistoryEntryView[],
 };
 
 /**  A relation target no object matches: accepting creates a note with this title and tag. */
@@ -3322,6 +3389,11 @@ export type ImpactQuery = { kind: "remove-field"; tag: string; name: string } | 
 /**  `ImpactResult`. */
 export type ImpactView = { kind: "remove-field"; filled: number; empty: number } | { kind: "rename-field"; notes: number; tasks: number; tags: string[] } | { kind: "delete-tag"; notes: number; tasks: number; values: number; fields: number; templateName: string | null } | { kind: "set-extends"; notes: number; gained: string[]; lost: string[] } | { kind: "become-objects"; notes: number };
 
+/**  `ImportCancelSchema`. */
+export type ImportCancelInput = {
+	importId: string,
+};
+
 /**  `{ canceled, filePaths }` of `notes:show-import-dialog`. */
 export type ImportDialogResult = {
 	canceled: boolean,
@@ -3352,10 +3424,70 @@ export type ImportFilesToProjectResult = {
 };
 
 /**
+ *  `ImportMessage`: a code the renderer translates, the English text it shows otherwise, and
+ *  the values the translation interpolates (strings or numbers, in insertion order).
+ */
+export type ImportMessage = {
+	code?: string | null,
+	message: string,
+	params?: { [key in string]: Value } | null,
+};
+
+export type ImportPhase = "scanning" | "importing" | "done";
+
+/**
+ *  `ImportProgressEvent`: the whole state of a run, sent on every change. Only the last one,
+ *  `done`, carries the summary.
+ */
+export type ImportProgress = {
+	importId: string,
+	phase: ImportPhase,
+	status: ImportText,
+	imported: number,
+	attachments: number,
+	skipped: number,
+	failed: number,
+	completed: number,
+	total: number,
+	done: boolean,
+	summary?: ImportSummary | null,
+};
+
+/**
+ *  `ImportProgressEvent`: the whole state of a run, keyed by `importId`, sent to every window
+ *  on each change the runner lets through; the last one is `done` and carries the summary.
+ */
+export type ImportProgressEvent = ImportProgress;
+
+/**
  *  The Readwise run started, moved on, ended or failed (`import:readwise:status-changed`): the
  *  page reads the status again.
  */
 export type ImportReadwiseStatusChangedEvent = null;
+
+/**  `ImportStartSchema`. */
+export type ImportStartInput = {
+	importId: string,
+	importerId: string,
+	sourcePaths: string[],
+	options?: { [key in string]: Value } | null,
+};
+
+/**  `ImportSummaryResult`. */
+export type ImportSummary = {
+	imported: number,
+	attachments: number,
+	skipped: number,
+	failed: FailedItem[],
+	/**  Absent when nothing was skipped with a reason. */
+	skippedReasons?: SkippedGroup[] | null,
+};
+
+/**
+ *  `string | ImportMessage` (`ImportPreviewMessage`): a status line, warning or skip reason.
+ *  Plain text renders verbatim; payloads of older builds carry it.
+ */
+export type ImportText = string | ImportMessage;
 
 /**  `ImportedFileInfo`. */
 export type ImportedFileInfo = {
@@ -3372,6 +3504,13 @@ export type InboxActionResponse = {
 	error?: string | null,
 };
 
+/**  `InboxAgeDistribution`. */
+export type InboxAgeDistribution = {
+	fresh: number,
+	aging: number,
+	stale: number,
+};
+
 /**  `InboxArchivedEvent`: capture `id` was archived (`inbox:archived`). */
 export type InboxArchivedEvent = {
 	id: string,
@@ -3380,6 +3519,12 @@ export type InboxArchivedEvent = {
 /**  A capture was written (`inbox:captured`): the item as the inbox list shows it. */
 export type InboxCapturedEvent = {
 	item: InboxListItemView,
+};
+
+/**  `{ domain, count }`. */
+export type InboxDomainCount = {
+	domain: string,
+	count: number,
 };
 
 /**
@@ -3436,6 +3581,36 @@ export type InboxItemView = {
 	captureSource: string | null,
 	tags: string[],
 	isStale: boolean,
+};
+
+/**  `InboxJobListSchema`. */
+export type InboxJobListInput = {
+	itemIds?: string[] | null,
+	statuses?: string[] | null,
+};
+
+/**  Desktop's `InboxJob`. Dates are ISO 8601 in UTC. */
+export type InboxJobView = {
+	id: string,
+	itemId: string,
+	type: string,
+	status: string,
+	runAt: string,
+	attempts: number,
+	maxAttempts: number,
+	/**  The core keeps no job payload or result: always `null`. */
+	payload: Value | null,
+	result: Value | null,
+	lastError: string | null,
+	startedAt: string | null,
+	completedAt: string | null,
+	createdAt: string,
+	updatedAt: string,
+};
+
+/**  `InboxJobsResponse`. */
+export type InboxJobsResponse = {
+	jobs: InboxJobView[],
 };
 
 /**  The link preview `inbox:metadata-complete` carries. */
@@ -3555,6 +3730,43 @@ export type InboxSnoozeDueEvent = {
 export type InboxSnoozedEvent = {
 	id: string,
 	snoozeUntil: string,
+};
+
+/**  Desktop's `InboxStats`. */
+export type InboxStatsView = {
+	totalItems: number,
+	itemsByType: { [key in string]: number },
+	staleCount: number,
+	snoozedCount: number,
+	processedToday: number,
+	capturedToday: number,
+	/**  Minutes. */
+	avgTimeToProcess: number,
+	capturedThisWeek: number,
+	processedThisWeek: number,
+	captureProcessRatio: number | null,
+	ageDistribution: InboxAgeDistribution,
+	oldestItemDays: number,
+	currentStreak: number,
+};
+
+/**  `{ success }`. */
+export type InboxSuccess = {
+	success: boolean,
+};
+
+/**  `{ tag, count }`. */
+export type InboxTagCount = {
+	tag: string,
+	count: number,
+};
+
+/**  One `typeDistribution` entry; `trend` is always `stable`, as desktop answers. */
+export type InboxTypeShare = {
+	type: string,
+	count: number,
+	percentage: number,
+	trend: string,
 };
 
 /**  `InboxUpdateSchema`. */
@@ -3935,6 +4147,14 @@ export type LinkingQrView = {
 	sessionId: string,
 	/**  Epoch seconds, as the server sent it. */
 	expiresAt: number,
+};
+
+/**  `ListArchivedSchema`. */
+export type ListArchivedInput = {
+	search?: string | null,
+	/**  1..=200, default 50. */
+	limit?: number | null,
+	offset?: number | null,
 };
 
 /**
@@ -5701,6 +5921,12 @@ export type SimilarNotesResponse = {
 
 /**  `NoteSizeClass`. */
 export type SizeClass = "note" | "large-file";
+
+/**  `ImportSkippedGroup`: skipped items of one reason. */
+export type SkippedGroup = {
+	reason: ImportText,
+	count: number,
+};
 
 export type SkippedKind = "code" | "table" | "image" | "callout" | "embed" | "other";
 

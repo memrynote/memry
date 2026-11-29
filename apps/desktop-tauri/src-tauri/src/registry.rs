@@ -42,6 +42,7 @@ macro_rules! areas {
             fold
             folder_view
             home_pages
+            import
             readwise
             ios_beta
             journal
@@ -127,6 +128,8 @@ mod fonts;
 mod graph;
 #[macro_use]
 mod home_pages;
+#[macro_use]
+mod import;
 #[macro_use]
 mod inbox;
 #[macro_use]

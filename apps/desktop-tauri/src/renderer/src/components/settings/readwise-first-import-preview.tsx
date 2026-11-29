@@ -22,6 +22,7 @@ import { ACCENT_SWITCH, SETTINGS_GROUP_LABEL } from '@/components/settings/setti
 import { ReadwiseLocationSection } from '@/components/settings/readwise-location-section'
 import { formatImportMessage } from '@/lib/import-message'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { importService } from '@/services/import-service'
 
 export interface FirstImportState {
   /** The counts are in, so Import can run. */
@@ -103,7 +104,7 @@ export function ReadwiseFirstImportPreview({
       })
     return () => {
       active = false
-      void window.api.import.cancel({ importId })
+      void importService.cancel({ importId })
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- options.readerDocuments re-triggers the preview fetch (IPC reads it server-side)
   }, [attempt, t, options.readerDocuments])

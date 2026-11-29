@@ -47,12 +47,16 @@ mod event_loop_runner;
 mod events;
 #[path = "folders.rs"]
 mod folders;
+#[path = "import_start.rs"]
+mod import_start;
 #[path = "inbox.rs"]
 mod inbox;
 #[path = "inbox_batch.rs"]
 mod inbox_batch;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
+#[path = "inbox_query.rs"]
+mod inbox_query;
 #[path = "ipc_round_trip.rs"]
 mod ipc_round_trip;
 #[path = "journal.rs"]
