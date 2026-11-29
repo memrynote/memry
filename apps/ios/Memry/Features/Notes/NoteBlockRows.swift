@@ -100,23 +100,25 @@ struct ToggleSummaryRow: View {
 
 struct CheckItemRow: View {
     let isChecked: Bool
+    var isCanceled = false
     let text: AttributedString
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
-            Image(systemName: isChecked ? "checkmark.square" : "square")
+            Image(systemName: isCanceled ? "xmark.square" : (isChecked ? "checkmark.square" : "square"))
                 .font(Tokens.Typography.body.font)
-                .foregroundStyle(isChecked
+                .foregroundStyle((isChecked || isCanceled)
                     ? Tokens.Text.secondary.color
                     : Tokens.Line.focus.color)
                 .accessibilityHidden(true)
             Text(text)
-                .strikethrough(isChecked, color: Tokens.Text.secondary.color)
+                .strikethrough(isChecked || isCanceled, color: Tokens.Text.secondary.color)
+                .modifier(BlockInk(color: isCanceled ? Tokens.Text.secondary.color : nil))
         }
         .accessibilityElement(children: .combine)
-        // Said in words: the tick is the only other cue, and colour is never
+        // Said in words: the icon is the only other cue, and colour is never
         // allowed to be the one that carries it.
-        .accessibilityValue(isChecked ? "Done" : "Not done")
+        .accessibilityValue(isCanceled ? TasksCopy.checklistCanceled : (isChecked ? TasksCopy.taskDone : TasksCopy.taskNotDone))
     }
 }
 
@@ -249,6 +251,7 @@ struct EditableMarkerRow<Field: View>: View {
 /// A check item's box, tappable, beside its editable text.
 struct EditableCheckRow<Field: View>: View {
     let isChecked: Bool
+    var isCanceled = false
     var toggle: (() -> Void)?
     @ViewBuilder let field: () -> Field
 
@@ -257,14 +260,15 @@ struct EditableCheckRow<Field: View>: View {
             Button {
                 toggle?()
             } label: {
-                Image(systemName: isChecked ? "checkmark.square" : "square")
+                Image(systemName: isCanceled ? "xmark.square" : (isChecked ? "checkmark.square" : "square"))
                     .font(Tokens.Typography.body.font)
-                    .foregroundStyle(isChecked ? Tokens.Text.secondary.color : Tokens.Line.focus.color)
+                    .foregroundStyle((isChecked || isCanceled) ? Tokens.Text.secondary.color : Tokens.Line.focus.color)
             }
             .buttonStyle(.plain)
             .disabled(toggle == nil)
-            .accessibilityLabel(isChecked ? "Done" : "Not done")
-            .accessibilityAddTraits(isChecked ? [.isSelected] : [])
+            .accessibilityLabel(isCanceled ? TasksCopy.checklistCanceled : (isChecked ? TasksCopy.taskDone : TasksCopy.taskNotDone))
+            .accessibilityHint(isCanceled ? TasksCopy.restoreChecklistHint : "")
+            .accessibilityAddTraits(isChecked && !isCanceled ? [.isSelected] : [])
             field()
         }
     }

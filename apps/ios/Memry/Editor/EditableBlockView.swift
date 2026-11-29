@@ -111,9 +111,10 @@ struct EditableBlockView: UIViewRepresentable {
         return BlockField(block: block, session: session, style: style, alignment: alignment)
     }
 
-    /// A ticked checklist item, drawn struck through.
+    /// A ticked or canceled checklist item, drawn struck through.
     private var struck: Bool {
-        block.kind == "checkListItem" && block.props.contains { $0.name == "checked" && $0.value == "true" }
+        block.kind == "checkListItem"
+            && block.props.contains { ($0.name == "checked" || $0.name == "canceled") && $0.value == "true" }
     }
 
     /// The text view with its first baseline where its first line's is,
@@ -728,7 +729,8 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     func commitTyping() {
         let blockId = blockId
         var then: (@MainActor () async -> Void)?
-        if typed, block.kind == "checkListItem", let convert = session?.convertTypedChecklist {
+        let isCanceled = block.props.contains { $0.name == "canceled" && $0.value == "true" }
+        if typed, block.kind == "checkListItem", !isCanceled, let convert = session?.convertTypedChecklist {
             then = { await convert(blockId) }
         }
         // A row a shortcut is redrawing hands `typed` on (`takeOver`).

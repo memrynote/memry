@@ -187,8 +187,11 @@ pub fn conversion_candidates(blocks: &[Block]) -> Vec<ChecklistConversion> {
         let Some(block_id) = block.id.clone() else {
             continue;
         };
-        // Kept as a checkbox on purpose (`editor-schema/src/blocks/plain-checkbox.ts`).
-        if prop(block, "plain").as_deref() == Some("true") {
+        // Kept as a checkbox on purpose, or canceled without deleting
+        // (`editor-schema/src/blocks/plain-checkbox.ts`).
+        if prop(block, "plain").as_deref() == Some("true")
+            || prop(block, "canceled").as_deref() == Some("true")
+        {
             continue;
         }
         let text = typed_text(block);
@@ -471,5 +474,32 @@ mod tests {
         assert_eq!(parse_task_suffix("{task:a}b}"), None);
         assert_eq!(parse_task_suffix(""), None);
         assert!(mentions_task_suffix("x {task:"));
+    }
+
+    #[test]
+    fn canceled_checklists_are_never_conversion_candidates() {
+        use crate::crdt::blocks::{BlockProp, InlineRun};
+        let blocks = vec![Block {
+            id: Some("c1".to_owned()),
+            kind: CHECK_LIST_ITEM.to_owned(),
+            depth: 0,
+            props: vec![
+                BlockProp {
+                    name: "checked".to_owned(),
+                    value: "false".to_owned(),
+                },
+                BlockProp {
+                    name: "canceled".to_owned(),
+                    value: "true".to_owned(),
+                },
+            ],
+            inline: vec![InlineRun {
+                text: "Old errand".to_owned(),
+                marks: Vec::new(),
+                mark_attrs: Default::default(),
+                target: None,
+            }],
+        }];
+        assert!(conversion_candidates(&blocks).is_empty());
     }
 }

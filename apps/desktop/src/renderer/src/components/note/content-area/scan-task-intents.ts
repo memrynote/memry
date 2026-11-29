@@ -78,6 +78,7 @@ interface TaskIntentBlock {
     parentTaskId?: string
     title?: unknown
     plain?: unknown
+    canceled?: unknown
   }
   content?: unknown
   children?: TaskIntentBlock[]
@@ -94,6 +95,11 @@ function isCheckListItem(block: TaskIntentBlock): boolean {
 // A checkbox the user keeps as one. Never a conversion candidate.
 function isPlainCheckbox(block: TaskIntentBlock | null | undefined): boolean {
   return !!block && isCheckListItem(block) && block.props?.plain === true
+}
+
+// A checkbox the user canceled without deleting it. Never a conversion candidate.
+function isCanceledCheckbox(block: TaskIntentBlock | null | undefined): boolean {
+  return !!block && isCheckListItem(block) && block.props?.canceled === true
 }
 
 // A checkbox that already carries a `{task:<id>}` suffix is a persisted task
@@ -238,6 +244,7 @@ export function analyzeTaskIntents(
       } else if (
         isCheckListItem(b) &&
         !isPlainCheckbox(b) &&
+        !isCanceledCheckbox(b) &&
         !dismissedBlockIds.has(b.id) &&
         !hasTaskSuffix(b) &&
         hasCheckboxText(b)
@@ -255,6 +262,7 @@ export function analyzeTaskIntents(
       } else if (
         isCheckListItem(b) &&
         !isPlainCheckbox(b) &&
+        !isCanceledCheckbox(b) &&
         !intents.emptyCheckbox &&
         (convertChecklists || parentTaskBlock?.props?.taskId) &&
         !options.openedBlockIds?.has(b.id) &&

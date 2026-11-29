@@ -1103,7 +1103,9 @@ const plainCheckboxCases: RoundtripCase[] = [
   {
     name: 'plain checkbox beside an ordinary one',
     markdown: '- [ ] Passport {check}\n- [ ] Book flights'
-  }
+  },
+  { name: 'canceled checkbox', markdown: '- [ ] Old errand {canceled}' },
+  { name: 'plain canceled checkbox', markdown: '- [ ] Passport {check} {canceled}' }
 ]
 
 /**
@@ -2720,6 +2722,27 @@ export const BLOCK_EDIT_CASES: readonly BlockEditCase[] = [
     base: [{ id: 'c1', type: 'checkListItem', props: { checked: false }, content: 'A task' }],
     op: { kind: 'setProp', blockId: 'c1', name: 'checked', value: 'true' },
     expected: [{ id: 'c1', type: 'checkListItem', props: { checked: true }, content: 'A task' }]
+  },
+  {
+    name: 'setProp cancels a check list item',
+    pins: 'canceled is a boolean prop on checkListItem alongside checked and plain',
+    base: [
+      {
+        id: 'c1',
+        type: 'checkListItem',
+        props: { checked: false, canceled: false },
+        content: 'A task'
+      }
+    ],
+    op: { kind: 'setProp', blockId: 'c1', name: 'canceled', value: 'true' },
+    expected: [
+      {
+        id: 'c1',
+        type: 'checkListItem',
+        props: { checked: false, canceled: true },
+        content: 'A task'
+      }
+    ]
   },
   {
     name: 'setProp changes a callout type',
