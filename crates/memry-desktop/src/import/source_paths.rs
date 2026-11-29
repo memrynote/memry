@@ -20,7 +20,8 @@
 //! or an Obsidian vault the onboarding detection found, which [`ImportGrants::grant_run`] holds
 //! apart from the import dialog's answer. Those accumulate, since the onboarding wizard picks one
 //! source per importer and starts them all at the end; each run takes only the picks it used,
-//! and the oldest go past [`MAX_RUN_GRANTS`]. [`ImportGrants::admit_run`] admits a pick, or a
+//! and past [`MAX_RUN_GRANTS`] paths whole earlier picks go, never the pick just made.
+//! [`ImportGrants::admit_run`] admits a pick, or a
 //! path below one spelled with plain names, whose resolved path is still below what the pick
 //! resolved to: a link inside a picked folder that points out of it is refused.
 //!
@@ -49,7 +50,8 @@ pub struct ImportSource {
     pub(crate) resolved: Result<PathBuf, String>,
 }
 
-/// How many picks an import run may still read; past it the oldest go.
+/// How many picked paths import runs may still read; past it whole earlier picks go, oldest
+/// first, and the newest pick stays whole even when it alone holds more.
 pub const MAX_RUN_GRANTS: usize = 4096;
 
 /// What a copy or an import run may read, each pick as the string the picker returned and the
@@ -58,8 +60,9 @@ pub const MAX_RUN_GRANTS: usize = 4096;
 pub struct ImportGrants {
     /// The import dialog's last answer, which [`ImportGrants::admit`] reads once.
     granted: Mutex<HashMap<String, PathBuf>>,
-    /// The picks of import runs, oldest first, which [`ImportGrants::admit_run`] reads once.
-    runs: Mutex<Vec<(String, PathBuf)>>,
+    /// The picks of import runs, oldest first, each the paths one picker call returned, which
+    /// [`ImportGrants::admit_run`] reads once.
+    runs: Mutex<Vec<Vec<(String, PathBuf)>>>,
 }
 
 /// Why a path of a call may be read, decided from its spelling alone.
@@ -117,10 +120,12 @@ impl ImportGrants {
             })
             .collect();
         let mut runs = lock(&self.runs);
-        runs.retain(|(key, _)| !resolved.iter().any(|(new, _)| new == key));
-        runs.extend(resolved);
-        let over = runs.len().saturating_sub(MAX_RUN_GRANTS);
-        runs.drain(..over);
+        take(&mut runs, |key| resolved.iter().any(|(new, _)| new == key));
+        runs.push(resolved);
+        let mut held: usize = runs.iter().map(Vec::len).sum();
+        while held > MAX_RUN_GRANTS && runs.len() > 1 {
+            held -= runs.remove(0).len();
+        }
     }
 
     /// Whether an import run may read `paths` (module doc): each is a pick, or below one through
@@ -128,7 +133,7 @@ impl ImportGrants {
     /// pick it used; a refused call takes none. A path that does not resolve is refused. Run it
     /// off the async executor: it resolves each path, with no lock held.
     pub fn admit_run(&self, paths: &[String]) -> Result<(), SourceRefused> {
-        let picks = lock(&self.runs).clone();
+        let picks: Vec<(String, PathBuf)> = lock(&self.runs).concat();
         let mut used = Vec::with_capacity(paths.len());
         for path in paths {
             let spelled = Path::new(path);
@@ -154,11 +159,11 @@ impl ImportGrants {
         // A run that started meanwhile may have taken a pick this one needs.
         if !used
             .iter()
-            .all(|key| runs.iter().any(|(held, _)| held == key))
+            .all(|key| runs.iter().flatten().any(|(held, _)| held == key))
         {
             return Err(not_picked());
         }
-        runs.retain(|(key, _)| !used.contains(key));
+        take(&mut runs, |key| used.iter().any(|used| used == key));
         Ok(())
     }
 
@@ -170,6 +175,14 @@ impl ImportGrants {
 fn lock<T>(held: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     held.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Drops every held path `taken` names, and each pick left empty.
+fn take(runs: &mut Vec<Vec<(String, PathBuf)>>, taken: impl Fn(&str) -> bool) {
+    for pick in runs.iter_mut() {
+        pick.retain(|(key, _)| !taken(key));
+    }
+    runs.retain(|pick| !pick.is_empty());
 }
 
 fn not_picked() -> SourceRefused {

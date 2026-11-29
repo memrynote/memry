@@ -18,7 +18,7 @@ use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::import::Registry;
 use memry_desktop::import::runner::ImportRunner;
-use memry_desktop::import::source_paths::ImportGrants;
+use memry_desktop::import::source_paths::{ImportGrants, MAX_RUN_GRANTS};
 use memry_desktop::import::task_writes::ImportTaskWrites;
 use memry_desktop::notes::read;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
@@ -395,6 +395,42 @@ fn each_pick_is_read_by_its_own_run_after_later_picks() {
         .start_with(f.source.path())
         .expect_err("the pick was read");
     assert_eq!(again["code"], "import_path_refused", "{again}");
+}
+
+/// A multi-select pick past the cap is kept whole, and the earlier picks go instead.
+#[test]
+fn one_pick_past_the_cap_imports_whole_and_evicts_the_earlier_picks() {
+    let f = opened(&[]);
+    f.source_file("a.md", "first of many\n");
+    let mut picked = vec![f.source.path().join("a.md")];
+    for i in 0..MAX_RUN_GRANTS {
+        let skipped = f.source.path().join(format!("{i}.txt"));
+        File::create(&skipped).unwrap();
+        picked.push(skipped);
+    }
+    let earlier = tempfile::tempdir().unwrap();
+
+    f.grants.grant_run(&[earlier.path().to_path_buf()]);
+    f.grants.grant_run(&picked);
+    let paths: Vec<_> = picked.iter().map(|path| path.to_string_lossy()).collect();
+    let imported = invoke_on(
+        &f.mocked.webview,
+        "import_start",
+        json!({ "input": {
+            "importId": "run-1",
+            "importerId": "markdown",
+            "sourcePaths": paths,
+        } }),
+    )
+    .expect("every file of the pick");
+    let evicted = f.start_with(earlier.path()).expect_err("the earlier pick");
+
+    assert_eq!(imported["imported"], 1, "{imported}");
+    assert_eq!(
+        f.vault_text("Markdown/a.md").as_deref(),
+        Some("first of many\n")
+    );
+    assert_eq!(evicted["code"], "import_path_refused", "{evicted}");
 }
 
 #[test]

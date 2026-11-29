@@ -31,7 +31,9 @@ describe('importService', () => {
   it('answers a failed picker with Electron’s envelope instead of rejecting', async () => {
     commands.importPickFiles.mockRejectedValue(new Error('no dialog'))
 
-    await expect(importService.pickFiles({ label: '', extensions: ['md'] })).resolves.toEqual({
+    await expect(
+      importService.pickFiles({ label: 'Markdown files', extensions: ['md'] })
+    ).resolves.toEqual({
       success: false,
       error: 'no dialog'
     })

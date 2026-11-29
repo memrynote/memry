@@ -199,6 +199,9 @@ pub async fn import_pick_files(
     app: AppHandle<Wry>,
     input: ImportPickFilesInput,
 ) -> Result<ImportPickFilesResult, CommandError> {
+    if input.label.is_empty() {
+        return Err(invalid("label"));
+    }
     blocking("import_pick_files", move || {
         let message = input
             .message
