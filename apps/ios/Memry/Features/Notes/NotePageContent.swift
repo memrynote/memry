@@ -46,6 +46,8 @@ struct NotePageContent<EmptyBody: View>: View {
 
     /// The keyboard toolbar's paperclip source being shown (N214's upload path).
     @State private var attaching: EditorAttachmentSource?
+    /// The attachments' Extract text and Copy text (Lens, #5979).
+    @State private var textExtraction = AttachmentTextExtraction()
     /// The body's tags as last seen. `nil` until the note is first drawn:
     /// opening a note seeds it and writes nothing (desktop's #1454).
     @State private var inlineTags: (noteId: String, tags: [String])?
@@ -192,6 +194,19 @@ struct NotePageContent<EmptyBody: View>: View {
             .environment(\.portalHostNote, detail.summary.id)
             .environment(\.attachmentDownloads, model)
             .modifier(EditorAttachmentSources(source: $attaching, composer: composer, session: editorModel.session))
+            .modifier(EditorScanSources(
+                source: $attaching,
+                composer: composer,
+                editorModel: editorModel,
+                filler: model.filler,
+                notes: model.vaultNotes,
+                title: detail.summary.title,
+                open: open
+            ))
+            .environment(\.attachmentTextExtraction, textExtraction)
+            .onChange(of: editorModel.canEdit, initial: true) { _, canEdit in
+                textExtraction.session = canEdit ? editorModel.session : nil
+            }
             .modifier(MoveBlockPresenter(
                 session: editorModel.session,
                 notes: model.vaultNotes,

@@ -15,7 +15,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Where an attachment's bytes come from: the paperclip menu and the
-/// catalog's media rows.
+/// catalog's media rows. `scan` opens Lens (`LensFlowSheet`) and `scanText`
+/// the Scan text sheet (`LiveTextScannerSheet`), whose text goes in at the
+/// caret rather than as an attachment.
 enum EditorAttachmentSource: Equatable, Sendable {
     case photos
     case videos
@@ -23,6 +25,7 @@ enum EditorAttachmentSource: Equatable, Sendable {
     case files
     case audio
     case scan
+    case scanText
 }
 
 struct AttachmentBlock: Equatable {
@@ -146,18 +149,5 @@ struct AttachmentPayload: Equatable {
         at date: Date = .now
     ) -> AttachmentPayload? {
         scan(pages, ocrPages: ocr.pages, at: date)
-    }
-
-    /// Runs on-device OCR and builds a searchable PDF off the main actor.
-    static func searchableScan(
-        _ pages: [UIImage],
-        at date: Date = .now,
-        recognizer: any LensTextRecognizing = VisionLensOCR()
-    ) async -> AttachmentPayload? {
-        guard let built = await SearchablePDFBuilder.build(pages: pages, recognizer: recognizer) else {
-            return nil
-        }
-        let name = NoteAttachmentComposer.capturedName("scan", at: date, extension: "pdf")
-        return AttachmentPayload(filename: name, mimeType: "application/pdf", bytes: built.data)
     }
 }

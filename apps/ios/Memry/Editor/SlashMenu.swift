@@ -193,6 +193,17 @@ enum BlockCatalog {
             aliases: ["file", "upload", "embed", "media", "url", "attachment"],
             section: .media, action: .attach(.files)
         ),
+        // Mobile's own rows (Lens, #5979): desktop has no camera to scan with.
+        Row(
+            id: "scan_document", title: "Scan document", symbol: "doc.viewfinder",
+            aliases: ["scan", "document", "pdf", "camera", "lens", "ocr"],
+            section: .media, action: .attach(.scan)
+        ),
+        Row(
+            id: "scan_text", title: "Scan text", symbol: "text.viewfinder",
+            aliases: ["scan", "text", "ocr", "camera", "live text", "lens"],
+            section: .media, action: .attach(.scanText)
+        )
     ]
 
     /// The rows a surface offers. `attach` is false where no picker is

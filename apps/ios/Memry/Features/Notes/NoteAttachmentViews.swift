@@ -37,6 +37,8 @@ struct NoteImageView: View {
     /// The width desktop last gave it, used as a ceiling rather than a size:
     /// a phone is narrower than the window that chose it.
     let previewWidth: Double?
+    /// The picture's own block; `nil` for one inline in a cell or a run.
+    var blockId: String?
     var resolve: ((String) -> BlockAttachment)?
     /// Detaches this attachment. `nil` when there is no session to do it
     /// with, which hides the action rather than offering one that fails.
@@ -52,7 +54,9 @@ struct NoteImageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .attachmentRemoval(binding: NoteAttachmentBinding.of(url, resolve), remove: remove)
+        .modifier(AttachmentActions(
+            binding: NoteAttachmentBinding.of(url, resolve), blockId: blockId, readable: true, remove: remove
+        ))
     }
 
     @ViewBuilder
@@ -97,6 +101,7 @@ struct NoteAttachmentView: View {
     let size: String?
     let mimeType: String?
     let caption: String?
+    var blockId: String?
     var resolve: ((String) -> BlockAttachment)?
     var remove: ((String) async -> Void)?
 
@@ -104,6 +109,7 @@ struct NoteAttachmentView: View {
     @State private var previewWidth: CGFloat = 0
 
     var body: some View {
+        let binding = NoteAttachmentBinding.of(url, resolve)
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
             content
             if let caption, !caption.isEmpty {
@@ -112,7 +118,7 @@ struct NoteAttachmentView: View {
                     .foregroundStyle(Tokens.Text.secondary.color)
             }
         }
-        .attachmentRemoval(binding: NoteAttachmentBinding.of(url, resolve), remove: remove)
+        .modifier(AttachmentActions(binding: binding, blockId: blockId, readable: readable(binding), remove: remove))
     }
 
     @ViewBuilder
@@ -175,6 +181,12 @@ struct NoteAttachmentView: View {
         }
     }
 
+    /// A PDF on this device: text OCR can read.
+    private func readable(_ binding: NoteAttachmentBinding) -> Bool {
+        guard media == nil, case let .file(path, _, _) = binding else { return false }
+        return isPDF(path)
+    }
+
     private func isPDF(_ path: URL) -> Bool {
         path.pathExtension.lowercased() == "pdf"
             || (name ?? "").lowercased().hasSuffix(".pdf")
@@ -205,36 +217,6 @@ struct NoteAttachmentView: View {
     private var measured: String? {
         guard let size, let bytes = Int64(size), bytes > 0 else { return nil }
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
-}
-
-private extension View {
-    /// A long-press action that detaches an attachment.
-    ///
-    /// **Only offered for something this device can actually name.** A
-    /// placeholder for bytes that have not arrived still knows its attachment
-    /// id, so it can be removed; a remote image and an ambiguous match cannot,
-    /// because there is no single id to release.
-    ///
-    /// Destructive and confirmed, because removing an attachment releases its
-    /// chunks on the server once no other note holds it (§14.8) — that is not
-    /// a gesture to trigger by accident.
-    @ViewBuilder
-    func attachmentRemoval(
-        binding: NoteAttachmentBinding,
-        remove: ((String) async -> Void)?
-    ) -> some View {
-        if let remove, let id = binding.attachmentId {
-            contextMenu {
-                Button(role: .destructive) {
-                    Task { await remove(id) }
-                } label: {
-                    Label("Remove attachment", systemImage: "trash")
-                }
-            }
-        } else {
-            self
-        }
     }
 }
 

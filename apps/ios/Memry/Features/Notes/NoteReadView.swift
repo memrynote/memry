@@ -86,7 +86,7 @@ struct NoteReadView: View {
             initialValue: NoteAttachmentComposer(noteId: route.id, filler: filler)
         )
         _editorModel = State(
-            initialValue: NoteEditorViewModel(noteId: route.id, editor: editor, notes: writer)
+            initialValue: NoteEditorViewModel(noteId: route.id, editor: editor, notes: writer, vaultEditor: editor)
         )
         _metadataModel = State(
             initialValue: NoteMetadataViewModel(noteId: route.id, writer: metadataWriter)
@@ -136,7 +136,9 @@ struct NoteReadView: View {
         // this page's rows start with none, so an old stamp draws for them;
         // `loadBlocks` stamps from this session from its next read on.
         _editorModel = State(
-            initialValue: NoteEditorViewModel(noteId: model.route.id, editor: editor, notes: writer)
+            initialValue: NoteEditorViewModel(
+                noteId: model.route.id, editor: editor, notes: writer, vaultEditor: editor
+            )
         )
         _metadataModel = State(
             initialValue: NoteMetadataViewModel(noteId: model.route.id, writer: metadataWriter)

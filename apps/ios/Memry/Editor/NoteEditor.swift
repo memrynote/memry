@@ -30,8 +30,12 @@ final class NoteEditorViewModel {
     /// Names this page's writes in `bodyChanged`, so it skips its own.
     let source: UUID
     private let editor: (any BlockEditing)?
-    /// Creates the note a `[[` menu's Create row names. `nil` creates none.
-    private let notes: (any NotesWriting)?
+    /// Creates the note a `[[` menu's Create row names, and Lens's new
+    /// note. `nil` creates none.
+    let notes: (any NotesWriting)?
+    /// Edits any note by id, for a Lens save to another note. Not `editor`,
+    /// which a journal day binds to its own date. `nil` leaves no such save.
+    let vaultEditor: (any BlockEditing)?
 
     private(set) var status: Status = .idle
     /// Set while `redo` runs a step's edits: one that lands keeps the
@@ -47,12 +51,16 @@ final class NoteEditorViewModel {
     /// typed into is ahead of the document until it commits.
     private(set) var drafts: [String: String] = [:]
 
-    init(noteId: String, editor: (any BlockEditing)?, notes: (any NotesWriting)? = nil) {
+    init(
+        noteId: String, editor: (any BlockEditing)?, notes: (any NotesWriting)? = nil,
+        vaultEditor: (any BlockEditing)? = nil
+    ) {
         self.noteId = noteId
         let source = UUID()
         self.source = source
         self.editor = editor.map { AnnouncedEdits(editor: $0, source: source) }
         self.notes = notes
+        self.vaultEditor = vaultEditor
     }
 
     /// Whether this note can be edited at all.

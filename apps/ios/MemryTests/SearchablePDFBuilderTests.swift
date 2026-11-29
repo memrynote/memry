@@ -231,20 +231,14 @@ struct SearchablePDFBuilderTests {
         #expect(PDFDocument(data: syncPayload.bytes)?.pageCount == 1)
 
         // Non-cancellation OCR failure must still produce a valid PDF so scans are not lost.
-        let fallbackPayload = try #require(await AttachmentPayload.searchableScan(
-            [sample],
-            at: fixedDate,
-            recognizer: FailingLensRecognizer(error: LensOCRError.recognitionFailed)
+        let fallback = try #require(await SearchablePDFBuilder.build(
+            pages: [sample], recognizer: FailingLensRecognizer(error: LensOCRError.recognitionFailed)
         ))
-        #expect(fallbackPayload.filename == "scan-19700101T000000.pdf")
-        #expect(fallbackPayload.mimeType == "application/pdf")
-        #expect(PDFDocument(data: fallbackPayload.bytes)?.pageCount == 1)
+        #expect(PDFDocument(data: fallback.data)?.pageCount == 1)
 
         // Cancellation fails closed and returns nil.
-        let cancelled = await AttachmentPayload.searchableScan(
-            [sample],
-            at: fixedDate,
-            recognizer: FailingLensRecognizer(error: CancellationError())
+        let cancelled = await SearchablePDFBuilder.build(
+            pages: [sample], recognizer: FailingLensRecognizer(error: CancellationError())
         )
         #expect(cancelled == nil)
     }

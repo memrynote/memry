@@ -2,10 +2,11 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The paperclip's and the catalog's sources: photos, videos, camera, files,
-/// audio and the document scanner. Each ends in the composer's one upload
-/// call (N214), then the attachment's block goes into the body after the
-/// caret's block, in the shape desktop writes (`AttachmentBlock`).
+/// The paperclip's and the catalog's sources: photos, videos, camera, files
+/// and audio. Each ends in the composer's one upload call (N214), then the
+/// attachment's block goes into the body after the caret's block, in the
+/// shape desktop writes (`AttachmentBlock`). Scan document and Scan text are
+/// `EditorScanSources`'.
 struct EditorAttachmentSources: ViewModifier {
     @Binding var source: EditorAttachmentSource?
     let composer: NoteAttachmentComposer
@@ -51,10 +52,6 @@ struct EditorAttachmentSources: ViewModifier {
                     Task { await upload(AttachmentPayload.picture(data, type: .jpeg)) }
                 }
                 .ignoresSafeArea()
-            }
-            .fullScreenCover(isPresented: showing(.scan)) {
-                NoteDocumentScanner(scanned: handleScannedPages)
-                    .ignoresSafeArea()
             }
             .safeAreaInset(edge: .top) { progress }
             .alert(
@@ -103,20 +100,6 @@ struct EditorAttachmentSources: ViewModifier {
             get: { source.map(which.contains) ?? false },
             set: { if !$0, let source, which.contains(source) { self.source = nil } }
         )
-    }
-
-    private func handleScannedPages(_ pages: [UIImage]) {
-        guard !pages.isEmpty else { return }
-        composer.beginReading()
-        Task {
-            // OCR and PDF rendering run off the main actor inside SearchablePDFBuilder.
-            guard let payload = await AttachmentPayload.searchableScan(pages) else {
-                Log.capture.error("scanned pdf could not be built", .code("lens.pdf.buildFailed"))
-                composer.endReading()
-                return
-            }
-            await upload(payload)
-        }
     }
 
     private func upload(_ payload: AttachmentPayload) async {
