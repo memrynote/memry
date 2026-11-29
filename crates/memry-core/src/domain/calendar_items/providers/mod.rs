@@ -18,6 +18,7 @@ pub mod caldav;
 pub mod caldav_bound;
 pub mod google;
 pub mod google_conflict;
+pub mod google_discover;
 pub mod ical_write;
 
 use std::collections::HashMap;

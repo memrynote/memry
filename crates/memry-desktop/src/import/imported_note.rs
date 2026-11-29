@@ -17,7 +17,7 @@
 use chrono::{Local, Utc};
 use memry_core::api::notes_write::NotesWriter;
 
-use super::checklist::convert_checklists_to_tasks;
+use super::checklist::{CreatedChecklistTask, convert_checklists_to_tasks};
 use super::task_writes::ImportTaskWrites;
 use crate::notes::create::NewNoteFile;
 use crate::notes::error::NotesError;
@@ -31,11 +31,24 @@ pub fn create_imported_note(
     notes: &NotesService,
     open: &OpenVault,
     writes: &ImportTaskWrites,
-    mut note: NewNoteFile,
+    note: NewNoteFile,
 ) -> Result<NoteView, NotesError> {
+    create_with_checklist_tasks(notes, open, writes, note).map(|(note, ..)| note)
+}
+
+/// [`create_imported_note`] that also answers the body it wrote and the tasks its checklist
+/// lines became, for the agent's reply (`writeAgentBody`, `tools/agent-checklists.ts:118`).
+pub fn create_with_checklist_tasks(
+    notes: &NotesService,
+    open: &OpenVault,
+    writes: &ImportTaskWrites,
+    mut note: NewNoteFile,
+) -> Result<(NoteView, String, Vec<CreatedChecklistTask>), NotesError> {
     let id = note.id.get_or_insert_with(NotesWriter::new_note_id).clone();
     if note.content.is_empty() {
-        return notes.create(open, note);
+        return notes
+            .create(open, note)
+            .map(|note| (note, String::new(), Vec::new()));
     }
     let planned = convert_checklists_to_tasks(
         writes,
@@ -46,9 +59,10 @@ pub fn create_imported_note(
         Utc::now(),
         &Local,
     );
-    note.content = planned.markdown;
-    notes.create(open, note).inspect_err(|error| {
+    note.content = planned.markdown.clone();
+    let created = notes.create(open, note).inspect_err(|error| {
         tracing::warn!(scope = "import", note_id = id.as_str(), %error, "an imported note was not written; rolling back its checklist tasks");
         writes.delete_imported_tasks(&id, &planned.created);
-    })
+    })?;
+    Ok((created, planned.markdown, planned.created))
 }

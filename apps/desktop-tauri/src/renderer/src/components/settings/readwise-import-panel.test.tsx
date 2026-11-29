@@ -17,9 +17,13 @@ import type { OneNotePanelState } from './onenote-import-panel'
 const service: {
   preview: (input: { importId: string }) => unknown
   cancel: (input: { importId: string }) => unknown
+  listDeleted: () => unknown
+  restoreBook: (input: unknown) => unknown
 } = {
   preview: () => undefined,
-  cancel: () => undefined
+  cancel: () => undefined,
+  listDeleted: () => undefined,
+  restoreBook: () => undefined
 }
 
 vi.mock('@/services/import-service', () => ({
@@ -27,7 +31,11 @@ vi.mock('@/services/import-service', () => ({
 }))
 
 vi.mock('@/services/readwise-service', () => ({
-  readwiseService: { preview: (input: { importId: string }) => service.preview(input) }
+  readwiseService: {
+    preview: (input: { importId: string }) => service.preview(input),
+    listDeleted: () => service.listDeleted(),
+    restoreBook: (input: unknown) => service.restoreBook(input)
+  }
 }))
 
 vi.mock('@/hooks/use-notes-query', () => ({
@@ -82,6 +90,8 @@ describe('ReadwiseImportPanel', () => {
     syncNow = vi.fn(() => Promise.resolve({ success: true }))
     listDeleted = vi.fn(() => Promise.resolve({ books: [] }))
     restoreBook = vi.fn(() => Promise.resolve({ success: true }))
+    service.listDeleted = listDeleted
+    service.restoreBook = restoreBook
     takeOver = vi.fn(() => Promise.resolve(connectedStatus))
     cancel = vi.fn(() => Promise.resolve({ success: true }))
     statusListeners = []
@@ -99,8 +109,6 @@ describe('ReadwiseImportPanel', () => {
           disconnect,
           setOptions,
           syncNow,
-          listDeleted,
-          restoreBook,
           takeOver,
           cancel
         }

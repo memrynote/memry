@@ -62,6 +62,8 @@ mod agent_store;
 mod agent_view_file;
 #[path = "agent_write_gate.rs"]
 mod agent_write_gate;
+#[path = "agent_write_notes.rs"]
+mod agent_write_notes;
 #[path = "ai_catalog.rs"]
 mod ai_catalog;
 #[path = "ai_features.rs"]
@@ -152,6 +154,8 @@ mod calendar_feeds;
 mod calendar_google;
 #[path = "calendar_google_connect.rs"]
 mod calendar_google_connect;
+#[path = "calendar_google_discover.rs"]
+mod calendar_google_discover;
 #[path = "calendar_google_push.rs"]
 mod calendar_google_push;
 #[path = "calendar_google_sync.rs"]
@@ -341,6 +345,8 @@ mod large_file_search;
 mod large_file_sessions;
 #[path = "local_agent_server.rs"]
 mod local_agent_server;
+#[path = "lock_attachment_watch.rs"]
+mod lock_attachment_watch;
 #[path = "lock_outside_edits.rs"]
 mod lock_outside_edits;
 #[path = "lock_service.rs"]

@@ -333,12 +333,23 @@ export const commands = {
 	importReadwiseConnect: (token: string) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_connect", { token }),
 	/**  `import:readwise:disconnect`: the token and run state go, the notes stay. */
 	importReadwiseDisconnect: () => __TAURI_INVOKE<null>("import_readwise_disconnect"),
+	/**  `import:readwise:list-deleted`: the books whose note the user deleted. Writes nothing. */
+	importReadwiseListDeleted: () => __TAURI_INVOKE<ReadwiseDeletedBook[]>("import_readwise_list_deleted"),
 	/**
 	 *  `import:preview` for Readwise (`readwiseImporter.preview`): what a first import would bring
 	 *  per category, or an error group when Readwise is not connected or refuses. Writes nothing:
 	 *  no claim, no note, no cursor. `import:cancel` with the same `importId` stops it.
 	 */
 	importReadwisePreview: (importId: string) => __TAURI_INVOKE<ImportPreview>("import_readwise_preview", { importId }),
+	/**  `import:readwise:refresh-book`: the book's Readwise fields, cover and missing tags. */
+	importReadwiseRefreshBook: (noteId: string) => __TAURI_INVOKE<null>("import_readwise_refresh_book", { noteId }),
+	/**  `import:readwise:reimport-book`: the note's section is written again from the full book. */
+	importReadwiseReimportBook: (noteId: string) => __TAURI_INVOKE<null>("import_readwise_reimport_book", { noteId }),
+	/**
+	 *  `import:readwise:restore-book`: a deleted book's note, by exactly one of a v2 book id or a
+	 *  Reader document id (`ReadwiseRestoreBookSchema`).
+	 */
+	importReadwiseRestoreBook: (readwiseBookId: number | null, readerDocumentId: string | null) => __TAURI_INVOKE<null>("import_readwise_restore_book", { readwiseBookId, readerDocumentId }),
 	/**  `import:readwise:set-options`: writes the given options, answers the status. */
 	importReadwiseSetOptions: (input: ReadwiseOptionsInput) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_set_options", { input }),
 	/**  `import:readwise:status`. */
@@ -5448,6 +5459,17 @@ export type ReadwiseCategoriesInput = {
 	tweets: boolean | null,
 	podcasts: boolean | null,
 	supplementals: boolean | null,
+};
+
+/**  `ReadwiseDeletedBook`: a row of the Deleted books list. */
+export type ReadwiseDeletedBook = {
+	/**  `None` for a Reader document that has no v2 book: restore it by `reader_document_id`. */
+	readwiseBookId: number | null,
+	readerDocumentId: string | null,
+	title: string,
+	/**  ISO time the link row went to `note-deleted`. */
+	deletedAt: string,
+	highlightCount: number,
 };
 
 /**  `ReadwiseFolderLayout`. */

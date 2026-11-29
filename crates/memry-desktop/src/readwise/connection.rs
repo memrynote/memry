@@ -341,7 +341,7 @@ fn kebab<T: Serialize>(value: T) -> Value {
 }
 
 impl ReadwiseRuns {
-    fn authority_now(&self) -> Result<Authority, String> {
+    pub(super) fn authority_now(&self) -> Result<Authority, String> {
         let claim = Claim::read(&self.library().store()).map_err(failed)?;
         Ok(authority(&self.parts().sync.env(), &claim))
     }
