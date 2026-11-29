@@ -15,15 +15,23 @@
 //! The lane is first come, first served ([`super::line`]): the consumer lets it go between two facts
 //! or two files and asks again at once, and an app operation already waiting gets it first.
 //!
-//! Lock order: the lane, then the watcher's own-write record (`EchoGuard::removing`, inside
+//! Across processes the lane is also an OS lock on `.memry/core/rows.lock`, taken after the
+//! in-process line and held as long as the lane ([`cross`]): the command line (`memrynote-cli`)
+//! writes rows of the same vault, and a lane that finds the database written by another
+//! process since its last turn reloads its [`PathIndex`], finishes the app moves that process
+//! left cut short and publishes what changed before it hands out the lane. A lock still held
+//! after its wait is [`RowError::Busy`].
+//!
+//! Lock order: the lane (the line, then `rows.lock`), then the watcher's own-write record (`EchoGuard::removing`, inside
 //! which a journal rename writes its row), then the core's database writer (`call_blocking`).
 //! Never take the lane from inside `call_blocking`, and never while holding a lock that a
 //! caller waiting on the lane may hold. No `note_files` row is written anywhere else
 //! (`tests::note_files_is_written_only_through_the_lane`).
 
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::note_files::NoteFiles;
@@ -33,10 +41,14 @@ use memry_core::domain::note_files::{NoteFile as Row, NoteFileStat, StampMark};
 use memry_core::domain::notes::app_move::{AppMoved, BeginError};
 use tokio::sync::broadcast;
 
+use self::cross::{Held, RowsLock};
 use super::line::{Line, Turn};
 use super::{Applied, ChangeSource, MoveKind};
 use crate::vault::file_types::{FileType, extension, mime_of_extension};
 use crate::vault::path_key::{PathCollision, PathIndex};
+
+mod cross;
+mod folder;
 
 /// Facts held for a subscriber that has not read them; past this it gets `Lagged` and runs
 /// its own scan.
@@ -68,7 +80,15 @@ pub enum RowError {
     Collision(#[from] PathCollision),
     #[error("note_files: {0}")]
     Storage(#[from] StorageError),
+    /// Another process held the vault's `rows.lock` past the wait ([`cross::WAIT`]).
+    #[error("another process is writing this vault's notes; try again in a moment")]
+    Busy,
 }
+
+/// What runs under the lane when another process wrote the database since its last turn, after
+/// the paths are reloaded: the vault tier's finish of the app moves cut short
+/// (`vault::app_move::finish_interrupted`).
+pub(crate) type Settle = Arc<dyn Fn(&mut Lane<'_>) + Send + Sync>;
 
 struct RowState {
     session: RowSession,
@@ -76,6 +96,10 @@ struct RowState {
     vault: Arc<Vault>,
     files: NoteFiles,
     index: PathIndex,
+    lock: RowsLock,
+    /// `PRAGMA data_version` of the writer when this process last looked ([`cross`]).
+    seen: i64,
+    settle: Option<Settle>,
 }
 
 pub struct RowOwner {
@@ -83,6 +107,8 @@ pub struct RowOwner {
     line: Line,
     applied: broadcast::Sender<Applied>,
     sessions: AtomicU64,
+    /// How long a lane waits for another process's `rows.lock`, in milliseconds.
+    wait_ms: AtomicU64,
     /// The vault whose consumer's walk ended complete, with every folder listed, and whose files
     /// it found all have a row: none failed, or each one's retry landed. Cleared when a consumer
     /// starts, so an exclude pattern's restart walks again first. Apart from `state`, so a reader
@@ -97,6 +123,7 @@ impl RowOwner {
             line: Line::default(),
             applied: broadcast::channel(APPLIED_CAPACITY).0,
             sessions: AtomicU64::new(0),
+            wait_ms: AtomicU64::new(u64::try_from(cross::WAIT.as_millis()).unwrap_or(u64::MAX)),
             walked: Mutex::new(Weak::new()),
         })
     }
@@ -114,9 +141,12 @@ impl RowOwner {
         let _ = self.applied.send(fact);
     }
 
-    /// Opens the rows of `vault` under a new session, which every write of this open names.
-    pub(crate) fn open(&self, vault: Arc<Vault>) -> Result<RowSession, StorageError> {
+    /// Opens the rows of `vault`, the vault at `root`, under a new session, which every write
+    /// of this open names.
+    pub(crate) fn open(&self, root: &Path, vault: Arc<Vault>) -> Result<RowSession, StorageError> {
         let files = vault.note_files();
+        // Before the paths: a write of another process in between is then seen as one.
+        let seen = files.data_version()?;
         let index = PathIndex::load(&files)?;
         let session = RowSession(self.sessions.fetch_add(1, Ordering::Relaxed) + 1);
         *self.lock() = Some(RowState {
@@ -124,8 +154,24 @@ impl RowOwner {
             vault,
             files,
             index,
+            lock: RowsLock::open(root),
+            seen,
+            settle: None,
         });
         Ok(session)
+    }
+
+    /// Sets what runs when another process wrote the rows of `session` ([`Settle`]).
+    pub(crate) fn on_foreign_write(&self, session: RowSession, settle: Settle) {
+        if let Some(state) = self.lock().as_mut().filter(|s| s.session == session) {
+            state.settle = Some(settle);
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_wait(&self, wait: Duration) {
+        let ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
+        self.wait_ms.store(ms, Ordering::Relaxed);
     }
 
     /// The session of `vault`, the handle the operation works on (`OpenVault::vault` of the
@@ -164,15 +210,21 @@ impl RowOwner {
     pub(super) fn lane(&self) -> Result<Lane<'_>, RowError> {
         let turn = self.line.wait();
         let guard = self.lock();
-        if guard.is_none() {
+        let Some(state) = guard.as_ref() else {
             return Err(RowError::Closed);
-        }
-        Ok(Lane {
+        };
+        let held = state
+            .lock
+            .hold(Duration::from_millis(self.wait_ms.load(Ordering::Relaxed)))?;
+        let mut lane = Lane {
             guard,
+            held,
             _turn: turn,
             applied: &self.applied,
             walked: &self.walked,
-        })
+        };
+        lane.catch_up()?;
+        Ok(lane)
     }
 
     /// The takers waiting for the lane behind its holder.
@@ -280,6 +332,8 @@ impl RowOwner {
 /// The lane, held: one event's or one app operation's worth of row writes.
 pub(crate) struct Lane<'a> {
     guard: MutexGuard<'a, Option<RowState>>,
+    /// `rows.lock`, let go when the lane drops ([`cross`]).
+    held: Held,
     /// Dropped after `guard`: the next in line takes the rows once they are free.
     _turn: Turn<'a>,
     applied: &'a broadcast::Sender<Applied>,
@@ -425,88 +479,6 @@ impl Lane<'_> {
         writer.moved_by_app(note_id, moved)?;
         state.index.insert(note_id, moved.new_path);
         Ok(())
-    }
-
-    /// The app moved the folder `from` to `to` with the notes of `moves` (Step 13h): their
-    /// records and rows, the folder's records and its manual order follow in one core
-    /// transaction ([`NotesWriter::folder_moved_by_app`]); an `Err` leaves all of it where it
-    /// was. Publishes no fact, as [`Lane::move_by_app`].
-    pub(crate) fn folder_moved_by_app(
-        &mut self,
-        writer: &NotesWriter,
-        from: &str,
-        to: &str,
-        moves: &[(&str, AppMoved<'_>)],
-    ) -> Result<(), RowError> {
-        let state = self.state_mut();
-        for (note_id, moved) in moves {
-            state.index.check(note_id, moved.new_path)?;
-        }
-        writer.folder_moved_by_app(from, to, moves)?;
-        for (note_id, moved) in moves {
-            state.index.insert(note_id, moved.new_path);
-        }
-        Ok(())
-    }
-
-    /// [`Lane::begin_move`] for a folder the app moves and every note in it, all or none
-    /// ([`NotesWriter::begin_folder_move`]).
-    pub(crate) fn begin_folder_move(
-        &mut self,
-        writer: &NotesWriter,
-        from: &str,
-        to: &str,
-        moves: &[(&str, AppMoved<'_>)],
-    ) -> Result<(), BeginError> {
-        writer.begin_folder_move(from, to, moves)
-    }
-
-    /// Records the app's delete of the folder at `path` ([`NotesWriter::begin_folder_delete`]).
-    /// Writes no row: `&mut self` is only the proof that the lane is held.
-    pub(crate) fn begin_folder_delete(
-        &mut self,
-        writer: &NotesWriter,
-        path: &str,
-        note_ids: &[&str],
-    ) -> Result<(), BeginError> {
-        writer.begin_folder_delete(path, note_ids)
-    }
-
-    /// Forgets the record of the folder's delete ([`NotesWriter::abandon_folder_delete`]).
-    pub(crate) fn forget_folder_delete(
-        &mut self,
-        writer: &NotesWriter,
-        path: &str,
-    ) -> Result<bool, StorageError> {
-        writer.abandon_folder_delete(path)
-    }
-
-    /// The folder at `path` left the disk with the notes `note_ids`: their records, their rows,
-    /// the folder's records and its order go in one transaction
-    /// ([`NotesWriter::folder_deleted_by_app`]), and the index forgets the notes.
-    pub(crate) fn folder_deleted_by_app(
-        &mut self,
-        writer: &NotesWriter,
-        path: &str,
-        note_ids: &[&str],
-    ) -> Result<(), RowError> {
-        writer.folder_deleted_by_app(path, note_ids)?;
-        let state = self.state_mut();
-        for note_id in note_ids {
-            state.index.remove_note(note_id);
-        }
-        Ok(())
-    }
-
-    /// Forgets the folder's record of an app move ([`NotesWriter::abandon_folder_move`]),
-    /// under the lane as [`Lane::forget_move`].
-    pub(crate) fn forget_folder_move(
-        &mut self,
-        writer: &NotesWriter,
-        from: &str,
-        to: &str,
-    ) -> Result<bool, StorageError> {
-        writer.abandon_folder_move(from, to)
     }
 
     /// Records the note's app move before its file moves ([`NotesWriter::begin_app_move`]).

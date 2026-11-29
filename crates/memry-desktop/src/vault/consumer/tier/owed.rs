@@ -42,7 +42,7 @@ use memry_core::seams::secure_store::SecureStore;
 
 use super::super::body::writing_of;
 use super::super::identity::{IdentityCtx, NoteIdentity};
-use super::super::rows::{RowOwner, RowSession, RowStat};
+use super::super::rows::{RowError, RowOwner, RowSession, RowStat};
 use super::super::{Applied, ChangeSource, converter_for};
 use crate::editor::{BARRIER_WAIT, EditorHost};
 use crate::vault::app_edit::OwnFiles;
@@ -135,8 +135,10 @@ impl OwedFiles {
         }
         let editor = self.editor.upgrade();
         let _typing = editor.and_then(|editor| editor.hold_typing(note_id, BARRIER_WAIT));
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Taken::NotOwed;
+        let mut lane = match self.rows.lane_of(self.session) {
+            Ok(lane) => lane,
+            Err(RowError::Busy) => return Taken::Failed,
+            Err(_) => return Taken::NotOwed,
         };
         let failed = |what: &str, error: &dyn std::fmt::Display| {
             tracing::error!(scope = SCOPE, note_id, "an owed file {what}: {error}");

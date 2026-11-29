@@ -44,7 +44,13 @@ const WAIT: Duration = Duration::from_secs(5);
 /// through a read-only handle: `flock` and `LockFileEx` both lock one. One this user cannot open
 /// at all takes the no-locks path, so it never stops the app's config writes.
 pub(crate) fn hold(config: &Path) -> Result<Option<File>, LockError> {
-    let path = lock_path(config);
+    hold_file(&lock_path(config), WAIT)
+}
+
+/// [`hold`] of the lock file at `path`, waiting at most `wait`: the row lane's
+/// `.memry/core/rows.lock` (`vault::consumer::rows`) takes it so when another process holds it.
+pub(crate) fn hold_file(path: &Path, wait: Duration) -> Result<Option<File>, LockError> {
+    let path = path.to_path_buf();
     let fail = |error: std::io::Error| LockError {
         path: path.clone(),
         message: error.to_string(),
@@ -63,7 +69,7 @@ pub(crate) fn hold(config: &Path) -> Result<Option<File>, LockError> {
                 tracing::warn!(
                     path = %path.display(),
                     %read,
-                    "the lock file cannot be opened; the config is written without the lock"
+                    "the lock file cannot be opened; the write goes ahead without the lock"
                 );
                 return Ok(None);
             }
@@ -81,13 +87,13 @@ pub(crate) fn hold(config: &Path) -> Result<Option<File>, LockError> {
             let _ = sender.send(file.lock().map(|()| file));
         })
         .map_err(fail)?;
-    match receiver.recv_timeout(WAIT) {
+    match receiver.recv_timeout(wait) {
         Ok(Ok(file)) => Ok(Some(file)),
         Ok(Err(error)) if unsupported(&error) => {
             tracing::warn!(
                 path = %path.display(),
                 %error,
-                "no file locks here; the config is written without the lock"
+                "no file locks here; the write goes ahead without the lock"
             );
             Ok(None)
         }
@@ -96,7 +102,7 @@ pub(crate) fn hold(config: &Path) -> Result<Option<File>, LockError> {
             ErrorKind::WouldBlock,
             format!(
                 "another process held the lock for more than {} s",
-                WAIT.as_secs()
+                wait.as_secs_f32()
             ),
         ))),
         Err(RecvTimeoutError::Disconnected) => Err(fail(std::io::Error::other(
@@ -107,7 +113,7 @@ pub(crate) fn hold(config: &Path) -> Result<Option<File>, LockError> {
 
 /// A file system that has no locks: `ENOLCK` (NFS without a lock daemon), `ENOTSUP` and
 /// `EOPNOTSUPP` (macOS SMB and some FUSE mounts; one value on Linux), or no lock support at all.
-fn unsupported(error: &std::io::Error) -> bool {
+pub(crate) fn unsupported(error: &std::io::Error) -> bool {
     #[cfg(unix)]
     if let Some(errno) = error.raw_os_error()
         && [libc::ENOLCK, libc::ENOTSUP, libc::EOPNOTSUPP].contains(&errno)

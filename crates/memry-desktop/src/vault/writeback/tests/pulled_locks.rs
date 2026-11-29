@@ -29,7 +29,7 @@ fn read_only(f: &Fixture) -> bool {
 fn tier_and_pass(f: &Fixture) -> (Arc<VaultTier>, Pass) {
     let tier = VaultTier::new(f.store.clone());
     let rows = tier.rows();
-    let session = rows.open(f.vault.clone()).unwrap();
+    let session = rows.open(&f.root, f.vault.clone()).unwrap();
     let pass = Pass::new(
         f.root.clone(),
         f.vault.clone(),

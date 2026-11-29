@@ -34,7 +34,7 @@ mod read;
 mod watched;
 
 use read::Unread;
-use watched::refresh_read_back;
+use watched::{log_watch, refresh_read_back};
 
 const SCOPE: &str = "vault_consumer";
 
@@ -85,8 +85,9 @@ pub(super) struct Applier {
 
 impl Applier {
     pub(super) fn apply(&self, event: VaultEvent) -> Step {
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Step::Done;
+        let mut lane = match self.rows.lane_of(self.session) {
+            Ok(lane) => lane,
+            Err(error) => return Step::from(error),
         };
         match event {
             VaultEvent::Added {
@@ -580,21 +581,5 @@ fn record_file_hash(lane: &Lane<'_>, note_id: &str, had: Option<&str>, now: Opti
             note_id,
             "the file hash was not recorded: {error}"
         );
-    }
-}
-
-fn log_watch(event: &VaultEvent) {
-    match event {
-        VaultEvent::WatchFailed { limit, .. } => {
-            tracing::warn!(scope = SCOPE, limit, "the vault watcher failed");
-        }
-        VaultEvent::Unreachable | VaultEvent::Reachable => {
-            tracing::warn!(
-                scope = SCOPE,
-                kind = event.kind(),
-                "vault reachability changed"
-            );
-        }
-        other => tracing::debug!(scope = SCOPE, kind = other.kind()),
     }
 }

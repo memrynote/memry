@@ -91,8 +91,9 @@ impl Applier {
         let Some(file_type) = file_type_of_extension(&extension(path)) else {
             return Walked::Applied(Step::Done);
         };
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Walked::Applied(Step::Done);
+        let mut lane = match self.rows.lane_of(self.session) {
+            Ok(lane) => lane,
+            Err(error) => return Walked::Applied(Step::from(error)),
         };
         let modified = modified_ms(meta);
         match lane.row_at(path) {
@@ -168,8 +169,9 @@ impl Applier {
 
     /// A file the walk put aside, applied alone as [`Self::walked`] applies a file.
     pub(super) fn found_alone(&self, file: Found, scan: &mut ScanActivity) -> Step {
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Step::Done;
+        let mut lane = match self.rows.lane_of(self.session) {
+            Ok(lane) => lane,
+            Err(error) => return Step::from(error),
         };
         self.found(
             &mut lane,

@@ -21,6 +21,10 @@ pub enum NotesError {
     /// No vault is open, or the one the operation started in closed.
     #[error("no vault is open")]
     Closed,
+    /// Another process (`memrynote-cli`) held the vault's rows past the wait; nothing was
+    /// written.
+    #[error("another program is writing this vault's notes; try again in a moment")]
+    Busy,
     #[error("note not found: {0}")]
     NotFound(String),
     /// The note's file, or a folder on its path, resolves outside the vault.
@@ -220,6 +224,7 @@ impl From<RowError> for NotesError {
             RowError::Closed => Self::Closed,
             RowError::Collision(_) => Self::NameConflict,
             RowError::Storage(error) => Self::Storage(error),
+            RowError::Busy => Self::Busy,
         }
     }
 }
@@ -307,6 +312,7 @@ impl CoreError for NotesError {
     fn kind_and_code(&self) -> (FailureKind, &'static str) {
         match self {
             Self::Closed => (FailureKind::Invalid, "no_vault_open"),
+            Self::Busy => (FailureKind::Storage, "vault_busy"),
             Self::NotFound(_) => (FailureKind::NotFound, "note_not_found"),
             Self::NameConflict | Self::File(NoteFileError::AlreadyExists) => {
                 (FailureKind::Invalid, "name_conflict")

@@ -78,7 +78,7 @@ fn emit<R: Runtime>(app: &AppHandle<R>, fact: Applied) {
         Applied::Added {
             note_id,
             path,
-            source: ChangeSource::Watcher,
+            source: ChangeSource::Watcher | ChangeSource::OtherProcess,
             ..
         } => (note_id, path, Change::Appeared),
         Applied::Changed {
@@ -90,7 +90,7 @@ fn emit<R: Runtime>(app: &AppHandle<R>, fact: Applied) {
         Applied::Removed {
             note_id,
             path,
-            source: ChangeSource::Watcher,
+            source: ChangeSource::Watcher | ChangeSource::OtherProcess,
         } => (note_id, path, Change::Removed),
         _ => return,
     };

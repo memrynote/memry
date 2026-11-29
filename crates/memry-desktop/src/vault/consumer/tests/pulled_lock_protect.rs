@@ -18,7 +18,7 @@ fn a_lock_pulled_off_during_an_attachments_protect_leaves_it_writable() {
     let f = fixture();
     let tier = VaultTier::new(f.store.clone());
     let rows = tier.rows();
-    let session = rows.open(f.vault.clone()).unwrap();
+    let session = rows.open(&f.root, f.vault.clone()).unwrap();
     let applier = applier(&f.root, &f.vault, &f.store, &rows, f.identity.clone());
     let id = f.note();
     Locks::new(&f.root, &f.vault)

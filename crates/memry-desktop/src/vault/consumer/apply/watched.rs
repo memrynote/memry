@@ -1,11 +1,12 @@
 //! A watcher's change of a note's file, and the typing of the windows that have the note open
 //! (`editor::typing`).
 
-use super::super::rows::{Lane, RowStat};
+use super::super::rows::{Lane, RowError, RowStat};
 use super::{Applier, SCOPE, Step};
 use crate::editor::BARRIER_WAIT;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::note_file::{large_file_class, record_large_file};
+use crate::vault::watch::VaultEvent;
 
 impl Applier {
     /// A change that feeds the note's document waits for the typing of its windows first
@@ -31,8 +32,9 @@ impl Applier {
             .editor
             .upgrade()
             .and_then(|editor| editor.hold_typing(note_id, BARRIER_WAIT));
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Step::Done;
+        let mut lane = match self.rows.lane_of(self.session) {
+            Ok(lane) => lane,
+            Err(error) => return Step::from(error),
         };
         self.changed(&mut lane, note_id, path, size, modified_ms, None)
     }
@@ -76,5 +78,32 @@ pub(super) fn refresh_read_back(
     };
     if let Err(error) = lane.refresh(note_id, path, stat) {
         tracing::warn!(scope = SCOPE, note_id, "the row was not refreshed: {error}");
+    }
+}
+
+/// A lane not taken: a lane another process holds past the wait is retried; a closed vault's
+/// fact is done.
+impl From<RowError> for Step {
+    fn from(error: RowError) -> Self {
+        match error {
+            RowError::Busy => Self::Retry(error.to_string()),
+            _ => Self::Done,
+        }
+    }
+}
+
+pub(super) fn log_watch(event: &VaultEvent) {
+    match event {
+        VaultEvent::WatchFailed { limit, .. } => {
+            tracing::warn!(scope = SCOPE, limit, "the vault watcher failed");
+        }
+        VaultEvent::Unreachable | VaultEvent::Reachable => {
+            tracing::warn!(
+                scope = SCOPE,
+                kind = event.kind(),
+                "vault reachability changed"
+            );
+        }
+        other => tracing::debug!(scope = SCOPE, kind = other.kind()),
     }
 }

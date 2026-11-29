@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 
 use super::apply::Applier;
 use super::identity::{DeferIdentity, IdentityCtx, NoteIdentity};
-use super::rows::{RowOwner, RowSession};
+use super::rows::{Lane, RowOwner, RowSession, Settle};
 use super::{AfterWalk, Applied, Consumer, QUEUE_CAPACITY, inbox};
 use crate::editor::EditorHost;
 use crate::journal::folder_follow::follow_after_batch;
@@ -271,7 +271,7 @@ impl VaultTier {
     fn start(&self, vault: &OpenVault) -> Result<Open, String> {
         let session = self
             .rows
-            .open(vault.vault.clone())
+            .open(&vault.path, vault.vault.clone())
             .map_err(|error| error.to_string())?;
         self.own_files.clear();
         let echo = Arc::<EchoGuard>::default();
@@ -363,6 +363,24 @@ impl VaultTier {
                     .lane_of(session)
                     .map_err(|error| error.to_string())?;
                 finish_interrupted(&ctx, &writer, &mut lane, &*identity);
+                drop(lane);
+                // The same finish when another process (`memrynote-cli`) wrote the rows while
+                // this one is open: a move it left cut short is settled by the next lane here.
+                let (root, view, search) = (
+                    vault.path.clone(),
+                    vault.vault.clone(),
+                    vault.search.clone(),
+                );
+                let identity = identity.clone();
+                let settle: Settle = Arc::new(move |lane: &mut Lane<'_>| {
+                    let ctx = IdentityCtx {
+                        root: &root,
+                        vault: &view,
+                        search: &search,
+                    };
+                    finish_interrupted(&ctx, &writer, lane, &*identity);
+                });
+                self.rows.on_foreign_write(session, settle);
                 Ok(())
             });
         if let Err(error) = settled {
