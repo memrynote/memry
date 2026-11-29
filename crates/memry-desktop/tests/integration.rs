@@ -48,6 +48,8 @@ mod agent_mcp;
 mod agent_mcp_http;
 #[path = "agent_mcp_parts.rs"]
 mod agent_mcp_parts;
+#[path = "agent_read_canvas.rs"]
+mod agent_read_canvas;
 #[path = "agent_read_inbox.rs"]
 mod agent_read_inbox;
 #[path = "agent_read_notes.rs"]
@@ -148,6 +150,8 @@ mod calendar_feeds;
 mod calendar_google;
 #[path = "calendar_google_connect.rs"]
 mod calendar_google_connect;
+#[path = "calendar_google_sync.rs"]
+mod calendar_google_sync;
 #[path = "calendar_ics_fetch.rs"]
 mod calendar_ics_fetch;
 #[path = "calendar_settings.rs"]
@@ -247,6 +251,8 @@ mod image_processing;
 mod import_checklist;
 #[path = "import_copy.rs"]
 mod import_copy;
+#[path = "import_imported_note.rs"]
+mod import_imported_note;
 #[path = "import_runner.rs"]
 mod import_runner;
 #[path = "import_task_writes.rs"]

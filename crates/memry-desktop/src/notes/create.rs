@@ -47,6 +47,7 @@
 
 use std::path::Path;
 
+use memry_core::api::notes_write::NotesWriter;
 use memry_core::crdt::errors::CrdtError;
 use memry_core::domain::external_feed::{AppRead, FeedInput, FeedOutcome};
 use memry_core::domain::note_stats::word_count;
@@ -88,6 +89,9 @@ const MAX_TAG_UNITS: usize = 50;
 /// What a create is asked to make.
 #[derive(Debug, Clone, Default)]
 pub struct NewNoteFile {
+    /// A preset id (`NoteCreateInput.id`): an import saves attachments or task rows under it
+    /// before the note exists. `None` mints one.
+    pub id: Option<String>,
     pub title: String,
     pub content: String,
     pub folder: Option<String>,
@@ -223,7 +227,8 @@ impl NotesService {
         let output = write_markdown_note(&frontmatter, &note.content)?;
         let hash = content_hash(&output);
         let properties = (!note.properties.is_empty()).then_some(&note.properties);
-        let id = writer.create_with(
+        let id = writer.create_with_id(
+            note.id.clone().unwrap_or_else(NotesWriter::new_note_id),
             &note.title,
             folder,
             &note.tags,
@@ -516,7 +521,7 @@ pub(crate) fn remove_file(echo: &EchoGuard, root: &Path, rel: &str) {
 }
 
 /// Tombstones the record this create made; the create was queued, so peers get both.
-fn undo_record(writer: &memry_core::api::notes_write::NotesWriter, id: &str) {
+fn undo_record(writer: &NotesWriter, id: &str) {
     if let Err(error) = writer.delete(id.to_owned()) {
         tracing::error!(
             scope = SCOPE,

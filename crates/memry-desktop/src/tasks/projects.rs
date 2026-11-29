@@ -63,6 +63,11 @@ impl TasksService {
         self.store.nested_subtasks()
     }
 
+    /// `resolveImportTarget` ([`memry_core::api::task_store::TaskStore::import_target`]).
+    pub fn import_target(&self) -> Result<Option<String>, StorageError> {
+        self.store.import_target()
+    }
+
     /// `tasks:project-get`.
     pub fn project(&self, id: &str) -> Result<Option<ProjectWithStatusesView>, StorageError> {
         Ok(self.store.project(id)?.map(Into::into))

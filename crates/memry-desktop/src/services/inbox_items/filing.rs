@@ -305,6 +305,7 @@ impl InboxItems {
         }
         let now = Local::now();
         let note = NewNoteFile {
+            id: None,
             title: filed_note::title(item, &now),
             content: filed_note::content(&self.vault, item, &now),
             folder: (!folder.is_empty()).then(|| folder.to_owned()),

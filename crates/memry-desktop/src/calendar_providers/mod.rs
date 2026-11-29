@@ -27,6 +27,7 @@ pub mod eventkit;
 pub mod feeds;
 pub mod google;
 pub mod google_accounts;
+pub mod google_sync;
 pub mod ics_fetch;
 pub mod provider_status;
 pub mod runner;

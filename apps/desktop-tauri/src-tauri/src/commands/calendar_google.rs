@@ -1,6 +1,7 @@
-//! Google's side of `calendar:connect-provider` and `calendar:disconnect-provider`
-//! (`google-provider.ts` `connectGoogle`, `disconnectGoogle`), each one call of
-//! `memry_desktop::calendar_providers::google_accounts::GoogleAccounts`. A refused consent or
+//! Google's side of `calendar:connect-provider`, `calendar:refresh-provider` and
+//! `calendar:disconnect-provider` (`google-provider.ts` `connectGoogle`, `refreshGoogle`,
+//! `disconnectGoogle`), over `memry_desktop::calendar_providers::google_accounts::GoogleAccounts`
+//! and the pull runner (`google_sync::GoogleRunner`). A refused consent or
 //! Google call answers `success: false` with its text, as Electron's `withDb` does; a storage
 //! failure throws, as the CalDAV commands do.
 
@@ -8,8 +9,9 @@ use std::sync::Arc;
 
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
 use memry_desktop::calendar_providers::google::auth::GoogleAuth;
-use memry_desktop::calendar_providers::google::errors::GoogleError;
+use memry_desktop::calendar_providers::google::errors::{GoogleError, GoogleMessage};
 use memry_desktop::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccounts};
+use memry_desktop::calendar_providers::google_sync::{self, GoogleRunner, GoogleSync};
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::locale::LocaleService;
@@ -18,11 +20,12 @@ use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::telemetry::events::Metrics;
 use memry_desktop::telemetry::service::Service;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::calendar_providers::ProviderMutationView;
 use super::error::{CommandError, ErrorKind, log_failure};
 use crate::shell::{external, services};
+use crate::shutdown::ShutdownService;
 
 const SCOPE: &str = "calendar_providers";
 
@@ -63,6 +66,45 @@ fn accounts(app: &AppHandle<Wry>) -> Result<Arc<GoogleAccounts>, CommandError> {
     app.manage(Arc::new(GoogleAccounts::new(auth, identity)));
     // A concurrent first call may have managed its own first; both use the one that won.
     Ok(app.state::<Arc<GoogleAccounts>>().inner().clone())
+}
+
+/// Builds the pull runner on the app's one `GoogleAccounts` and hangs it on the session (open and
+/// close hooks) and on the `stop-schedulers` shutdown step (`startGoogleCalendarSyncRunner` at
+/// launch). At `VaultOpen`, once the keychain, device identity and shutdown service exist.
+pub fn register(app: &AppHandle<Wry>, session: &Session) {
+    let accounts = match accounts(app) {
+        Ok(accounts) => accounts,
+        Err(error) => {
+            tracing::error!(
+                scope = SCOPE,
+                "Google Calendar sync does not run: {}",
+                error.code
+            );
+            return;
+        }
+    };
+    let runner = GoogleRunner::new(
+        GoogleSync::new(accounts),
+        session.clone(),
+        tauri::async_runtime::handle().inner().clone(),
+        google_sync::TICK,
+    );
+    runner.register();
+    if let Err(error) = app
+        .state::<ShutdownService>()
+        .register("stop-schedulers", runner.shutdown_step())
+    {
+        tracing::error!(
+            scope = SCOPE,
+            "the Google Calendar runner has no shutdown step: {error}"
+        );
+    }
+    app.manage(runner);
+}
+
+fn runner(app: &AppHandle<Wry>) -> Option<Arc<GoogleRunner>> {
+    app.try_state::<Arc<GoogleRunner>>()
+        .map(|runner| runner.inner().clone())
 }
 
 /// What the settings form shows for a refused consent or Google call: the
@@ -125,6 +167,10 @@ pub(super) async fn connect(
         .await;
     let error = match outcome {
         Ok(_) => {
+            // Fire and forget: a pass already polling this vault picks the account up.
+            if let Some(runner) = runner(app) {
+                runner.start(open);
+            }
             track(app, "calendar_google_connected", "connected", None);
             None
         }
@@ -145,10 +191,11 @@ pub(super) async fn disconnect(
 ) -> Result<ProviderMutationView, CommandError> {
     const COMMAND: &str = "calendar_disconnect_provider";
     let accounts = accounts(app)?;
-    let count = accounts
-        .disconnect(open, account_id)
-        .await
-        .map_err(|e| thrown(COMMAND, &e))?;
+    let count = match runner(app) {
+        Some(runner) => runner.disconnect(open, account_id).await,
+        None => accounts.disconnect(open, account_id).await,
+    }
+    .map_err(|e| thrown(COMMAND, &e))?;
     track(
         app,
         "calendar_google_disconnected",
@@ -156,4 +203,55 @@ pub(super) async fn disconnect(
         Some(count),
     );
     answer(COMMAND, &accounts, open, None).await
+}
+
+/// `refreshGoogle`: `errors:calendar.googleNotConnected` with no account connected here, else a
+/// pass now. A refused Google call answers `success: false` with its text.
+pub(super) async fn refresh(
+    app: &AppHandle<Wry>,
+    open: &OpenVault,
+) -> Result<ProviderMutationView, CommandError> {
+    const COMMAND: &str = "calendar_refresh_provider";
+    let accounts = accounts(app)?;
+    let Some(runner) = runner(app) else {
+        return Err(CommandError::new(
+            ErrorKind::Internal,
+            "calendar_providers_unavailable",
+            "calendar providers cannot run: no Google Calendar runner",
+        ));
+    };
+    let sync = runner.sync();
+    if !sync
+        .connected(open)
+        .await
+        .map_err(|e| thrown(COMMAND, &e))?
+    {
+        let text = user_text(app, &GoogleError::User(GoogleMessage::NotConnectedHere));
+        return answer(COMMAND, &accounts, open, Some(text)).await;
+    }
+    let error = match sync.sync_now(open).await {
+        Ok(()) => {
+            track(
+                app,
+                "calendar_google_sync_completed",
+                "sync_completed",
+                None,
+            );
+            None
+        }
+        Err(GoogleAccountError::Google(error)) => {
+            tracing::warn!(scope = SCOPE, "Google Calendar refresh failed: {error}");
+            Some(user_text(app, &error))
+        }
+        Err(error) => return Err(thrown(COMMAND, &error)),
+    };
+    answer(COMMAND, &accounts, open, error).await
+}
+
+/// Sign-out (`session-teardown.ts:61-75`, `teardownSession('logout')`): stop, forget every
+/// Google token of the open vault, restart (`GoogleRunner::sign_out`).
+pub async fn sign_out<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(runner) = app.try_state::<Arc<GoogleRunner>>() {
+        runner.inner().clone().sign_out().await;
+    }
 }

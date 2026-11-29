@@ -148,10 +148,9 @@ function envelope(views: TaskListItemView[]): TaskListResponse {
 /**
  * The task commands of Step 21e (`commands/tasks.rs`, `task_writes`, `task_projects`) in the
  * shapes of Electron's `tasks:*` channels. A refusal answers in the `{ success, error }` envelope;
- * a failed bound or storage failure rejects, as each command does. `captureUrlToProject` and
- * `importFilesToProject` have no command yet and still reach `window.api.tasks`.
+ * a failed bound or storage failure rejects, as each command does.
  */
-const ported: Omit<TasksClientAPI, 'captureUrlToProject' | 'importFilesToProject'> = {
+const ported: TasksClientAPI = {
   create: (input) => taskWrite(commands.tasksCreate(input)),
   get: async (id) => {
     const view = await commands.tasksGet(id)
@@ -198,6 +197,15 @@ const ported: Omit<TasksClientAPI, 'captureUrlToProject' | 'importFilesToProject
   unlinkProjectItem: (input) => acknowledged(commands.tasksProjectUnlinkItem(input)),
   listProjectLinks: (projectId) => commands.tasksProjectListLinks(projectId),
   listProjectContents: (projectId) => commands.tasksProjectListContents(projectId),
+  captureUrlToProject: async (input) => {
+    const result = await commands.tasksProjectCaptureUrl(input)
+    return {
+      success: result.success,
+      ...(result.noteId ? { noteId: result.noteId } : {}),
+      ...refusal(result.error)
+    }
+  },
+  importFilesToProject: (input) => commands.tasksProjectImportFiles(input),
   setProjectLinkPinned: (input) => projectWrite(commands.tasksProjectSetLinkPinned(input)),
   setProjectHomeNote: (input) => projectWrite(commands.tasksProjectSetHomeNote(input)),
   listForItem: (itemType, itemId) => commands.tasksProjectListForItem({ itemType, itemId }),

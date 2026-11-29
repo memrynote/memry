@@ -12,6 +12,7 @@
 use memry_core::api::errors::StorageError;
 use memry_core::api::task_store::NewDesktopTask;
 
+use super::checklist::CreatedChecklistTask;
 use super::obsidian_tasks::{ObsidianTaskImport, RepeatFrom};
 use super::sink::{
     ImportedProjectTask, ImportedStatus, ImportedTask, ImportedTickTickTask, ProjectStatus,
@@ -113,6 +114,36 @@ impl ImportTaskWrites {
             tracing::warn!(scope = "import", %error, "reading tasks.nestedSubtasks failed");
             false
         })
+    }
+
+    /// `resolveImportTarget` ([`TasksService::import_target`]). `None` when the vault has no
+    /// live project, or the read fails (logged): the checklist then stays markdown.
+    pub fn import_target(&self) -> Option<String> {
+        self.tasks.import_target().unwrap_or_else(|error| {
+            tracing::warn!(scope = "import", %error, "reading the import target project failed");
+            None
+        })
+    }
+
+    /// `deleteImportedTasks`: takes back the rows one note's checklist step created when the
+    /// note write failed after them. Children first, as `created` lists parents first. Each
+    /// delete is the service's, with its outbox entry and its events; one that fails is
+    /// logged and the others go on.
+    pub fn delete_imported_tasks(&self, note_id: &str, created: &[CreatedChecklistTask]) {
+        for task in created.iter().rev() {
+            match self.tasks.delete(&task.id) {
+                Ok(written) => {
+                    self.publish(written);
+                }
+                Err(error) => tracing::warn!(
+                    scope = "import",
+                    note_id,
+                    task_id = task.id.as_str(),
+                    %error,
+                    "rolling back a checklist task after the note write failed failed"
+                ),
+            }
+        }
     }
 
     /// `getTaskById(db, id) !== undefined`. A read that fails is logged and answers `false`:

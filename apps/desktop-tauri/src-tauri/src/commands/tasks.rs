@@ -28,7 +28,7 @@ use crate::events::{
     broadcast,
 };
 
-fn service<R: Runtime>(app: &AppHandle<R>) -> Result<TasksService, CommandError> {
+pub(super) fn tasks_service<R: Runtime>(app: &AppHandle<R>) -> Result<TasksService, CommandError> {
     let open = open_vault(app)?;
     let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
     TasksService::open(&open, store).map_err(|error| CommandError::from_core(&error))
@@ -47,7 +47,7 @@ where
     F: FnOnce(&TasksService, &AppHandle<R>) -> Result<T, E> + Send + 'static,
 {
     blocking(command, move || {
-        let tasks = service(&app)?;
+        let tasks = tasks_service(&app)?;
         work(&tasks, &app).map_err(|error| CommandError::from_core(&error))
     })
     .await
