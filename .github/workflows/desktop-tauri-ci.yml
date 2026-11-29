@@ -861,9 +861,14 @@ jobs:
           MEMRY_E2E_MODEL_DIR: ${{ runner.temp }}/e2e-models/onnx-community/embeddinggemma-2-ONNX
           MEMRY_TEST_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
         run: |
+          # Both specs are required: a renamed or deleted one fails the leg instead of shrinking it.
           specs=""
           for spec in e2e/specs/notes/semantic-search.e2e.ts e2e/specs/voice-capture.e2e.ts; do
-            if [ -f "apps/desktop-tauri/$spec" ]; then specs="$specs --spec $spec"; fi
+            if [ ! -f "apps/desktop-tauri/$spec" ]; then
+              echo "::error::apps/desktop-tauri/$spec is missing: the model leg requires it (update this list, the case list below and e2e_models_pattern in .github/actions/ci-tier/tier.sh)"
+              exit 1
+            fi
+            specs="$specs --spec $spec"
           done
           dbus-run-session -- bash -c "
             echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
@@ -876,7 +881,6 @@ jobs:
         run: |
           failed=0
           while IFS='|' read -r spec title; do
-            [ -f "$spec" ] || continue
             line=$(grep -hF "name=\"$title\"" test-results/e2e/*.xml || true)
             if [ -z "$line" ] || grep -qE '<skipped/>|<failure' <<<"$line"; then
               echo "::error::$spec: '$title' did not run and pass"
