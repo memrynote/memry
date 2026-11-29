@@ -95,7 +95,8 @@ fn answer(base: &impl Fn(&Seen) -> Reply, seen: &Seen) -> Reply {
         "/calendar/v3/users/me/calendarList" => reply(
             200,
             json!({"items": [
-                {"id": EMAIL, "summary": "Mine", "primary": true},
+                {"id": EMAIL, "summary": "Mine", "timeZone": "Europe/Istanbul",
+                    "backgroundColor": "#112233", "primary": true},
                 {"id": "work@group.calendar.google.com", "summary": "Work"},
             ]}),
         ),
