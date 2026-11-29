@@ -48,6 +48,8 @@ mod agent_mcp;
 mod agent_mcp_http;
 #[path = "agent_mcp_parts.rs"]
 mod agent_mcp_parts;
+#[path = "agent_read_canvas.rs"]
+mod agent_read_canvas;
 #[path = "agent_read_inbox.rs"]
 mod agent_read_inbox;
 #[path = "agent_read_notes.rs"]
