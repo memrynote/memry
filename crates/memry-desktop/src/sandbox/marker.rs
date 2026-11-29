@@ -19,6 +19,14 @@ pub fn sandbox_path(user_data: &Path) -> PathBuf {
     user_data.join(SANDBOX_FOLDER)
 }
 
+/// `isSandboxPath` (`vault/sandbox.ts:25`): `path` is `<user_data>/Sandbox`, compared as written
+/// and, when both exist, resolved, so a link to the sandbox is the sandbox too.
+pub fn is_sandbox(user_data: &Path, path: &Path) -> bool {
+    let sandbox = sandbox_path(user_data);
+    path == sandbox
+        || matches!((path.canonicalize(), sandbox.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
 pub fn marker_path(user_data: &Path) -> PathBuf {
     user_data.join(MARKER_FILE)
 }

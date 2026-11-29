@@ -1,19 +1,26 @@
 //! Sign-out through the IPC a renderer calls (`sync_logout`), on a mock app over a real
-//! `AccountService`, `BillingService` and `memry-config.json`, with the server scripted.
+//! `AccountService`, `BillingService` and `memry-config.json`, with the server scripted, and the
+//! Google Calendar tokens it forgets.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, mpsc};
 
 use crate::support::{MemoryStore, Mocked, WAIT};
-use memry_core::api::errors::TransportError;
+use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
+use memry_core::api::errors::{SecureStoreError, TransportError};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
 };
 use memry_desktop::account::{AccountService, device};
 use memry_desktop::billing::{BillingService, OpenFailed, UrlOpener};
+use memry_desktop::calendar_providers::credentials::ProviderCredentials;
+use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
+use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
+use memry_desktop::calendar_providers::google_sync::{self, GoogleRunner, GoogleSync};
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::registry::AppConfig;
+use memry_desktop::seams::secure_store::GenericSecrets;
 use serde_json::{Value, json};
 use tauri::Manager;
 use tauri::test::MockRuntime;
@@ -78,18 +85,8 @@ impl UrlOpener for NoBrowser {
     }
 }
 
-/// Account A's plan answers after A signed out through `sync_logout`: the next account starts
-/// with no cached verdict and no file limit of A's.
-#[test]
-fn a_plan_answer_landing_after_sync_logout_is_not_kept() {
-    let commands = tauri_specta::Builder::new()
-        .error_handling(tauri_specta::ErrorHandlingMode::Throw)
-        .commands(collect_commands![
-            memry_tauri::commands::sync_account::sync_logout::<MockRuntime>,
-        ]);
-    let mocked = Mocked::open(&[], commands);
-    let dir = tempfile::tempdir().unwrap();
-    let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
+/// A keychain holding a signed-in account.
+fn signed_in() -> Arc<MemoryStore> {
     let keychain = Arc::new(MemoryStore::default());
     for (key, value) in [
         (SecureStoreKey::MasterKey, vec![9; 32]),
@@ -108,6 +105,22 @@ fn a_plan_answer_landing_after_sync_logout_is_not_kept() {
     ] {
         keychain.set(key, value).unwrap();
     }
+    keychain
+}
+
+/// Account A's plan answers after A signed out through `sync_logout`: the next account starts
+/// with no cached verdict and no file limit of A's.
+#[test]
+fn a_plan_answer_landing_after_sync_logout_is_not_kept() {
+    let commands = tauri_specta::Builder::new()
+        .error_handling(tauri_specta::ErrorHandlingMode::Throw)
+        .commands(collect_commands![
+            memry_tauri::commands::sync_account::sync_logout::<MockRuntime>,
+        ]);
+    let mocked = Mocked::open(&[], commands);
+    let dir = tempfile::tempdir().unwrap();
+    let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
+    let keychain = signed_in();
     let (asked, arrived) = mpsc::channel();
     let release = Arc::new(tokio::sync::Notify::new());
     let server = Arc::new(Server {
@@ -148,4 +161,114 @@ fn a_plan_answer_landing_after_sync_logout_is_not_kept() {
     let entitlement = config.read(|c| c.get("sync").and_then(|s| s.get("entitlement")).cloned());
     assert_eq!(entitlement.unwrap_or(Value::Null), Value::Null);
     assert_eq!(billing.max_file_size(), None);
+}
+
+/// Google Calendar's tokens go at sign-out before and whatever the account teardown returns
+/// (`session-teardown.ts:61-75`): here `memry-config.json` is not an object, so the teardown fails.
+#[test]
+fn sync_logout_forgets_google_calendar_tokens_when_the_account_teardown_fails() {
+    let commands = tauri_specta::Builder::new()
+        .error_handling(tauri_specta::ErrorHandlingMode::Throw)
+        .commands(collect_commands![
+            memry_tauri::commands::sync_account::sync_logout::<MockRuntime>,
+        ]);
+    let mocked = Mocked::open(&[], commands);
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("memry-config.json");
+    let config = Arc::new(AppConfig::load(path.clone()));
+    let (asked, _arrived) = mpsc::channel();
+    let server = Arc::new(Server {
+        asked: Mutex::new(asked),
+        release: Arc::new(tokio::sync::Notify::new()),
+    });
+    let account = Arc::new(
+        AccountService::new(
+            server,
+            signed_in(),
+            "https://sync.test".into(),
+            device::descriptor("1.0.0"),
+            config,
+        )
+        .unwrap(),
+    );
+    mocked.webview.manage(account);
+    // Changed under the app and not an object: the teardown's config write refuses.
+    std::fs::write(&path, "[]").unwrap();
+
+    let secrets = Arc::new(Secrets::default());
+    let access = format!("access-token-{EMAIL}");
+    secrets.set_secret(GOOGLE_SERVICE, &access, b"acc").unwrap();
+    let auth = GoogleAuth::new(
+        GoogleClientConfig {
+            client_id: Some("cid.apps.googleusercontent.com".into()),
+            client_secret: None,
+        },
+        memry_desktop::http::client(),
+        Arc::new(ProviderCredentials::new(secrets.clone(), None)),
+    );
+    let session = mocked.session().inner().clone();
+    let open = session.current().unwrap();
+    open.vault
+        .calendar(mocked.store.clone())
+        .unwrap()
+        .google_connect(
+            EMAIL.into(),
+            None,
+            CalendarGoogleCalendar {
+                id: EMAIL.into(),
+                title: "Mine".into(),
+                timezone: None,
+                color: None,
+                is_primary: true,
+            },
+            Vec::new(),
+            "UTC".into(),
+        )
+        .unwrap();
+    drop(open);
+    let accounts = Arc::new(GoogleAccounts::new(auth, mocked.store.clone()));
+    let runner = GoogleRunner::new(
+        GoogleSync::new(accounts),
+        session,
+        tauri::async_runtime::handle().inner().clone(),
+        google_sync::TICK,
+    );
+    mocked.webview.manage(runner);
+
+    assert!(mocked.invoke("sync_logout", json!({})).is_err());
+    assert_eq!(secrets.get_secret(GOOGLE_SERVICE, &access).unwrap(), None);
+}
+
+const EMAIL: &str = "me@example.com";
+const GOOGLE_SERVICE: &str = "com.memrynote.memry.calendar.google";
+
+#[derive(Default)]
+struct Secrets(Mutex<HashMap<(String, String), Vec<u8>>>);
+
+impl GenericSecrets for Secrets {
+    fn get_secret(
+        &self,
+        service: &str,
+        account: &str,
+    ) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        let key = (service.to_owned(), account.to_owned());
+        Ok(self.0.lock().unwrap().get(&key).cloned())
+    }
+
+    fn set_secret(
+        &self,
+        service: &str,
+        account: &str,
+        value: &[u8],
+    ) -> Result<(), SecureStoreError> {
+        let key = (service.to_owned(), account.to_owned());
+        self.0.lock().unwrap().insert(key, value.to_vec());
+        Ok(())
+    }
+
+    fn delete_secret(&self, service: &str, account: &str) -> Result<(), SecureStoreError> {
+        let key = (service.to_owned(), account.to_owned());
+        self.0.lock().unwrap().remove(&key);
+        Ok(())
+    }
 }

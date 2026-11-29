@@ -13,7 +13,7 @@ pub(super) fn open(label: &str) -> (AppSettings, TempDir) {
     (AppSettings::for_test(db, "device-b"), dir)
 }
 
-fn patch(value: Value) -> Map<String, Value> {
+pub(super) fn patch(value: Value) -> Map<String, Value> {
     value.as_object().expect("an object").clone()
 }
 

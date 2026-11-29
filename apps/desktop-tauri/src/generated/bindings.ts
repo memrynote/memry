@@ -997,6 +997,11 @@ export const commands = {
 	 *  that is not here (the note stays kept).
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
+	/**
+	 *  Generates the sandbox vault when it is missing, left over from another app version, or
+	 *  `reset`, and resolves to its path. Switching into it stays `vault_switch`.
+	 */
+	vaultPrepareSandbox: (reset: boolean | null) => __TAURI_INVOKE<PrepareSandboxResponse>("vault_prepare_sandbox", { reset }),
 	/**  `inbox:retry-transcription`: transcribes a voice memo again and resolves when it is done. */
 	inboxRetryTranscription: (itemId: string) => __TAURI_INVOKE<TranscriptionResult>("inbox_retry_transcription", { itemId }),
 	/**
@@ -1120,6 +1125,10 @@ export const commands = {
 	tasksUnarchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_unarchive", { id }),
 	tasksUncomplete: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_uncomplete", { id }),
 	tasksUpdate: (input: TaskUpdateInput) => __TAURI_INVOKE<TaskMutation>("tasks_update", { input }),
+	/**  `tasks:project-capture-url`. */
+	tasksProjectCaptureUrl: (input: ProjectCaptureUrlInput) => __TAURI_INVOKE<CaptureUrlResult>("tasks_project_capture_url", { input }),
+	/**  `tasks:project-import-files`. */
+	tasksProjectImportFiles: (input: ProjectImportFilesInput) => __TAURI_INVOKE<ImportFilesToProjectResult>("tasks_project_import_files", { input }),
 	tasksProjectArchive: (id: string) => __TAURI_INVOKE<ProjectMutation>("tasks_project_archive", { id }),
 	tasksProjectCreate: (input: ProjectCreateInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_create", { input }),
 	tasksProjectDelete: (id: string) => __TAURI_INVOKE<ProjectMutation>("tasks_project_delete", { id }),
@@ -2500,6 +2509,13 @@ export type CaptureTextInput = {
 	source?: string | null,
 };
 
+/**  `CaptureUrlResult`. */
+export type CaptureUrlResult = {
+	success: boolean,
+	noteId?: string | null,
+	error?: string | null,
+};
+
 /**  A category's slot after a drag. */
 export type CategoryOrderInput = {
 	id: string,
@@ -3326,6 +3342,13 @@ export type ImportFilesResult = {
 	failed: number,
 	errors: string[],
 	importedFiles: ImportedFileInfo[],
+};
+
+/**  `ImportFilesToProjectResult`. */
+export type ImportFilesToProjectResult = {
+	success: boolean,
+	linked: string[],
+	failed: ProjectImportFailure[],
 };
 
 /**
@@ -4592,6 +4615,11 @@ export type PortalsUsageChangedEvent = {
 	noteIds: string[],
 };
 
+/**  `PrepareSandboxResponse` (`packages/contracts/src/vault-api.ts:172`). */
+export type PrepareSandboxResponse = {
+	path: string,
+};
+
 /**  `PRESET_KEYS`. */
 export type PresetKey = "person" | "company" | "meeting" | "book";
 
@@ -4627,6 +4655,12 @@ export type PreviewTagView = {
 	color: string,
 };
 
+/**  `ProjectCaptureUrlSchema`. */
+export type ProjectCaptureUrlInput = {
+	projectId: string,
+	url: string,
+};
+
 /**  `ProjectContents['counts']`. */
 export type ProjectContentCounts = {
 	notes: number,
@@ -4659,6 +4693,22 @@ export type ProjectCreatedEvent = {
 /**  A project was deleted with its tasks (`tasks:project-deleted`). */
 export type ProjectDeletedEvent = {
 	id: string,
+};
+
+/**
+ *  One entry of `ImportFilesToProjectResult.failed`: `path` is empty for a file the copy never
+ *  placed.
+ */
+export type ProjectImportFailure = {
+	path: string,
+	error: string,
+};
+
+/**  `ProjectImportFilesSchema`. */
+export type ProjectImportFilesInput = {
+	projectId: string,
+	sourcePaths: string[],
+	plainChecklists?: boolean | null,
 };
 
 /**  `ProjectLinkItemSchema`; `itemType` is `note`, `calendar_event` or `file`. */

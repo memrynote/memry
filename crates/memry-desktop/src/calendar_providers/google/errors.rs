@@ -15,6 +15,8 @@ pub enum GoogleMessage {
     AccessDenied,
     TemporarilyUnavailable,
     RequestRejected,
+    /// `errors:calendar.googleNotConnected`: a refresh with no account connected here.
+    NotConnectedHere,
 }
 
 impl GoogleMessage {
@@ -27,6 +29,7 @@ impl GoogleMessage {
             Self::AccessDenied => "errors:googleCalendar.accessDenied",
             Self::TemporarilyUnavailable => "errors:googleCalendar.temporarilyUnavailable",
             Self::RequestRejected => "errors:googleCalendar.requestRejected",
+            Self::NotConnectedHere => "errors:calendar.googleNotConnected",
         }
     }
 
@@ -196,6 +199,7 @@ mod tests {
             AccessDenied,
             TemporarilyUnavailable,
             RequestRejected,
+            NotConnectedHere,
         ] {
             assert!(!message.text("en").starts_with("errors:"), "{message:?}");
         }
