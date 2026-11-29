@@ -51,6 +51,8 @@ mod folders;
 mod inbox;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
+#[path = "inbox_query.rs"]
+mod inbox_query;
 #[path = "ipc_round_trip.rs"]
 mod ipc_round_trip;
 #[path = "journal.rs"]

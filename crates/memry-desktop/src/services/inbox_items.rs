@@ -1,5 +1,5 @@
 //! The inbox capture and read commands of `ipc/inbox-handlers.ts` and `inbox-query-handlers.ts`
-//! (`inbox:captureText`, `inbox:list`, `inbox:get`), over the core's `Inbox`. The rows are the
+//! (`inbox:captureText`, `inbox:list`, `inbox:get`; the other reads are in `queries.rs`), over the core's `Inbox`. The rows are the
 //! core's; this module checks desktop's request schemas (`CaptureTextSchema`, `InboxListSchema`)
 //! and shapes each row as desktop's `toInboxItem` / `toListItem` (`inbox/domain.ts`).
 
@@ -11,7 +11,7 @@ use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::api::inbox::Inbox;
 use memry_core::api::inbox_records::InboxItemRecord;
 use memry_core::api::search::Search;
-use memry_core::api::settings::Settings;
+use memry_core::domain::app_settings::AppSettings;
 use memry_core::seams::secure_store::SecureStore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,7 +19,8 @@ use serde_json::Value;
 use crate::session::OpenVault;
 use crate::vault::embeds::memry_file_url;
 
-/// `inbox.staleThresholdDays` (`inbox/stats.ts`), read on every row as desktop's `isStale`.
+/// `inbox.staleThresholdDays` (`inbox/stats.ts`), a device-local setting as on Electron, read on
+/// every row as desktop's `isStale`.
 pub const STALE_THRESHOLD_KEY: &str = "inbox.staleThresholdDays";
 /// `DEFAULT_STALE_DAYS`.
 pub const DEFAULT_STALE_DAYS: i64 = 7;
@@ -310,25 +311,6 @@ impl ItemShape<'_> {
     }
 }
 
-/// `readStaleThreshold`: the stored whole number of days in 1..=365, else the default.
-pub fn stale_days(settings: &Settings) -> i64 {
-    let stored = settings.get(STALE_THRESHOLD_KEY.to_owned());
-    let days = match stored {
-        Ok(Some(json)) => match serde_json::from_str::<Value>(&json) {
-            Ok(Value::Number(n)) => n.as_f64().map(|days| days.trunc() as i64),
-            Ok(Value::String(text)) => text.trim().parse::<i64>().ok(),
-            _ => None,
-        },
-        Ok(None) => None,
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "stale threshold unreadable: the default holds");
-            None
-        }
-    };
-    days.filter(|days| (1..=365).contains(days))
-        .unwrap_or(DEFAULT_STALE_DAYS)
-}
-
 fn invalid(what: impl Into<String>) -> StorageError {
     StorageError::Invalid { what: what.into() }
 }
@@ -468,18 +450,20 @@ pub struct InboxItems {
     inbox: Arc<Inbox>,
     search: Arc<Search>,
     vault: PathBuf,
+    local: AppSettings,
     stale_days: i64,
 }
 
 impl InboxItems {
     /// Writes go under the device identity in `store`, as every inbox write.
     pub fn open(open: &OpenVault, store: Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let settings = open.vault.settings(store.clone())?;
+        let local = open.vault.app_settings(store.clone())?;
         Ok(Self {
             inbox: open.vault.inbox(store)?,
             search: open.search.clone(),
             vault: open.path.clone(),
-            stale_days: stale_days(&settings),
+            stale_days: queries::stale_threshold(&local),
+            local,
         })
     }
 
@@ -524,7 +508,13 @@ impl InboxItems {
 }
 
 mod crud;
+mod queries;
 #[cfg(test)]
 mod tests;
 
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};
+pub use queries::{
+    CapturePatternView, FilingHistoryEntryView, FilingHistoryInput, FilingHistoryResponse,
+    InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,
+    InboxStatsView, InboxSuccess, InboxTagCount, InboxTypeShare, ListArchivedInput,
+};
