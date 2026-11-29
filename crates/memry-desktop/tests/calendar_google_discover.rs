@@ -12,6 +12,8 @@ use std::sync::{Arc, Mutex};
 use memry_core::api::calendar::VaultCalendar;
 use memry_core::api::calendar_providers::CalendarFeedZones;
 use memry_core::api::calendar_records::{CalendarEventDraft, CalendarSourceRecord, CalendarZone};
+use memry_core::domain::calendar_items::SOURCE_TYPE;
+use memry_core::storage::repositories::{Change, sync_items};
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_sync::{CalendarChange, GoogleSync};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
@@ -27,6 +29,7 @@ use crate::device_key::with_device_key;
 const LIST: &str = "/calendar/v3/users/me/calendarList";
 const PRIMARY: &str = "/calendar/v3/calendars/me%40example.com/events";
 const WORK_ID: &str = "work@group.calendar.google.com";
+const WORK: &str = "/calendar/v3/calendars/work%40group.calendar.google.com/events";
 const TEAM_ID: &str = "team@group.calendar.google.com";
 const TEAM: &str = "/calendar/v3/calendars/team%40group.calendar.google.com/events";
 
@@ -379,6 +382,100 @@ async fn a_refused_calendar_list_changes_no_row_and_the_pull_goes_on() {
     assert_eq!(after, before, "only the pull touched the primary's row");
     assert_eq!(rig.fake.seen(LIST).len(), 2, "connect and this pass listed");
     assert_eq!(rig.fake.seen(PRIMARY).len(), 1);
+}
+
+/// :175-179: a calendar the list revives pulls in full. A build before #4022 archived a
+/// calendar with its events purged but its cursor kept (today's disconnect clears it in
+/// `purge_mirrors`); an incremental pull from that cursor would leave the events missing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_calendar_the_list_revives_pulls_in_full() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    select(&open, WORK_ID, true).await;
+    rig.sync.sync_now(&open).await.unwrap();
+    let id = source(&open, WORK_ID).id;
+    let kept: Option<String> = open
+        .vault
+        .db_handle()
+        .call_blocking(move |conn| {
+            let tx = conn.unchecked_transaction().unwrap();
+            sync_items::apply_local_edit_in(
+                &tx,
+                SOURCE_TYPE,
+                &id,
+                &[("archivedAt", Change::Set(json!("2026-03-08T00:00:00.000Z")))],
+                1_773_000_000_000,
+            )?;
+            tx.commit().unwrap();
+            Ok(conn
+                .query_row(
+                    "SELECT sync_cursor FROM calendar_sources WHERE id = ?1",
+                    [&id],
+                    |row| row.get(0),
+                )
+                .unwrap())
+        })
+        .unwrap();
+    assert_eq!(kept.as_deref(), Some("s"), "archived with its cursor");
+    let pulled = rig.fake.seen(WORK).len();
+    let cursor_at_pull: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
+    let (reader, cursors) = (calendar(&open), cursor_at_pull.clone());
+    *rig.hook.lock().unwrap() = Some(Arc::new(move |path: &str| {
+        if path == WORK {
+            let work = reader
+                .sources()
+                .unwrap()
+                .into_iter()
+                .find(|s| s.remote_id == WORK_ID);
+            cursors
+                .lock()
+                .unwrap()
+                .push(work.and_then(|s| s.sync_cursor));
+        }
+    }));
+
+    rig.sync.sync_now(&open).await.unwrap();
+    let revived = source(&open, WORK_ID);
+    assert!(
+        revived.is_selected,
+        "the revived row keeps the user's choice"
+    );
+    assert_eq!(
+        cursor_at_pull.lock().unwrap().first(),
+        Some(&None),
+        "the revived row's cursor is cleared before its pull"
+    );
+    let calls = rig.fake.seen(WORK);
+    assert_eq!(query(&calls[pulled], "syncToken"), None);
+    assert!(
+        query(&calls[pulled], "timeMin").is_some(),
+        "the revived calendar pulls in full"
+    );
+}
+
+/// Departure from :170 (`timezone: remote.timezone ?? deviceZone`): a calendar Google lists
+/// with no zone keeps the zone its row has, and the row is not rewritten or named.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_calendar_listed_without_a_zone_keeps_its_stored_zone() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let team = json!({"id": TEAM_ID, "summary": "Team", "backgroundColor": "#00ff00"});
+    let mut zoned = team.clone();
+    zoned["timeZone"] = json!("Pacific/Chatham");
+    rig.set(|g| g.list.1.push(zoned));
+    rig.sync.sync_now(&open).await.unwrap();
+    let before = source(&open, TEAM_ID);
+    assert_eq!(before.timezone.as_deref(), Some("Pacific/Chatham"));
+    rig.take_changes();
+    rig.set(|g| g.list.1[2] = team);
+
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(source(&open, TEAM_ID), before, "the row is not rewritten");
+    assert!(
+        !rig.take_changes()
+            .contains(&CalendarChange::Source(before.id)),
+        "the unchanged row is not named"
+    );
 }
 
 /// :155-157 (#2516, #2555): a disconnect landing while the list is in flight revives no row.
