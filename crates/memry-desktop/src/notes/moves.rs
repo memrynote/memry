@@ -237,17 +237,23 @@ impl NotesService {
             return Err(error);
         }
         let markdown = row.file_type == FileType::Markdown.as_str();
-        let names = |title: &str, path: &str| Named {
+        let names = |title: &str, path: &str, file_stem: Option<String>| Named {
             path: path.to_owned(),
             link: LinkNames {
                 title: title.to_owned(),
                 folder: path.rsplit_once('/').map(|(folder, _)| folder.to_owned()),
                 markdown,
+                file_stem,
             },
         };
+        // [`free_target`] numbered the file (`Shelf/alpha 1.md`): the folder and title name the
+        // note holding the name too, so a path link spells the file, as Electron's does (#6074).
+        let numbered = new.rsplit('/').next() != Some(name.as_str());
+        let file_stem =
+            (markdown && numbered).then(|| new[..new.len() - extension_of(&new).len()].to_owned());
         let renamed = keeps_kind.then(|| {
-            let to = names(moved.title.unwrap_or(&listed.title), &new);
-            (names(&listed.title, &old), to)
+            let to = names(moved.title.unwrap_or(&listed.title), &new, file_stem);
+            (names(&listed.title, &old, None), to)
         });
         lane.publish(Applied::Renamed {
             note_id: note_id.to_owned(),

@@ -245,6 +245,7 @@ impl NotesService {
                     title: note.title.clone(),
                     folder: path.rsplit_once('/').map(|(folder, _)| folder.to_owned()),
                     markdown: note.markdown,
+                    file_stem: None,
                 },
             };
             self.rewrite_inbound(open, &note.note_id, &names(&note.old), &names(&note.new));
