@@ -75,6 +75,12 @@ outputs:
   e2e_only:
     description: True on a tiered PR (without full-ci) or merge_group when every changed file is under apps/desktop-tauri/e2e/ (allows skipping debug/renderer builds and reusing a prebuilt e2e binary)
     value: ${{ steps.tier.outputs.e2e_only }}
+  e2e_models:
+    description: >-
+      The Desktop Tauri e2e model leg runs (the specs that need the embedding and Whisper models): on a
+      tiered PR and in the merge queue when the diff can change search, embeddings or voice, on the
+      scheduled post-merge run, and on every other full run
+    value: ${{ steps.tier.outputs.e2e_models }}
   post_merge:
     description: >-
       `covered` for a push to feat/tauri-v2 whose SHA passed this workflow in the merge queue and

@@ -23,6 +23,7 @@ on:
       - '.github/actions/ci-tier/**'
       - '.github/actions/free-disk/**'
       - '.github/actions/libsodium-dist/**'
+      - '.github/actions/ort-static/**'
       - '.github/actions/paths-changed/**'
       - '.github/actions/setup-pnpm/**'
       - '.github/actions/tesseract-sources/**'
@@ -89,6 +90,7 @@ jobs:
       intel: ${{ steps.tier.outputs.intel }}
       macos: ${{ steps.tier.outputs.macos }}
       e2e_only: ${{ steps.tier.outputs.e2e_only }}
+      e2e_models: ${{ steps.tier.outputs.e2e_models }}
       build_matrix: ${{ steps.matrix.outputs.build }}
       e2e_build_linux: ${{ steps.matrix.outputs.e2e_build_linux }}
       e2e_linux: ${{ steps.matrix.outputs.e2e_linux }}
@@ -155,7 +157,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|paths-changed|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal)/)'
+          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal)/)'
 
   static:
     name: Static checks
@@ -787,6 +789,188 @@ jobs:
         shell: bash
     steps: *e2e-steps
 
+  # The specs that need the real models (#3540, #3541): semantic search and similar notes on the
+  # embedding model, and local transcription on Whisper. Its own job, so the 8 Linux shards keep
+  # their time: it builds the e2e app and a memry-ml-worker with `embed` and `transcribe` beside it,
+  # and seeds the models from e2e/models.lock (pinned revisions, sha256 checked; cached under the
+  # lock's hash). The tier runs it for a diff that can change search, embeddings or voice (tier.sh
+  # `e2e_models`), and on the 6-hourly schedule of feat/tauri-v2.
+  e2e-models:
+    name: E2E model specs (linux-x64)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && needs.plan.outputs.e2e_models == 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    # The linux-x64 values of *build-env, so the cargo flags match the e2e build's.
+    env:
+      VITE_MEMRY_DEV_API_PROXY: '1'
+      RUSTFLAGS: -D warnings
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Linux system libraries
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with:
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
+
+      - name: Install mold
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      # memry-ml links ONNX Runtime statically (crates/AGENTS.md, ONNX Runtime).
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - name: Cache cargo
+        id: cargo-cache
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ubuntu-22.04-checks-lint-and-test
+          add-job-id-key: false
+          save-if: false
+
+      - name: Drop a partial cargo cache
+        if: steps.cargo-cache.outcome == 'failure'
+        run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+
+      - name: Build (e2e)
+        env:
+          VITE_MEMRY_E2E: '1'
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json
+
+      # Built from crates/ so its .cargo/config.toml (whisper.cpp's `[env]`) applies; it lands beside
+      # the app in crates/target/debug, where a dev build looks for it. pdfium for the `pdf` feature
+      # the binary requires goes under the checkout's resources (`resource_dir`, ml_worker.rs).
+      - name: Build memry-ml-worker (embed, transcribe) and fetch pdfium
+        run: |
+          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,embed,transcribe)
+          node scripts/fetch-pdfium.mjs --target linux-x64
+
+      - name: Restore the models
+        id: models-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/e2e-models
+          key: e2e-models-${{ hashFiles('apps/desktop-tauri/e2e/models.lock') }}
+
+      # Downloads only on a cache miss; checks every file against its pin either way.
+      - name: Fetch and check the models
+        working-directory: ${{ runner.temp }}/
+        run: |
+          grep -v '^#' "$GITHUB_WORKSPACE/apps/desktop-tauri/e2e/models.lock" | while read -r sum size repo revision file; do
+            dest="e2e-models/$repo/$file"
+            if [ ! -f "$dest" ]; then
+              mkdir -p "$(dirname "$dest")"
+              curl -fsSL --retry 3 -o "$dest" "https://huggingface.co/$repo/resolve/$revision/$file"
+            fi
+            if [ "$(stat -c %s "$dest")" != "$size" ] || [ "$(sha256sum "$dest" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$repo/$file does not match its pin in e2e/models.lock"
+              exit 1
+            fi
+          done
+
+      - name: Save the models
+        if: steps.models-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/e2e-models
+          key: e2e-models-${{ hashFiles('apps/desktop-tauri/e2e/models.lock') }}
+
+      - name: E2E model specs
+        env:
+          MEMRY_E2E_BINARY: ${{ github.workspace }}/crates/target/debug/memrynote
+          MEMRY_E2E_WORKERS: '2'
+          MEMRY_E2E_DISPLAY_PER_APP: '1'
+          # A missing worker or model fails the semantic specs instead of skipping them.
+          MEMRY_E2E_SEMANTIC: '1'
+          MEMRY_E2E_MODEL_DIR: ${{ runner.temp }}/e2e-models/onnx-community/embeddinggemma-2-ONNX
+          MEMRY_TEST_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
+        run: |
+          specs=""
+          for spec in e2e/specs/notes/semantic-search.e2e.ts e2e/specs/voice-capture.e2e.ts; do
+            if [ -f "apps/desktop-tauri/$spec" ]; then specs="$specs --spec $spec"; fi
+          done
+          dbus-run-session -- bash -c "
+            echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop-tauri test:e2e $specs
+          "
+
+      # A model case that skipped would pass the step above: each must have run and passed.
+      - name: Every model case ran
+        working-directory: apps/desktop-tauri
+        run: |
+          failed=0
+          while IFS='|' read -r spec title; do
+            [ -f "$spec" ] || continue
+            line=$(grep -hF "name=\"$title\"" test-results/e2e/*.xml || true)
+            if [ -z "$line" ] || grep -qE '<skipped/>|<failure' <<<"$line"; then
+              echo "::error::$spec: '$title' did not run and pass"
+              failed=1
+            else
+              echo "ran: $title"
+            fi
+          done <<'EOF'
+          e2e/specs/notes/semantic-search.e2e.ts|a note is found by meaning with no shared word
+          e2e/specs/notes/semantic-search.e2e.ts|the similar notes list shows a note on the same topic
+          e2e/specs/voice-capture.e2e.ts|the local model transcribes the recording
+          EOF
+          exit "$failed"
+
+      - name: Purge leaked e2e keychain items
+        if: always()
+        run: pnpm --filter @memry/desktop-tauri keychain:purge-e2e || true
+
+      - name: Upload e2e results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-linux-x64-models
+          path: apps/desktop-tauri/test-results/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The one check name a ruleset requires for this workflow (merge queue, #3517). Matrix legs and
   # fast/full tiers change which jobs exist; this name does not. A skipped job counts as passed.
   # Runs only for feat/tauri-v2, the PRs stacked on it and the merge queue, so main and its PRs see
@@ -802,7 +986,8 @@ jobs:
         e2e-build-linux,
         e2e-linux,
         e2e-build-windows,
-        e2e-windows
+        e2e-windows,
+        e2e-models
       ]
     # Skipped (not red) in noop runs: the merge queue is the authoritative gate.
     if: ${{ always() && !((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main') || github.ref == 'refs/heads/feat/tauri-v2') }}

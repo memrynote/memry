@@ -489,14 +489,16 @@ pub fn mark_failed(conn: &Connection, target: &Target, error: &str) -> Result<()
 
 /// `applyProviderDelete`: the remote event of a bound item is gone. The
 /// Memry event is deleted, a task unscheduled; the binding retires. Bound
-/// reminders and inbox snoozes are left to desktop (§6 CL074).
+/// reminders and inbox snoozes are left to desktop (§6 CL074). True when a
+/// live Memry event was deleted.
 pub fn apply_remote_delete(
     conn: &Connection,
     target: &Target,
     binding_id: &str,
     device_id: &str,
     now_ms: i64,
-) -> Result<(), StorageError> {
+) -> Result<bool, StorageError> {
+    let mut deleted = false;
     match target.source_type.as_str() {
         "event" => {
             if crate::domain::calendar_items::write::live_payload(
@@ -512,6 +514,7 @@ pub fn apply_remote_delete(
                     device_id,
                     now_ms,
                 )?;
+                deleted = true;
             }
         }
         "task" => {
@@ -521,5 +524,6 @@ pub fn apply_remote_delete(
         _ => {}
     }
     bindings::record_delete(conn, binding_id, device_id, now_ms)?;
-    dequeue(conn, target)
+    dequeue(conn, target)?;
+    Ok(deleted)
 }

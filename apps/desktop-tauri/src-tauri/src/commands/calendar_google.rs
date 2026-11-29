@@ -3,7 +3,8 @@
 //! `disconnectGoogle`), over `memry_desktop::calendar_providers::google_accounts::GoogleAccounts`
 //! and the pull runner (`google_sync::GoogleRunner`). A refused consent or
 //! Google call answers `success: false` with its text, as Electron's `withDb` does; a storage
-//! failure throws, as the CalDAV commands do.
+//! failure throws, as the CalDAV commands do. A wake and a main-window focus trigger a pass, and
+//! a pass that wrote a calendar sends `CalendarChangedEvent` (`google-sync-runner.ts`).
 
 use std::sync::Arc;
 
@@ -11,7 +12,9 @@ use memry_desktop::calendar_providers::credentials::ProviderCredentials;
 use memry_desktop::calendar_providers::google::auth::GoogleAuth;
 use memry_desktop::calendar_providers::google::errors::{GoogleError, GoogleMessage};
 use memry_desktop::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccounts};
-use memry_desktop::calendar_providers::google_sync::{self, GoogleRunner, GoogleSync};
+use memry_desktop::calendar_providers::google_sync::{
+    self, CalendarChange, GoogleRunner, GoogleSync, OnCalendarChanged, Trigger,
+};
 use memry_desktop::config::RuntimeConfig;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::locale::LocaleService;
@@ -24,6 +27,8 @@ use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::calendar_providers::ProviderMutationView;
 use super::error::{CommandError, ErrorKind, log_failure};
+use crate::events::{CalendarChangeEntityType, CalendarChangedEvent, broadcast};
+use crate::power::PowerMonitor;
 use crate::shell::{external, services};
 use crate::shutdown::ShutdownService;
 
@@ -70,7 +75,8 @@ fn accounts(app: &AppHandle<Wry>) -> Result<Arc<GoogleAccounts>, CommandError> {
 
 /// Builds the pull runner on the app's one `GoogleAccounts` and hangs it on the session (open and
 /// close hooks) and on the `stop-schedulers` shutdown step (`startGoogleCalendarSyncRunner` at
-/// launch). At `VaultOpen`, once the keychain, device identity and shutdown service exist.
+/// launch), and on the power monitor's wakes. At `VaultOpen`, once the keychain, device identity
+/// and shutdown service exist.
 pub fn register(app: &AppHandle<Wry>, session: &Session) {
     let accounts = match accounts(app) {
         Ok(accounts) => accounts,
@@ -84,7 +90,7 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
         }
     };
     let runner = GoogleRunner::new(
-        GoogleSync::new(accounts),
+        GoogleSync::new(accounts, on_calendar_changed(app.clone())),
         session.clone(),
         tauri::async_runtime::handle().inner().clone(),
         google_sync::TICK,
@@ -99,7 +105,29 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
             "the Google Calendar runner has no shutdown step: {error}"
         );
     }
+    if let Some(power) = app.try_state::<PowerMonitor>() {
+        runner.listen(power.subscribe());
+    }
     app.manage(runner);
+}
+
+/// `emitCalendarChanged({ entityType, id })` for each calendar a pass listed or wrote a failure
+/// to, and each Memry event it wrote a Google edit onto.
+pub fn on_calendar_changed<R: Runtime>(app: AppHandle<R>) -> OnCalendarChanged {
+    Arc::new(move |change| {
+        let (entity_type, id) = match change {
+            CalendarChange::Source(id) => (CalendarChangeEntityType::CalendarSource, id),
+            CalendarChange::Event(id) => (CalendarChangeEntityType::CalendarEvent, id),
+        };
+        broadcast(&app, CalendarChangedEvent { entity_type, id });
+    })
+}
+
+/// The main window gained focus (`mainWindow.on('focus')`, `triggerGoogleCalendarSyncNow`).
+pub fn on_focus(app: &AppHandle<Wry>) {
+    if let Some(runner) = runner(app) {
+        runner.trigger(Trigger::Focus);
+    }
 }
 
 fn runner(app: &AppHandle<Wry>) -> Option<Arc<GoogleRunner>> {
