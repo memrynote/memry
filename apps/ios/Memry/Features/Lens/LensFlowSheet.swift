@@ -54,6 +54,10 @@ struct LensFlowSheet: View {
         onCancel: (() -> Void)? = nil,
         onSaved: @escaping (LensReceipt) -> Void
     ) {
+        #if DEBUG
+        let availability: any LensCaptureAvailability =
+            LensFixture.text == nil ? availability : LensFixtureAvailability()
+        #endif
         _flow = State(initialValue: LensFlowController(model: model, availability: availability))
         self.folders = folders
         self.notes = notes
@@ -156,6 +160,21 @@ struct LensFlowSheet: View {
 
     @ViewBuilder
     private func fullScreenCaptureView(for source: LensFullScreenCapture) -> some View {
+        #if DEBUG
+        if let text = LensFixture.text {
+            LensFixtureCamera(text: text) { page in
+                model.appendPages([page], from: source == .documentScan ? .documentScan : .cameraPhoto)
+            }
+        } else {
+            systemCaptureView(for: source)
+        }
+        #else
+        systemCaptureView(for: source)
+        #endif
+    }
+
+    @ViewBuilder
+    private func systemCaptureView(for source: LensFullScreenCapture) -> some View {
         switch source {
         case .documentScan:
             NoteDocumentScanner { scanned in
