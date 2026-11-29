@@ -13,99 +13,44 @@ struct AppLinkParsingTests {
         let raw: String
         let expected: AppLink
         let built: String
+        init(_ raw: String, _ destination: AppLink.Destination, _ built: String? = nil) {
+            self.raw = raw
+            self.expected = AppLink(destination: destination)
+            self.built = built ?? raw
+        }
     }
 
     private static let supportedCases: [Case] = [
-        Case(raw: "memry://task/t-1", expected: AppLink(destination: .task(id: "t-1")), built: "memry://task/t-1"),
+        Case("memry://task/t-1", .task(id: "t-1")),
+        Case("memry://project/p-1", .project(id: "p-1")),
+        Case("memry://note/n-1", .note(id: "n-1")),
+        Case("memry://journal/2026-09-24", .journalDay(date: "2026-09-24")),
+        Case("memry://journal/today", .journalToday),
+        Case("memry://journal", .journalToday, "memry://journal/today"),
+        Case("memry://inbox/i-1", .inboxItem(id: "i-1")),
+        Case("memry://inbox", .inbox),
+        Case("memry://calendar?date=2026-09-24&event=event:abc", .calendar(date: "2026-09-24", event: "event:abc")),
         Case(
-            raw: "memry://project/p-1",
-            expected: AppLink(destination: .project(id: "p-1")),
-            built: "memry://project/p-1"
+            "memry://calendar/event/ev-42?date=2026-09-24",
+            .calendar(date: "2026-09-24", event: "ev-42"),
+            "memry://calendar?date=2026-09-24&event=ev-42"
         ),
-        Case(raw: "memry://note/n-1", expected: AppLink(destination: .note(id: "n-1")), built: "memry://note/n-1"),
-        Case(
-            raw: "memry://journal/2026-09-24",
-            expected: AppLink(destination: .journalDay(date: "2026-09-24")),
-            built: "memry://journal/2026-09-24"
-        ),
-        Case(
-            raw: "memry://journal/today",
-            expected: AppLink(destination: .journalToday),
-            built: "memry://journal/today"
-        ),
-        Case(raw: "memry://journal", expected: AppLink(destination: .journalToday), built: "memry://journal/today"),
-        Case(
-            raw: "memry://inbox/i-1",
-            expected: AppLink(destination: .inboxItem(id: "i-1")),
-            built: "memry://inbox/i-1"
-        ),
-        Case(raw: "memry://inbox", expected: AppLink(destination: .inbox), built: "memry://inbox"),
-        Case(
-            raw: "memry://calendar?date=2026-09-24&event=event:abc",
-            expected: AppLink(destination: .calendar(date: "2026-09-24", event: "event:abc")),
-            built: "memry://calendar?date=2026-09-24&event=event:abc"
-        ),
-        Case(
-            raw: "memry://calendar/event/ev-42?date=2026-09-24",
-            expected: AppLink(destination: .calendar(date: "2026-09-24", event: "ev-42")),
-            built: "memry://calendar?date=2026-09-24&event=ev-42"
-        ),
-        Case(
-            raw: "memry://calendar",
-            expected: AppLink(destination: .calendar(date: nil, event: nil)),
-            built: "memry://calendar"
-        ),
-        Case(raw: "memry://tasks", expected: AppLink(destination: .tasks(.current)), built: "memry://tasks"),
-        Case(
-            raw: "memry://tasks?tab=today",
-            expected: AppLink(destination: .tasks(.tab(.today))),
-            built: "memry://tasks?tab=today"
-        ),
-        Case(
-            raw: "memry://tasks?tab=tomorrow",
-            expected: AppLink(destination: .tasks(.tab(.tomorrow))),
-            built: "memry://tasks?tab=tomorrow"
-        ),
-        Case(
-            raw: "memry://tasks?tab=next7",
-            expected: AppLink(destination: .tasks(.tab(.next7))),
-            built: "memry://tasks?tab=next7"
-        ),
-        Case(
-            raw: "memry://tasks?tab=all",
-            expected: AppLink(destination: .tasks(.tab(.all))),
-            built: "memry://tasks?tab=all"
-        ),
-        Case(
-            raw: "memry://tasks?filter=flt-1",
-            expected: AppLink(destination: .tasks(.filter(id: "flt-1"))),
-            built: "memry://tasks?filter=flt-1"
-        ),
-        Case(raw: "memry://notes", expected: AppLink(destination: .notes), built: "memry://notes"),
-        Case(raw: "memry://search", expected: AppLink(destination: .search), built: "memry://search"),
-        Case(raw: "memry://capture", expected: AppLink(destination: .capture(kind: nil)), built: "memry://capture"),
-        Case(
-            raw: "memry://capture?kind=inbox",
-            expected: AppLink(destination: .capture(kind: .inbox)),
-            built: "memry://capture?kind=inbox"
-        ),
-        Case(
-            raw: "memry://capture?kind=task",
-            expected: AppLink(destination: .capture(kind: .task)),
-            built: "memry://capture?kind=task"
-        ),
-        Case(
-            raw: "memry://capture?kind=note",
-            expected: AppLink(destination: .capture(kind: .note)),
-            built: "memry://capture?kind=note"
-        ),
-        Case(
-            raw: "memry://capture?kind=journal",
-            expected: AppLink(destination: .capture(kind: .journal)),
-            built: "memry://capture?kind=journal"
-        ),
-        Case(raw: "memry://new/task", expected: AppLink(destination: .newTask), built: "memry://new/task"),
-        Case(raw: "memry://new/note", expected: AppLink(destination: .newNote), built: "memry://new/note")
+        Case("memry://calendar", .calendar(date: nil, event: nil)),
+        Case("memry://tasks", .tasks(.current)),
+        Case("memry://tasks?tab=today", .tasks(.tab(.today))),
+        Case("memry://tasks?tab=tomorrow", .tasks(.tab(.tomorrow))),
+        Case("memry://tasks?tab=next7", .tasks(.tab(.next7))),
+        Case("memry://tasks?tab=all", .tasks(.tab(.all))),
+        Case("memry://tasks?filter=flt-1", .tasks(.filter(id: "flt-1"))),
+        Case("memry://notes", .notes),
+        Case("memry://search", .search),
+        Case("memry://capture", .capture(kind: nil)),
+        Case("memry://capture?kind=inbox", .capture(kind: .inbox)),
+        Case("memry://capture?kind=task", .capture(kind: .task)),
+        Case("memry://capture?kind=note", .capture(kind: .note)),
+        Case("memry://capture?kind=journal", .capture(kind: .journal)),
+        Case("memry://new/task", .newTask),
+        Case("memry://new/note", .newNote)
     ]
 
     @Test func parses_and_round_trips_every_supported_link() throws {
@@ -413,6 +358,18 @@ struct AppLinkRoutingTests {
         #expect(vault.store.state.tab == .tomorrow)
         #expect(vault.store.state.projectId == nil)
         #expect(vault.store.activeSavedFilterId == nil)
+        #expect(vault.store.state.filters == TaskFilterSpec())
+
+        // Re-apply the saved filter, then simulate an app restart where
+        // in-memory `scratch` (`activeSavedFilterId`) is empty while
+        // `state.filters` was restored from persisted `TasksViewState`.
+        await vault.store.openSavedFilterLink(filterId)
+        #expect(vault.store.state.filters.priorities == ["urgent"])
+        vault.store.forgetSavedFilter()
+        #expect(vault.store.activeSavedFilterId == nil)
+        await vault.store.openTabLink(.today)
+        #expect(vault.store.state.tab == .today)
+        #expect(vault.store.state.projectId == nil)
         #expect(vault.store.state.filters == TaskFilterSpec())
     }
 }

@@ -27,30 +27,42 @@ final class AppLinkUITests: XCTestCase {
     }
 
     private func verifyItemAndJournalRows() throws {
-        let taskId = env("MEMRY_UI_TASK_ID") ?? "missing-task-\(run)"
-        openLink("memry://task/\(taskId)")
-        XCTAssertTrue(waitForAny(["tasks.detail", "tasks.detail.missing"], timeout: 15), "task link did not open")
+        let realTaskId = env("MEMRY_UI_TASK_ID")
+        openLink("memry://task/\(realTaskId ?? "missing-task-\(run)")")
+        XCTAssertTrue(
+            waitForAny(realTaskId != nil ? ["tasks.detail"] : ["tasks.detail", "tasks.detail.missing"], timeout: 15),
+            "task link did not open"
+        )
         attach("row-01-task")
 
-        let projectId = env("MEMRY_UI_PROJECT_ID") ?? "missing-project-\(run)"
-        openLink("memry://project/\(projectId)")
+        let realProjectId = env("MEMRY_UI_PROJECT_ID")
+        openLink("memry://project/\(realProjectId ?? "missing-project-\(run)")")
         XCTAssertTrue(
-            waitForAny(["tasks.projectHub", "tasks.projectHub.notFound"], timeout: 15),
+            waitForAny(
+                realProjectId != nil ? ["tasks.projectHub"] : ["tasks.projectHub", "tasks.projectHub.notFound"],
+                timeout: 15
+            ),
             "project link did not open"
         )
         attach("row-02-project")
 
-        let noteId = env("MEMRY_UI_NOTE_ID") ?? "missing-note-\(run)"
-        openLink("memry://note/\(noteId)?label=Sample#Heading")
-        XCTAssertTrue(waitForAny(["note.read", "note.missing"], timeout: 15), "note link did not open")
+        let realNoteId = env("MEMRY_UI_NOTE_ID")
+        openLink("memry://note/\(realNoteId ?? "missing-note-\(run)")?label=Sample#Heading")
+        XCTAssertTrue(
+            waitForAny(realNoteId != nil ? ["note.read"] : ["note.read", "note.missing"], timeout: 15),
+            "note link did not open"
+        )
+        _ = app.staticTexts["Reading this note"].firstMatch.waitForNonExistence(timeout: 8)
         attach("row-03-note")
 
         openLink("memry://journal/2099-06-15")
         XCTAssertTrue(element("journal.day.page.2099-06-15").waitForExistence(timeout: 15))
+        _ = app.staticTexts["Opening this day"].firstMatch.waitForNonExistence(timeout: 8)
         attach("row-04-journal-day")
 
         openLink("memry://journal/today")
         XCTAssertTrue(element("journal.day").waitForExistence(timeout: 15))
+        _ = app.staticTexts["Opening this day"].firstMatch.waitForNonExistence(timeout: 8)
         attach("row-05-journal-today")
 
         openLink("memry://journal")
@@ -58,10 +70,13 @@ final class AppLinkUITests: XCTestCase {
     }
 
     private func verifyInboxCalendarAndTaskRows() throws {
-        let inboxId = env("MEMRY_UI_INBOX_ID") ?? "missing-inbox-\(run)"
-        openLink("memry://inbox/\(inboxId)")
+        let realInboxId = env("MEMRY_UI_INBOX_ID")
+        openLink("memry://inbox/\(realInboxId ?? "missing-inbox-\(run)")")
         XCTAssertTrue(
-            waitForAny(["inbox.detail.title", "inbox.detail.missing"], timeout: 15),
+            waitForAny(
+                realInboxId != nil ? ["inbox.detail.title"] : ["inbox.detail.title", "inbox.detail.missing"],
+                timeout: 15
+            ),
             "inbox item link did not open"
         )
         attach("row-06-inbox-item")
@@ -112,15 +127,16 @@ final class AppLinkUITests: XCTestCase {
 
     private func verifySurfaceAndComposerRows() throws {
         openLink("memry://notes")
-        XCTAssertTrue(waitForAny(["notes.list", "notes.addButton"], timeout: 15))
+        let notesTargets = env("MEMRY_UI_NOTE_ID") != nil ? ["notes.list"] : ["notes.list", "notes.addButton"]
+        XCTAssertTrue(waitForAny(notesTargets, timeout: 15))
         attach("row-12-notes")
 
         openLink("memry://search")
-        let closeSearch = app.buttons["search.close"].firstMatch
-        XCTAssertTrue(closeSearch.waitForExistence(timeout: 15))
+        XCTAssertTrue(waitForAny(["search.results", "search.close"], timeout: 15), "search sheet did not open")
         attach("row-13-search")
-        closeSearch.tap()
-        XCTAssertTrue(closeSearch.waitForNonExistence(timeout: 10))
+        // Navigating to another link must dismiss Search (`prepareForNavigation`).
+        openLink("memry://notes")
+        XCTAssertTrue(element("search.results").waitForNonExistence(timeout: 10), "search sheet did not dismiss")
 
         openLink("memry://capture?kind=task")
         XCTAssertTrue(element("capture.field").waitForExistence(timeout: 15))
@@ -166,7 +182,7 @@ final class AppLinkUITests: XCTestCase {
             ("memry://calendar?date=2099-06-15", ["calendar.screen"]),
             ("memry://tasks?tab=next7", ["tasks.list"]),
             ("memry://notes", ["notes.list", "notes.addButton"]),
-            ("memry://search", ["search.close"]),
+            ("memry://search", ["search.results", "search.close"]),
             ("memry://capture?kind=inbox", ["capture.field"]),
             ("memry://new/task", ["tasks.composer"])
         ]

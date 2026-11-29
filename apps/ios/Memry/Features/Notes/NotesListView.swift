@@ -176,17 +176,22 @@ struct NotesListView: View {
                         .notesCreate(model, in: nil, place: "At the top of this vault.") {
                             path.append(NoteRoute(id: $0))
                         }
-                        .task { await model.loadIfNeeded() }
                         // Not a one-off in `.task`: Notes is the first tab, and on a
                         // cold launch the vault's sync request is still nil until the
                         // tasks store exists.
                         .onChange(of: requestVaultSync == nil, initial: true) {
                             model.requestSync = requestVaultSync
                         }
-                        .onChange(of: path) { _, path in LaunchSnapshot.shared.setPath(NotesSplitRouter.compactKey, path) }
+                        .onChange(of: path) { _, path in
+                            LaunchSnapshot.shared.setPath(NotesSplitRouter.compactKey, path)
+                            if path.isEmpty { Task { await model.loadIfNeeded() } }
+                        }
                         .onAppear { Task { await model.refresh() } }
                         .writeFailureAlert(model)
                 }
+                // On the stack, not its root content: pushing a deep-linked note
+                // covers the root and cancels a root `.task` before it finishes.
+                .task { await model.loadIfNeeded() }
                 // A search hit, a capture's "View" or ⌘N opens its note here.
                 // On the stack, not its root content: a pushed note page
                 // covers the root, whose observers then never run (#4787).
@@ -194,7 +199,10 @@ struct NotesListView: View {
                     if let id = notesLinks.take() { path = NavigationPath([NoteRoute(id: id)]) }
                 }
                 .onChange(of: notesLinks.popToRootRequested, initial: true) {
-                    if notesLinks.takePopToRoot() { path = NavigationPath() }
+                    if notesLinks.takePopToRoot() {
+                        path = NavigationPath()
+                        Task { await model.loadIfNeeded() }
+                    }
                 }
                 // A title still holding the caret commits as its page leaves,
                 // after the re-read on Back. The split view re-reads after

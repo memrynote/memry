@@ -287,4 +287,19 @@ struct VaultBrowseTests {
         #expect(outline.roots.first?.title == "Reading")
         #expect(outline.node(at: "books/2026/fiction")?.notes.map(\.id) == ["deep"])
     }
+
+    @Test("a cancelled initial load stays loading and recovers on next loadIfNeeded")
+    func cancelledLoadRecoversOnNextLoad() async {
+        let reader = ScriptedNotes(
+            folders: .success([folder("Projects")]),
+            notes: .failure(CancellationError())
+        )
+        let model = VaultBrowseViewModel(reader: reader)
+        await model.loadIfNeeded()
+        #expect(model.phase == .loading)
+
+        reader.answer(notes: .success([note("a", in: "Projects")]))
+        await model.loadIfNeeded()
+        #expect(model.outline?.noteCount == 1)
+    }
 }
