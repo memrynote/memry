@@ -298,6 +298,7 @@ extension NoteReadViewModel {
         // until the rebind: cleared before it, another run would find the
         // file neither downloading nor bound and download it again.
         if !landed.isEmpty {
+            NotificationCenter.default.post(name: AttachmentOCRIndexer.attachmentLanded, object: nil)
             await Task { await loadAttachments() }.value
             for id in landed { attachmentFetches[id] = nil }
         }

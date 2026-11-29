@@ -64,6 +64,7 @@ struct LensSavePipeline {
         case .success:
             sync()
             reindex()
+            NotificationCenter.default.post(name: AttachmentOCRIndexer.attachmentLanded, object: nil)
         case let .failure(error):
             Log.storage.error("a lens save did not land", .code(error.code))
         }
