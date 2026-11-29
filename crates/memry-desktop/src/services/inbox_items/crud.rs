@@ -11,6 +11,7 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::inbox_records::InboxItemRecord;
 use serde::{Deserialize, Serialize};
 
+use super::filing::drop_journal;
 use super::{CaptureResponse, InboxItems, iso, units};
 use crate::services::inbox_jobs::ItemChanges;
 
@@ -200,14 +201,18 @@ impl InboxItems {
         }
     }
 
-    /// `handleArchive`.
+    /// `handleArchive`; an archived capture drops the filing journal a crash left behind.
     pub fn archive(&self, id: String) -> Written<InboxActionResponse> {
-        self.edit(
+        let written = self.edit(
             "archive",
             &id,
             || self.inbox.archive(id.clone()),
             |record| Wrote::Archived { id: record.id },
-        )
+        );
+        if written.response.success {
+            drop_journal(&self.vault, &id);
+        }
+        written
     }
 
     /// `handleUnarchive` and `handleUndoArchive`: `Item is not archived` unless it is.
@@ -306,6 +311,7 @@ impl InboxItems {
             Ok(()) => {
                 self.reindex(&id);
                 remove_files(&self.vault, &id);
+                drop_journal(&self.vault, &id);
                 Written {
                     response: InboxActionResponse::ok(),
                     wrote: Some(Wrote::Deleted),

@@ -270,3 +270,195 @@ fn file_all_stale_files_only_old_unsnoozed_captures_into_unsorted() {
         json!({ "success": true, "processedCount": 0, "errors": [] })
     );
 }
+
+/// Makes every filed mark fail after its note, as a crash between the two steps leaves it.
+fn crash_filed_marks(f: &Fixture) {
+    db(f, |conn| {
+        conn.execute(
+            "CREATE TRIGGER crash_mid_file BEFORE UPDATE OF filed_at ON inbox_items
+              WHEN NEW.filed_at IS NOT NULL
+              BEGIN SELECT RAISE(ABORT, 'crash between steps'); END",
+            [],
+        )
+        .map(drop)
+    });
+}
+
+fn heal_filed_marks(f: &Fixture) {
+    db(f, |conn| {
+        conn.execute("DROP TRIGGER crash_mid_file", []).map(drop)
+    });
+}
+
+fn journal(f: &Fixture, id: &str) -> PathBuf {
+    vault(f)
+        .join(".memry/inbox-filing")
+        .join(format!("{id}.json"))
+}
+
+/// Electron's `convertToNote` has no file branch: an image, voice, pdf or video capture filed
+/// as a new note becomes a markdown note with its text, its thumbnail embedded and the filed
+/// footer. Filed into a folder it still refuses (the file move is the next stage).
+#[test]
+fn a_file_capture_filed_as_a_new_note_becomes_a_markdown_note() {
+    let f = opened();
+    for kind in ["image", "voice", "pdf", "video"] {
+        let answer = f.capture(json!({ "content": format!("{kind} words"), "title": format!("{kind} capture"), "force": true }));
+        let id = answer["item"]["id"].as_str().unwrap().to_owned();
+        let thumbnail = format!("attachments/inbox/{id}/thumb.png");
+        std::fs::create_dir_all(vault(&f).join(format!("attachments/inbox/{id}"))).unwrap();
+        std::fs::write(vault(&f).join(&thumbnail), b"png").unwrap();
+        let (row, kind_owned) = (id.clone(), kind.to_owned());
+        db(&f, move |conn| {
+            conn.execute(
+                "UPDATE inbox_items SET type = ?1 WHERE id = ?2",
+                rusqlite::params![kind_owned, row],
+            )?;
+            conn.execute(
+                "UPDATE sync_items SET payload = json_set(payload, '$.type', ?1,
+                   '$.thumbnailPath', ?2, '$.attachmentPath', ?3)
+                 WHERE item_type = 'inbox' AND item_id = ?4",
+                rusqlite::params![
+                    kind_owned,
+                    thumbnail,
+                    format!("attachments/inbox/{row}/file.bin"),
+                    row
+                ],
+            )
+            .map(drop)
+        });
+
+        let folder = file(&f, &id, "Media", json!([]));
+        assert_eq!(folder["success"], false, "{kind}: {folder}");
+        assert_eq!(get(&f, &id)["filedAt"], Value::Null, "{kind}");
+
+        let response = f.ok(
+            "inbox_file",
+            json!({ "input": { "itemId": id, "destination": { "type": "new-note" } } }),
+        );
+
+        assert_eq!(response["success"], true, "{kind}: {response}");
+        let path = response["filedTo"].as_str().unwrap().to_owned();
+        assert!(
+            path.ends_with(&format!("{kind} capture.md")),
+            "{kind}: {path}"
+        );
+        let text = std::fs::read_to_string(vault(&f).join(&path)).unwrap();
+        let body = text.split_once("\n---\n").map_or(text.as_str(), |(_, b)| b);
+        assert!(
+            body.contains(&format!("{kind} words\n\n![Thumbnail](")),
+            "{kind}: {text}"
+        );
+        assert!(
+            body.contains("/thumb.png)\n\n---\n*Filed from Inbox on "),
+            "{kind}: {text}"
+        );
+        assert!(!body.contains("file.bin"), "{kind}: {text}");
+        let item = get(&f, &id);
+        assert_eq!(item["filedAction"], "note", "{kind}");
+        assert_eq!(item["filedTo"], path.as_str(), "{kind}");
+    }
+}
+
+/// A retry to another folder or with other tags makes a fresh note there, as Electron does;
+/// the note the crashed filing made stays as a plain note.
+#[test]
+fn a_retry_to_another_target_files_into_a_fresh_note() {
+    let f = opened();
+    let ids = captures(&f, 2);
+    crash_filed_marks(&f);
+    for id in &ids {
+        assert_eq!(file(&f, id, "A", json!([]))["success"], false);
+    }
+    heal_filed_marks(&f);
+
+    let other_tags = file(&f, &ids[0], "A", json!(["later"]));
+    assert_eq!(other_tags["success"], true, "{other_tags}");
+    assert_eq!(other_tags["filedTo"], "A/bulk capture 0 1.md");
+    let text = std::fs::read_to_string(vault(&f).join("A/bulk capture 0 1.md")).unwrap();
+    assert!(text.contains("later"), "{text}");
+
+    let elsewhere = file(&f, &ids[1], "B", json!([]));
+    assert_eq!(elsewhere["success"], true, "{elsewhere}");
+    assert_eq!(elsewhere["filedTo"], "B/bulk capture 1.md");
+    assert_eq!(get(&f, &ids[1])["filedTo"], "B/bulk capture 1.md");
+    assert_eq!(
+        notes_in(&vault(&f).join("A")),
+        vec![
+            "bulk capture 0 1.md",
+            "bulk capture 0.md",
+            "bulk capture 1.md"
+        ]
+    );
+    for id in &ids {
+        assert!(!journal(&f, id).exists());
+    }
+}
+
+/// A journal a crash left behind goes when its capture is archived or deleted.
+#[test]
+fn archiving_or_deleting_a_capture_drops_its_filing_journal() {
+    let f = opened();
+    let ids = captures(&f, 2);
+    crash_filed_marks(&f);
+    for id in &ids {
+        assert_eq!(file(&f, id, "A", json!([]))["success"], false);
+        assert!(journal(&f, id).is_file());
+    }
+    heal_filed_marks(&f);
+
+    f.ok("inbox_archive", json!({ "id": ids[0] }));
+    f.ok("inbox_delete_permanent", json!({ "id": ids[1] }));
+
+    assert!(!journal(&f, &ids[0]).exists());
+    assert!(!journal(&f, &ids[1]).exists());
+}
+
+/// A `.memry` that is a link may lead out of the vault: the journal is never written through
+/// it, so the filing refuses before its note.
+#[cfg(unix)]
+#[test]
+fn a_linked_memry_folder_refuses_the_filing_journal() {
+    let f = opened();
+    let id = captures(&f, 1).remove(0);
+    let outside = tempfile::tempdir().unwrap();
+    let memry = vault(&f).join(".memry");
+    let real = vault(&f).join(".memry-real");
+    std::fs::rename(&memry, &real).unwrap();
+    std::fs::create_dir_all(outside.path().join("inbox-filing")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), &memry).unwrap();
+
+    let response = file(&f, &id, "Projects", json!([]));
+
+    std::fs::remove_file(&memry).unwrap();
+    std::fs::rename(&real, &memry).unwrap();
+    assert_eq!(response["success"], false, "{response}");
+    assert!(notes_in(&vault(&f).join("Projects")).is_empty());
+    assert_eq!(
+        std::fs::read_dir(outside.path().join("inbox-filing"))
+            .unwrap()
+            .count(),
+        0
+    );
+    assert_eq!(get(&f, &id)["filedAt"], Value::Null);
+}
+
+/// `note` (link into notes) is not ported: it answers `success: false` and writes nothing.
+#[test]
+fn a_note_destination_answers_unsupported_and_writes_nothing() {
+    let f = opened();
+    let id = captures(&f, 1).remove(0);
+    let before = notes_in(&vault(&f));
+
+    let response = f.ok(
+        "inbox_file",
+        json!({ "input": { "itemId": id, "destination": { "type": "note", "noteId": "n1" } } }),
+    );
+
+    assert_eq!(response["success"], false, "{response}");
+    assert_eq!(response["filedTo"], Value::Null);
+    assert_eq!(notes_in(&vault(&f)), before);
+    assert_eq!(get(&f, &id)["filedAt"], Value::Null);
+    assert_eq!(queued(&f, &id), 0);
+    assert!(!journal(&f, &id).exists());
+}
