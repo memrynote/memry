@@ -45,10 +45,10 @@ mod tests {
     fn the_debug_form_leaves_the_bearer_out() {
         let endpoint = McpEndpoint {
             url: "http://127.0.0.1:4100".into(),
-            token: "f00dfeedcafe".into(),
+            token: "placeholder-bearer".into(),
         };
         let shown = format!("{endpoint:?}");
         assert!(shown.contains("http://127.0.0.1:4100"), "{shown}");
-        assert!(!shown.contains("f00dfeedcafe"), "{shown}");
+        assert!(!shown.contains("placeholder-bearer"), "{shown}");
     }
 }
