@@ -12,6 +12,7 @@ use std::sync::Arc;
 use memry_core::api::errors::SecureStoreError;
 use sha2::{Digest as _, Sha256};
 use tokio_util::sync::CancellationToken;
+use zeroize::Zeroizing;
 
 use super::client::{ReadwiseClient, ReadwiseError};
 use crate::seams::secure_store::GenericSecrets;
@@ -92,13 +93,28 @@ impl ReadwiseToken {
         pasted: &str,
         cancel: &CancellationToken,
     ) -> Result<(), ConnectError> {
+        let token = Self::verify(client, pasted, cancel).await?;
+        self.store(token).await
+    }
+
+    /// The pasted token trimmed, once Readwise accepted it. Stores nothing, so a takeover can
+    /// move the claim between the check and the write.
+    pub async fn verify(
+        client: &ReadwiseClient,
+        pasted: &str,
+        cancel: &CancellationToken,
+    ) -> Result<Zeroizing<String>, ConnectError> {
         let token = pasted.trim();
         if token.is_empty() {
             return Err(ConnectError::Empty);
         }
         client.verify_token(token, cancel).await?;
+        Ok(Zeroizing::new(token.to_owned()))
+    }
+
+    /// Stores a token [`Self::verify`] accepted.
+    pub async fn store(&self, token: Zeroizing<String>) -> Result<(), ConnectError> {
         let (secrets, account) = (Arc::clone(&self.secrets), self.account.clone());
-        let token = zeroize::Zeroizing::new(token.to_owned());
         // The keychain call blocks on its worker until its deadline.
         tokio::task::spawn_blocking(move || {
             secrets.set_secret(TOKEN_SERVICE, &account, token.as_bytes())

@@ -66,6 +66,8 @@ mod schedule;
 mod slot;
 #[path = "readwise_run/sync_view.rs"]
 mod sync_view;
+#[path = "readwise_run/takeover.rs"]
+mod takeover;
 
 use editor_window::Window;
 use readwise_server::{Reply, Seen, Server};
@@ -118,7 +120,7 @@ const PNG: &[u8] = &[
 /// A path prefix the fake answers with a status instead.
 type Fail = Arc<Mutex<Option<(&'static str, u16)>>>;
 
-/// The fake Readwise: the v2 export, the Reader list (`docs`, all under `new`), and `/img/`.
+/// The fake Readwise: the token check, the v2 export, the Reader list (`docs`, all under `new`), and `/img/`.
 fn serve(books: &Books, docs: &Books, image: &ImageHook, fail: &Fail, seen: &Seen) -> Reply {
     if let Some((prefix, status)) = *fail.lock().unwrap()
         && seen.path().starts_with(prefix)
@@ -126,6 +128,7 @@ fn serve(books: &Books, docs: &Books, image: &ImageHook, fail: &Fail, seen: &See
         return Reply::status(status);
     }
     match seen.path() {
+        "/api/v2/auth/" => Reply::status(204),
         "/api/v3/list/" => {
             let all = docs.lock().unwrap().clone();
             let listed = match seen.param("location").as_deref() {
