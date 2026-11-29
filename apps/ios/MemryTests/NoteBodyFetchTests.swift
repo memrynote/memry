@@ -286,7 +286,7 @@ struct NoteBodyFetchTests {
     }
 
     /// A new note's body is not pulled yet, so its page fetches the body while
-    /// the title holds the caret. The re-read after the fetch kept the page on
+    /// the title holds the caret. The re-read after the fetch keeps the page on
     /// screen: a `.loading` swap drew the spinner in the title's place, and the
     /// title's focus state let go of the caret it still drew, so the keys
     /// typed next went to no edit (#4893).

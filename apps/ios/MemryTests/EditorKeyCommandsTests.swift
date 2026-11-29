@@ -127,10 +127,21 @@ private final class Page {
         field.textView.keyCommands?.contains { $0.input == input && $0.modifierFlags == modifiers } ?? false
     }
 
+    /// Typing over the block's text to make it `text`, as the keyboard does:
+    /// one deletion back to the part they share, then a key per character.
     func type(_ text: String) {
-        field.textView.text = text
-        field.textView.selectedRange = NSRange(location: (text as NSString).length, length: 0)
-        field.textViewDidChange(field.textView)
+        let old = field.textView.text as NSString
+        let kept = (old.commonPrefix(with: text, options: .literal) as NSString).length
+        place(old.length)
+        if kept < old.length { field.press("", replacing: NSRange(location: kept, length: old.length - kept)) }
+        field.typeKeys((text as NSString).substring(from: kept))
+        if kept == (text as NSString).length { place(kept) }
+    }
+
+    /// A tap or arrow key: the caret moves, the text does not.
+    func place(_ location: Int) {
+        field.textView.selectedRange = NSRange(location: location, length: 0)
+        field.textViewDidChangeSelection(field.textView)
     }
 }
 
@@ -661,6 +672,84 @@ extension KeyWindowSuites {
             #expect(!page.session.menuOpen)
         }
 
+        /// Real keystrokes after Esc: UIKit moves the caret before it reports
+        /// the text change, and the menu stays closed through both.
+        @Test func escapeKeepsTheMenuClosedWhileTheUserTypesOn() async throws {
+            let page = Page(text: "")
+            let window = try page.showInWindow()
+            defer { window.isHidden = true }
+            page.field.typeKeys("/")
+            #expect(page.session.menuOpen)
+            await page.press(UIKeyCommand.inputEscape, writes: false)
+            #expect(!page.session.menuOpen)
+            page.field.typeKeys("h")
+            #expect(!page.session.menuOpen, "typing on in the closed trigger keeps it closed")
+            page.field.typeKeys("e")
+            #expect(!page.session.menuOpen)
+            page.field.typeKeys(" /")
+            #expect(page.session.menuOpen, "a new trigger opens again")
+        }
+
+        /// Desktop opens a menu only on the keystroke that types its trigger
+        /// (BlockNote's `handleTextInput`): a key typed beside a `/`, `@` or
+        /// `#` already in the text opens nothing.
+        @Test(arguments: [("a /", "h"), ("a @", "D"), ("a #", "w")])
+        func typingBesideALeftoverTriggerOpensNoMenu(text: String, key: String) throws {
+            let page = Page(text: text)
+            page.session.tags = ["work"]
+            page.session.linkNotes = [NoteSummary(id: "Dune", title: "Dune", folderPath: nil, emoji: nil, createdAt: nil, modifiedAt: nil, aliases: [])]
+            let window = try page.showInWindow()
+            defer { window.isHidden = true }
+            page.field.typeKeys(key)
+            #expect(page.field.textView.text == text + key)
+            #expect(!page.session.menuOpen)
+        }
+
+        /// Backspace back to a leftover trigger, or text arriving in one run
+        /// (dictation, a paste), types no trigger, so no menu opens.
+        @Test func deletingBackToATriggerOrInsertingOneInARunOpensNoMenu() throws {
+            let page = Page(text: "a /h")
+            let window = try page.showInWindow()
+            defer { window.isHidden = true }
+            page.field.pressBackspace()
+            #expect(page.field.textView.text == "a /")
+            #expect(!page.session.menuOpen, "backspace into a leftover slash")
+            page.field.press(" /hea")
+            #expect(page.field.textView.text == "a / /hea")
+            #expect(!page.session.menuOpen, "a run that holds a slash")
+        }
+
+        /// Each trigger typed a key at a time opens its menu, and the open
+        /// menu follows its query as keys are typed and deleted, until
+        /// Backspace takes the trigger itself.
+        @Test func typedTriggersOpenAndFollowTheirQuery() throws {
+            let page = Page(text: "")
+            page.session.tags = ["work"]
+            page.session.linkNotes = [NoteSummary(id: "Dune", title: "Dune", folderPath: nil, emoji: nil, createdAt: nil, modifiedAt: nil, aliases: [])]
+            let window = try page.showInWindow()
+            defer { window.isHidden = true }
+            let field = page.field
+            field.typeKeys("/")
+            #expect(page.session.trigger == .slash(range: NSRange(location: 0, length: 1), query: ""))
+            field.typeKeys("he")
+            #expect(page.session.trigger == .slash(range: NSRange(location: 0, length: 3), query: "he"))
+            field.pressBackspace()
+            #expect(page.session.trigger == .slash(range: NSRange(location: 0, length: 2), query: "h"))
+            field.pressBackspace()
+            #expect(page.session.trigger == .slash(range: NSRange(location: 0, length: 1), query: ""))
+            field.pressBackspace()
+            #expect(!page.session.menuOpen, "Backspace took the slash")
+            field.typeKeys("@")
+            #expect(page.session.menuOpen, "@")
+            field.typeKeys(" #")
+            #expect(page.session.tagTrigger != nil, "#")
+            field.typeKeys(" [[")
+            guard case .wiki = page.session.trigger else {
+                Issue.record("[[ opened no link menu")
+                return
+            }
+        }
+
         /// Esc closes one kind of menu: another trigger typed at the same place
         /// opens its own.
         @Test func escapeClosesOnlyThatTriggersMenu() async {
@@ -670,6 +759,57 @@ extension KeyWindowSuites {
             await page.press(UIKeyCommand.inputEscape, writes: false)
             page.type("#wo")
             #expect(!page.session.tagSuggestions.isEmpty, "the # menu opened where the / menu was closed")
+        }
+
+        /// A `/` left in the text reopens nothing when the caret is placed
+        /// beside it: only typing the trigger opens a menu.
+        @Test func placingTheCaretBesideALeftoverSlashDoesNotReopenTheMenu() {
+            let page = Page(text: "")
+            page.type("a /")
+            #expect(page.session.menuOpen, "typing the slash opens the menu")
+            page.place(1)
+            #expect(!page.session.menuOpen, "the caret left the trigger")
+            page.place(3)
+            #expect(!page.session.menuOpen, "returning to the leftover slash does not reopen it")
+            page.place(2)
+            #expect(!page.session.menuOpen)
+        }
+
+        /// A tap into a block that ends in a leftover `/` opens no menu.
+        @Test func focusingABlockBesideALeftoverSlashOpensNoMenu() {
+            let page = Page(text: "a /")
+            page.session.focusChanged(to: nil)
+            page.field.textView.selectedRange = NSRange(location: 3, length: 0)
+            page.field.textViewDidBeginEditing(page.field.textView)
+            #expect(!page.session.menuOpen)
+        }
+
+        @Test func placingTheCaretBesideALeftoverTagOrMentionDoesNotReopenTheirMenus() {
+            let page = Page(text: "")
+            page.session.tags = ["work"]
+            page.session.linkNotes = [NoteSummary(id: "Dune", title: "Dune", folderPath: nil, emoji: nil, createdAt: nil, modifiedAt: nil, aliases: [])]
+            page.type("a #wo")
+            #expect(page.session.menuOpen)
+            page.place(1)
+            page.place(5)
+            #expect(!page.session.menuOpen, "# menu")
+            page.type("a @Du")
+            #expect(page.session.menuOpen)
+            page.place(1)
+            page.place(5)
+            #expect(!page.session.menuOpen, "@ menu")
+        }
+
+        /// The caret moving inside the open trigger re-reads its query, and the
+        /// next typed character carries on from it.
+        @Test func theCaretMovingInsideAnOpenSlashKeepsItsMenuAndQuery() {
+            let page = Page(text: "")
+            page.type("/hea")
+            #expect(page.session.menuOpen)
+            page.place(2)
+            #expect(page.session.trigger == .slash(range: NSRange(location: 0, length: 2), query: "h"))
+            page.type("/hea")
+            #expect(page.session.trigger == .slash(range: NSRange(location: 0, length: 4), query: "hea"))
         }
     }
 }

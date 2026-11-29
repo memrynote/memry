@@ -11,6 +11,7 @@ macro_rules! readwise {
             crate::commands::readwise::import_readwise_set_options,
             crate::commands::readwise::import_readwise_status,
             crate::commands::readwise::import_readwise_sync_now,
+            crate::commands::readwise::import_readwise_take_over::<Wry>,
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {

@@ -414,7 +414,7 @@ describe('Rust CI gate', () => {
         assert.ok(!legs.some((l) => l.os === 'macos-15' && l.tests) || !splitMac, where)
         for (const os of oses) {
           assert.ok(!os.startsWith('macos') || os === 'macos-15', where)
-          const n = os === 'macos-15' ? 4 : 6
+          const n = os === 'macos-15' ? 4 : os === 'windows-2022' ? 10 : 6
           assert.deepEqual(
             parts.filter((p) => p.os === os).map((p) => p.partition),
             Array.from({ length: n }, (_, i) => `${i + 1}/${n}`),

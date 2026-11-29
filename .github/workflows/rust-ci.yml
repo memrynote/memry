@@ -43,6 +43,7 @@ on:
       - '.github/actions/libsodium-dist/**'
       - '.github/actions/ort-static/**'
       - '.github/actions/paths-changed/**'
+      - '.github/actions/sccache/**'
       - '.github/actions/setup-pnpm/**'
       - '.github/actions/tesseract-sources/**'
   # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
@@ -193,7 +194,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(crates/|apps/desktop-tauri/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|setup-pnpm|tesseract-sources)/)'
+          include: '^(crates/|apps/desktop-tauri/(src-tauri|scripts)/|tests/sync-harness/scripts/serve\.ts$|tests/sync-harness/src/|apps/sync-server/|pnpm-lock\.yaml$|packages/swift/|packages/contracts/test-vectors/|packages/article-extract/|scripts/check-line-ceilings\.mjs$|scripts/(report-flaky-tests|check-quarantine)(\.test)?\.mjs$|scripts/check-test-timing(\.test)?\.mjs$|scripts/check-uniffi-not-gated\.mjs$|scripts/fetch-pdfium\.mjs$|scripts/fetch-tesseract-sources\.mjs$|\.github/workflows/rust-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/)'
 
   lint-and-test:
     name: Rust ${{ matrix.part }} (${{ matrix.os }})
@@ -339,8 +340,8 @@ jobs:
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
       # The repo's cache cap is 50 GB (cache/storage-limit) and an OS's entry is 3-5.5 GB, so each
-      # merge-queue OS has one entry and only its `seams` leg saves it: lint and test-archive restore
-      # it and write nothing. macOS (every part, `seams` included) and windows-11-arm legs restore and never save: theirs would not
+      # merge-queue OS has one entry and only its `seams` leg saves it: lint restores it and writes
+      # nothing (test-archive keeps an entry of its own, see there). macOS (every part, `seams` included) and windows-11-arm legs restore and never save: theirs would not
       # fit the cap beside the queue's. Only runs on refs/heads/feat/tauri-v2 save (the daily warm run,
       # dispatch there, and a push the queue did not cover or that changed a cache-key input such as
       # Cargo.lock). PRs, merge groups and other refs restore feat/tauri-v2's entry, the default
@@ -376,6 +377,12 @@ jobs:
       - name: Drop a partial cargo cache
         if: steps.cargo-cache.outcome == 'failure'
         run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       # libsodium-sys-stable downloads its MSVC archive without a retry on Windows (build.rs:405
       # "Peer disconnected"); this caches it, fetches it with retries and sets SODIUM_DIST_DIR.
@@ -1047,6 +1054,10 @@ jobs:
         working-directory: .
         run: node scripts/check-uniffi-not-gated.mjs
 
+      - name: sccache stats
+        if: always() && env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
+
   # The nextest suite of each OS compiled once into a `cargo nextest archive`, with each OS in its
   # own archive -> partitions chain so Linux shards start as soon as the Linux archive finishes
   # instead of waiting for Windows or macOS to build.
@@ -1101,11 +1112,13 @@ jobs:
         if: runner.os == 'Windows' && runner.arch == 'X64'
         uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
 
-      # Restores the entry lint-and-test's `seams` leg of this OS saves, and saves nothing (the cache
-      # cap, see lint-and-test). rust-cache puts the job id in its key, so this job names that job's
-      # id itself. macos-15 has no seams entry (macOS legs never save one): its archive keeps an
-      # entry of its own, saved only on refs/heads/feat/tauri-v2, by the cache-warm run, which builds
-      # the archive of the macOS partitions a PR runs (rust-legs.jq).
+      # The ubuntu-22.04, windows-2022 and macos-15 archives keep an entry of their own, saved only on
+      # refs/heads/feat/tauri-v2, by the cache-warm run, which builds the archive of each (rust-legs.jq).
+      # The `seams` entry did not serve them: on Windows its environment hash differs (lint-and-test's
+      # env carries the Linux linker variables), so nothing was restored, and on Linux it holds other
+      # crates and features, so 461 of the archive's crates still compiled (29 Nov). windows-11-arm,
+      # which builds only on the schedule, restores its `seams` entry and saves nothing (the cache cap,
+      # see lint-and-test). rust-cache puts the job id in its key, so this job names its key itself.
       - name: Cache cargo
         id: cargo-cache
         uses: Swatinem/rust-cache@v2
@@ -1115,14 +1128,20 @@ jobs:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
         with:
           workspaces: crates
-          key: ${{ matrix.os == 'macos-15' && 'macos-15-tests-test-archive' || format('{0}-checks-lint-and-test', matrix.os) }}
+          key: ${{ matrix.os == 'windows-11-arm' && 'windows-11-arm-checks-lint-and-test' || format('{0}-tests-test-archive', matrix.os) }}
           add-job-id-key: false
-          save-if: ${{ matrix.os == 'macos-15' && github.ref == 'refs/heads/feat/tauri-v2' }}
+          save-if: ${{ matrix.os != 'windows-11-arm' && github.ref == 'refs/heads/feat/tauri-v2' }}
           cache-on-failure: ${{ needs.plan.outputs.warm == 'true' }}
 
       - name: Drop a partial cargo cache
         if: steps.cargo-cache.outcome == 'failure'
         run: rm -rf target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
@@ -1150,6 +1169,10 @@ jobs:
         run: |
           cargo nextest archive -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
           ls -l "$RUNNER_TEMP/nextest-archive.tar.zst"
+
+      - name: sccache stats
+        if: env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
 
       # Already zstd: no second compression. A rerun of this job replaces the archive of the attempt
       # before it.

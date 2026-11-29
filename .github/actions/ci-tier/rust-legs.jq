@@ -3,8 +3,9 @@
 # --arg base, the pull request's base branch.
 # scripts/ci-tier.test.mjs runs it for each event. The optional --arg warm (the daily cache-warm run)
 # adds the legs that save a cargo entry: the `seams` leg of each OS the merge queue runs, the Linux
-# `budget` leg, the windows-2022 `lint` leg, and the macos-15 partitions of a PR, whose test-archive
-# job saves the macOS suite build (no other run of feat/tauri-v2 builds that archive).
+# `budget` leg, the windows-2022 `lint` leg, and the ubuntu-22.04 and windows-2022 partitions of the
+# queue and the macos-15 partitions of a PR, whose test-archive jobs save each OS's suite build (no
+# other run of feat/tauri-v2 builds those archives).
 #
 # Post-merge (the scheduled run of feat/tauri-v2): the legs the merge queue skips. Apple Silicon, every
 # windows-11-arm leg and the Linux `perf` leg (the release perf budgets). `covered` (a push the queue
@@ -21,7 +22,9 @@
 # Linux and Windows legs split in jobs that run in parallel: `lint` (fmt, clippy, doctests, the
 # iOS feature check, line ceilings), `seams` (the live OS seams, the read pool release test, the sync
 # harness, the agent MCP client, memry-ml, the worker and memry-cli) and the nextest suite in six
-# partitions. `checks` was lint and seams in one job, 59 to 62 minutes cold. Linux adds `budget`,
+# partitions, ten on windows-2022: there a partition of six ran 8.7 minutes of tests after an 18-minute
+# archive build and set the length of the merge queue's Rust CI (28 minutes at p50, 28 to 29 Nov).
+# `checks` was lint and seams in one job, 59 to 62 minutes cold. Linux adds `budget`,
 # the calendar range budget's release build and run: inside `seams` it took 18 to 22 of the leg's 32
 # to 48 minutes and set the length of every Rust CI run after #5904 (runs 46058633973, 46066546747,
 # 46070972308). The Apple Silicon leg of a PR into any base but main splits the same way, with the
@@ -52,7 +55,7 @@ def partitions($os; $n): range(1; $n + 1) | {os: $os, part: "tests", partition: 
 def mac_partitions: partitions("macos-15"; 4);
 def leg($os): if $os == "macos-15" and split_mac then (lint($os), seams($os), mac_partitions)
   elif ($os | startswith("macos")) then {os: $os, part: "all", lint: true, seams: true, tests: true}
-  else (lint($os), seams($os), budget($os), partitions($os; 6)) end;
+  else (lint($os), seams($os), budget($os), partitions($os; if $os == "windows-2022" then 10 else 6 end)) end;
 def with_models: ($ARGS.named.models // "true") == "true";
 def full_leg($os): if ($os | startswith("macos")) then
     leg($os) | if .part == "seams" or .part == "all" then . + {models: true} else . end
@@ -61,7 +64,7 @@ def full_leg($os): if ($os | startswith("macos")) then
 def perf_leg: {os: "ubuntu-22.04", part: "perf", perf: true};
 def off_queue: $event != "merge_group";
 def warm_legs: [(["ubuntu-22.04", "windows-2022"])[] | full_leg(.)]
-  | map(select(.part == "seams" or .part == "budget" or (.part == "lint" and .os == "windows-2022")))
+  | map(select(.part == "seams" or .part == "budget" or (.part == "lint" and .os == "windows-2022") or .partition))
   + [mac_partitions];
 (if $post_merge == "covered" then
   []

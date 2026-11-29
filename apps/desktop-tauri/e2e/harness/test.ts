@@ -238,10 +238,14 @@ function createTest<F>(recipes: Record<string, Recipe>): TestApi<F> {
     it(name, async function (this: Mocha.Context) {
       // oxlint-disable-next-line typescript/no-this-alias -- Mocha's context is only reachable as `this`; skip, slow and setTimeout act on it
       current = this
+      const own = this.test
       try {
         await runWithFixtures(recipes, fn)
       } finally {
-        current = undefined
+        // A timed-out test's body keeps running after Mocha has started the next test; when it
+        // ends it must not clear that test's context, or the next test's skip turns into a no-op.
+        // A suite's tests share one context, whose `test` Mocha moves to the running test.
+        if (current?.test === own) current = undefined
       }
     })) as TestApi<F>
 

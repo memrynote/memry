@@ -66,6 +66,17 @@ enum BlockCatalog {
             case .block, .attach, .link, .source, .columns, .view, .whiteboard: false
             }
         }
+
+        /// A row that makes a text block type changes the line it was typed
+        /// on instead of adding one below it. The types are the block menu's
+        /// Turn into list (`BlockActionTarget.textKinds`), and desktop's
+        /// `slash-menu-convert.ts` applies the same rule. Dividers, tables,
+        /// columns, media and every other block draw something of their own,
+        /// so they go after the line.
+        var convertsInPlace: Bool {
+            guard case let .block(kind, _, _) = action else { return false }
+            return BlockActionTarget.textKinds.contains(kind)
+        }
     }
 
     private static func block(
@@ -275,7 +286,8 @@ extension EditorSession {
         pendingFocus = target
     }
 
-    /// A slash row chosen: `/query` goes, then the row acts.
+    /// A slash row chosen: `/query` goes, then the row acts. A row that turns
+    /// the line takes the spaces before the `/` with it, as desktop does.
     func chooseSlash(_ row: BlockCatalog.Row) {
         guard let field, let trigger, case .slash = trigger else { return }
         if case let .date(remind) = row.action {
@@ -284,12 +296,21 @@ extension EditorSession {
             return
         }
         let textView = field.textView
-        textView.textStorage.replaceCharacters(in: trigger.range, with: "")
-        textView.selectedRange = NSRange(location: trigger.range.location, length: 0)
+        let turnsLine = row.convertsInPlace && BlockActionTarget.textKinds.contains(field.block.kind)
+        var cut = trigger.range
+        if turnsLine {
+            let text = textView.textStorage.string as NSString
+            while cut.location > 0, let unit = Unicode.Scalar(text.character(at: cut.location - 1)),
+                  CharacterSet.whitespaces.contains(unit) {
+                cut = NSRange(location: cut.location - 1, length: cut.length + 1)
+            }
+        }
+        textView.textStorage.replaceCharacters(in: cut, with: "")
+        textView.selectedRange = NSRange(location: cut.location, length: 0)
         field.dirty = true
         textView.invalidateIntrinsicContentSize()
         selectionChanged(in: field)
-        run(row, in: field)
+        run(row, in: field, turnsLine: turnsLine)
     }
 
     /// A `+` grid row chosen: the grid closes, then the row acts at the caret
@@ -303,13 +324,16 @@ extension EditorSession {
             }
             return
         }
-        run(row, in: field)
+        run(row, in: field, turnsLine: false)
     }
 
-    private func run(_ row: BlockCatalog.Row, in field: BlockField) {
+    /// `turnsLine`: a block row changes the line that holds text instead of
+    /// adding one after it. Only the slash menu asks for that: the `+` grid
+    /// has no `/query` and always adds a block.
+    private func run(_ row: BlockCatalog.Row, in field: BlockField, turnsLine: Bool) {
         switch row.action {
         case let .block(kind, level, props):
-            insertOrTurn(field, kind: kind, level: level, props: props)
+            insertOrTurn(field, kind: kind, level: level, props: props, turnsLine: turnsLine)
         case .linkToNote:
             startWikiLink()
         case let .attach(source):
@@ -336,7 +360,7 @@ extension EditorSession {
         let blockId = field.blockId
         let sourceKind: BlockSourceRequest.Kind = kind == "diagram" ? .diagram : .math
         if field.textView.text.isEmpty {
-            turnInto(InsertableBlock(id: kind, name: "", symbol: ""))
+            turnInto(InsertableBlock(kind: kind, name: "", symbol: ""))
             editSource(BlockSourceRequest(blockId: blockId, source: "", kind: sourceKind))
             return
         }
@@ -417,16 +441,18 @@ extension EditorSession {
         }
     }
 
-    /// An empty block changes type; a block with text keeps it and gets the
-    /// new block after (BlockNote's `insertOrUpdateBlockForSlashMenu`).
-    private func insertOrTurn(_ field: BlockField, kind: String, level: Int?, props: [String: String]) {
+    /// An empty block changes type, and so does a block with text when
+    /// `turnsLine`: it keeps its text. Otherwise a block with text keeps it
+    /// and gets the new block after (BlockNote's
+    /// `insertOrUpdateBlockForSlashMenu`).
+    private func insertOrTurn(_ field: BlockField, kind: String, level: Int?, props: [String: String], turnsLine: Bool) {
         let blockId = field.blockId
         let empty = field.textView.text.isEmpty
-        if empty, kind != "divider" {
+        if empty || turnsLine, kind != "divider" {
             // A table draws in the reload the turn itself triggers, so it
             // asks for the caret before that write rather than after it.
             if kind == "table" { pendingFocus = blockId }
-            turnInto(InsertableBlock(id: kind, name: "", symbol: "", level: level))
+            turnInto(InsertableBlock(kind: kind, name: "", symbol: "", level: level))
             commit(field) { [weak self] in
                 guard let self, let model = self.model else { return }
                 for (name, value) in props.sorted(by: { $0.key < $1.key }) {

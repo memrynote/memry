@@ -114,10 +114,12 @@ describe('bench scripts', () => {
 describe('turbo env', () => {
   // desktop-tauri's pretypecheck builds export-bindings under turbo. Strict env mode dropped the
   // CI cargo profile (CARGO_PROFILE_DEV_DEBUG), so "IPC bindings are current" rebuilt all 633
-  // crates under the other profile: 7.5 minutes per Static checks run.
-  it('passes the cargo env through to typecheck', () => {
+  // crates under the other profile: 7.5 minutes per Static checks run. It dropped RUSTC_WRAPPER the
+  // same way, so the build skipped sccache (.github/actions/sccache) and compiled 684 crates cold.
+  it('passes the cargo and sccache env through to typecheck', () => {
     const turbo = JSON.parse(readFileSync(new URL('../turbo.json', import.meta.url), 'utf8'))
-    assert.ok(turbo.tasks.typecheck.passThroughEnv?.includes('CARGO_*'))
+    for (const name of ['CARGO_*', 'RUSTC_WRAPPER', 'SCCACHE_*'])
+      assert.ok(turbo.tasks.typecheck.passThroughEnv?.includes(name), name)
   })
 })
 

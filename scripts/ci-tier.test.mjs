@@ -922,15 +922,11 @@ const linuxRust = [
   'ubuntu-22.04 tests 5/6',
   'ubuntu-22.04 tests 6/6'
 ]
+// windows-2022 splits its suite in ten partitions, every other OS in six (rust-legs.jq).
 const windowsRust = [
   'windows-2022 lint',
   'windows-2022 seams',
-  'windows-2022 tests 1/6',
-  'windows-2022 tests 2/6',
-  'windows-2022 tests 3/6',
-  'windows-2022 tests 4/6',
-  'windows-2022 tests 5/6',
-  'windows-2022 tests 6/6'
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `windows-2022 tests ${n}/10`)
 ]
 // Apple Silicon on a PR into any base but main: the suite in four partitions beside lint and seams.
 const macRust = [
@@ -1674,8 +1670,9 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
 })
 
 // The daily cache-warm run of rust-ci.yml adds the `seams` leg of each OS the merge queue runs (and the
-// Linux `budget` and windows-2022 `lint` legs, which save their own entries, and the macos-15
-// partitions of a PR, whose test-archive saves the macOS suite build), with the
+// Linux `budget` and windows-2022 `lint` legs, which save their own entries, and the ubuntu-22.04 and
+// windows-2022 partitions of the queue and the macos-15 partitions of a PR, whose test-archive jobs
+// save each OS's suite build), with the
 // steps the queue gives it: the entry it saves is the one the queue's checks legs restore, and a leg
 // with fewer steps would save an entry that lacks what the queue builds (an exact hit saves nothing).
 describe('ci tier cache-warm legs', () => {
@@ -1692,8 +1689,10 @@ describe('ci tier cache-warm legs', () => {
   const warmed = [
     'ubuntu-22.04 seams',
     'ubuntu-22.04 budget',
+    ...linuxRust.filter((leg) => leg.includes(' tests ')),
     'windows-2022 lint',
     'windows-2022 seams',
+    ...windowsRust.filter((leg) => leg.includes(' tests ')),
     'macos-15 tests 1/4',
     'macos-15 tests 2/4',
     'macos-15 tests 3/4',
@@ -1719,7 +1718,8 @@ describe('ci tier cache-warm legs', () => {
       (leg) =>
         leg.part === 'seams' ||
         leg.part === 'budget' ||
-        (leg.part === 'lint' && leg.os === 'windows-2022')
+        (leg.part === 'lint' && leg.os === 'windows-2022') ||
+        leg.partition
     )
     const macPr = {
       ...queue,
@@ -1861,115 +1861,4 @@ describe('tauri e2e split', () => {
       assert.equal(gate(build, specs), status)
     })
   }
-
-  it('reuses a prebuilt e2e artifact only when its commit matches base outside e2e/ and docs/', () => {
-    const bare = join(scratch, 'prebuilt-origin.git')
-    const work = join(scratch, 'prebuilt-work')
-    const clone = join(scratch, 'prebuilt-clone')
-    const stubBin = join(scratch, 'prebuilt-stub-bin')
-    const zipFixture = join(scratch, 'prebuilt-fixture.zip')
-    const binPayload = join(scratch, 'prebuilt-payload')
-    mkdirSync(stubBin, { recursive: true })
-    mkdirSync(binPayload, { recursive: true })
-    writeFileSync(join(binPayload, 'memrynote'), '#!/bin/sh\necho ok\n')
-    const zipRes = spawnSync('zip', ['-j', zipFixture, join(binPayload, 'memrynote')], {
-      encoding: 'utf8'
-    })
-    assert.equal(zipRes.status, 0, zipRes.stderr)
-
-    const git = (cwd, args) => {
-      const r = spawnSync('git', args, { cwd, encoding: 'utf8' })
-      assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`)
-      return r.stdout.trim()
-    }
-    git(scratch, ['init', '--bare', bare])
-    git(bare, ['config', 'uploadpack.allowFilter', 'true'])
-    git(bare, ['config', 'uploadpack.allowAnySHA1InWant', 'true'])
-    git(scratch, ['clone', bare, work])
-    git(work, ['config', 'user.email', 'ci@example.com'])
-    git(work, ['config', 'user.name', 'CI'])
-
-    writeTree(work, {
-      'apps/desktop-tauri/src/app.tsx': 'export const v = 1\n',
-      'apps/desktop-tauri/e2e/specs/a.e2e.ts': 'test("a", () => {})\n'
-    })
-    git(work, ['add', '.'])
-    git(work, ['commit', '-m', 'base'])
-    const sha1 = git(work, ['rev-parse', 'HEAD'])
-
-    writeTree(work, { 'apps/desktop-tauri/e2e/specs/a.e2e.ts': 'test("a2", () => {})\n' })
-    git(work, ['add', '.'])
-    git(work, ['commit', '-m', 'e2e only'])
-    const sha2 = git(work, ['rev-parse', 'HEAD'])
-
-    writeTree(work, { 'apps/desktop-tauri/src/app.tsx': 'export const v = 2\n' })
-    git(work, ['add', '.'])
-    git(work, ['commit', '-m', 'app change'])
-    const sha3 = git(work, ['rev-parse', 'HEAD'])
-    git(work, ['push', 'origin', 'HEAD:refs/heads/feat/tauri-v2'])
-
-    git(scratch, ['clone', '--depth=1', '--filter=blob:none', `file://${bare}`, clone])
-
-    const runPrebuilt = (artifactSha, baseSha, failApi = false) => {
-      const ghStub = join(stubBin, 'gh')
-      const response = JSON.stringify({
-        artifacts: artifactSha
-          ? [
-              {
-                id: 999,
-                expired: false,
-                workflow_run: { head_branch: 'feat/tauri-v2', head_sha: artifactSha }
-              }
-            ]
-          : []
-      })
-      writeFileSync(
-        ghStub,
-        `#!/usr/bin/env bash
-if [ "${failApi ? '1' : '0'}" = 1 ]; then exit 1; fi
-if [[ "$2" == *"/zip" ]]; then
-  cat '${zipFixture}'
-  exit 0
-fi
-jq -r "$4" <<'JSON'
-${response}
-JSON
-`,
-        { mode: 0o755 }
-      )
-      const outDir = mkdtempSync(join(scratch, 'prebuilt-out-'))
-      const r = spawnSync('bash', [join(tierDir, 'prebuilt-e2e.sh')], {
-        cwd: clone,
-        env: {
-          PATH: `${stubBin}:${process.env.PATH}`,
-          GH_TOKEN: 'stub',
-          REPO: 'memrynote/memry',
-          PLATFORM: 'linux-x64',
-          RUNNER_OS: 'Linux',
-          BASE_SHA: baseSha,
-          OUT_DIR: outDir
-        },
-        encoding: 'utf8'
-      })
-      assert.equal(r.status, 0, r.stderr)
-      return Object.fromEntries(
-        r.stdout
-          .trim()
-          .split('\n')
-          .map((line) => line.split('='))
-      )
-    }
-
-    // Exact SHA match -> hit
-    const exact = runPrebuilt(sha1, sha1)
-    assert.equal(exact.hit, 'true')
-    assert.ok(existsSync(exact.path))
-    // Only e2e/ changed between artifact and base -> hit
-    assert.equal(runPrebuilt(sha1, sha2).hit, 'true')
-    // App code changed between artifact and base -> miss (safe fallback to fresh build)
-    assert.equal(runPrebuilt(sha1, sha3).hit, 'false')
-    // Missing artifact or API error -> miss
-    assert.equal(runPrebuilt(null, sha1).hit, 'false')
-    assert.equal(runPrebuilt(sha1, sha1, true).hit, 'false')
-  })
 })

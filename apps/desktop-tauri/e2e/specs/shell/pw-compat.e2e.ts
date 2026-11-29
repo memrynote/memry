@@ -133,3 +133,32 @@ test('reload resolves in the new document, ready for the next call', async ({ pa
     }))
   ).toEqual({ old: false, state: 'complete' })
 })
+
+test('goto resolves in the new document, ready for the next call', async ({ page }) => {
+  await waitForAppReady(page)
+  await page.evaluate(() => {
+    ;(window as Window & { __memryOldDocument?: boolean }).__memryOldDocument = true
+  })
+  // `record.html` is a second page of the e2e build. A script that assigns `location` returns as
+  // soon as the navigation started, so a call made then lands in the old document or, sent while
+  // it unloads, gets no answer until the script timeout.
+  await page.goto('record.html')
+  expect(
+    await page.evaluate(() => ({
+      old: (window as Window & { __memryOldDocument?: boolean }).__memryOldDocument === true,
+      path: location.pathname.endsWith('/record.html'),
+      state: document.readyState
+    }))
+  ).toEqual({ old: false, path: true, state: 'complete' })
+  await expect(page.locator('[data-testid="record-start"]')).toBeVisible()
+})
+
+test('goto within the same document fails with a named error at the wait limit', async ({
+  page
+}) => {
+  await waitForAppReady(page)
+  page.setDefaultTimeout(1_000)
+  expect(await failureOf(() => page.goto('#pw-compat-same-document'))).toContain(
+    'goto #pw-compat-same-document: no new document within 1000 ms'
+  )
+})

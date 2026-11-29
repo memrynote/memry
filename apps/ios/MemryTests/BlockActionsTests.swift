@@ -67,8 +67,32 @@ struct BlockSiblingsTests {
         // p holds x and y; z is p's sibling. y has no next sibling, x no
         // previous one: moving would leave the parent.
         let blocks = [block("p"), block("x", depth: 1), block("y", depth: 1), block("z")]
-        #expect(BlockSiblings.of(1, in: blocks) == BlockSiblings(previous: nil, next: "y"))
-        #expect(BlockSiblings.of(2, in: blocks) == BlockSiblings(previous: "x", next: nil))
+        #expect(BlockSiblings.of(1, in: blocks) == BlockSiblings(previous: nil, next: "y", canOutdent: true))
+        #expect(BlockSiblings.of(2, in: blocks) == BlockSiblings(previous: "x", next: nil, canOutdent: true))
+    }
+
+    @Test func indent_needs_a_previous_sibling_and_outdent_a_parent() {
+        let blocks = [block("a"), block("a1", depth: 1), block("a2", depth: 1), block("b")]
+        let first = BlockSiblings.of(0, in: blocks)
+        #expect(!first.canIndent && !first.canOutdent)
+        let firstChild = BlockSiblings.of(1, in: blocks)
+        #expect(!firstChild.canIndent && firstChild.canOutdent)
+        let secondChild = BlockSiblings.of(2, in: blocks)
+        #expect(secondChild.canIndent && secondChild.canOutdent)
+        let last = BlockSiblings.of(3, in: blocks)
+        #expect(last.canIndent && !last.canOutdent)
+    }
+
+    @Test func nothing_indents_under_a_column_list() {
+        // The core refuses it (`a_block_cannot_be_indented_under_a_column_list`),
+        // so the toolbar and the block menu must not offer it.
+        let blocks = [
+            block("cl", kind: "columnList"), block("c1", depth: 1, kind: "column"),
+            block("in", depth: 2), block("after"),
+        ]
+        let after = BlockSiblings.of(3, in: blocks)
+        #expect(after.previous == "cl")
+        #expect(!after.canIndent)
     }
 
     @Test func an_index_out_of_range_has_no_siblings() {
@@ -118,10 +142,17 @@ struct BlockActionStepTests {
         let target = BlockActionTarget(
             block: block("h", kind: "heading", props: ["level": "2"]), siblings: BlockSiblings()
         )
-        let h2 = try #require(InsertableBlock.all.first { $0.id == "heading" && $0.level == 2 })
-        let h1 = try #require(InsertableBlock.all.first { $0.id == "heading" && $0.level == 1 })
+        let h2 = try #require(InsertableBlock.all.first { $0.kind == "heading" && $0.level == 2 })
+        let h1 = try #require(InsertableBlock.all.first { $0.kind == "heading" && $0.level == 1 })
         #expect(target.isCurrent(h2))
         #expect(!target.isCurrent(h1))
+    }
+
+    /// #5901: the menu's `ForEach` keys rows by `id`, and the three heading
+    /// levels sharing one drew "Heading 1" three times.
+    @Test func every_turn_into_choice_has_its_own_id() {
+        let ids = InsertableBlock.all.map(\.id)
+        #expect(Set(ids).count == ids.count, "\(ids)")
     }
 }
 
@@ -170,6 +201,63 @@ struct BlockActionRunnerTests {
         #expect(session.history.undoName == "Move down")
     }
 
+    @Test func indent_from_the_menu_nests_a_block_the_caret_is_not_in() async {
+        let target = BlockActionTarget(block: block("b"), siblings: BlockSiblings(previous: "a", next: nil))
+        let (editor, session) = await run(target) { $0.nest(true) }
+        #expect(editor.all == [.indent(blockId: "b")])
+        #expect(session.history.undoName == "Indent")
+        #expect(session.history.popUndo()?.backward == .outdent(blockId: "b"))
+    }
+
+    @Test func outdent_from_the_menu_lifts_a_nested_block() async {
+        let target = BlockActionTarget(
+            block: block("b", depth: 1), siblings: BlockSiblings(previous: nil, next: nil, canOutdent: true)
+        )
+        let (editor, session) = await run(target) { $0.nest(false) }
+        #expect(editor.all == [.outdent(blockId: "b")])
+        #expect(session.history.undoName == "Outdent")
+    }
+
+    @Test func the_menu_writes_nothing_where_the_toolbar_would_be_disabled() async {
+        // A first, top-level block: nothing to nest under, nothing to leave.
+        // The move after them is queued behind anything they wrote.
+        let target = BlockActionTarget(block: block("b"), siblings: BlockSiblings(previous: nil, next: "c"))
+        let editor = RecordingBlockEditor()
+        let model = NoteEditorViewModel(noteId: "note-1", editor: editor)
+        let session = model.session
+        session.model = model
+        let move = BlockEdit.moveBlock(blockId: "b", afterBlockId: "c")
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            session.reload = { if editor.all.last == move { done.resume() } }
+            let runner = BlockActionRunner(session: session, target: target)
+            runner.nest(true)
+            runner.nest(false)
+            runner.moveDown()
+        }
+        #expect(editor.all == [move])
+        #expect(session.history.popUndo()?.name == "Move down")
+        #expect(session.history.undoName == nil)
+    }
+
+    @Test func indenting_the_focused_block_keeps_the_caret_in_it() async throws {
+        let editor = RecordingBlockEditor()
+        let model = NoteEditorViewModel(noteId: "note-1", editor: editor)
+        let session = model.session
+        session.model = model
+        let blocks = [block("a"), block("b")]
+        session.blocks = { blocks }
+        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
+        let field = BlockField(block: blocks[1], session: session, style: style, alignment: .natural)
+        session.focusChanged(to: field)
+        let runner = try #require(session.focusedRunner)
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            session.reload = { done.resume() }
+            runner.nest(true)
+        }
+        #expect(editor.all == [.indent(blockId: "b")])
+        #expect(session.pendingFocus == "b")
+    }
+
     @Test func moving_a_block_without_the_caret_moves_no_caret() async {
         let target = BlockActionTarget(block: block("b"), siblings: BlockSiblings(previous: nil, next: "c"))
         let (_, session) = await run(target) { $0.moveDown() }
@@ -186,7 +274,7 @@ struct BlockActionRunnerTests {
     }
 
     @Test func turning_into_a_heading_writes_its_level() async throws {
-        let h3 = try #require(InsertableBlock.all.first { $0.id == "heading" && $0.level == 3 })
+        let h3 = try #require(InsertableBlock.all.first { $0.kind == "heading" && $0.level == 3 })
         let target = BlockActionTarget(block: block("b", kind: "callout"), siblings: BlockSiblings())
         let (editor, _) = await run(target) { $0.turnInto(h3) }
         #expect(editor.all == [
@@ -213,7 +301,7 @@ struct BlockActionRunnerTests {
     }
 
     @Test func turn_into_is_undone_from_the_block_as_it_was_and_redone_as_it_became() async throws {
-        let h2 = try #require(InsertableBlock.all.first { $0.id == "heading" && $0.level == 2 })
+        let h2 = try #require(InsertableBlock.all.first { $0.kind == "heading" && $0.level == 2 })
         let target = BlockActionTarget(block: block("b"), siblings: BlockSiblings())
         let (editor, session) = await run(target, snapshots: true) { $0.turnInto(h2) }
         #expect(editor.all == [
@@ -227,7 +315,7 @@ struct BlockActionRunnerTests {
 
     @Test func turn_into_without_a_snapshot_read_falls_back_to_the_type_change() async throws {
         let target = BlockActionTarget(block: block("b", kind: "quote"), siblings: BlockSiblings())
-        let paragraph = try #require(InsertableBlock.all.first { $0.id == "paragraph" })
+        let paragraph = try #require(InsertableBlock.all.first { $0.kind == "paragraph" })
         let (_, session) = await run(target) { $0.turnInto(paragraph) }
         #expect(session.history.popUndo()?.backward == .turnInto(blockId: "b", kind: "quote"))
     }
