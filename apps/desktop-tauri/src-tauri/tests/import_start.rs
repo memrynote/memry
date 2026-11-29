@@ -2,9 +2,12 @@
 //! mock app over a real vault, with the Markdown importer reading a real folder into the
 //! production sink: a note keeps its source file's dates and frontmatter properties, a cancel
 //! keeps every written note with its tasks and writes no other, a name the vault holds is never
-//! written over, and a refused note takes back its checklist tasks.
+//! written over, and a refused note takes back its checklist tasks. A run reads only what the
+//! import picker returned (`ImportGrants::admit_run`): an unpicked path, or a link below a
+//! picked folder that points out of it, refuses the run before anything is read.
 
 use std::fs::{self, File};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -13,12 +16,16 @@ use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::import::Registry;
 use memry_desktop::import::runner::ImportRunner;
+use memry_desktop::import::source_paths::ImportGrants;
 use memry_desktop::import::task_writes::ImportTaskWrites;
 use memry_desktop::notes::read;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
+use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::session::OpenVault;
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
+use memry_desktop::telemetry::Service;
+use memry_desktop::telemetry::service::{Context, Sender};
 use memry_tauri::events::{ImportProgressEvent, TaskCreatedEvent};
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
@@ -36,6 +43,7 @@ impl StoreFactory for Keychain {
 struct Fixture {
     mocked: Mocked,
     store: Arc<DeviceIdentityStore>,
+    grants: Arc<ImportGrants>,
     source: tempfile::TempDir,
     _keys: tempfile::TempDir,
 }
@@ -69,9 +77,12 @@ fn opened(files: &[(&str, &str)]) -> Fixture {
     let app = mocked.webview.app_handle().clone();
     app.manage(store.clone());
     app.manage(Arc::new(ImportRunner::new(Arc::new(Registry::builtin()))));
+    let grants = Arc::new(ImportGrants::default());
+    app.manage(grants.clone());
     let fixture = Fixture {
         mocked,
         store,
+        grants,
         source: tempfile::tempdir().unwrap(),
         _keys: keys,
     };
@@ -98,15 +109,19 @@ impl Fixture {
         fs::write(self.source.path().join(name), text).unwrap();
     }
 
+    /// What the import picker returns for the source folder.
+    fn pick_source(&self) {
+        self.grants.grant(&[self.source.path().to_path_buf()]);
+    }
+
+    fn start_with(&self, path: &Path) -> Result<Value, Value> {
+        start_on(&self.mocked.webview, path)
+    }
+
+    /// Picks the source folder and imports it.
     fn start(&self) -> Result<Value, Value> {
-        self.mocked.invoke(
-            "import_start",
-            json!({ "input": {
-                "importId": "run-1",
-                "importerId": "markdown",
-                "sourcePaths": [self.source.path().to_string_lossy()],
-            } }),
-        )
+        self.pick_source();
+        self.start_with(self.source.path())
     }
 
     fn vault_text(&self, rel: &str) -> Option<String> {
@@ -157,6 +172,34 @@ impl Fixture {
             });
         heard
     }
+}
+
+fn start_on(webview: &tauri::WebviewWindow<MockRuntime>, path: &Path) -> Result<Value, Value> {
+    invoke_on(
+        webview,
+        "import_start",
+        json!({ "input": {
+            "importId": "run-1",
+            "importerId": "markdown",
+            "sourcePaths": [path.to_string_lossy()],
+        } }),
+    )
+}
+
+/// A telemetry service that queues and never sends.
+fn telemetry(dir: &Path) -> Arc<Service> {
+    let context = Context {
+        install_id: "i".into(),
+        session_id: "s".into(),
+        app_version: "1.0.0".into(),
+        build_channel: "production".into(),
+        platform: "linux".into(),
+        arch: "x64".into(),
+        locale: "en".into(),
+        timezone_offset_minutes: 0,
+    };
+    let sender = Sender::new("http://127.0.0.1:1/x", NativeTransport::loopback());
+    Arc::new(Service::start(dir, context, sender, true))
 }
 
 fn ms(time: SystemTime) -> i64 {
@@ -302,4 +345,111 @@ fn an_unknown_importer_rejects_with_its_message() {
         .expect_err("an unknown importer");
 
     assert_eq!(refused["message"], "Unknown importer: nope", "{refused}");
+}
+
+#[test]
+fn a_path_the_picker_did_not_return_is_refused_and_nothing_is_read() {
+    let f = opened(&[]);
+    f.source_file("a.md", "secret\n");
+
+    let refused = f
+        .start_with(f.source.path())
+        .expect_err("an unpicked folder");
+
+    assert_eq!(refused["code"], "import_path_refused", "{refused}");
+    assert_eq!(
+        refused["message"],
+        "an import named a path the import picker did not return"
+    );
+    assert!(f.vault_text("Markdown/a.md").is_none());
+}
+
+#[test]
+fn a_picked_folder_imports_once_and_a_file_below_it_too() {
+    let f = opened(&[]);
+    fs::create_dir(f.source.path().join("sub")).unwrap();
+    f.source_file("sub/a.md", "below\n");
+
+    f.pick_source();
+    let below = f
+        .start_with(&f.source.path().join("sub").join("a.md"))
+        .expect("a file below the pick");
+    let again = f
+        .start_with(f.source.path())
+        .expect_err("the pick was taken");
+
+    assert_eq!(below["imported"], 1, "{below}");
+    assert_eq!(f.vault_text("Markdown/a.md").as_deref(), Some("below\n"));
+    assert_eq!(again["code"], "import_path_refused", "{again}");
+    assert_eq!(f.start().expect("a new pick")["imported"], 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_out_of_the_picked_folder_is_refused() {
+    let f = opened(&[]);
+    let outside = tempfile::tempdir().unwrap();
+    fs::write(outside.path().join("id_rsa.md"), "secret\n").unwrap();
+    std::os::unix::fs::symlink(outside.path(), f.source.path().join("link")).unwrap();
+    f.pick_source();
+
+    let refused = f
+        .start_with(&f.source.path().join("link"))
+        .expect_err("a link out of the pick");
+
+    assert_eq!(refused["code"], "import_path_refused", "{refused}");
+    assert!(f.vault_text("Markdown/id_rsa.md").is_none());
+    let kept = f
+        .start_with(f.source.path())
+        .expect("the refusal took no pick");
+    assert_eq!(kept["imported"], 0, "{kept}");
+}
+
+#[test]
+fn a_refused_duplicate_run_leaves_the_first_runs_cancel_to_its_telemetry() {
+    let f = opened(&[]);
+    let dir = tempfile::tempdir().unwrap();
+    let service = telemetry(dir.path());
+    f.mocked.webview.app_handle().manage(service.clone());
+    for name in ["a.md", "b.md"] {
+        f.source_file(name, "- [ ] one\n");
+    }
+    // At note `a`'s first task: cancel run-1, then start run-1 again, which is refused.
+    let webview = f.mocked.webview.clone();
+    let grants = f.grants.clone();
+    let source = f.source.path().to_path_buf();
+    let duplicate: Arc<Mutex<Option<Result<Value, Value>>>> = Arc::default();
+    let answer = duplicate.clone();
+    f.mocked
+        .webview
+        .app_handle()
+        .listen_any(TaskCreatedEvent::NAME, move |_| {
+            let mut answer = answer.lock().unwrap();
+            if answer.is_none() {
+                invoke_on(
+                    &webview,
+                    "import_cancel",
+                    json!({ "input": { "importId": "run-1" } }),
+                )
+                .expect("the cancel");
+                grants.grant(std::slice::from_ref(&source));
+                *answer = Some(start_on(&webview, &source));
+            }
+        });
+
+    f.start().expect("the run");
+
+    let duplicate = duplicate.lock().unwrap().clone().expect("the second start");
+    let refused = duplicate.expect_err("a duplicate run");
+    assert!(
+        refused["message"].as_str().unwrap().contains("run-1"),
+        "{refused}"
+    );
+    let queued = service.queued();
+    let completed: Vec<_> = queued
+        .iter()
+        .filter(|event| event.name == "import_completed")
+        .collect();
+    assert_eq!(completed.len(), 1, "{queued:?}");
+    assert_eq!(completed[0].result.as_deref(), Some("canceled"));
 }

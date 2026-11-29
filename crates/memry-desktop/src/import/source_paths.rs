@@ -16,6 +16,11 @@
 //! the copy reads. A path that does not resolve (the file is gone) reads nothing and fails
 //! alone, as Electron's `fs.access` failed it.
 //!
+//! An import run (`import:start`) reads a picked folder and what is below it, so
+//! [`ImportGrants::admit_run`] also admits a path below a pick, spelled with plain names, whose
+//! resolved path is still below what the pick resolved to: a link inside a picked folder that
+//! points out of it is refused.
+//!
 //! Electron read any path the renderer sent.
 
 use std::collections::HashMap;
@@ -27,6 +32,8 @@ use std::sync::Mutex;
 pub enum SourceRefused {
     #[error("a file outside the dropped files and the import dialog's answer was named")]
     NotAllowed,
+    #[error("an import named a path the import picker did not return")]
+    NotPicked,
 }
 
 /// A file a copy may read, from [`ImportGrants::admit`] only.
@@ -86,6 +93,38 @@ impl ImportGrants {
             granted.extend(taken);
         }
         admitted
+    }
+
+    /// Whether an import run may read `paths` (module doc): each is a pick, or below one through
+    /// plain names, and resolves to that pick's file or below it. An admitted call takes every
+    /// pick it used; a refused call takes none. A path that does not resolve is refused.
+    pub fn admit_run(&self, paths: &[String]) -> Result<(), SourceRefused> {
+        let mut granted = self.lock();
+        let mut used = Vec::with_capacity(paths.len());
+        for path in paths {
+            let spelled = Path::new(path);
+            let held = granted.iter().find_map(|(key, root)| {
+                let key = Path::new(key);
+                let below = spelled == key || staged_as_spelled(key, spelled);
+                (below
+                    && spelled
+                        .canonicalize()
+                        .is_ok_and(|real| real.starts_with(root)))
+                .then(|| key.to_string_lossy().into_owned())
+            });
+            let Some(key) = held else {
+                tracing::warn!(
+                    scope = "import",
+                    "an import run named a path the import picker did not return; refused"
+                );
+                return Err(SourceRefused::NotPicked);
+            };
+            used.push(key);
+        }
+        for key in used {
+            granted.remove(&key);
+        }
+        Ok(())
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, PathBuf>> {

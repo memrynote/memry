@@ -146,6 +146,7 @@
           "home_pages_set_cover_upload",
           "home_pages_update",
           "import_cancel",
+          "import_pick_files",
           "import_readwise_ack_error_toast",
           "import_readwise_cancel",
           "import_readwise_connect",

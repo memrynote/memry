@@ -285,9 +285,15 @@ export const commands = {
 	 */
 	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
 	/**
+	 *  `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
+	 *  next. A cancel grants nothing and takes back the picks before it, as a new pick does.
+	 */
+	importPickFiles: (input: ImportPickFilesInput) => __TAURI_INVOKE<ImportPickFilesResult>("import_pick_files", { input }),
+	/**
 	 *  `import:start`: runs the import and answers its summary. A run that failed as a whole (an
 	 *  unknown importer, a folder that could not be listed) rejects with its message, as
-	 *  Electron's envelope carried it.
+	 *  Electron's envelope carried it. A path the import picker did not return refuses the call with
+	 *  `import_path_refused`, and nothing is read.
 	 */
 	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
@@ -3434,6 +3440,23 @@ export type ImportMessage = {
 };
 
 export type ImportPhase = "scanning" | "importing" | "done";
+
+/**  `ImportPickFilesSchema`. */
+export type ImportPickFilesInput = {
+	label: string,
+	extensions: string[],
+	allowMultiple?: boolean | null,
+	/**  A folder instead of files; the import reads what is below it. */
+	directory?: boolean | null,
+	defaultPath?: string | null,
+	message?: string | null,
+};
+
+/**  `ImportPickFilesResult`. */
+export type ImportPickFilesResult = {
+	canceled: boolean,
+	filePaths: string[],
+};
 
 /**
  *  `ImportProgressEvent`: the whole state of a run, sent on every change. Only the last one,

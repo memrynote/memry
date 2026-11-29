@@ -1493,7 +1493,9 @@ interface API
   import: {
     pickFiles: (input: ImportPickFilesInput) => Promise<ImportPickFilesResult>
     start: (input: ImportStartInput) => Promise<ImportStartResponse>
-    cancel: (input: ImportCancelInput) => Promise<{ success: true }>
+    cancel: (
+      input: ImportCancelInput
+    ) => Promise<{ success: true } | { success: false; error: string }>
     preview: (input: ImportPreviewInput) => Promise<ImportPreviewResponse>
     list: () => Promise<ImporterMeta[]>
     appleNotes: {

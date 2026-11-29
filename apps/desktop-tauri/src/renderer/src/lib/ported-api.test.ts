@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type * as Bindings from '../../../generated/bindings'
 import { installNotPortedShim } from './not-ported'
 import { installPortedApi, type PortedApiHost } from './ported-api'
+import { importService } from '../services/import-service'
 import { readwiseService } from '../services/readwise-service'
 import { settingsService } from '../services/settings-service'
 
@@ -67,6 +68,7 @@ describe('installPortedApi', () => {
     }).not.toThrow()
     await expect(pending).rejects.toMatchObject({ name: 'NotPortedError' })
     expect(typeof api.import.preview).toBe('function')
+    expect(api.import.pickFiles).toBe(importService.pickFiles)
   })
 
   it('sends ported sync names to the Rust commands and rejects the unported ones', async () => {

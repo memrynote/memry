@@ -92,6 +92,38 @@ pub fn pick_files_filtered<R: Runtime>(
         .unwrap_or_default()
 }
 
+/// Files of one type (`filter`, a label and its extensions; none means any), several when
+/// `multiple`, opened at `start`, or an empty list when the user cancelled.
+pub fn pick_typed<R: Runtime>(
+    app: &AppHandle<R>,
+    title: &str,
+    filter: (&str, &[&str]),
+    multiple: bool,
+    start: Option<&Path>,
+) -> Vec<PathBuf> {
+    if let Some(answer) = queued(app, DialogKind::OpenFile) {
+        return answer;
+    }
+    let mut dialog = app.dialog().file().set_title(title);
+    if !filter.1.is_empty() {
+        dialog = dialog.add_filter(filter.0, filter.1);
+    }
+    if let Some(start) = start {
+        dialog = dialog.set_directory(start);
+    }
+    if multiple {
+        dialog
+            .blocking_pick_files()
+            .map(|files| files.into_iter().filter_map(into_path).collect())
+    } else {
+        dialog
+            .blocking_pick_file()
+            .and_then(into_path)
+            .map(|path| vec![path])
+    }
+    .unwrap_or_default()
+}
+
 /// A file to write, offered as `default_name` with one filter `(name, extensions)`, or `None`
 /// when the user cancelled.
 pub fn save_file<R: Runtime>(

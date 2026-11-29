@@ -4,6 +4,7 @@ macro_rules! import {
     (commands $($chain:tt)*) => {
         chain!(commands [
             crate::commands::import::import_cancel::<Wry>,
+            crate::commands::import::import_pick_files,
             crate::commands::import::import_start::<Wry>,
         ] $($chain)*)
     };

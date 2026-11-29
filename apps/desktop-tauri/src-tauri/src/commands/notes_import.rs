@@ -42,7 +42,7 @@ pub fn init(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn grants<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<ImportGrants>, CommandError> {
+pub(super) fn grants<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<ImportGrants>, CommandError> {
     app.try_state::<Arc<ImportGrants>>()
         .map(|grants| grants.inner().clone())
         .ok_or_else(|| CommandError::new(ErrorKind::Internal, "import_grants_missing", "no grants"))

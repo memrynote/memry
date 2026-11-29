@@ -4,7 +4,13 @@
 //! every window as `ImportProgressEvent` (`import:progress`), the last one `done` with the
 //! summary, which is also the answer. A cancel stops the importer between items; what it wrote
 //! stays, and the answer is the summary so far.
+//!
+//! `import:pick-files` returns what the user picked and grants it (`memry_desktop::import::source_paths::ImportGrants`, the owner
+//! `notes_import` shares); `import_start` reads only those picks and what is below them
+//! (`ImportGrants::admit_run`), and refuses any other path with `import_path_refused` before a
+//! file is read. Electron's `import:start` read any path the renderer sent.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use memry_desktop::import::core_sink::CoreSink;
@@ -17,16 +23,17 @@ use memry_desktop::tasks::service::TasksService;
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::events::{Metrics, to_safe_token};
 use memry_desktop::vault::activity::ActivityLog;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use super::notes::{open_vault, service};
+use super::notes_import::grants;
 use super::tasks::announce_event;
 use crate::events::{ImportProgressEvent, ReminderCreatedEvent, ReminderHint, broadcast};
-use crate::shell::services;
+use crate::shell::{dialogs, services};
 use crate::startup::{self, Stage};
 
 /// `ImportStartSchema`.
@@ -38,6 +45,31 @@ pub struct ImportStartInput {
     pub source_paths: Vec<String>,
     #[serde(default)]
     pub options: Option<Map<String, Value>>,
+}
+
+/// `ImportPickFilesSchema`.
+#[derive(Debug, Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPickFilesInput {
+    pub label: String,
+    pub extensions: Vec<String>,
+    #[serde(default)]
+    pub allow_multiple: Option<bool>,
+    /// A folder instead of files; the import reads what is below it.
+    #[serde(default)]
+    pub directory: Option<bool>,
+    #[serde(default)]
+    pub default_path: Option<String>,
+    #[serde(default)]
+    pub message: Option<String>,
+}
+
+/// `ImportPickFilesResult`.
+#[derive(Debug, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPickFilesResult {
+    pub canceled: bool,
+    pub file_paths: Vec<String>,
 }
 
 /// `ImportCancelSchema`.
@@ -157,9 +189,46 @@ fn failed(error: &ImportError) -> CommandError {
     CommandError::new(kind, "import_failed", error.to_string())
 }
 
+/// `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
+/// next. A cancel grants nothing and takes back the picks before it, as a new pick does.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_pick_files(
+    app: AppHandle<Wry>,
+    input: ImportPickFilesInput,
+) -> Result<ImportPickFilesResult, CommandError> {
+    if input.label.is_empty() {
+        return Err(invalid("label"));
+    }
+    blocking("import_pick_files", move || {
+        let title = input.message.as_deref().unwrap_or_default();
+        let start = input.default_path.as_deref().map(Path::new);
+        let picked = if input.directory.unwrap_or(false) {
+            dialogs::pick_folder(&app, title, start)
+                .into_iter()
+                .collect()
+        } else {
+            let extensions: Vec<&str> = input.extensions.iter().map(String::as_str).collect();
+            let multiple = input.allow_multiple.unwrap_or(false);
+            dialogs::pick_typed(&app, title, (&input.label, &extensions), multiple, start)
+        };
+        grants(&app)?.grant(&picked);
+        let file_paths: Vec<String> = picked
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        Ok(ImportPickFilesResult {
+            canceled: file_paths.is_empty(),
+            file_paths,
+        })
+    })
+    .await
+}
+
 /// `import:start`: runs the import and answers its summary. A run that failed as a whole (an
 /// unknown importer, a folder that could not be listed) rejects with its message, as
-/// Electron's envelope carried it.
+/// Electron's envelope carried it. A path the import picker did not return refuses the call with
+/// `import_path_refused`, and nothing is read.
 #[tauri::command]
 #[specta::specta]
 pub async fn import_start<R: Runtime>(
@@ -181,6 +250,16 @@ pub async fn import_start<R: Runtime>(
         move || target(&app)
     })
     .await?;
+    // After the target, so a call refused for no open vault takes no pick.
+    grants(&app)?
+        .admit_run(&input.source_paths)
+        .map_err(|refused| {
+            CommandError::new(
+                ErrorKind::Invalid,
+                "import_path_refused",
+                refused.to_string(),
+            )
+        })?;
     let importer_id = input.importer_id.clone();
     let import_id = input.import_id.clone();
     let request = RunRequest {
@@ -196,7 +275,11 @@ pub async fn import_start<R: Runtime>(
         broadcast(&emitter, ImportProgressEvent(snapshot));
     };
     let outcome = runner.run(request, target, progress).await;
-    let cancelled = runner.take_cancelled(&import_id);
+    // A run refused before it registered owns no cancel: the flag is another run's of this id.
+    let cancelled = !matches!(
+        outcome,
+        Err(ImportError::UnknownImporter(_) | ImportError::DuplicateImport(_))
+    ) && runner.take_cancelled(&import_id);
     let summary = outcome.map_err(|error| failed(&error))?;
     track(&app, &importer_id, &summary, cancelled);
     Ok(summary)
