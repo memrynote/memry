@@ -144,36 +144,18 @@ fn plan(action: &str, provider: &str) -> CalendarPushPlan {
     }
 }
 
-#[uniffi::export]
 impl VaultCalendar {
-    /// The items this device changed and has not written out yet.
-    pub fn push_queue(&self) -> Result<Vec<CalendarPushItem>, StorageError> {
-        self.write(|conn, _, _| {
-            Ok(providers::queue(conn)?
-                .into_iter()
-                .map(|q| CalendarPushItem {
-                    source_type: q.target.source_type,
-                    source_id: q.target.source_id,
-                    attempts: q.attempts,
-                    queued_at: q.queued_at,
-                })
-                .collect())
-        })
-    }
-
-    /// What to send for one queued item. `held` lists the providers whose
-    /// accounts this device holds (`google`, `caldav`); `zones` are the IANA
-    /// zones the shell resolved (the device's first); `base` is the CalDAV
-    /// object a `fetch` plan asked for.
-    pub fn push_plan(
+    /// `push_plan`. With `memry_fallback`, an item no binding, event target or default target
+    /// routes to Google goes to the default account's Memry calendar; only desktop asks for it
+    /// (`google_push_plan`).
+    fn plan_push(
         &self,
-        source_type: String,
-        source_id: String,
+        target: Target,
         held: Vec<String>,
         zones: CalendarFeedZones,
         base: Option<CalendarCaldavObject>,
+        memry_fallback: bool,
     ) -> Result<CalendarPushPlan, StorageError> {
-        let target = target(source_type, source_id);
         self.write(move |conn, _, now| {
             let route = providers::route(conn, &target)?;
             let provider = route.provider.clone();
@@ -255,11 +237,14 @@ impl VaultCalendar {
                 .as_ref()
                 .map(|b| b.remote_calendar_id.clone())
                 .or(route.remote_calendar_id.clone());
-            // The last resort is the managed "memrynote" calendar a desktop
-            // pass creates in Google; until it exists the item waits (§6 CL071).
-            let Some(calendar_id) =
-                routed.map_or_else(|| google_memry::target(conn), |id| Ok(Some(id)))?
-            else {
+            // Desktop's last resort is the managed "memrynote" calendar its
+            // pass creates in Google; the phone leaves that to desktop and
+            // the item waits, as it does until the calendar exists (§6 CL071).
+            let routed = match routed {
+                None if memry_fallback => google_memry::target(conn)?,
+                routed => routed,
+            };
+            let Some(calendar_id) = routed else {
                 return Ok(plan("wait", &provider));
             };
             let item_zone = input["timezone"]
@@ -331,6 +316,39 @@ impl VaultCalendar {
                 ..plan("upsert", CALDAV)
             })
         })
+    }
+}
+
+#[uniffi::export]
+impl VaultCalendar {
+    /// The items this device changed and has not written out yet.
+    pub fn push_queue(&self) -> Result<Vec<CalendarPushItem>, StorageError> {
+        self.write(|conn, _, _| {
+            Ok(providers::queue(conn)?
+                .into_iter()
+                .map(|q| CalendarPushItem {
+                    source_type: q.target.source_type,
+                    source_id: q.target.source_id,
+                    attempts: q.attempts,
+                    queued_at: q.queued_at,
+                })
+                .collect())
+        })
+    }
+
+    /// What to send for one queued item. `held` lists the providers whose
+    /// accounts this device holds (`google`, `caldav`); `zones` are the IANA
+    /// zones the shell resolved (the device's first); `base` is the CalDAV
+    /// object a `fetch` plan asked for.
+    pub fn push_plan(
+        &self,
+        source_type: String,
+        source_id: String,
+        held: Vec<String>,
+        zones: CalendarFeedZones,
+        base: Option<CalendarCaldavObject>,
+    ) -> Result<CalendarPushPlan, StorageError> {
+        self.plan_push(target(source_type, source_id), held, zones, base, false)
     }
 
     /// A push landed: the binding records the remote (`body` is what was

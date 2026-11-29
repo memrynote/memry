@@ -69,6 +69,8 @@ struct Pass<'a> {
     calendar: &'a Arc<VaultCalendar>,
     sources: &'a [CalendarSourceRecord],
     local: &'a HashSet<String>,
+    /// `pushEventsToGoogle`: off is the one-way mode.
+    enabled: bool,
 }
 
 /// A live Google calendar an item may be written to.
@@ -137,14 +139,14 @@ impl GoogleSync {
             calendar,
             sources,
             local,
+            enabled: push_enabled(calendar).await?,
         };
-        let enabled = push_enabled(calendar).await?;
         let reader = calendar.clone();
         let queue = blocking(move || reader.push_queue()).await??;
         let mut summary = DrainSummary::default();
         let mut halted = HashSet::new();
         for mut item in queue {
-            match self.push_one(&pass, &mut item, &mut halted, enabled).await {
+            match self.push_one(&pass, &mut item, &mut halted).await {
                 Ok(Outcome::Pushed) => summary.pushed += 1,
                 Ok(Outcome::Skipped) => summary.skipped += 1,
                 Ok(Outcome::Waiting) => summary.waiting += 1,
@@ -188,7 +190,6 @@ impl GoogleSync {
         pass: &Pass<'_>,
         item: &mut CalendarPushItem,
         halted: &mut HashSet<String>,
-        enabled: bool,
     ) -> Result<Outcome, GoogleAccountError> {
         let plan = self.plan(pass, item).await?;
         if plan.action == "none" {
@@ -197,7 +198,7 @@ impl GoogleSync {
         if plan.provider != GOOGLE || plan.action == "wait" {
             return Ok(Outcome::Waiting);
         }
-        if !enabled {
+        if !pass.enabled {
             return self.skip(pass, item).await;
         }
         let Some(source) = calendar_source(pass.sources, &plan.calendar_id) else {
@@ -291,15 +292,13 @@ impl GoogleSync {
         item: &CalendarPushItem,
     ) -> Result<CalendarPushPlan, GoogleAccountError> {
         let zones = self.zones(pass, item).await?;
-        let (writer, t, id) = (
+        let (writer, t, id, enabled) = (
             pass.calendar.clone(),
             item.source_type.clone(),
             item.source_id.clone(),
+            pass.enabled,
         );
-        Ok(
-            blocking(move || writer.push_plan(t, id, vec![GOOGLE.to_owned()], zones, None))
-                .await??,
-        )
+        Ok(blocking(move || writer.google_push_plan(t, id, zones, enabled)).await??)
     }
 
     /// The device's zone and the event's own.
