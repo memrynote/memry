@@ -148,9 +148,15 @@ vi.mock('../src/generated/bindings', () => {
     window.api.tasks as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   const listedTasks = async (result: Promise<unknown>) =>
     ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
+  // `window.api.inbox` keeps the Electron names; component tests still set the bulk calls.
+  const inbox = () =>
+    window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
+      inboxBulkTag: (input: unknown) => inbox().bulkTag(input),
+      inboxBulkSnooze: (input: unknown) => inbox().bulkSnooze(input),
       tasksCreate: (input: unknown) => tasks().create(input),
       tasksGet: (id: string) => tasks().get(id),
       tasksUpdate: (input: unknown) => tasks().update(input),
@@ -606,6 +612,7 @@ vi.mock('../src/generated/bindings', () => {
       reminderDueEvent: { listen: async () => () => undefined },
       reminderClickedEvent: { listen: async () => () => undefined },
       inboxSnoozeDueEvent: event(() => api().onInboxSnoozeDue),
+      inboxUpdatedEvent: event(() => api().onInboxUpdated),
       journalEntryCreatedEvent: event(() => api().onJournalEntryCreated),
       journalEntryUpdatedEvent: event(() => api().onJournalEntryUpdated),
       journalEntryDeletedEvent: event(() => api().onJournalEntryDeleted),
