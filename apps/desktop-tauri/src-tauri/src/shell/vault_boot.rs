@@ -434,6 +434,7 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let session = Session::new(VaultRegistry::new(config));
     crate::migration::electron::install_vault_migrator(app, &session);
     register_settings_hook(app, &session);
+    super::terminal_shim::register(&session, memrynote_cli::shim::ShimOptions::current);
     // Locked files read-only on disk at each open, before the watcher starts (Step 14e-2b).
     memry_desktop::locks::register(&session);
     register_vault_watcher(app, &session);
