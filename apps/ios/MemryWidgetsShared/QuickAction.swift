@@ -1,23 +1,11 @@
-import AppIntents
+import Foundation
 
-// #4920. A shortcut the Quick Actions and Quick Action widgets open. iOS stores
-// the raw value of every placed widget's choice, so the raw values never change.
+// #4920. A shortcut the Quick Actions and Quick Action widgets open. Each
+// placed widget stores the raw value of its choice, so the raw values never
+// change. `QuickActionOptions` lists the cases in the widget's edit sheet.
 
-enum QuickAction: String, AppEnum, CaseIterable, Sendable {
+enum QuickAction: String, CaseIterable, Sendable {
     case newTask, newNote, capture, journalToday, search, inbox
-
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Action"
-
-    // App Intents reads these at build time, so they are literals.
-    // `QuickActionTests` holds them to `QuickActionCopy`.
-    static let caseDisplayRepresentations: [QuickAction: DisplayRepresentation] = [
-        .newTask: DisplayRepresentation(title: "New Task", image: .init(systemName: "checkmark.circle.badge.plus")),
-        .newNote: DisplayRepresentation(title: "New Note", image: .init(systemName: "square.and.pencil")),
-        .capture: DisplayRepresentation(title: "Quick Capture", image: .init(systemName: "tray.and.arrow.down")),
-        .journalToday: DisplayRepresentation(title: "Today's Journal", image: .init(systemName: "book")),
-        .search: DisplayRepresentation(title: "Search", image: .init(systemName: "magnifyingglass")),
-        .inbox: DisplayRepresentation(title: "Inbox", image: .init(systemName: "tray")),
-    ]
 
     var title: String {
         switch self {

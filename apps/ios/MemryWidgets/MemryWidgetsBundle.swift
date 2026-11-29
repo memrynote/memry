@@ -68,11 +68,11 @@ struct QuickActionsProvider: AppIntentTimelineProvider {
 
 struct QuickActionProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> QuickActionEntry {
-        QuickActionEntry(date: .now, action: QuickActionConfigurationIntent().action)
+        QuickActionEntry(date: .now, action: QuickActionConfigurationIntent().quickAction)
     }
 
     func snapshot(for configuration: QuickActionConfigurationIntent, in context: Context) async -> QuickActionEntry {
-        QuickActionEntry(date: .now, action: configuration.action)
+        QuickActionEntry(date: .now, action: configuration.quickAction)
     }
 
     func timeline(for configuration: QuickActionConfigurationIntent, in context: Context) async -> Timeline<QuickActionEntry> {

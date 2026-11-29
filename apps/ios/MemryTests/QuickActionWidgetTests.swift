@@ -6,8 +6,8 @@ import WidgetKit
 @testable import Memry
 
 // #4920. The Quick Actions and Quick Action widgets. Kinds, the intents' type
-// and parameter names, and `QuickAction` raw values are stored by iOS for
-// every placed widget, so these tests pin them as literals.
+// and parameter names, and the stored `QuickAction` raw values are kept by iOS
+// for every placed widget, so these tests pin them as literals.
 
 @Suite("Quick action widgets")
 struct QuickActionWidgetTests {
@@ -19,7 +19,7 @@ struct QuickActionWidgetTests {
             .capture: ("memry://capture", .capture(kind: nil)),
             .journalToday: ("memry://journal/today", .journalToday),
             .search: ("memry://search", .search),
-            .inbox: ("memry://inbox", .inbox),
+            .inbox: ("memry://inbox", .inbox)
         ]
         #expect(Set(expected.keys) == Set(QuickAction.allCases))
         for action in QuickAction.allCases {
@@ -33,48 +33,69 @@ struct QuickActionWidgetTests {
 
     @Test("persisted names never change")
     func persistedNames() {
-        #expect(QuickAction.allCases.map(\.rawValue) == ["newTask", "newNote", "capture", "journalToday", "search", "inbox"])
+        let rawValues = ["newTask", "newNote", "capture", "journalToday", "search", "inbox"]
+        #expect(QuickAction.allCases.map(\.rawValue) == rawValues)
         #expect(WidgetKind.quickActions == "memry.quick-actions")
         #expect(WidgetKind.quickAction == "memry.quick-action")
         #expect(String(describing: QuickActionsConfigurationIntent.self) == "QuickActionsConfigurationIntent")
         #expect(String(describing: QuickActionConfigurationIntent.self) == "QuickActionConfigurationIntent")
     }
 
-    @Test("a new widget starts on New Task, New Note, Quick Capture and Search, and the Lock Screen one on Quick Capture")
+    @Test("a new widget stores New Task, New Note, Quick Capture and Search, and the Lock Screen one Quick Capture")
     func defaults() {
-        #expect(QuickActionsConfigurationIntent().actions == [.newTask, .newNote, .capture, .search])
-        #expect(QuickActionConfigurationIntent().action == .capture)
+        let many = QuickActionsConfigurationIntent()
+        #expect([many.first, many.second, many.third, many.fourth] == ["newTask", "newNote", "capture", "search"])
+        #expect(many.actions == [.newTask, .newNote, .capture, .search])
+        let single = QuickActionConfigurationIntent()
+        #expect(single.action == "capture")
+        #expect(single.quickAction == .capture)
     }
 
-    @Test("titles are the app's names, in the widget and in the edit sheet")
-    func titlesMatchAppCopy() {
+    @Test("an edited value comes back as its action, and one no case matches as the slot's default")
+    func storedValues() {
+        var many = QuickActionsConfigurationIntent()
+        many.first = "journalToday"
+        many.second = "inbox"
+        many.fourth = "retired"
+        #expect(many.actions == [.journalToday, .inbox, .capture, .search])
+
+        var single = QuickActionConfigurationIntent()
+        single.action = "search"
+        #expect(single.quickAction == .search)
+        single.action = ""
+        #expect(single.quickAction == .capture)
+    }
+
+    @Test("titles are the app's names, in the widget and in the edit sheet's picker")
+    func titlesMatchAppCopy() async throws {
         let appNames: [QuickAction: String] = [
             .newTask: CommandCopy.newTask,
             .newNote: CommandCopy.newNote,
             .capture: QuickCaptureCopy.commandTitle,
             .journalToday: "Today's Journal",
             .search: CommandCopy.search,
-            .inbox: InboxCopy.title,
+            .inbox: InboxCopy.title
         ]
         for action in QuickAction.allCases {
             #expect(action.title == appNames[action])
-            let picker = QuickAction.caseDisplayRepresentations[action].map { String(localized: $0.title) }
-            #expect(picker == action.title)
         }
+        let items = try await QuickActionOptions().results().sections.flatMap(\.items)
+        #expect(items.map(\.value) == QuickAction.allCases.map(\.rawValue))
+        #expect(items.map { String(localized: $0.description.title) } == QuickAction.allCases.map(\.title))
     }
 
     @Test("the timeline is the configured actions in order, and never reloads on its own")
     func timelines() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         var configuration = QuickActionsConfigurationIntent()
-        configuration.first = .inbox
-        configuration.fourth = .journalToday
+        configuration.first = "inbox"
+        configuration.fourth = "journalToday"
         let many = QuickActionTimeline.quickActions(configuration, now: now)
         #expect(many.entries == [QuickActionsEntry(date: now, actions: [.inbox, .newNote, .capture, .journalToday])])
         #expect(many.policy == .never)
 
         var single = QuickActionConfigurationIntent()
-        single.action = .search
+        single.action = "search"
         let one = QuickActionTimeline.quickAction(single, now: now)
         #expect(one.entries == [QuickActionEntry(date: now, action: .search)])
         #expect(one.policy == .never)

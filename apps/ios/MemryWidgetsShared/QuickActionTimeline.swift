@@ -21,6 +21,6 @@ enum QuickActionTimeline {
     }
 
     static func quickAction(_ configuration: QuickActionConfigurationIntent, now: Date) -> Timeline<QuickActionEntry> {
-        Timeline(entries: [QuickActionEntry(date: now, action: configuration.action)], policy: .never)
+        Timeline(entries: [QuickActionEntry(date: now, action: configuration.quickAction)], policy: .never)
     }
 }
