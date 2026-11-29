@@ -67,9 +67,10 @@ async function expectEditorToContainVisibleText(page: Page, text: string): Promi
     .toBe(true)
 }
 
-const parentIdOf = async (page: Page, title: string): Promise<string | null | 'missing'> => {
+/** `undefined` when no task has the title, so a missing row never passes `toBeNull()`. */
+const parentIdOf = async (page: Page, title: string): Promise<string | null | undefined> => {
   const [row] = await findTasksByTitles(page, [title])
-  return row ? row.parentId : 'missing'
+  return row ? row.parentId : undefined
 }
 
 /** Opens a note through the command palette, as Electron's Cmd+K search does. */
