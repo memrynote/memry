@@ -1,16 +1,25 @@
-// Screenshots of the layout verification matrix (#4339). Runs
-// MemryUITests/TabletLayoutUITests on each simulator, which attaches every
-// main screen in portrait and landscape, and extracts the attachments into
-// <out>/<simulator slug>/<variant>/<screen>-<orientation>.png. The slug is the
-// simulator's name in lower case with each run of other characters as a dash.
+// Screenshots of the layout verification matrix (#4339) and of the widget
+// proof harness (#4921). Runs one test class on each simulator and extracts
+// every PNG it attached into <out>/<simulator slug>/<variant>/<name>.png. The
+// slug is the simulator's name in lower case with each run of other characters
+// as a dash. By default the class is MemryUITests/TabletLayoutUITests, which
+// attaches every main screen as <screen>-<portrait|landscape>.
 //
 //   node apps/ios/scripts/screenshot-matrix.mjs [options] [simulator name ...]
 //
-//   simulators  default: 'iPad Air 13-inch (M4)' 'iPad mini (A17 Pro)' 'iPhone 17'
-//   --out DIR   default: apps/ios/build/screenshots/<timestamp>
-//   --test NAME one test method only, such as testNote (repeatable)
-//   --boot      boot a simulator that is shut down, and shut it down again
-//   --help      this text
+//   simulators   default: 'iPad Air 13-inch (M4)' 'iPad mini (A17 Pro)' 'iPhone 17'
+//   --plan PLAN  Unit or UI, the test plan the class runs in (default: UI)
+//   --class NAME TabletLayoutUITests (default), WidgetRenderTests (plan Unit)
+//                or WidgetPlacementUITests (plan UI)
+//   --out DIR    default: apps/ios/build/screenshots/<timestamp>
+//   --test NAME  one test method only, such as testNote (repeatable)
+//   --boot       boot a simulator that is shut down, and shut it down again
+//   --help       this text
+//
+// Each class names its attachments by a pattern, and an attachment outside it
+// fails the run and names the file. The widget classes run only on simulators
+// named explicitly, each a tagged one ('iPhone 17 <tag>'), never a simulator
+// named after its device type, and get the light pass only.
 //
 // Every simulator must already be booted, or the script fails: another agent
 // may be using a shared one, so pass --boot only for a simulator you own. A
@@ -35,7 +44,28 @@ import { parseArgs } from 'node:util'
 import path from 'node:path'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-const testSource = path.join(root, 'apps/ios/MemryUITests/TabletLayoutUITests.swift')
+/// Each class's plan, the pattern its attachment names follow, and whether it
+/// runs only on tagged simulators with the light pass. The placement tests sit
+/// in the UI target but run from their own `Widgets` test plan, which the `UI`
+/// plan skips, with `MEMRY_WIDGET_SIMULATOR=1` in the runner's environment.
+const classes = {
+  TabletLayoutUITests: { plan: 'UI', pattern: /^.+-(?:portrait|landscape)$/i, widget: false },
+  WidgetRenderTests: {
+    plan: 'Unit',
+    pattern:
+      /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:small|medium|large|extra-large|circular|rectangular|inline)-[a-z0-9]+(?:-[a-z0-9]+)*-(?:light|dark|accented|vibrant|largest-type|redacted|luminance-reduced)$/,
+    widget: true
+  },
+  WidgetPlacementUITests: {
+    plan: 'UI',
+    pattern:
+      /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:small|medium|large|extra-large|circular|rectangular|inline)-[a-z0-9]+(?:-[a-z0-9]+)*$/,
+    widget: true,
+    testPlan: 'Widgets',
+    env: { TEST_RUNNER_MEMRY_WIDGET_SIMULATOR: '1' }
+  }
+}
+const targets = { Unit: 'MemryTests', UI: 'MemryUITests' }
 const usage = head()
 
 function head() {
@@ -116,11 +146,12 @@ function device(name) {
 
 async function xcodebuild(action, destination, log, extra = []) {
   await checkpoint()
-  const args = [action, '-project', project, '-scheme', 'Memry', '-testPlan', 'UI']
+  const plan = testClass.testPlan ?? values.plan
+  const args = [action, '-project', project, '-scheme', 'Memry', '-testPlan', plan]
   args.push('-destination', destination, '-derivedDataPath', derivedData, ...extra)
   const output = []
   const { status, signal } = await new Promise((resolve, reject) => {
-    child = spawn('xcodebuild', args)
+    child = spawn('xcodebuild', args, { env: { ...process.env, ...testClass.env } })
     child.stdout.on('data', (chunk) => output.push(chunk))
     child.stderr.on('data', (chunk) => output.push(chunk))
     child.on('error', (error) => reject(new MatrixError(`xcodebuild: ${error.message}`)))
@@ -145,8 +176,10 @@ function bootable(name) {
   fail(`'${name}' is ${found.state}: wait until it is Booted or Shutdown`)
 }
 
-/// Extracts the attachments as <screen>-<orientation>.png and returns the
-/// run's counts from the result bundle. Throws when the bundle cannot be read.
+/// Extracts every PNG attachment as <name>.png and returns the run's counts
+/// from the result bundle. Throws when the bundle cannot be read; an attachment
+/// whose name is outside the class's pattern, or repeats one, is counted in
+/// `misnamed` and named on stderr.
 function extract(bundle, folder) {
   const raw = path.join(folder, 'raw')
   const exported = run('xcrun', [
@@ -163,15 +196,27 @@ function extract(bundle, folder) {
     fail(`could not export the attachments of ${bundle}: ${exported.stderr.trim()}`)
   }
   let files = 0
+  let misnamed = 0
+  const seen = new Set()
   for (const test of JSON.parse(readFileSync(manifestPath, 'utf8'))) {
     for (const attachment of test.attachments) {
-      // The human readable name is the attachment's name plus a suffix. A
-      // failure's own attachments (hierarchy, recording) stay in the bundle.
-      const match = /^(.+-(?:portrait|landscape))_\d+_[0-9A-F-]+\.png$/i.exec(
-        attachment.suggestedHumanReadableName
-      )
-      if (!match) continue
-      renameSync(path.join(raw, attachment.exportedFileName), path.join(folder, `${match[1]}.png`))
+      // A failure's own attachments (hierarchy, recording, screenshot) and
+      // anything that is not a PNG stay in the bundle.
+      if (attachment.isAssociatedWithFailure) continue
+      if (!/\.png$/i.test(attachment.exportedFileName)) continue
+      // The human readable name is the attachment's name plus a suffix.
+      const readable = attachment.suggestedHumanReadableName
+      const name = /^(.+)_\d+_[0-9A-F-]+\.png$/i.exec(readable)?.[1]
+      if (!name || !testClass.pattern.test(name) || seen.has(name)) {
+        const reason = seen.has(name)
+          ? 'repeats a name'
+          : `is outside the pattern of ${values.class}`
+        console.error(`${bundle}: ${readable} (${test.testIdentifier}) ${reason}`)
+        misnamed += 1
+        continue
+      }
+      seen.add(name)
+      renameSync(path.join(raw, attachment.exportedFileName), path.join(folder, `${name}.png`))
       files += 1
     }
   }
@@ -180,7 +225,7 @@ function extract(bundle, folder) {
   if (summary.status !== 0)
     fail(`could not read the results of ${bundle}: ${summary.stderr.trim()}`)
   const { passedTests = 0, failedTests = 0, skippedTests = 0 } = JSON.parse(summary.stdout)
-  return { files, passedTests, failedTests, skippedTests }
+  return { files, misnamed, passedTests, failedTests, skippedTests }
 }
 
 /// One simulator's runs. The simulator's own appearance and text size are put
@@ -219,7 +264,8 @@ async function runSimulator(name, index) {
         const counts = extract(bundle, folder)
         const ran = counts.passedTests + counts.failedTests + counts.skippedTests
         console.log(
-          `${name} ${variant.name}: ${counts.files} screenshots, ${counts.passedTests} passed, ` +
+          `${name} ${variant.name}: ${counts.files} screenshots, ${counts.misnamed} misnamed, ` +
+            `${counts.passedTests} passed, ` +
             `${counts.failedTests} failed, ${counts.skippedTests} skipped -> ${folder}`
         )
         if (ran !== expectedTests) {
@@ -232,6 +278,7 @@ async function runSimulator(name, index) {
           counts.failedTests > 0 ||
           counts.skippedTests > 0 ||
           counts.files === 0 ||
+          counts.misnamed > 0 ||
           ran !== expectedTests
         ) {
           healthy = false
@@ -268,6 +315,8 @@ try {
     allowPositionals: true,
     options: {
       out: { type: 'string' },
+      plan: { type: 'string', default: 'UI' },
+      class: { type: 'string', default: 'TabletLayoutUITests' },
       test: { type: 'string', multiple: true, default: [] },
       boot: { type: 'boolean', default: false },
       help: { type: 'boolean', default: false }
@@ -288,25 +337,43 @@ const simulators = positionals.length
 const stamp = new Date().toISOString().replace(/[:.]/g, '-')
 const out = path.resolve(values.out ?? path.join(root, 'apps/ios/build/screenshots', stamp))
 const derivedData = path.join(root, 'apps/ios/build/dd')
+let tests
+let expectedTests
 const project = path.join(root, 'apps/ios/Memry.xcodeproj')
-const declared = [...readFileSync(testSource, 'utf8').matchAll(/^\s*func (test\w+)\(/gm)].map(
-  (match) => match[1]
-)
-const tests = values.test.length
-  ? values.test.map((name) => `MemryUITests/TabletLayoutUITests/${name}`)
-  : ['MemryUITests/TabletLayoutUITests']
-const expectedTests = values.test.length ? new Set(values.test).size : declared.length
+const testClass = classes[values.class]
+const target = targets[values.plan]
 const variants = [
   { name: 'light', appearance: 'light', size: 'large' },
   { name: 'dark', appearance: 'dark', size: 'large' },
   { name: 'largest-type', appearance: 'light', size: 'accessibility-extra-extra-extra-large' }
-]
+].slice(0, testClass?.widget ? 1 : undefined)
 
 try {
   // `iPhone 17 Pro` runs Kaan's `pnpm dev:mobile` (apps/ios/AGENTS.md).
   if (simulators.includes('iPhone 17 Pro')) fail("never run on 'iPhone 17 Pro'")
+  if (!target) fail(`--plan must be Unit or UI, not '${values.plan}'`)
+  if (!testClass) fail(`no attachment pattern for '${values.class}': add the class to \`classes\``)
+  if (testClass.plan !== values.plan) fail(`${values.class} runs in --plan ${testClass.plan}`)
+  if (testClass.widget) {
+    // A placed widget stays on the Home Screen: only a simulator this agent
+    // created and tagged may hold one.
+    if (!positionals.length) fail(`${values.class} needs explicit simulators: 'iPhone 17 <tag>'`)
+    const { devicetypes } = JSON.parse(simctl('list', 'devicetypes', '-j'))
+    const shared = simulators.filter((name) => devicetypes.some((type) => type.name === name))
+    if (shared.length)
+      fail(`${values.class} runs only on tagged simulators, not ${shared.join(', ')}`)
+  }
+  const source = path.join(root, 'apps/ios', target, `${values.class}.swift`)
+  if (!existsSync(source)) fail(`no ${values.class}.swift in ${target}`)
+  const declared = [...readFileSync(source, 'utf8').matchAll(/^\s*func (test\w+)\(/gm)].map(
+    (match) => match[1]
+  )
+  tests = values.test.length
+    ? values.test.map((name) => `${target}/${values.class}/${name}`)
+    : [`${target}/${values.class}`]
+  expectedTests = values.test.length ? new Set(values.test).size : declared.length
   const unknown = values.test.filter((name) => !declared.includes(name))
-  if (unknown.length) fail(`no such test in TabletLayoutUITests: ${unknown.join(', ')}`)
+  if (unknown.length) fail(`no such test in ${values.class}: ${unknown.join(', ')}`)
   for (const name of simulators) bootable(name)
   const first = device(simulators[0]).udid
   console.log(`building for testing (log: ${out}/build.log)`)

@@ -216,13 +216,20 @@ final class AuthStartup {
     /// opener mints before the vault opens.
     func localVaultModel() -> VaultSelectionViewModel {
         let secureStore = Keychain(emitter: emitter, items: keychainItems)
+        var opener: any VaultOpening = IdentityEnsuringOpener(
+            inner: CoreVaultOpener(files: VaultFiles(emitter: emitter), executor: executor),
+            secureStore: secureStore,
+            executor: executor
+        )
+        #if DEBUG
+        // `-MEMRY_WIDGET_FIXTURE YES` (#4921): the widget proofs' seeded vault.
+        if WidgetFixture.isRequested {
+            opener = WidgetFixtureOpener(inner: opener, secureStore: secureStore, executor: executor)
+        }
+        #endif
         return VaultSelectionViewModel(
             registry: LocalVaultRegistry(store: LocalVaultStore()),
-            opener: IdentityEnsuringOpener(
-                inner: CoreVaultOpener(files: VaultFiles(emitter: emitter), executor: executor),
-                secureStore: secureStore,
-                executor: executor
-            ),
+            opener: opener,
             secureStore: secureStore
         )
     }
