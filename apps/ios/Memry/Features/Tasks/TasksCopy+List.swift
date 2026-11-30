@@ -32,8 +32,6 @@ extension TasksCopy {
 
     // MARK: Groups
 
-    static let doneGroup = "Done"
-
     static func groupAccessibility(_ label: String, count: Int, collapsed: Bool) -> String {
         "\(label), \(count) \(count == 1 ? "task" : "tasks"), \(collapsed ? "collapsed" : "expanded")"
     }

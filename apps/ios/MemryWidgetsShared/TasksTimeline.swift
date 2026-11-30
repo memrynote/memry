@@ -14,9 +14,9 @@ extension WidgetKind {
     static let taskProgress = "memry.task-progress"
 }
 
-/// The Tasks widget's configuration. `list` is a `TaskListKey` raw value; an
+/// The Tasks widget's configuration. `list` is a `TaskListSelection` id; an
 /// unset or unknown value is Today (see `QuickActionIntents.swift` for why
-/// parameters are strings).
+/// parameters are strings). `showCompleted` (#4924) adds the done rows.
 struct TasksConfigurationIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Tasks"
     static let description = IntentDescription("Choose the list.")
@@ -24,22 +24,15 @@ struct TasksConfigurationIntent: WidgetConfigurationIntent {
     @Parameter(title: "List", optionsProvider: TaskListOptions())
     var list: String?
 
-    var listKey: TaskListKey { list.flatMap(TaskListKey.init(rawValue:)) ?? .today }
-}
+    @Parameter(title: "Show Completed", default: false)
+    var showCompleted: Bool
 
-/// The edit sheet's picker: the four lists by raw value, shown by title.
-struct TaskListOptions: DynamicOptionsProvider {
-    func results() async throws -> ItemCollection<String> {
-        ItemCollection {
-            ItemSection(items: TaskListKey.allCases.map { key in
-                IntentItem(key.rawValue, title: LocalizedStringResource(stringLiteral: key.title))
-            })
-        }
-    }
+    var selection: TaskListSelection { TaskListSelection(list) }
 }
 
 /// What one entry draws: one list on one local day.
 struct TasksPage: Equatable {
+    /// The tab whose rules apply: All for a project or a filter.
     let key: TaskListKey
     /// The entry's local day, `YYYY-MM-DD`, which due labels are relative to.
     let today: String
@@ -48,6 +41,13 @@ struct TasksPage: Equatable {
     let vaultId: String
     /// "Show Content in Widgets": off draws counts only.
     let showContent: Bool
+    /// #4924. The project or saved filter listed, nil for a tab.
+    var scope: TaskListScope?
+    /// #4924. The done rows follow the open ones under "Completed".
+    var showCompleted = false
+
+    /// The header's title: the tab's, or the project's or filter's name.
+    var title: String { scope?.title ?? key.title }
 
     /// No task in the list, open or done.
     var isEmpty: Bool { list.openCount == 0 && list.doneCount == 0 }
@@ -59,11 +59,51 @@ struct TasksPage: Equatable {
     var openRows: [(id: String, row: TasksSnapshot.Row)] {
         list.rows.compactMap { id in tasks[id].map { (id, $0) } }
     }
+
+    /// The rows the list draws: the open ones, then with `showCompleted` the
+    /// done ones.
+    var rows: [(id: String, row: TasksSnapshot.Row)] {
+        guard showCompleted else { return openRows }
+        return openRows + list.done.compactMap { id in tasks[id].map { (id, $0) } }
+    }
+
+    /// The section header over row `index` of `rows`, if any: the page's
+    /// headers over the open rows, then the page's Completed header over the
+    /// first done row.
+    func header(before index: Int) -> TasksSnapshot.Header? {
+        let open = openRows.count
+        if index < open { return list.headers.first { $0.row == index } }
+        guard index == open, showCompleted, !list.done.isEmpty else { return nil }
+        return TasksSnapshot.Header(row: index, title: TasksCopy.completedGroup, isOverdue: false, isContent: false)
+    }
+}
+
+/// #4924. The project or saved filter a Tasks widget lists.
+struct TaskListScope: Equatable {
+    let selection: TaskListSelection
+    /// Nil with the content switch off, or once it is gone.
+    let name: String?
+    let color: String?
+    /// No longer in the snapshot: archived, deleted, or never synced here.
+    /// The widget keeps its configuration and draws the "no longer
+    /// available" state.
+    let isGone: Bool
+
+    var title: String {
+        if let name { return name }
+        if case .filter = selection { return TasksWidgetCopy.filterFallback }
+        return TasksWidgetCopy.projectFallback
+    }
+
+    var goneMessage: String {
+        if case .filter = selection { return TasksWidgetCopy.filterGone }
+        return TasksWidgetCopy.projectGone
+    }
 }
 
 struct TasksEntry: TimelineEntry {
     let date: Date
-    let key: TaskListKey
+    let list: TaskListSelection
     let state: WidgetState<TasksPage>
 
     /// Highest with overdue tasks, lower with open ones, zero otherwise.
@@ -85,26 +125,28 @@ private extension WidgetState {
 
 enum TasksTimeline {
     static func timeline(
-        _ key: TaskListKey,
+        _ list: TaskListSelection,
+        showCompleted: Bool = false,
         file: SnapshotRead<TasksSnapshot>,
         meta: SnapshotRead<WidgetMeta>,
         now: Date,
         zone: TimeZone = .current
     ) -> Timeline<TasksEntry> {
-        let first = entry(key, file: file, meta: meta, at: now, zone: zone)
+        let first = entry(list, showCompleted: showCompleted, file: file, meta: meta, at: now, zone: zone)
         // Only a list for today rolls over; the other states wait for the app.
         guard first.state.rollsOver, let days = file.value?.days else {
             return Timeline(entries: [first], policy: .never)
         }
         let later = midnights(after: now, days: days, zone: zone).map {
-            entry(key, file: file, meta: meta, at: $0, zone: zone)
+            entry(list, showCompleted: showCompleted, file: file, meta: meta, at: $0, zone: zone)
         }
         return Timeline(entries: [first] + later, policy: .never)
     }
 
     /// The entry for `date`: the list of `date`'s local day.
     static func entry(
-        _ key: TaskListKey,
+        _ selection: TaskListSelection,
+        showCompleted: Bool = false,
         file: SnapshotRead<TasksSnapshot>,
         meta: SnapshotRead<WidgetMeta>,
         at date: Date,
@@ -115,7 +157,7 @@ enum TasksTimeline {
             file,
             meta: meta,
             module: .tasks,
-            coversToday: { $0.list(key, on: day) != nil },
+            coversToday: { $0.covers(day) },
             // An empty list is content: it draws the page's empty copy and
             // still links into this vault.
             isEmpty: { _ in false }
@@ -123,20 +165,40 @@ enum TasksTimeline {
         let state: WidgetState<TasksPage>
         switch resolved {
         case let .content(file):
-            guard let list = file.list(key, on: day) else { return TasksEntry(date: date, key: key, state: .stale) }
+            let list = file.list(selection, on: day)
+            let stale = TasksEntry(date: date, list: selection, state: .stale)
+            var scope: TaskListScope?
+            switch selection {
+            case .tab:
+                guard list != nil else { return stale }
+            case let .project(id):
+                // A file from before #4924 lists no project: wait for the app.
+                guard let projects = file.projects else { return stale }
+                let project = projects.first { $0.id == id }
+                scope = TaskListScope(
+                    selection: selection, name: project?.name, color: project?.color, isGone: list == nil
+                )
+            case let .filter(id):
+                guard let filters = file.filters else { return stale }
+                scope = TaskListScope(
+                    selection: selection, name: filters.first { $0.id == id }?.name, color: nil, isGone: list == nil
+                )
+            }
             state = .content(TasksPage(
-                key: key,
+                key: selection.key,
                 today: day,
-                list: list,
+                list: list ?? .empty,
                 tasks: file.tasks,
                 vaultId: file.vaultId,
-                showContent: meta.value?.showContent ?? false
+                showContent: meta.value?.showContent ?? false,
+                scope: scope,
+                showCompleted: showCompleted
             ))
         case .empty, .noSnapshot: state = .noSnapshot
         case .stale: state = .stale
         case let .moduleOff(module): state = .moduleOff(module)
         }
-        return TasksEntry(date: date, key: key, state: state)
+        return TasksEntry(date: date, list: selection, state: state)
     }
 
     /// The start of each local day after `now` that the file covers, then of

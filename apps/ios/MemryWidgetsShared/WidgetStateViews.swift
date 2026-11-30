@@ -73,16 +73,21 @@ struct WidgetHeader: View {
     let module: WidgetModule
     var title: String?
     var count: Int?
+    /// The symbol's colour, such as a project's; the tint by default.
+    var tint: Color?
+    /// The title is vault text (a project's name): redacted where titles are.
+    var isContent = false
 
     var body: some View {
         HStack(spacing: Tokens.Space.tight) {
             Image(systemName: module.symbol)
-                .foregroundStyle(Tokens.Text.tint.color)
+                .foregroundStyle(tint ?? Tokens.Text.tint.color)
                 .widgetAccentable()
                 .accessibilityHidden(true)
             Text(title ?? module.title)
                 .foregroundStyle(Tokens.Text.primary.color)
                 .lineLimit(1)
+                .privacySensitive(isContent)
             Spacer(minLength: Tokens.Space.tight)
             if let count {
                 Text(count, format: .number)

@@ -15,6 +15,10 @@ enum TasksCopy {
     // MARK: Groups and progress
 
     static let overdueGroup = "Overdue"
+    /// A done row, as VoiceOver reads it.
+    static let doneGroup = "Done"
+    /// The Done section's header (`completedAt` group label on desktop).
+    static let completedGroup = "Completed"
 
     static func todayProgress(done: Int, total: Int) -> String {
         "\(done) of \(total) done today"
