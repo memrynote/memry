@@ -1465,6 +1465,7 @@ export const events = {
 	inboxReviewOpenEvent: makeEvent<InboxReviewOpenEvent, InboxReviewOpenEvent>("inbox-review-open-event"),
 	inboxSnoozeDueEvent: makeEvent<InboxSnoozeDueEvent, InboxSnoozeDueEvent>("inbox-snooze-due-event"),
 	inboxSnoozedEvent: makeEvent<InboxSnoozedEvent, InboxSnoozedEvent>("inbox-snoozed-event"),
+	inboxTranscriptionCompleteEvent: makeEvent<InboxTranscriptionCompleteEvent, InboxTranscriptionCompleteEvent>("inbox-transcription-complete-event"),
 	inboxUpdatedEvent: makeEvent<InboxUpdatedEvent, InboxUpdatedEvent>("inbox-updated-event"),
 	journalEntryCreatedEvent: makeEvent<JournalEntryCreatedEvent, JournalEntryCreatedEvent>("journal-entry-created-event"),
 	journalEntryDeletedEvent: makeEvent<JournalEntryDeletedEvent, JournalEntryDeletedEvent>("journal-entry-deleted-event"),
@@ -3903,6 +3904,9 @@ export type InboxItemChanges = {
 	filedAction?: string | null,
 	/**  The tags a bulk tag edit asked for, as sent. */
 	tags?: string[] | null,
+	/**  A voice memo's transcript and its status, as a transcription run wrote them. */
+	transcription?: string | null,
+	transcriptionStatus?: string | null,
 };
 
 /**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
@@ -4121,6 +4125,15 @@ export type InboxSuggestionsResponse = {
 export type InboxTagCount = {
 	tag: string,
 	count: number,
+};
+
+/**
+ *  `InboxTranscriptionCompleteEvent`: memo `id` was transcribed to `transcription`
+ *  (`inbox:transcription-complete`, `transcription.ts:362-365`).
+ */
+export type InboxTranscriptionCompleteEvent = {
+	id: string,
+	transcription: string,
 };
 
 /**  One `typeDistribution` entry; `trend` is always `stable`, as desktop answers. */

@@ -1,5 +1,6 @@
 //! The Inbox's background jobs (`apps/desktop/src/main/inbox/jobs.ts`): a link's metadata and
-//! its readable article, fetched and written back onto the capture (Step 27, #3544).
+//! its readable article, fetched and written back onto the capture, and a voice memo's
+//! transcription through the shell's [`Transcribe`] (Step 27, #3544).
 //!
 //! Core owns the queue (`Inbox::{claim_next_job_of, finish_job, fail_job, ..}`, local only); this
 //! service owns time and the work. Each open (an open hook) resumes interrupted jobs and queues
@@ -21,9 +22,10 @@
 mod article;
 mod metadata;
 mod run;
+mod transcription;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 use memry_core::api::errors::{AuthError, StorageError};
@@ -33,6 +35,7 @@ pub use memry_core::domain::inbox::jobs::InboxJobType;
 use memry_core::seams::secure_store::SecureStore;
 use tokio::runtime::Handle;
 
+pub use self::transcription::{Transcribe, TranscribeMemo};
 use crate::services::web_fetch::{UrlMetadata, WebFetch};
 use crate::session::{OpenStage, OpenVault, Session, lock};
 
@@ -110,6 +113,8 @@ pub struct InboxJobs {
     stopped: AtomicBool,
     /// [`PARSE_DEADLINE`] outside tests.
     parse_deadline: Duration,
+    /// Set once by the shell; until then transcription jobs are not claimed.
+    transcribe: OnceLock<Transcribe>,
 }
 
 impl InboxJobs {
@@ -141,7 +146,17 @@ impl InboxJobs {
             wake: Condvar::new(),
             stopped: AtomicBool::new(false),
             parse_deadline,
+            transcribe: OnceLock::new(),
         })
+    }
+
+    /// Lets the runner claim transcription jobs, which `transcribe` runs. Call it before the
+    /// first open: a runner already running keeps the job types it started with. Only the
+    /// first call counts.
+    pub fn set_transcriber(&self, transcribe: Transcribe) {
+        if self.transcribe.set(transcribe).is_err() {
+            tracing::warn!(scope = "Inbox:Jobs", "the transcriber was already set");
+        }
     }
 
     /// Resumes and queues jobs inside every open (`resumeInboxJobs` at vault open), then runs

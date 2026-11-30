@@ -3,25 +3,23 @@
 //! `voiceTranscription` group itself is read and written through `settings_get_group`. The local
 //! engine (whisper.cpp in the `memry-ml-worker` sidecar, on its own child) is managed here too, so
 //! the status reports it loaded and the `stop-utility-processes` step ends it. Transcription
-//! itself: dictation (`inbox:transcribe-audio`, a binary command) and a voice memo's retry
-//! (`inbox:retry-transcription`).
+//! itself: dictation (`inbox:transcribe-audio`, a binary command) here, and a voice memo's
+//! retry and transcription job in [`memo`].
+
+pub(crate) mod memo;
 
 use std::sync::Arc;
 
 use memry_desktop::embedding::voice_projector::notify_voice;
 use memry_desktop::http;
-use memry_desktop::i18n::{self, Args};
 use memry_desktop::launch_env::LaunchEnv;
-use memry_desktop::locale::LocaleService;
 use memry_desktop::paths::{AppPaths, DEVICE_VAR};
-use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
+use memry_desktop::seams::secure_store::KeyringStore;
 use memry_desktop::services::voice::engine::{self, LocalEngine};
 use memry_desktop::services::voice::key::OpenAiKey;
 use memry_desktop::services::voice::model::{VoiceModel, VoiceModelStatus};
 use memry_desktop::services::voice::openai::{self, OpenAi};
-use memry_desktop::services::voice::service::{
-    MAX_AUDIO_BYTES, Progress, TranscriptionResult, VoiceService,
-};
+use memry_desktop::services::voice::service::{MAX_AUDIO_BYTES, Progress, VoiceService};
 use memry_desktop::services::voice::{self, VoiceProvider, VoiceRecordingReadiness, VoiceSettings};
 use memry_desktop::session::Session;
 use memry_desktop::settings::SettingsService;
@@ -158,25 +156,47 @@ pub async fn settings_download_voice_model(app: AppHandle<Wry>) -> Result<(), Co
 pub async fn settings_get_voice_recording_readiness(
     app: AppHandle<Wry>,
 ) -> Result<VoiceRecordingReadiness, CommandError> {
-    let (voice, settings) = (voice(&app), app.state::<SettingsService>().inner().clone());
-    let vault = app.state::<Session>().current();
+    let voice = voice(&app);
     blocking("settings_get_voice_recording_readiness", move || {
-        let group = settings
-            .read_group(vault.as_ref(), "voiceTranscription")
-            .map_err(map_error)?;
-        voice::readiness(
-            VoiceProvider::of_group(&group.value),
-            voice.model.downloaded(),
-            || {
-                voice
-                    .service
-                    .key()
-                    .has_key()
-                    .map_err(|error| key_error("read", error))
-            },
-        )
+        readiness(&app, &voice)
     })
     .await
+}
+
+fn readiness<R: Runtime>(
+    app: &AppHandle<R>,
+    voice: &Voice,
+) -> Result<VoiceRecordingReadiness, CommandError> {
+    let vault = app.state::<Session>().current();
+    let group = app
+        .state::<SettingsService>()
+        .read_group(vault.as_ref(), "voiceTranscription")
+        .map_err(map_error)?;
+    voice::readiness(
+        VoiceProvider::of_group(&group.value),
+        voice.model.downloaded(),
+        || {
+            voice
+                .service
+                .key()
+                .has_key()
+                .map_err(|error| key_error("read", error))
+        },
+    )
+}
+
+/// `captureVoice`'s readiness (`capture.ts:203-220`): `Err` is why a new memo is not
+/// transcribed. A readiness that cannot be read is not ready, with its reason. Blocks.
+pub(crate) fn capture_readiness<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    const NOT_READY: &str = "Selected transcription provider is not ready.";
+    let Some(voice) = app.try_state::<Arc<Voice>>() else {
+        return Err(NOT_READY.to_owned());
+    };
+    match readiness(app, &voice) {
+        Ok(readiness) if readiness.ready => Ok(()),
+        Ok(readiness) => Err(readiness.message.unwrap_or_else(|| NOT_READY.to_owned())),
+        Err(error) => Err(error.message),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -374,36 +394,6 @@ pub async fn inbox_transcribe_audio<R: Runtime>(
             }
         }
     })
-}
-
-/// `inbox:retry-transcription`: transcribes a voice memo again and resolves when it is done.
-#[tauri::command]
-#[specta::specta]
-pub async fn inbox_retry_transcription(
-    app: AppHandle<Wry>,
-    item_id: String,
-) -> Result<TranscriptionResult, CommandError> {
-    let open = app.state::<Session>().current().ok_or_else(|| {
-        let locale = app.state::<Arc<LocaleService>>().get();
-        let message = i18n::t(locale, "errors:ipc.noVaultOpen", &Args::new());
-        CommandError::new(ErrorKind::Invalid, "no_vault_open", message)
-    });
-    // Written under this device's identity, as every inbox write.
-    let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
-    let inbox = open.and_then(|open| {
-        let inbox = open
-            .vault
-            .inbox(store)
-            .map_err(|error| CommandError::from_core(&error))?;
-        Ok((inbox, open.path))
-    });
-    let (inbox, vault) =
-        inbox.inspect_err(|error| log_failure("inbox_retry_transcription", error))?;
-    let settings = voice_settings(&app, "inbox_retry_transcription").await?;
-    Ok(voice(&app)
-        .service
-        .retry_transcription(inbox, vault, settings, item_id, progress(&app))
-        .await)
 }
 
 #[cfg(test)]

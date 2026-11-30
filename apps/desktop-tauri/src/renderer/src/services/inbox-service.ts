@@ -40,6 +40,7 @@ import type {
 import {
   commands,
   events,
+  type CaptureResponse as CaptureResponseView,
   type FilingSuggestionView,
   type InboxCapturedEvent,
   type InboxMetadataCompleteEvent,
@@ -143,8 +144,9 @@ function withError<T extends { error?: string | null }>({
 }
 
 /**
- * The names that run over Rust commands. Transcription (Step 24, #3541): dictation sends the
- * recording as a raw body, a retry resolves once the memo is transcribed again. Bulk file,
+ * The names that run over Rust commands. Transcription (Step 24, #3541): dictation and a voice
+ * memo capture send the recording as a raw body, a retry resolves once the memo is transcribed
+ * again. Bulk file,
  * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture,
  * preview and metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer
  * Electron's "Not implemented yet" stub. Snooze, unsnooze and the snoozed list (Step 27): Electron's
@@ -190,6 +192,10 @@ const ported = {
   bulkArchive: (input: BulkArchiveInput): Promise<BulkResponse> => commands.inboxBulkArchive(input),
   bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),
   bulkSnooze: (input: BulkSnoozeInput): Promise<BulkResponse> => commands.inboxBulkSnooze(input),
+  captureVoice: async ({ data, ...meta }: CaptureVoiceInput): Promise<CaptureResponse> =>
+    toCaptureResponse(
+      await invokeBinary<CaptureResponseView>('inbox_capture_voice', new Uint8Array(data), meta)
+    ),
   snooze: async (input: SnoozeInput): Promise<{ success: boolean; error?: string }> =>
     toCaptureResponse(await commands.inboxSnooze(input)),
   unsnooze: async (itemId: string): Promise<{ success: boolean; error?: string }> =>
@@ -252,7 +258,7 @@ export function onInboxReviewOpen(callback: () => void): () => void {
 export function onInboxTranscriptionComplete(
   callback: (event: InboxTranscriptionCompleteEvent) => void
 ): () => void {
-  return window.api.onInboxTranscriptionComplete(callback)
+  return subscribeToEvent(events.inboxTranscriptionCompleteEvent, callback)
 }
 
 export function onInboxMetadataComplete(

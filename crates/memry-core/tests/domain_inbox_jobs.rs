@@ -193,7 +193,7 @@ fn a_finish_after_the_job_was_queued_again_changes_nothing() {
 }
 
 #[test]
-fn resume_requeues_an_interrupted_job_once_and_drops_deleted_captures() {
+fn resume_requeues_an_interrupted_job_every_time_and_drops_deleted_captures() {
     let db = open("resume");
     db.call_blocking(|conn| {
         let kept = link(conn, "https://example.com/a");
@@ -206,21 +206,16 @@ fn resume_requeues_an_interrupted_job_once_and_drops_deleted_captures() {
         let job = jobs::claim_next(conn, NOW, ALL)?.expect("due");
         assert_eq!(job.item_id, kept);
         let resumed = jobs::resume(conn, NOW + 1)?;
-        assert_eq!(
-            (resumed.requeued, resumed.exhausted, resumed.dropped),
-            (1, 0, 1)
-        );
+        assert_eq!((resumed.requeued, resumed.dropped), (1, 1));
         let job = &jobs::list(conn, &[], &[])?[0];
         assert_eq!((job.status, job.attempts), (InboxJobStatus::Pending, 1));
 
-        // Interrupted again: it fails rather than loop.
+        // Interrupted again: queued again, as Electron's resumeInboxJobs does.
         jobs::claim_next(conn, NOW + 2, ALL)?.expect("due");
         let resumed = jobs::resume(conn, NOW + 3)?;
-        assert_eq!((resumed.requeued, resumed.exhausted), (0, 1));
-        assert_eq!(
-            jobs::list(conn, &[], &[])?[0].status,
-            InboxJobStatus::Failed
-        );
+        assert_eq!((resumed.requeued, resumed.dropped), (1, 0));
+        let job = &jobs::list(conn, &[], &[])?[0];
+        assert_eq!((job.status, job.attempts), (InboxJobStatus::Pending, 2));
         Ok(())
     })
     .expect("resume");

@@ -628,6 +628,7 @@ vi.mock('../src/generated/bindings', () => {
       inboxUpdatedEvent: event(() => api().onInboxUpdated),
       inboxCapturedEvent: event(() => api().onInboxCaptured),
       inboxMetadataCompleteEvent: event(() => api().onInboxMetadataComplete),
+      inboxTranscriptionCompleteEvent: event(() => api().onInboxTranscriptionComplete),
       inboxProcessingErrorEvent: event(() => api().onInboxProcessingError),
       journalEntryCreatedEvent: event(() => api().onJournalEntryCreated),
       journalEntryUpdatedEvent: event(() => api().onJournalEntryUpdated),
