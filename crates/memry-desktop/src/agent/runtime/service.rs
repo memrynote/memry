@@ -64,6 +64,15 @@ impl VaultAgent {
         })
     }
 
+    /// `rotateToken`: mints a new bearer for this agent's server and returns the endpoint with
+    /// it; the previous bearer is refused from the next request on. `None` once it stopped.
+    pub fn rotate_mcp_token(&self) -> Option<McpEndpoint> {
+        lock(&self.mcp).as_ref().map(|server| McpEndpoint {
+            url: server.url().to_owned(),
+            token: server.rotate_token(),
+        })
+    }
+
     /// The vault's conversations and messages, which the chat commands read and its turns write.
     /// An agent without them runs tools but no chat.
     pub fn with_store(mut self, store: Arc<AgentStore>) -> Self {

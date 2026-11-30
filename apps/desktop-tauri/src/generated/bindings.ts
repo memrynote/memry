@@ -107,6 +107,16 @@ export const commands = {
 	 *  none selected) and takes that conversation's deltas and tool calls over `channel`.
 	 */
 	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
+	/**
+	 *  `agent_mcp:get_status`: the running server's URL, bearer and tool count, empty without a
+	 *  vault.
+	 */
+	agentMcpGetStatus: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_get_status"),
+	/**
+	 *  `agent_mcp:rotate_token`: mints a new bearer and returns the status with it. Fails as
+	 *  Electron's does without a vault (`No vault is open`) or without a running server.
+	 */
+	agentMcpRotateToken: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_rotate_token"),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -1701,6 +1711,17 @@ export type AgentLocalProviderSettingsUpdate = {
 
 /**  `AgentLocalThinking`: `off` asks a thinking model to answer without thinking. */
 export type AgentLocalThinking = "default" | "off";
+
+/**
+ *  Electron's `AgentMcpStatus` (`@memry/contracts/agent-mcp-channels`): the base URL (clients
+ *  post to `<url>/mcp`), the bearer, and the number of tools the server lists. All empty while
+ *  no server runs.
+ */
+export type AgentMcpStatus = {
+	url: string | null,
+	token: string | null,
+	toolCount: number,
+};
 
 /**  `message_upserted`: the message was appended or rewritten. */
 export type AgentMessageUpsertedEvent = {

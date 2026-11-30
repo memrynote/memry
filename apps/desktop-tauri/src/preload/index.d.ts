@@ -13,7 +13,6 @@ import type {
   PortedJournalMethod
 } from '../renderer/src/services/journal-service'
 import type * as TasksRpc from '@memry/rpc/tasks'
-import type { AgentMcpStatus } from '@memry/contracts/agent-mcp-channels'
 import type {
   ImpactQuery,
   ImpactResult,
@@ -1364,11 +1363,6 @@ interface SyncAttachmentsClientAPI {
   }>
 }
 
-interface AgentMcpClientAPI {
-  getStatus: () => Promise<AgentMcpStatus>
-  rotateToken: () => Promise<AgentMcpStatus>
-}
-
 interface AgentClientAPI {
   listConversations: (input?: { vaultId?: string }) => Promise<Conversation[]>
   createConversation: (input?: {
@@ -1488,7 +1482,6 @@ interface API
   syncAttachments: SyncAttachmentsClientAPI
   sticky: StickyClientAPI
   onboarding: OnboardingClientAPI
-  agentMcp: AgentMcpClientAPI
   agent: AgentClientAPI
   import: {
     pickFiles: (
