@@ -241,6 +241,59 @@ final class WidgetPlacementUITests: XCTestCase {
         attachScreen("tasks-large-placed")
     }
 
+    /// #4924. The edit sheet lists the seeded projects and filter under their
+    /// headings. Set to "Fixture Work", the large tile lists that project's
+    /// tasks under its name and no longer a Today task of the other project;
+    /// its header opens the project.
+    func testTasksProject() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        XCTAssertTrue(waitForText(tile, "Fixture review draft"), "Today lists no Fixture Home task")
+        board.openOptions(tile, parameter: "List")
+        for name in ["Today", "All", "Projects", "Fixture Work", "Fixture Home", "Filters", "Fixture High Priority"] {
+            XCTAssertTrue(board.showsOption(name), "the List options have no \(name)")
+        }
+        attachScreen("tasks-large-project-options")
+        board.pick("Fixture Work", parameter: "List")
+        XCTAssertTrue(waitForText(tile, "Fixture next week review"), "the tile does not list Fixture Work")
+        let texts = board.texts(in: tile)
+        XCTAssertTrue(texts.contains("Fixture Work"), "no project header in \(texts)")
+        XCTAssertFalse(
+            texts.contains { $0.hasPrefix("Fixture review draft") }, "the tile still lists Today: \(texts)"
+        )
+        attachScreen("tasks-large-project-edited")
+
+        tapLink(tile, labelPrefix: "Fixture Work")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the header did not open the app")
+        XCTAssertTrue(app.descendants(matching: .any)["tasks.projectHub"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Fixture next week review"].firstMatch.waitForExistence(timeout: 30))
+        attachScreen("tasks-large-project-hub")
+        app.terminate()
+    }
+
+    /// #4924. The `showCompleted` switch, a Bool parameter, resolves on this
+    /// OS: flipped on, the "Fixture Home" tile adds its done task under the
+    /// page's Completed header.
+    func testTasksShowCompleted() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        board.edit(tile, parameter: "List", to: "Fixture Home")
+        XCTAssertTrue(waitForText(tile, "Fixture tomorrow errand"), "the tile does not list Fixture Home")
+        XCTAssertFalse(board.texts(in: tile).contains("Completed"), "Completed shows before the switch")
+        attachScreen("tasks-large-completed-off")
+
+        board.toggle(tile, parameter: "Show Completed")
+        XCTAssertTrue(waitForText(tile, "Fixture done today"), "no done row: \(board.texts(in: tile))")
+        XCTAssertTrue(board.texts(in: tile).contains("Completed"), "no Completed header: \(board.texts(in: tile))")
+        attachScreen("tasks-large-completed-on")
+    }
+
+    /// Whether the tile draws a label starting with `prefix` within 30 s.
+    private func waitForText(_ tile: XCUIElement, _ prefix: String) -> Bool {
+        tile.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+            .waitForExistence(timeout: 30)
+    }
+
     /// #4925. The large Up Next tile lists the seeded events of today that
     /// have not ended and those of tomorrow, in the day view's order (all-day
     /// first); a row opens the Calendar on its day with the event open.
@@ -266,6 +319,47 @@ final class WidgetPlacementUITests: XCTestCase {
         XCTAssertEqual(title.value as? String, "Fixture dentist")
         attachScreen("up-next-large-event")
         app.terminate()
+    }
+
+    /// #4926. The medium Month tile dots the days of this month the fixture
+    /// seeded events on (`WidgetFixture.events`: today and tomorrow) and no
+    /// other day; a day opens the Calendar on that day.
+    func testMonthMedium() {
+        board.clearHomeScreen()
+        let tile = board.add("Month", family: "Medium")
+        assertSize(board.content(of: tile).size, "medium")
+        // The tile redraws once its timeline loads; read it after that.
+        let dotted = tile.links.matching(NSPredicate(format: "label ENDSWITH %@", " events")).firstMatch
+        XCTAssertTrue(dotted.waitForExistence(timeout: 30), "no day has a dot: \(tile.links.count) links")
+        XCTAssertTrue(tile.staticTexts["Today"].waitForExistence(timeout: 10), "no agenda beside the grid")
+        let now = Date()
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        let sameMonth = Calendar.current.isDate(tomorrow, equalTo: now, toGranularity: .month)
+        let marked = tile.links.allElementsBoundByIndex.map(\.label).filter { $0.hasSuffix(" events") }
+        let expected = [Self.cellLabel(now) + ", 4 events"]
+            + (sameMonth ? [Self.cellLabel(tomorrow) + ", 2 events"] : [])
+        XCTAssertEqual(marked, expected, "the dotted days are not the seeded ones")
+        attachScreen("month-medium-placed")
+
+        let target = sameMonth ? tomorrow : Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now
+        tapLink(tile, labelPrefix: Self.cellLabel(target))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the day did not open the app")
+        // The Day view's subtitle (`CalendarPeriods.subtitle`) names the day
+        // it opened on; the pages either side of it exist too.
+        let subtitle = "Day · " + target.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+        XCTAssertTrue(
+            app.staticTexts[subtitle].waitForExistence(timeout: 30), "the day did not open the Calendar: \(subtitle)"
+        )
+        // Still there once the Day view settled.
+        sleep(4)
+        XCTAssertTrue(app.staticTexts[subtitle].exists, "the Calendar left \(subtitle)")
+        attachScreen("month-medium-day")
+        app.terminate()
+    }
+
+    /// A Month cell's label without its count (`MonthCopy.cell`).
+    private static func cellLabel(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.wide).month(.wide).day())
     }
 
     /// The fixture's events (`WidgetFixture.events`) the widget lists at

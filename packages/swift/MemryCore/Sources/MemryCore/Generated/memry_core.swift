@@ -11353,6 +11353,14 @@ public protocol TasksProtocol: AnyObject, Sendable {
      */
     func view(query: TaskViewQuery) throws  -> TaskViewResult
     
+    /**
+     * Many Tasks-page queries over one read of the vault, each answered as
+     * [`Self::view`] answers it, in order; one bad query fails them all. The
+     * widget export asks a hundred at once (#4924), and a read per query
+     * made that seconds long.
+     */
+    func views(queries: [TaskViewQuery]) throws  -> [TaskViewResult]
+    
     func bulkArchive(ids: [String]) throws  -> TaskChange
     
     func bulkComplete(ids: [String]) throws  -> TaskChange
@@ -12319,6 +12327,22 @@ open func view(query: TaskViewQuery)throws  -> TaskViewResult  {
     uniffi_memry_core_fn_method_tasks_view(
             self.uniffiCloneHandle(),
         FfiConverterTypeTaskViewQuery_lower(query),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Many Tasks-page queries over one read of the vault, each answered as
+     * [`Self::view`] answers it, in order; one bad query fails them all. The
+     * widget export asks a hundred at once (#4924), and a read per query
+     * made that seconds long.
+     */
+open func views(queries: [TaskViewQuery])throws  -> [TaskViewResult]  {
+    return try  FfiConverterSequenceTypeTaskViewResult.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_tasks_views(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceTypeTaskViewQuery.lower(queries),uniffiCallStatus
     )
 })
 }
@@ -38567,6 +38591,56 @@ fileprivate struct FfiConverterSequenceTypeTaskTreeEntry: FfiConverterRustBuffer
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeTaskViewQuery: FfiConverterRustBuffer {
+    typealias SwiftType = [TaskViewQuery]
+
+    public static func write(_ value: [TaskViewQuery], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTaskViewQuery.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TaskViewQuery] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TaskViewQuery]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTaskViewQuery.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeTaskViewResult: FfiConverterRustBuffer {
+    typealias SwiftType = [TaskViewResult]
+
+    public static func write(_ value: [TaskViewResult], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeTaskViewResult.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [TaskViewResult] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [TaskViewResult]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeTaskViewResult.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeTemplateItem: FfiConverterRustBuffer {
     typealias SwiftType = [TemplateItem]
 
@@ -40670,6 +40744,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_view() != 7979) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_tasks_views() != 34001) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_bulk_archive() != 24032) {

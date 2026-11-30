@@ -51,41 +51,47 @@ private struct TaskProgressEntryView: View {
     }
 }
 
-private func sampleEntry(_ key: TaskListKey) -> TasksEntry {
-    TasksEntry(date: .now, key: key, state: .content(.sample(key)))
+private func sampleEntry(_ list: TaskListSelection) -> TasksEntry {
+    TasksEntry(date: .now, list: list, state: .content(.sample(list.key)))
 }
 
-private func tasksTimeline(_ key: TaskListKey) -> Timeline<TasksEntry> {
+private func tasksTimeline(_ list: TaskListSelection, showCompleted: Bool = false) -> Timeline<TasksEntry> {
     TasksTimeline.timeline(
-        key, file: WidgetSnapshotStore.shared.read(TasksSnapshot.self), meta: WidgetMeta.loadForTimeline(), now: .now
+        list,
+        showCompleted: showCompleted,
+        file: WidgetSnapshotStore.shared.read(TasksSnapshot.self),
+        meta: WidgetMeta.loadForTimeline(),
+        now: .now
     )
 }
 
 struct TasksProvider: AppIntentTimelineProvider {
     func placeholder(in context: Context) -> TasksEntry {
-        sampleEntry(.today)
+        sampleEntry(.tab(.today))
     }
 
     func snapshot(for configuration: TasksConfigurationIntent, in context: Context) async -> TasksEntry {
-        if context.isPreview { return sampleEntry(configuration.listKey) }
-        return tasksTimeline(configuration.listKey).entries.first ?? sampleEntry(configuration.listKey)
+        if context.isPreview { return sampleEntry(configuration.selection) }
+        return tasksTimeline(configuration.selection, showCompleted: configuration.showCompleted).entries.first
+            ?? sampleEntry(configuration.selection)
     }
 
     func timeline(for configuration: TasksConfigurationIntent, in context: Context) async -> Timeline<TasksEntry> {
-        tasksTimeline(configuration.listKey)
+        tasksTimeline(configuration.selection, showCompleted: configuration.showCompleted)
     }
 }
 
 struct TaskProgressProvider: TimelineProvider {
     func placeholder(in context: Context) -> TasksEntry {
-        sampleEntry(.today)
+        sampleEntry(.tab(.today))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TasksEntry) -> Void) {
-        completion(context.isPreview ? sampleEntry(.today) : tasksTimeline(.today).entries.first ?? sampleEntry(.today))
+        let today = TaskListSelection.tab(.today)
+        completion(context.isPreview ? sampleEntry(today) : tasksTimeline(today).entries.first ?? sampleEntry(today))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TasksEntry>) -> Void) {
-        completion(tasksTimeline(.today))
+        completion(tasksTimeline(.tab(.today)))
     }
 }

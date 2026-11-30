@@ -67,25 +67,49 @@ final class WidgetRenderTests: XCTestCase {
         let lock: [WidgetFamily] = [.accessoryRectangular, .accessoryInline]
         let renders: [Pages.Render] = [
             Pages.Render("today", Pages.entry(.content(Pages.page())), families),
-            Pages.Render("tomorrow", Pages.entry(.content(Pages.page(.tomorrow, open: 3)), key: .tomorrow), [medium]),
+            Pages.Render(
+                "tomorrow", Pages.entry(.content(Pages.page(.tomorrow, open: 3)), list: .tab(.tomorrow)), [medium]
+            ),
             Pages.Render("caught-up", Pages.entry(.content(Pages.page(open: 0))), [small, medium, lock[0]]),
             Pages.Render(
                 "tomorrow-done",
-                Pages.entry(.content(Pages.page(.tomorrow, open: 0)), key: .tomorrow),
+                Pages.entry(.content(Pages.page(.tomorrow, open: 0)), list: .tab(.tomorrow)),
                 [medium, lock[0]]
             ),
             Pages.Render("empty", Pages.entry(.content(Pages.page(open: 0, done: 0))), [small, medium] + lock),
             Pages.Render("hidden", Pages.entry(.content(Pages.page(showContent: false))), families),
-            Pages.Render("next7", Pages.entry(.content(Pages.page(.next7, open: 6)), key: .next7), [medium]),
+            Pages.Render("next7", Pages.entry(.content(Pages.page(.next7, open: 6)), list: .tab(.next7)), [medium]),
             Pages.Render(
                 "next7-hidden",
-                Pages.entry(.content(Pages.page(.next7, open: 4, showContent: false)), key: .next7),
+                Pages.entry(.content(Pages.page(.next7, open: 4, showContent: false)), list: .tab(.next7)),
                 [medium]
             ),
             Pages.Render("no-snapshot", Pages.entry(.noSnapshot), [medium] + lock),
             Pages.Render("stale", Pages.entry(.stale), [medium, .accessoryRectangular]),
             Pages.Render("module-off", Pages.entry(.moduleOff(.tasks)), [medium, .accessoryRectangular]),
             Pages.Render("sample", Pages.entry(.content(.sample(.today, today: Pages.today))), [medium])
+        ]
+        for render in renders {
+            for family in render.families {
+                let view = TasksWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.tasks, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4924. The Tasks widget set to a project or a saved filter: its rows,
+    /// its done rows with `showCompleted`, the content switch off, and gone.
+    func testTasksLists() throws {
+        typealias Pages = TasksWidgetRenderPages
+        let families = Pages.families(try WidgetCanvas.current())
+        let medium = WidgetFamily.systemMedium, large = WidgetFamily.systemLarge
+        let renders: [Pages.Render] = [
+            Pages.Render("project", Pages.project(), families),
+            Pages.Render("project-completed", Pages.project(showCompleted: true), [.systemSmall, medium, large]),
+            Pages.Render("project-hidden", Pages.project(showContent: false), [medium, .accessoryRectangular]),
+            Pages.Render("project-gone", Pages.project(isGone: true), families),
+            Pages.Render("filter", Pages.project(filter: true), [medium, large]),
+            Pages.Render("filter-gone", Pages.project(isGone: true, filter: true), [medium])
         ]
         for render in renders {
             for family in render.families {
@@ -133,6 +157,29 @@ final class WidgetRenderTests: XCTestCase {
             for family in render.families {
                 let view = UpNextWidgetView(family: family, entry: render.entry)
                 try renderWidget(view, kind: WidgetKind.upNext, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4926. The Month widget in both families and every state.
+    func testMonth() throws {
+        typealias Pages = MonthRenderPages
+        let families: [WidgetFamily] = [.systemMedium, .systemLarge]
+        let renders: [Pages.Render] = [
+            Pages.Render("content", Pages.entry(.content(Pages.page())), families),
+            Pages.Render("sunday", Pages.entry(.content(Pages.page(weekStartsOn: 0))), families),
+            Pages.Render("six-rows", Pages.entry(.content(Pages.sixRows())), families),
+            Pages.Render("today-empty", Pages.entry(.content(Pages.page(todayLeft: false))), families),
+            Pages.Render("hidden", Pages.entry(.content(Pages.page(showContent: false))), families),
+            Pages.Render("no-snapshot", Pages.entry(.noSnapshot), [.systemMedium]),
+            Pages.Render("stale", Pages.entry(.stale), [.systemMedium]),
+            Pages.Render("module-off", Pages.entry(.moduleOff(.calendar)), [.systemMedium]),
+            Pages.Render("sample", Pages.entry(.content(.sample(now: UpNextRenderPages.now))), families)
+        ]
+        for render in renders {
+            for family in render.families {
+                let view = MonthWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.month, family: family, state: render.state)
             }
         }
     }

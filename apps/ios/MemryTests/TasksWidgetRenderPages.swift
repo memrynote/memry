@@ -77,8 +77,39 @@ enum TasksWidgetRenderPages {
         }
     }
 
-    static func entry(_ state: WidgetState<TasksPage>, key: TaskListKey = .today) -> TasksEntry {
-        TasksEntry(date: .now, key: key, state: state)
+    static func entry(_ state: WidgetState<TasksPage>, list: TaskListSelection = .tab(.today)) -> TasksEntry {
+        TasksEntry(date: .now, list: list, state: state)
+    }
+
+    /// #4924. A project's list (its hub's rows, no headers), with three done
+    /// rows; `isGone` once it is archived.
+    static func project(
+        showCompleted: Bool = false, showContent: Bool = true, isGone: Bool = false, filter: Bool = false
+    ) -> TasksEntry {
+        let base = page(.all, open: 5, overdue: 0, showContent: showContent)
+        var tasks = base.tasks
+        let doneTitles = ["Draft the brief", "Send the invoice", "Book the venue"]
+        for (index, title) in doneTitles.enumerated() {
+            tasks["d\(index)"] = TasksSnapshot.Row(
+                title: showContent ? title : nil, priority: 0, dueDate: "2026-01-13", dueTime: nil, isDone: true,
+                isRepeating: false, hasOpenSubtasks: false, projectId: "p", projectColor: "#e07888", path: nil
+            )
+        }
+        let list = isGone ? TasksSnapshot.List.empty : TasksSnapshot.List(
+            rows: base.list.rows, overdue: 0, openCount: base.list.rows.count,
+            done: doneTitles.indices.map { "d\($0)" }, doneCount: doneTitles.count,
+            total: base.list.rows.count + doneTitles.count
+        )
+        let selection: TaskListSelection = filter ? .filter(id: "f") : .project(id: "p")
+        let name = isGone || !showContent ? nil : filter ? "Urgent this week" : "Home renovation"
+        let scope = TaskListScope(
+            selection: selection, name: name, color: filter || isGone ? nil : "#e07888", isGone: isGone
+        )
+        let page = TasksPage(
+            key: .all, today: today, list: list, tasks: tasks, vaultId: "vault-1", showContent: showContent,
+            scope: scope, showCompleted: showCompleted
+        )
+        return entry(.content(page), list: selection)
     }
 
     /// The families the Tasks widget supports, extra large only where the
