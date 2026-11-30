@@ -25,6 +25,10 @@ pub enum NotesError {
     /// written.
     #[error("another program is writing this vault's notes; try again in a moment")]
     Busy,
+    /// The command line's lane could not lock the vault's rows (a volume without file locks):
+    /// nothing was written, since the app beside it could not see the write.
+    #[error("this vault is on a drive that cannot lock files, so its notes cannot be written here")]
+    Unlockable,
     #[error("note not found: {0}")]
     NotFound(String),
     /// The note's file, or a folder on its path, resolves outside the vault.
@@ -225,6 +229,7 @@ impl From<RowError> for NotesError {
             RowError::Collision(_) => Self::NameConflict,
             RowError::Storage(error) => Self::Storage(error),
             RowError::Busy => Self::Busy,
+            RowError::Unlockable => Self::Unlockable,
         }
     }
 }
@@ -313,6 +318,7 @@ impl CoreError for NotesError {
         match self {
             Self::Closed => (FailureKind::Invalid, "no_vault_open"),
             Self::Busy => (FailureKind::Storage, "vault_busy"),
+            Self::Unlockable => (FailureKind::Storage, "vault_unlockable"),
             Self::NotFound(_) => (FailureKind::NotFound, "note_not_found"),
             Self::NameConflict | Self::File(NoteFileError::AlreadyExists) => {
                 (FailureKind::Invalid, "name_conflict")

@@ -82,6 +82,7 @@ pub use body::EMPTIED_SETTLE;
 pub(crate) use body::writing_of;
 pub(crate) use converter::{converter_for, converter_of};
 pub use run::{FIRST_RETRY, MAX_RETRIES, QUEUE_CAPACITY};
+pub(crate) use tier::BodySink;
 #[cfg(test)]
 pub(crate) use tier::Hold;
 pub use tier::{CanvasGone, Taken, VaultTier};

@@ -32,7 +32,7 @@
 //! (`tests::note_files_is_written_only_through_the_lane`).
 
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -87,6 +87,10 @@ pub enum RowError {
     /// Another process held the vault's `rows.lock` past the wait ([`cross::WAIT`]).
     #[error("another process is writing this vault's notes; try again in a moment")]
     Busy,
+    /// The lane of an owner that writes only under `rows.lock` ([`RowOwner::require_lock`])
+    /// could not lock it: the volume has no file locks, or the lock file does not open.
+    #[error("this vault's notes cannot be locked against the app's writes")]
+    Unlockable,
 }
 
 /// What runs under the lane when another process wrote the database since its last turn, after
@@ -114,6 +118,9 @@ pub struct RowOwner {
     sessions: AtomicU64,
     /// How long a lane waits for another process's `rows.lock`, in milliseconds.
     wait_ms: AtomicU64,
+    /// Every lane holds `rows.lock` or is [`RowError::Unlockable`]: the command line's, which
+    /// writes beside a running app that cannot see an unlocked write (#3552).
+    locked_only: AtomicBool,
     /// The vault whose consumer's walk ended complete, with every folder listed, and whose files
     /// it found all have a row: none failed, or each one's retry landed. Cleared when a consumer
     /// starts, so an exclude pattern's restart walks again first. Apart from `state`, so a reader
@@ -129,6 +136,7 @@ impl RowOwner {
             applied: broadcast::channel(APPLIED_CAPACITY).0,
             sessions: AtomicU64::new(0),
             wait_ms: AtomicU64::new(u64::try_from(cross::WAIT.as_millis()).unwrap_or(u64::MAX)),
+            locked_only: AtomicBool::new(false),
             walked: Mutex::new(Weak::new()),
         })
     }
@@ -173,10 +181,16 @@ impl RowOwner {
         }
     }
 
-    #[cfg(test)]
+    /// How long a lane waits for another process's `rows.lock` before it is [`RowError::Busy`].
     pub(crate) fn set_wait(&self, wait: Duration) {
         let ms = u64::try_from(wait.as_millis()).unwrap_or(u64::MAX);
         self.wait_ms.store(ms, Ordering::Relaxed);
+    }
+
+    /// From now on a lane that cannot hold `rows.lock` is [`RowError::Unlockable`], never an
+    /// unlocked write.
+    pub(crate) fn require_lock(&self) {
+        self.locked_only.store(true, Ordering::Relaxed);
     }
 
     /// The session of `vault`, the handle the operation works on (`OpenVault::vault` of the
@@ -230,6 +244,9 @@ impl RowOwner {
                 (state.session, state.lock.clone())
             };
             let held = lock.hold(wait)?;
+            if matches!(held, cross::Held::Unlocked) && self.locked_only.load(Ordering::Relaxed) {
+                return Err(RowError::Unlockable);
+            }
             let guard = self.lock();
             match guard.as_ref().map(|state| state.session == session) {
                 None => return Err(RowError::Closed),

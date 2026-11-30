@@ -1,0 +1,332 @@
+//! The command line's writer (`session::open_headless_writer`, #3552 Q3 design PR 2) in a real
+//! second process: this test binary run again as [`child_process`], writing the vault with the
+//! app closed, beside the running app, or killed in the middle of a create. Its own target: it
+//! re-runs its binary.
+
+mod device_key;
+mod vault_env;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use memry_core::seams::secure_store::SecureStore;
+use memry_desktop::notes::create::NewNoteFile;
+use memry_desktop::notes::error::NotesError;
+use memry_desktop::notes::identity::NotesIdentity;
+use memry_desktop::notes::local_only;
+use memry_desktop::notes::service::NotesService;
+use memry_desktop::notes::update::NoteUpdateInput;
+use memry_desktop::session::{
+    HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, open_headless,
+    open_headless_writer_with_trash,
+};
+use memry_desktop::vault::app_edit::Kept;
+use memry_desktop::vault::consumer::identity::NoteIdentity;
+
+use device_key::with_device_key;
+use vault_env::{Env, WAIT, env};
+
+/// Set in the child: `<vault root>|<mode>`.
+const CHILD: &str = "MEMRY_HEADLESS_WRITER_CHILD";
+/// The exit code of a child cut off in the middle of a create, as a kill would.
+const KILLED: i32 = 86;
+
+fn identity(store: Arc<dyn SecureStore>) -> Option<Arc<dyn NoteIdentity>> {
+    Some(NotesIdentity::new(store))
+}
+
+fn remove(path: &Path) -> Result<(), String> {
+    std::fs::remove_file(path).map_err(|error| error.to_string())
+}
+
+fn note(title: &str, content: &str) -> NewNoteFile {
+    NewNoteFile {
+        title: title.into(),
+        content: content.into(),
+        ..NewNoteFile::default()
+    }
+}
+
+fn writer(root: &Path) -> HeadlessWriter {
+    match open_headless_writer_with_trash(root, with_device_key(), remove) {
+        Ok(HeadlessWriterOpen::Opened(writer)) => writer,
+        Ok(HeadlessWriterOpen::Refused(_)) => panic!("the open was refused"),
+        Err(error) => panic!("the open failed: {error}"),
+    }
+}
+
+fn set_body(id: &str, body: &str) -> NoteUpdateInput {
+    NoteUpdateInput {
+        id: id.into(),
+        content: Some(body.into()),
+        ..NoteUpdateInput::default()
+    }
+}
+
+/// The child's side; does nothing in a normal run.
+#[test]
+fn child_process() {
+    let Some(spec) = std::env::var_os(CHILD) else {
+        return;
+    };
+    let spec = spec.into_string().expect("utf-8 spec");
+    let (root, mode) = spec.split_once('|').expect("spec");
+    let root = PathBuf::from(root);
+    let w = writer(&root);
+    let args: Vec<&str> = mode.split(':').collect();
+    match args.as_slice() {
+        // Every note and folder operation, with the app closed.
+        ["ops", kept, gone] => {
+            let a = w
+                .notes
+                .create(&w.open, note("Alpha", "alpha body\n"))
+                .unwrap();
+            let b = w
+                .notes
+                .create(&w.open, note("Beta", "beta body\n"))
+                .unwrap();
+            w.notes
+                .update(&w.open, set_body(kept, "second body\n"))
+                .unwrap();
+            w.notes.rename(&w.open, &b.id, "Beta Two").unwrap();
+            w.notes.create_folder(&w.open, "Proj").unwrap();
+            w.notes.move_to_folder(&w.open, &a.id, "Proj").unwrap();
+            local_only::set(&w.open, kept, true, None).unwrap();
+            w.notes.delete(&w.open, gone, true).unwrap();
+            println!("\nIDS {} {}", a.id, b.id);
+        }
+        // A create and an update while the app runs.
+        ["beside", kept] => {
+            let a = w
+                .notes
+                .create(&w.open, note("Alpha", "alpha body\n"))
+                .unwrap();
+            w.notes
+                .update(&w.open, set_body(kept, "second body\n"))
+                .unwrap();
+            println!("\nIDS {}", a.id);
+        }
+        // A create cut off before its file is written, or once it is.
+        ["kill", at] => {
+            let at = (*at).to_owned();
+            let _ = w.notes.create_checked(
+                &w.open,
+                note("Crash", "crash body\n"),
+                &mut || {
+                    if at == "before" {
+                        std::process::exit(KILLED);
+                    }
+                },
+                &mut || std::process::exit(KILLED),
+            );
+            panic!("the create was not cut off");
+        }
+        other => panic!("unknown mode {other:?}"),
+    }
+}
+
+fn run_child(root: &Path, mode: &str) -> Output {
+    Command::new(std::env::current_exe().expect("test binary"))
+        .args([
+            "--exact",
+            "child_process",
+            "--test-threads=1",
+            "--nocapture",
+        ])
+        .env(CHILD, format!("{}|{mode}", root.display()))
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .expect("run the child")
+}
+
+/// The ids the child printed.
+fn ids(out: &Output) -> Vec<String> {
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "child failed: {}\n{text}\n{}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let line = text
+        .lines()
+        .find_map(|line| line.split_once("IDS ").map(|(_, ids)| ids.trim()))
+        .unwrap_or_else(|| panic!("no ids from the child:\n{text}"));
+    line.split(' ').map(str::to_owned).collect()
+}
+
+/// Every Yjs update and snapshot in the vault's core.
+fn document_rows(root: &Path) -> i64 {
+    let conn = rusqlite::Connection::open(root.join(".memry/core/data.db")).unwrap();
+    conn.query_row(
+        "SELECT (SELECT count(*) FROM yjs_updates) + (SELECT count(*) FROM yjs_snapshots)",
+        [],
+        |row| row.get(0),
+    )
+    .unwrap()
+}
+
+fn app_notes(e: &Env) -> Arc<NotesService> {
+    NotesService::with_trash(e.tier.clone(), with_device_key(), remove)
+}
+
+fn opened() -> Env {
+    let mut e = env(identity);
+    e.open();
+    e.after_reconcile();
+    e
+}
+
+fn path_of(e: &Env, id: &str) -> String {
+    let rows = e.rows();
+    let named: Vec<_> = rows.iter().filter(|(row, _)| row == id).collect();
+    assert_eq!(named.len(), 1, "one row for {id}: {rows:?}");
+    named[0].1.clone()
+}
+
+/// With the app closed, the command line feeds no document: it writes no Yjs update at all, so
+/// it never reuses a client id of the app's documents. The next open of the app takes each file
+/// once: every note holds its file's text once, the update's replaced body is kept, and no
+/// file becomes a second note.
+#[test]
+fn with_the_app_closed_the_cli_writes_files_only_and_the_app_takes_each_once() {
+    let mut e = opened();
+    let open = e.session.current().unwrap();
+    let notes = app_notes(&e);
+    let kept = notes
+        .create(&open, note("Kept", "first body\n"))
+        .unwrap()
+        .id;
+    let gone = notes.create(&open, note("Gone", "gone body\n")).unwrap().id;
+    drop((open, notes));
+    e.close();
+    let before = document_rows(&e.vault);
+
+    let out = run_child(&e.vault, &format!("ops:{kept}:{gone}"));
+
+    let ids = ids(&out);
+    assert_eq!(document_rows(&e.vault), before, "no document update");
+    let (a, b) = (&ids[0], &ids[1]);
+    e.open();
+    e.after_reconcile();
+    assert_eq!(e.body(a), "alpha body");
+    assert_eq!(e.body(b), "beta body");
+    assert_eq!(e.body(&kept), "second body");
+    assert!(
+        e.versions(&kept).iter().any(|v| v.contains("first body")),
+        "the replaced body is kept: {:?}",
+        e.versions(&kept)
+    );
+    assert!(path_of(&e, a).starts_with("Proj/"));
+    assert!(path_of(&e, b).ends_with("Beta Two.md"));
+    path_of(&e, &kept);
+    assert_eq!(e.rows().len(), 3, "no second note: {:?}", e.rows());
+    let open = e.session.current().unwrap();
+    assert_eq!(local_only::count(&open).unwrap(), 1);
+}
+
+/// Beside the running app, the app's consumer feeds the command line's files at once: the new
+/// note's body, and the update as an outside edit that keeps the body it replaced.
+#[test]
+fn beside_the_running_app_its_consumer_feeds_the_cli_files() {
+    let e = opened();
+    let open = e.session.current().unwrap();
+    let kept = app_notes(&e)
+        .create(&open, note("Kept", "first body\n"))
+        .unwrap()
+        .id;
+
+    let out = run_child(&e.vault, &format!("beside:{kept}"));
+
+    let a = ids(&out).remove(0);
+    let fed = || e.body(&a) == "alpha body" && e.body(&kept) == "second body";
+    let deadline = Instant::now() + WAIT;
+    while !fed() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        fed(),
+        "a: {:?} kept: {:?} rows: {:?} file: {:?}",
+        e.body(&a),
+        e.body(&kept),
+        e.rows(),
+        e.read(&path_of(&e, &kept))
+    );
+    assert!(e.versions(&kept).iter().any(|v| v.contains("first body")));
+    path_of(&e, &a);
+    path_of(&e, &kept);
+}
+
+fn killed_create(at: &str) -> Env {
+    let mut e = opened();
+    e.close();
+    let out = run_child(&e.vault, &format!("kill:{at}"));
+    assert_eq!(
+        out.status.code(),
+        Some(KILLED),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    e.open();
+    e.after_reconcile();
+    e
+}
+
+/// A command line killed once the file is written leaves one note, which the app's open walk
+/// fills from the file.
+#[test]
+fn a_cli_create_killed_after_its_file_is_one_note_filled_by_the_app() {
+    let e = killed_create("after");
+    let rows = e.rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert_eq!(e.body(&rows[0].0), "crash body");
+}
+
+/// Killed before the file is written: the row stays with no file, and nothing else is made.
+#[test]
+fn a_cli_create_killed_before_its_file_leaves_no_second_note() {
+    let e = killed_create("before");
+    let rows = e.rows();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(!e.vault.join(&rows[0].1).exists());
+}
+
+/// An edit of a note whose row has no hash would never reach the note, since the app fills only
+/// an empty body from its file: it is refused and the file left as it was.
+#[test]
+fn an_edit_of_a_note_the_app_has_not_read_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let w = writer(dir.path());
+    let made = w
+        .notes
+        .create(&w.open, note("Fresh", "fresh body\n"))
+        .unwrap();
+    let before = std::fs::read(dir.path().join(&made.path)).unwrap();
+
+    let refused = w.notes.update(&w.open, set_body(&made.id, "other\n"));
+
+    assert!(
+        matches!(refused, Err(NotesError::EditKept(Kept::NotRead))),
+        "{refused:?}"
+    );
+    assert_eq!(std::fs::read(dir.path().join(&made.path)).unwrap(), before);
+}
+
+/// A vault whose rows cannot be locked (a volume without file locks) is never written: the app
+/// beside the command line could not see the write.
+#[test]
+fn a_vault_whose_rows_cannot_be_locked_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_headless(dir.path()).unwrap());
+    std::fs::create_dir(dir.path().join(".memry/core/rows.lock")).unwrap();
+
+    let opened = open_headless_writer_with_trash(dir.path(), with_device_key(), remove);
+
+    assert!(matches!(
+        opened,
+        Err(HeadlessWriterError::Notes(NotesError::Unlockable))
+    ));
+}
