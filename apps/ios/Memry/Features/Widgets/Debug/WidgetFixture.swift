@@ -44,12 +44,21 @@ enum WidgetFixture {
     }
 
     /// Fills `vault` when the fixture created it and has not filled it yet.
+    /// The vault is marked filled before the writes, so a seed that fails part
+    /// way is logged and never runs again: a later launch would add a second
+    /// copy of what the first one wrote. A fresh install starts over.
     static func seedOnce(_ vault: Vault, store: any SecureStore, executor: CoreExecutor) async throws {
         let id = vault.id()
         guard fills(id, defaults: .standard) else { return }
-        let directory = InboxFiles.vaultDirectory(id)
-        try await executor.run { try Seed(vault: vault, store: store, today: Date(), vaultDirectory: directory).run() }
         UserDefaults.standard.set(id, forKey: seededKey)
+        let directory = InboxFiles.vaultDirectory(id)
+        let seed = Seed(vault: vault, store: store, today: Date(), vaultDirectory: directory)
+        do {
+            try await executor.run { try seed.run() }
+        } catch {
+            Log.core.error("the widget fixture seed failed part way", .code(ErrorMapping.userFacing(error).code))
+            throw error
+        }
         Log.core.notice("seeded the widget fixture vault")
     }
 }

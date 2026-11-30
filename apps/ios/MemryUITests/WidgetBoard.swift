@@ -32,7 +32,8 @@ struct WidgetBoard {
         _ = springboard.otherElements["Home screen icons"].waitForExistence(timeout: 10)
     }
 
-    /// Removes every widget of the app from the first page.
+    /// Removes every widget of the app from the first page. Other pages are
+    /// not searched: a tile placed there by hand stays.
     func clearHomeScreen() {
         showFirstPage()
         while let tile = tiles.allElementsBoundByIndex.first(where: \.exists) {
@@ -43,6 +44,9 @@ struct WidgetBoard {
     /// Adds `widget` in `family` ("Small", "Medium") from the gallery and
     /// returns its tile. The gallery shows the kinds in the bundle's order and
     /// each kind's families in order, so it swipes until both match.
+    ///
+    /// Precondition: page 1 has room for the tile. SpringBoard puts a new
+    /// widget on the page on screen, and the tile is looked up there only.
     func add(_ widget: String, family: String) -> XCUIElement {
         showFirstPage()
         let before = tiles.count

@@ -22,10 +22,17 @@ final class WidgetPlacementUITests: XCTestCase {
         continueAfterFailure = false
         executionTimeAllowance = 900
         // The gallery lists the app only after it ran once, and every tap
-        // below lands in the seeded vault.
+        // below lands in the seeded vault. A seeded task in Tasks proves the
+        // fixture still wraps the local vault's opener in `AuthStartup`.
         app.launchArguments = ["-MEMRY_WIDGET_FIXTURE", "YES", "-MEMRY_HIDE_TIPS", "YES"]
         app.launch()
-        XCTAssertTrue(app.buttons["Tasks"].firstMatch.waitForExistence(timeout: 60), "the fixture vault did not open")
+        let tasks = app.buttons["Tasks"].firstMatch
+        XCTAssertTrue(tasks.waitForExistence(timeout: 60), "the fixture vault did not open")
+        tasks.tap()
+        XCTAssertTrue(
+            app.staticTexts["Fixture urgent call"].firstMatch.waitForExistence(timeout: 30),
+            "the fixture vault opened without its seeded tasks"
+        )
         app.terminate()
     }
 
@@ -105,8 +112,10 @@ final class WidgetPlacementUITests: XCTestCase {
 }
 
 /// The families' drawn sizes as placed on iOS 26.5, keyed by the portrait
-/// screen in points. `WidgetCanvas` in `MemryTests` renders at these sizes;
-/// this test is what holds the two equal.
+/// screen in points. The iPhone row's small, medium and circular sizes are
+/// copied into `WidgetCanvas` in `MemryTests`; nothing compares the two
+/// tables, so change both together. The iPad rows differ on purpose:
+/// `WidgetCanvas` holds the canvas iPadOS draws at, this the scaled tile.
 enum WidgetSizes {
     static var screen: String {
         let bounds = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame.size

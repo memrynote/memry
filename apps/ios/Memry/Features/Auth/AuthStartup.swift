@@ -223,6 +223,8 @@ final class AuthStartup {
         )
         #if DEBUG
         // `-MEMRY_WIDGET_FIXTURE YES` (#4921): the widget proofs' seeded vault.
+        // Invariant: it wraps the local opener UNDER #6108's SharedVaultOpener,
+        // never outside it; WidgetPlacementUITests.setUp fails without the seed.
         if WidgetFixture.isRequested {
             opener = WidgetFixtureOpener(inner: opener, secureStore: secureStore, executor: executor)
         }

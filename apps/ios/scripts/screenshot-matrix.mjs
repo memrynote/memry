@@ -53,7 +53,7 @@ const classes = {
   WidgetRenderTests: {
     plan: 'Unit',
     pattern:
-      /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:small|medium|large|extra-large|circular|rectangular|inline)-[a-z0-9]+(?:-[a-z0-9]+)*-(?:light|dark|accented|vibrant|largest-type|redacted|luminance-reduced)$/,
+      /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:small|medium|large|extra-large|circular|rectangular|inline)-[a-z0-9]+(?:-[a-z0-9]+)*-(?:light|dark|accented|vibrant|largest-type|redacted|privacy|luminance-reduced)$/,
     widget: true
   },
   WidgetPlacementUITests: {

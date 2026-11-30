@@ -19,13 +19,16 @@ import XCTest
 enum WidgetRenderVariant: String, CaseIterable {
     case light, dark, accented, vibrant
     case largestType = "largest-type"
+    /// The gallery's placeholder: every text and image redacted.
     case redacted
+    /// A locked device: only views marked `privacySensitive()` redacted.
+    case privacy
     case luminanceReduced = "luminance-reduced"
 
     var scheme: ColorScheme {
         switch self {
         case .dark, .vibrant, .luminanceReduced: .dark
-        case .light, .accented, .largestType, .redacted: .light
+        case .light, .accented, .largestType, .redacted, .privacy: .light
         }
     }
 
@@ -35,14 +38,24 @@ enum WidgetRenderVariant: String, CaseIterable {
         case .vibrant: .vibrant
         // Always-On dims the Lock Screen, where accessory widgets are vibrant.
         case .luminanceReduced: WidgetCanvas.isAccessory(family) ? .vibrant : .fullColor
-        case .light, .dark, .largestType, .redacted: .fullColor
+        case .light, .dark, .largestType, .redacted, .privacy: .fullColor
+        }
+    }
+
+    var redactionReasons: RedactionReasons {
+        switch self {
+        case .redacted: .placeholder
+        case .privacy: .privacy
+        case .light, .dark, .accented, .vibrant, .largestType, .luminanceReduced: []
         }
     }
 }
 
 /// The family sizes of the screen the test runs on: the HIG's tables
-/// (https://developer.apple.com/design/human-interface-guidelines/widgets),
-/// checked against a placed tile by `WidgetPlacementUITests`.
+/// (https://developer.apple.com/design/human-interface-guidelines/widgets).
+/// The iPhone row's small, medium and circular sizes are copied from
+/// `WidgetSizes` in `MemryUITests`, measured on placed tiles; nothing compares
+/// the two tables, so change both together.
 struct WidgetCanvas {
     let screen: String
     private let sizes: [WidgetFamily: CGSize]
@@ -145,7 +158,7 @@ extension XCTestCase {
                 .environment(\.colorScheme, variant.scheme)
                 .environment(\.widgetRenderingMode, variant.mode(family))
                 .environment(\.isLuminanceReduced, variant == .luminanceReduced)
-                .environment(\.redactionReasons, variant == .redacted ? .placeholder : [])
+                .environment(\.redactionReasons, variant.redactionReasons)
                 .dynamicTypeSize(variant == .largestType ? .accessibility5 : .large)
             let renderer = ImageRenderer(content: framed)
             renderer.scale = 3
