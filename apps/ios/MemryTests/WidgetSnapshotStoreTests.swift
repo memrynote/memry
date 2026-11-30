@@ -156,6 +156,22 @@ struct WidgetSnapshotStoreTests {
         #expect(group.store.read(WidgetMeta.self).value?.showContent == false)
     }
 
+    /// A file with no day-keyed data keeps its bytes for days. Its `writtenAt`
+    /// still has to move, or the widget calls it stale a week after the first
+    /// write: an unchanged value is skipped only within the hour.
+    @Test("an unchanged value is skipped within the hour and written again past it")
+    func unchangedBytesRefreshWrittenAtHourly() throws {
+        let group = try TemporaryGroup()
+        let start: TimeInterval = 1_800_000_000
+        #expect(try group.store.write(sampleMeta(at: start)))
+
+        #expect(try group.store.write(sampleMeta(at: start + 3_599)) == false)
+        #expect(group.store.read(WidgetMeta.self).value?.writtenAt == Date(timeIntervalSince1970: start))
+
+        #expect(try group.store.write(sampleMeta(at: start + 6 * 86_400)))
+        #expect(group.store.read(WidgetMeta.self).value?.writtenAt == Date(timeIntervalSince1970: start + 6 * 86_400))
+    }
+
     @Test("files are written whole, at the vault's protection class, in a folder kept out of backups")
     func writeDiscipline() throws {
         let group = try TemporaryGroup()

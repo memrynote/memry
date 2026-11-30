@@ -12,6 +12,7 @@ struct MemryWidgetsBundle: WidgetBundle {
         QuickActionWidget()
         TasksWidget()
         TaskProgressWidget()
+        InboxWidget()
         MemryControls().body
     }
 }

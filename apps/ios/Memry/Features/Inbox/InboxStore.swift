@@ -127,7 +127,13 @@ final class InboxStore {
 
     /// The list the Inbox view draws: active rows, the type filter applied.
     var visibleItems: [InboxItemRecord] {
-        items.filter { !hidden.contains($0.id) && (typeFilter.isEmpty || typeFilter.contains($0.itemType)) }
+        Self.filtered(items.filter { !hidden.contains($0.id) }, types: typeFilter)
+    }
+
+    /// The type filter's rule: every row with no type chosen, else the rows of
+    /// the chosen types. The Inbox widget's exporter applies it too.
+    nonisolated static func filtered(_ items: [InboxItemRecord], types: Set<String>) -> [InboxItemRecord] {
+        types.isEmpty ? items : items.filter { types.contains($0.itemType) }
     }
 
     func count(of type: String) -> Int64 {

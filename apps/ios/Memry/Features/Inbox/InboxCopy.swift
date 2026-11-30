@@ -6,7 +6,7 @@ import Foundation
 // which sentence a state produced. Screen-specific strings live in
 // `InboxCopy+<Screen>.swift` extensions.
 
-enum InboxCopy {
+extension InboxCopy {
     // MARK: Views (`view.tabs.*`, 00 audit: title menu)
 
     static let title = "Inbox"
@@ -28,38 +28,7 @@ enum InboxCopy {
     }
     static let untitled = "Untitled"
 
-    // MARK: Types (`type.*`)
-
-    static func typeName(_ type: String) -> String {
-        switch type {
-        case "link": "Link"
-        case "note": "Note"
-        case "image": "Image"
-        case "voice": "Voice"
-        case "video": "Video"
-        case "clip": "Clip"
-        case "pdf": "PDF"
-        case "social": "Social"
-        case "reminder": "Reminder"
-        default: type.capitalized
-        }
-    }
-
-    /// The filter menu's plural labels (Paper 03).
-    static func typePlural(_ type: String) -> String {
-        switch type {
-        case "link": "Links"
-        case "note": "Notes"
-        case "image": "Images"
-        case "voice": "Voice"
-        case "video": "Video"
-        case "clip": "Clips"
-        case "pdf": "PDFs"
-        case "social": "Social"
-        case "reminder": "Reminders"
-        default: type.capitalized
-        }
-    }
+    // MARK: Types (`type.*`, the names in `InboxCopy+Shared.swift`)
 
     /// Detail headers name a voice capture "Voice memo" (`content.voiceMemo`).
     static func kindName(_ type: String) -> String {
@@ -80,17 +49,9 @@ enum InboxCopy {
 
     static func pageCount(_ count: Int) -> String { count == 1 ? "1 page" : "\(count) pages" }
 
-    static func toProcess(_ count: Int) -> String {
-        count == 0 ? "Nothing to process" : "\(count) to process"
-    }
-
     static func filedToday(_ count: Int) -> String { "\(count) filed today" }
     static func fetching(_ count: Int) -> String { "\(count) fetching" }
     static let subtitleSeparator = " · "
-
-    static func itemAccessibility(type: String, title: String) -> String {
-        "\(typeName(type)): \(title)"
-    }
 
     static func sectionAccessibility(_ label: String, count: Int) -> String {
         count == 1 ? "\(label), 1 item" : "\(label), \(count) items"
@@ -113,7 +74,6 @@ enum InboxCopy {
 
     // MARK: Inbox Zero (`empty.*`, Paper 21)
 
-    static let zeroTitle = "Inbox Zero"
     static let zeroBody = "Everything’s processed. Tap + to capture something new, or share a link to Memry from any app."
     static func filedThisWeek(_ count: Int) -> String { "\(count) filed this week" }
     static func dayStreak(_ count: Int) -> String { "\(count) day streak" }
