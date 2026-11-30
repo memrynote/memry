@@ -61,7 +61,10 @@ struct QuickActionsProvider: AppIntentTimelineProvider {
         QuickActionsEntry(date: .now, actions: configuration.actions)
     }
 
-    func timeline(for configuration: QuickActionsConfigurationIntent, in context: Context) async -> Timeline<QuickActionsEntry> {
+    func timeline(
+        for configuration: QuickActionsConfigurationIntent,
+        in context: Context
+    ) async -> Timeline<QuickActionsEntry> {
         QuickActionTimeline.quickActions(configuration, now: .now)
     }
 }
@@ -75,7 +78,10 @@ struct QuickActionProvider: AppIntentTimelineProvider {
         QuickActionEntry(date: .now, action: configuration.quickAction)
     }
 
-    func timeline(for configuration: QuickActionConfigurationIntent, in context: Context) async -> Timeline<QuickActionEntry> {
+    func timeline(
+        for configuration: QuickActionConfigurationIntent,
+        in context: Context
+    ) async -> Timeline<QuickActionEntry> {
         QuickActionTimeline.quickAction(configuration, now: .now)
     }
 }

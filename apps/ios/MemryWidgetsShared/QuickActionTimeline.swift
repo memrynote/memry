@@ -16,11 +16,17 @@ struct QuickActionEntry: TimelineEntry, Equatable {
 }
 
 enum QuickActionTimeline {
-    static func quickActions(_ configuration: QuickActionsConfigurationIntent, now: Date) -> Timeline<QuickActionsEntry> {
+    static func quickActions(
+        _ configuration: QuickActionsConfigurationIntent,
+        now: Date
+    ) -> Timeline<QuickActionsEntry> {
         Timeline(entries: [QuickActionsEntry(date: now, actions: configuration.actions)], policy: .never)
     }
 
-    static func quickAction(_ configuration: QuickActionConfigurationIntent, now: Date) -> Timeline<QuickActionEntry> {
+    static func quickAction(
+        _ configuration: QuickActionConfigurationIntent,
+        now: Date
+    ) -> Timeline<QuickActionEntry> {
         Timeline(entries: [QuickActionEntry(date: now, action: configuration.quickAction)], policy: .never)
     }
 }

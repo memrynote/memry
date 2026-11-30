@@ -22,20 +22,27 @@ struct QuickActionWidgetRenderTests {
         var mode: WidgetRenderingMode { self == .accented ? .accented : .fullColor }
     }
 
-    private static let homeFamilies: [(name: String, family: WidgetFamily, size: CGSize)] = [
-        ("small", .systemSmall, CGSize(width: 170, height: 170)),
-        ("medium", .systemMedium, CGSize(width: 364, height: 170)),
+    private struct HomeFamily {
+        let name: String
+        let family: WidgetFamily
+        let size: CGSize
+    }
+
+    private static let homeFamilies = [
+        HomeFamily(name: "small", family: .systemSmall, size: CGSize(width: 170, height: 170)),
+        HomeFamily(name: "medium", family: .systemMedium, size: CGSize(width: 364, height: 170))
     ]
 
     @Test("Quick Actions draws every tile in each family and rendering mode")
     func quickActions() throws {
         let actions = QuickActionsConfigurationIntent().actions
-        for (name, family, size) in Self.homeFamilies {
+        for home in Self.homeFamilies {
             for variant in Variant.allCases {
-                let view = QuickActionsView(family: family, actions: actions)
+                let view = QuickActionsView(family: home.family, actions: actions)
                     .padding(16)
                     .background(Tokens.Canvas.background.color)
-                try render(view, size: size, variant: variant, name: "quick-actions-\(name)-\(variant.rawValue)")
+                let name = "quick-actions-\(home.name)-\(variant.rawValue)"
+                try render(view, size: home.size, variant: variant, name: name)
             }
         }
     }
@@ -52,9 +59,10 @@ struct QuickActionWidgetRenderTests {
     }
 
     private func render(_ view: some View, size: CGSize, variant: Variant, name: String) throws {
+        let isCircle = size.width == size.height && size.width < 100
         let framed = view
             .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: size.width == size.height && size.width < 100 ? size.width / 2 : 22))
+            .clipShape(RoundedRectangle(cornerRadius: isCircle ? size.width / 2 : 22))
             .environment(\.colorScheme, variant.scheme)
             .environment(\.widgetRenderingMode, variant.mode)
         let renderer = ImageRenderer(content: framed)
@@ -64,7 +72,8 @@ struct QuickActionWidgetRenderTests {
         let png = try #require(image.pngData())
         if let directory = ProcessInfo.processInfo.environment["MEMRY_WIDGET_RENDER_DIR"] {
             let url = URL(fileURLWithPath: directory).appendingPathComponent("\(name).png")
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let folder = url.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try png.write(to: url)
         }
     }

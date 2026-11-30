@@ -41,13 +41,13 @@ struct QuickActionWidgetTests {
         #expect(String(describing: QuickActionConfigurationIntent.self) == "QuickActionConfigurationIntent")
     }
 
-    @Test("a new widget stores New Task, New Note, Quick Capture and Search, and the Lock Screen one Quick Capture")
+    @Test("a new widget stores no choice and opens each slot's default action")
     func defaults() {
         let many = QuickActionsConfigurationIntent()
-        #expect([many.first, many.second, many.third, many.fourth] == ["newTask", "newNote", "capture", "search"])
+        #expect([many.first, many.second, many.third, many.fourth] == [nil, nil, nil, nil])
         #expect(many.actions == [.newTask, .newNote, .capture, .search])
         let single = QuickActionConfigurationIntent()
-        #expect(single.action == "capture")
+        #expect(single.action == nil)
         #expect(single.quickAction == .capture)
     }
 
@@ -63,6 +63,8 @@ struct QuickActionWidgetTests {
         single.action = "search"
         #expect(single.quickAction == .search)
         single.action = ""
+        #expect(single.quickAction == .capture)
+        single.action = nil
         #expect(single.quickAction == .capture)
     }
 

@@ -8,7 +8,9 @@ import WidgetKit
 // Parameters are `QuickAction` raw values, not the enum. Built with the
 // Xcode 27 SDK, the iOS 26 AppIntents runtime cannot find a custom parameter
 // type (`AppEnum` or `AppEntity`) when it reads a stored value back, so every
-// edit came back as the default. Strings resolve on every runtime.
+// edit came back as the default. Strings resolve on every runtime. They carry
+// no default: a default string shows as its raw id in the edit sheet, while an
+// unset slot shows the parameter's title and opens the slot's default action.
 
 enum WidgetKind {
     static let quickActions = "memry.quick-actions"
@@ -20,25 +22,25 @@ struct QuickActionsConfigurationIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Quick Actions"
     static let description = IntentDescription("Choose the four shortcuts.")
 
-    @Parameter(title: "First", default: "newTask", optionsProvider: QuickActionOptions())
-    var first: String
+    @Parameter(title: "First", optionsProvider: QuickActionOptions())
+    var first: String?
 
-    @Parameter(title: "Second", default: "newNote", optionsProvider: QuickActionOptions())
-    var second: String
+    @Parameter(title: "Second", optionsProvider: QuickActionOptions())
+    var second: String?
 
-    @Parameter(title: "Third", default: "capture", optionsProvider: QuickActionOptions())
-    var third: String
+    @Parameter(title: "Third", optionsProvider: QuickActionOptions())
+    var third: String?
 
-    @Parameter(title: "Fourth", default: "search", optionsProvider: QuickActionOptions())
-    var fourth: String
+    @Parameter(title: "Fourth", optionsProvider: QuickActionOptions())
+    var fourth: String?
 
-    /// A value no case matches falls back to that slot's default.
+    /// An unset slot, or a value no case matches, is that slot's default.
     var actions: [QuickAction] {
         [
-            QuickAction(rawValue: first) ?? .newTask,
-            QuickAction(rawValue: second) ?? .newNote,
-            QuickAction(rawValue: third) ?? .capture,
-            QuickAction(rawValue: fourth) ?? .search
+            first.flatMap(QuickAction.init(rawValue:)) ?? .newTask,
+            second.flatMap(QuickAction.init(rawValue:)) ?? .newNote,
+            third.flatMap(QuickAction.init(rawValue:)) ?? .capture,
+            fourth.flatMap(QuickAction.init(rawValue:)) ?? .search
         ]
     }
 }
@@ -48,10 +50,10 @@ struct QuickActionConfigurationIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Quick Action"
     static let description = IntentDescription("Choose the shortcut.")
 
-    @Parameter(title: "Action", default: "capture", optionsProvider: QuickActionOptions())
-    var action: String
+    @Parameter(title: "Action", optionsProvider: QuickActionOptions())
+    var action: String?
 
-    var quickAction: QuickAction { QuickAction(rawValue: action) ?? .capture }
+    var quickAction: QuickAction { action.flatMap(QuickAction.init(rawValue:)) ?? .capture }
 }
 
 /// The edit sheet's picker: every action by raw value, shown by title and symbol.
