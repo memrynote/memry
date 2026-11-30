@@ -17,7 +17,8 @@ This directory owns the Tauri v2 desktop app (`@memry/desktop-tauri`), the app t
 - Electron's copy changes too only for a critical bug fix to the shipped Electron app, the one change the frozen app takes ([apps/desktop/AGENTS.md](../desktop/AGENTS.md)). Until the cutover step deletes `apps/desktop`, that fix lands in both renderers in the same PR, and the PR body names both paths.
 - Write each copy's fix against that copy's own code. A file copied across carries the other app's IPC calls.
 - Some Electron paths have no Tauri file to mirror. The `memry-ml-worker` sidecar reads PDFs, so the Tauri copy has no `pdf-host.html` or `src/pdf-host/` (#3542). Voice capture records PCM through an AudioWorklet (`lib/pcm-capture*.ts`) into an `AudioBuffer` instead of using `MediaRecorder`, because the three webviews write different containers (#3541).
-- No script or CI check compares the two trees; review holds the rule. `scripts/check-staged-renderer-guards.mjs` reads the Electron copy only to skip a Tauri file that is still byte-identical to it.
+- A main -> feat/tauri-v2 sync PR carries the output of `node scripts/list-renderer-ports.mjs <sync merge sha | origin/feat/tauri-v2..HEAD>` in its body: each Electron renderer commit it brings, marked ported, missing or needs-review against the Tauri copy. Compare each needs-review row's files by hand and replace its status with ported, missing or n.a. (the change does not apply to the Tauri copy). Then link a port issue (lane) in the row of every user-visible commit that is missing.
+- No CI check compares the two trees; review holds the rule. `scripts/check-staged-renderer-guards.mjs` reads the Electron copy only to skip a Tauri file that is still byte-identical to it.
 
 ## Commands
 
