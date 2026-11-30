@@ -436,26 +436,35 @@ export function memryPwInstall(win) {
   /**
    * Runs `move` (a native `focus()` or `blur()` of `el`) and fires the focus events it owes when
    * the browser held them back. Blink fires none while its window lacks system focus, which is
-   * where the parallel Windows CI apps sit, so an `onBlur` save never ran there (#4547). Each event
-   * is fired only when the native call moved the focus and did not fire it, so a focused window
-   * still sees one of each.
+   * where the parallel Windows CI apps sit, so an `onBlur` save never ran there (#4547). Focus
+   * that `el` takes from another element owes that element its blur first: a task title clicked
+   * away from stayed in edit mode. Each event is fired only when the native call moved the focus
+   * and did not fire it, so a focused window still sees one of each.
    */
   function moveFocus(el, move, gained) {
-    const [own, bubbling] = gained ? ['focus', 'focusin'] : ['blur', 'focusout']
-    const had = doc.activeElement === el
-    let fired = false
-    const seen = () => {
-      fired = true
-    }
+    const before = doc.activeElement
+    const had = before === el
+    const losing = gained && !had && before && before !== doc.body ? before : null
+    const fired = new Set()
+    const seen = (event) => fired.add(event.type)
+    const own = gained ? 'focus' : 'blur'
     el.addEventListener(own, seen, true)
+    losing?.addEventListener('blur', seen, true)
     try {
       move()
     } finally {
       el.removeEventListener(own, seen, true)
+      losing?.removeEventListener('blur', seen, true)
     }
-    if (fired || had === gained || (doc.activeElement === el) !== gained) return
-    el.dispatchEvent(new win.FocusEvent(own))
-    el.dispatchEvent(new win.FocusEvent(bubbling, { bubbles: true }))
+    if (had === gained || (doc.activeElement === el) !== gained) return
+    if (losing && !fired.has('blur')) fireFocusEvents(losing, false, el)
+    if (!fired.has(own)) fireFocusEvents(el, gained, losing)
+  }
+
+  function fireFocusEvents(el, gained, relatedTarget) {
+    const [own, bubbling] = gained ? ['focus', 'focusin'] : ['blur', 'focusout']
+    el.dispatchEvent(new win.FocusEvent(own, { relatedTarget }))
+    el.dispatchEvent(new win.FocusEvent(bubbling, { bubbles: true, relatedTarget }))
   }
 
   /** Playwright's fill: focus, replace the whole value, fire `input` (and `change` is left to blur). */
