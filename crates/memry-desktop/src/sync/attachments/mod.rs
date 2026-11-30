@@ -9,6 +9,7 @@
 //! Every runner settles its rows in the database before it moves on, so a stop or a crash
 //! anywhere converges on the next start.
 
+mod own_file;
 mod placement;
 mod runners;
 pub mod vault_files;
@@ -25,7 +26,6 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use memry_core::api::auth::AuthSession;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::storage::Db;
-use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::queue::{DownloadFn, DownloadQueue, VaultFiles};
 use memry_core::sync::attachments::revival;
 use memry_core::sync::attachments::store::download_failures;
@@ -129,12 +129,9 @@ impl AttachmentSync {
             Arc::new(move |request| {
                 let (transfer, inner) = (Arc::clone(&transfer), inner.clone());
                 Box::pin(async move {
-                    let own_file = matches!(request.target, DownloadTarget::Path(_));
-                    let (owner, id) = (request.owner_id.clone(), request.attachment_id.clone());
-                    let lands = || runners::own_file_lands(inner, own_file, owner, id);
-                    transfer
-                        .download_landing(&request.attachment_id, request.target, lands)
-                        .await
+                    let (id, target) = (request.attachment_id.clone(), request.target.clone());
+                    let lands = || own_file::landing(inner, request);
+                    transfer.download_landing(&id, target, lands).await
                 })
             })
         };

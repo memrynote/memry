@@ -98,6 +98,11 @@ pub enum TransferError {
     /// these bytes, so they were discarded before they landed.
     #[error("the note no longer names this attachment")]
     Superseded,
+    /// The download's destination holds a change made here since it was
+    /// decided, or one waiting to upload: it stays, and these bytes were
+    /// discarded before they landed.
+    #[error("a change made here was kept; the download did not land")]
+    LocalChangeKept,
 }
 
 impl From<StreamError> for TransferError {

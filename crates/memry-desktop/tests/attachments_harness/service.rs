@@ -77,7 +77,11 @@ pub(super) fn sync_of(device: &Device, auto: &Arc<AtomicBool>) -> AttachmentSync
     sync_on(device, auto, &Network::default())
 }
 
-fn sync_on(device: &Device, auto: &Arc<AtomicBool>, network: &Network) -> AttachmentSync {
+pub(super) fn sync_on(
+    device: &Device,
+    auto: &Arc<AtomicBool>,
+    network: &Network,
+) -> AttachmentSync {
     sync_telling(device, auto, network, Arc::new(|_| {}))
 }
 

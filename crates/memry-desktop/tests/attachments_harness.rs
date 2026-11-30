@@ -13,6 +13,7 @@
 //! | a tampered partial never replaces the good file               | the whole-file checksum before rename  |
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
 //!
+//! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`.
 //! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file.
 
 #![cfg(feature = "harness")]
@@ -27,6 +28,8 @@ mod harness_server;
 mod landing;
 #[path = "attachments_harness/placement.rs"]
 mod placement;
+#[path = "attachments_harness/replace.rs"]
+mod replace;
 #[path = "attachments_harness/service.rs"]
 mod service;
 

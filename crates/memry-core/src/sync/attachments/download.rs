@@ -47,6 +47,18 @@ pub enum DownloadTarget {
     Dir(PathBuf),
 }
 
+/// What a download's landing hook decided right before its bytes appear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LandingDecision {
+    /// The bytes land.
+    Land,
+    /// The owner names another attachment now (`SupersededDownloadError`).
+    Superseded,
+    /// The destination holds a change made since the download was decided,
+    /// or one waiting to upload: it stays.
+    KeepLocal,
+}
+
 /// A download that landed.
 #[derive(Debug, Clone)]
 pub struct Downloaded {
@@ -81,14 +93,17 @@ impl AttachmentTransfer {
         attachment_id: &str,
         target: DownloadTarget,
     ) -> Result<Downloaded, TransferError> {
-        self.download_landing(attachment_id, target, || async { Ok(true) })
-            .await
+        self.download_landing(attachment_id, target, || async {
+            Ok(LandingDecision::Land)
+        })
+        .await
     }
 
     /// [`Self::download_to_file`], asking `lands` once the bytes are verified
     /// and right before they appear at the destination (Electron's
-    /// `beforeFileLands`, `attachments.ts:1020-1031`). `false` discards them
-    /// and fails [`TransferError::Superseded`]; an error keeps the verified
+    /// `beforeFileLands`, `attachments.ts:1020-1031`). Anything but
+    /// [`LandingDecision::Land`] discards them and fails [`TransferError::Superseded`]
+    /// or [`TransferError::LocalChangeKept`]; an error keeps the verified
     /// partial, as a failed rename does.
     pub async fn download_landing<F, Fut>(
         &self,
@@ -98,7 +113,7 @@ impl AttachmentTransfer {
     ) -> Result<Downloaded, TransferError>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<bool, StorageError>>,
+        Fut: Future<Output = Result<LandingDecision, StorageError>>,
     {
         let (manifest, file_key) = fetch_manifest(
             &self.http,
@@ -144,9 +159,14 @@ impl AttachmentTransfer {
             resume::discard(&partial, &state_path);
             return Err(AttachmentError::ChecksumMismatch.into());
         }
-        if !lands().await? {
+        let kept = match lands().await? {
+            LandingDecision::Land => None,
+            LandingDecision::Superseded => Some(TransferError::Superseded),
+            LandingDecision::KeepLocal => Some(TransferError::LocalChangeKept),
+        };
+        if let Some(kept) = kept {
             resume::discard(&partial, &state_path);
-            return Err(TransferError::Superseded);
+            return Err(kept);
         }
         fs::rename(&partial, &dest).map_err(io_error)?;
         let _ = fs::remove_file(&state_path);
