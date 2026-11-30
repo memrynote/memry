@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "La modification du journal n'a pas pu être préparée : aucun jour n'a été déplacé et votre réglage enregistré est conservé. Réessayez.",
     "settingsUnreadable": "Impossible de déplacer des dossiers tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
     "settingsUnreadableDelete": "Impossible de supprimer des dossiers tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
-    "settingsUnreadableJournalDay": "Impossible de créer des jours du journal tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez."
+    "settingsUnreadableJournalDay": "Impossible de créer des jours du journal tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
+    "electronNotImported": "Ce coffre contient des données de l'ancienne app MemryNote qui n'ont pas encore été transférées : il ne peut donc pas s'ouvrir ici. Lancez MemryNote sur l'ordinateur où vous utilisiez l'ancienne app pour qu'il transfère le coffre, puis copiez ou synchronisez ce dossier ici et rouvrez-le. Si ce coffre est synchronisé avec votre compte, vous pouvez plutôt choisir Ouvrir depuis Memrynote Sync."
   },
   "note": {
     "notFound": "Cette note est introuvable. Elle a peut-être été supprimée.",

@@ -94,10 +94,15 @@ pub enum TransferError {
     /// for the next attempt.
     #[error("errors:attachment.diskFull")]
     DiskFull(#[source] io::Error),
-    /// The download's [`super::download::LandingCheck`] said no right before
-    /// the rename: what was at the destination stays, and nothing landed.
-    #[error("the download did not land: its destination changed or no longer wants it")]
-    NotLanded,
+    /// `SupersededDownloadError`: the download's destination no longer wants
+    /// these bytes, so they were discarded before they landed.
+    #[error("the note no longer names this attachment")]
+    Superseded,
+    /// The download's destination holds a change made here since it was
+    /// decided, or one waiting to upload: it stays, and these bytes were
+    /// discarded before they landed.
+    #[error("a change made here was kept; the download did not land")]
+    LocalChangeKept,
 }
 
 impl From<StreamError> for TransferError {

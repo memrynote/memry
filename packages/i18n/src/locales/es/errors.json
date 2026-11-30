@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "No se pudo preparar el cambio del diario, así que no se movió ningún día y se mantiene tu ajuste guardado. Inténtalo de nuevo.",
     "settingsUnreadable": "No se pueden mover carpetas mientras no se pueda leer el archivo de ajustes de la bóveda (.memry/config.json). Corrige ese archivo y vuelve a intentarlo.",
     "settingsUnreadableDelete": "No se pueden eliminar carpetas mientras no se pueda leer el archivo de ajustes de la bóveda (.memry/config.json). Corrige ese archivo y vuelve a intentarlo.",
-    "settingsUnreadableJournalDay": "No se pueden crear días del diario mientras no se pueda leer el archivo de ajustes de la bóveda (.memry/config.json). Corrige ese archivo y vuelve a intentarlo."
+    "settingsUnreadableJournalDay": "No se pueden crear días del diario mientras no se pueda leer el archivo de ajustes de la bóveda (.memry/config.json). Corrige ese archivo y vuelve a intentarlo.",
+    "electronNotImported": "Esta bóveda contiene datos de la app anterior de MemryNote que aún no se han trasladado, así que no se puede abrir aquí. Abre MemryNote en el ordenador donde usabas la app anterior para que traslade la bóveda; después copia o sincroniza esa carpeta aquí y vuelve a abrirla. Si esta bóveda se sincroniza con tu cuenta, puedes elegir Abrir desde Memrynote Sync."
   },
   "note": {
     "notFound": "No se pudo encontrar esta nota. Es posible que se haya eliminado.",

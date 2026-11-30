@@ -181,6 +181,15 @@ impl Drop for World {
 }
 
 impl World {
+    /// The vault's close: its runner stops, as at a quit.
+    pub(crate) fn close(&self) {
+        self.session.close();
+    }
+
+    pub(crate) fn vault_dir(&self) -> &std::path::Path {
+        &self.vault_dir
+    }
+
     pub(crate) fn open(&self) -> OpenVault {
         self.session
             .open(&self.vault_dir, OpenSource::Select)
@@ -422,8 +431,8 @@ fn a_capture_whose_id_is_not_plain_gets_no_hero() {
     assert!(!w.vault_dir.join("attachments/escape").exists());
 }
 
-/// Transcription is `VoiceService`'s, so a memo Electron queued waits for it: the runner neither
-/// claims nor fails its job. The link queued after it proves the runner went past it.
+/// With no transcriber set (no voice service this launch), a memo's job waits for a launch that
+/// has one: the runner neither claims nor fails it. The link queued after it proves the runner went past it.
 #[test]
 fn the_runner_leaves_transcription_jobs_pending() {
     let w = world();

@@ -2,6 +2,12 @@
 // subset at once and throws NotInSubset for any other, so `clip.mjs <slug> --check` finds the
 // calls a scene makes outside the subset without an app, a vault or a recording. It also reports
 // literal coordinates outside the film and scenes that still drive Electron's main process.
+//
+// The scenes run twice, with every box the page answers in a different place. A point a scene
+// computes from a box moves with it, a literal coordinate does not. The passes are matched by
+// call order, and a point is reported only when it is outside the film in both: a point off a box
+// that scrolls past the window's edge (a day column read 13 hours down) leaves the film in one
+// pass only.
 import * as fs from 'node:fs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -36,9 +42,11 @@ function anything() {
 // Upper left of the film, so the offsets scenes add to a box (up to about -250 and +600 px) stay
 // inside: what lands outside is a literal coordinate of the old 1600x900 window.
 const BOX = { x: 400, y: 200, width: 200, height: 40 }
+// The second pass's place for every box.
+const SHIFTED = { ...BOX, x: 500, y: 100 }
 
 /** The stand-in of a locator: the queries chain, the reads answer, the actions resolve. */
-function stubLocator() {
+function stubLocator(box) {
   const target = { spec: { steps: [] }, core: null }
   for (const name of SUBSET.locator) target[name] = async () => undefined
   for (const name of [
@@ -53,16 +61,16 @@ function stubLocator() {
     'nth',
     'filter'
   ]) {
-    target[name] = () => stubLocator()
+    target[name] = () => stubLocator(box)
   }
-  target.boundingBox = async () => ({ ...BOX })
+  target.boundingBox = async () => ({ ...box })
   target.count = async () => 1
   target.isVisible = async () => true
   target.textContent = async () => ''
   return target
 }
 
-function stubPage(onPoint) {
+function stubPage(onPoint, box) {
   const page = {}
   for (const name of SUBSET.page) page[name] = async () => anything()
   for (const name of [
@@ -73,7 +81,7 @@ function stubPage(onPoint) {
     'getByPlaceholder',
     'getByLabel'
   ]) {
-    page[name] = () => stubLocator()
+    page[name] = () => stubLocator(box)
   }
   page.screenshot = async () => Buffer.alloc(0)
   page.keyboard = Object.fromEntries(SUBSET.keyboard.map((name) => [name, async () => undefined]))
@@ -96,21 +104,32 @@ export const checkFails = (report) =>
  * @returns {Promise<{ notInSubset: string[], outside: string[], errors: string[], electronMain: boolean }>}
  */
 export async function dryRun(dir, film = FILM) {
+  const first = await pass(dir, film, BOX)
+  const second = await pass(dir, film, SHIFTED)
+  const outside = first.points.filter((point, i) => point.off && second.points[i]?.off)
+  const { points: _, ...report } = first
+  return { ...report, outside: [...new Set(outside.map((point) => point.label))] }
+}
+
+/** One run of the scenes with every box at `box`; `points` holds every point in call order. */
+async function pass(dir, film, box) {
   const N = JSON.parse(fs.readFileSync(path.join(dir, 'narration.json'), 'utf8'))
   const source = fs.readFileSync(path.join(dir, 'scenes.mjs'), 'utf8')
   const report = {
     notInSubset: [],
-    outside: [],
+    points: [],
     errors: [],
     electronMain: ELECTRON_MAIN.test(source)
   }
   let scene = 'setup'
   const onPoint = (what, x, y) => {
-    if (typeof x === 'number' && (x < 0 || x > film.width || y < 0 || y > film.height)) {
-      report.outside.push(`${scene}: ${what}(${Math.round(x)}, ${Math.round(y)})`)
-    }
+    if (typeof x !== 'number') return
+    report.points.push({
+      label: `${scene}: ${what}(${Math.round(x)}, ${Math.round(y)})`,
+      off: x < 0 || x > film.width || y < 0 || y > film.height
+    })
   }
-  const page = stubPage(onPoint)
+  const page = stubPage(onPoint, box)
   const rec = {
     mouse: { x: 630, y: 405 },
     speed: NOOP,
@@ -148,7 +167,7 @@ export async function dryRun(dir, film = FILM) {
       const c = await rec.center(locator)
       onPoint('zoomOn', c.x + dx, c.y + dy)
     },
-    caret: async () => ({ x: BOX.x, y: BOX.y })
+    caret: async () => ({ x: box.x, y: box.y })
   }
   const run = async (fn) => {
     try {

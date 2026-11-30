@@ -3,7 +3,6 @@
 // lands only when she presses Accept. The agent is the real Claude Code CLI (Sonnet, low effort),
 // so its wording varies a little from take to take; the wait for it is played 4x faster and the
 // caption says so.
-import { execFileSync } from 'node:child_process'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
@@ -11,20 +10,6 @@ import { closeOtherTabs, open, settle } from '../../engine/kit.mjs'
 
 const NOTE = 'Weekly sync with Sam'
 const PROMPT = 'Add a Next steps checklist'
-
-// The main process of this slot's app (clip.mjs put the slot's ports and TMPDIR in the env).
-const mainEval = (expression) =>
-  execFileSync(
-    'node',
-    [
-      path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'),
-      'eval',
-      expression
-    ],
-    {
-      encoding: 'utf8'
-    }
-  ).trim()
 
 const reviewBar = (page) => page.getByRole('region', { name: "Review the agent's suggestion" })
 const composer = (page) => page.locator('[contenteditable=true]').last()
@@ -42,11 +27,8 @@ async function pick(page, submenu, item) {
 }
 
 export async function setup({ page }) {
-  // The CLI runs as Kaan's signed-in Claude Code; keep his own CLAUDE.md, rules and memory out of
-  // the demo agent's turns, like a fresh install. Spawned CLIs inherit the main process env.
-  mainEval(
-    `Object.assign(process.env, { CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1', CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }) && 'ok'`
-  )
+  // The CLI runs as Kaan's signed-in Claude Code, without his CLAUDE.md, rules and memory:
+  // clip.mjs starts the app with the env that keeps them out.
   await open(page, NOTE)
   await closeOtherTabs(page, NOTE)
   await page.getByRole('tab', { name: 'Agent' }).click()

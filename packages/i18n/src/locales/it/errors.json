@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "Non è stato possibile preparare la modifica del diario, quindi nessun giorno è stato spostato e l'impostazione salvata resta invariata. Riprova.",
     "settingsUnreadable": "Non è possibile spostare le cartelle finché il file delle impostazioni del vault (.memry/config.json) non è leggibile. Correggi il file e riprova.",
     "settingsUnreadableDelete": "Non è possibile eliminare le cartelle finché il file delle impostazioni del vault (.memry/config.json) non è leggibile. Correggi il file e riprova.",
-    "settingsUnreadableJournalDay": "Non è possibile creare giorni del diario finché il file delle impostazioni del vault (.memry/config.json) non è leggibile. Correggi il file e riprova."
+    "settingsUnreadableJournalDay": "Non è possibile creare giorni del diario finché il file delle impostazioni del vault (.memry/config.json) non è leggibile. Correggi il file e riprova.",
+    "electronNotImported": "Questa cassaforte contiene dati della precedente app MemryNote che non sono ancora stati trasferiti, quindi non si può aprire qui. Avvia MemryNote sul computer in cui usavi l'app precedente perché trasferisca la cassaforte, poi copia o sincronizza qui quella cartella e riaprila. Se questa cassaforte è sincronizzata con il tuo account, puoi scegliere invece Apri da Memrynote Sync."
   },
   "note": {
     "notFound": "Impossibile trovare questa nota. Potrebbe essere stata eliminata.",

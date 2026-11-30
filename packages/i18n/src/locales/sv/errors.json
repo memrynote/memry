@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "Journaländringen kunde inte förberedas, så ingen journaldag flyttades och din sparade inställning behålls. Försök igen.",
     "settingsUnreadable": "Mappar kan inte flyttas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
     "settingsUnreadableDelete": "Mappar kan inte tas bort medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
-    "settingsUnreadableJournalDay": "Journaldagar kan inte skapas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen."
+    "settingsUnreadableJournalDay": "Journaldagar kan inte skapas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
+    "electronNotImported": "Det här valvet innehåller data från den tidigare MemryNote-appen som inte har flyttats ännu, så det kan inte öppnas här. Starta MemryNote på datorn där du använde den tidigare appen så att den flyttar valvet, och kopiera eller synkronisera sedan mappen hit och öppna den igen. Om valvet synkroniseras med ditt konto kan du i stället välja Öppna från Memrynote Sync."
   },
   "note": {
     "notFound": "Det gick inte att hitta den här anteckningen. Den kan ha raderats.",

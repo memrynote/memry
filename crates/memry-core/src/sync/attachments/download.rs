@@ -18,18 +18,12 @@
 //! One download runs per destination at a time ([`AttachmentTransfer::hold`]);
 //! a second one for the same file waits for it, then finds the file in place
 //! (a `Dir` target) or lands it again (a `Path` target).
-//!
-//! A [`LandingCheck`] runs under that hold right before the rename, as
-//! Electron's `beforeFileLands` (`attachments.ts:1022-1030`): when it says no,
-//! the verified partial is discarded and nothing lands ([`TransferError::NotLanded`]).
 
-use std::fmt;
 use std::fs::{self, File};
 use std::future::Future;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::pin::{Pin, pin};
-use std::sync::Arc;
+use std::pin::pin;
 
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -37,7 +31,7 @@ use zeroize::Zeroizing;
 use super::presign::UrlWindow;
 use super::resume::{self, ResumePoint, ResumeState};
 use super::transfer::{AttachmentTransfer, TransferError, is_disk_full, now_ms};
-use crate::api::errors::ApiError;
+use crate::api::errors::{ApiError, StorageError};
 use crate::protocol::attachment_manifest::{AttachmentChunkRef, AttachmentManifest};
 use crate::protocol::attachments::{
     AttachmentError, decode_chunk, fetch_chunk_presigned, fetch_chunk_proxied, fetch_manifest,
@@ -53,18 +47,16 @@ pub enum DownloadTarget {
     Dir(PathBuf),
 }
 
-/// Asked right before a download's verified bytes are renamed over its
-/// destination, while no other download of this transfer lands there: `false`
-/// keeps what is there and lands nothing.
-#[derive(Clone)]
-pub struct LandingCheck(
-    pub Arc<dyn Fn() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>,
-);
-
-impl fmt::Debug for LandingCheck {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("LandingCheck")
-    }
+/// What a download's landing hook decided right before its bytes appear.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LandingDecision {
+    /// The bytes land.
+    Land,
+    /// The owner names another attachment now (`SupersededDownloadError`).
+    Superseded,
+    /// The destination holds a change made since the download was decided,
+    /// or one waiting to upload: it stays.
+    KeepLocal,
 }
 
 /// A download that landed.
@@ -95,14 +87,34 @@ struct Direct {
 }
 
 impl AttachmentTransfer {
-    /// Downloads `attachment_id` to `target` and returns where it landed, once
-    /// `check` (when given) allows it.
+    /// Downloads `attachment_id` to `target` and returns where it landed.
     pub async fn download_to_file(
         &self,
         attachment_id: &str,
         target: DownloadTarget,
-        check: Option<&LandingCheck>,
     ) -> Result<Downloaded, TransferError> {
+        self.download_landing(attachment_id, target, || async {
+            Ok(LandingDecision::Land)
+        })
+        .await
+    }
+
+    /// [`Self::download_to_file`], asking `lands` once the bytes are verified
+    /// and right before they appear at the destination (Electron's
+    /// `beforeFileLands`, `attachments.ts:1020-1031`). Anything but
+    /// [`LandingDecision::Land`] discards them and fails [`TransferError::Superseded`]
+    /// or [`TransferError::LocalChangeKept`]; an error keeps the verified
+    /// partial, as a failed rename does.
+    pub async fn download_landing<F, Fut>(
+        &self,
+        attachment_id: &str,
+        target: DownloadTarget,
+        lands: F,
+    ) -> Result<Downloaded, TransferError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<LandingDecision, StorageError>>,
+    {
         let (manifest, file_key) = fetch_manifest(
             &self.http,
             &self.vault_id,
@@ -147,11 +159,14 @@ impl AttachmentTransfer {
             resume::discard(&partial, &state_path);
             return Err(AttachmentError::ChecksumMismatch.into());
         }
-        if let Some(check) = check
-            && !(check.0)().await
-        {
+        let kept = match lands().await? {
+            LandingDecision::Land => None,
+            LandingDecision::Superseded => Some(TransferError::Superseded),
+            LandingDecision::KeepLocal => Some(TransferError::LocalChangeKept),
+        };
+        if let Some(kept) = kept {
             resume::discard(&partial, &state_path);
-            return Err(TransferError::NotLanded);
+            return Err(kept);
         }
         fs::rename(&partial, &dest).map_err(io_error)?;
         let _ = fs::remove_file(&state_path);

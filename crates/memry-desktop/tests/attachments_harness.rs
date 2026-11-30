@@ -14,6 +14,7 @@
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
 //!
 //! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`.
+//! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file.
 
 #![cfg(feature = "harness")]
 
@@ -23,6 +24,8 @@ mod device_key;
 mod events;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "attachments_harness/landing.rs"]
+mod landing;
 #[path = "attachments_harness/placement.rs"]
 mod placement;
 #[path = "attachments_harness/replace.rs"]
@@ -59,6 +62,7 @@ use memry_core::sync::attachments::transfer::{AttachmentTransfer, TransferError}
 use memry_desktop::seams::transport::app_transport;
 use memry_desktop::vault::paths::{open_vault_file, sanitize_filename};
 use serde_json::Value;
+use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
 const MASTER_KEY: [u8; 32] = [9u8; 32];
@@ -77,11 +81,30 @@ struct Sent {
 
 type Cut = Box<dyn Fn(&HttpRequest) -> bool + Send + Sync>;
 
-/// The desktop transport, recording every request and cutting off the ones `cut` names.
+/// Where a request [`Wire::hold`] named waits: it is counted on arrival, then goes on when
+/// released.
+struct Gate {
+    arrived: Semaphore,
+    released: Semaphore,
+}
+
+impl Gate {
+    async fn reached(&self) {
+        self.arrived.acquire().await.unwrap().forget();
+    }
+
+    fn release(&self) {
+        self.released.add_permits(1);
+    }
+}
+
+/// The desktop transport, recording every request, holding the first one `hold` names and
+/// cutting off the ones `cut` names.
 struct Wire {
     inner: Arc<dyn Transport>,
     sent: Mutex<Vec<Sent>>,
     cut: Mutex<Option<Cut>>,
+    held: Mutex<Option<(Cut, Arc<Gate>)>>,
 }
 
 impl Wire {
@@ -90,7 +113,18 @@ impl Wire {
             inner: app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
             sent: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
+            held: Mutex::new(None),
         })
+    }
+
+    /// Holds the next request `rule` names, in flight, until the gate is released.
+    fn hold(&self, rule: impl Fn(&HttpRequest) -> bool + Send + Sync + 'static) -> Arc<Gate> {
+        let gate = Arc::new(Gate {
+            arrived: Semaphore::new(0),
+            released: Semaphore::new(0),
+        });
+        *self.held.lock().unwrap() = Some((Box::new(rule), Arc::clone(&gate)));
+        gate
     }
 
     fn cut(&self, rule: impl Fn(&HttpRequest) -> bool + Send + Sync + 'static) {
@@ -119,6 +153,17 @@ impl Transport for Wire {
             path,
             body: request.body.clone().unwrap_or_default(),
         });
+        let gate = {
+            let mut held = self.held.lock().unwrap();
+            match held.as_ref() {
+                Some((rule, _)) if rule(&request) => held.take().map(|(_, gate)| gate),
+                _ => None,
+            }
+        };
+        if let Some(gate) = gate {
+            gate.arrived.add_permits(1);
+            gate.released.acquire().await.unwrap().forget();
+        }
         if self
             .cut
             .lock()
@@ -367,7 +412,7 @@ async fn a_20_mib_file_lands_byte_identical_and_only_ciphertext_leaves() {
     let landed = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Dir(dir.clone()), None)
+        .download_to_file(&id, DownloadTarget::Dir(dir.clone()))
         .await
         .expect("the download");
     assert_eq!(landed.path, dir.join("big.bin"));
@@ -410,7 +455,7 @@ async fn an_interrupted_download_resumes_at_chunk_2_and_never_replaces_the_good_
     let error = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
         .await
         .expect_err("the connection closes after chunk 1");
     assert!(error.is_resumable(), "{error}");
@@ -436,7 +481,7 @@ async fn an_interrupted_download_resumes_at_chunk_2_and_never_replaces_the_good_
     b.wire.clear();
     b.transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
         .await
         .expect("the resumed download");
     assert_eq!(
@@ -471,7 +516,7 @@ async fn a_partial_electron_left_resumes_and_a_stale_one_starts_over() {
     b.wire.clear();
     b.transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
         .await
         .unwrap();
     assert_eq!(
@@ -487,7 +532,7 @@ async fn a_partial_electron_left_resumes_and_a_stale_one_starts_over() {
     b.wire.clear();
     b.transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
         .await
         .unwrap();
     assert_eq!(
@@ -552,7 +597,7 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     assert!(matches!(
         b.transfer()
             .await
-            .download_to_file(&lost, DownloadTarget::Dir(b.vault.join("lost")), None)
+            .download_to_file(&lost, DownloadTarget::Dir(b.vault.join("lost")))
             .await,
         Err(TransferError::Attachment(AttachmentError::Api(
             ApiError::Status { status: 404, .. }
@@ -606,11 +651,7 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     let landed = b
         .transfer()
         .await
-        .download_to_file(
-            &id,
-            DownloadTarget::Dir(b.vault.join("attachments/note-1")),
-            None,
-        )
+        .download_to_file(&id, DownloadTarget::Dir(b.vault.join("attachments/note-1")))
         .await
         .unwrap();
     assert!(std::fs::read(landed.path).unwrap() == plain);
@@ -715,7 +756,7 @@ async fn tampered_partial_with_valid_sidecar() {
     let error = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
         .await
         .expect_err("the whole-file checksum fails");
 
@@ -746,8 +787,8 @@ async fn two_downloads_to_one_destination_land_once() {
     b.wire.clear();
 
     let (first, second) = tokio::join!(
-        transfer.download_to_file(&id, DownloadTarget::Dir(dir.clone()), None),
-        transfer.download_to_file(&id, DownloadTarget::Dir(dir.clone()), None),
+        transfer.download_to_file(&id, DownloadTarget::Dir(dir.clone())),
+        transfer.download_to_file(&id, DownloadTarget::Dir(dir.clone())),
     );
 
     let (first, second) = (first.expect("the first"), second.expect("the second"));
@@ -775,7 +816,7 @@ async fn chunk_hashes(device: &Device, id: &str) -> Vec<String> {
     let landed = device
         .transfer()
         .await
-        .download_to_file(id, DownloadTarget::Dir(dir.path().to_path_buf()), None)
+        .download_to_file(id, DownloadTarget::Dir(dir.path().to_path_buf()))
         .await
         .unwrap();
     landed

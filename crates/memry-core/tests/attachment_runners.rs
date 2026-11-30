@@ -308,7 +308,7 @@ async fn a_duplicate_download_joins_the_running_one_and_takes_no_slot() {
         source: DownloadSource::Eager,
         size_hint: None,
         recency_hint: None,
-        landing: None,
+        seen: None,
     };
     let mut first = Box::pin(queue.enqueue(request("/v/attachments/note-1")));
     let mut elsewhere = Box::pin(queue.enqueue(request("/v/elsewhere")));
@@ -366,7 +366,7 @@ async fn a_cleared_queue_takes_no_failed_download_back() {
         source: DownloadSource::Eager,
         size_hint: None,
         recency_hint: None,
-        landing: None,
+        seen: None,
     };
     let mut running = Box::pin(queue.enqueue(request.clone()));
     poll_once(&mut running).await;

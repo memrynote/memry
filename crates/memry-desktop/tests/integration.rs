@@ -299,6 +299,8 @@ mod importer_vectors;
 mod inbox_jobs;
 #[path = "inbox_jobs_retry.rs"]
 mod inbox_jobs_retry;
+#[path = "inbox_jobs_voice.rs"]
+mod inbox_jobs_voice;
 #[path = "inbox_link_editor.rs"]
 mod inbox_link_editor;
 #[path = "inbox_review.rs"]

@@ -406,7 +406,7 @@ async fn a_save_made_while_the_replacement_downloads_is_kept_and_uploaded() {
     let fetched = b
         .transfer()
         .await
-        .download_to_file(&sent, DownloadTarget::Dir(check), None)
+        .download_to_file(&sent, DownloadTarget::Dir(check))
         .await
         .unwrap();
     assert!(

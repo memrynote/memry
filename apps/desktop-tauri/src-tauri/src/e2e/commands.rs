@@ -67,7 +67,8 @@ e2e_commands! {
         e2e_crdt_pending_count,
         e2e_restart_sync_runtime,
         e2e_set_gate_inputs,
-        e2e_set_network_online
+        e2e_set_network_online,
+        e2e_sync_completed_pulls
     ],
     updater => [e2e_updater_script, e2e_updater_hook_calls],
     vault_writeback => [

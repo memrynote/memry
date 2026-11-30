@@ -1,6 +1,6 @@
 # Local Storage (Dual SQLite)
 
-memrynote stores all workspace data locally in two SQLite databases via better-sqlite3 and Drizzle ORM.
+Both desktop apps keep a vault's data in two SQLite databases beside the vault's Markdown files. The file formats inside the vault are shared by both apps. [The Tauri app](#the-tauri-app) describes where the Tauri app (`apps/desktop-tauri`) keeps its data. The other sections describe the Electron app (`apps/desktop`), which opens the databases with better-sqlite3 and Drizzle ORM, unless they say otherwise.
 
 ## Why Two Databases
 
@@ -12,6 +12,85 @@ Splitting them buys three properties:
 1. **Crash isolation.** Rebuilding the index database never threatens user data.
 2. **Cheap reset.** The index can be dropped and rebuilt without re-uploading anything to sync.
 3. **Performance.** Heavy read indexes and FTS triggers don't compete with the write path on the data DB.
+
+## The Tauri app
+
+The Tauri app keeps the same split, but the databases belong to the Rust core, `crates/memry-core`, and have the core's schema. The iPhone app uses the same schema. One owner opens a vault: `memry_desktop::session::Session` (`crates/memry-desktop/src/session/mod.rs`).
+
+### Databases
+
+| File                           | Holds                                                                                                                                                                       | Rebuilt from                        |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `<vault>/.memry/core/data.db`  | Notes, journals, tasks, projects, inbox, settings, the note bodies' update log (`yjs_updates`, `yjs_snapshots`) and the sync state (`sync_items`, `outbox`, `sync_cursors`) | Nothing. It is the source of record |
+| `<vault>/.memry/core/index.db` | Full-text search (tag search included), links, note statistics, extracted file text and the embedding vectors                                                               | `data.db` and the vault files       |
+
+The migrations are the SQL files in `crates/memry-core/src/storage/migrations/data/` and `index/`. `data.db` only migrates forward. `index.db` is moved aside and rebuilt when it is damaged, newer than the build, fails a migration of its own, or lacks `fts_inbox` (`crates/memry-core/src/storage/index_db.rs`). The old file becomes `index.db.corrupt-<ms>`, `.newer-<ms>` or `.old-<ms>`, and only the newest of each kind is kept. The embedding vectors live in `sqlite-vec` tables of `index.db` (`crates/memry-core/src/storage/vec.rs`). Those tables are created when the index opens, never by a migration, so an index migration cannot drop them.
+
+Each database has one writer connection and four read-only reader connections (`READER_COUNT` in `crates/memry-core/src/storage/pool.rs`). A list or a note read does not wait behind a sync write. Every connection runs the pragmas in `crates/memry-core/src/storage/pragmas.rs`: WAL, `synchronous = NORMAL`, `temp_store = MEMORY`, `mmap_size = 0`, and the Electron app's cache sizes. A reader also runs `query_only`, so a write sent to a reader fails instead of corrupting the file.
+
+A damaged `data.db` stops the open. The app asks the user once per session. **Repair** keeps the damaged file as `data.db.corrupt-<timestamp>`, builds a fresh database and copies back every table it can read. A damaged `index.db` is rebuilt without asking, because it is derived. The core has no LevelDB store. A note's document is the replay of its update log in `data.db`, as [CRDT & Notes Sync](/architecture/crdt#the-tauri-editor) explains.
+
+The Electron app's `<vault>/.memry/data.db` and `index.db` stay on disk. The first launch after the update copies them and imports the copies into `.memry/core/` (`crates/memry-desktop/src/electron_import/vault_db/mod.rs`). After that, the Tauri app never opens them. If `.memry/core/data.db` itself is an Electron database, the open fails with `foreign_schema` and leaves the file alone.
+
+### Vault folder
+
+```
+<vault>/
+├─ <folders and notes>.md
+├─ journal/
+├─ attachments/           # files of the notes, attachments/<noteId>/
+├─ canvases/              # one .excalidraw file per canvas
+└─ .memry/
+   ├─ config.json         # vault settings and portable preferences
+   ├─ activity.jsonl      # activity log
+   ├─ icons/              # custom icons
+   ├─ home-covers/        # home board covers
+   ├─ moves/              # folder moves in flight
+   ├─ uploads/            # attachment uploads in flight
+   ├─ core/
+   │  ├─ data.db          # plus data.db-wal and data.db-shm
+   │  └─ index.db
+   ├─ data.db             # the Electron app's database, never opened
+   └─ index.db            # the Electron app's index, never opened
+```
+
+Most names are constants in `crates/memry-desktop/src/vault/layout.rs`, shared with the Electron app. In the same crate, `config.json` is in `vault/config/mod.rs`, `activity.jsonl` in `vault/activity/disk.rs`, and `core` in `electron_import/vault_db/mod.rs`. `vault::init::init_vault` creates `.memry/config.json`, `journal/` and `attachments/` when a folder becomes a vault. [Vault Files](/architecture/vault-files) describes how the watcher and the write-back keep the Markdown files and the databases in step.
+
+### App data folder
+
+State that is not part of one vault lives in Tauri's `app_data_dir()` for the identifier `com.memrynote.memry`:
+
+| OS      | App data folder                                                                       | Log folder                                                                                      |
+| ------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| macOS   | `~/Library/Application Support/com.memrynote.memry`                                   | `~/Library/Logs/com.memrynote.memry`                                                            |
+| Windows | `%APPDATA%\com.memrynote.memry`                                                       | `%LOCALAPPDATA%\com.memrynote.memry\logs`                                                       |
+| Linux   | `$XDG_DATA_HOME/com.memrynote.memry`, by default `~/.local/share/com.memrynote.memry` | `$XDG_DATA_HOME/com.memrynote.memry/logs`, by default `~/.local/share/com.memrynote.memry/logs` |
+
+`MEMRY_APP_DATA_DIR` replaces the app data folder and `MEMRY_TEST_LOG_DIR` replaces the log folder (`crates/memry-desktop/src/paths.rs`). A device profile (`MEMRY_DEVICE`) adds `.<device>` to the identifier, so each profile has its own folders.
+
+The app data folder holds:
+
+- `memry-config.json`: the known vaults, the current vault, the startup theme and zoom, and the window bounds. It has the shape of the Electron file of the same name (`crates/memry-desktop/src/registry/config.rs`).
+- `telemetry.json`, `telemetry-event-queue.json`, `telemetry-log-queue.json` and `session-marker.json`: telemetry settings, queues and the crash marker.
+- `crash-dumps/`: minidumps from the crash monitor. They never upload.
+- `models/transformers/` and `models/voice-transcription/`: the downloaded embedding and Whisper models.
+- `ocr-languages/` and `ocr-cache/`: OCR language data.
+- `webview/`: the web view's storage on Windows and Linux. On macOS 14 and later, WKWebView keeps a data store per app data folder. macOS 13 has one store for the app.
+- `electron-import.json` and `electron-import-report.json`: the marker and the report of the first-launch import of Electron data.
+
+`main.log` in the log folder rotates at 5 MiB and keeps five files.
+
+### OS keychain
+
+Secrets never go into a database or a file. `memry_desktop::seams::secure_store` (`crates/memry-desktop/src/seams/secure_store/mod.rs`) stores them in the OS keychain:
+
+| OS      | Store                                     |
+| ------- | ----------------------------------------- |
+| macOS   | Keychain                                  |
+| Windows | Credential Manager                        |
+| Linux   | Secret Service, for example gnome-keyring |
+
+The sync keys and tokens (`master-key`, `access-token`, `refresh-token`, `setup-token`) and the `device-signing-key` use the service `com.memrynote.memry`. Other secrets, such as AI provider keys and OAuth tokens, use a service `com.memrynote.memry.<feature>`. A locked or missing keychain is an error, never "no key". There is no file fallback. On Linux without a Secret Service the app writes no secret to disk. [Desktop on Tauri](/contribute/desktop-tauri#keychain-seam) lists the rules and the tests.
 
 ## Vault Markdown Files
 
@@ -98,18 +177,22 @@ are in flight.
 
 ## Where the Files Live
 
-Inside the vault directory (chosen during [first run](/guide/first-run)):
+The Electron app keeps its databases in the vault directory (chosen during [first run](/guide/first-run)) and its Yjs store in its own app data folder (`userData`):
 
 ```
 <vault>/
-├─ data.db           # primary database
-├─ data.db-wal       # write-ahead log
-├─ index.db          # derived database
-├─ index.db-wal
 ├─ attachments/      # file payloads
 ├─ canvases/         # one .excalidraw file per canvas + library.excalidrawlib
-└─ leveldb/          # y-leveldb store for Yjs CRDTs
+└─ .memry/
+   ├─ data.db        # primary database
+   ├─ data.db-wal    # write-ahead log
+   ├─ index.db       # derived database
+   └─ index.db-wal
+
+<userData>/crdt-stores/<vault-uuid>/   # y-leveldb store for Yjs CRDTs
 ```
+
+The Tauri app's layout is in [The Tauri app](#the-tauri-app).
 
 ## Vault Config Cache
 
@@ -168,6 +251,8 @@ main-window geometry.
 It is read once into an in-memory cache and every `store.set` rewrites the **whole**
 pretty-printed file synchronously. That makes the file cheap to read but expensive to write,
 so high-frequency writers must batch.
+
+The Tauri app keeps a file of the same name and shape in its app data folder ([The Tauri app](#app-data-folder)), so the first-launch import copies the Electron file as it is.
 
 ### Window Geometry
 
@@ -401,6 +486,8 @@ pnpm db:push        # apply pending migrations
 pnpm db:studio      # open GUI
 ```
 
+These commands and the Drizzle journal belong to the Electron app. The Tauri app's migrations are the SQL files in `crates/memry-core/src/storage/migrations/`.
+
 > Migrations are hand-written from `0020` onward — see [Common Gotchas](/contribute/gotchas).
 
 Each data DB journal entry needs a `when` larger than every earlier entry's. Drizzle applies a
@@ -630,6 +717,8 @@ A toggle nested under a _list item_ still reaches markdown through the block-nes
 
 better-sqlite3 is synchronous and single-process. The main process is the only writer. The renderer never touches SQLite directly — all reads and writes go through IPC.
 
+In the Tauri app the renderer cannot reach SQLite either. Each database has one writer and four readers in the app process, as [The Tauri app](#databases) describes.
+
 ## Background Polling (Shared Minute Tick)
 
 Three features watch the clock rather than an event: due reminders, snoozed inbox items that should
@@ -651,7 +740,7 @@ on the shared tick — do not start another interval.
 
 ## SQLite Memory Budget
 
-The desktop main process opens both databases with bounded SQLite page caches:
+The Electron main process opens both databases with bounded SQLite page caches. The Tauri app uses the same cache sizes (`crates/memry-core/src/storage/pragmas.rs`). The benchmark below was run on the Electron app.
 
 - `data.db`: `PRAGMA cache_size = -8000` (about 8 MiB)
 - `index.db`: `PRAGMA cache_size = -16000` (about 16 MiB)
@@ -701,6 +790,8 @@ worker crashes or is stopped.
 
 ## CRDT Store Preflight
 
+This section describes the Electron app only. The Tauri app has no LevelDB store.
+
 The Yjs store (`leveldb/`) is opened through `classic-level`, a native binding that can abort the
 whole process instead of throwing — no JS error, nothing to catch. So it is exercised in a disposable
 child process first (`crdt-preflight.ts`), against the real store directory, and only loaded in main
@@ -731,7 +822,7 @@ genuinely could not be opened.
 
 ## better-sqlite3 ABI Quirk
 
-The native module must match the JS runtime. If you see `ERR_DLOPEN_FAILED`, rebuild for the right target:
+This applies to the Electron app only. The native module must match the JS runtime. If you see `ERR_DLOPEN_FAILED`, rebuild for the right target:
 
 - **Node tests**: `pnpm rebuild better-sqlite3`
 - **Electron app / E2E**: `bash apps/desktop/scripts/ensure-native.sh electron`
