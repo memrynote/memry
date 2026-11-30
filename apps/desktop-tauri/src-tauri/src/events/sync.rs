@@ -7,29 +7,43 @@ use memry_desktop::sync::status::SyncStatus;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
-use super::{TaskActivityCreatedEvent, broadcast};
+use super::{InboxItemChanges, InboxUpdatedEvent, TaskActivityCreatedEvent, broadcast};
 
 /// Sends the typed event of one supervisor event.
 pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
     match event {
-        SyncEvent::Pulled(items) => broadcast(
-            app,
-            SyncItemSyncedEvent {
-                operation: SyncDirection::Pull,
-                items: items
-                    .iter()
-                    .map(|item| SyncedItem {
-                        item_id: item.item_id.clone(),
-                        item_type: item.item_type.clone(),
-                        item_operation: match item.operation {
-                            ItemOperation::Create => SyncItemOperation::Create,
-                            ItemOperation::Update => SyncItemOperation::Update,
-                            ItemOperation::Delete => SyncItemOperation::Delete,
+        SyncEvent::Pulled(items) => {
+            broadcast(
+                app,
+                SyncItemSyncedEvent {
+                    operation: SyncDirection::Pull,
+                    items: items
+                        .iter()
+                        .map(|item| SyncedItem {
+                            item_id: item.item_id.clone(),
+                            item_type: item.item_type.clone(),
+                            item_operation: match item.operation {
+                                ItemOperation::Create => SyncItemOperation::Create,
+                                ItemOperation::Update => SyncItemOperation::Update,
+                                ItemOperation::Delete => SyncItemOperation::Delete,
+                            },
+                        })
+                        .collect(),
+                },
+            );
+            // `inbox-handler.ts:97`: a pulled edit of a capture tells an open inbox to refetch it.
+            for item in items {
+                if item.item_type == "inbox" && item.operation == ItemOperation::Update {
+                    broadcast(
+                        app,
+                        InboxUpdatedEvent {
+                            id: item.item_id.clone(),
+                            changes: InboxItemChanges::default(),
                         },
-                    })
-                    .collect(),
-            },
-        ),
+                    );
+                }
+            }
+        }
         SyncEvent::TaskActivityCreated(task_ids) => {
             for task_id in task_ids {
                 broadcast(
