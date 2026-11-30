@@ -214,25 +214,30 @@ fn a_failed_transcription_keeps_the_memo_and_a_retry_transcribes_it() {
 }
 
 /// A quit mid-run (the vault closes and the worker is killed, `stop-schedulers` then
-/// `stop-utility-processes`) leaves the job `running` and the memo and file as they were; the
-/// next open transcribes it.
+/// `stop-utility-processes`) leaves the job `running` and the memo and file as they were. The
+/// next open resumes it however often it was interrupted (Electron `resumeInboxJobs`,
+/// jobs.ts:589-601), so a memo quit mid-run twice is transcribed at the third open.
 #[test]
-fn a_quit_mid_transcription_resumes_it_at_the_next_open() {
+fn a_memo_quit_mid_transcription_twice_is_transcribed_at_the_next_open() {
     let v = voice_world();
     *v.language.lock().unwrap() = Some("hang".to_owned());
-    let open = v.w.open();
-    let id = capture(&v.w.jobs, &open);
-    until("the run starts", || {
-        item(&open, &id).transcription_status.as_deref() == Some("processing")
-    });
+    let mut id = None;
+    for quit in 1..=2 {
+        let open = v.w.open();
+        let id = &*id.get_or_insert_with(|| capture(&v.w.jobs, &open));
+        until("the run starts", || {
+            item(&open, id).transcription_status.as_deref() == Some("processing")
+                && job(&open, id) == InboxJobStatus::Running
+        });
 
-    v.w.close();
-    v.voice.engine().stop();
-    assert_eq!(job(&open, &id), InboxJobStatus::Running);
-    let memo = item(&open, &id);
-    assert_eq!(memo.transcription_status.as_deref(), Some("processing"));
-    audio(v.w.vault_dir(), &memo);
-    drop(open);
+        v.w.close();
+        v.voice.engine().stop();
+        assert_eq!(job(&open, id), InboxJobStatus::Running, "quit {quit}");
+        let memo = item(&open, id);
+        assert_eq!(memo.transcription_status.as_deref(), Some("processing"));
+        audio(v.w.vault_dir(), &memo);
+    }
+    let id = id.expect("captured");
 
     *v.language.lock().unwrap() = None;
     let open = v.w.open();

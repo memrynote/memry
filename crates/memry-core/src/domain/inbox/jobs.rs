@@ -320,9 +320,6 @@ pub fn list(
 pub struct InboxJobsResumed {
     /// `running` jobs a quit or crash interrupted, pending again.
     pub requeued: u32,
-    /// Interrupted jobs already run past their attempts, now `failed`, so a
-    /// job that takes the app down cannot loop forever.
-    pub exhausted: u32,
     /// Jobs whose capture is deleted or gone, removed.
     pub dropped: u32,
 }
@@ -331,10 +328,9 @@ pub struct InboxJobsResumed {
 /// pending again with its attempts kept and no current run, and a job whose
 /// capture is gone is removed.
 ///
-/// Desktop re-runs an interrupted job however often it was interrupted. Here
-/// a quit mid-run still gets one more run past `max_attempts` (a
-/// transcription allows one attempt, and quitting must not cost it), but a
-/// job interrupted again after that is `failed`.
+/// An interrupted job runs again however often it was interrupted, as on
+/// Electron (jobs.ts:589-601): a quit mid-run must not cost a transcription
+/// its one attempt, nor leave its memo `processing` with no retry.
 pub fn resume(conn: &Connection, now_ms: i64) -> Result<InboxJobsResumed, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let dropped = tx
@@ -343,14 +339,6 @@ pub fn resume(conn: &Connection, now_ms: i64) -> Result<InboxJobsResumed, Storag
                SELECT 1 FROM inbox_items i
                 WHERE i.id = inbox_jobs.item_id AND i.deleted_at IS NULL)",
             [],
-        )
-        .map_err(failed)?;
-    let exhausted = tx
-        .execute(
-            "UPDATE inbox_jobs SET status = 'failed', completed_at = ?1, updated_at = ?1,
-                    last_error = 'Interrupted before it finished.'
-              WHERE status = 'running' AND attempts > max_attempts",
-            params![now_ms],
         )
         .map_err(failed)?;
     let requeued = tx
@@ -365,7 +353,6 @@ pub fn resume(conn: &Connection, now_ms: i64) -> Result<InboxJobsResumed, Storag
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     Ok(InboxJobsResumed {
         requeued: count(requeued),
-        exhausted: count(exhausted),
         dropped: count(dropped),
     })
 }
