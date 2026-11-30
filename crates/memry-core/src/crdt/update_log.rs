@@ -287,6 +287,25 @@ pub fn server_revision(conn: &Connection, doc_id: &str) -> Result<Option<String>
         .map_err(failed("read a snapshot revision"))
 }
 
+/// Whether the document has any update or snapshot row, in either namespace. A
+/// document with none holds no body. Reads no blobs.
+pub fn has_rows(conn: &Connection, doc_id: &str) -> Result<bool, StorageError> {
+    conn.prepare_cached(
+        "SELECT EXISTS (SELECT 1 FROM yjs_updates WHERE doc_id IN (?1, ?2))
+             OR EXISTS (SELECT 1 FROM yjs_snapshots WHERE doc_id IN (?1, ?2))",
+    )
+    .and_then(|mut statement| {
+        statement.query_row(
+            params![
+                Namespace::Server.row_id(doc_id),
+                Namespace::Local.row_id(doc_id)
+            ],
+            |row| row.get(0),
+        )
+    })
+    .map_err(failed("read whether a document has rows"))
+}
+
 /// Stores the snapshot the server answered with, at the sequence the server
 /// gave it and under the server's opaque `revision` token. Written only
 /// through [`super::epoch::HeldBody`] (#5356).

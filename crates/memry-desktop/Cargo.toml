@@ -249,6 +249,11 @@ path = "tests/export_untrusted.rs"
 name = "integration"
 path = "tests/integration.rs"
 
+# Re-runs its binary as the command line's second process.
+[[test]]
+name = "headless_writer"
+path = "tests/headless_writer.rs"
+
 [[test]]
 name = "electron_vault_import"
 path = "tests/electron_vault_import.rs"
