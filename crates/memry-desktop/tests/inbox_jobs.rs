@@ -69,23 +69,30 @@ impl Server {
 async fn start() -> Server {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let slow_calls = Arc::new(AtomicUsize::new(0));
+    let flaky_calls = Arc::new(AtomicUsize::new(0));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let base = format!("http://news.example.com:{}", addr.port());
     let record = seen.clone();
     let app = axum::Router::new().fallback(move |uri: Uri| {
-        let (record, slow_calls, base) = (record.clone(), slow_calls.clone(), base.clone());
+        let (record, base) = (record.clone(), base.clone());
+        let (slow_calls, flaky_calls) = (slow_calls.clone(), flaky_calls.clone());
         async move {
             let path = uri.path().to_owned();
             record.lock().unwrap().push(path.clone());
-            route(&path, &base, &slow_calls).await
+            route(&path, &base, &slow_calls, &flaky_calls).await
         }
     });
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     Server { addr, seen }
 }
 
-async fn route(path: &str, base: &str, slow_calls: &AtomicUsize) -> Response {
+async fn route(
+    path: &str,
+    base: &str,
+    slow_calls: &AtomicUsize,
+    flaky_calls: &AtomicUsize,
+) -> Response {
     let html = |hero: &str| ([("content-type", "text/html")], page(base, hero)).into_response();
     match path {
         "/post" => html(&format!("{base}/hero.png")),
@@ -93,6 +100,11 @@ async fn route(path: &str, base: &str, slow_calls: &AtomicUsize) -> Response {
         "/data-hero" => html("data:image/png;base64,iVBORw0KGgo="),
         "/ftp-hero" => html("ftp://news.example.com/hero.png"),
         "/down" => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        // Down for a job's two attempts, up for the retry.
+        "/flaky" if flaky_calls.fetch_add(1, Ordering::SeqCst) < 2 => {
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+        "/flaky" => html(&format!("{base}/hero.png")),
         "/slow" => {
             if slow_calls.fetch_add(1, Ordering::SeqCst) == 0 {
                 tokio::time::sleep(Duration::from_secs(600)).await;
@@ -171,7 +183,7 @@ impl World {
             .vault
     }
 
-    fn inbox(&self, open: &OpenVault) -> Arc<Inbox> {
+    pub(crate) fn inbox(&self, open: &OpenVault) -> Arc<Inbox> {
         open.vault.inbox(with_device_key()).expect("inbox")
     }
 
@@ -196,7 +208,7 @@ impl World {
     }
 }
 
-fn metadata(item: &InboxItemRecord) -> Value {
+pub(crate) fn metadata(item: &InboxItemRecord) -> Value {
     serde_json::from_str(item.metadata_json.as_deref().expect("metadata")).expect("json")
 }
 

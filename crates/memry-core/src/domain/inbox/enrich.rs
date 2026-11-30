@@ -145,6 +145,10 @@ pub fn complete_link_preview(
         }
     }
     let status = patch.get("fetchStatus").and_then(Value::as_str) == Some("failed");
+    if !status {
+        // A fetch that landed clears the last failure, as desktop's success write does.
+        metadata.remove("error");
+    }
     changes.push(("metadata", Change::Set(Value::Object(metadata))));
     changes.push((
         "processingStatus",

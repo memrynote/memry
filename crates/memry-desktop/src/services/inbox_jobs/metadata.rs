@@ -152,13 +152,11 @@ fn preview(url: &str, metadata: &UrlMetadata) -> Value {
 }
 
 /// An earlier run of this job stored the preview and stopped before it finished (`store`
-/// queues the article first), so a failed rerun leaves the complete link alone.
+/// queues the article first), so a failed rerun leaves the complete link alone. A retry sets
+/// the link `pending` again, so its last failure is stored whatever the old fetch left.
 fn preview_stored(ctx: &Ctx<'_>, item_id: &str) -> bool {
     match ctx.inbox.get(item_id.to_owned()) {
-        Ok(item) => item
-            .and_then(|item| item.metadata_json)
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            .is_some_and(|meta| meta["fetchStatus"] == "complete"),
+        Ok(item) => item.is_some_and(|item| item.processing_status.as_deref() == Some("complete")),
         Err(error) => {
             tracing::warn!(scope = "Inbox:Jobs", %error, "the capture could not be read");
             false
