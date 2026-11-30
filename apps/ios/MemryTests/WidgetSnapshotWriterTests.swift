@@ -21,6 +21,7 @@ private struct CountFile: WidgetSnapshotFile, Equatable {
 /// gate it parks the core queue inside `build` until the test opens it.
 private final class CountingExporter: WidgetSnapshotExporter, @unchecked Sendable {
     let kinds = ["memry.test"]
+    let carriesContent = true
     let value = Mutex(1)
     let builds = Mutex(0)
     let entered = DispatchSemaphore(value: 0)

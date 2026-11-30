@@ -10,6 +10,8 @@ struct MemryWidgetsBundle: WidgetBundle {
     var body: some Widget {
         QuickActionsWidget()
         QuickActionWidget()
+        TasksWidget()
+        TaskProgressWidget()
         MemryControls().body
     }
 }

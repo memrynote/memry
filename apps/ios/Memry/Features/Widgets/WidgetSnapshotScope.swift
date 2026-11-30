@@ -55,7 +55,7 @@ private struct WidgetSnapshotScope: ViewModifier {
 
 extension WidgetSnapshotWriter {
     /// Every file of the snapshot.
-    static let exporters: [any WidgetSnapshotExporter] = [WidgetMetaExporter()]
+    static let exporters: [any WidgetSnapshotExporter] = [WidgetMetaExporter(), TasksWidgetExporter()]
 }
 
 extension View {

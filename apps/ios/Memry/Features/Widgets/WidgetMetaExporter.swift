@@ -7,7 +7,10 @@ import MemryCore
 
 struct WidgetMetaExporter: WidgetSnapshotExporter {
     /// Every kind follows the module switches and the accent.
-    let kinds = [WidgetKind.quickActions, WidgetKind.quickAction]
+    let kinds = [WidgetKind.quickActions, WidgetKind.quickAction, WidgetKind.tasks, WidgetKind.taskProgress]
+
+    /// Switches, accent and week start: no vault text.
+    let carriesContent = false
 
     func build(_ context: WidgetExportContext) throws -> WidgetMeta {
         let settings = try context.vault.settings(store: context.secureStore)

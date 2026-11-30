@@ -105,6 +105,86 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
     }
 
+    /// #4923. The medium Tasks tile lists the seeded Today in the app's order
+    /// under its Overdue and Today headers; its header opens Today, a row its task and
+    /// "+" the composer.
+    func testTasksMedium() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Medium")
+        assertSize(board.content(of: tile).size, "medium")
+        let texts = board.texts(in: tile)
+        XCTAssertTrue(texts.contains("Overdue"), "no Overdue header in \(texts)")
+        // A row reads "<title>, <due label>".
+        let tileRows = texts.filter { $0.hasPrefix("Fixture ") }.map(Self.title)
+        XCTAssertEqual(tileRows.first, "Fixture overdue report")
+        XCTAssertGreaterThanOrEqual(tileRows.count, 2)
+        attachScreen("tasks-medium-placed")
+
+        tapLink(tile, labelPrefix: "Today")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the header did not open the app")
+        let list = app.descendants(matching: .any)["tasks.list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 30))
+        XCTAssertTrue(list.staticTexts["Fixture overdue report"].waitForExistence(timeout: 30))
+        let appRows = list.staticTexts.allElementsBoundByIndex
+            // Rows only: no subtask path line, no project chip.
+            .filter { $0.label.hasPrefix("Fixture ") && !$0.label.contains("›") }
+            .filter { !["Fixture Work", "Fixture Home"].contains($0.label) }
+            .sorted { $0.frame.minY < $1.frame.minY }
+            .map { Self.title($0.label) }
+        XCTAssertEqual(Array(appRows.prefix(tileRows.count)), tileRows, "the tile's rows are not the app's Today")
+        XCTAssertFalse(appRows.contains("Fixture tomorrow errand"), "the header did not open Today")
+        attachScreen("tasks-medium-today")
+        app.terminate()
+
+        board.showFirstPage()
+        // The last row the tile shows: under the Today header when it fits.
+        tapLink(tile, labelPrefix: tileRows.last ?? "Fixture overdue report")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the row did not open the app")
+        XCTAssertTrue(app.descendants(matching: .any)["tasks.detail.meta"].waitForExistence(timeout: 30))
+        attachScreen("tasks-medium-task")
+        app.terminate()
+
+        board.showFirstPage()
+        tapLink(tile, labelPrefix: "New Task")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "+ did not open the app")
+        XCTAssertTrue(app.descendants(matching: .any)["tasks.composer"].waitForExistence(timeout: 30))
+        attachScreen("tasks-medium-new-task")
+        app.terminate()
+    }
+
+    /// #4923. The large tile's size on this screen (the iPhone row of
+    /// `WidgetCanvas` was the grid's pitch until this measured it) and its
+    /// rows.
+    func testTasksLarge() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        let size = board.content(of: tile).size
+        let measured = XCTAttachment(string: "large \(WidgetSizes.screen): \(size.width)x\(size.height)")
+        measured.name = "tasks-large-size"
+        measured.lifetime = .keepAlways
+        add(measured)
+        assertSize(size, "large")
+        XCTAssertTrue(board.texts(in: tile).contains("Fixture overdue report"))
+        attachScreen("tasks-large-placed")
+    }
+
+    private static func title(_ label: String) -> String {
+        label.components(separatedBy: ", ").first ?? label
+    }
+
+    /// Taps the tile's link whose label starts with `labelPrefix`.
+    private func tapLink(_ tile: XCUIElement, labelPrefix: String) {
+        let link = tile.links.matching(NSPredicate(format: "label BEGINSWITH %@", labelPrefix)).firstMatch
+        XCTAssertTrue(
+            link.waitForExistence(timeout: 30),
+            "no \(labelPrefix) link in the tile: \(tile.links.allElementsBoundByIndex.map(\.label))"
+        )
+        let area = board.content(of: tile)
+        board.tap(tile, at: CGVector(
+            dx: (link.frame.midX - area.minX) / area.width, dy: (link.frame.midY - area.minY) / area.height
+        ))
+    }
+
     /// The first of four tiles: top-leading in the small grid, leading in the
     /// medium row.
     private static let firstTile = CGVector(dx: 0.15, dy: 0.25)
@@ -129,7 +209,7 @@ final class WidgetPlacementUITests: XCTestCase {
 }
 
 /// The families' drawn sizes as placed on iOS 26.5, keyed by the portrait
-/// screen in points. The iPhone row's small, medium and circular sizes are
+/// screen in points. The iPhone row's small, medium, large and circular sizes are
 /// copied into `WidgetCanvas` in `MemryTests`; nothing compares the two
 /// tables, so change both together. The iPad rows differ on purpose:
 /// `WidgetCanvas` holds the canvas iPadOS draws at, this the scaled tile.
@@ -147,6 +227,8 @@ enum WidgetSizes {
         "402x874": [
             "small": CGSize(width: 164.33, height: 164.33),
             "medium": CGSize(width: 349.67, height: 164.33),
+            // #4923: a Tasks tile placed on iOS 26.5.
+            "large": CGSize(width: 349.67, height: 365),
             "circular": CGSize(width: 72, height: 72)
         ],
         // iPad Air 13-inch (M4): iPadOS scales the 1024x1366 canvas down.

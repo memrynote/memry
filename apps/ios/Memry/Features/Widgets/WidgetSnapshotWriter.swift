@@ -42,18 +42,33 @@ protocol WidgetSnapshotExporter: Sendable {
     associatedtype File: WidgetSnapshotFile
     /// The widget kinds that read the file.
     var kinds: [String] { get }
+    /// Whether the file can hold vault text (titles, excerpts) with the
+    /// content switch on.
+    var carriesContent: Bool { get }
     func build(_ context: WidgetExportContext) throws -> File
 }
 
 extension WidgetSnapshotExporter {
     /// Builds and writes the file. Returns the kinds to reload: none when the
-    /// file did not change or could not be written.
+    /// file did not change.
+    ///
+    /// A build of a file that carries content and fails with the content
+    /// switch off removes the file: the one an earlier write left may hold
+    /// titles the switch now hides. A file without content stays.
     func export(_ context: WidgetExportContext, to files: WidgetSnapshotStore, generation: UInt64) -> [String] {
         do {
             return try files.write(build(context), generation: generation) ? kinds : []
         } catch {
             Log.storage.error("a widget snapshot file was not written", .code(ErrorMapping.userFacing(error).code))
-            return []
+            guard carriesContent, !context.device.showContent else { return [] }
+            do {
+                return try files.remove(File.self, generation: generation) ? kinds : []
+            } catch {
+                Log.storage.fault(
+                    "a widget snapshot file survived the content switch", .code(ErrorMapping.userFacing(error).code)
+                )
+                return []
+            }
         }
     }
 }
@@ -161,6 +176,10 @@ final class WidgetSnapshotWriter {
         let exporters = exporters
         let files = files
         let generation = generation
+        // One job on the core queue: no app write made through the queue (a
+        // screen's core calls wait for the whole export) lands between two
+        // reads of a run. A sync pass writes outside the queue and can land
+        // mid-export; the write after a successful pass repairs the file.
         let changed: [String]
         do {
             changed = try await executor.run {

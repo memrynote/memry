@@ -104,6 +104,23 @@ final class WidgetSnapshotStore: Sendable {
         }
     }
 
+    /// Removes `File`'s file.
+    ///
+    /// - Parameter generation: as for ``write(_:generation:)``: a `clear()`
+    ///   since then leaves the folder alone.
+    /// - Returns: whether a file was removed.
+    @discardableResult
+    func remove<File: WidgetSnapshotFile>(_ type: File.Type, generation: UInt64? = nil) throws -> Bool {
+        guard let folder else { throw WidgetSnapshotError.noContainer }
+        return try state.withLock { current in
+            if let generation, generation != current { return false }
+            let url = folder.appendingPathComponent(File.fileName)
+            guard FileManager.default.fileExists(atPath: url.path) else { return false }
+            try FileManager.default.removeItem(at: url)
+            return true
+        }
+    }
+
     /// Removes the folder, the outbox in it included. The generation moves
     /// first, so a failed removal still stops every write started before it.
     func clear() throws {

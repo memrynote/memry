@@ -53,7 +53,7 @@ enum WidgetRenderVariant: String, CaseIterable {
 
 /// The family sizes of the screen the test runs on: the HIG's tables
 /// (https://developer.apple.com/design/human-interface-guidelines/widgets).
-/// The iPhone row's small, medium and circular sizes are copied from
+/// The iPhone row's small, medium, large and circular sizes are copied from
 /// `WidgetSizes` in `MemryUITests`, measured on placed tiles; nothing compares
 /// the two tables, so change both together.
 struct WidgetCanvas {
@@ -117,9 +117,9 @@ struct WidgetCanvas {
     /// Keyed by the portrait screen in points. The iPad rows are the canvas
     /// sizes: iPadOS draws at these sizes and scales the tile down.
     private static let table: [String: [WidgetFamily: CGSize]] = [
-        // iPhone 17. The HIG has no row for 402x874. Small, medium and
-        // circular are tiles placed on iOS 26.5, in whole pixels at 3x; large
-        // is the grid's pitch and no tile has checked it yet.
+        // iPhone 17. The HIG has no row for 402x874. Small, medium, large
+        // and circular are tiles placed on iOS 26.5, in whole pixels at 3x
+        // (large measured by #4923's Tasks tile: 349.67x365).
         "402x874": row(small: 493.0 / 3, medium: 1049.0 / 3, large: 365, circular: 72),
         // iPad Air 13-inch (M4). The HIG's 1024x1366 canvas row; iPadOS 26.5
         // shows the placed tiles at 0.94 of it (small 160, medium 356x160).
@@ -163,7 +163,9 @@ extension XCTestCase {
             let renderer = ImageRenderer(content: framed)
             renderer.scale = 3
             let image = try XCTUnwrap(renderer.uiImage, "\(kind) \(state) \(variant) did not render")
-            XCTAssertEqual(image.size, size)
+            // At 3x a half-point canvas (iPad medium, 378.5) rounds to a whole pixel.
+            XCTAssertEqual(image.size.width, size.width, accuracy: 1 / renderer.scale)
+            XCTAssertEqual(image.size.height, size.height, accuracy: 1 / renderer.scale)
             let kindName = kind.replacingOccurrences(of: "memry.", with: "")
             let name = [kindName, WidgetCanvas.name(family), state, variant.rawValue].joined(separator: "-")
             let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
