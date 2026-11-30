@@ -57,6 +57,21 @@ node apps/ios/scripts/screenshot-matrix.mjs --boot --test testNote 'iPad Air 13-
 - Each simulator must be signed in to the staging test account first. The script fails when a test skips or fails, when the attachments cannot be exported, or when the result bundle holds fewer tests than the class declares. The run's `xcodebuild.log` and `result.xcresult` sit next to its screenshots.
 - XCUITest cannot resize the app's window, so Split View and Stage Manager widths stay a manual check.
 
+### Widgets
+
+Prove a widget or control with the same script, on your own tagged simulators only (`iPhone 17 <tag>`, `iPad Air 13-inch (M4) <tag>`). A placed widget stays on the simulator, so the script refuses the widget classes on a simulator named after its device type, and they get the light pass only:
+
+```bash
+node apps/ios/scripts/screenshot-matrix.mjs --plan Unit --class WidgetRenderTests --boot 'iPhone 17 <tag>'
+node apps/ios/scripts/screenshot-matrix.mjs --plan UI --class WidgetPlacementUITests --boot 'iPhone 17 <tag>'
+```
+
+- `WidgetRenderTests` renders each kind, family and state at the family's size in seven variants (`light`, `dark`, `accented`, `vibrant`, `largest-type`, `redacted`, `luminance-reduced`) and attaches `<kind>-<family>-<state>-<variant>`. Open every PNG with `read`. A new widget adds one test per kind there through `renderWidget`, and a new screen adds its row to `WidgetCanvas` in `MemryTests/WidgetRender.swift`.
+- `WidgetPlacementUITests` places the widget on the Home Screen and the Lock Screen, checks the tile's size against `WidgetSizes`, edits its configuration and taps through to the app from a terminated process. It runs only from `TestPlans/Widgets.xctestplan` with `MEMRY_WIDGET_SIMULATOR=1`, which the script sets; the `UI` plan skips it. Each test clears the app's widgets first. One Home Screen test takes about five minutes, because SpringBoard waits to go idle before a tap. Its steps live in `MemryUITests/WidgetBoard.swift`, which also adds and taps Control Center controls.
+- An attachment name outside the class's pattern fails the run and names the file.
+- `-MEMRY_WIDGET_FIXTURE YES`, Debug builds only, starts a fresh install on a local vault seeded once by `Memry/Features/Widgets/Debug/WidgetFixture.swift`: tasks, events, journal days, notes and inbox items, each titled `Fixture ...` and dated relative to the first launch. It never writes into a local vault it did not create. Extend that file when a widget needs more data.
+- A simulator cannot prove a tinted or clear Home Screen, StandBy, CarPlay, the Action button, a locked device, or the widget's refresh budget. Those stay device checks (#4946). Its date is the host's and cannot be pinned.
+
 Test gotchas:
 
 - The Unit plan runs inside the app on the shared simulator, and its sign-out tests wipe the app's keychain. Anything that needs a signed-in app, such as the UI plan or a manual check, comes after a fresh sign-in, never straight after a Unit run.

@@ -122,6 +122,12 @@ enum WidgetSizes {
             "small": CGSize(width: 164.33, height: 164.33),
             "medium": CGSize(width: 349.67, height: 164.33),
             "circular": CGSize(width: 72, height: 72)
+        ],
+        // iPad Air 13-inch (M4): iPadOS scales the 1024x1366 canvas down.
+        "1024x1366": [
+            "small": CGSize(width: 160, height: 160),
+            "medium": CGSize(width: 356, height: 160),
+            "circular": CGSize(width: 75.4, height: 75.4)
         ]
     ]
 }

@@ -84,17 +84,18 @@ struct WidgetCanvas {
         }
     }
 
+    /// The accessory rectangular and inline sizes are the HIG's, the same on
+    /// every screen here, and no placed tile has checked them yet.
     private static func row(
-        small: CGFloat, medium: CGFloat, large: CGFloat, extraLarge: CGSize? = nil,
-        circular: CGFloat, rectangular: CGSize, inline: CGFloat
+        small: CGFloat, medium: CGFloat, large: CGFloat, extraLarge: CGSize? = nil, circular: CGFloat
     ) -> [WidgetFamily: CGSize] {
         var row: [WidgetFamily: CGSize] = [
             .systemSmall: CGSize(width: small, height: small),
             .systemMedium: CGSize(width: medium, height: small),
             .systemLarge: CGSize(width: medium, height: large),
             .accessoryCircular: CGSize(width: circular, height: circular),
-            .accessoryRectangular: rectangular,
-            .accessoryInline: CGSize(width: inline, height: 26)
+            .accessoryRectangular: CGSize(width: 172, height: 76),
+            .accessoryInline: CGSize(width: 257, height: 26)
         ]
         row[.systemExtraLarge] = extraLarge
         return row
@@ -105,21 +106,16 @@ struct WidgetCanvas {
     private static let table: [String: [WidgetFamily: CGSize]] = [
         // iPhone 17. The HIG has no row for 402x874. Small, medium and
         // circular are tiles placed on iOS 26.5, in whole pixels at 3x; large
-        // is the grid's pitch and no tile has checked it yet, nor the
-        // rectangular and inline sizes.
-        "402x874": row(
-            small: 493.0 / 3, medium: 1049.0 / 3, large: 365, circular: 72,
-            rectangular: CGSize(width: 172, height: 76), inline: 257
-        ),
-        // iPad Air 13-inch (M4). The HIG's 1024x1366 canvas row.
-        "1032x1376": row(
-            small: 170, medium: 378.5, large: 378.5, extraLarge: CGSize(width: 795, height: 378.5),
-            circular: 76, rectangular: CGSize(width: 172, height: 76), inline: 257
+        // is the grid's pitch and no tile has checked it yet.
+        "402x874": row(small: 493.0 / 3, medium: 1049.0 / 3, large: 365, circular: 72),
+        // iPad Air 13-inch (M4). The HIG's 1024x1366 canvas row; iPadOS 26.5
+        // shows the placed tiles at 0.94 of it (small 160, medium 356x160).
+        "1024x1366": row(
+            small: 170, medium: 378.5, large: 378.5, extraLarge: CGSize(width: 795, height: 378.5), circular: 76
         ),
         // iPad mini (A17 Pro). The HIG's 744x1133 canvas row.
         "744x1133": row(
-            small: 141, medium: 305.5, large: 305.5, extraLarge: CGSize(width: 634.5, height: 305.5),
-            circular: 76, rectangular: CGSize(width: 172, height: 76), inline: 257
+            small: 141, medium: 305.5, large: 305.5, extraLarge: CGSize(width: 634.5, height: 305.5), circular: 76
         )
     ]
 }
@@ -155,8 +151,8 @@ extension XCTestCase {
             renderer.scale = 3
             let image = try XCTUnwrap(renderer.uiImage, "\(kind) \(state) \(variant) did not render")
             XCTAssertEqual(image.size, size)
-            let name = [kind.replacingOccurrences(of: "memry.", with: ""), WidgetCanvas.name(family), state, variant.rawValue]
-                .joined(separator: "-")
+            let kindName = kind.replacingOccurrences(of: "memry.", with: "")
+            let name = [kindName, WidgetCanvas.name(family), state, variant.rawValue].joined(separator: "-")
             let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
             attachment.name = name
             attachment.lifetime = .keepAlways

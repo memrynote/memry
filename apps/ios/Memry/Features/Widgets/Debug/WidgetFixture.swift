@@ -171,7 +171,8 @@ private struct Seed {
 
     private func journal() throws {
         let journal = try vault.journal(store: store)
-        for (offset, text) in [(-1, "Fixture journal yesterday: a quiet day."), (0, "Fixture journal today: widgets.")] {
+        let days = [(-1, "Fixture journal yesterday: a quiet day."), (0, "Fixture journal today: widgets.")]
+        for (offset, text) in days {
             let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: text, newBlockId: Self.newBlockId())
             _ = try journal.editDay(date: day(offset), edit: edit)
         }
@@ -183,21 +184,20 @@ private struct Seed {
     private func notes() throws {
         let writer = try vault.notesWriter(store: store)
         let folders = ["Fixture Projects", "Fixture Personal"]
-        for folder in folders { try writer.createFolder(path: folder, icon: nil) }
-        let notes: [(title: String, folder: String, favorite: Bool)] = [
-            ("Fixture roadmap", folders[0], true),
-            ("Fixture meeting notes", folders[0], false),
-            ("Fixture launch checklist", folders[0], false),
-            ("Fixture reading list", folders[1], true),
-            ("Fixture recipes", folders[1], false),
-            ("Fixture travel ideas", folders[1], false)
+        let titles = [
+            ["Fixture roadmap", "Fixture meeting notes", "Fixture launch checklist"],
+            ["Fixture reading list", "Fixture recipes", "Fixture travel ideas"]
         ]
-        for note in notes {
-            let id = try writer.create(title: note.title, folderPath: note.folder)
-            let body = "\(note.title) body: the first lines a widget shows."
-            let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: body, newBlockId: Self.newBlockId())
-            _ = try writer.editBlock(noteId: id, edit: edit)
-            if note.favorite { _ = try writer.toggleBookmark(itemType: "note", itemId: id) }
+        let favorites: Set = ["Fixture roadmap", "Fixture reading list"]
+        for (folder, titles) in zip(folders, titles) {
+            try writer.createFolder(path: folder, icon: nil)
+            for title in titles {
+                let id = try writer.create(title: title, folderPath: folder)
+                let body = "\(title) body: the first lines a widget shows."
+                let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: body, newBlockId: Self.newBlockId())
+                _ = try writer.editBlock(noteId: id, edit: edit)
+                if favorites.contains(title) { _ = try writer.toggleBookmark(itemType: "note", itemId: id) }
+            }
         }
     }
 
@@ -207,7 +207,8 @@ private struct Seed {
     private func inbox() throws {
         let inbox = try vault.inbox(store: store)
         _ = try inbox.captureText(
-            content: "Fixture inbox text: call the plumber.", title: "Fixture inbox text", captureSource: nil, force: true
+            content: "Fixture inbox text: call the plumber.", title: "Fixture inbox text",
+            captureSource: nil, force: true
         )
         let link = try inbox.captureLink(url: "https://example.com/fixture", captureSource: nil, force: true).item
         _ = try inbox.completeLink(
