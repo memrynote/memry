@@ -1,7 +1,6 @@
 import Foundation
 import MemryCore
 import Observation
-import UIKit
 
 // T155. Choosing which vault this phone opens (FR-021, data-model §C.2).
 //
@@ -27,12 +26,6 @@ import UIKit
 // **No vault id reaches a log** (Constitution II). `Log`'s surface is a
 // `StaticString` plus a closed `LogDetail`, so there is nowhere to put one, and
 // a count is the only thing worth saying anyway.
-
-extension Notification.Name {
-    /// A vault's sync pass got through, so the server answered. The vault
-    /// screen re-reads the registry when it is showing an offline notice.
-    static let vaultSyncPassSucceeded = Notification.Name("memry.vaultSyncPassSucceeded")
-}
 
 @MainActor
 @Observable
@@ -88,12 +81,9 @@ final class VaultSelectionViewModel {
     /// the local vault) and two overlapping calls would race those writes.
     private var registryReads: Task<Void, Never>?
 
-    /// The open handle, for the screens that read it (T156, T157).
-    ///
-    /// Dropping it closes the connection, which is why switching vaults
-    /// re-enters ``open(_:)`` rather than reusing anything: the next open of
-    /// the same vault creates fresh `-wal`/`-shm` files and must sweep them
-    /// again. See `VaultOpening.swift`.
+    /// The open handle, for the screens that read it (T156, T157), held in
+    /// ``opener`` through ``lease``. The connection closes once no holder is
+    /// left (#4934). See `VaultOpening.swift`.
     private(set) var vault: Vault?
 
     /// T237. The read-only pull over the vault this screen opened.
@@ -104,9 +94,11 @@ final class VaultSelectionViewModel {
     /// filler, which drops the `VaultSync`, which drops its `Arc<AuthSession>`.
     /// See `VaultFilling.swift`.
     private(set) var filler: (any VaultFilling)?
+    @ObservationIgnored private var lease: VaultLease?
 
     private let registry: any VaultRegistry
-    private let opener: any VaultOpening
+    /// The process's vault handles; internal for the wiring suite.
+    let opener: SharedVaultOpener
     /// `nil` for a caller with no session to pull through — the screen then
     /// browses whatever is already on this phone, which before T237 was the
     /// only behaviour there was (spec-defect 136).
@@ -147,7 +139,7 @@ final class VaultSelectionViewModel {
 
     init(
         registry: any VaultRegistry,
-        opener: any VaultOpening,
+        opener: SharedVaultOpener,
         mint: (any VaultFillerMinting)? = nil,
         secureStore: (any SecureStore)? = nil,
         session: (any AuthSessionProtocol)? = nil,
@@ -189,9 +181,8 @@ final class VaultSelectionViewModel {
         defer { isLoading = false }
         loadGeneration += 1
         dismissRemovedVaultNotice()
+        dropVault()
         phase = .loading
-        vault = nil
-        filler = nil
         let summaries: [VaultSummary]
         do {
             summaries = try await readRegistry()
@@ -242,7 +233,7 @@ final class VaultSelectionViewModel {
     /// 5xx and 408, and 429: a server asking for a pause says nothing about
     /// the account either).
     private static let localFirstCodes: Set<ErrorCode> = [
-        offlineCode, "transport.timeout", "transport.failed", "api.statusServerFault", "api.rateLimited",
+        offlineCode, "transport.timeout", "transport.failed", "api.statusServerFault", "api.rateLimited"
     ]
 
     /// A vault is open without the registry: one read, from the notice's
@@ -292,28 +283,10 @@ final class VaultSelectionViewModel {
         // account during this read: the signed-in registry registers it.
         guard filler == nil, let mint, let vault, syncable(row.id) else { return }
         do {
-            let minted = try await mint.filler(for: vault, named: VaultLabel(row).text)
+            let minted = try await opener.filler(for: vault, id: row.id, named: VaultLabel(row).text, mint: mint)
             if generation == loadGeneration { filler = minted }
         } catch {
             Log.sync.error("a vault filler could not be made", .code(ErrorMapping.userFacing(error).code))
-        }
-    }
-
-    /// Re-reads the registry while the notice is up, on the triggers that say
-    /// the server may answer now: the foreground, a network path change, a
-    /// sync pass that got through. Runs until its task is cancelled.
-    func watchRegistryTriggers(_ center: NotificationCenter = .default) async {
-        let triggers = [
-            UIApplication.didBecomeActiveNotification,
-            PathReachability.attachmentPathChanged,
-            Notification.Name.vaultSyncPassSucceeded,
-        ]
-        await withDiscardingTaskGroup { group in
-            for name in triggers {
-                group.addTask {
-                    for await _ in center.notifications(named: name) { await self.registryReachable() }
-                }
-            }
         }
     }
 
@@ -344,16 +317,23 @@ final class VaultSelectionViewModel {
         loadGeneration += 1
         phase = .opening(summary)
         do {
-            let opened = try await opener.open(summary.id)
-            // T237. Minted here, before the screen says the vault is open, so
-            // that a vault which cannot be **filled** is never presented as a
-            // vault that can only be read. `sync(session:)` blocks and does no
-            // I/O, so this costs one trip through the core queue.
-            filler = syncable(summary.id) ? try await mint?.filler(for: opened, named: VaultLabel(summary).text) : nil
+            // T237. The filler is taken before the screen says the vault is
+            // open, so that a vault which cannot be **filled** is never
+            // presented as a vault that can only be read.
+            let opened = try await opener.open(
+                summary.id, named: VaultLabel(summary).text, mint: syncable(summary.id) ? mint : nil
+            )
+            filler = opened.filler
             // Before `vault` is published, so the shell built from it reads
             // this vault's saved tab and stacks.
             snapshot.vaultOpened(summary)
-            vault = opened
+            vault = opened.vault
+            // After the new lease, so a re-pick of the same vault keeps its handle.
+            if let lease { opener.release(lease) }
+            lease = opened.lease
+            // A joined open skips `CoreVaultOpener`, which points the pictures
+            // at the vault it opens; the shell's vault is the one shown.
+            if let images = opener.imagesDirectory(summary.id) { AttachmentPaths.imagesDirectory = images }
             phase = .opened(summary)
             Log.storage.notice("a vault was opened")
             Telemetry.shared.track(.vaultOpened, surface: .vault, action: "opened", source: source, result: .success)
@@ -361,8 +341,7 @@ final class VaultSelectionViewModel {
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.storage.error("a vault could not be opened", .code(mapped.code))
-            vault = nil
-            filler = nil
+            dropVault()
             phase = .failedToOpen(summary, mapped)
         }
     }
@@ -383,9 +362,23 @@ final class VaultSelectionViewModel {
         case .opened, .failedToOpen: snapshot.vaultClosed()
         default: break
         }
-        vault = nil
-        filler = nil
+        dropVault()
         registryNotice = nil
         await load()
+    }
+
+    /// A model dropped without ``chooseAgain()`` (sign-in replaces the free
+    /// path's) still gives its vault back.
+    isolated deinit {
+        if let lease { opener.release(lease) }
+    }
+
+    /// Drops the handle and the shell's lease; the database closes once
+    /// nothing else holds it.
+    private func dropVault() {
+        if let lease { opener.release(lease) }
+        lease = nil
+        vault = nil
+        filler = nil
     }
 }
