@@ -146,6 +146,32 @@ struct WidgetMetaTests {
         }
     }
 
+    /// An empty Inbox writes the same `inbox.json` with the module on or off,
+    /// so only `meta.json` changes: its reload has to reach the Inbox widget.
+    @Test("turning Inbox off on an empty Inbox reloads the Inbox widget")
+    func inboxOffReloadsInbox() async throws {
+        let opened = try openVault()
+        let (vault, keychain, directory) = (opened.vault, opened.keychain, opened.directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = try #require(UserDefaults(suiteName: "widget-inbox-switch-\(UUID().uuidString)"))
+        let local = LocalSettings(defaults: defaults)
+        let group = try TemporaryGroup()
+        let reloads = Reloads()
+        let writer = WidgetSnapshotWriter(
+            vault: vault, secureStore: keychain, exporters: WidgetSnapshotWriter.exporters, files: group.store,
+            executor: CoreExecutor(label: "widget-meta-tests"), device: { .current(local) },
+            reload: { reloads.kinds.append($0) }
+        )
+        await writer.write()
+        reloads.kinds = []
+
+        local.set(.inbox, on: false)
+        await writer.request().value
+
+        #expect(group.store.read(WidgetMeta.self).value?.features.inbox == false)
+        #expect(reloads.kinds.contains(WidgetKind.inbox))
+    }
+
     @Test("the device settings mirror LocalSettings, the content switch on by default")
     func deviceSettings() throws {
         let defaults = try #require(UserDefaults(suiteName: "widget-device-\(UUID().uuidString)"))

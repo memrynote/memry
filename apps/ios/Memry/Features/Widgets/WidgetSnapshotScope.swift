@@ -58,7 +58,8 @@ extension WidgetSnapshotWriter {
     static let exporters: [any WidgetSnapshotExporter] = [
         WidgetMetaExporter(),
         TasksWidgetExporter(),
-        CalendarWidgetExporter()
+        CalendarWidgetExporter(),
+        InboxWidgetExporter()
     ]
 }
 
