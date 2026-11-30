@@ -7,7 +7,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{RecvTimeoutError, sync_channel};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 /// Why the lock was not taken: the lock file, the reason and its kind (`PermissionDenied` when
@@ -38,76 +38,123 @@ const WAIT: Duration = Duration::from_secs(5);
 /// The wait is the OS's blocking lock (`flock`, `LockFileEx`), not a `try_lock` poll: a process
 /// writing back to back re-took a polled lock between two polls of the other and starved it past
 /// [`WAIT`] (#3967). The blocking call runs on a helper thread so the deadline still holds; one
-/// that outlives it lets go of the lock as soon as it gets it.
+/// that outlives it lets go of the lock as soon as it gets it ([`LockWait`]).
 ///
 /// A lock file this user may not write (another user's, left by `sudo memrynote`) is locked
 /// through a read-only handle: `flock` and `LockFileEx` both lock one. One this user cannot open
 /// at all takes the no-locks path, so it never stops the app's config writes.
 pub(crate) fn hold(config: &Path) -> Result<Option<File>, LockError> {
-    hold_file(&lock_path(config), WAIT)
+    LockWait::new(lock_path(config)).hold(WAIT)
 }
 
-/// [`hold`] of the lock file at `path`, waiting at most `wait`: the row lane's
-/// `.memry/core/rows.lock` (`vault::consumer::rows`) takes it so when another process holds it.
-pub(crate) fn hold_file(path: &Path, wait: Duration) -> Result<Option<File>, LockError> {
-    let path = path.to_path_buf();
-    let fail = |error: std::io::Error| LockError {
-        path: path.clone(),
-        message: error.to_string(),
-        kind: error.kind(),
-    };
-    let file = match OpenOptions::new()
+/// [`hold`]'s wait for the lock file at a path, which a caller may give up and take up again:
+/// the row lane's `.memry/core/rows.lock` (`vault::consumer::rows`) keeps one per vault session
+/// and waits on it again after each give-up. A wait taken up again joins the helper thread still
+/// blocked in the OS's lock instead of starting another, so a holder that never lets go keeps one
+/// thread waiting, not one more per try. One caller waits at a time.
+pub(crate) struct LockWait {
+    path: PathBuf,
+    slot: Arc<(Mutex<Slot>, Condvar)>,
+}
+
+#[derive(Default)]
+struct Slot {
+    /// A helper thread is blocked in the lock.
+    running: bool,
+    /// A caller waits for the helper: one that takes the lock while none does lets go of it.
+    wanted: bool,
+    got: Option<std::io::Result<File>>,
+}
+
+impl LockWait {
+    pub(crate) fn new(path: PathBuf) -> Self {
+        Self {
+            path,
+            slot: Arc::default(),
+        }
+    }
+
+    /// The lock, held until the returned file is dropped, waiting at most `wait` ([`hold`]).
+    pub(crate) fn hold(&self, wait: Duration) -> Result<Option<File>, LockError> {
+        let fail = |error: std::io::Error| LockError {
+            path: self.path.clone(),
+            message: error.to_string(),
+            kind: error.kind(),
+        };
+        let (slot, ready) = &*self.slot;
+        let mut state = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if !state.running {
+            let Some(file) = open(&self.path).map_err(fail)? else {
+                return Ok(None);
+            };
+            let shared = self.slot.clone();
+            std::thread::Builder::new()
+                .name("config-lock-wait".into())
+                .spawn(move || {
+                    let result = file.lock().map(|()| file);
+                    let (slot, ready) = &*shared;
+                    let mut state = slot.lock().unwrap_or_else(PoisonError::into_inner);
+                    state.running = false;
+                    // Else no caller waits: dropping the file lets go of the lock.
+                    if state.wanted {
+                        state.got = Some(result);
+                        ready.notify_all();
+                    }
+                })
+                .map_err(fail)?;
+            state.running = true;
+        }
+        state.wanted = true;
+        let (mut state, _) = ready
+            .wait_timeout_while(state, wait, |state| state.got.is_none())
+            .unwrap_or_else(PoisonError::into_inner);
+        state.wanted = false;
+        match state.got.take() {
+            Some(Ok(file)) => Ok(Some(file)),
+            Some(Err(error)) if unsupported(&error) => {
+                tracing::warn!(
+                    path = %self.path.display(),
+                    %error,
+                    "no file locks here; the write goes ahead without the lock"
+                );
+                Ok(None)
+            }
+            Some(Err(error)) => Err(fail(error)),
+            None => Err(fail(std::io::Error::new(
+                ErrorKind::WouldBlock,
+                format!(
+                    "another process held the lock for more than {} s",
+                    wait.as_secs_f32()
+                ),
+            ))),
+        }
+    }
+}
+
+/// A handle on the lock file at `path`, created if missing; `Ok(None)` when this user can open it
+/// neither to write nor to read ([`hold`]).
+fn open(path: &Path) -> std::io::Result<Option<File>> {
+    match OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(&path)
+        .open(path)
     {
-        Ok(file) => file,
-        Err(error) if error.kind() == ErrorKind::PermissionDenied => match File::open(&path) {
-            Ok(file) => file,
+        Ok(file) => Ok(Some(file)),
+        Err(error) if error.kind() == ErrorKind::PermissionDenied => match File::open(path) {
+            Ok(file) => Ok(Some(file)),
             Err(read) if read.kind() == ErrorKind::PermissionDenied => {
                 tracing::warn!(
                     path = %path.display(),
                     %read,
                     "the lock file cannot be opened; the write goes ahead without the lock"
                 );
-                return Ok(None);
+                Ok(None)
             }
             // No lock file and a folder that refuses one: the write would be refused too.
-            Err(_) => return Err(fail(error)),
+            Err(_) => Err(error),
         },
-        Err(error) => return Err(fail(error)),
-    };
-    let (sender, receiver) = sync_channel(1);
-    std::thread::Builder::new()
-        .name("config-lock-wait".into())
-        .spawn(move || {
-            // Past the deadline the receiver is gone: the send fails or its message is
-            // discarded, and either drops the file, which lets go of the lock.
-            let _ = sender.send(file.lock().map(|()| file));
-        })
-        .map_err(fail)?;
-    match receiver.recv_timeout(wait) {
-        Ok(Ok(file)) => Ok(Some(file)),
-        Ok(Err(error)) if unsupported(&error) => {
-            tracing::warn!(
-                path = %path.display(),
-                %error,
-                "no file locks here; the write goes ahead without the lock"
-            );
-            Ok(None)
-        }
-        Ok(Err(error)) => Err(fail(error)),
-        Err(RecvTimeoutError::Timeout) => Err(fail(std::io::Error::new(
-            ErrorKind::WouldBlock,
-            format!(
-                "another process held the lock for more than {} s",
-                wait.as_secs_f32()
-            ),
-        ))),
-        Err(RecvTimeoutError::Disconnected) => Err(fail(std::io::Error::other(
-            "the lock wait stopped without a result",
-        ))),
+        Err(error) => Err(error),
     }
 }
 
@@ -255,5 +302,38 @@ mod tests {
                 Ok::<_, ConfigError>(())
             })
             .expect("written after the holder let go");
+    }
+
+    /// A wait given up and taken up again while another handle holds the lock: each try fails,
+    /// the one after the holder lets go takes the lock, and a wait no one takes up again lets go
+    /// of it, so another taker gets it.
+    #[test]
+    fn a_wait_taken_up_again_takes_the_lock_once_it_is_free() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("rows.lock");
+        let held = std::fs::File::create(&path).expect("lock");
+        held.lock().expect("hold");
+        let wait = super::LockWait::new(path.clone());
+        for _ in 0..5 {
+            let error = wait.hold(Duration::from_millis(20)).expect_err("held");
+            assert_eq!(
+                error.kind,
+                std::io::ErrorKind::WouldBlock,
+                "{}",
+                error.message
+            );
+        }
+        drop(held);
+        let file = wait.hold(Duration::from_secs(30)).expect("let go");
+        assert!(file.is_some(), "locked");
+        drop(file);
+
+        let held = std::fs::File::open(&path).expect("lock");
+        held.lock().expect("hold");
+        let given_up = super::LockWait::new(path.clone());
+        given_up.hold(Duration::from_millis(20)).expect_err("held");
+        drop(held);
+        let other = super::LockWait::new(path).hold(Duration::from_secs(30));
+        assert!(other.expect("the given-up wait let go").is_some());
     }
 }

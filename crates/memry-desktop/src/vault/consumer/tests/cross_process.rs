@@ -274,6 +274,30 @@ fn a_lane_held_past_the_wait_is_busy() {
         .unwrap();
 }
 
+/// A lane waiting for another process's lock holds none of the rows' state: an app operation's
+/// session and a close go ahead during the wait, and the waiter, once it gets the lock, sees the
+/// close. Red, `session_for` waits for the holder, which waits for this test's `release`, until
+/// the child gives up on it and fails.
+#[test]
+fn a_lane_waiting_for_another_process_stalls_no_session_or_close() {
+    let f = fixture();
+    let child = spawn(&f, "hold");
+    wait_for(&signal(&f.root, "held"));
+    f.rows.set_wait(Duration::from_secs(3600));
+    std::thread::scope(|scope| {
+        let waiter = scope.spawn(|| f.rows.lane_for(&f.vault).map(drop));
+        // Into the OS wait; a waiter not yet in it only makes this test pass vacuously.
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!waiter.is_finished(), "the lane did not wait for the child");
+        let session = f.rows.session_for(&f.vault).expect("still open");
+        f.rows.close_session(session);
+        send(&f.root, "release");
+        let waited = waiter.join().unwrap();
+        assert!(matches!(waited, Err(RowError::Closed)), "{waited:?}");
+    });
+    finished(child);
+}
+
 /// A lock pulled while another process holds the rows: its reconcile waits past the app's wait
 /// for the lane, never runs without it, and runs once that process lets go.
 #[test]

@@ -7,9 +7,11 @@
 //!
 //! - **One writer at a time.** The lane also holds an OS lock (`flock`, `LockFileEx`) on
 //!   `.memry/core/rows.lock`, taken after the in-process line in both processes, so the two
-//!   locks never wait on each other in a cycle. The OS lets go of a dead holder's lock; the file
-//!   is never removed. A lock still held after [`WAIT`] is [`RowError::Busy`], and a volume
-//!   without file locks (NFS, SMB) leaves the lane unlocked, as before.
+//!   locks never wait on each other in a cycle, and before the rows' state, so the wait stalls
+//!   only the lane's takers. The OS lets go of a dead holder's lock; the file is never removed.
+//!   A lock still held after [`WAIT`] is [`RowError::Busy`], and a volume without file locks
+//!   (NFS, SMB) leaves the lane unlocked, as before. A take after a `Busy` joins the wait the
+//!   last one left running ([`LockWait`]).
 //! - **A lane sees the other's writes.** Under the lock, `PRAGMA data_version` of the core's
 //!   writer connection, which this process's own commits never change, tells whether another
 //!   process committed since this one's last turn. If it did, the lane reloads the index, runs
@@ -22,7 +24,7 @@
 use std::cell::Cell;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -31,7 +33,7 @@ use memry_core::api::vault::Vault;
 use super::{
     Applied, ChangeSource, Lane, MoveKind, PathIndex, RowError, RowOwner, RowSession, RowState,
 };
-use crate::registry::config_lock::{hold_file, unsupported};
+use crate::registry::config_lock::{LockWait, unsupported};
 
 /// How long an app lane waits for another process's lane: a step of the command line holds it
 /// for one note or folder operation.
@@ -42,14 +44,15 @@ const SCOPE: &str = "vault_rows";
 /// The vault's `rows.lock`, open for the session. `None` where it cannot be opened or the volume
 /// has no file locks: the lane then goes ahead unlocked, as before the lock.
 pub(super) struct RowsLock {
-    path: PathBuf,
     file: Option<File>,
+    /// The wait for another process's lock, kept across takes.
+    wait: LockWait,
 }
 
 /// The lock a lane holds.
 pub(super) enum Held {
     /// The session's own handle, let go when the lane drops.
-    Own,
+    Own(Arc<RowsLock>),
     /// A handle the wait for another process's lock took; closing it lets go.
     Waited {
         _file: File,
@@ -79,10 +82,13 @@ impl RowsLock {
                 );
             })
             .ok();
-        Self { path, file }
+        Self {
+            file,
+            wait: LockWait::new(path),
+        }
     }
 
-    pub(super) fn hold(&self, wait: Duration) -> Result<Held, RowError> {
+    pub(super) fn hold(self: &Arc<Self>, wait: Duration) -> Result<Held, RowError> {
         let Some(file) = &self.file else {
             return Ok(Held::Unlocked);
         };
@@ -91,10 +97,10 @@ impl RowsLock {
             RowError::Busy
         };
         match file.try_lock() {
-            Ok(()) => Ok(Held::Own),
+            Ok(()) => Ok(Held::Own(self.clone())),
             // The blocking wait on a fresh handle, as a config write waits: a poll of
             // `try_lock` loses to a holder that takes the lock back at once (#3967).
-            Err(TryLockError::WouldBlock) => match hold_file(&self.path, wait) {
+            Err(TryLockError::WouldBlock) => match self.wait.hold(wait) {
                 Ok(Some(file)) => Ok(Held::Waited { _file: file }),
                 Ok(None) => Ok(Held::Unlocked),
                 Err(error) if error.kind == ErrorKind::WouldBlock => Err(RowError::Busy),
@@ -144,16 +150,27 @@ impl RowOwner {
     /// The lane while `vault`, the handle the caller was handed, is the open one, for a caller
     /// with no session of its own: the sync observer of a vault, whose pulled lock's reconcile
     /// never runs without the lane (`sync::disk`). It waits for another process's lock as long
-    /// as that process holds it, so it fails only when the vault closed (or its rows do not
-    /// read). No deadlock: that process's step never waits on this one's sync, and in this
-    /// process the wait holds the line as any lane does, after the sync's pass gate, which no
-    /// lane holder takes. The vault is checked under the lane: asked before it, the check would
-    /// wait on the holder outside the line.
+    /// as that process holds it, so it fails only when the vault closed; a catch-up that fails
+    /// is logged and the lane handed out all the same. No deadlock: that process's step never
+    /// waits on this one's sync, and in this process the wait holds the line as any lane does,
+    /// after the sync's pass gate, which no lane holder takes, and no state, which an app
+    /// operation's session and a close take. The vault is checked under the lane, so a close
+    /// during the wait is seen.
     pub(crate) fn lane_for(&self, vault: &Arc<Vault>) -> Result<Lane<'_>, RowError> {
         let open = |state: &RowState| Arc::ptr_eq(&state.vault, vault);
         loop {
-            match self.lane() {
-                Ok(lane) if open(lane.state()) => return Ok(lane),
+            match self.lane_held() {
+                Ok(mut lane) if open(lane.state()) => {
+                    // Still under the lane: a reconcile without it could race another process.
+                    if let Err(error) = lane.catch_up() {
+                        tracing::warn!(
+                            scope = SCOPE,
+                            "a pulled lock's reconcile runs without catching up with another \
+                             process's writes: {error}"
+                        );
+                    }
+                    return Ok(lane);
+                }
                 Ok(_) => return Err(RowError::Closed),
                 Err(RowError::Busy) if self.is_open(open) => waiting("a pulled lock's reconcile"),
                 Err(RowError::Busy) => return Err(RowError::Closed),
@@ -205,12 +222,10 @@ impl Lane<'_> {
     }
 }
 
-impl Drop for Lane<'_> {
+impl Drop for Held {
     fn drop(&mut self) {
-        if matches!(self.held, Held::Own)
-            && let Some(state) = self.guard.as_ref()
-        {
-            state.lock.release();
+        if let Held::Own(lock) = self {
+            lock.release();
         }
     }
 }

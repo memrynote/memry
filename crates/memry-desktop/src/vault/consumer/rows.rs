@@ -23,10 +23,12 @@
 //! after its wait is [`RowError::Busy`]; work that has no later turn waits again
 //! ([`RowOwner::lane_owed`], [`RowOwner::lane_for`]).
 //!
-//! Lock order: the lane (the line, then `rows.lock`), then the watcher's own-write record (`EchoGuard::removing`, inside
+//! Lock order: the lane (the line, then `rows.lock`, then the rows' state), then the watcher's own-write record (`EchoGuard::removing`, inside
 //! which a journal rename writes its row), then the core's database writer (`call_blocking`).
 //! Never take the lane from inside `call_blocking`, and never while holding a lock that a
-//! caller waiting on the lane may hold. No `note_files` row is written anywhere else
+//! caller waiting on the lane may hold. The wait for `rows.lock` holds no state, so an app
+//! operation's [`RowOwner::session_for`] or a close never waits behind another process's holder.
+//! No `note_files` row is written anywhere else
 //! (`tests::note_files_is_written_only_through_the_lane`).
 
 use std::path::Path;
@@ -98,7 +100,8 @@ struct RowState {
     vault: Arc<Vault>,
     files: NoteFiles,
     index: PathIndex,
-    lock: RowsLock,
+    /// Shared with a lane that waits for it outside the state.
+    lock: Arc<RowsLock>,
     /// `PRAGMA data_version` of the writer when this process last looked ([`cross`]).
     seen: i64,
     settle: Option<Settle>,
@@ -156,7 +159,7 @@ impl RowOwner {
             vault,
             files,
             index,
-            lock: RowsLock::open(root),
+            lock: Arc::new(RowsLock::open(root)),
             seen,
             settle: None,
         });
@@ -210,23 +213,39 @@ impl RowOwner {
     }
 
     pub(super) fn lane(&self) -> Result<Lane<'_>, RowError> {
-        let turn = self.line.wait();
-        let guard = self.lock();
-        let Some(state) = guard.as_ref() else {
-            return Err(RowError::Closed);
-        };
-        let held = state
-            .lock
-            .hold(Duration::from_millis(self.wait_ms.load(Ordering::Relaxed)))?;
-        let mut lane = Lane {
-            guard,
-            held,
-            _turn: turn,
-            applied: &self.applied,
-            walked: &self.walked,
-        };
+        let mut lane = self.lane_held()?;
         lane.catch_up()?;
         Ok(lane)
+    }
+
+    /// The lane before its catch-up: the line, then `rows.lock`, waited for outside the state,
+    /// then the state, still the session whose lock was taken.
+    fn lane_held(&self) -> Result<Lane<'_>, RowError> {
+        let turn = self.line.wait();
+        let wait = Duration::from_millis(self.wait_ms.load(Ordering::Relaxed));
+        loop {
+            let (session, lock) = {
+                let guard = self.lock();
+                let state = guard.as_ref().ok_or(RowError::Closed)?;
+                (state.session, state.lock.clone())
+            };
+            let held = lock.hold(wait)?;
+            let guard = self.lock();
+            match guard.as_ref().map(|state| state.session == session) {
+                None => return Err(RowError::Closed),
+                Some(true) => {
+                    return Ok(Lane {
+                        guard,
+                        _held: held,
+                        _turn: turn,
+                        applied: &self.applied,
+                        walked: &self.walked,
+                    });
+                }
+                // Another open came in during the wait: its own lock is the one to hold.
+                Some(false) => {}
+            }
+        }
     }
 
     /// The takers waiting for the lane behind its holder.
@@ -323,8 +342,8 @@ impl RowOwner {
 /// The lane, held: one event's or one app operation's worth of row writes.
 pub(crate) struct Lane<'a> {
     guard: MutexGuard<'a, Option<RowState>>,
-    /// `rows.lock`, let go when the lane drops ([`cross`]).
-    held: Held,
+    /// `rows.lock`, let go when the lane drops, after the state ([`cross`]).
+    _held: Held,
     /// Dropped after `guard`: the next in line takes the rows once they are free.
     _turn: Turn<'a>,
     applied: &'a broadcast::Sender<Applied>,
