@@ -1,0 +1,64 @@
+name: exp memry-core crate-type timing
+
+# Temporary A/B for PR #6122, deleted before anything merges: memry-core's own compile time with
+# crate-type lib against lib,staticlib,cdylib, on the same runner, alternating, deps already built.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/exp-core-timing.yml
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTFLAGS: -D warnings
+  CARGO_INCREMENTAL: '0'
+
+jobs:
+  timing:
+    name: timing (${{ matrix.os }}, ${{ matrix.profile }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2022]
+        profile: [dev, release]
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+    defaults:
+      run:
+        shell: bash
+        working-directory: crates
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.98.1'
+      - name: Install NASM
+        if: runner.os == 'Windows'
+        uses: ilammy/setup-nasm@72793074d3c8cdda771dba85f6deafe00623038b # v1.5.2
+      - name: Install mold
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+      - uses: ./.github/actions/libsodium-dist
+      - name: Build dependencies
+        run: cargo build -p memry-core --lib --features markdown,vec --profile ${{ matrix.profile }}
+      - name: A/B memry-core
+        run: |
+          parse='const s=require("fs").readFileSync(process.argv[1],"utf8");const d=JSON.parse(s.match(/const UNIT_DATA = (\[[\s\S]*?\]);/)[1]);const u=d.find(x=>x.name==="memry-core");console.log(u.duration.toFixed(1))'
+          for i in 1 2 3; do
+            for ct in lib lib,staticlib,cdylib; do
+              touch memry-core/src/lib.rs
+              start=$(date +%s)
+              cargo rustc -p memry-core --lib --features markdown,vec --profile ${{ matrix.profile }} --crate-type "$ct" --timings 2>&1 | tail -2
+              wall=$(( $(date +%s) - start ))
+              unit=$(node -e "$parse" target/cargo-timings/cargo-timing.html)
+              echo "RESULT ${{ matrix.os }} ${{ matrix.profile }} run=$i crate-type=$ct unit=${unit}s wall=${wall}s" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          done
+          ls -la target/${{ matrix.profile == 'dev' && 'debug' || 'release' }}/ | grep -i memry_core || true
