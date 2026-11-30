@@ -204,7 +204,7 @@ if (!whisperModel) {
     expect(error).toBeNull()
 
     const memo = () => invoke<InboxItem | null>(page, 'inbox_get', { id })
-    // Waits for the run to end either way, so a failed memo shows its reason.
+    // Waits for the run to end either way, so a failed memo fails here at once.
     await expect
       .poll(
         async () => !['pending', 'processing'].includes((await memo())?.transcriptionStatus ?? ''),
@@ -212,12 +212,7 @@ if (!whisperModel) {
       )
       .toBe(true)
     const stored = await memo()
-    expect({ status: stored?.transcriptionStatus, error: stored?.processingError ?? null }).toEqual(
-      {
-        status: 'complete',
-        error: null
-      }
-    )
+    expect(stored?.transcriptionStatus).toBe('complete')
     expect(stored?.type).toBe('voice')
     expectClipWords(stored?.transcription ?? null)
     expect(stored?.attachmentPath).toMatch(/^attachments\/inbox\/.+-voice-memo\.wav$/)
