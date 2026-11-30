@@ -77,7 +77,9 @@ fn split_edges(text: &str) -> (String, String, String) {
     edge[chars.len()] = true;
     for at in (start..chars.len()).rev() {
         edge[at] = (is_js_whitespace(chars[at]) && edge[at + 1])
-            || (starts_with_at(&chars, at, "<br>") && edge[at + 4])
+            || (starts_with_at(&chars, at, "<br>")
+                && chars[..at].iter().rev().take_while(|&&c| c == '\\').count() % 2 == 0
+                && edge[at + 4])
             || (starts_with_at(&chars, at, "\\\n")
                 && quote_marker_stops(&chars, at + 2)
                     .iter()
