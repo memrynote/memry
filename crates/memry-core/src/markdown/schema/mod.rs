@@ -13,6 +13,7 @@ pub mod emphasis_spell;
 pub mod empty_blocks;
 pub mod empty_links;
 pub mod html_comment;
+pub mod html_export;
 pub mod inline_token_promote;
 pub mod lift_images;
 pub mod link_code_spans;

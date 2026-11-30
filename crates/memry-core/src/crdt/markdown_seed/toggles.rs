@@ -105,7 +105,7 @@ fn flush(buffer: &mut Vec<String>, segments: &mut Vec<Segment>) {
 
 /// `TOGGLE_OPEN_LINE_REGEX`, `/^<details\s+data-memry-toggle(\s+open)?>$/`:
 /// whether the toggle is open.
-fn open_line(line: &str) -> Option<bool> {
+pub(crate) fn open_line(line: &str) -> Option<bool> {
     let rest = line.strip_prefix("<details")?;
     let rest = rest.trim_start_matches(is_js_whitespace);
     if rest.len() == line.len() - "<details".len() {
@@ -120,12 +120,12 @@ fn open_line(line: &str) -> Option<bool> {
 }
 
 /// `TOGGLE_SUMMARY_LINE_REGEX`, `/^<summary>(.*)<\/summary>$/`.
-fn summary_line(line: &str) -> Option<&str> {
+pub(crate) fn summary_line(line: &str) -> Option<&str> {
     line.strip_prefix("<summary>")?.strip_suffix("</summary>")
 }
 
 /// `DETAILS_OPEN_LINE_REGEX`, `/^<details(?:\s[^>]*)?>$/`.
-fn details_open_line(line: &str) -> bool {
+pub(crate) fn details_open_line(line: &str) -> bool {
     let Some(rest) = line
         .strip_prefix("<details")
         .and_then(|rest| rest.strip_suffix('>'))

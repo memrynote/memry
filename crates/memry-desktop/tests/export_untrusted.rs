@@ -375,16 +375,20 @@ fn an_empty_vault_path_is_no_vault() {
 }
 
 #[test]
-fn script_in_a_note_is_held_by_the_documents_policy() {
+fn script_in_a_note_is_exported_as_text_under_the_documents_policy() {
     let html = render(
-        "<script>alert(1)</script>\n\n[x](javascript:alert(2)) <img src=\"x\" onerror=\"alert(3)\">",
+        "<script>alert(1)</script>\n\n[x](javascript:alert(2)) <img src=\"x\" onerror=\"alert(3)\"> <iframe srcdoc=\"y\"></iframe>",
     );
     let (head, body) = html.split_at(html.find("</head>").expect("head"));
     assert!(head.contains(
         r#"<meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'">"#
     ));
-    assert!(body.contains("<script>alert(1)</script>"));
-    assert!(body.contains("href=\"javascript:alert(2)\""));
+    assert!(
+        body.contains(
+            "<p>&lt;script&gt;alert(1)&lt;/script&gt;</p>\n<p><a>x</a> <img src=\"x\"> &lt;iframe srcdoc=&quot;y&quot;&gt;&lt;/iframe&gt;</p>"
+        ),
+        "{body}"
+    );
 }
 
 #[test]
