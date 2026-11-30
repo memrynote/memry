@@ -85,7 +85,7 @@ The e2e specs are in `apps/desktop-tauri/e2e/specs/notes/`. Run one with `pnpm -
 
 ## Two renderers
 
-The Electron app still ships, so both apps keep a renderer: `apps/desktop-tauri/src/renderer` is a copy of `apps/desktop/src/renderer`. A fix for a critical renderer bug lands in both in the same PR, and the PR body names both paths. The Tauri copy differs only in the files `apps/desktop-tauri/AGENTS.md` (Dual renderer rule) lists, such as the startup files, the IPC helpers, the not-ported shim and the voice capture path. `diff -r apps/desktop/src/renderer apps/desktop-tauri/src/renderer` shows the differences. The cutover deletes the Electron copy.
+The Electron app still ships, so both apps keep a renderer: `apps/desktop-tauri/src/renderer` started as a copy of `apps/desktop/src/renderer` and has diverged since: hundreds of files differ, among them the settings pages that call Tauri commands. A fix for a critical renderer bug lands in both in the same PR, and the PR body names both paths. `diff -r apps/desktop/src/renderer apps/desktop-tauri/src/renderer` shows the differences. The cutover deletes the Electron copy.
 
 ## Native strings
 
