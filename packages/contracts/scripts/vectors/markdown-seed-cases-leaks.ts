@@ -80,6 +80,12 @@ export const MARKDOWN_SEED_LEAK_CASES: ReadonlyArray<{
     pins: 'the formula holds the tag as written; the summary link keeps its spaced address whole, with no placeholder in it'
   },
   {
+    name: 'mask in a prop: every details line spelling in a formula',
+    markdown:
+      '$$\n<details data-memry-toggle>\n$$\n\na\n\n$$\n<details data-memry-toggle open>\n$$\n\n$$\n<summary>x</summary>\n$$\n\n$$\n</details>\n$$',
+    pins: 'a toggle open line, open or not, a summary line and a closing tag inside $$ are math source as written, at the start of the note and after a paragraph: the < the seed hides on a details line no toggle claimed comes back in the latex, never a placeholder'
+  },
+  {
     name: 'a fence whose info string holds a backtick, and a span across lines',
     markdown:
       '```a`b\n[](u\nv)\n[x](y(z\nw) q)\n```\n[a](u)\n\n``[](u\nv) ```a`b\n\n# h `x\n\ny` [](u\nv)',
