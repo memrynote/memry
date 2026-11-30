@@ -2,7 +2,7 @@
 //! through a chat turn on a mock app over a real vault: every note and folder write Electron's
 //! `buildWriteTools` registers and the notes owner serves (`vault_create_note` to
 //! `vault_move_to_folder`) asks through the write gate and lands in the vault, and the app hears
-//! its effects. The tool list is Electron's (`ALL_TOOL_NAMES`, `tools/schemas.ts:792`, through
+//! its effects. The host is the one `shell::agent` builds (`agent_tools::with_app_tools`). The tool list is Electron's (`ALL_TOOL_NAMES`, `tools/schemas.ts:792`, through
 //! the generated `tools.json`), and the tools not ported yet are exactly [`UNPORTED`].
 
 use std::collections::BTreeSet;
@@ -13,10 +13,13 @@ use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::mcp::{CallContext, ToolRegistry, VaultToolHost as _};
 use memry_desktop::agent::runtime::AgentEvent;
 use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
+use memry_desktop::import::task_writes::ImportTaskWrites;
 use memry_desktop::services::image_processing::ImageService;
 use memry_desktop::session::{OpenVault, Session};
-use memry_tauri::events::NoteTagsChangedEvent;
-use memry_tauri::shell::agent_tools::with_app_writes;
+use memry_desktop::tasks::reminder_service::ReminderService;
+use memry_desktop::tasks::service::TasksService;
+use memry_tauri::events::{NoteTagsChangedEvent, TaskCreatedEvent, VaultConfigChangedEvent};
+use memry_tauri::shell::agent_tools::with_app_tools;
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
 use tauri::{AppHandle, Listener as _, Manager as _};
@@ -78,7 +81,7 @@ const UNPORTED: [&str; 48] = [
     "vault_desktop_write",
 ];
 
-/// The host `shell::agent` builds for `open`.
+/// The host `shell::agent` builds for `open`, with no PDF worker.
 fn tools(
     app: &AppHandle<MockRuntime>,
     session: Session,
@@ -89,8 +92,8 @@ fn tools(
         images: Arc::new(ImageService::new()),
         pdf: None,
     };
-    let tools = DesktopToolHost::new(session, open.vault_id.clone(), store).with_file_view(viewer);
-    with_app_writes(app, tools)
+    let tools = DesktopToolHost::new(session, open.vault_id.clone(), store);
+    with_app_tools(app, tools, viewer)
 }
 
 /// A chat whose agent calls the tools the app builds.
@@ -132,6 +135,17 @@ fn write(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Va
     answer["structuredContent"].clone()
 }
 
+/// The payloads of every `event` the app sends from now on.
+fn heard(chat: &Chat, event: &str) -> Arc<Mutex<Vec<Value>>> {
+    let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let sink = Arc::clone(&heard);
+    chat.mocked.webview.listen_any(event, move |event| {
+        let payload = serde_json::from_str(event.payload()).unwrap();
+        sink.lock().unwrap().push(payload);
+    });
+    heard
+}
+
 fn exists(vault: &Path, rel: &str) -> bool {
     vault.join(rel).exists()
 }
@@ -140,13 +154,7 @@ fn exists(vault: &Path, rel: &str) -> bool {
 fn every_ported_note_and_folder_write_asks_and_lands_in_the_vault() {
     let chat = chat();
     let vault = chat.mocked.vault.clone();
-    let tags_heard = Arc::new(Mutex::new(0));
-    let heard = Arc::clone(&tags_heard);
-    chat.mocked
-        .webview
-        .listen_any(NoteTagsChangedEvent::NAME, move |_| {
-            *heard.lock().unwrap() += 1;
-        });
+    let tags_heard = heard(&chat, NoteTagsChangedEvent::NAME);
     let conversation = chat.create();
 
     let folder = write(
@@ -172,7 +180,7 @@ fn every_ported_note_and_folder_write_asks_and_lands_in_the_vault() {
     let id = note["id"].as_str().unwrap().to_owned();
     assert!(exists(&vault, "Work/Plan.md"));
     chat.wait("the tags of the new note", |_| {
-        *tags_heard.lock().unwrap() > 0
+        !tags_heard.lock().unwrap().is_empty()
     });
 
     write(
@@ -227,6 +235,75 @@ fn every_ported_note_and_folder_write_asks_and_lands_in_the_vault() {
         json!({ "path": "Projects" }),
     );
     assert!(!exists(&vault, "Projects"));
+}
+
+#[test]
+fn a_write_announces_the_settings_and_the_tasks_it_changed() {
+    let chat = chat();
+    let vault = chat.mocked.vault.clone();
+    let open = chat.mocked.session().current().unwrap();
+    let store = chat.mocked.store.clone();
+    // The project a checklist's tasks go to.
+    ImportTaskWrites::new(
+        TasksService::open(&open, store.clone()).unwrap(),
+        ReminderService::open(&open, store),
+        |_| {},
+    )
+    .create_project("Work")
+    .unwrap();
+    open.vault
+        .app_settings(chat.mocked.store.clone())
+        .unwrap()
+        .set_path("editor.convertAgentChecklistsToTasks", json!(true))
+        .unwrap();
+    let settings_heard = heard(&chat, VaultConfigChangedEvent::NAME);
+    let tasks_heard = heard(&chat, TaskCreatedEvent::NAME);
+    let conversation = chat.create();
+
+    write(
+        &chat,
+        &conversation,
+        "vault_create_folder",
+        json!({ "path": "Life" }),
+    );
+    // The journal's days live in a folder under it from here on.
+    let config = vault.join(".memry/config.json");
+    let mut settings: Value = std::fs::read_to_string(&config)
+        .map_or_else(|_| json!({}), |text| serde_json::from_str(&text).unwrap());
+    settings["journalFolder"] = json!("Life/Daily");
+    std::fs::write(&config, settings.to_string()).unwrap();
+    write(
+        &chat,
+        &conversation,
+        "vault_rename_folder",
+        json!({ "old_path": "Life", "new_path": "Home" }),
+    );
+    chat.wait("the journal folder that followed the rename", |_| {
+        settings_heard
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|settings| settings["journalFolder"] == "Home/Daily")
+    });
+
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_create_note",
+        json!({ "title": "Calls", "content_markdown": "- [ ] Call Ana\n" }),
+    );
+    let created = note["created_tasks"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    assert_eq!(created.len(), 1, "{note}");
+    chat.wait("the task the checklist became", |_| {
+        tasks_heard
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|task| task["id"] == created[0]["id"])
+    });
 }
 
 #[test]

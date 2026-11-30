@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use memry_desktop::agent::tools::{DesktopToolHost, NoteWriteEvents, NoteWrites};
+use memry_desktop::agent::tools::{DesktopToolHost, FileViewer, NoteWriteEvents, NoteWrites};
 use memry_desktop::import::task_writes::ImportWriteEvent;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::vault::config::VaultConfig;
@@ -15,8 +15,19 @@ use tauri::{AppHandle, Manager, Runtime};
 use crate::commands::import::announce_import_write;
 use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
 
+/// `tools` as the open vault's agent gets them: `vault_view_file` over `viewer`, and the note
+/// and folder writes over the app's notes owner. `shell::agent` and the tests build the agent's
+/// host through here only.
+pub fn with_app_tools<R: Runtime>(
+    app: &AppHandle<R>,
+    tools: DesktopToolHost,
+    viewer: FileViewer,
+) -> DesktopToolHost {
+    with_app_writes(app, tools.with_file_view(viewer))
+}
+
 /// `tools` with the note and folder writes over the app's notes owner.
-pub fn with_app_writes<R: Runtime>(app: &AppHandle<R>, tools: DesktopToolHost) -> DesktopToolHost {
+fn with_app_writes<R: Runtime>(app: &AppHandle<R>, tools: DesktopToolHost) -> DesktopToolHost {
     let Some(notes) = app.try_state::<Arc<NotesService>>() else {
         tracing::warn!(
             scope = "AgentRuntime",

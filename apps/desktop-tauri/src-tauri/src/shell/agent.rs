@@ -97,9 +97,8 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             tools_session.clone(),
             open.vault_id.clone(),
             identity.clone(),
-        )
-        .with_file_view(viewer.clone());
-        let tools = agent_tools::with_app_writes(&tools_app, tools);
+        );
+        let tools = agent_tools::with_app_tools(&tools_app, tools, viewer.clone());
         let registry = Arc::new(ToolRegistry::new(Arc::new(tools)));
         Some(VaultAgent::new(open.vault_id.clone(), registry, Arc::new(host)).with_store(store))
     };
