@@ -22,6 +22,13 @@
 //!   as it was built, with its Obsidian embeds resolved from the file's old path: from the new
 //!   one, `![[img/photo.png]]` names another file, and a document that holds the file would read
 //!   as ahead of it. The new text is fed at the new path.
+//! - [`Precondition::HeldOver`]: [`Precondition::Held`] for a note that embeds a file moved or
+//!   renamed since its document took it (the links to that file, `notes::link_rewrite`). The
+//!   document is compared with the embeds as they resolve now, then as they resolved before the
+//!   move: a document not fed since holds the image at its old path, and the file's
+//!   `![[Assets/img.png]]` now resolves to the new one. Under every held precondition, a
+//!   document that took an embed while it named no file holds it as text, so the embeds read
+//!   as resolving to nothing are the last comparison.
 //! - [`Precondition::Replace`]: [`Precondition::Held`]'s guard, for an edit that writes over the
 //!   user's text (a template applied, `notes:apply-template`). A body it changes is kept as a
 //!   version of the whole file first, as a save keeps one.
@@ -271,7 +278,10 @@ impl AppEdit {
             _ => None,
         };
         let own = match precondition {
-            Precondition::Held | Precondition::HeldAt(_) | Precondition::Replace => {
+            Precondition::Held
+            | Precondition::HeldAt(_)
+            | Precondition::HeldOver(_)
+            | Precondition::Replace => {
                 if row.content_hash.is_none() {
                     return Ok(Edited::Kept(Kept::NotRead));
                 }
@@ -282,7 +292,11 @@ impl AppEdit {
                     Precondition::HeldAt(path) => path,
                     _ => &row.path,
                 };
-                let held = self.document_held(note_id, built_at, read, &parsed.frontmatter);
+                let moved = match precondition {
+                    Precondition::HeldOver(moved) => Some(moved),
+                    _ => None,
+                };
+                let held = self.document_held(note_id, built_at, moved, read, &parsed.frontmatter);
                 match held.map_err(AppEditError::from)? {
                     Ok(mark) => compared_at = Some(mark),
                     Err(kept) => return Ok(Edited::Kept(kept)),
@@ -335,7 +349,7 @@ impl AppEdit {
         let body_changed = next_body != read_body;
         let body_moved = own.is_none() || body_changed || restore;
         let keeps = match precondition {
-            Precondition::Held | Precondition::HeldAt(_) => false,
+            Precondition::Held | Precondition::HeldAt(_) | Precondition::HeldOver(_) => false,
             Precondition::Replace | Precondition::SaveOver(..) | Precondition::Restore(_) => {
                 body_changed
             }

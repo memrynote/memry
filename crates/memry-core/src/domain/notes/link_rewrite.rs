@@ -320,6 +320,8 @@ fn text_step(n: usize) {
 /// starts before the bracket it stopped at, so the scan resumes there.
 ///
 /// A link the new name would turn into another link is left as it was (see [`spells_another`]).
+/// An embed `![[target]]` is the link `[[target]]` after a `!`, as the reference's regex reads
+/// it, so it follows as the link does (#6105).
 pub fn rewrite_text(
     text: &str,
     note_id: &str,
@@ -538,6 +540,24 @@ mod tests {
             Some("Sprint #5")
         );
         assert_eq!(rewrite("Sprint #4", &renamed, true), None);
+    }
+
+    #[test]
+    fn an_embed_follows_as_the_link_inside_it() {
+        let names = |folder: &str| LinkNames {
+            title: "img".to_owned(),
+            folder: Some(folder.to_owned()),
+            markdown: false,
+            file_stem: Some(format!("{folder}/img.png")),
+        };
+        let text = "![[Assets/img.png|300]], ![[img.png]] and [[Assets/img.png]]\n";
+        let moved = rewrite_text(text, "img", &names("Assets"), &names("Shelf"), |_| {
+            Ok(false)
+        });
+        assert_eq!(
+            moved.expect("no storage").as_deref(),
+            Some("![[Shelf/img.png|300]], ![[img.png]] and [[Shelf/img.png]]\n")
+        );
     }
 
     #[test]
