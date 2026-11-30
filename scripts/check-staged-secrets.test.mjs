@@ -148,6 +148,23 @@ describe('check-staged-secrets Rust declarations', () => {
     assert.deepEqual(rustRules('    secret_key: &mut Vec<u8>,'), [])
   })
 
+  it('ignores a secret-named Rust field whose type carries a lifetime', () => {
+    assert.deepEqual(rustRules("    pub token: &'a str,"), [])
+    assert.deepEqual(rustRules("    pub signing_secret_key: &'a [u8],"), [])
+    assert.deepEqual(rustRules("    token: &'static str,"), [])
+    assert.deepEqual(rustRules("    secret: Cow<'a, str>,"), [])
+    assert.deepEqual(rustRules("    token: &'a mut Vec<u8>,"), [])
+  })
+
+  it('still flags a quoted literal that looks like a lifetime', () => {
+    assert.deepEqual(rustRules(`    token: "&'a hunter2secretvalue",`), [
+      'high-risk-secret-assignment'
+    ])
+    assert.deepEqual(rustRules("    token: &'a hunter2secretvalue',"), [
+      'high-risk-secret-assignment'
+    ])
+  })
+
   it('ignores a Rust path expression whose head carries a secret keyword', () => {
     assert.deepEqual(rustRules('        PasswordHashAlgorithm::Argon2id13,'), [])
   })
