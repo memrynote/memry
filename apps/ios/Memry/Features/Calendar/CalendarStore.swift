@@ -38,6 +38,9 @@ final class CalendarStore {
     private(set) var showNotesOnCalendar = false
     private(set) var hasLoaded = false
     private(set) var loading: Set<CalendarWindow> = []
+    /// Bumped each time every cached window was re-read: after a load, a
+    /// write and a sync pass. The Live Activity reconciles on it.
+    private(set) var refreshes = 0
 
     // MARK: State
 
@@ -190,6 +193,7 @@ final class CalendarStore {
 
     func refreshAllWindows() async {
         for window in windowOrder { await fetch(window) }
+        refreshes += 1
     }
 
     func refreshSources() async {

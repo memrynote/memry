@@ -14,6 +14,7 @@ struct MemryWidgetsBundle: WidgetBundle {
         TaskProgressWidget()
         UpNextWidget()
         InboxWidget()
+        EventLiveActivity()
         MemryControls().body
     }
 }

@@ -72,6 +72,8 @@ final class CalendarBackgroundRefresh {
         Log.sync.info("a background calendar refresh started")
         await store.sync(forceProviders: false)
         _ = await store.refreshFeeds()
+        // #4938: an activity whose event is over leaves the Lock Screen.
+        await EventActivities.endEnded(at: Date())
     }
 
     /// The calendar `VaultCalendarScope` builds, over a vault opened with no

@@ -92,8 +92,9 @@ struct UpNextPage: Equatable {
     /// timed item begun on an earlier day that lasts over a day, a hotel
     /// stay, comes only after those; one that lasts a day at most, a flight
     /// overnight, does not. A later day's is its first all-day item, else
-    /// its first timed.
-    private static func first(_ rows: [UpNextRow], todayStart: Date?) -> UpNextRow? {
+    /// its first timed. The Live Activity picks its event from today's
+    /// timed events with this rule too (`EventActivityRules`).
+    static func first(_ rows: [UpNextRow], todayStart: Date?) -> UpNextRow? {
         let timed = rows.filter { !$0.item.isAllDay }
         let earliest = { (rows: [UpNextRow]) in rows.min { $0.item.startAt < $1.item.startAt } }
         let allDay = rows.first { $0.item.isAllDay }

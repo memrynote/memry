@@ -65,6 +65,7 @@ struct CalendarSettingsScreen: View {
             } footer: {
                 Text(CalendarCopy.showNotesFooter)
             }
+            CalendarLiveActivitySection()
             Section {
                 ForEach(datePropertyNames, id: \.self) { name in
                     Toggle(name, isOn: Binding(
