@@ -21,7 +21,7 @@ pub(crate) use placement::place_linked_downloads;
 use std::collections::HashSet;
 use std::fmt::Display;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
 use memry_core::api::auth::AuthSession;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
@@ -42,6 +42,10 @@ use crate::sync::events::OnSyncEvent;
 /// do.
 pub type AutoDownload = Arc<dyn Fn() -> bool + Send + Sync>;
 
+/// Records the row of a pulled file note that has none (the vault tier's
+/// `place_file_note`), on a blocking thread; called with the note's id.
+pub type FileNoteRows = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// The open vault's attachment drivers and pull observer.
 #[derive(Clone)]
 pub struct AttachmentSync {
@@ -61,6 +65,9 @@ struct Inner {
     paused: AtomicBool,
     online: AtomicBool,
     running: Mutex<Option<Running>>,
+    /// Asked before a file note's own file is downloaded: a note pulled on a fresh device has
+    /// no row naming its file, and the download needs one to land on (#6139).
+    file_note_rows: OnceLock<FileNoteRows>,
 }
 
 /// What the drivers of one open driver share.
@@ -106,10 +113,19 @@ impl AttachmentSync {
             paused: AtomicBool::new(false),
             online: AtomicBool::new(reachability.current() != Reachable::Offline),
             running: Mutex::new(None),
+            file_note_rows: OnceLock::new(),
         });
         // Weak: the reachability source keeps its observers for good.
         reachability.observe(Arc::new(Network(Arc::downgrade(&inner))));
         Self { inner }
+    }
+
+    /// Names the file of a pulled file note before its own file is downloaded (#6139).
+    pub fn with_file_note_rows(self, rows: FileNoteRows) -> Self {
+        if self.inner.file_note_rows.set(rows).is_err() {
+            tracing::warn!("attachment sync: the file note rows were set twice; the first stays");
+        }
+        self
     }
 
     /// The pull observer, registered with the driver from its open on.
