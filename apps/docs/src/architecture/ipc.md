@@ -150,7 +150,7 @@ Two main-process handshakes need an _answer_ from one specific window rather tha
 
 ## Tauri app
 
-The Tauri app (`apps/desktop-tauri`) has no preload and no Zod check at the boundary. The renderer calls generated functions, `commands.*` in `src/generated/bindings.ts`, and each one invokes a `#[tauri::command]` in `src-tauri/src/commands/<domain>.rs`. A command parses its arguments, calls one service method in `crates/memry-desktop` and maps the error. `pnpm ipc:generate` writes the bindings from the Rust types, and `pnpm ipc:check` fails when they are stale. [Desktop on Tauri](/contribute/desktop-tauri#add-a-command) shows how to add a command.
+The Tauri app (`apps/desktop-tauri`) has no preload and no Zod check at the boundary. The renderer calls generated functions, `commands.*` in `src/generated/bindings.ts`, and each one invokes a `#[tauri::command]` in `src-tauri/src/commands/<domain>.rs`. A command parses its arguments, calls one service method in `crates/memry-desktop` and maps the error. `pnpm ipc:generate` writes the bindings from the Rust types, and `pnpm ipc:check` fails when they are stale. [Desktop app (Tauri)](/contribute/desktop-tauri#add-a-command) shows how to add a command.
 
 A command name is the Electron channel name with `:` and `-` turned into `_` and camelCase into snake_case: `notes:set-local-only` is `notes_set_local_only`, and `journal:getEntry` is `journal_get_entry`. The renderer's services (`src/renderer/src/services/notes-service.ts`, `journal-service.ts`, `tags-service.ts` and the others) keep the Electron method names and shapes, so components did not change. A call no step has ported yet still goes to `window.api`, which rejects it with `NotPortedError`.
 
