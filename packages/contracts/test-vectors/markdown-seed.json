@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 237
+    "caseCount": 238
   },
   "cases": [
     {
@@ -1391,6 +1391,12 @@
       "pins": "the formula holds the tag as written; the summary link keeps its spaced address whole, with no placeholder in it",
       "markdown": "$$\n<details>\n$$\n\n<details>\n<summary>[a](<1 v>)</summary>\n\nx\n\n</details>",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element mathBlock latex=\"<details>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"<details>\"\n3 element hardBreak\n3 text \"<summary>\"\n3 text \"a\" link={\"href\":\"<1 v>\"}\n3 text \"</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\""
+    },
+    {
+      "name": "mask in a prop: every details line spelling in a formula",
+      "pins": "a toggle open line, open or not, a summary line and a closing tag inside $$ are math source as written, at the start of the note and after a paragraph: the < the seed hides on a details line no toggle claimed comes back in the latex, never a placeholder",
+      "markdown": "$$\n<details data-memry-toggle>\n$$\n\na\n\n$$\n<details data-memry-toggle open>\n$$\n\n$$\n<summary>x</summary>\n$$\n\n$$\n</details>\n$$",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element mathBlock latex=\"<details data-memry-toggle>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element mathBlock latex=\"<details data-memry-toggle open>\"\n1 element blockContainer\n2 element mathBlock latex=\"<summary>x</summary>\"\n1 element blockContainer\n2 element mathBlock latex=\"</details>\""
     },
     {
       "name": "a fence whose info string holds a backtick, and a span across lines",
