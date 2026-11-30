@@ -53,13 +53,13 @@ fn token_prefix() -> &'static str {
 /// `[start, end)` of a hidden range, in characters of the scanned text: one
 /// character for a lone `<`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Span {
-    pub(super) start: usize,
-    pub(super) end: usize,
+pub(crate) struct Span {
+    pub(crate) start: usize,
+    pub(crate) end: usize,
     /// A tag the editor handles that the text spells literally: its `<` is
     /// escaped. In a note a backslash stands at `start - 1` and is no part of
     /// the text; in the text of a run, the writer puts one there.
-    pub(super) escaped: bool,
+    pub(crate) escaped: bool,
 }
 
 impl Span {
@@ -262,7 +262,7 @@ fn scan_line(
 /// The hidden ranges of `text`, in order. In `markdown` mode `text` is a note
 /// and its fences, code spans, backslash escapes and link addresses are read;
 /// in text mode it is the characters of a text run, which the writer spells.
-pub(super) fn scan(text: &str, markdown: bool) -> Vec<Span> {
+pub(crate) fn scan(text: &str, markdown: bool) -> Vec<Span> {
     let mut spans = Vec::new();
     if !text.contains('<') {
         return spans;

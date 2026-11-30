@@ -58,6 +58,7 @@ fn serialize_seed(input: &Json) -> Result<Option<String>, String> {
         serializer: &BlockNoteSerializer,
         html_comments: true,
         lossless_blocks: true,
+        literal_html: true,
     };
     let writing = input.get("writing").and_then(read_writing_frontmatter);
     let seed = prepare_fragment_seed(

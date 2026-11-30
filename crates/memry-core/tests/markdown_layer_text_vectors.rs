@@ -201,14 +201,16 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
             })
         }
 
-        "hardBreaks.maskHardBreaks" => to_json(&hard_breaks::mask_hard_breaks(s(0)?))?,
+        "hardBreaks.maskHardBreaks" => {
+            to_json(&hard_breaks::mask_hard_breaks(s(0)?, Default::default()))?
+        }
         "hardBreaks.unmaskHardBreaks" => Json::String(hard_breaks::unmask_hard_breaks(s(0)?)),
         "hardBreaks.restoreHardBreakSpelling" => Json::String(
             hard_breaks::restore_hard_break_spelling(s(0)?, &strings(args, 1)?),
         ),
         "hardBreaks.hasHardBreakToken" => Json::Bool(hard_breaks::has_hard_break_token(s(0)?)),
         "hardBreaks.maskThenUnmask" => {
-            let masked = hard_breaks::mask_hard_breaks(s(0)?);
+            let masked = hard_breaks::mask_hard_breaks(s(0)?, Default::default());
             json!({
                 "masked": masked,
                 "prose": hard_breaks::unmask_hard_breaks(&masked.markdown),

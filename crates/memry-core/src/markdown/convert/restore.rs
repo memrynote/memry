@@ -151,7 +151,9 @@ pub fn doc_to_markdown<T: ReadTxn>(
     // every comment, so the source is read the same way.
     // A record from before lossless blocks sits beside tables cut and quotes
     // flattened the old way: read the same way, a cut row or a flat quote is
-    // unchanged and keeps the file's bytes.
+    // unchanged and keeps the file's bytes. One from before raw HTML stayed
+    // text sits beside a document that dropped `<kbd>` and `<sup>`, so the
+    // source is read as text only if the document kept it so.
     let mut canonicalize = |markdown: &str| {
         canonical_markdown(
             env,
@@ -159,6 +161,7 @@ pub fn doc_to_markdown<T: ReadTxn>(
             options.note_path,
             record.html_comments,
             record.lossless_blocks,
+            record.literal_html,
         )
     };
     let restored = restore_markdown_source(&canonical, Some(&source), &mut canonicalize);

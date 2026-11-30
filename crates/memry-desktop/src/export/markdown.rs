@@ -4,7 +4,9 @@
 
 use std::sync::LazyLock;
 
-use memry_core::markdown::shared::markdown_code::{mask_markdown_code, replace_markdown_comments};
+use memry_core::markdown::shared::markdown_code::{
+    LegacyReading, mask_markdown_code, replace_markdown_comments,
+};
 use regex::Regex;
 
 use super::footnotes::scan_footnotes;
@@ -24,7 +26,7 @@ pub(super) fn markdown_to_html(markdown: &str) -> String {
         },
         "&lt;!--",
         "&lt;!--",
-        false,
+        LegacyReading::default(),
     );
     let (body, notes) = render_footnotes(&replace_prose_wiki_links(&uncommented));
     render_markdown(&body) + &notes
@@ -100,7 +102,9 @@ fn render_inline_run(lines: &[&str]) -> String {
 /// it has bytes, so byte offsets match the source. The core's mask keeps
 /// UTF-16 lengths, as the TypeScript does.
 pub(super) fn byte_mask(markdown: &str) -> String {
-    let masked: Vec<u16> = mask_markdown_code(markdown).encode_utf16().collect();
+    let masked: Vec<u16> = mask_markdown_code(markdown, LegacyReading::default())
+        .encode_utf16()
+        .collect();
     let mut out = String::with_capacity(markdown.len());
     let mut at = 0;
     let mut units = [0u16; 2];

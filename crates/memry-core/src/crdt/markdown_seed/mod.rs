@@ -87,7 +87,7 @@ mod mentions;
 mod nesting;
 mod prepare;
 mod props;
-mod raw_html;
+pub(crate) mod raw_html;
 mod roundtrip;
 mod run_writer;
 mod runs;

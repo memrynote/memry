@@ -41,6 +41,8 @@ pub struct SeedEnv<'a> {
     pub html_comments: bool,
     /// False reads blocks as builds before lossless blocks did.
     pub lossless_blocks: bool,
+    /// False reads raw HTML as builds before it stayed text did (#5939).
+    pub literal_html: bool,
 }
 
 /// `withLfLineEndings`: the parse reads a `\r` as a space, so a CRLF file
@@ -72,6 +74,7 @@ pub fn prepare_fragment_seed(
         serializer: env.serializer,
         html_comments: env.html_comments,
         lossless_blocks: env.lossless_blocks,
+        literal_html: env.literal_html,
     };
     let mut blocks = parser.markdown_to_blocks(&source, note_path)?;
     // `((mention:…))` becomes a `linkMention` node here, once, in the doc every

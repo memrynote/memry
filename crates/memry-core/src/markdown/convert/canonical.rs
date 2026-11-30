@@ -167,6 +167,7 @@ pub fn canonical_markdown(
     note_path: Option<&str>,
     html_comments: bool,
     lossless_blocks: bool,
+    literal_html: bool,
 ) -> Option<String> {
     let scratch = Doc::with_options(Options {
         offset_kind: OFFSET_KIND,
@@ -179,6 +180,7 @@ pub fn canonical_markdown(
         serializer: &BlockNoteSerializer,
         html_comments,
         lossless_blocks,
+        literal_html,
     };
     let prepared = prepare_fragment_seed(&seed_env, markdown, note_path, None).ok()?;
     {

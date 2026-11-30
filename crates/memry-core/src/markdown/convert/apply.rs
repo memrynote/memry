@@ -110,6 +110,7 @@ pub fn seed_fragment(
         serializer: &BlockNoteSerializer,
         html_comments: true,
         lossless_blocks: true,
+        literal_html: true,
     };
     let Ok(prepared) = prepare_fragment_seed(&seed_env, markdown, note_path, writing) else {
         return false;
@@ -186,6 +187,7 @@ pub fn replace_doc_body(
         serializer: &BlockNoteSerializer,
         html_comments: true,
         lossless_blocks: true,
+        literal_html: true,
     };
     let Ok(mut prepared) = prepare_fragment_seed(&seed_env, markdown, note_path, writing) else {
         return ReplaceOutcome::Failed;

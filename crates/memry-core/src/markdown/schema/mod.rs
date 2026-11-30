@@ -16,6 +16,8 @@ pub mod link_destinations;
 pub mod link_mention_normalize;
 pub mod markdown_escapes;
 pub mod parse_markdown;
+mod parse_repair;
 pub mod quote;
+pub mod raw_html;
 pub mod table_width;
 pub mod token_masking;
