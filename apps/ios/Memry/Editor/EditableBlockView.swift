@@ -614,10 +614,11 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
     /// in the focused block), the keyboard is told the text changed, so it
     /// drops the context it holds: with that context stale, its next keys
     /// replaced the wrong range and deleted bytes (VERIFY-4700). The caret
-    /// moves with the text around it. An IME composition is never drawn
-    /// over: the render waits for the next update (`stale`).
+    /// moves with the text around it. An IME composition or a camera scan is
+    /// never drawn over: the render waits for the next update (`stale`),
+    /// or for the scan's end, which puts back the text it started on.
     func render() {
-        guard textView.markedTextRange == nil else {
+        guard textView.markedTextRange == nil, !textView.cameraScanning else {
             stale = true
             return
         }
