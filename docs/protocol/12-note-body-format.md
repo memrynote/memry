@@ -126,7 +126,9 @@ BlockNote trims it, so ` `  ` x `is the language `` ``` x ``, with or without a 
 code-span mask leaves such a line alone,`packages/editor-schema/src/inline/cell-code-spans.ts:50`, `:188`). No backtick fence can
 hold a language with a backtick, so write-back spells such a block with a tilde fence, longer than any
 run of tildes in the code, and a space before a language that opens with a tilde
-(`packages/shared/src/code-fence-language.ts:24`, `:46`, called from `apps/desktop/src/main/sync/blocknote-converter.ts`and`apps/desktop/src/renderer/src/components/note/content-area/markdown-utils.ts` `serializeBlocks`); a reader
+(`packages/shared/src/code-fence-language.ts:24`, `:46`, called from `apps/desktop/src/main/sync/blocknote-converter.ts`and`apps/desktop/src/renderer/src/components/note/content-area/markdown-utils.ts` `serializeBlocks`;
+the Rust converter's `crates/memry-core/src/markdown/shared/code_fence_language.rs:25`, `:54`, called from
+`crates/memry-core/src/markdown/convert/serialize.rs:35`, `:43`); a reader
 takes the tilde fence as it takes any other.
 
 **Comments, and what the core follows from the parse rather than from the markdown.**
@@ -224,7 +226,8 @@ takes the tilde fence as it takes any other.
   brackets before it masks the empty-label links, reading a code span as BlockNote does, across a
   line (`packages/editor-schema/src/inline/unwritable-links.ts:45`,
   `packages/editor-schema/src/inline/code-mask.ts:38`,
-  `packages/editor-schema/src/parse-markdown.ts:412`); the core reads the same text
+  `packages/editor-schema/src/parse-markdown.ts:412`; the Rust converter's
+  `crates/memry-core/src/markdown/schema/unwritable_links.rs:55`, `crates/memry-core/src/markdown/schema/parse_markdown.rs:86`); the core's seed reads the same text
   (`crates/memry-core/src/crdt/markdown_seed/links.rs:34`,
   `crates/memry-core/src/crdt/markdown_seed/inline.rs:188`, `:285`). Seed, write, seed builds the
   document the first seed built, and the second write the bytes of the first
@@ -259,11 +262,13 @@ takes the tilde fence as it takes any other.
   as the `<` it stood for and every other token is dropped, so `[a](uMEMRYHBK<word>0;)` is written
   `[a](u)`. Text that spells a kind with no word is the author's and stays, as `MEMRYHBK0;` does
   (the rule below), and the table probe's and the link card's markers never leave the call that
-  made them. Only the writer drops tokens: a seed reads none back out of text, and the core
-  writes no markdown for a vault file, so it has no counterpart. The scan tries each `MEMRY`
+  made them. Only the writer drops tokens: a seed reads none back out of text. The Rust
+  converter drops them on the same write. The scan tries each `MEMRY`
   once, with no backtracking
   (`packages/shared/src/stale-mask-tokens.ts:106`,
   `apps/desktop/src/main/sync/blocknote-converter.ts:374`,
+  `crates/memry-core/src/markdown/shared/stale_mask_tokens.rs:117`,
+  `crates/memry-core/src/markdown/convert/canonical.rs:151`,
   `apps/desktop/src/main/sync/stale-mask-tokens.test.ts`,
   `packages/editor-schema/src/stale-mask-tokens.test.ts`).
 - **A `((date:…))` or `((mention:…))` token is its node, as desktop's seed makes it (§12.1.1.1,
@@ -612,12 +617,12 @@ the whole text to literal paragraphs (§12.1.0).
 `packages/editor-schema/src/inline/link-mention-normalize.ts:18-33`, `:42-44`, through
 `packages/editor-schema/src/inline/inline-token-promote.ts:177-223`), and so does the Rust
 converter's `prepare_fragment_seed` (`crates/memry-core/src/markdown/convert/seed.rs:76`,
-`crates/memry-core/src/markdown/schema/link_mention_normalize.rs:193`):
+`crates/memry-core/src/markdown/schema/link_mention_normalize.rs:108`):
 
 - A token is a match of `MENTION_TOKEN_REGEX`
   (`packages/editor-schema/src/inline/link-mention.ts:28`) in a text run of any block except a
   `codeBlock`, table cells and nested blocks included, whose payload `parseLinkMentionToken`
-  (`:131`, ported as `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:73`)
+  (`:131`, ported as `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:76`)
   accepts. A payload with no whitespace and no backslash is accepted when it percent-decodes to
   a non-empty string. The legacy ones are accepted too: `_ * ! ~ '` raw, as builds before #1844
   wrote them, and a stray whitespace or remark backslash, which the parse strips. A repaired
@@ -625,7 +630,7 @@ converter's `prepare_fragment_seed` (`crates/memry-core/src/markdown/convert/see
   a host. A token inside a link label stays text.
 - A token in a text run with any active style stays text
   (`packages/editor-schema/src/inline/inline-token-promote.ts:36-49`, ported as
-  `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:94-105`): code, bold, italic,
+  `crates/memry-core/src/markdown/schema/inline_token_promote.rs:28-37`): code, bold, italic,
   strikethrough, underline, or a text or background colour other than `default`. A
   `linkMention` node carries no styles, so promoting such a token would drop the backticks or
   delimiters around it on the next write-back (#4652). An unstyled token in the same paragraph
@@ -641,13 +646,13 @@ converter's `prepare_fragment_seed` (`crates/memry-core/src/markdown/convert/see
   the host the host rule gives, with its first `www.` removed wherever it sits, or to the URL
   itself when the rule gives no host
   (`packages/editor-schema/src/inline/link-mention-normalize.ts:18-21`,
-  `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:63-67`).
+  `crates/memry-core/src/markdown/schema/link_mention_normalize.rs:68-70`).
   `title`, `favicon` and `siteName` stay empty; the editor fills them in on open.
 - Text before and after the token stays in the run, with the run's styles.
 
 **Host rule.** One rule, with no IDNA, decides both the URL check of a repaired payload and the
 `domain` (`packages/editor-schema/src/inline/link-mention.ts:71-97`, ported as
-`crates/memry-core/src/markdown/schema/link_mention_normalize.rs:25-61`). Each step works on code
+`crates/memry-core/src/markdown/schema/link_mention_normalize.rs:25-66`). Each step works on code
 points:
 
 1. The URL starts with a scheme, `[A-Za-z][A-Za-z0-9+.-]*`, then `://`. The authority is what
@@ -1354,10 +1359,10 @@ two elements with one id, which Yjs orders the same on every replica.
 
 - **Read: one mark per id, the first valid element wins**
   (`packages/shared/src/critic-markup/yjs.ts:57-65`,
-  `crates/memry-core/src/markdown/convert/roots.rs:177-184`,
+  `crates/memry-core/src/markdown/convert/roots.rs:192-199`,
   `crates/memry-core/src/crdt/comments.rs:91-116`).
 - **Write: element by element** (`packages/shared/src/critic-markup/yjs.ts:80-131`,
-  `crates/memry-core/src/markdown/convert/roots.rs:217-295`). A writer deletes
+  `crates/memry-core/src/markdown/convert/roots.rs:232-310`). A writer deletes
   every element after the first valid one of an id, and the ids it no longer
   holds. It keeps, unchanged and in place, every element that fails
   validation: a newer build may have written it, as a new `kind` or a shape
@@ -1367,13 +1372,13 @@ two elements with one id, which Yjs orders the same on every replica.
 - **A writer replaces an element only for an edit.** It compares the stored
   mark, normalized as the reader normalizes it, with the mark it writes, without
   `start` and `end` (`packages/shared/src/critic-markup/yjs.ts:208-214`,
-  `crates/memry-core/src/markdown/convert/roots.rs:314-325`). Key order is not
+  `crates/memry-core/src/markdown/convert/roots.rs:329-340`). Key order is not
   a difference either. Offsets alone are never written: the window moves them
   with its typing (#4425), and a copy written only to move a mark would hide
   another device's edit of that mark under first-copy-wins. A replaced element
   keeps every top-level key the writer does not know
   (`packages/shared/src/critic-markup/yjs.ts:33-46`,
-  `crates/memry-core/src/markdown/convert/roots.rs:160-173`, `:328-341`).
+  `crates/memry-core/src/markdown/convert/roots.rs:175-188`, `:343-356`).
   Two devices that change different marks therefore merge without duplicates,
   and a later write deletes the duplicates of an earlier concurrent edit.
 - **Desktop's update path re-places marks.** After an edit outside the app,
@@ -2041,7 +2046,7 @@ aliases without linking to it. Both implementations match with one rule
 Desktop scans markdown, frontmatter split off, and first blanks code,
 comments, wiki links, markdown links and URLs to spaces of the same UTF-16
 length (`packages/shared/src/unlinked-mentions.ts:91`,
-`crates/memry-core/src/markdown/shared/mention_mask.rs:147`); offsets are
+`crates/memry-core/src/markdown/shared/mention_mask.rs:149`); offsets are
 UTF-16 units into that markdown. A linked run is a wiki link or embed
 (`!?[[…]]` holding no `[`, `]` or line break), a markdown link or image
 whose label holds none of those and whose target holds no parenthesis or white
@@ -2052,7 +2057,7 @@ to white space, `<`, `>` or a parenthesis (`packages/shared/src/unlinked-mention
 Linking the `ordinal`-th mention writes `[[Title]]` when it spells the title
 and `[[Title|text]]` otherwise, and links nothing when there is no such
 mention (`packages/shared/src/unlinked-mentions.ts:112`,
-`crates/memry-core/src/markdown/shared/mention_mask.rs:59`). The `markdown`
+`crates/memry-core/src/markdown/shared/mention_mask.rs:61`). The `markdown`
 cases of the vectors pin both. The core scans `extract_text` output on iOS.
 A source that already links to the note is a backlink and is not listed.
 Nothing is stored: the list is computed on read from the FTS index and the
