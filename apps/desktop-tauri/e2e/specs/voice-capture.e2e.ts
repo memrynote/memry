@@ -3,9 +3,10 @@
 // mono WAV the app stores and transcribes. The microphone is a fake one playing a committed WAV,
 // never a real device. The local transcription case needs the ~490 MB Whisper model, which a run
 // provides through `MEMRY_TEST_WHISPER_MODEL` (a ggml file) with a `memry-ml-worker` built with
-// `transcribe` next to the binary; other runs skip it. Electron has no voice capture spec; the
-// cases come from the #3541 work list. The inbox voice memo cases arrive with Step 27 (#3544).
-import { constants, copyFileSync, mkdirSync, readFileSync } from 'node:fs'
+// `transcribe` next to the binary; other runs skip them. Electron has no voice capture spec; the
+// cases come from the #3541 work list, and the inbox voice memo case from Step 27 (#3544): the
+// memo is stored under the vault, and its transcription job fills in the transcript.
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -13,6 +14,7 @@ import { appReady } from '../harness/app-ready'
 import type { Page } from '../harness/pw-compat/page'
 import { test, expect } from '../harness/test'
 import type { TauriApp } from '../harness/tauri-lifecycle'
+import { invoke } from '../harness/vault-commands'
 
 const CLIP = readFileSync(
   fileURLToPath(
@@ -45,7 +47,16 @@ interface WavSummary {
 interface Outcome {
   wav: string | null
   transcript: string | null
+  item: string | null
   error: string | null
+}
+
+/** The fields of `inbox_get`'s `InboxItemView` this spec reads. */
+interface InboxItem {
+  type: string
+  attachmentPath: string | null
+  transcription: string | null
+  transcriptionStatus: string | null
 }
 
 type RecordWindow = Window & {
@@ -61,6 +72,7 @@ function outcome(page: Page): Promise<Outcome> {
     return {
       wav: text('record-wav'),
       transcript: text('record-transcript'),
+      item: text('record-item'),
       error: text('record-error')
     }
   })
@@ -128,10 +140,19 @@ function seedWhisperModel(app: TauriApp, model: string): void {
 }
 
 const TRANSCRIBES = 'the local model transcribes the recording'
+const INBOX_MEMO = 'a voice memo lands in the inbox and is transcribed'
 
-// Without a model the case is registered as skipped, so it launches no app and touches no file.
-if (!whisperModel) test.skip(TRANSCRIBES, () => {})
-else
+/** Expects `transcript` to hold the clip's words. */
+function expectClipWords(transcript: string | null): void {
+  const words = (transcript ?? '').toLowerCase()
+  for (const word of ['quick', 'brown', 'fox', 'lazy', 'dog']) expect(words).toContain(word)
+}
+
+// Without a model the cases are registered as skipped, so they launch no app and touch no file.
+if (!whisperModel) {
+  test.skip(TRANSCRIBES, () => {})
+  test.skip(INBOX_MEMO, () => {})
+} else {
   test(TRANSCRIBES, async ({ app, page }) => {
     test.slow()
     seedWhisperModel(app, whisperModel)
@@ -150,6 +171,33 @@ else
       .toBe(true)
     const { transcript, error } = await outcome(page)
     expect(error).toBeNull()
-    const words = (transcript ?? '').toLowerCase()
-    for (const word of ['quick', 'brown', 'fox', 'lazy', 'dog']) expect(words).toContain(word)
+    expectClipWords(transcript)
   })
+
+  test(INBOX_MEMO, async ({ app, page, testVaultPath }) => {
+    test.slow()
+    seedWhisperModel(app, whisperModel)
+    await openRecordPage(page)
+    await recordClip(page)
+
+    await page.locator(testId('record-capture')).click()
+    await expect
+      .poll(async () => {
+        const { item, error } = await outcome(page)
+        return item !== null || error !== null
+      })
+      .toBe(true)
+    const { item: id, error } = await outcome(page)
+    expect(error).toBeNull()
+
+    const memo = () => invoke<InboxItem | null>(page, 'inbox_get', { id })
+    await expect
+      .poll(async () => (await memo())?.transcriptionStatus, { timeout: 180_000 })
+      .toBe('complete')
+    const stored = await memo()
+    expect(stored?.type).toBe('voice')
+    expectClipWords(stored?.transcription ?? null)
+    expect(stored?.attachmentPath).toMatch(/^attachments\/inbox\/.+-voice-memo\.wav$/)
+    expect(existsSync(join(testVaultPath, stored?.attachmentPath ?? ''))).toBe(true)
+  })
+}
