@@ -21,6 +21,9 @@ struct CalendarSnapshot: WidgetSnapshotFile, Equatable {
         /// Item ids (`projectionId`) in the day view's order: all-day first,
         /// then by start.
         var items: [String]
+        /// The day's first instant where the app cut it. Absent in a file of
+        /// a build before it.
+        var startAt: Date?
     }
 
     /// One item a day refers to.
@@ -48,6 +51,15 @@ struct CalendarSnapshot: WidgetSnapshotFile, Equatable {
 
     func day(_ date: String) -> Day? {
         days.first { $0.date == date }
+    }
+
+    /// With the content switch off a note property's projection id, which
+    /// holds the property's name, is written as this prefix and a number;
+    /// such an item links to its day alone.
+    static let standInPrefix = "stand-in:"
+
+    static func isStandIn(_ id: String) -> Bool {
+        id.hasPrefix(standInPrefix)
     }
 }
 

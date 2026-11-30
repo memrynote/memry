@@ -162,7 +162,8 @@ final class CalendarStore {
             let local = CalendarEventKitStore.shared.items(
                 from: CalendarDates.date(window.startAt) ?? clock(),
                 to: CalendarDates.date(window.endAt) ?? clock(),
-                zone: zone.identifier
+                zone: zone.identifier,
+                synced: sources
             )
             let unique = Self.merged(items, local: local)
             windows[window] = unique

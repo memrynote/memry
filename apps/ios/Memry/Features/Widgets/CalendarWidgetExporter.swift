@@ -10,10 +10,14 @@ import MemryCore
 // view state and never writes it, and it never fetches a feed: external
 // events are as fresh as the app's last sync pass. Only an item's title
 // reaches the app group, never its description (R12), and no title with the
-// content switch off.
+// content switch off; nor then a note property's projection id, which holds
+// the property's name. Each day keeps its first `idLimit` items, which bounds
+// the file and every widget entry built from it.
 
 struct CalendarWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.upNext]
+    /// Most items one day keeps.
+    static let idLimit = 100
     /// The defaults suite the Calendar keeps its view state in; nil is the app's.
     var defaultsSuite: String?
 
@@ -39,13 +43,20 @@ struct CalendarWidgetExporter: WidgetSnapshotExporter {
         )
         let local = CalendarEventKitStore.savedItems(from: start, to: end, zone: zone.identifier, synced: sources)
         let visible = CalendarStore.visible(CalendarStore.merged(ranged, local: local), state: state, sources: sources)
+        let showContent = context.device.showContent
+        var ids: [String: String] = [:]
         for offset in 0 ..< CalendarSnapshot.dayCount {
             let day = CalendarDates.addDays(today, offset)
-            let agenda = JournalDayScheduleItems.on(day, in: visible)
-            file.days.append(CalendarSnapshot.Day(date: day, items: agenda.map(\.projectionId)))
-            for item in agenda where file.items[item.projectionId] == nil {
-                file.items[item.projectionId] = CalendarSnapshot.Item(item, showContent: context.device.showContent)
+            let agenda = JournalDayScheduleItems.on(day, in: visible).prefix(Self.idLimit)
+            for item in agenda where ids[item.projectionId] == nil {
+                let id = showContent || !item.projectionId.hasPrefix("note:")
+                    ? item.projectionId : "\(CalendarSnapshot.standInPrefix)\(ids.count)"
+                ids[item.projectionId] = id
+                file.items[id] = CalendarSnapshot.Item(item, showContent: showContent)
             }
+            file.days.append(CalendarSnapshot.Day(
+                date: day, items: agenda.compactMap { ids[$0.projectionId] }, startAt: CalendarDates.start(of: day)
+            ))
         }
         return file
     }

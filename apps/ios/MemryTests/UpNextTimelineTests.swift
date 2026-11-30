@@ -78,6 +78,24 @@ struct UpNextTimelineTests {
         #expect(timeline.entries[0].relevance?.score == 0.4)
     }
 
+    /// The day view lists an item that runs past midnight first: a flight
+    /// tonight comes before this afternoon's standup.
+    @Test("next is today's earliest-starting timed item, not an overnight one the day lists first")
+    func overnightIsNotNext() throws {
+        let read = file(
+            ["flight": timed(at(14, 22), at(15, 6)), "standup": timed(at(14, 13), at(14, 14))],
+            days: ["2026-01-14": ["flight", "standup"], "2026-01-15": ["flight"]]
+        )
+        let timeline = UpNextTimeline.timeline(file: read, meta: meta, now: at(14, 12, 40), zone: zone)
+
+        let first = try #require(page(timeline.entries[0]))
+        #expect(first.next?.id == "standup")
+        #expect(first.restOfToday.map(\.id) == ["flight"])
+        #expect(timeline.entries[0].relevance?.score == 1)
+        let after = try #require(entry(timeline, at: at(14, 14)).flatMap(page))
+        #expect(after.next?.id == "flight")
+    }
+
     @Test("two boundaries closer than five minutes are held five minutes apart")
     func closeBoundaries() throws {
         let read = file(
@@ -180,6 +198,26 @@ struct UpNextTimelineTests {
         #expect(moduleOff.entries.first?.state.message == .moduleOff(.calendar) && moduleOff.entries.count == 1)
         #expect(missing.entries.first?.state.message == .openMemry)
         #expect(foreign.entries.first?.state.message == .openMemry)
+    }
+
+    /// A file written with content on, read after the switch went off and
+    /// before the app rewrote it.
+    @Test("with the content switch off the page draws no title, even one the file holds")
+    func contentOffHidesTitles() throws {
+        let read = file(
+            ["a": timed(at(14, 9), at(14, 10), title: "Dentist"), "r": timed(at(14, 11), nil, kind: "reminder")],
+            days: ["2026-01-14": ["a", "r"]]
+        )
+        let off = SnapshotRead.found(WidgetMeta(
+            vaultId: "vault-1", writtenAt: at(14, 8), features: .allOn, calendarWeekStartsOn: 1,
+            accentHex: "#000000", showContent: false
+        ))
+        let timeline = UpNextTimeline.timeline(file: read, meta: off, now: at(14, 8), zone: zone)
+
+        let first = try #require(page(timeline.entries[0]))
+        #expect(first.next?.item.displayTitle == UpNextCopy.event)
+        #expect(first.restOfToday.map(\.item.displayTitle) == [UpNextCopy.reminder])
+        #expect(first.next.map { UpNextCopy.inline($0.item) }?.contains("Dentist") == false)
     }
 
     @Test("a hidden title reads as what the item is, and VoiceOver reads no title where it is redacted")

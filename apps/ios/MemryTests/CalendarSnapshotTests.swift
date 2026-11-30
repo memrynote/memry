@@ -9,8 +9,10 @@ private let schemaOneSnapshot = CalendarSnapshot(
     vaultId: "vault-1",
     writtenAt: Date(timeIntervalSince1970: 1_800_000_000),
     days: [
-        CalendarSnapshot.Day(date: "2027-01-15", items: ["all", "e1"]),
-        CalendarSnapshot.Day(date: "2027-01-16", items: [])
+        CalendarSnapshot.Day(
+            date: "2027-01-15", items: ["all", "e1"], startAt: Date(timeIntervalSince1970: 1_800_000_000)
+        ),
+        CalendarSnapshot.Day(date: "2027-01-16", items: [], startAt: Date(timeIntervalSince1970: 1_800_086_400))
     ],
     items: [
         "all": CalendarSnapshot.Item(
@@ -31,7 +33,8 @@ struct CalendarSnapshotTests {
     @Test("calendar.json schema 1 keeps its key names, and a newer file with extra fields still reads")
     func schemaOne() throws {
         let group = try TemporaryGroup()
-        let schemaOne = ##"{"days":[{"date":"2027-01-15","items":["all","e1"]},{"date":"2027-01-16","items":[]}],"##
+        let schemaOne = ##"{"days":[{"date":"2027-01-15","items":["all","e1"],"startAt":"2027-01-15T08:00:00Z"},"##
+            + ##"{"date":"2027-01-16","items":[],"startAt":"2027-01-16T08:00:00Z"}],"##
             + ##""items":{"all":{"color":"#ff0000","endAt":"2027-01-16T08:00:00Z","isAllDay":true,"kind":"event","##
             + ##""startAt":"2027-01-15T08:00:00Z","title":"Offsite"},"e1":{"isAllDay":false,"kind":"reminder","##
             + ##""startAt":"2027-01-15T09:00:00Z"}},"##
@@ -49,6 +52,19 @@ struct CalendarSnapshotTests {
             .replacingOccurrences(of: #""kind":"event","#, with: #""kind":"event","location":"Room 2","#)
         let read: SnapshotRead<CalendarSnapshot> = WidgetSnapshotStore.decode(Data(newer.utf8))
         #expect(read.value == schemaOneSnapshot)
+    }
+
+    /// Builds before each day carried its start wrote no `startAt`: their
+    /// files still read, the widget then cutting days in its own time zone.
+    @Test("a schema 1 file without day starts still reads")
+    func withoutDayStarts() throws {
+        let old = ##"{"days":[{"date":"2027-01-15","items":["e1"]}],"items":{"e1":{"isAllDay":false,"##
+            + ##""kind":"reminder","startAt":"2027-01-15T09:00:00Z"}},"schema":1,"vaultId":"vault-1","##
+            + ##""writtenAt":"2027-01-15T08:00:00Z"}"##
+        let read: SnapshotRead<CalendarSnapshot> = WidgetSnapshotStore.decode(Data(old.utf8))
+        let file = try #require(read.value)
+        #expect(file.days == [CalendarSnapshot.Day(date: "2027-01-15", items: ["e1"])])
+        #expect(file.days.first?.startAt == nil)
     }
 
     @Test("a file of an unknown schema reads as incompatible, a half-written one as unreadable")

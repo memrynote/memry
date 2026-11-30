@@ -82,14 +82,13 @@ final class CalendarEventKitStore {
         let saved = Self.savedSwitches(defaults)
         let syncedTitles = Self.syncedTitles(synced)
         calendars = store.calendars(for: .event).map { calendar in
-            let duplicate = syncedTitles.contains(calendar.title.lowercased())
-            return LocalCalendar(
+            LocalCalendar(
                 id: calendar.calendarIdentifier,
                 title: calendar.title,
                 colorHex: calendar.cgColor.flatMap(Self.hex),
                 source: calendar.source.title,
-                isOn: saved[calendar.calendarIdentifier] ?? !duplicate,
-                isDuplicate: duplicate
+                isOn: Self.isOn(calendar, saved: saved, syncedTitles: syncedTitles),
+                isDuplicate: syncedTitles.contains(calendar.title.lowercased())
             )
         }
     }
@@ -101,12 +100,11 @@ final class CalendarEventKitStore {
         if let index = calendars.firstIndex(where: { $0.id == id }) { calendars[index].isOn = on }
     }
 
-    /// The window's events from the enabled calendars, as projection items.
-    func items(from: Date, to: Date, zone: String) -> [CalendarItem] {
+    /// The window's events from the calendars switched on, as projection
+    /// items. `synced` names the duplicates that start off.
+    func items(from: Date, to: Date, zone: String, synced: [CalendarSourceRecord]) -> [CalendarItem] {
         guard access == .allowed, isEnabled else { return [] }
-        let enabled = store.calendars(for: .event).filter { calendar in
-            calendars.first { $0.id == calendar.calendarIdentifier }?.isOn ?? true
-        }
+        let enabled = Self.shown(store.calendars(for: .event), defaults: defaults, synced: synced)
         guard !enabled.isEmpty else { return [] }
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
         return store.events(matching: predicate).map { event in
@@ -117,24 +115,35 @@ final class CalendarEventKitStore {
     }
 
     /// The window's events for the widget snapshot, read off the main actor
-    /// with the switches as this device saved them. A launch that has not
-    /// loaded `calendars` yet (a background write) still leaves out a
-    /// calendar turned off, or one that starts off as a duplicate of a
-    /// synced calendar.
+    /// with the same switches as the Calendar page.
     nonisolated static func savedItems(
         from: Date, to: Date, zone: String, synced: [CalendarSourceRecord], defaults: UserDefaults = .standard
     ) -> [CalendarItem] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, defaults.bool(forKey: enabledKey)
         else { return [] }
         let store = EKEventStore()
-        let saved = savedSwitches(defaults)
-        let syncedTitles = syncedTitles(synced)
-        let enabled = store.calendars(for: .event).filter { calendar in
-            saved[calendar.calendarIdentifier] ?? !syncedTitles.contains(calendar.title.lowercased())
-        }
+        let enabled = shown(store.calendars(for: .event), defaults: defaults, synced: synced)
         guard !enabled.isEmpty else { return [] }
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
         return store.events(matching: predicate).map { item($0, id: itemId($0), zone: zone) }
+    }
+
+    /// The one rule for which of this iPhone's calendars show, on the page
+    /// and in the widget: the switch this device saved, else on unless it
+    /// duplicates a synced calendar. It reads the saved switches, never
+    /// `calendars`, which only the provider screen loads.
+    nonisolated private static func shown(
+        _ calendars: [EKCalendar], defaults: UserDefaults, synced: [CalendarSourceRecord]
+    ) -> [EKCalendar] {
+        let saved = savedSwitches(defaults)
+        let syncedTitles = syncedTitles(synced)
+        return calendars.filter { isOn($0, saved: saved, syncedTitles: syncedTitles) }
+    }
+
+    nonisolated private static func isOn(
+        _ calendar: EKCalendar, saved: [String: Bool], syncedTitles: Set<String>
+    ) -> Bool {
+        saved[calendar.calendarIdentifier] ?? !syncedTitles.contains(calendar.title.lowercased())
     }
 
     nonisolated private static func savedSwitches(_ defaults: UserDefaults) -> [String: Bool] {

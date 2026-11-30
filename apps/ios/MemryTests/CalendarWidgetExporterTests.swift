@@ -1,3 +1,4 @@
+import EventKit
 import Foundation
 import MemryCore
 import Testing
@@ -71,6 +72,42 @@ private struct CalendarTestVault {
         try feed()
     }
 
+    /// A subscribed calendar with `count` short events on each of the seven
+    /// days, three minutes apart from local midnight.
+    func crowdedFeed(count: Int) throws {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = .gmt
+        format.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+        var lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//memry//test//EN"]
+        for offset in 0 ..< CalendarSnapshot.dayCount {
+            let midnight = CalendarDates.start(of: CalendarDates.addDays(today, offset))
+            for index in 0 ..< count {
+                let start = midnight.addingTimeInterval(Double(index) * 180)
+                lines += [
+                    "BEGIN:VEVENT", "UID:crowd-\(offset)-\(index)@test", "DTSTAMP:\(format.string(from: start))",
+                    "DTSTART:\(format.string(from: start))", "DTEND:\(format.string(from: start + 120))",
+                    "SUMMARY:Crowd \(index)", "END:VEVENT"
+                ]
+            }
+        }
+        let ics = (lines + ["END:VCALENDAR"]).joined(separator: "\r\n")
+        _ = try calendar.feedSubscribe(
+            url: "https://example.com/crowd.ics", title: "Crowd",
+            feed: CalendarFetchedFeed(text: ics, etag: nil, lastModified: nil),
+            zones: CalendarFeedFetcher.zones(for: ics)
+        )
+    }
+
+    /// A note titled "Secret plan" whose `name` property falls on `day`,
+    /// shown on the Calendar.
+    func noteProperty(_ name: String, on day: String) throws {
+        let writer = try vault.notesWriter(store: TaskTestKeychain())
+        let id = try writer.create(title: "Secret plan", folderPath: nil)
+        try writer.setProperty(id: id, name: name, valueJson: "\"\(day)\"")
+        setState { $0.calendarProperties = [name] }
+    }
+
     func export(showContent: Bool = true, calendarOn: Bool = true) throws -> CalendarSnapshot {
         var features = WidgetMeta.Features.allOn
         features.calendar = calendarOn
@@ -87,7 +124,6 @@ private struct CalendarTestVault {
     func dayViews() async -> [String: [String]] {
         let store = CalendarStore(core: calendar, vaultId: vaultId, filler: nil, tasks: nil)
         await store.refreshSources()
-        CalendarEventKitStore.shared.reloadCalendars(synced: store.sources)
         var result: [String: [String]] = [:]
         for offset in 0 ..< CalendarSnapshot.dayCount {
             let day = CalendarDates.addDays(today, offset)
@@ -130,6 +166,38 @@ struct CalendarWidgetExporterTests {
         #expect(titles(file, CalendarDates.addDays(vault.today, 6)) == ["Widget late call"])
         let offsite = try #require(file.items.values.first { $0.title == "Widget offsite" })
         #expect(offsite.isAllDay && offsite.kind == "event")
+        #expect(file.days.map(\.startAt) == file.days.map { CalendarDates.start(of: $0.date) })
+    }
+
+    /// The day view lists an event running past midnight first.
+    @Test("Up Next names today's earliest timed event next, in the order the exporter writes")
+    func overnightIsNotNext() throws {
+        let vault = try CalendarTestVault()
+        defer { vault.cleanUp() }
+        try vault.event("Widget standup", day: 0, hour: 13)
+        try vault.event("Widget flight", day: 0, hour: 22, minutes: 480)
+
+        let file = try vault.export()
+        let page = UpNextPage(file: file, at: vault.noon, today: vault.today, showContent: true)
+
+        #expect(titles(file, vault.today) == ["Widget flight", "Widget standup"])
+        #expect(page.next?.item.title == "Widget standup")
+    }
+
+    @Test("a crowded calendar keeps a hundred items a day and calendar.json stays small")
+    func crowdedDays() throws {
+        let vault = try CalendarTestVault()
+        defer { vault.cleanUp() }
+        try vault.crowdedFeed(count: 400)
+        let group = try TemporaryGroup()
+
+        let file = try vault.export()
+        try group.store.write(file)
+
+        #expect(file.days.allSatisfy { $0.items.count == CalendarWidgetExporter.idLimit })
+        #expect(titles(file, vault.today).first == "Crowd 0")
+        let bytes = try Data(contentsOf: group.folder.appendingPathComponent(CalendarSnapshot.fileName)).count
+        #expect(bytes < 256 * 1024, "calendar.json is \(bytes) bytes")
     }
 
     @Test("a calendar the user hides in the Calendar leaves the file; the view state is never written")
@@ -171,6 +239,79 @@ struct CalendarWidgetExporterTests {
         for secret in ["Widget", "Feed concert", "Private notes", "title"] {
             #expect(!bytes.contains(secret), "\(secret) reached the app group")
         }
+    }
+
+    /// A note property's projection id holds the property's name, which the
+    /// user typed: with content off the file and the link leave it out.
+    @Test("with the content switch off no note property name reaches the app group or a link")
+    func notePropertyNameStaysOut() throws {
+        let vault = try CalendarTestVault()
+        defer { vault.cleanUp() }
+        let day = CalendarDates.addDays(vault.today, 2)
+        try vault.noteProperty("Launch deadline", on: day)
+        let group = try TemporaryGroup()
+        let shown = try vault.export()
+        #expect(shown.day(day)?.items.contains { $0.contains("Launch deadline") } == true)
+
+        let file = try vault.export(showContent: false)
+        try group.store.write(file)
+
+        let bytes = try String(
+            contentsOf: group.folder.appendingPathComponent(CalendarSnapshot.fileName), encoding: .utf8
+        )
+        for secret in ["Launch deadline", "Secret plan"] {
+            #expect(!bytes.contains(secret), "\(secret) reached the app group")
+        }
+        let page = UpNextPage(file: file, at: vault.noon, today: vault.today, showContent: false)
+        let row = try #require(page.days.first { $0.date == day }?.rows.first)
+        #expect(row.item.kind == "note")
+        #expect(page.url(row) == AppLink(destination: .calendar(date: day, event: nil), vaultId: file.vaultId).url)
+    }
+
+    /// The Calendar page reads this iPhone's calendars before the provider
+    /// screen ever loads them; it leaves out what the widget leaves out.
+    /// Needs calendar access on the simulator:
+    /// `xcrun simctl privacy <udid> grant calendar com.memrynote.app`.
+    @Test(
+        "the widget and the Calendar page leave out the same iPhone calendars",
+        .enabled(if: EKEventStore.authorizationStatus(for: .event) == .fullAccess)
+    )
+    func eventKitParity() async throws {
+        let kit = EKEventStore()
+        let source = try #require(kit.defaultCalendarForNewEvents?.source ?? kit.sources.first)
+        let start = CalendarDates.start(of: CalendarDates.key(Date()))
+        var made: [EKCalendar] = []
+        defer { for calendar in made { try? kit.removeCalendar(calendar, commit: true) } }
+        for name in ["Shown", "Off"] {
+            let calendar = EKCalendar(for: .event, eventStore: kit)
+            calendar.title = "Widget \(name) \(UUID().uuidString.prefix(4))"
+            calendar.source = source
+            try kit.saveCalendar(calendar, commit: true)
+            made.append(calendar)
+            let event = EKEvent(eventStore: kit)
+            (event.calendar, event.title) = (calendar, "iPhone \(name)")
+            (event.startDate, event.endDate) = (start + 13 * 3600, start + 14 * 3600)
+            try kit.save(event, span: .thisEvent, commit: true)
+        }
+        let defaults = UserDefaults.standard
+        let saved = (defaults.object(forKey: "calendar.eventkit.enabled"),
+                     defaults.object(forKey: "calendar.eventkit.calendars"))
+        defer {
+            defaults.set(saved.0, forKey: "calendar.eventkit.enabled")
+            defaults.set(saved.1, forKey: "calendar.eventkit.calendars")
+            CalendarEventKitStore.shared.isEnabled = defaults.bool(forKey: "calendar.eventkit.enabled")
+        }
+        CalendarEventKitStore.shared.refreshAccess()
+        CalendarEventKitStore.shared.isEnabled = true
+        CalendarEventKitStore.shared.set(made[1].calendarIdentifier, on: false)
+        let vault = try CalendarTestVault()
+        defer { vault.cleanUp() }
+
+        let file = try vault.export()
+        let page = await vault.dayViews()[vault.today]
+
+        #expect(titles(file, vault.today) == ["iPhone Shown"])
+        #expect(file.day(vault.today)?.items == page)
     }
 
     @Test("with Calendar off the file holds no day")

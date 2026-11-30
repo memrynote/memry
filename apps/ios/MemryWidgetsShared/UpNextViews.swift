@@ -91,8 +91,8 @@ struct UpNextWidgetView: View {
                     NextLink(row: next, page: page)
                 }
                 Spacer(minLength: 0)
-                if family == .systemSmall, !page.restOfToday.isEmpty {
-                    caption(UpNextCopy.moreToday(page.restOfToday.count))
+                if family == .systemSmall, page.restOfTodayCount > 0 {
+                    caption(UpNextCopy.moreToday(page.restOfTodayCount))
                 }
             } else {
                 Spacer(minLength: 0)
@@ -106,7 +106,7 @@ struct UpNextWidgetView: View {
     private func restOfNextDay(_ page: UpNextPage) -> UpNextDay {
         let day = page.next?.day ?? page.today
         let rows = page.days.first { $0.date == day }?.rows.filter { $0.key != page.next?.key } ?? []
-        return UpNextDay(date: day, rows: rows)
+        return UpNextDay(date: day, rows: rows, count: rows.count)
     }
 
     /// The module's symbol and "Up Next", a link to the Calendar.
@@ -161,11 +161,8 @@ struct UpNextAgenda: View {
     var emptyText: String? = CalendarCopy.noEvents
     @Environment(\.redactionReasons) private var redactions
 
-    /// Most rows any family draws.
-    static let rowLimit = 12
-
     var body: some View {
-        let total = min(days.reduce(0) { $0 + $1.rows.count }, Self.rowLimit)
+        let total = min(days.reduce(0) { $0 + $1.rows.count }, UpNextPage.rowLimit)
         Group {
             if total == 0, let emptyText {
                 Text(emptyText)
@@ -188,7 +185,7 @@ struct UpNextAgenda: View {
             guard left > 0, !day.rows.isEmpty else { return nil }
             let rows = Array(day.rows.prefix(left))
             left -= rows.count
-            return UpNextDay(date: day.date, rows: rows)
+            return UpNextDay(date: day.date, rows: rows, count: day.count)
         }
         return VStack(alignment: .leading, spacing: Tokens.Space.tight) {
             ForEach(shown, id: \.date) { day in
