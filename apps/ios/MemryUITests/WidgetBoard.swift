@@ -86,14 +86,37 @@ struct WidgetBoard {
     }
 
     /// Edits one parameter of the tile's configuration and commits it by
-    /// tapping above the sheet.
+    /// tapping above the sheet. `option` is an item of the parameter's list,
+    /// such as a project under the Projects heading of a `String` parameter
+    /// with dynamic options; the list scrolls until it is on screen.
     func edit(_ tile: XCUIElement, parameter: String, to option: String) {
+        openOptions(tile, parameter: parameter)
+        pick(option, parameter: parameter)
+    }
+
+    /// Picks `option` in the open option list and commits the edit.
+    func pick(_ option: String, parameter: String) {
+        let item = springboard.buttons[option].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 15), "SpringBoard shows no \(option) option")
+        for _ in 0 ..< 4 where !item.isHittable {
+            springboard.swipeUp()
+        }
+        item.tap()
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        _ = springboard.buttons[parameter].waitForNonExistence(timeout: 10)
+    }
+
+    /// Whether the open option list shows `label`, an option or a heading.
+    func showsOption(_ label: String) -> Bool {
+        springboard.descendants(matching: .any)[label].firstMatch.waitForExistence(timeout: 10)
+    }
+
+    /// Opens the tile's edit sheet and the parameter's option list, a menu
+    /// with the provider's sections under their headings.
+    func openOptions(_ tile: XCUIElement, parameter: String) {
         press(tile)
         tap(springboard.buttons["com.apple.springboardhome.application-shortcut-item.configure-widget"], "Edit Widget")
         tap(springboard.buttons[parameter], "the \(parameter) row")
-        tap(springboard.buttons[option], "the \(option) option")
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
-        _ = springboard.buttons[parameter].waitForNonExistence(timeout: 10)
     }
 
     /// Taps a point of the tile's drawn area, in its own unit coordinates.

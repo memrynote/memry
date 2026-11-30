@@ -2,7 +2,8 @@ import Foundation
 
 // #4923. `tasks.json`: the Tasks widget's lists, written by the app from the
 // core's Tasks-page answer (`Tasks.view`) with the page's own list rules. The
-// widget never filters, sorts or counts tasks: it draws these lists.
+// widget never filters, sorts or counts tasks: it draws these lists. #4924
+// adds a list per live project and per saved filter.
 //
 // A shipped format (see `WidgetSnapshotStore`): fields are added
 // optional-with-default; any other change bumps `schema`.
@@ -80,13 +81,16 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
         var doneCount: Int
         /// Open and done rows, as Today's progress counts them.
         var total: Int
+
+        static let empty = List(rows: [], overdue: 0, openCount: 0, done: [], doneCount: 0, total: 0)
     }
 
     /// The lists of one local day.
     struct Day: Codable, Equatable, Sendable {
         /// `YYYY-MM-DD`.
         var date: String
-        /// Keyed by `TaskListKey` raw value: `today`, `tomorrow`, `next7`.
+        /// Keyed by `TaskListKey` raw value (`today`, `tomorrow`, `next7`) and
+        /// `filter:<id>`.
         var lists: [String: List]
     }
 
@@ -107,20 +111,58 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
         var path: [String]?
     }
 
+    /// #4924. A live project a widget can list.
+    struct Project: Codable, Equatable, Sendable {
+        var id: String
+        /// Absent with the content switch off.
+        var name: String?
+        var color: String?
+        var icon: String?
+    }
+
+    /// #4924. A saved filter a widget can list.
+    struct Filter: Codable, Equatable, Sendable {
+        var id: String
+        /// Absent with the content switch off.
+        var name: String?
+    }
+
     var schema = TasksSnapshot.supportedSchema
     var vaultId: String
     var writtenAt: Date
-    /// Seven days from the day of the write. Empty with Tasks turned off.
+    /// Seven days from the day of the write. Each day also holds one list per
+    /// saved filter, keyed `filter:<id>`, because a filter can depend on the
+    /// day. Empty with Tasks turned off.
     var days: [Day]
-    /// Day-independent lists, keyed `all`. Empty with Tasks turned off.
+    /// Day-independent lists: `all`, and one per live project keyed
+    /// `project:<id>`. Empty with Tasks turned off.
     var lists: [String: List]
     /// Keyed by task id.
     var tasks: [String: Row]
+    /// #4924. Live projects in the app's order. Absent in a file written
+    /// before projects were listed.
+    var projects: [Project]?
+    /// #4924. Saved filters in the app's order; absent like `projects`.
+    var filters: [Filter]?
 
     /// The list `key` on the local day `date`, or nil when the file does not
     /// cover that day.
     func list(_ key: TaskListKey, on date: String) -> List? {
+        list(.tab(key), on: date)
+    }
+
+    /// The list `selection` names on the local day `date`, or nil when the
+    /// file does not cover that day or holds no such list.
+    func list(_ selection: TaskListSelection, on date: String) -> List? {
         guard let day = days.first(where: { $0.date == date }) else { return nil }
-        return key.isDaily ? day.lists[key.rawValue] : lists[key.rawValue]
+        switch selection {
+        case let .tab(key): return key.isDaily ? day.lists[key.rawValue] : lists[key.rawValue]
+        case .project: return lists[selection.id]
+        case .filter: return day.lists[selection.id]
+        }
+    }
+
+    func covers(_ date: String) -> Bool {
+        days.contains { $0.date == date }
     }
 }

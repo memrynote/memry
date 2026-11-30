@@ -168,6 +168,42 @@ final class WidgetPlacementUITests: XCTestCase {
         attachScreen("tasks-large-placed")
     }
 
+    /// #4924. The edit sheet lists the seeded projects and filter under their
+    /// headings. Set to "Fixture Work", the large tile lists that project's
+    /// tasks under its name and no longer a Today task of the other project;
+    /// its header opens the project.
+    func testTasksProject() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        XCTAssertTrue(waitForText(tile, "Fixture review draft"), "Today lists no Fixture Home task")
+        board.openOptions(tile, parameter: "List")
+        for name in ["Today", "All", "Projects", "Fixture Work", "Fixture Home", "Filters", "Fixture High Priority"] {
+            XCTAssertTrue(board.showsOption(name), "the List options have no \(name)")
+        }
+        attachScreen("tasks-large-project-options")
+        board.pick("Fixture Work", parameter: "List")
+        XCTAssertTrue(waitForText(tile, "Fixture next week review"), "the tile does not list Fixture Work")
+        let texts = board.texts(in: tile)
+        XCTAssertTrue(texts.contains("Fixture Work"), "no project header in \(texts)")
+        XCTAssertFalse(
+            texts.contains { $0.hasPrefix("Fixture review draft") }, "the tile still lists Today: \(texts)"
+        )
+        attachScreen("tasks-large-project-edited")
+
+        tapLink(tile, labelPrefix: "Fixture Work")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the header did not open the app")
+        XCTAssertTrue(app.descendants(matching: .any)["tasks.projectHub"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Fixture next week review"].firstMatch.waitForExistence(timeout: 30))
+        attachScreen("tasks-large-project-hub")
+        app.terminate()
+    }
+
+    /// Whether the tile draws a label starting with `prefix` within 30 s.
+    private func waitForText(_ tile: XCUIElement, _ prefix: String) -> Bool {
+        tile.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+            .waitForExistence(timeout: 30)
+    }
+
     private static func title(_ label: String) -> String {
         label.components(separatedBy: ", ").first ?? label
     }

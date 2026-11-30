@@ -8,7 +8,11 @@ import MemryCore
 // over at midnight without the app. Every list takes the sort and filters the
 // page saved (one set for all tabs) and this device's manual order, so the
 // widget lists the page's rows in the page's order. The page's project scope
-// is left out: the widget names a tab, not a project.
+// is left out: a tab list names a tab, not a project.
+//
+// #4924. Each live project gets the project hub's list (`project:<id>`), and
+// each saved filter, on each day, the page's All with that filter applied
+// (`filter:<id>`), with the names the edit sheet lists.
 
 struct TasksWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.tasks, WidgetKind.taskProgress]
@@ -31,44 +35,98 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         let defaults = defaultsSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
         var view = TasksViewState.saved(vaultId: file.vaultId, defaults: defaults) ?? TasksViewState()
         view.projectId = nil
-        let orders = TaskListOrders(defaults: defaults, vaultId: file.vaultId)
-        let all = try core.all()
-        let table = TaskTable(
-            tasks: all,
-            projects: try core.projects(includeArchived: true),
-            showContent: context.device.showContent
+        let projects = try core.projects(includeArchived: true)
+        let savedFilters = try core.savedFilters()
+        let showContent = context.device.showContent
+        let lists = TaskListBuilder(
+            core: core,
+            view: view,
+            orders: TaskListOrders(defaults: defaults, vaultId: file.vaultId),
+            table: TaskTable(tasks: try core.all(), projects: projects, showContent: showContent)
         )
-        var referenced: Set<String> = []
-        func list(_ tab: TasksTab, now: Date) throws -> TasksSnapshot.List {
-            view.tab = tab
-            let result = try core.view(
-                query: TaskListRules.query(view, now: TaskDates.localInstant(now), weekStartsOn: Self.weekStartsOn)
-            )
-            let sections = TaskListRules.sections(
-                result, view: view, items: table.items, today: TaskDates.key(now), orders: orders
-            )
-            let list = TasksSnapshot.List(sections, showContent: context.device.showContent)
-            referenced.formUnion(list.rows)
-            referenced.formUnion(list.done)
-            return list
+        let live = projects.filter { $0.archivedAt == nil }
+        file.projects = live.map {
+            TasksSnapshot.Project(id: $0.id, name: showContent ? $0.name : nil, color: $0.color, icon: $0.icon)
         }
+        file.filters = savedFilters.map { TasksSnapshot.Filter(id: $0.id, name: showContent ? $0.name : nil) }
         let calendar = Calendar.current
         let midnight = calendar.startOfDay(for: context.now)
         for offset in 0 ..< TasksSnapshot.dayCount {
             let day = offset == 0
                 ? context.now
                 : calendar.date(byAdding: .day, value: offset, to: midnight) ?? midnight
-            var lists: [String: TasksSnapshot.List] = [:]
+            var dayLists: [String: TasksSnapshot.List] = [:]
             for key in TaskListKey.allCases where key.isDaily {
-                lists[key.rawValue] = try list(TasksTab(key), now: day)
+                dayLists[key.rawValue] = try lists.list(TasksTab(key), now: day)
             }
-            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day), lists: lists))
+            for filter in savedFilters {
+                dayLists[TaskListSelection.filter(id: filter.id).id] = try lists.list(filter, now: day)
+            }
+            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day), lists: dayLists))
         }
-        file.lists[TaskListKey.all.rawValue] = try list(.all, now: context.now)
-        for id in referenced {
-            file.tasks[id] = table.row(id)
+        file.lists[TaskListKey.all.rawValue] = try lists.list(.all, now: context.now)
+        for project in live {
+            file.lists[TaskListSelection.project(id: project.id).id] = try lists.project(project.id, now: context.now)
+        }
+        for id in lists.referenced {
+            file.tasks[id] = lists.table.row(id)
         }
         return file
+    }
+}
+
+/// Asks the core for each list of one export and keeps the ids they name.
+private final class TaskListBuilder {
+    let core: Tasks
+    let view: TasksViewState
+    let orders: TaskListOrders
+    let table: TaskTable
+    private(set) var referenced: Set<String> = []
+
+    init(core: Tasks, view: TasksViewState, orders: TaskListOrders, table: TaskTable) {
+        (self.core, self.view, self.orders, self.table) = (core, view, orders, table)
+    }
+
+    /// A tab of the page, with the page's sort, filters and manual order.
+    func list(_ tab: TasksTab, now: Date) throws -> TasksSnapshot.List {
+        var view = view
+        view.tab = tab
+        return try list(view, now: now)
+    }
+
+    /// #4924. The page's All with a saved filter applied, as its link opens it.
+    func list(_ filter: SavedFilterItem, now: Date) throws -> TasksSnapshot.List {
+        var view = view
+        view.tab = .all
+        view.apply(savedFilter: filter)
+        return try list(view, now: now)
+    }
+
+    /// #4924. A project hub's rows.
+    func project(_ id: String, now: Date) throws -> TasksSnapshot.List {
+        let result = try core.view(query: TaskListRules.projectQuery(
+            id, now: TaskDates.localInstant(now), weekStartsOn: TasksWidgetExporter.weekStartsOn
+        ))
+        return keep(TasksSnapshot.List(
+            open: TaskListRules.projectRowIds(result.taskIds, items: table.items),
+            done: TaskListRules.projectRowIds(result.doneIds, items: table.items)
+        ))
+    }
+
+    private func list(_ view: TasksViewState, now: Date) throws -> TasksSnapshot.List {
+        let result = try core.view(query: TaskListRules.query(
+            view, now: TaskDates.localInstant(now), weekStartsOn: TasksWidgetExporter.weekStartsOn
+        ))
+        let sections = TaskListRules.sections(
+            result, view: view, items: table.items, today: TaskDates.key(now), orders: orders
+        )
+        return keep(TasksSnapshot.List(sections, showContent: table.showContent))
+    }
+
+    private func keep(_ list: TasksSnapshot.List) -> TasksSnapshot.List {
+        referenced.formUnion(list.rows)
+        referenced.formUnion(list.done)
+        return list
     }
 }
 
@@ -132,6 +190,20 @@ private extension TasksSnapshot.List {
             rows: rows,
             overdue: min(overdue, rows.count),
             headers: headers,
+            openCount: open.count,
+            done: Array(done.prefix(TasksSnapshot.rowLimit)),
+            doneCount: done.count,
+            total: open.count + done.count
+        )
+    }
+}
+
+private extension TasksSnapshot.List {
+    /// #4924. A project hub's list: its top-level rows, no section header.
+    init(open: [String], done: [String]) {
+        self.init(
+            rows: Array(open.prefix(TasksSnapshot.rowLimit)),
+            overdue: 0,
             openCount: open.count,
             done: Array(done.prefix(TasksSnapshot.rowLimit)),
             doneCount: done.count,

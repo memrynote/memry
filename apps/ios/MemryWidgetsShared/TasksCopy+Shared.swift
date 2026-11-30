@@ -15,6 +15,7 @@ enum TasksCopy {
     // MARK: Groups and progress
 
     static let overdueGroup = "Overdue"
+    static let doneGroup = "Done"
 
     static func todayProgress(done: Int, total: Int) -> String {
         "\(done) of \(total) done today"

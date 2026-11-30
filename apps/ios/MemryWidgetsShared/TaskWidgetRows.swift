@@ -19,7 +19,7 @@ struct TaskWidgetRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
-            Image(systemName: row.hasOpenSubtasks ? "circle.dashed" : "circle")
+            Image(systemName: row.isDone ? "checkmark.circle" : row.hasOpenSubtasks ? "circle.dashed" : "circle")
                 .font(Tokens.Typography.caption.font.weight(.semibold))
                 .foregroundStyle(circleColor)
                 .accessibilityHidden(true)
@@ -45,13 +45,20 @@ struct TaskWidgetRow: View {
         redactions.contains(.privacy) ? "" : row.title ?? ""
     }
 
-    /// The due label as VoiceOver reads it, or nothing.
-    var dueDescription: String { dueLabel.map(TasksCopy.rowDue) ?? "" }
+    /// The due label as VoiceOver reads it, or nothing; a done row says so.
+    var dueDescription: String {
+        let due = dueLabel.map(TasksCopy.rowDue)
+        guard row.isDone else { return due ?? "" }
+        return [TasksCopy.doneGroup, due].compactMap(\.self).joined(separator: ", ")
+    }
 
     private var title: some View {
         Text(row.title ?? "")
             .font(Tokens.Typography.caption.font)
-            .foregroundStyle(isAccessory ? Color.primary : Tokens.Text.primary.color)
+            .strikethrough(row.isDone)
+            .foregroundStyle(
+                isAccessory ? Color.primary : row.isDone ? Tokens.Text.secondary.color : Tokens.Text.primary.color
+            )
             .lineLimit(1)
             .privacySensitive()
     }
@@ -66,7 +73,8 @@ struct TaskWidgetRow: View {
     }
 
     private var circleColor: Color {
-        row.priority > 0 ? Tokens.Task.priority(Int64(row.priority)).color : Tokens.Text.tertiary.color
+        if row.isDone { return Tokens.Text.tertiary.color }
+        return row.priority > 0 ? Tokens.Task.priority(Int64(row.priority)).color : Tokens.Text.tertiary.color
     }
 
     private var dueLabel: TaskDueLabel? {
@@ -132,7 +140,8 @@ struct TaskWidgetProgressFooter: View {
     }
 }
 
-/// The open rows of a page that fit: the most rows whose height fits, never
+/// The rows of a page that fit (the open ones, then the done ones with
+/// `showCompleted`): the most rows whose height fits, never
 /// smaller text, under the page's section headers.
 struct TaskWidgetRowStack: View {
     let page: TasksPage
@@ -154,7 +163,7 @@ struct TaskWidgetRowStack: View {
     }
 
     private func rows(_ count: Int) -> some View {
-        let shown = Array(page.openRows.prefix(count))
+        let shown = Array(page.rows.prefix(count))
         let perColumn = Int((Double(shown.count) / Double(columns)).rounded(.up))
         return HStack(alignment: .top, spacing: Tokens.Space.inset) {
             ForEach(0 ..< columns, id: \.self) { column in
@@ -195,12 +204,5 @@ struct TaskWidgetRowStack: View {
                 }
             }
         }
-    }
-}
-
-extension TasksPage {
-    /// The page's section header over open row `index`, if any.
-    func header(before index: Int) -> TasksSnapshot.Header? {
-        list.headers.first { $0.row == index }
     }
 }
