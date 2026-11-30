@@ -1568,7 +1568,7 @@ jobs:
       - name: Regenerate bindings
         working-directory: crates
         run: |
-          cargo build -p memry-core --lib --target aarch64-apple-ios
+          cargo rustc -p memry-core --lib --crate-type staticlib --target aarch64-apple-ios
           rm -rf target/bindings-check
           cargo run -p uniffi-bindgen-swift -- \
             generate \

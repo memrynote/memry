@@ -9,9 +9,11 @@ autotests = false
 
 [lib]
 name = "memry_core"
-# staticlib for the iOS XCFramework, cdylib for host-side binding tests,
-# lib so `memry-cli` and the integration tests can depend on it normally.
-crate-type = ["staticlib", "cdylib", "lib"]
+# An rlib only. The iOS XCFramework's staticlib is asked for where it is built
+# (`cargo rustc --crate-type staticlib` in build-xcframework.sh and rust-ci.yml's
+# swift-bindings-fresh): declared here, every desktop, CLI and test build also
+# linked a staticlib and a cdylib of the whole dependency graph, and sccache
+# cannot cache a crate that links.
 
 [features]
 default = []

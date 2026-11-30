@@ -119,7 +119,7 @@ for target in "${targets[@]}"; do
       ort_env=(ORT_LIB_PATH="$ort_thin/x86_64-sim")
       ort_lib="" ;;
   esac
-  env "${ort_env[@]}" cargo build -p memry-core --target "$target" --profile "$cargo_profile" --features semantic
+  env "${ort_env[@]}" cargo rustc -p memry-core --lib --crate-type staticlib --target "$target" --profile "$cargo_profile" --features semantic
   # Merged into a copy: merging into cargo's own output would add ONNX Runtime
   # a second time whenever cargo has nothing to rebuild.
   built="$workspace_dir/target/$target/$profile/libmemry_core.a"
