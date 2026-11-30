@@ -192,6 +192,40 @@ async fn auto_accept_never_covers_a_desktop_delete() {
     assert_eq!(operations, ["notes.rename", "notes.delete"]);
 }
 
+/// Departure from Electron (#3545, Kaan 30 Nov): auto-accept never covers a dedicated delete
+/// tool either. Each one raises its loss card and writes only once allowed.
+#[tokio::test]
+async fn auto_accept_never_covers_a_delete_tool() {
+    let mut vault = vault();
+    *vault.host.mode.lock().unwrap() = ToolApprovalMode::AlwaysAccept;
+    let grant = vault.gate.mint_turn_write_grant("conversation-1");
+    let examples: Value = serde_json::from_str(EXAMPLES).unwrap();
+    let deletes: Vec<_> = previewed_tools()
+        .filter(|tool| preview_kind_for_tool(tool) == PreviewKind::Loss)
+        .collect();
+    for tool in &deletes {
+        let args = examples["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["tool"] == *tool && case["valid"] == json!(true))
+            .unwrap()["arguments"]
+            .to_string();
+        let mut call = vault.spawn((tool, &args), grant.secret());
+        let card = vault.card(&mut call).await;
+        assert_eq!(
+            (card.name.as_str(), card.preview_kind),
+            (*tool, PreviewKind::Loss)
+        );
+        vault
+            .gate
+            .resolve_approval(&card.tool_call_id, ApproveToolDecision::Allow);
+        assert_eq!(refusal(&call.await.unwrap()), None, "{tool}");
+    }
+    let written: Vec<_> = vault.written().into_iter().map(|(tool, _)| tool).collect();
+    assert_eq!(written, deletes);
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_unanswered_approval_expires_after_30_minutes_and_writes_nothing() {
     let mut vault = vault();
@@ -328,7 +362,7 @@ async fn always_accept_writes_without_a_card() {
     let mut vault = vault();
     *vault.host.mode.lock().unwrap() = ToolApprovalMode::AlwaysAccept;
     let grant = vault.gate.mint_turn_write_grant("conversation-1");
-    assert_eq!(refusal(&vault.call(DELETE, grant.secret()).await), None);
+    assert_eq!(refusal(&vault.call(TASK, grant.secret()).await), None);
     assert!(vault.requested.try_recv().is_err());
     assert_eq!(vault.written().len(), 1);
 }

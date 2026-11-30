@@ -1,7 +1,7 @@
 //! The CalDAV pull (`caldav/caldav-sync.ts`): one pass over every account this device holds a
 //! password for, each selected calendar pulled in full the first time (the window's objects),
 //! then from its RFC 6578 sync token, or from its ctag on a server without `sync-collection`.
-//! The core applies each answer (`VaultCalendar::caldav_apply_pull`): mirror rows, objects a
+//! The core applies each answer (`VaultCalendar::caldav_pull`): mirror rows, objects a
 //! Memry item is bound to flowing back into the item, the cursor on the synced source row.
 //!
 //! A rejected password marks the account in this device's `calendar.caldav.authFailures` local
@@ -26,6 +26,7 @@ use super::caldav_dav::{self, DavError, DavObject};
 use super::caldav_push::DrainSummary;
 use super::caldav_transport::{CaldavHttp, Transport};
 use super::credentials::{CredentialError, ProviderCredentials, SecretKind};
+use super::google_sync::{CalendarChange, OnCalendarChanged};
 use super::zones::feed_zones;
 use crate::error::{CoreError, FailureKind};
 use crate::session::OpenVault;
@@ -92,6 +93,8 @@ pub struct CaldavSync {
     running: Mutex<HashSet<String>>,
     /// One push drain at a time.
     pub(super) draining: tokio::sync::Mutex<()>,
+    /// `emitCalendarChanged`.
+    on_changed: OnCalendarChanged,
 }
 
 /// The account row's synced metadata (`readAccountMetadata`).
@@ -166,6 +169,7 @@ impl CaldavSync {
         http: CaldavHttp,
         credentials: Arc<ProviderCredentials>,
         store: Arc<dyn SecureStore>,
+        on_changed: OnCalendarChanged,
     ) -> Self {
         Self {
             http,
@@ -173,6 +177,7 @@ impl CaldavSync {
             store,
             running: Mutex::new(HashSet::new()),
             draining: tokio::sync::Mutex::new(()),
+            on_changed,
         }
     }
 
@@ -265,10 +270,8 @@ impl CaldavSync {
     async fn flag(&self, open: &OpenVault, drained: DrainSummary) -> Result<(), SyncError> {
         for id in drained.attention {
             let writer = self.calendar(open).await?;
-            blocking(move || {
-                writer.provider_source_error(id, "a CalDAV write was not applied".to_owned())
-            })
-            .await??;
+            blocking(move || writer.provider_source_failed(id, "a CalDAV write was not applied"))
+                .await??;
         }
         if drained.failed > 0 || drained.waiting > 0 {
             tracing::info!(
@@ -319,16 +322,27 @@ impl CaldavSync {
                 if error.is_auth() {
                     self.set_auth_failure(open, &account_id, true).await?;
                 }
-                let (writer, id, text) = (calendar.clone(), source.id.clone(), error.to_string());
-                if let Err(error) = blocking(move || writer.provider_source_error(id, text)).await?
+                // `recordFailure`: a refused password reads `reconnect_required`.
+                let text = if error.is_auth() {
+                    "reconnect_required".to_owned()
+                } else {
+                    error.to_string()
+                };
+                let (writer, id) = (calendar.clone(), source.id.clone());
+                if let Err(error) =
+                    blocking(move || writer.provider_source_failed(id, &text)).await?
                 {
                     tracing::warn!(
                         scope = SCOPE,
                         "could not record a CalDAV pull failure: {error}"
                     );
+                    return outcome;
                 }
             }
         }
+        // `saveSource` (`caldav-sync.ts:95-103`): each pull's status write, unchanged or failed
+        // included, sends the calendar once.
+        (self.on_changed)(CalendarChange::Source(source.id.clone()));
         outcome
     }
 
@@ -366,7 +380,7 @@ impl CaldavSync {
                 pulled.objects.extend(fetched);
             }
         }
-        apply_objects(
+        self.apply_objects(
             calendar,
             source,
             pulled.objects,
@@ -519,36 +533,43 @@ impl CaldavSync {
     }
 }
 
-/// The core takes the answer: mirror rows, bound items, the cursor.
-pub(super) async fn apply_objects(
-    calendar: &Arc<VaultCalendar>,
-    source: &CalendarSourceRecord,
-    objects: Vec<DavObject>,
-    removed: Vec<String>,
-    full: bool,
-    cursor: Option<String>,
-) -> Result<u32, SyncError> {
-    let text: String = objects
-        .iter()
-        .map(|o| o.data.as_str())
-        .collect::<Vec<_>>()
-        .join("\n");
-    let zones = feed_zones(&text, now_ms());
-    let objects = objects
-        .into_iter()
-        .map(|o| CalendarCaldavObject {
-            href: o.href,
-            etag: o.etag,
-            data: o.data,
-        })
-        .collect();
-    let (writer, id, url) = (
-        calendar.clone(),
-        source.id.clone(),
-        source.remote_id.clone(),
-    );
-    Ok(
-        blocking(move || writer.caldav_apply_pull(id, url, objects, removed, full, cursor, zones))
-            .await??,
-    )
+impl CaldavSync {
+    /// The core takes the answer: mirror rows, bound items, the cursor. Each Memry event a remote
+    /// delete removed is sent (`applyProviderDelete`, `write-engine.ts:447`).
+    pub(super) async fn apply_objects(
+        &self,
+        calendar: &Arc<VaultCalendar>,
+        source: &CalendarSourceRecord,
+        objects: Vec<DavObject>,
+        removed: Vec<String>,
+        full: bool,
+        cursor: Option<String>,
+    ) -> Result<u32, SyncError> {
+        let text: String = objects
+            .iter()
+            .map(|o| o.data.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        let zones = feed_zones(&text, now_ms());
+        let objects = objects
+            .into_iter()
+            .map(|o| CalendarCaldavObject {
+                href: o.href,
+                etag: o.etag,
+                data: o.data,
+            })
+            .collect();
+        let (writer, id, url) = (
+            calendar.clone(),
+            source.id.clone(),
+            source.remote_id.clone(),
+        );
+        let applied =
+            blocking(move || writer.caldav_pull(id, url, objects, removed, full, cursor, zones))
+                .await??;
+        for id in applied.events {
+            (self.on_changed)(CalendarChange::Event(id));
+        }
+        Ok(u32::try_from(applied.changed).unwrap_or(u32::MAX))
+    }
 }

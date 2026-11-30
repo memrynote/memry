@@ -82,6 +82,7 @@ pub use body::EMPTIED_SETTLE;
 pub(crate) use body::writing_of;
 pub(crate) use converter::{converter_for, converter_of};
 pub use run::{FIRST_RETRY, MAX_RETRIES, QUEUE_CAPACITY};
+pub(crate) use tier::BodySink;
 #[cfg(test)]
 pub(crate) use tier::Hold;
 pub use tier::{CanvasGone, Taken, VaultTier};
@@ -116,6 +117,10 @@ pub enum ChangeSource {
     /// frontmatter (`vault::writeback::place`). Electron's `applyUpsert` sends it as a `sync`
     /// `notes:updated`, on which an open editor does not remount.
     Sync,
+    /// Another process wrote the rows of this vault (`memrynote-cli`): a row the lane found
+    /// added, moved or gone when it caught up with that process (`rows::cross`). Told as an
+    /// outside change, as Electron's watcher tells the files its command line writes.
+    OtherProcess,
 }
 
 /// What moved a note's file, for the note event it sends.

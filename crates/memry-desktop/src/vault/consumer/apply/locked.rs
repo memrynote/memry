@@ -1,19 +1,24 @@
 //! A locked note's file the watcher reports changed or removed: the lock answers first
-//! ([`Locks::restore`]), so its outside change reaches neither the document nor the record.
+//! ([`Locks::restore`]), so its outside change reaches neither the document nor the record. Any
+//! file a lock covers that the watcher saw land from outside is made read-only again.
 
 use super::super::Applied;
 use super::super::rows::Lane;
 use super::{Applier, SCOPE, Step};
 use crate::locks::Locks;
 use crate::vault::note_file::{NoteFile, read_note_lossy};
+use crate::vault::watch::VaultEvent;
 
 impl Applier {
-    /// A file in a note's attachments folder appeared or changed outside the app: read-only
-    /// when its note is locked. Under the rows' lane, as a lock change is, so a lock lifted
-    /// meanwhile never leaves it read-only (#5910).
-    pub(super) fn protected(&self, path: &str) -> Step {
+    /// A file added, moved in or changed outside the app: read-only when a lock covers it, as
+    /// Electron's watcher makes every add and change it did not cause (`protectLockedFile`).
+    /// Under the rows' lane, as a lock change is, so a lock lifted meanwhile never leaves it
+    /// read-only (#5910). The app's own writes are no such file: the watcher's echo guard drops
+    /// them, and one it reports anyway went through [`Locks::write_through`], which left the
+    /// file read-only with its record, so this changes nothing. Nor does it for a file already
+    /// read-only, so the watcher's sight of the mode change ends here.
+    pub(super) fn protected(&self, path: &str) {
         Locks::new(&self.root, &self.vault).protect_if_locked(path);
-        Step::Done
     }
 
     /// `Some` when the file is the lock's to answer: its locked text is back (`Done`), or that
@@ -78,5 +83,18 @@ impl Applier {
                 None
             }
         }
+    }
+}
+
+/// The file a watcher's fact says appeared outside the app: added, moved in, of a type the vault
+/// does not index, or in a note's attachments folder. A change of a note's file is
+/// `watched_change`'s, which lets go of the lane to wait for typing.
+pub(super) fn outside_file(event: &VaultEvent) -> Option<String> {
+    match event {
+        VaultEvent::Added { path, .. }
+        | VaultEvent::Unsupported { path }
+        | VaultEvent::AttachmentFound { path }
+        | VaultEvent::Renamed { new_path: path, .. } => Some(path.clone()),
+        _ => None,
     }
 }

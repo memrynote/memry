@@ -12,6 +12,10 @@ macro_rules! inbox {
             crate::commands::inbox_capture::inbox_capture_pdf,
             crate::commands::inbox_capture::inbox_preview_link::<Wry>,
             crate::commands::inbox_capture::inbox_retry_metadata::<Wry>,
+            crate::commands::inbox_convert::inbox_convert_to_event::<Wry>,
+            crate::commands::inbox_convert::inbox_convert_to_note::<Wry>,
+            crate::commands::inbox_convert::inbox_convert_to_reminder::<Wry>,
+            crate::commands::inbox_convert::inbox_convert_to_task::<Wry>,
             crate::commands::inbox_crud::inbox_add_tag::<Wry>,
             crate::commands::inbox_crud::inbox_archive::<Wry>,
             crate::commands::inbox_crud::inbox_delete_permanent::<Wry>,
@@ -34,6 +38,11 @@ macro_rules! inbox {
             crate::commands::inbox_query::inbox_list_archived::<Wry>,
             crate::commands::inbox_query::inbox_set_stale_threshold::<Wry>,
             crate::commands::inbox::inbox_list::<Wry>,
+            crate::commands::inbox_snooze::inbox_get_snoozed::<Wry>,
+            crate::commands::inbox_snooze::inbox_snooze::<Wry>,
+            crate::commands::inbox_snooze::inbox_unsnooze::<Wry>,
+            crate::commands::inbox_suggest::inbox_get_suggestions::<Wry>,
+            crate::commands::inbox_suggest::inbox_track_suggestion::<Wry>,
             crate::commands::settings::settings_send_test_inbox_review_notification,
         ] $($chain)*)
     };

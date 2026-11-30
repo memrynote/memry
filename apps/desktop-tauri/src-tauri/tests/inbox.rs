@@ -64,6 +64,10 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
             memry_tauri::commands::inbox_capture::inbox_capture_pdf,
             memry_tauri::commands::inbox_capture::inbox_preview_link::<MockRuntime>,
             memry_tauri::commands::inbox_capture::inbox_retry_metadata::<MockRuntime>,
+            memry_tauri::commands::inbox_convert::inbox_convert_to_event::<MockRuntime>,
+            memry_tauri::commands::inbox_convert::inbox_convert_to_note::<MockRuntime>,
+            memry_tauri::commands::inbox_convert::inbox_convert_to_reminder::<MockRuntime>,
+            memry_tauri::commands::inbox_convert::inbox_convert_to_task::<MockRuntime>,
             memry_tauri::commands::inbox_crud::inbox_add_tag::<MockRuntime>,
             memry_tauri::commands::inbox_crud::inbox_archive::<MockRuntime>,
             memry_tauri::commands::inbox_crud::inbox_delete_permanent::<MockRuntime>,
@@ -84,6 +88,11 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
             memry_tauri::commands::inbox_query::inbox_get_tags::<MockRuntime>,
             memry_tauri::commands::inbox_query::inbox_list_archived::<MockRuntime>,
             memry_tauri::commands::inbox_query::inbox_set_stale_threshold::<MockRuntime>,
+            memry_tauri::commands::inbox_snooze::inbox_get_snoozed::<MockRuntime>,
+            memry_tauri::commands::inbox_snooze::inbox_snooze::<MockRuntime>,
+            memry_tauri::commands::inbox_snooze::inbox_unsnooze::<MockRuntime>,
+            memry_tauri::commands::inbox_suggest::inbox_get_suggestions::<MockRuntime>,
+            memry_tauri::commands::inbox_suggest::inbox_track_suggestion::<MockRuntime>,
             memry_tauri::commands::search::search_query::<MockRuntime>,
         ])
 }

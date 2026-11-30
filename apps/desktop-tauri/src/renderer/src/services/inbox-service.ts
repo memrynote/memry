@@ -27,7 +27,6 @@ import type {
   InboxJobsResponse as JobsResponse,
   InboxListInput,
   InboxListResponse,
-  InboxSnoozedEvent,
   InboxStats,
   InboxSuggestionsResponse as SuggestionsResponse,
   InboxTranscriptionCompleteEvent,
@@ -41,14 +40,22 @@ import type {
 import {
   commands,
   events,
+  type FilingSuggestionView,
   type InboxCapturedEvent,
   type InboxMetadataCompleteEvent,
   type InboxProcessingErrorEvent,
   type InboxSnoozeDueEvent,
-  type InboxUpdatedEvent
+  type InboxSnoozedEvent,
+  type InboxUpdatedEvent,
+  type TrackSuggestionInput
 } from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
-import { toActionResponse, toCaptureResponse, toLinkPreview } from './inbox-capture-view'
+import {
+  toActionResponse,
+  toCaptureResponse,
+  toLinkPreview,
+  toSnoozedItem
+} from './inbox-capture-view'
 import { subscribeToEvent } from './tauri-event'
 import { createWindowApiForwarder } from './window-api-forwarder'
 
@@ -96,14 +103,74 @@ export type {
   SuggestionsResponse
 }
 
+type FilingSuggestion = SuggestionsResponse['suggestions'][number]
+type DestinationType = FilingSuggestion['destination']['type']
+
+const isDestinationType = (type: string): type is DestinationType =>
+  type === 'folder' || type === 'note' || type === 'new-note'
+
+/**
+ * A suggestion as `FilingSuggestion` types it. A history suggestion's type is the synced capture's
+ * `filedAction`, which Electron only ever writes as one of the three; any other is dropped.
+ */
+function toSuggestions(views: FilingSuggestionView[]): SuggestionsResponse {
+  const suggestions: FilingSuggestion[] = []
+  for (const view of views) {
+    const { type, path, noteId, noteTitle } = view.destination
+    if (!isDestinationType(type)) continue
+    suggestions.push({
+      destination: {
+        type,
+        path: path ?? undefined,
+        noteId: noteId ?? undefined,
+        noteTitle: noteTitle ?? undefined
+      },
+      confidence: view.confidence ?? 0,
+      reason: view.reason,
+      suggestedTags: view.suggestedTags,
+      suggestedNote: view.suggestedNote ?? undefined
+    })
+  }
+  return { suggestions }
+}
+
+/** A Rust answer's absent `error` arrives as `null`; Electron's answer leaves it out. */
+function withError<T extends { error?: string | null }>({
+  error,
+  ...answer
+}: T): Omit<T, 'error'> & { error?: string } {
+  return error ? { ...answer, error } : answer
+}
+
 /**
  * The names that run over Rust commands. Transcription (Step 24, #3541): dictation sends the
  * recording as a raw body, a retry resolves once the memo is transcribed again. Bulk file,
  * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture,
  * preview and metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer
- * Electron's "Not implemented yet" stub. Every other name still reaches `window.api.inbox`.
+ * Electron's "Not implemented yet" stub. Snooze, unsnooze and the snoozed list (Step 27): Electron's
+ * `{ success, item?, error? }` and `SnoozedItem` rows. Convert to note, task, event and reminder
+ * (Step 27): Electron's `{ success, <target>Id, error? }`. Filing suggestions and their feedback
+ * (Step 27): Electron's answers, neither rejecting. Every other name still reaches
+ * `window.api.inbox`.
  */
 const ported = {
+  convertToNote: async (
+    itemId: string,
+    options?: Parameters<InboxClientAPI['convertToNote']>[1]
+  ): Promise<FileResponse> => {
+    const { noteId, ...answer } = withError(
+      await commands.inboxConvertToNote(itemId, options ?? null)
+    )
+    return noteId ? { ...answer, noteId } : answer
+  },
+  convertToTask: async (itemId: string, input?: Parameters<InboxClientAPI['convertToTask']>[1]) =>
+    withError(await commands.inboxConvertToTask(itemId, input ?? null)),
+  convertToEvent: async (itemId: string, input: Parameters<InboxClientAPI['convertToEvent']>[1]) =>
+    withError(await commands.inboxConvertToEvent(itemId, input)),
+  convertToReminder: async (
+    itemId: string,
+    input: Parameters<InboxClientAPI['convertToReminder']>[1]
+  ) => withError(await commands.inboxConvertToReminder(itemId, input)),
   captureLink: async (input: CaptureLinkInput): Promise<CaptureResponse> =>
     toCaptureResponse(await commands.inboxCaptureLink(input)),
   previewLink: async (url: string): Promise<LinkPreviewData> =>
@@ -115,10 +182,20 @@ const ported = {
     toCaptureResponse(await commands.inboxCapturePdf({})),
   captureClip: async (_input: CaptureClipInput): Promise<CaptureResponse> =>
     toCaptureResponse(await commands.inboxCaptureClip({})),
+  getSuggestions: async (itemId: string): Promise<SuggestionsResponse> =>
+    toSuggestions((await commands.inboxGetSuggestions(itemId)).suggestions),
+  trackSuggestion: (input: TrackSuggestionInput): Promise<{ success: boolean }> =>
+    commands.inboxTrackSuggestion(input),
   bulkFile: (input: BulkFileInput): Promise<BulkResponse> => commands.inboxBulkFile(input),
   bulkArchive: (input: BulkArchiveInput): Promise<BulkResponse> => commands.inboxBulkArchive(input),
   bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),
   bulkSnooze: (input: BulkSnoozeInput): Promise<BulkResponse> => commands.inboxBulkSnooze(input),
+  snooze: async (input: SnoozeInput): Promise<{ success: boolean; error?: string }> =>
+    toCaptureResponse(await commands.inboxSnooze(input)),
+  unsnooze: async (itemId: string): Promise<{ success: boolean; error?: string }> =>
+    toCaptureResponse(await commands.inboxUnsnooze(itemId)),
+  getSnoozed: async (): Promise<InboxItem[]> =>
+    (await commands.inboxGetSnoozed()).map(toSnoozedItem),
   transcribeAudio: (input: TranscribeAudioInput): Promise<TranscribeAudioResponse> =>
     invokeBinary<TranscribeAudioResponse>('inbox_transcribe_audio', new Uint8Array(input.data), {
       format: input.format,
@@ -152,8 +229,9 @@ export function onInboxFiled(callback: (event: InboxFiledEvent) => void): () => 
   return window.api.onInboxFiled(callback)
 }
 
+/** A capture was snoozed until `snoozeUntil`, the instant as the caller sent it. */
 export function onInboxSnoozed(callback: (event: InboxSnoozedEvent) => void): () => void {
-  return window.api.onInboxSnoozed(callback)
+  return subscribeToEvent(events.inboxSnoozedEvent, callback)
 }
 
 /** The snooze scheduler brought `items` back: refresh the list, show the banner and toast. */

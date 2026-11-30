@@ -24,6 +24,7 @@ use super::caldav_discover::{self, AccountInfo, ConnectCode, classify};
 use super::caldav_sync::CaldavSync;
 use super::caldav_transport::CaldavHttp;
 use super::credentials::{CredentialError, ProviderCredentials, SecretKind};
+use super::google_sync::OnCalendarChanged;
 use super::provider_status::{self, ProviderStatus};
 use super::writer_compat::{self, AccountDevices};
 use crate::error::{CoreError, FailureKind};
@@ -169,12 +170,14 @@ impl CaldavAccounts {
         http: CaldavHttp,
         credentials: ProviderCredentials,
         store: Arc<dyn SecureStore>,
+        on_changed: OnCalendarChanged,
     ) -> Self {
         let credentials = Arc::new(credentials);
         let sync = Arc::new(CaldavSync::new(
             http.clone(),
             credentials.clone(),
             store.clone(),
+            on_changed,
         ));
         Self {
             http,

@@ -41,13 +41,14 @@
 //! and the move's answer says why ([`RefsKept`]), so the renderer tells the user: Electron only
 //! logs it.
 //!
-//! Divergences from Electron, stated: a path link names a note's folder and title, as Tauri
-//! resolves it (`wiki_target`), where Electron used the file's path (they differ only for a
-//! file named other than its title), save for a file whose name is not the one its title makes
-//! (`Shelf/alpha 1.md` titled `alpha`, or a frontmatter title), whose links spell the file
-//! before and after, as Electron's do
-//! ([`LinkNames::file_stem`](memry_core::domain::notes::link_rewrite::LinkNames), #6074);
-//! `[[Folder/Old.md]]` follows too (the core's rule). Not
+//! A moved or renamed note's path links spell its file before and after, as Electron's
+//! `noteLinkStem(path)` does, also where the file is named other than its title
+//! (`Shelf/alpha 1.md` titled `alpha`, `Work/What now.md` titled `What now?`), and a PDF or an
+//! image with its extension (`[[Docs/spec.pdf]]`)
+//! ([`LinkNames::file_stem`](memry_core::domain::notes::link_rewrite::LinkNames), #6074, #6082).
+//! Not here: a source whose only link to an image is an embed (`![[Assets/img.png]]`), which
+//! the index holds as an image block, not a link, so no source is found for it.
+//! Divergence from Electron, stated: `[[Folder/Old.md]]` follows too (the core's rule). Not
 //! here: the journal page's own event for a rewritten day (Step 13m), and the lock check
 //! (Step 14).
 
@@ -185,6 +186,7 @@ impl NotesService {
             | Kept::NotMarkdown
             | Kept::NoFile
             | Kept::NotRead
+            | Kept::AppWriting
             | Kept::FileChanged
             | Kept::BodyAhead
             | Kept::FileAhead

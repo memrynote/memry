@@ -30,6 +30,7 @@ pub mod home_pages;
 pub mod inbox;
 pub mod inbox_capture;
 pub mod inbox_conformance;
+pub mod inbox_convert;
 pub mod inbox_edit;
 pub mod inbox_enrich;
 pub mod inbox_ingest;

@@ -104,8 +104,26 @@ fn invalid(field: &str) -> CommandError {
     )
 }
 
+/// A task write or reminder a note's checklist lines became, announced as the `tasks:*` and
+/// `reminder:*` commands announce theirs.
+pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: ImportWriteEvent) {
+    match event {
+        ImportWriteEvent::Task(event) => announce_event(app, &event),
+        ImportWriteEvent::ReminderCreated { reminder, .. } => broadcast(
+            app,
+            ReminderCreatedEvent {
+                reminder: ReminderHint::new(
+                    &reminder.id,
+                    &reminder.target_type,
+                    &reminder.target_id,
+                ),
+            },
+        ),
+    }
+}
+
 /// The open vault's sink and activity log. Every task write and reminder is announced as the
-/// `tasks:*` and `reminder:*` commands announce theirs.
+/// `tasks:*` and `reminder:*` commands announce theirs ([`announce_import_write`]).
 fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
     let open = open_vault(app)?;
     let notes = service(app)?;
@@ -124,18 +142,8 @@ fn target<R: Runtime>(app: &AppHandle<R>) -> Result<RunTarget, CommandError> {
         .map_err(|error| CommandError::from_core(&error))?;
     let reminders = ReminderService::open(&open, store);
     let announcer = app.clone();
-    let writes = ImportTaskWrites::new(tasks, reminders, move |event| match event {
-        ImportWriteEvent::Task(event) => announce_event(&announcer, &event),
-        ImportWriteEvent::ReminderCreated { reminder, .. } => broadcast(
-            &announcer,
-            ReminderCreatedEvent {
-                reminder: ReminderHint::new(
-                    &reminder.id,
-                    &reminder.target_type,
-                    &reminder.target_id,
-                ),
-            },
-        ),
+    let writes = ImportTaskWrites::new(tasks, reminders, move |event| {
+        announce_import_write(&announcer, event);
     });
     Ok(RunTarget {
         vault_root: open.path.clone(),

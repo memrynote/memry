@@ -239,7 +239,8 @@ fn source_of(source: ChangeSource) -> NoteEventSource {
         ChangeSource::Watcher
         | ChangeSource::Walk
         | ChangeSource::AppEdit
-        | ChangeSource::LinkRewrite => NoteEventSource::External,
+        | ChangeSource::LinkRewrite
+        | ChangeSource::OtherProcess => NoteEventSource::External,
         ChangeSource::Sync => NoteEventSource::Sync,
     }
 }

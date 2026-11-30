@@ -261,23 +261,26 @@ pub(super) struct Named {
 }
 
 impl Named {
-    /// The note titled `title` at `path`. A file named other than its title (`Shelf/alpha 1.md`
-    /// titled `alpha`, numbered beside the `alpha` its folder holds, or a frontmatter title) has
-    /// its path links spell the file, as Electron's `noteLinkStem(path)` does
-    /// (`notes-rename.ts:328-329`, #6074): its folder and title name another note.
+    /// The note titled `title` at `path`. Its path links spell the file, as Electron's
+    /// `noteLinkStem(path)` does (`notes-rename.ts:328-329`): a file named other than its title
+    /// (`Shelf/alpha 1.md` titled `alpha`, #6074; `Work/What now.md` titled `What now?`, #6082)
+    /// is not named by its folder and title, and a file other than markdown keeps its
+    /// extension (`Docs/spec.pdf`, `wiki-target.ts:71-73`).
     pub(super) fn at(path: &str, title: &str, markdown: bool) -> Self {
         let (folder, name) = path
             .rsplit_once('/')
             .map_or((None, path), |(folder, name)| (Some(folder), name));
-        let file_stem = (markdown && name_for(name, title) != name)
-            .then(|| path[..path.len() - extension_of(name).len()].to_owned());
+        let stem = match markdown {
+            true => &path[..path.len() - extension_of(name).len()],
+            false => path,
+        };
         Self {
             path: path.to_owned(),
             link: LinkNames {
                 title: title.to_owned(),
                 folder: folder.map(str::to_owned),
                 markdown,
-                file_stem,
+                file_stem: Some(stem.to_owned()),
             },
         }
     }

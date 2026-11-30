@@ -139,6 +139,8 @@ mod calendar_external_relation;
 mod calendar_feed_untrusted;
 #[path = "calendar_feeds.rs"]
 mod calendar_feeds;
+#[path = "calendar_google_incremental.rs"]
+mod calendar_google_incremental;
 #[path = "calendar_google_memry.rs"]
 mod calendar_google_memry;
 #[path = "calendar_google_pull.rs"]
@@ -151,6 +153,8 @@ mod calendar_provider_push;
 mod calendar_schema;
 #[path = "calendar_settings_sync.rs"]
 mod calendar_settings_sync;
+#[path = "calendar_source_error.rs"]
+mod calendar_source_error;
 #[path = "calendar_source_purge.rs"]
 mod calendar_source_purge;
 #[path = "calendar_vectors.rs"]

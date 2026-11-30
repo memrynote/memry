@@ -193,12 +193,17 @@ fn as_older_build(db: &Db) {
 
 /// An entry an older core build left for an item with no local row.
 fn seed_older_entry(db: &Db, item_type: &str, id: &str) {
-    let (item_type, id) = (item_type.to_owned(), id.to_owned());
+    seed_entry(db, item_type, id, OLDER_BUILD);
+}
+
+/// An entry refused by `version`, never tried (`refused_at` 0, as the Electron import writes it).
+fn seed_entry(db: &Db, item_type: &str, id: &str, version: &str) {
+    let (item_type, id, version) = (item_type.to_owned(), id.to_owned(), version.to_owned());
     db.call_blocking(move |conn| {
         conn.execute(
             "INSERT INTO sync_refused_items (item_type, item_id, refused_by_version, refused_at)
              VALUES (?1, ?2, ?3, 0)",
-            [item_type.as_str(), id.as_str(), OLDER_BUILD],
+            [item_type.as_str(), id.as_str(), version.as_str()],
         )
         .expect("seed");
         Ok(())
@@ -381,6 +386,82 @@ async fn a_kept_entry_is_refetched_once_across_two_passes() {
     assert_eq!(first.calls_to("/sync/pull").len(), 1);
     assert!(second.calls_to("/sync/pull").is_empty(), "cooling down");
     assert_eq!(ledger(&db), vec![entry(&id, OLDER_BUILD)]);
+}
+
+/// How the Electron import keys an Electron `SchemaInvalidLedger` entry of `kind`
+/// (`memry-desktop/src/electron_import/vault_db/sync_state.rs`, `schema_invalid_items`).
+fn imported(kind: &str) -> String {
+    format!("electron 2026.1129.1 {kind}")
+}
+
+fn failed_refetch_then(page: String) -> Vec<(u16, String)> {
+    let error = json!({"error": {"code": "BAD_REQUEST", "message": "no"}}).to_string();
+    vec![(400, error), (200, page)]
+}
+
+/// #3553 n29: Electron refetches a `pending_intent` entry on every pull, with no cooldown
+/// (`schema-invalid-ledger.ts:80-91`), so an imported one whose first refetch failed is
+/// refetched on the next pull and lands, instead of waiting out the hour.
+#[tokio::test]
+async fn an_imported_pending_intent_entry_is_refetched_on_the_pull_after_a_failed_refetch() {
+    let db = scratch_db();
+    let id = local_draft(&db);
+    seed_entry(&db, TYPE, &id, &imported("pending_intent"));
+
+    let script = failed_refetch_then(changes(&[], "11"));
+    let (report, first) = try_run(&db, "1.0.0", &accepted_shape(), script).await;
+    assert!(report.is_ok(), "the run goes on: {report:?}");
+    assert_eq!(first.calls_to("/sync/pull").len(), 1);
+    assert_eq!(ledger(&db), vec![entry(&id, &imported("pending_intent"))]);
+
+    let script = vec![pulled(&[&id]), changes(&[], "12")];
+    let (_, second) = run(&db, "1.0.0", &accepted_shape(), script).await;
+
+    assert_eq!(second.calls_to("/sync/pull").len(), 1, "refetched again");
+    assert_eq!(content(&db, &id), "from the peer");
+    assert!(ledger(&db).is_empty(), "the applied record is resolved");
+}
+
+/// The bound of #3553 n29: once this core build refuses an imported `pending_intent` record
+/// itself, the entry is keyed under [`CORE_BUILD`] and follows the core's rule, so it is not
+/// refetched on every pull.
+#[tokio::test]
+async fn an_imported_pending_intent_entry_the_core_refuses_is_not_refetched_every_pull() {
+    let db = scratch_db();
+    let id = local_draft(&db);
+    seed_entry(&db, TYPE, &id, &imported("pending_intent"));
+
+    let script = vec![pulled(&[&id]), changes(&[], "11")];
+    run(&db, "1.0.0", &refused_shape(), script).await;
+    assert_eq!(ledger(&db), vec![entry(&id, CORE_BUILD)]);
+
+    let (_, second) = run(&db, "1.0.0", &refused_shape(), vec![changes(&[], "12")]).await;
+
+    assert!(second.calls_to("/sync/pull").is_empty(), "no refetch");
+    assert_eq!(content(&db, &id), "mine");
+}
+
+/// Every other entry, refused by an older core build or imported as an Electron `payload`,
+/// waits out the one-hour cooldown after a failed refetch.
+#[tokio::test]
+async fn other_entries_keep_the_cooldown_after_a_failed_refetch() {
+    for version in [OLDER_BUILD.to_owned(), imported("payload")] {
+        let db = scratch_db();
+        let id = local_draft(&db);
+        seed_entry(&db, TYPE, &id, &version);
+
+        let script = failed_refetch_then(changes(&[], "11"));
+        let (_, first) = try_run(&db, "1.0.0", &accepted_shape(), script).await;
+        let (_, second) = run(&db, "1.0.0", &accepted_shape(), vec![changes(&[], "12")]).await;
+
+        assert_eq!(first.calls_to("/sync/pull").len(), 1, "{version}");
+        assert!(
+            second.calls_to("/sync/pull").is_empty(),
+            "{version} cools down"
+        );
+        assert_eq!(ledger(&db), vec![entry(&id, &version)]);
+        assert_eq!(content(&db, &id), "mine");
+    }
 }
 
 /// VERIFY-4453 item 7: a refetched record that applies corrupt keeps its

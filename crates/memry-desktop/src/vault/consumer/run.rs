@@ -90,7 +90,7 @@ impl Consumer {
         exclude: Vec<String>,
         after_walk: AfterWalk,
     ) -> std::io::Result<Self> {
-        let stop = Arc::new(AtomicBool::new(false));
+        let stop = applier.stop.clone();
         let mut run = Run {
             filter: WatchFilter::new(exclude.clone()),
             exclude,
@@ -290,7 +290,9 @@ impl Run {
 
     /// Tells the rows whether every file the walk found has one.
     fn mark_walked(&self) {
-        if let Ok(lane) = self.applier.rows.lane_of(self.applier.session) {
+        let stopped = || self.stopped();
+        let lane = (self.applier.rows).lane_owed(self.applier.session, "the walk's mark", &stopped);
+        if let Ok(lane) = lane {
             lane.set_walked(self.walk_clean && self.retries.is_empty());
         }
     }
@@ -426,7 +428,9 @@ impl Run {
         self.applier.report_scan(&scan);
         let complete = complete && self.applier.identity.adopts();
         self.walk_clean = complete && walk.unreadable.is_empty();
-        if let Ok(lane) = self.applier.rows.lane_of(self.applier.session) {
+        let stopped = || self.stopped();
+        let lane = (self.applier.rows).lane_owed(self.applier.session, "the walk's end", &stopped);
+        if let Ok(lane) = lane {
             lane.set_walked(self.walk_clean && self.retries.is_empty());
             lane.publish(Applied::Indexed { complete });
         }

@@ -16,6 +16,8 @@ mod agent_backends;
 mod agent_chat;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
+#[path = "agent_tools.rs"]
+mod agent_tools;
 #[path = "ai_inline.rs"]
 mod ai_inline;
 #[path = "ai_structured.rs"]
@@ -61,6 +63,8 @@ mod inbox;
 mod inbox_batch;
 #[path = "inbox_capture.rs"]
 mod inbox_capture;
+#[path = "inbox_convert.rs"]
+mod inbox_convert;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
 #[path = "inbox_file.rs"]
@@ -69,6 +73,10 @@ mod inbox_file;
 mod inbox_link;
 #[path = "inbox_query.rs"]
 mod inbox_query;
+#[path = "inbox_snooze.rs"]
+mod inbox_snooze;
+#[path = "inbox_suggest.rs"]
+mod inbox_suggest;
 #[path = "ipc_round_trip.rs"]
 mod ipc_round_trip;
 #[path = "journal.rs"]

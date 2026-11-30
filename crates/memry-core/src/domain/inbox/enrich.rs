@@ -49,7 +49,8 @@ pub fn merge_metadata(
     edit(conn, item_id, changes, device_id, now_ms)
 }
 
-/// `retryMetadata` (`domain-inbox/commands.ts`): the link is `pending` again
+/// `retryMetadata` (`domain-inbox/commands.ts`): the link is `pending` again,
+/// its last failure cleared (`markMetadataPending`, inbox/domain.ts:498-520),
 /// and its metadata job is queued with its attempts reset, in one transaction,
 /// so a quit between the two never leaves a pending link whose job already
 /// failed (the open-time sweep queues only links with no job).
@@ -64,7 +65,10 @@ pub fn requeue_link(
         &outbox::Change::upsert(ITEM_TYPE, item_id),
         now_ms,
         |tx| {
-            let changes = vec![("processingStatus", Change::set("pending"))];
+            let changes = vec![
+                ("processingStatus", Change::set("pending")),
+                ("processingError", Change::Set(Value::Null)),
+            ];
             edit_in(tx, item_id, changes, device_id, now_ms)?;
             jobs::enqueue(tx, item_id, InboxJobType::MetadataScrape, now_ms)?;
             read_back(tx, item_id)
@@ -145,6 +149,11 @@ pub fn complete_link_preview(
         }
     }
     let status = patch.get("fetchStatus").and_then(Value::as_str) == Some("failed");
+    if !status {
+        // A fetch that landed clears the last failure, as desktop's success write does.
+        metadata.remove("error");
+        changes.push(("processingError", Change::Set(Value::Null)));
+    }
     changes.push(("metadata", Change::Set(Value::Object(metadata))));
     changes.push((
         "processingStatus",
@@ -153,6 +162,29 @@ pub fn complete_link_preview(
     if let Some(thumbnail) = thumbnail {
         changes.push(("thumbnailPath", Change::set(thumbnail)));
     }
+    edit(conn, item_id, changes, device_id, now_ms)
+}
+
+/// The last failure of a link's metadata job (`processMetadataJob`, jobs.ts:295-305): the
+/// title back to the URL-derived one, `failed` with the reason, and `metadata` replaced by
+/// `{url, fetchStatus, error}`, so no earlier preview or error stays. Content and thumbnail
+/// are not part of that write.
+pub fn fail_link(
+    conn: &Connection,
+    item_id: &str,
+    url: &str,
+    error: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<InboxItem>, StorageError> {
+    require_live(conn, item_id)?;
+    let metadata = serde_json::json!({ "url": url, "fetchStatus": "failed", "error": error });
+    let changes = vec![
+        ("title", Change::set(urls::title_from_url(url))),
+        ("processingStatus", Change::set("failed")),
+        ("processingError", Change::set(error)),
+        ("metadata", Change::Set(metadata)),
+    ];
     edit(conn, item_id, changes, device_id, now_ms)
 }
 

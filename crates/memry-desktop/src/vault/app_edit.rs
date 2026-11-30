@@ -122,7 +122,7 @@ use memry_core::seams::secure_store::SecureStore;
 
 use super::consumer::identity::{IdentityCtx, IdentityError, NoteIdentity};
 use super::consumer::rows::{RowError, RowOwner, RowSession, RowStat, now_ms};
-use super::consumer::{Applied, ChangeSource, VaultTier, converter_for};
+use super::consumer::{Applied, BodySink, ChangeSource, VaultTier, converter_for};
 use super::file_types::FileType;
 use super::hash::content_hash;
 use super::note_file::{
@@ -172,6 +172,8 @@ pub struct AppEdit {
     own_files: Arc<OwnFiles>,
     feed: ExternalFeed,
     converter: Converter,
+    /// [`BodySink::File`]: the edit goes to the file alone (see [`Self::run_then`]).
+    sink: BodySink,
     fail_next_feed: AtomicBool,
 }
 
@@ -195,6 +197,7 @@ impl AppEdit {
             own_files: tier.own_files(),
             feed: open.vault.external_feed(store.clone())?,
             converter: converter_for(settings.as_ref()),
+            sink: tier.body_sink(),
             rows,
             fail_next_feed: AtomicBool::new(false),
         })
@@ -263,6 +266,18 @@ impl AppEdit {
         if mid_write && matches!(precondition, Precondition::Restore(_)) {
             return Ok(Edited::Kept(Kept::FileChanged));
         }
+        // The command line's edit (`BodySink::File`) leaves the row as it is, so the app's
+        // consumer takes the file it writes for an outside edit: fed, the body it replaces kept
+        // as a version, its frontmatter read into the record. A row with no hash is never
+        // replaced from its file: its file only fills an empty document. So an edit under it
+        // is refused when the document has a body, or is owed one from sync, and goes to the
+        // file otherwise (a note the command line created), which the app's walk then fills
+        // the document from.
+        let to_file = self.sink == BodySink::File;
+        let unread = row.content_hash.is_none();
+        if to_file && unread && self.document_has_body(note_id)? {
+            return Ok(Edited::Kept(Kept::AppWriting));
+        }
         let mut outside = false;
         // How far the document had come when `Held` compared it; the feed refuses one past it.
         let mut compared_at = None;
@@ -271,8 +286,14 @@ impl AppEdit {
             _ => None,
         };
         let own = match precondition {
+            // The command line's edit of a note with an empty document: the file is all of it.
+            Precondition::Held | Precondition::HeldAt(_) | Precondition::Replace
+                if to_file && unread =>
+            {
+                None
+            }
             Precondition::Held | Precondition::HeldAt(_) | Precondition::Replace => {
-                if row.content_hash.is_none() {
+                if unread {
                     return Ok(Edited::Kept(Kept::NotRead));
                 }
                 if !row_names_file {
@@ -293,7 +314,8 @@ impl AppEdit {
             | Precondition::SaveOver(own, _)
             | Precondition::Restore(own) => {
                 // A row with no hash names no file the document took, so none was replaced.
-                outside = !mid_write
+                outside = !to_file
+                    && !mid_write
                     && row.content_hash.is_some()
                     && !row_names_file
                     && !own.is(note_id, &file.hash);
@@ -334,16 +356,18 @@ impl AppEdit {
         let next_body = split_frontmatter_block(next).body;
         let body_changed = next_body != read_body;
         let body_moved = own.is_none() || body_changed || restore;
-        let keeps = match precondition {
-            Precondition::Held | Precondition::HeldAt(_) => false,
-            Precondition::Replace | Precondition::SaveOver(..) | Precondition::Restore(_) => {
-                body_changed
-            }
-            Precondition::Save(own, editor) => {
-                let own_file = row_names_file && own.is_own_to(note_id, &file.hash, editor);
-                body_changed && (!own_file || note_snapshots::is_significant(read_body, next_body))
-            }
-        };
+        let keeps = !to_file
+            && match precondition {
+                Precondition::Held | Precondition::HeldAt(_) => false,
+                Precondition::Replace | Precondition::SaveOver(..) | Precondition::Restore(_) => {
+                    body_changed
+                }
+                Precondition::Save(own, editor) => {
+                    let own_file = row_names_file && own.is_own_to(note_id, &file.hash, editor);
+                    body_changed
+                        && (!own_file || note_snapshots::is_significant(read_body, next_body))
+                }
+            };
         // The empty file of a write in progress holds nothing to keep.
         if keeps && !mid_write {
             let write_back = self.vault.write_back();
@@ -361,7 +385,7 @@ impl AppEdit {
         // frontmatter stays in it): the text an editor compares with what it lost.
         let kept = keeps.then(|| content_hash(split_frontmatter_block(&file.raw).body));
         let critic_marks = self.critic_marks(note_id, precondition);
-        let takes = match body_moved {
+        let takes = match body_moved && !to_file {
             true => {
                 let read = AppRead {
                     file_body: read_body,
@@ -381,7 +405,8 @@ impl AppEdit {
                     return Ok(Edited::Kept(kept));
                 }
                 // The document holds what the row names; the file is its text only if that is it.
-                row_names_file
+                // The command line's file is never the document's until the app feeds it.
+                row_names_file && !to_file
             }
         };
         if mid_write {
@@ -486,6 +511,13 @@ impl AppEdit {
             return Ok(Some(Kept::Locked));
         }
         Ok(self.vault.excluded().covers(path).then_some(Kept::Excluded))
+    }
+
+    /// Whether the note's document may hold a body its file lacks: it has an update or a
+    /// snapshot, or its server body is still to be pulled.
+    fn document_has_body(&self, note_id: &str) -> Result<bool, AppEditError> {
+        let files = self.vault.note_files();
+        Ok(files.has_document(note_id)? || files.server_body_owed(note_id)?)
     }
 
     /// The record takes what an outside edit not fed yet, the file `file` that replaced the

@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 
 use super::apply::Applier;
 use super::identity::{DeferIdentity, IdentityCtx, NoteIdentity};
-use super::rows::{RowOwner, RowSession};
+use super::rows::{RowOwner, RowSession, tries};
 use super::{AfterWalk, Applied, Consumer, QUEUE_CAPACITY, inbox};
 use crate::editor::EditorHost;
 use crate::journal::folder_follow::follow_after_batch;
@@ -28,13 +28,20 @@ use crate::vault::watch::filter::WatchFilter;
 use crate::vault::watch::{EchoGuard, NewFiles, VaultWatcher, WatchHandle};
 use crate::vault::writeback::{Pass, WriteBack, WriteBackFailed};
 
+mod headless;
 mod owed;
 mod writeback;
+
+pub(crate) use headless::BodySink;
+use headless::foreign_settle;
 
 use owed::OwedFiles;
 pub use owed::Taken;
 
 use writeback::after_walk;
+
+/// How many waits for another process's rows the open's interrupted app moves get.
+const OPEN_TRIES: u32 = 3;
 
 /// What the open vault does with a canvas path the watcher saw removed outside the app.
 pub type CanvasGone = Arc<dyn Fn(&OpenVault, &str) + Send + Sync>;
@@ -44,6 +51,7 @@ pub(super) type OpenCanvasGone = Arc<dyn Fn(&str) + Send + Sync>;
 pub struct VaultTier {
     /// Holds the device key the feed writes under.
     store: Arc<dyn SecureStore>,
+    sink: BodySink,
     rows: Arc<RowOwner>,
     /// Open with the vault, whether or not its watcher starts; the consumer records what the
     /// watcher reports into it.
@@ -133,8 +141,13 @@ impl VaultTier {
     }
 
     pub fn new(store: Arc<dyn SecureStore>) -> Arc<Self> {
+        Self::built(store, BodySink::App)
+    }
+
+    fn built(store: Arc<dyn SecureStore>, sink: BodySink) -> Arc<Self> {
         Arc::new(Self {
             store,
+            sink,
             rows: RowOwner::new(),
             activity: ActivityLog::new(),
             identity: Mutex::new(Arc::new(DeferIdentity)),
@@ -271,7 +284,7 @@ impl VaultTier {
     fn start(&self, vault: &OpenVault) -> Result<Open, String> {
         let session = self
             .rows
-            .open(vault.vault.clone())
+            .open(&vault.path, vault.vault.clone())
             .map_err(|error| error.to_string())?;
         self.own_files.clear();
         let echo = Arc::<EchoGuard>::default();
@@ -358,9 +371,17 @@ impl VaultTier {
                 finish_journal_change(at, &JournalFollow::hold());
                 follow_interrupted(&vault.path, &writer);
                 follow_after_batch(&vault.path, &writer, identity.notices().as_deref());
-                let mut lane = self
-                    .rows
-                    .lane_of(session)
+                // Set before the open's lane, so no lane of this open goes without it.
+                let settle = foreign_settle(vault, writer.clone(), identity.clone());
+                self.rows.on_foreign_write(session, settle);
+                // A step of another process holds the lock for one operation: the open waits
+                // out a few, so the walk never meets a move it left cut short.
+                let mut lane = (self.rows)
+                    .lane_owed(
+                        session,
+                        "the open's interrupted app moves",
+                        &tries(OPEN_TRIES),
+                    )
                     .map_err(|error| error.to_string())?;
                 finish_interrupted(&ctx, &writer, &mut lane, &*identity);
                 Ok(())
@@ -493,6 +514,7 @@ impl VaultTier {
                 let view = vault.clone();
                 Arc::new(move |path: &str| hook(&view, path)) as OpenCanvasGone
             }),
+            stop: Arc::default(),
         };
         let consumer = Consumer::start(applier, inbox, watcher.handle(), exclude, after_walk)
             .map_err(|error| error.to_string())?;

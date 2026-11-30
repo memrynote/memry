@@ -570,7 +570,7 @@ async fn typing_in_an_open_note_survives_the_agents_rename() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_write_after_a_vault_switch_never_writes_the_old_vault() {
-    let app = app();
+    let mut app = app();
     let old = app.e.vault.clone();
     let before = vault_files(&old);
     let other = old.parent().unwrap().join("other");
@@ -582,7 +582,6 @@ async fn a_write_after_a_vault_switch_never_writes_the_old_vault() {
             json!({ "title": "Late", "content_markdown": "x" }),
         ),
         ("vault_create_folder", json!({ "path": "Late" })),
-        ("vault_delete_folder", json!({ "path": "Work" })),
     ] {
         assert_eq!(
             app.accepted(tool, args).await,
@@ -590,6 +589,18 @@ async fn a_write_after_a_vault_switch_never_writes_the_old_vault() {
             "{tool}"
         );
     }
+    // A delete asks even in auto-accept mode (#3545); allowed, it finds the vault closed.
+    let (_, deleted) = app
+        .answered(
+            "vault_delete_folder",
+            json!({ "path": "Work" }),
+            ApproveToolDecision::Allow,
+        )
+        .await;
+    assert_eq!(
+        deleted,
+        Err(("PERMISSION_DENIED".to_owned(), VAULT_CLOSED.to_owned()))
+    );
     assert_eq!(vault_files(&old), before);
     assert_eq!(vault_files(&other), Vec::<String>::new());
 }
@@ -910,6 +921,30 @@ async fn a_move_keeps_the_id_and_links_and_never_writes_over_a_file() {
         .await;
     assert_eq!(result.unwrap_err().0, "INTERNAL");
     assert_eq!(app.id_of("Shelf/alpha 1.md"), alpha);
+}
+
+/// A note whose title is no file name (`What now?` in `Work/What now.md`): its path links spell
+/// the file before and after, as Electron's `noteLinkStem(path)` does (#6082).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_move_follows_the_file_path_links_of_a_note_whose_title_is_no_file_name() {
+    let mut app = app();
+    let args = json!({ "title": "What now?", "content_markdown": "x", "folder_path": "Work" });
+    let (_, note) = app.approved("vault_create_note", args).await;
+    let id = note["id"].as_str().unwrap().to_owned();
+    assert_eq!(app.id_of("Work/What now.md"), id);
+    let link = json!({ "title": "asker", "content_markdown": "See [[Work/What now]]." });
+    app.approved("vault_create_note", link).await;
+    let open = app.e.session.current().unwrap();
+    open.search
+        .reindex_until(&|| false, &mut LinkChanges::default())
+        .unwrap();
+
+    let moved = json!({ "id": id, "folder_path": "Shelf" });
+    app.approved("vault_move_to_folder", moved).await;
+
+    assert_eq!(app.id_of("Shelf/What now.md"), id);
+    let asker = app.e.read("asker.md");
+    assert!(asker.contains("See [[Shelf/What now]]."), "{asker}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

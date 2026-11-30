@@ -124,6 +124,14 @@ impl NoteFiles {
             .read_blocking(move |conn| crate::sync::body_debt::is_owed(conn, &note_id))
     }
 
+    /// Whether the note's document has anything on this device: an update or a snapshot
+    /// ([`crate::crdt::update_log::has_rows`]). A document with none holds no body.
+    pub fn has_document(&self, note_id: &str) -> Result<bool, StorageError> {
+        let note_id = note_id.to_owned();
+        self.db
+            .read_blocking(move |conn| crate::crdt::update_log::has_rows(conn, &note_id))
+    }
+
     /// Which of `note_ids` still owe their server body ([`Self::server_body_owed`]), in one read.
     pub fn server_bodies_owed(&self, note_ids: &[String]) -> Result<HashSet<String>, StorageError> {
         let note_ids = note_ids.to_vec();
@@ -299,6 +307,18 @@ impl NoteFiles {
     /// ([`note_files::rows_of_deleted_notes`]).
     pub fn rows_of_deleted_notes(&self) -> Result<Vec<(NoteFile, bool)>, StorageError> {
         self.db.read_blocking(note_files::rows_of_deleted_notes)
+    }
+
+    /// `PRAGMA data_version` of the writer: SQLite changes it when another connection commits,
+    /// never for this connection's own commits, so a change means another process wrote the
+    /// database. The desktop row lane reads it to catch up with `memrynote-cli`'s rows.
+    pub fn data_version(&self) -> Result<i64, StorageError> {
+        self.db.call_blocking(|conn| {
+            conn.query_row("PRAGMA data_version", [], |row| row.get(0))
+                .map_err(|error| StorageError::Failed {
+                    what: format!("could not read data_version: {error}"),
+                })
+        })
     }
 
     pub fn list_paths(&self) -> Result<Vec<(String, String)>, StorageError> {

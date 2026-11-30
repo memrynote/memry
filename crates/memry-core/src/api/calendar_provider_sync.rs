@@ -8,16 +8,17 @@ use crate::api::calendar::VaultCalendar;
 use crate::api::calendar_providers::CalendarFeedZones;
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
-use crate::domain::calendar_items::ical::{IcalWindow, IcalZones};
-use crate::domain::calendar_items::ics;
+use crate::domain::calendar_items::ical::IcalZones;
 use crate::domain::calendar_items::providers::{
     self, CALDAV, GOOGLE, Target, bindings, caldav, google, google_memry, ical_write,
 };
 use crate::domain::calendar_items::write::mint_id;
 use crate::storage::repositories::instants;
 
+mod caldav_pull;
 mod google_discover;
 mod google_pull;
+mod source_error;
 
 /// One item waiting to be written out.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -486,38 +487,16 @@ impl VaultCalendar {
         cursor: Option<String>,
         zones: CalendarFeedZones,
     ) -> Result<u32, StorageError> {
-        self.write(move |conn, device, now| {
-            let local = zones.local.clone();
-            let zone_id = local.identifier.clone();
-            let ical_zones: IcalZones = zones.clone().into();
-            let pull = caldav::Pull {
-                objects: objects
-                    .into_iter()
-                    .map(|o| caldav::Object {
-                        href: o.href,
-                        etag: o.etag,
-                        data: o.data,
-                    })
-                    .collect(),
-                removed,
-                full,
-                cursor,
-            };
-            let window: IcalWindow = ics::window(now);
-            let changed = caldav::apply_pull(
-                conn,
-                &source_id,
-                &calendar_url,
-                &pull,
-                window,
-                &ical_zones,
-                &local,
-                &zone_id,
-                device,
-                now,
-            )?;
-            Ok(u32::try_from(changed).unwrap_or(u32::MAX))
-        })
+        let applied = self.caldav_pull(
+            source_id,
+            calendar_url,
+            objects,
+            removed,
+            full,
+            cursor,
+            zones,
+        )?;
+        Ok(u32::try_from(applied.changed).unwrap_or(u32::MAX))
     }
 
     /// A Google account connected on this device: its synced rows.
@@ -569,17 +548,10 @@ impl VaultCalendar {
         source_id: String,
         error: String,
     ) -> Result<(), StorageError> {
+        // iOS sends a bare code (`"pull"`), which is not a message: `lastError` stays as it was.
+        // The desktop shell stores its text through `provider_source_failed`.
         let _ = error;
-        self.write(move |conn, device, now| {
-            let cursor: Option<String> = conn
-                .query_row(
-                    "SELECT sync_cursor FROM calendar_sources WHERE id = ?1",
-                    [&source_id],
-                    |row| row.get(0),
-                )
-                .map_err(crate::domain::notes::failed)?;
-            google::set_source_cursor(conn, &source_id, cursor.as_deref(), "error", device, now)
-        })
+        self.mark_source_error(source_id, None)
     }
 }
 

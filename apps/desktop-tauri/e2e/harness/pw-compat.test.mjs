@@ -440,6 +440,40 @@ for (const windowFocused of [true, false]) {
   })
 }
 
+for (const windowFocused of [true, false]) {
+  test(`a click that moves focus drops the old field with one focusout first ${windowFocused ? 'in a focused window' : 'when the window lacks system focus'}`, async () => {
+    // A task title saves on blur; a click on the editor text below it moved the focus but fired no
+    // blur in a background Windows app, so the title stayed in edit mode.
+    const { dom, pw } = page('<input id="field"><button id="other">Other</button>')
+    const win = dom.window
+    const doc = win.document
+    if (!windowFocused) holdFocusEvents(win)
+    const events = []
+    for (const type of ['focusin', 'focusout'])
+      doc.addEventListener(type, (event) =>
+        events.push(`${type} ${event.target.id} from ${event.relatedTarget?.id ?? '-'}`)
+      )
+    const click = async (target) => {
+      doc.elementFromPoint = () => target
+      pw.watch()
+      const init = { bubbles: true, cancelable: true, button: 0 }
+      target.dispatchEvent(new win.MouseEvent('mousedown', init))
+      await Promise.resolve()
+      for (const type of ['mouseup', 'click']) target.dispatchEvent(new win.MouseEvent(type, init))
+      pw.fixup(10, 10, 0, 1)
+    }
+
+    await click(doc.getElementById('field'))
+    await click(doc.getElementById('other'))
+
+    assert.deepEqual(events, [
+      'focusin field from -',
+      'focusout field from other',
+      'focusin other from field'
+    ])
+  })
+}
+
 // tauri-plugin-wdio-webdriver 1.5.0 sends its synthetic clicks without the held modifiers.
 test('a held modifier reaches the page on the driver click that lacked it, once', () => {
   const { dom, pw } = page('<button id="b">Tag</button>')
