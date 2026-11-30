@@ -722,21 +722,47 @@ describe('settings section coverage', () => {
     expect(screen.queryByText('devices.linkNeedsPlan.title')).not.toBeInTheDocument()
   })
 
-  it('offers a refresh, never a second checkout, when an active plan is still gated', async () => {
-    // #2201: the server has not released sync yet, but the money is already paid.
+  it('shows the paid Sync group, never a sync card, to an active plan whose vault reports local_only', async () => {
+    // Tauri reports `local_only` for a local-only, undecided or foreign vault too, so the
+    // plan decides. #2201 still holds: a paying account is never sold a second checkout.
     billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
     mocks.syncStatus.status = 'local_only'
 
     render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
 
-    expect(await screen.findByText('account.sync.activating.title')).toBeInTheDocument()
+    expect(screen.queryByText('account.sync.activating.title')).not.toBeInTheDocument()
     expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
-    expect(screen.queryByText('account.sync.upsell.guarantee')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.billing.actions.unlockSync')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
+    expect(screen.getByText('account.sync.attachmentAutoDownload.label')).toBeInTheDocument()
 
-    // Two refresh buttons now (sync card + billing actions); either must refresh.
-    fireEvent.click(screen.getAllByText('account.billing.actions.refresh')[0])
+    fireEvent.click(screen.getByText('account.billing.actions.refresh'))
     await waitFor(() => expect(billing.accountRefreshBillingStatus).toHaveBeenCalled())
     expect(billing.accountStartCheckout).not.toHaveBeenCalled()
+  })
+
+  it('sells sync to a paid plan that is not active even before sync reports local_only', async () => {
+    billing.accountGetBillingStatus.mockResolvedValueOnce({ ...PRO_MONTHLY, status: 'past_due' })
+
+    render(<AccountSettings />)
+
+    expect(await screen.findByText('account.sync.upsell.title')).toBeInTheDocument()
+    expect(screen.queryByText('account.sync.attachmentAutoDownload.label')).not.toBeInTheDocument()
+  })
+
+  it('decides on the sync status while billing is unknown, as Electron does', async () => {
+    billing.accountGetBillingStatus.mockReturnValue(new Promise(() => {}))
+    mocks.syncStatus.status = 'local_only'
+    const { rerender } = render(<AccountSettings />)
+
+    expect(screen.getAllByText('account.billing.checking').length).toBeGreaterThan(0)
+    expect(screen.getByText('account.sync.upsell.title')).toBeInTheDocument()
+
+    mocks.syncStatus.status = 'idle'
+    rerender(<AccountSettings />)
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
   })
 
   it('prices the yearly switch first and applies it on the second click', async () => {

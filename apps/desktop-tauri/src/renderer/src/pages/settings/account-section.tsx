@@ -281,6 +281,11 @@ function SyncUpgradeCard({
   )
 }
 
+// Mirrors the server's isPaidSyncEntitlementActive and Electron's isPaidBillingStatus.
+function needsSyncPlan(billing: BillingStatusDto): boolean {
+  return billing.plan === 'free' || billing.status !== 'active'
+}
+
 const STORAGE_COLORS: Record<string, string> = {
   notes: '#6366f1',
   attachments: '#f97316',
@@ -475,14 +480,13 @@ export function AccountSettings() {
   const initial = (email ?? 'U').charAt(0).toUpperCase()
   const isSyncActive = syncStatus.status !== 'paused'
   const isToggleDisabled = syncStatus.status === 'syncing' || syncStatus.status === 'offline'
-  // Free plan (or any unpaid account main gated into `local_only`): sync never
-  // connects, so the status row would sit on "Connecting..." forever.
-  const isSyncLocked = billing?.plan === 'free' || syncStatus.status === 'local_only'
-  // Linking asks the plan, not the sync status: Tauri also reports `local_only` for a paid
-  // account whose open vault is local-only, undecided or foreign. Mirrors the server's
-  // linking gate (isPaidSyncEntitlementActive). An unknown plan (loading, offline) offers the
-  // QR, and the server answers 402 to an unpaid account.
-  const linkNeedsPlan = billing !== null && (billing.plan === 'free' || billing.status !== 'active')
+  // The plan decides, not the sync status: Tauri also reports `local_only` for a paid account
+  // whose open vault is local-only, undecided or foreign, and that account keeps the paid
+  // Sync group. Until billing loads, `local_only` decides, as in Electron.
+  const isSyncLocked = billing ? needsSyncPlan(billing) : syncStatus.status === 'local_only'
+  // An unknown plan (loading, offline) offers the QR, and the server answers 402 to an
+  // unpaid account.
+  const linkNeedsPlan = billing !== null && needsSyncPlan(billing)
   const storageCategoryLabels: Record<string, string> = {
     notes: t('account.storage.categories.notes'),
     attachments: t('account.storage.categories.attachments'),
