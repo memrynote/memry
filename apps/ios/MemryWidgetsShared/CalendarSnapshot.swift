@@ -56,6 +56,11 @@ struct CalendarSnapshot: WidgetSnapshotFile, Equatable {
     var days: [Day]
     /// Keyed by item id.
     var items: [String: Item]
+    /// #4926. For each day of the write day's month and of the next month
+    /// that has items, how many the Calendar shows on it, tasks left out;
+    /// the Month widget dots those days. Absent with Calendar turned off and
+    /// in a file of a build before it.
+    var marks: [String: Int]?
 
     func day(_ date: String) -> Day? {
         days.first { $0.date == date }

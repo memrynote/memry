@@ -26,7 +26,8 @@ private let schemaOneSnapshot = CalendarSnapshot(
             title: nil, startAt: Date(timeIntervalSince1970: 1_800_003_600), endAt: nil, isAllDay: false,
             color: nil, kind: "reminder"
         )
-    ]
+    ],
+    marks: ["2027-01-15": 3, "2027-02-01": 1]
 )
 
 @Suite("Calendar snapshot")
@@ -42,7 +43,7 @@ struct CalendarSnapshotTests {
             + ##""startAt":"2027-01-16T08:00:00Z"}],"##
             + ##""items":{"all":{"color":"#ff0000","endAt":"2027-01-16T08:00:00Z","isAllDay":true,"kind":"event","##
             + ##""startAt":"2027-01-15T08:00:00Z","title":"Offsite"},"e1":{"isAllDay":false,"kind":"reminder","##
-            + ##""startAt":"2027-01-15T09:00:00Z"}},"##
+            + ##""startAt":"2027-01-15T09:00:00Z"}},"marks":{"2027-01-15":3,"2027-02-01":1},"##
             + ##""schema":1,"vaultId":"vault-1","writtenAt":"2027-01-15T08:00:00Z"}"##
 
         try group.store.write(schemaOneSnapshot)
@@ -59,10 +60,10 @@ struct CalendarSnapshotTests {
         #expect(read.value == schemaOneSnapshot)
     }
 
-    /// Builds before each day carried its start, count and coveredUntil
-    /// wrote none: their files still read, the widget then cutting days in
+    /// Builds before each day carried its start, count and coveredUntil,
+    /// and before `marks`, wrote none: their files still read, the widget then cutting days in
     /// its own time zone and counting the items listed.
-    @Test("a schema 1 file without day starts, counts or coveredUntil still reads")
+    @Test("a schema 1 file without day starts, counts, coveredUntil or marks still reads")
     func withoutDayStarts() throws {
         let old = ##"{"days":[{"date":"2027-01-15","items":["e1"]}],"items":{"e1":{"isAllDay":false,"##
             + ##""kind":"reminder","startAt":"2027-01-15T09:00:00Z"}},"schema":1,"vaultId":"vault-1","##
@@ -72,6 +73,7 @@ struct CalendarSnapshotTests {
         #expect(file.days == [CalendarSnapshot.Day(date: "2027-01-15", items: ["e1"])])
         let day = try #require(file.days.first)
         #expect(day.startAt == nil && day.count == nil && day.coveredUntil == nil)
+        #expect(file.marks == nil)
         let page = UpNextPage(file: file, at: Date(timeIntervalSince1970: 1_800_000_000), today: "2027-01-15",
                               showContent: true, zone: .gmt)
         #expect(page.next?.id == "e1" && page.days.first?.count == 1)

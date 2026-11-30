@@ -268,6 +268,47 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
     }
 
+    /// #4926. The medium Month tile dots the days of this month the fixture
+    /// seeded events on (`WidgetFixture.events`: today and tomorrow) and no
+    /// other day; a day opens the Calendar on that day.
+    func testMonthMedium() {
+        board.clearHomeScreen()
+        let tile = board.add("Month", family: "Medium")
+        assertSize(board.content(of: tile).size, "medium")
+        // The tile redraws once its timeline loads; read it after that.
+        let dotted = tile.links.matching(NSPredicate(format: "label ENDSWITH %@", " events")).firstMatch
+        XCTAssertTrue(dotted.waitForExistence(timeout: 30), "no day has a dot: \(tile.links.count) links")
+        XCTAssertTrue(tile.staticTexts["Today"].waitForExistence(timeout: 10), "no agenda beside the grid")
+        let now = Date()
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        let sameMonth = Calendar.current.isDate(tomorrow, equalTo: now, toGranularity: .month)
+        let marked = tile.links.allElementsBoundByIndex.map(\.label).filter { $0.hasSuffix(" events") }
+        let expected = [Self.cellLabel(now) + ", 4 events"]
+            + (sameMonth ? [Self.cellLabel(tomorrow) + ", 2 events"] : [])
+        XCTAssertEqual(marked, expected, "the dotted days are not the seeded ones")
+        attachScreen("month-medium-placed")
+
+        let target = sameMonth ? tomorrow : Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now
+        tapLink(tile, labelPrefix: Self.cellLabel(target))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the day did not open the app")
+        // The Day view's subtitle (`CalendarPeriods.subtitle`) names the day
+        // it opened on; the pages either side of it exist too.
+        let subtitle = "Day · " + target.formatted(.dateTime.weekday(.wide).month(.abbreviated).day())
+        XCTAssertTrue(
+            app.staticTexts[subtitle].waitForExistence(timeout: 30), "the day did not open the Calendar: \(subtitle)"
+        )
+        // Still there once the Day view settled.
+        sleep(4)
+        XCTAssertTrue(app.staticTexts[subtitle].exists, "the Calendar left \(subtitle)")
+        attachScreen("month-medium-day")
+        app.terminate()
+    }
+
+    /// A Month cell's label without its count (`MonthCopy.cell`).
+    private static func cellLabel(_ date: Date) -> String {
+        date.formatted(.dateTime.weekday(.wide).month(.wide).day())
+    }
+
     /// The fixture's events (`WidgetFixture.events`) the widget lists at
     /// `now`: today's that have not ended, then tomorrow's, all-day first.
     private static func upNextFixture(now: Date) -> [String] {

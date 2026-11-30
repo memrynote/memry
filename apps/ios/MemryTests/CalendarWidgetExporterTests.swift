@@ -14,7 +14,7 @@ import WidgetKit
 /// A scratch vault with native events, a reminder-free day and a subscribed
 /// feed, around the real local today.
 @MainActor
-private struct CalendarTestVault {
+struct CalendarTestVault {
     let directory: URL
     let vault: Vault
     let calendar: VaultCalendar
