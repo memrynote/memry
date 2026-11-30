@@ -96,12 +96,7 @@ extension TasksStore {
     }
 
     private func flatSections(_ ids: [String], orders: TaskListOrders) -> [TaskListSection] {
-        var overdue: [String] = []
-        if state.tab == .today || state.tab == .next7 {
-            overdue = Array(ids.prefix { id in
-                items[id].flatMap(dueLabel)?.tone == .overdue
-            })
-        }
+        let overdue = Array(ids.prefix(TaskListRules.leadingOverdue(ids, tab: state.tab, items: items, today: today())))
         let rest = Array(ids.dropFirst(overdue.count))
         var sections: [TaskListSection] = []
         if !overdue.isEmpty {
@@ -148,28 +143,16 @@ extension TasksStore {
     }
 
     /// Today, Tomorrow and Next 7: the core lists each dated task on its own.
-    var isDateWindow: Bool { [.today, .tomorrow, .next7].contains(state.tab) }
+    var isDateWindow: Bool { TaskListRules.isDateWindow(state.tab) }
 
-    /// The core's ids that get a row of their own: all of them on a date
-    /// window, else the top-level ones (their subtasks ride under them).
+    /// The core's ids that get a row of their own (`TaskListRules.rowIds`).
     func listRowIds(_ ids: [String]) -> [String] {
-        isDateWindow ? ids : ids.filter { items[$0]?.parentId == nil }
+        TaskListRules.rowIds(ids, tab: state.tab, items: items)
     }
 
-    /// A subtask's path on a date window, top-down: the project, then its
-    /// ancestors, folded to project, "…", direct parent past two ancestors
-    /// (desktop `foldTaskPath`). `nil` for a top-level task.
+    /// A subtask's path on a date window (`TaskListRules.path`).
     func listPath(_ task: TaskItem) -> [String]? {
-        var titles: [String] = []
-        var seen: Set<String> = [task.id]
-        var parentId = task.parentId
-        while let id = parentId, seen.insert(id).inserted {
-            titles.insert(items[id]?.title ?? "", at: 0)
-            parentId = items[id]?.parentId
-        }
-        guard !titles.isEmpty else { return nil }
-        let project = project(task.projectId)?.name ?? ""
-        return titles.count > 2 ? [project, "…", titles[titles.count - 1]] : [project] + titles
+        TaskListRules.path(task, items: items, projectName: project(task.projectId)?.name)
     }
 
     /// Bumped when the device-local order changes, so the list redraws.
@@ -180,11 +163,7 @@ extension TasksStore {
 
     /// Today's progress: completed today against everything on Today.
     var todayProgress: (done: Int, total: Int)? {
-        guard state.tab == .today, let result else { return nil }
-        let done = listRowIds(result.doneIds).count
-        let open = listRowIds(result.taskIds).count
-        let total = done + open
-        return total > 0 ? (done, total) : nil
+        result.flatMap { TaskListRules.todayProgress($0, tab: state.tab, items: items) }
     }
 
     /// The empty state to show, or `nil` when the list has open rows. A view

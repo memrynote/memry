@@ -59,6 +59,52 @@ final class WidgetRenderTests: XCTestCase {
         try renderWidget(view, kind: "header", family: .systemMedium, state: "count")
     }
 
+    /// #4923. The Tasks widget in every family and state.
+    func testTasks() throws {
+        typealias Pages = TasksWidgetRenderPages
+        let families = Pages.families(try WidgetCanvas.current())
+        let small = WidgetFamily.systemSmall, medium = WidgetFamily.systemMedium
+        let lock: [WidgetFamily] = [.accessoryRectangular, .accessoryInline]
+        let renders: [Pages.Render] = [
+            Pages.Render("today", Pages.entry(.content(Pages.page())), families),
+            Pages.Render("tomorrow", Pages.entry(.content(Pages.page(.tomorrow, open: 3)), key: .tomorrow), [medium]),
+            Pages.Render("caught-up", Pages.entry(.content(Pages.page(open: 0))), [small, medium, lock[0]]),
+            Pages.Render("empty", Pages.entry(.content(Pages.page(open: 0, done: 0))), [small, medium] + lock),
+            Pages.Render("hidden", Pages.entry(.content(Pages.page(showContent: false))), families),
+            Pages.Render(
+                "next7-hidden",
+                Pages.entry(.content(Pages.page(.next7, open: 4, showContent: false)), key: .next7),
+                [medium]
+            ),
+            Pages.Render("no-snapshot", Pages.entry(.noSnapshot), [medium] + lock),
+            Pages.Render("stale", Pages.entry(.stale), [medium, .accessoryRectangular]),
+            Pages.Render("module-off", Pages.entry(.moduleOff(.tasks)), [medium, .accessoryRectangular]),
+            Pages.Render("sample", Pages.entry(.content(.sample(.today, today: Pages.today))), [medium])
+        ]
+        for render in renders {
+            for family in render.families {
+                let view = TasksWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.tasks, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4923. Task Progress: the ring, an empty Today and Tasks off.
+    func testTaskProgress() throws {
+        typealias Pages = TasksWidgetRenderPages
+        let renders: [(String, TasksEntry)] = [
+            ("content", Pages.entry(.content(Pages.page(open: 4, done: 3)))),
+            ("empty", Pages.entry(.content(Pages.page(open: 0, done: 0)))),
+            ("module-off", Pages.entry(.moduleOff(.tasks)))
+        ]
+        for (state, entry) in renders {
+            for family in [WidgetFamily.accessoryCircular, .systemSmall] {
+                let view = TaskProgressView(family: family, entry: entry)
+                try renderWidget(view, kind: WidgetKind.taskProgress, family: family, state: state)
+            }
+        }
+    }
+
     func testQuickAction() throws {
         for action in QuickAction.allCases {
             let state = action.rawValue.replacing(/[A-Z]/) { "-" + $0.output.lowercased() }

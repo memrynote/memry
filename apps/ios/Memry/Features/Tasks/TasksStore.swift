@@ -366,35 +366,3 @@ final class TasksStore {
         }
     }
 }
-
-/// Local calendar conversions every task screen shares.
-enum TaskDates {
-    private static func formatter(_ format: String) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = format
-        return formatter
-    }
-
-    static func localInstant(_ date: Date) -> String {
-        formatter("yyyy-MM-dd'T'HH:mm:ss").string(from: date)
-    }
-
-    static func key(_ date: Date) -> String {
-        formatter("yyyy-MM-dd").string(from: date)
-    }
-
-    /// A stored `YYYY-MM-DD` (or a timestamp's day) as a local date.
-    static func date(_ key: String) -> Date? {
-        formatter("yyyy-MM-dd").date(from: String(key.prefix(10)))
-    }
-
-    /// An instant as desktop writes one (`toISOString`).
-    static func iso(_ date: Date) -> String {
-        date.formatted(
-            Date.ISO8601FormatStyle(includingFractionalSeconds: true, timeZone: TimeZone(secondsFromGMT: 0) ?? .gmt)
-        )
-    }
-}

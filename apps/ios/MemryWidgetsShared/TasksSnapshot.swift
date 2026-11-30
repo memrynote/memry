@@ -1,0 +1,112 @@
+import Foundation
+
+// #4923. `tasks.json`: the Tasks widget's lists, written by the app from the
+// core's Tasks-page answer (`Tasks.view`) with the page's own list rules. The
+// widget never filters, sorts or counts tasks: it draws these lists.
+//
+// A shipped format (see `WidgetSnapshotStore`): fields are added
+// optional-with-default; any other change bumps `schema`.
+
+/// A list a Tasks widget shows. The raw values are the `list` parameter's
+/// stored values and the Tasks page's tab names: they never change.
+enum TaskListKey: String, CaseIterable, Sendable {
+    case today, tomorrow, next7, all
+
+    /// The page's tab title.
+    var title: String {
+        switch self {
+        case .today: TasksCopy.tabToday
+        case .tomorrow: TasksCopy.tabTomorrow
+        case .next7: TasksCopy.tabNext7
+        case .all: TasksCopy.tabAll
+        }
+    }
+
+    /// Whether the list depends on the day (`TasksSnapshot.days`), or not
+    /// (`TasksSnapshot.lists`).
+    var isDaily: Bool { self != .all }
+
+    /// What the page says when the list holds no task.
+    var emptyTitle: String {
+        switch self {
+        case .today: TasksCopy.todayEmptyTitle
+        case .tomorrow: TasksCopy.tomorrowEmptyTitle
+        case .next7: TasksCopy.next7EmptyTitle
+        case .all: TasksCopy.allEmptyTitle
+        }
+    }
+
+    var link: AppLink.TasksTabName {
+        switch self {
+        case .today: .today
+        case .tomorrow: .tomorrow
+        case .next7: .next7
+        case .all: .all
+        }
+    }
+}
+
+struct TasksSnapshot: WidgetSnapshotFile, Equatable {
+    static let fileName = "tasks.json"
+    static let supportedSchema = 1
+    /// Most rows a list carries: the extra large widget's two columns.
+    static let rowLimit = 12
+    /// Days the file covers, starting with the day it was written.
+    static let dayCount = 7
+
+    /// One list as the page shows it.
+    struct List: Codable, Equatable, Sendable {
+        /// Open task ids in the core's order, at most `rowLimit`.
+        var rows: [String]
+        /// How many leading `rows` sit under the Overdue header.
+        var overdue: Int
+        var openCount: Int
+        /// Done task ids, at most `rowLimit`.
+        var done: [String]
+        var doneCount: Int
+        /// Open and done rows, as Today's progress counts them.
+        var total: Int
+    }
+
+    /// The lists of one local day.
+    struct Day: Codable, Equatable, Sendable {
+        /// `YYYY-MM-DD`.
+        var date: String
+        /// Keyed by `TaskListKey` raw value: `today`, `tomorrow`, `next7`.
+        var lists: [String: List]
+    }
+
+    /// One task a list refers to.
+    struct Row: Codable, Equatable, Sendable {
+        /// Absent with "Show Content in Widgets" off.
+        var title: String?
+        /// 0 none .. 4 urgent.
+        var priority: Int
+        var dueDate: String?
+        var dueTime: String?
+        var isDone: Bool
+        var isRepeating: Bool
+        var hasOpenSubtasks: Bool
+        var projectId: String
+        var projectColor: String?
+        /// A subtask's path, top-down. Absent with the content switch off.
+        var path: [String]?
+    }
+
+    var schema = TasksSnapshot.supportedSchema
+    var vaultId: String
+    var writtenAt: Date
+    /// Seven days from the day of the write. Empty with Tasks turned off.
+    var days: [Day]
+    /// Day-independent lists, keyed `all`. Empty with Tasks turned off.
+    var lists: [String: List]
+    /// Keyed by task id.
+    var tasks: [String: Row]
+
+    /// The list `key` on the local day `date`, or nil when the file does not
+    /// cover that day.
+    func list(_ key: TaskListKey, on date: String) -> List? {
+        guard let day = days.first(where: { $0.date == date }) else { return nil }
+        return key.isDaily ? day.lists[key.rawValue] : lists[key.rawValue]
+    }
+}
