@@ -69,7 +69,7 @@ This directory owns the Tauri v2 desktop app (`@memry/desktop-tauri`), the app t
 
 ## The not-ported shim
 
-`lib/not-ported.ts` makes `window.api` and `window.electron` proxies whose calls return a promise rejected with `NotPortedError("window.api.<path> is not ported")` (a synchronous throw blanked the window at boot). An `onXxx` leaf returns a no-op unsubscribe function. Every script that starts or builds the app sets `VITE_MEMRY_DEV_API_PROXY=1`; release builds do not. Step 43 (#3560) deletes the shim.
+`lib/not-ported.ts` makes `window.api` and `window.electron` proxies whose calls return a promise rejected with `NotPortedError("window.api.<path> is not ported")` (a synchronous throw blanked the window at boot). An `onXxx` leaf returns a no-op unsubscribe function. Every script that starts or builds the app sets `VITE_MEMRY_DEV_API_PROXY=1`, and that includes the release build: `tauri build` runs `tauri.conf.json`'s `beforeBuildCommand`, `pnpm build:renderer`, which sets the flag. To check a shim-free boot, build the renderer without the flag (`node --max-old-space-size=6144 node_modules/vite/bin/vite.js build`). Step 43 (#3560) deletes the shim.
 
 ## E2E
 

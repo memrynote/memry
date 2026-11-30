@@ -46,6 +46,7 @@ const events = vi.hoisted(() => ({
   inboxCapturedEvent: { listen: vi.fn() },
   inboxArchivedEvent: { listen: vi.fn() },
   inboxFiledEvent: { listen: vi.fn() },
+  inboxOpenItemEvent: { listen: vi.fn() },
   inboxMetadataCompleteEvent: { listen: vi.fn() },
   inboxProcessingErrorEvent: { listen: vi.fn() },
   inboxTranscriptionCompleteEvent: { listen: vi.fn() }
@@ -59,6 +60,7 @@ import {
   onInboxUpdated,
   onInboxArchived,
   onInboxFiled,
+  onInboxOpenItem,
   onInboxSnoozed,
   onInboxTranscriptionComplete,
   onInboxMetadataComplete,
@@ -127,6 +129,7 @@ describe('inbox-service', () => {
     api.onInboxUpdated = vi.fn().mockReturnValue(() => {})
     api.onInboxArchived = vi.fn().mockReturnValue(() => {})
     api.onInboxFiled = vi.fn().mockReturnValue(() => {})
+    api.onInboxOpenItem = vi.fn().mockReturnValue(() => {})
     api.onInboxSnoozed = vi.fn().mockReturnValue(() => {})
     api.onInboxSnoozeDue = vi.fn().mockReturnValue(() => {})
     api.onInboxTranscriptionComplete = vi.fn().mockReturnValue(() => {})
@@ -1022,6 +1025,28 @@ describe('inbox-service', () => {
       await vi.waitFor(() => expect(unlisten).toHaveBeenCalled())
     }
   )
+
+  it('delivers the item id of inbox-open-item-event until unsubscribed', async () => {
+    const unlisten = vi.fn()
+    let deliver: (event: { payload: unknown }) => void = () => undefined
+    events.inboxOpenItemEvent.listen.mockImplementationOnce(
+      (handler: (event: { payload: unknown }) => void) => {
+        deliver = handler
+        return Promise.resolve(unlisten)
+      }
+    )
+    const callback = vi.fn()
+
+    const unsubscribe = onInboxOpenItem(callback)
+    deliver({ payload: { itemId: 'item-1' } })
+    expect(callback).toHaveBeenCalledWith('item-1')
+    expect(api.onInboxOpenItem).not.toHaveBeenCalled()
+
+    unsubscribe()
+    deliver({ payload: { itemId: 'item-2' } })
+    expect(callback).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalled())
+  })
 
   it('delivers inbox-transcription-complete-event payloads', () => {
     let deliver: (event: { payload: unknown }) => void = () => undefined
