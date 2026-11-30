@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
-use super::error::{CommandError, log_failure};
+use super::error::CommandError;
 use super::notes::open_vault;
 use crate::events::{CalendarChangeEntityType, CalendarChangedEvent, broadcast};
 
@@ -403,12 +403,8 @@ pub async fn calendar_list_sources<R: Runtime>(
         Ok((sources, open.clone()))
     })
     .await?;
-    if let Some(google) = google
-        && let Err(error) = google.flag_without_local_auth(&open, &mut sources).await
-    {
-        let error = CommandError::from_core(&error);
-        log_failure("calendar_list_sources", &error);
-        return Err(error);
+    if let Some(google) = google {
+        google.flag_without_local_auth(&open, &mut sources).await;
     }
     Ok(CalendarSourceListView { sources })
 }

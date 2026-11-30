@@ -361,10 +361,7 @@ async fn listed(rig: &Rig, open: &OpenVault) -> Vec<CalendarSourceView> {
         .filter_map(CalendarSourceView::from_core)
         .filter(|s| s.kind == CalendarSourceKind::Calendar)
         .collect();
-    rig.accounts
-        .flag_without_local_auth(open, &mut views)
-        .await
-        .unwrap();
+    rig.accounts.flag_without_local_auth(open, &mut views).await;
     views
 }
 

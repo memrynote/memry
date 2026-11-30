@@ -242,18 +242,33 @@ impl GoogleAccounts {
     }
 
     /// The source listing as this device shows it: [`provider_status::flag_google_without_local_auth`].
-    /// Writes nothing.
+    /// Writes nothing, the keychain included: the account rows are read under the identity the
+    /// listing already has, never minted here. Electron's `listSources` never fails on Google, so
+    /// a failed read is logged and the listing stays unflagged.
     pub async fn flag_without_local_auth(
         &self,
         open: &OpenVault,
         sources: &mut [CalendarSourceView],
-    ) -> Result<(), GoogleAccountError> {
+    ) {
         if !sources.iter().any(|s| s.provider == PROVIDER) {
-            return Ok(());
+            return;
         }
-        let local = self.local_accounts(open).await?;
-        provider_status::flag_google_without_local_auth(sources, &local);
-        Ok(())
+        let (vault, store) = (open.vault.clone(), self.store.clone());
+        let rows = blocking(move || -> Result<_, GoogleAccountError> {
+            Ok(vault.calendar(store)?.sources()?)
+        })
+        .await
+        .and_then(|rows| rows);
+        match rows {
+            Ok(rows) => {
+                let local = local_auth(&self.auth, &rows).await;
+                provider_status::flag_google_without_local_auth(sources, &local);
+            }
+            Err(error) => tracing::warn!(
+                scope = SCOPE,
+                "could not read the Google accounts for the source listing; listed unflagged: {error}"
+            ),
+        }
     }
 
     /// Sign-out (`session-teardown.ts` logout): every live account of the vault is revoked and
