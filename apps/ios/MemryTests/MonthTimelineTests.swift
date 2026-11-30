@@ -83,10 +83,10 @@ struct MonthTimelineTests {
         #expect(monday.grid.first == "2026-10-26" && monday.grid.last == "2026-12-06")
         #expect(sunday.grid == CalendarDates.monthGrid("2026-11-10", weekStartsOn: 0))
         #expect(sunday.grid.first == "2026-11-01" && sunday.grid.last == "2026-12-05")
-        #expect(monday.weeks.map(\.first) == [
+        #expect(CalendarDates.weeks(monday.grid).map(\.first) == [
             "2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"
         ])
-        #expect(sunday.weeks.count == 5)
+        #expect(CalendarDates.weeks(sunday.grid).count == 5)
     }
 
     @Test("a month that needs six rows gets six whole weeks")
@@ -96,7 +96,8 @@ struct MonthTimelineTests {
         let page = try #require(page(MonthTimeline.entry(
             file: file, meta: meta(weekStartsOn: 1), at: at("2026-08-10", hour: 9), zone: zone
         )))
-        #expect(page.weeks.count == 6 && page.weeks.allSatisfy { $0.count == 7 })
+        let weeks = CalendarDates.weeks(page.grid)
+        #expect(weeks.count == 6 && weeks.allSatisfy { $0.count == 7 })
         #expect(page.grid.first == "2026-07-27" && page.grid.last == "2026-09-06")
         #expect(page.grid.filter(page.isInMonth).count == 31)
     }
