@@ -70,7 +70,7 @@ use crate::shell::file_open::Resolution;
 use crate::templates::{TemplateView, Templates};
 use crate::vault::config::read_vault_config;
 use crate::vault::consumer::rows::{Lane, RowStat, now_ms};
-use crate::vault::consumer::{Applied, ChangeSource, converter_for};
+use crate::vault::consumer::{Applied, BodySink, ChangeSource, converter_for};
 use crate::vault::embeds::Resolved;
 use crate::vault::file_types::FileType;
 use crate::vault::hash::content_hash;
@@ -302,7 +302,7 @@ impl NotesService {
             file_type: FileType::Markdown,
             size: output.len() as u64,
             content_hash: holds_text.then(|| hash.clone()),
-            file_hash: Some(hash.clone()),
+            file_hash: self.seeded_file_hash(&hash),
         };
         if let Err(error) = lane.put(&id, &rel, stat) {
             return take_back(&mut lane, error.into());
@@ -502,6 +502,10 @@ impl Seed<'_> {
         service: &NotesService,
         step: impl FnOnce(&Converter, FeedInput<'_>) -> Result<FeedOutcome, CrdtError>,
     ) -> Result<bool, NotesError> {
+        // The command line's writer: the app's consumer, or the next open's walk, feeds the file.
+        if service.writes_files_only() {
+            return Ok(false);
+        }
         let split = split_frontmatter_block(self.raw);
         // Outside the feed's write: the lookup reads the database the feed holds.
         let embeds = Resolved::of_markdown(
@@ -530,6 +534,20 @@ impl Seed<'_> {
             );
         }
         Ok(matches!(outcome, FeedOutcome::Fed | FeedOutcome::Unchanged))
+    }
+}
+
+impl NotesService {
+    /// The command line's writer ([`BodySink::File`]): a note's text goes to its file alone.
+    pub(crate) fn writes_files_only(&self) -> bool {
+        self.tier.body_sink() == BodySink::File
+    }
+
+    /// The `file_hash` of the row of a file just written and seeded, `hash`. The command line's
+    /// writer records none: the running app's watcher takes a file whose row names its bytes
+    /// for one it saw already, and would never report it to its consumer.
+    pub(crate) fn seeded_file_hash(&self, hash: &str) -> Option<String> {
+        (!self.writes_files_only()).then(|| hash.to_owned())
     }
 }
 

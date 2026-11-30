@@ -11,7 +11,7 @@ use tokio::sync::broadcast;
 
 use super::apply::Applier;
 use super::identity::{DeferIdentity, IdentityCtx, NoteIdentity};
-use super::rows::{Lane, RowOwner, RowSession, Settle, tries};
+use super::rows::{RowOwner, RowSession, tries};
 use super::{AfterWalk, Applied, Consumer, QUEUE_CAPACITY, inbox};
 use crate::editor::EditorHost;
 use crate::journal::folder_follow::follow_after_batch;
@@ -28,8 +28,12 @@ use crate::vault::watch::filter::WatchFilter;
 use crate::vault::watch::{EchoGuard, NewFiles, VaultWatcher, WatchHandle};
 use crate::vault::writeback::{Pass, WriteBack, WriteBackFailed};
 
+mod headless;
 mod owed;
 mod writeback;
+
+pub(crate) use headless::BodySink;
+use headless::foreign_settle;
 
 use owed::OwedFiles;
 pub use owed::Taken;
@@ -47,6 +51,7 @@ pub(super) type OpenCanvasGone = Arc<dyn Fn(&str) + Send + Sync>;
 pub struct VaultTier {
     /// Holds the device key the feed writes under.
     store: Arc<dyn SecureStore>,
+    sink: BodySink,
     rows: Arc<RowOwner>,
     /// Open with the vault, whether or not its watcher starts; the consumer records what the
     /// watcher reports into it.
@@ -136,8 +141,13 @@ impl VaultTier {
     }
 
     pub fn new(store: Arc<dyn SecureStore>) -> Arc<Self> {
+        Self::built(store, BodySink::App)
+    }
+
+    fn built(store: Arc<dyn SecureStore>, sink: BodySink) -> Arc<Self> {
         Arc::new(Self {
             store,
+            sink,
             rows: RowOwner::new(),
             activity: ActivityLog::new(),
             identity: Mutex::new(Arc::new(DeferIdentity)),
@@ -361,24 +371,8 @@ impl VaultTier {
                 finish_journal_change(at, &JournalFollow::hold());
                 follow_interrupted(&vault.path, &writer);
                 follow_after_batch(&vault.path, &writer, identity.notices().as_deref());
-                // The same finish when another process (`memrynote-cli`) wrote the rows while
-                // this one is open: a move it left cut short is settled by the next lane here.
                 // Set before the open's lane, so no lane of this open goes without it.
-                let (root, view, search) = (
-                    vault.path.clone(),
-                    vault.vault.clone(),
-                    vault.search.clone(),
-                );
-                let (writer, held) = (Arc::new(writer), identity.clone());
-                let settled = writer.clone();
-                let settle: Settle = Arc::new(move |lane: &mut Lane<'_>| {
-                    let ctx = IdentityCtx {
-                        root: &root,
-                        vault: &view,
-                        search: &search,
-                    };
-                    finish_interrupted(&ctx, &settled, lane, &*held);
-                });
+                let settle = foreign_settle(vault, writer.clone(), identity.clone());
                 self.rows.on_foreign_write(session, settle);
                 // A step of another process holds the lock for one operation: the open waits
                 // out a few, so the walk never meets a move it left cut short.

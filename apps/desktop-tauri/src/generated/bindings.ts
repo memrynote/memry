@@ -1225,6 +1225,16 @@ export const commands = {
 	inboxSetStaleThreshold: (days: number | null) => __TAURI_INVOKE<InboxSuccess>("inbox_set_stale_threshold", { days }),
 	/**  `inbox:list`. */
 	inboxList: (input: InboxListInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list", { input }),
+	/**  `inbox:getSnoozed`: snoozed, unfiled captures, soonest first. */
+	inboxGetSnoozed: () => __TAURI_INVOKE<SnoozedItemView[]>("inbox_get_snoozed"),
+	/**  `inbox:snooze`: a refusal answers `success: false`; a snooze sends `inbox:snoozed`. */
+	inboxSnooze: (input: SnoozeInput) => __TAURI_INVOKE<CaptureResponse>("inbox_snooze", { input }),
+	/**  `inbox:unsnooze`: a refusal answers `success: false`; desktop sends no event for it. */
+	inboxUnsnooze: (itemId: string) => __TAURI_INVOKE<CaptureResponse>("inbox_unsnooze", { itemId }),
+	/**  `inbox:get-suggestions`: up to three folders, then up to three notes to link. */
+	inboxGetSuggestions: (itemId: string) => __TAURI_INVOKE<InboxSuggestionsResponse>("inbox_get_suggestions", { itemId }),
+	/**  `inbox:track-suggestion`: records whether the user filed where the top suggestion pointed. */
+	inboxTrackSuggestion: (input: TrackSuggestionInput) => __TAURI_INVOKE<InboxSuccess>("inbox_track_suggestion", { input }),
 	/**
 	 *  Shows the inbox review notification now (Settings > Inbox), so the user can check that the
 	 *  system shows it and, on macOS, answer the permission prompt (`sendTestReviewNotification`).
@@ -3335,6 +3345,15 @@ export type FilingHistoryResponse = {
 	entries: FilingHistoryEntryView[],
 };
 
+/**  `FilingSuggestion`. */
+export type FilingSuggestionView = {
+	destination: SuggestionDestination,
+	confidence: number | null,
+	reason: string,
+	suggestedTags: string[],
+	suggestedNote?: SuggestedNoteView | null,
+};
+
 /**  `FilingTargetSchema`: a note, or one staged by title in the picker. */
 export type FilingTarget = { kind: "note"; noteId: string } | { kind: "new"; title: string };
 
@@ -4088,6 +4107,11 @@ export type InboxStatsView = {
 /**  `{ success }`. */
 export type InboxSuccess = {
 	success: boolean,
+};
+
+/**  `SuggestionsResponse`. */
+export type InboxSuggestionsResponse = {
+	suggestions: FilingSuggestionView[],
 };
 
 /**  `{ tag, count }`. */
@@ -6361,6 +6385,30 @@ export type SnoozeDueItem = {
 	transcriptionStatus: string | null,
 };
 
+/**
+ *  `SnoozeInput`. Desktop checks it by hand, not with `SnoozeSchema`: a missing or empty
+ *  `itemId` or `snoozeUntil` answers `success: false`.
+ */
+export type SnoozeInput = {
+	itemId?: string | null,
+	snoozeUntil?: string | null,
+	reason?: string | null,
+};
+
+/**  `SnoozedItem`: a row of `getSnoozedItems`. Dates are ISO 8601 in UTC. */
+export type SnoozedItemView = {
+	id: string,
+	type: string,
+	title: string,
+	content: string | null,
+	createdAt: string,
+	snoozedUntil: string,
+	snoozeReason: string | null,
+	thumbnailUrl: string | null,
+	sourceUrl: string | null,
+	tags: string[],
+};
+
 export type SortOrder = "asc" | "desc";
 
 /**  What the page needs to build its menu. */
@@ -6538,6 +6586,23 @@ export type StreakView = {
  *  (`AgentEventSchema`'s deltas and tool calls). They carry text, arguments and results.
  */
 export type StreamEvent = { kind: "assistant_text_delta"; conversationId: string; messageId: string; text: string } | { kind: "assistant_reasoning_delta"; conversationId: string; messageId: string; text: string } | { kind: "tool_call_started"; conversationId: string; toolCallId: string; name: string; args: Value } | { kind: "tool_call_completed"; conversationId: string; toolCallId: string; result: Value } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
+
+/**  `SuggestedNote`. */
+export type SuggestedNoteView = {
+	id: string,
+	title: string,
+	snippet: string,
+	emoji: string | null,
+};
+
+/**  `FilingSuggestion.destination`: a folder carries `path`, a note `noteId` and `noteTitle`. */
+export type SuggestionDestination = {
+	/**  `folder`, `note`, or the action a filing-history pattern recorded. */
+	type: string,
+	path?: string | null,
+	noteId?: string | null,
+	noteTitle?: string | null,
+};
 
 /**  `sync:attachment-materialized`: a download of the note's attachment landed. */
 export type SyncAttachmentMaterializedEvent = {
@@ -7262,6 +7327,20 @@ export type TitleMatchView = {
 export type ToolCall = {
 	name: string,
 	args: Value,
+};
+
+/**
+ *  `inbox:track-suggestion`'s input, the renderer's object the preload spreads into Electron's
+ *  positional arguments; the tag lists default to empty there too.
+ */
+export type TrackSuggestionInput = {
+	itemId: string,
+	itemType: string,
+	suggestedTo: string,
+	actualTo: string,
+	confidence: number | null,
+	suggestedTags?: string[] | null,
+	actualTags?: string[] | null,
 };
 
 /**  `TranscriptionResult`. */

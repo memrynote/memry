@@ -25,6 +25,12 @@ pub enum NotesError {
     /// written.
     #[error("another program is writing this vault's notes; try again in a moment")]
     Busy,
+    /// The command line's lane could not lock the vault's rows (a volume without file locks):
+    /// nothing was written, since the app beside it could not see the write.
+    #[error(
+        "this vault is on a drive that cannot lock files, so its notes cannot be written here; edit this vault's notes in MemryNote"
+    )]
+    Unlockable,
     #[error("note not found: {0}")]
     NotFound(String),
     /// The note's file, or a folder on its path, resolves outside the vault.
@@ -211,6 +217,9 @@ fn kept_message(kept: &Kept) -> &'static str {
             "the note holds content its markdown file cannot, so the edit was not made"
         }
         Kept::NotMarkdown => "only a markdown note can be edited",
+        Kept::AppWriting => {
+            "MemryNote has not finished writing this note; open MemryNote, then run this command again"
+        }
         // Electron's `VAULT_LOCKED_NOTE_MESSAGE`, as `CrdtError::Locked` says it.
         Kept::Locked => Refused::Note.message(),
         Kept::Excluded => Refused::Excluded.message(),
@@ -225,6 +234,7 @@ impl From<RowError> for NotesError {
             RowError::Collision(_) => Self::NameConflict,
             RowError::Storage(error) => Self::Storage(error),
             RowError::Busy => Self::Busy,
+            RowError::Unlockable => Self::Unlockable,
         }
     }
 }
@@ -313,6 +323,7 @@ impl CoreError for NotesError {
         match self {
             Self::Closed => (FailureKind::Invalid, "no_vault_open"),
             Self::Busy => (FailureKind::Storage, "vault_busy"),
+            Self::Unlockable => (FailureKind::Storage, "vault_unlockable"),
             Self::NotFound(_) => (FailureKind::NotFound, "note_not_found"),
             Self::NameConflict | Self::File(NoteFileError::AlreadyExists) => {
                 (FailureKind::Invalid, "name_conflict")
@@ -350,6 +361,7 @@ impl CoreError for NotesError {
                 (FailureKind::PropertyWrite, "note_edit_kept")
             }
             Self::EditKept(Kept::BodyNotPulled) => (FailureKind::Invalid, "note_body_not_pulled"),
+            Self::EditKept(Kept::AppWriting) => (FailureKind::Invalid, "note_needs_app"),
             Self::EditKept(Kept::Locked) | Self::Locked(Refused::Note) => {
                 (FailureKind::Locked, "note_locked")
             }
@@ -440,6 +452,7 @@ mod tests {
             Kept::NotMarkdown,
             Kept::NoFile,
             Kept::NotRead,
+            Kept::AppWriting,
             Kept::FileChanged,
             Kept::FrontmatterUnreadable,
             Kept::FrontmatterBroken,

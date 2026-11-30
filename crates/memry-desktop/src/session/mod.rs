@@ -19,6 +19,7 @@
 
 pub mod at_rest_key;
 mod headless;
+mod headless_writer;
 mod hooks;
 mod open;
 pub mod projection;
@@ -42,6 +43,10 @@ use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 
 pub use headless::{HeadlessOpen, open_headless};
+pub use headless_writer::{
+    HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, ROWS_WAIT, open_headless_writer,
+    open_headless_writer_with_trash,
+};
 pub use hooks::{BackgroundHook, CloseHook, OpenHook, OpenStage, VaultMigrator};
 use hooks::{Hooks, run_with_deadline};
 pub(crate) use open::prepare_core_dir;
