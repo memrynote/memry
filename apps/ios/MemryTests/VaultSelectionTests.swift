@@ -33,17 +33,20 @@ private struct RegistryUnreachable: Error {}
 /// `VaultOpeningTests`, which is where the security obligation lives.
 private final class ScriptedOpener: VaultOpening, @unchecked Sendable {
     private let failure: (any Error)?
+    /// The ids that fail, or nil for every id.
+    private let failingIds: Set<String>?
     private let opened = Mutex<[String]>([])
 
-    init(failing: (any Error)? = nil) {
+    init(failing: (any Error)? = nil, only failingIds: Set<String>? = nil) {
         failure = failing
+        self.failingIds = failingIds
     }
 
     var openedVaultIds: [String] { opened.withLock { $0 } }
 
     func open(_ vaultId: String) async throws -> Vault {
         opened.withLock { $0.append(vaultId) }
-        if let failure { throw failure }
+        if let failure, failingIds?.contains(vaultId) ?? true { throw failure }
         return Vault(noHandle: Vault.NoHandle())
     }
 }
@@ -190,6 +193,44 @@ struct VaultSelectionTests {
         await selection.chooseAgain()
 
         #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+    }
+
+    /// Settings › Vaults switches from the opened vault with no trip through
+    /// the list. The old vault's snapshot goes before the new one opens, so a
+    /// failed open leaves nothing and a run started under it cannot land.
+    @Test("switching vaults from Settings removes the widget snapshot, also when the open fails",
+          arguments: [false, true])
+    func aSettingsSwitchClearsTheWidgetSnapshot(failing: Bool) async throws {
+        let group = try TemporaryGroup()
+        let vaults = [summary("a", "Work"), summary("b", "Personal")]
+        let opener = ScriptedOpener(failing: failing ? RegistryUnreachable() : nil, only: ["b"])
+        let selection = model(.success(vaults), opener: opener)
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        await selection.open(vaults[0])
+        try group.store.write(sampleMeta(vaultId: "a"))
+        let started = group.store.generation
+
+        await selection.open(vaults[1], source: "switch")
+
+        #expect(opener.openedVaultIds == ["a", "b"])
+        #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+        #expect(group.store.generation != started, "a run started under the old vault could still land")
+    }
+
+    @Test("reopening the open vault keeps its widget snapshot")
+    func reopeningKeepsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let vaults = [summary("a", "Work"), summary("b", "Personal")]
+        let selection = model(.success(vaults))
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        await selection.open(vaults[0])
+        try group.store.write(sampleMeta(vaultId: "a"))
+
+        await selection.open(vaults[0], source: "switch")
+
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta(vaultId: "a"))
     }
 
     @Test("a retry after an unreadable registry keeps the widget snapshot")
@@ -421,6 +462,39 @@ struct OfflineLaunchTests {
 
         selection.dismissRemovedVaultNotice()
         #expect(selection.removedVault == nil)
+    }
+
+    @Test("an open vault the account no longer lists takes its widget snapshot with it")
+    func aRemovedVaultClearsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let registry = SwitchableRegistry(.failure(offline))
+        let selection = relaunch(registry)
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        try group.store.write(sampleMeta(vaultId: "b"))
+        let started = group.store.generation
+
+        registry.answer(.success([summary("a", "Work")]))
+        await selection.registryReachable()
+
+        #expect(selection.phase == .opened(summary("a", "Work")))
+        #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+        #expect(group.store.generation != started, "a run started under the removed vault could still land")
+    }
+
+    @Test("reconnecting keeps the widget snapshot of a vault the account still lists")
+    func reconnectingKeepsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let registry = SwitchableRegistry(.failure(offline))
+        let selection = relaunch(registry)
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        try group.store.write(sampleMeta(vaultId: "b"))
+
+        registry.answer(.success([personal]))
+        await selection.registryReachable()
+
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta(vaultId: "b"))
     }
 
     @Test("a refusal during a re-read keeps the vault and the offline notice")

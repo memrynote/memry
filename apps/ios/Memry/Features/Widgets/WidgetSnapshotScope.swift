@@ -36,6 +36,9 @@ private struct WidgetSnapshotScope: ViewModifier {
     /// vault's views go away. A vault opened with no keychain writes nothing:
     /// every exporter reads through the core with it.
     private func attach() async {
+        // Before the writer records the store's generation, so the retry does
+        // not retire it.
+        WidgetSnapshots.retryFailedClear()
         guard let secureStore else { return }
         let writer = WidgetSnapshotWriter(
             vault: vault, secureStore: secureStore, exporters: WidgetSnapshotWriter.exporters

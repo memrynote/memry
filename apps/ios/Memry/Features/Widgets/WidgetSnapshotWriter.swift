@@ -174,14 +174,48 @@ final class WidgetSnapshotWriter {
 }
 
 /// Clears the snapshot when the vault it describes is left: sign-out,
-/// revocation and "Switch vault".
+/// revocation, a vault switch and an open vault the account no longer holds.
 enum WidgetSnapshots {
+    /// The app group holds the snapshot of the vault that is open now, or
+    /// nothing.
+    ///
+    /// A removal that fails leaves a marker beside the folder, and
+    /// ``retryFailedClear(_:)`` removes the folder at the next launch or vault
+    /// open. Writes started before the failed removal are dropped either way:
+    /// the store's generation moved.
     static func clear(_ files: WidgetSnapshotStore = .shared) {
+        defer { WidgetCenter.shared.reloadAllTimelines() }
+        let marker = files.failedClearMarker
         do {
             try files.clear()
         } catch {
             Log.storage.fault("the widget snapshot survived", .code(ErrorMapping.userFacing(error).code))
+            if let marker, !FileManager.default.createFile(atPath: marker.path, contents: nil) {
+                Log.storage.fault("a failed widget snapshot clear could not be recorded")
+            }
+            return
         }
-        WidgetCenter.shared.reloadAllTimelines()
+        guard let marker, FileManager.default.fileExists(atPath: marker.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: marker)
+        } catch {
+            Log.storage.error("a widget snapshot clear marker stayed", .code(ErrorMapping.userFacing(error).code))
+        }
+    }
+
+    /// Runs a clear that failed once more. Called at launch and before an
+    /// opened vault's writer starts, when no file in the group is the open
+    /// vault's yet; with no failed clear behind it, it does nothing.
+    static func retryFailedClear(_ files: WidgetSnapshotStore = .shared) {
+        guard let marker = files.failedClearMarker, FileManager.default.fileExists(atPath: marker.path) else { return }
+        clear(files)
+    }
+}
+
+extension WidgetSnapshotStore {
+    /// `<group>/widgets.clear-failed`: a clear of this store failed and has
+    /// not run since. App-only; the extension never reads it.
+    var failedClearMarker: URL? {
+        folder?.deletingLastPathComponent().appendingPathComponent("widgets.clear-failed")
     }
 }

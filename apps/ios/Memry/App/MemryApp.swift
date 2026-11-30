@@ -41,6 +41,8 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
         CalendarBackgroundRefresh.register()
         SemanticBackgroundTask.register()
         TelemetryLaunch.start()
+        // No vault is open yet, signed in or out: a clear that failed runs again.
+        WidgetSnapshots.retryFailedClear()
         // One-time hints (the Notes "+" hold). A failure only means no tips.
         #if DEBUG
         // UI tests pass `-MEMRY_HIDE_TIPS YES`: a tip's popover takes the

@@ -68,6 +68,35 @@ struct WidgetSnapshotStoreTests {
         #expect(object["writtenAt"] as? String == "2027-01-15T08:00:00Z")
     }
 
+    /// `meta.json` schema 1 is a shipped format: the app of one build writes
+    /// it and the extension of another reads it. Its key names and bytes are
+    /// pinned here, and a newer build's file with fields this one does not
+    /// know still reads.
+    @Test("meta.json schema 1 keeps its key names, and a newer file with extra fields still reads")
+    func metaSchemaOne() throws {
+        let group = try TemporaryGroup()
+        let schemaOne = ##"{"accentHex":"#6366f1","calendarWeekStartsOn":1,"##
+            + ##""features":{"calendar":true,"inbox":true,"journal":true,"tasks":true},"##
+            + ##""schema":1,"showContent":true,"vaultId":"vault-1","writtenAt":"2027-01-15T08:00:00Z"}"##
+
+        try group.store.write(sampleMeta())
+
+        let written = try Data(contentsOf: group.metaURL)
+        #expect(String(bytes: written, encoding: .utf8) == schemaOne)
+        let object = try #require(try JSONSerialization.jsonObject(with: written) as? [String: Any])
+        #expect(Set(object.keys) == [
+            "schema", "vaultId", "writtenAt", "features", "calendarWeekStartsOn", "accentHex", "showContent",
+        ])
+        let features = try #require(object["features"] as? [String: Any])
+        #expect(Set(features.keys) == ["inbox", "journal", "tasks", "calendar"])
+        #expect((WidgetSnapshotStore.decode(Data(schemaOne.utf8)) as SnapshotRead<WidgetMeta>).value == sampleMeta())
+
+        let newer = schemaOne
+            .replacingOccurrences(of: #""calendar":true,"#, with: #""calendar":true,"projects":false,"#)
+            .replacingOccurrences(of: #""schema":1,"#, with: #""schema":1,"density":"compact","#)
+        #expect((WidgetSnapshotStore.decode(Data(newer.utf8)) as SnapshotRead<WidgetMeta>).value == sampleMeta())
+    }
+
     @Test("no file reads as missing, and a store with no container holds nothing")
     func missing() throws {
         let group = try TemporaryGroup()
@@ -160,6 +189,35 @@ struct WidgetSnapshotStoreTests {
             Issue.record("a cleared snapshot still read as present")
             return
         }
+    }
+
+    /// A clear that fails leaves the old vault's files in the group. It runs
+    /// again at the next launch or vault open, and only then: with no failed
+    /// clear behind it, the retry keeps the snapshot.
+    @Test("a failed clear runs again at the next retry, and a retry with none behind it keeps the snapshot")
+    func aFailedClearIsRetried() throws {
+        let group = try TemporaryGroup()
+        try group.store.write(sampleMeta())
+        WidgetSnapshots.retryFailedClear(group.store)
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta())
+
+        // A folder whose entries cannot be removed: the clear fails part way.
+        let fileManager = FileManager.default
+        try fileManager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: group.folder.path)
+        defer { try? fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: group.folder.path) }
+        WidgetSnapshots.clear(group.store)
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta(), "the removal did not fail")
+
+        WidgetSnapshots.retryFailedClear(group.store)
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta())
+
+        try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: group.folder.path)
+        WidgetSnapshots.retryFailedClear(group.store)
+        #expect(!fileManager.fileExists(atPath: group.folder.path))
+
+        try group.store.write(sampleMeta())
+        WidgetSnapshots.retryFailedClear(group.store)
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta(), "a retry ran with no failed clear behind it")
     }
 
     @Test("a write started before a clear does not land after it")

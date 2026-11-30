@@ -189,6 +189,7 @@ final class VaultSelectionViewModel {
         defer { isLoading = false }
         loadGeneration += 1
         dismissRemovedVaultNotice()
+        if case .opened = phase { WidgetSnapshots.clear(widgetSnapshots) }
         phase = .loading
         vault = nil
         filler = nil
@@ -341,6 +342,8 @@ final class VaultSelectionViewModel {
     /// Opens one vault through `VaultFiles.openingVault`, which is the whole
     /// security half of this task. See `VaultOpening.swift`.
     func open(_ summary: VaultSummary, source: StaticString = "select") async {
+        // A switch from Settings: the old vault's snapshot goes before this one opens.
+        if case let .opened(open) = phase, open.id != summary.id { WidgetSnapshots.clear(widgetSnapshots) }
         loadGeneration += 1
         phase = .opening(summary)
         do {
@@ -367,7 +370,7 @@ final class VaultSelectionViewModel {
         }
     }
 
-    /// The widget snapshot ``chooseAgain()`` clears.
+    /// The widget snapshot a vault change clears.
     @ObservationIgnored var widgetSnapshots = WidgetSnapshotStore.shared
 
     /// Back to the list, from an opened vault or from a failed open.

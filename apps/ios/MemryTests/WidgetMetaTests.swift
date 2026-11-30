@@ -23,6 +23,11 @@ private func openVault(_ id: String = "vault-meta-test") throws -> OpenedVault {
 }
 
 @MainActor
+private final class Reloads {
+    var kinds: [String] = []
+}
+
+@MainActor
 private func productionWriter(
     _ vault: Vault, _ keychain: TaskTestKeychain, group: TemporaryGroup, device: WidgetDeviceSettings
 ) -> WidgetSnapshotWriter {
@@ -99,6 +104,36 @@ struct WidgetMetaTests {
         #expect(!bytes.isEmpty, "the writer wrote nothing, so this proves nothing")
         #expect(bytes.range(of: Data("Zebra".utf8)) == nil)
         #expect(bytes.range(of: Data("Okapi".utf8)) == nil)
+    }
+
+    /// The content switch's `.onChange` asks the open vault's writer for a
+    /// write (`WidgetSnapshotScope`). That write runs at once, not after the
+    /// sync debounce, reads the switch as it is now, and reloads only the kinds
+    /// that read `meta.json`.
+    @Test("turning content off rewrites meta.json at once and reloads only its kinds")
+    func contentOffRewritesMetaAtOnce() async throws {
+        let opened = try openVault()
+        let (vault, keychain, directory) = (opened.vault, opened.keychain, opened.directory)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let defaults = try #require(UserDefaults(suiteName: "widget-content-switch-\(UUID().uuidString)"))
+        let local = LocalSettings(defaults: defaults)
+        let group = try TemporaryGroup()
+        let reloads = Reloads()
+        let writer = WidgetSnapshotWriter(
+            vault: vault, secureStore: keychain, exporters: WidgetSnapshotWriter.exporters, files: group.store,
+            executor: CoreExecutor(label: "widget-meta-tests"), device: { .current(local) },
+            reload: { reloads.kinds.append($0) },
+            sleep: { _ in Issue.record("the write waited for the sync debounce") }
+        )
+        await writer.write()
+        #expect(group.store.read(WidgetMeta.self).value?.showContent == true)
+        reloads.kinds = []
+
+        local.widgetContent = false
+        await writer.request().value
+
+        #expect(group.store.read(WidgetMeta.self).value?.showContent == false)
+        #expect(reloads.kinds == WidgetMetaExporter().kinds.sorted())
     }
 
     @Test("the device settings mirror LocalSettings, the content switch on by default")
