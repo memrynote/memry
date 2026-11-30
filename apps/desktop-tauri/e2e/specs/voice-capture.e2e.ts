@@ -6,7 +6,14 @@
 // `transcribe` next to the binary; other runs skip them. Electron has no voice capture spec; the
 // cases come from the #3541 work list, and the inbox voice memo case from Step 27 (#3544): the
 // memo is stored under the vault, and its transcription job fills in the transcript.
-import { constants, copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync
+} from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -137,6 +144,12 @@ function seedWhisperModel(app: TauriApp, model: string): void {
   const dir = join(app.dirs.appDataDir, 'models', 'voice-transcription')
   mkdirSync(dir, { recursive: true })
   copyFileSync(model, join(dir, 'ggml-small.bin'), constants.COPYFILE_FICLONE)
+  // The marker the app's download writes last (`services/voice/model.rs` `write_marker`): a
+  // capture counts the model as downloaded, and transcribes the memo, only with it.
+  writeFileSync(
+    join(dir, 'ggml-small.json'),
+    JSON.stringify({ model: 'ggml-small', downloadedAt: new Date().toISOString() })
+  )
 }
 
 const TRANSCRIBES = 'the local model transcribes the recording'
@@ -191,10 +204,20 @@ if (!whisperModel) {
     expect(error).toBeNull()
 
     const memo = () => invoke<InboxItem | null>(page, 'inbox_get', { id })
+    // Waits for the run to end either way, so a failed memo shows its reason.
     await expect
-      .poll(async () => (await memo())?.transcriptionStatus, { timeout: 180_000 })
-      .toBe('complete')
+      .poll(
+        async () => !['pending', 'processing'].includes((await memo())?.transcriptionStatus ?? ''),
+        { timeout: 150_000 }
+      )
+      .toBe(true)
     const stored = await memo()
+    expect({ status: stored?.transcriptionStatus, error: stored?.processingError ?? null }).toEqual(
+      {
+        status: 'complete',
+        error: null
+      }
+    )
     expect(stored?.type).toBe('voice')
     expectClipWords(stored?.transcription ?? null)
     expect(stored?.attachmentPath).toMatch(/^attachments\/inbox\/.+-voice-memo\.wav$/)
