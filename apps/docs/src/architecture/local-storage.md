@@ -22,9 +22,9 @@ The Tauri app keeps the same split, but the databases belong to the Rust core, `
 | File                           | Holds                                                                                                                                                                       | Rebuilt from                        |
 | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `<vault>/.memry/core/data.db`  | Notes, journals, tasks, projects, inbox, settings, the note bodies' update log (`yjs_updates`, `yjs_snapshots`) and the sync state (`sync_items`, `outbox`, `sync_cursors`) | Nothing. It is the source of record |
-| `<vault>/.memry/core/index.db` | Full-text search, links, tags, note statistics, extracted file text and the embedding vectors                                                                               | `data.db` and the vault files       |
+| `<vault>/.memry/core/index.db` | Full-text search (tag search included), links, note statistics, extracted file text and the embedding vectors                                                               | `data.db` and the vault files       |
 
-The migrations are the SQL files in `crates/memry-core/src/storage/migrations/data/` and `index/`. `data.db` only migrates forward. `index.db` is deleted and rebuilt when it is damaged or newer than the build. The embedding vectors live in `sqlite-vec` tables of `index.db` (`crates/memry-core/src/storage/vec.rs`). Those tables are created when the index opens, never by a migration, so an index migration cannot drop them.
+The migrations are the SQL files in `crates/memry-core/src/storage/migrations/data/` and `index/`. `data.db` only migrates forward. `index.db` is moved aside and rebuilt when it is damaged, newer than the build, fails a migration of its own, or lacks `fts_inbox` (`crates/memry-core/src/storage/index_db.rs`). The old file becomes `index.db.corrupt-<ms>`, `.newer-<ms>` or `.old-<ms>`, and only the newest of each kind is kept. The embedding vectors live in `sqlite-vec` tables of `index.db` (`crates/memry-core/src/storage/vec.rs`). Those tables are created when the index opens, never by a migration, so an index migration cannot drop them.
 
 Each database has one writer connection and four read-only reader connections (`READER_COUNT` in `crates/memry-core/src/storage/pool.rs`). A list or a note read does not wait behind a sync write. Every connection runs the pragmas in `crates/memry-core/src/storage/pragmas.rs`: WAL, `synchronous = NORMAL`, `temp_store = MEMORY`, `mmap_size = 0`, and the Electron app's cache sizes. A reader also runs `query_only`, so a write sent to a reader fails instead of corrupting the file.
 
@@ -54,7 +54,7 @@ The Electron app's `<vault>/.memry/data.db` and `index.db` stay on disk. The fir
    └─ index.db            # the Electron app's index, never opened
 ```
 
-The names are constants in `crates/memry-desktop/src/vault/layout.rs`, shared with the Electron app. `vault::init::init_vault` creates `.memry/config.json`, `journal/` and `attachments/` when a folder becomes a vault. [Vault Files](/architecture/vault-files) describes how the watcher and the write-back keep the Markdown files and the databases in step.
+Most names are constants in `crates/memry-desktop/src/vault/layout.rs`, shared with the Electron app. In the same crate, `config.json` is in `vault/config/mod.rs`, `activity.jsonl` in `vault/activity/disk.rs`, and `core` in `electron_import/vault_db/mod.rs`. `vault::init::init_vault` creates `.memry/config.json`, `journal/` and `attachments/` when a folder becomes a vault. [Vault Files](/architecture/vault-files) describes how the watcher and the write-back keep the Markdown files and the databases in step.
 
 ### App data folder
 
@@ -189,7 +189,7 @@ The Electron app keeps its databases in the vault directory (chosen during [firs
    ├─ index.db       # derived database
    └─ index.db-wal
 
-<userData>/crdt-stores/<vault>/   # y-leveldb store for Yjs CRDTs
+<userData>/crdt-stores/<vault-uuid>/   # y-leveldb store for Yjs CRDTs
 ```
 
 The Tauri app's layout is in [The Tauri app](#the-tauri-app).
