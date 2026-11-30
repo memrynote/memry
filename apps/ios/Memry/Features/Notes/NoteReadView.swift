@@ -88,8 +88,7 @@ struct NoteReadView: View {
         )
         _editorModel = State(
             initialValue: NoteEditorViewModel(
-                noteId: route.id, editor: editor, notes: writer, vaultEditor: editor,
-                notifications: notifications
+                noteId: route.id, editor: editor, notes: writer, vaultEditor: editor, notifications: notifications
             )
         )
         _metadataModel = State(
@@ -132,9 +131,7 @@ struct NoteReadView: View {
             initialValue: NoteTaskActions(noteId: model.route.id, tasks: noteTasks)
         )
         _model = State(initialValue: model)
-        _composer = State(
-            initialValue: NoteAttachmentComposer(noteId: model.route.id, filler: model.filler)
-        )
+        _composer = State(initialValue: NoteAttachmentComposer(noteId: model.route.id, filler: model.filler))
         // A fresh session counts writes from 0 while `model` may keep a
         // `blocksGeneration` from an earlier page's session (#4738). The
         // stamp only holds back a read older than a row's own write, and
