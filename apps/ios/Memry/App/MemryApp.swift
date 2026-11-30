@@ -11,6 +11,8 @@ struct MemryApp: App {
     init() {
         // A control's tap (#4937) runs its intent in this process after launch.
         OpenQuickActionIntent.openURL = AppLinks.open
+        // A widget checkbox (#4932) applied at once when it runs here.
+        ToggleTaskIntent.host = { await WidgetActionHost.applyPending() }
     }
 
     var body: some Scene {

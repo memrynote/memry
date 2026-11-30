@@ -5,7 +5,9 @@ import SwiftUI
 // `.semanticEmbedding`: one writer per opened vault, written when the vault
 // opens, when the scene leaves the foreground, after a sync pass settles,
 // when a module switch, the content switch or the accent changes, and when
-// the day or the time zone changes.
+// the day or the time zone changes. The vault's widget action host (#4932)
+// lives beside the writer and applies the outbox before each write and when
+// the scene becomes active.
 
 private struct WidgetSnapshotScope: ViewModifier {
     let vault: Vault
@@ -13,6 +15,7 @@ private struct WidgetSnapshotScope: ViewModifier {
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var writer: WidgetSnapshotWriter?
+    @State private var host: WidgetActionHost?
     @State private var local = LocalSettings.shared
     @State private var appearance = AppearanceState.shared
 
@@ -20,6 +23,9 @@ private struct WidgetSnapshotScope: ViewModifier {
         content
             .task(id: vault.id()) { await attach() }
             .onChange(of: scenePhase) { old, new in
+                if new == .active, let host, let writer {
+                    Task { if await host.drain() > 0 { writer.request() } }
+                }
                 guard old == .active, new != .active, let writer else { return }
                 // The write finishes even when the app is suspended next.
                 let end = ExchangeHold.application(named: "widget-snapshot").begin()
@@ -51,11 +57,25 @@ private struct WidgetSnapshotScope: ViewModifier {
         )
         self.writer = writer
         WidgetSnapshotWriter.current = writer
+        attachHost(to: writer, secureStore: secureStore)
         await writer.write()
         for await _ in NotificationCenter.default.notifications(named: .vaultSyncPassSucceeded) {
             writer.syncPassFinished()
         }
         writer.cancelPending()
+    }
+
+    /// The vault's action host, which applies the outbox before every write.
+    /// A vault whose tasks will not open applies nothing; its actions wait.
+    private func attachHost(to writer: WidgetSnapshotWriter, secureStore: any SecureStore) {
+        do {
+            let host = try WidgetActionHost(vaultId: vault.id(), tasks: vault.tasks(store: secureStore))
+            self.host = host
+            WidgetActionHost.current = host
+            writer.prepare = { await host.drain() }
+        } catch {
+            Log.storage.error("the widget outbox has no host", .code(ErrorMapping.userFacing(error).code))
+        }
     }
 }
 

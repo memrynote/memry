@@ -22,6 +22,12 @@ enum TasksWidgetCopy {
         count == 1 ? "1 open task" : "\(count) open tasks"
     }
 
+    /// A row's checkbox: what a tap does to the task.
+    static func toggle(_ title: String, done: Bool) -> String {
+        let verb = done ? "Reopen" : "Complete"
+        return title.isEmpty ? verb : "\(verb) \(title)"
+    }
+
     static func inline(_ list: String, open: Int) -> String {
         "\(list): \(openCount(open))"
     }

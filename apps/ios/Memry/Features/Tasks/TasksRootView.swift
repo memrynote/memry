@@ -138,6 +138,14 @@ struct VaultTasksScope<Content: View>: View {
             // Attachments the reindex saw may hold unread text (#5980).
             .onChange(of: searchIndex?.reindexed) { textIndexer?.schedule() }
             .onReceive(Self.posts(AttachmentOCRIndexer.attachmentLanded)) { _ in textIndexer?.schedule() }
+            // A widget checkbox was applied to this vault (#4932).
+            .onReceive(Self.posts(WidgetActionHost.applied)) { note in
+                guard let store, note.object as? String == store.vaultId else { return }
+                Task {
+                    await store.refresh()
+                    store.scheduleSync()
+                }
+            }
             // A pass paused for heat resumes once the device cools.
             .onReceive(Self.posts(ProcessInfo.thermalStateDidChangeNotification)) { _ in textIndexer?.schedule() }
             .onDisappear { textIndexer?.cancel() }
