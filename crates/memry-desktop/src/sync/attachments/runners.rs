@@ -19,7 +19,7 @@ use memry_core::sync::attachments::records::record_downloaded;
 use memry_core::sync::attachments::release::release_due;
 use memry_core::sync::attachments::revival::settle_revived;
 use memry_core::sync::attachments::store::download_failures::{self, FailureReason};
-use memry_core::sync::attachments::store::files;
+use memry_core::sync::attachments::store::{files, upload_queue};
 use memry_core::sync::attachments::transfer::TransferError;
 use memry_core::sync::driver::AttachmentDownload;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -240,8 +240,9 @@ async fn redrive_downloads(inner: &Arc<Inner>, live: &Live) {
     }
 }
 
-/// Where a re-driven download of `owner_id` lands: its folder for a reference, its own file for
-/// a file note, `None` when the owner no longer names it.
+/// Where a download of `owner_id` lands: its folder for a reference, its own file for a file
+/// note, `None` when the owner no longer names it or its own file may not be landed on
+/// ([`own_file_lands`]).
 fn target_of(
     conn: &Connection,
     root: &Path,
@@ -270,11 +271,69 @@ fn target_of(
     Ok(if references.iter().any(|id| id == attachment_id) {
         owner_dir(root, owner_id).map(DownloadTarget::Dir)
     } else if own.as_deref() == Some(attachment_id) {
-        path.and_then(|path| under(root, &path))
-            .map(DownloadTarget::Path)
+        let Some((rel, file)) = path.and_then(|rel| under(root, &rel).map(|file| (rel, file)))
+        else {
+            return Ok(None);
+        };
+        own_file_lands(conn, owner_id, attachment_id, &rel, &file)?
+            .then_some(DownloadTarget::Path(file))
     } else {
         None
     })
+}
+
+/// Whether `attachment_id` may land on `file`, the own file of note `owner_id` at the
+/// vault-relative `rel` (Electron's `planPeerBinaryReplace`, `peer-binary-replace.ts:34-63`).
+/// A missing file lands. A file this device recorded under `attachment_id` holds it already: an
+/// unchanged record and the echo of this device's own upload ask for nothing. Any other file is
+/// a peer's replacement, landed only over bytes a server has: recorded under another id, waiting
+/// on no upload, and not changed on disk since that record. Otherwise it holds a change on no
+/// server and is kept; Electron keeps it as a conflict copy and lands the new bytes beside it,
+/// which needs the last-synced hash (#3535 SYNC-COORD item 2).
+fn own_file_lands(
+    conn: &Connection,
+    owner_id: &str,
+    attachment_id: &str,
+    rel: &str,
+    file: &Path,
+) -> Result<bool, StorageError> {
+    let metadata = match std::fs::metadata(file) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(true),
+        Err(error) => {
+            tracing::warn!(owner_id, %error, "a file note's file could not be read; not downloading over it");
+            return Ok(false);
+        }
+    };
+    if files::path_of(conn, owner_id, attachment_id)?.as_deref() == Some(rel) {
+        return Ok(false);
+    }
+    let recorded_at: Option<i64> = conn
+        .query_row(
+            "SELECT recorded_at FROM attachment_files
+             WHERE note_id = ?1 AND path = ?2 AND attachment_id IS NOT NULL",
+            params![owner_id, rel],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
+        .and_then(|since| i64::try_from(since.as_millis()).ok());
+    let unchanged = recorded_at.is_some_and(|at| modified.is_some_and(|modified| modified <= at));
+    let pending = upload_queue::has_pending(conn, owner_id, rel)?
+        || upload_queue::has_pending(conn, owner_id, &file.to_string_lossy())?;
+    if !unchanged || pending {
+        tracing::warn!(
+            owner_id,
+            attachment_id,
+            "a file note's file is not recorded as synced bytes; kept, the attachment its record names is not downloaded over it"
+        );
+        return Ok(false);
+    }
+    Ok(true)
 }
 
 /// The pull asked for a file (`requestEmbeddedAttachmentDownloads`, `onDownloadNeeded`).
@@ -310,12 +369,6 @@ pub(super) async fn eager_download(inner: &Arc<Inner>, live: &Live, wanted: Atta
             return;
         }
     };
-    // A file note's file already on disk is this device's copy; never overwrite it.
-    if let DownloadTarget::Path(path) = &target
-        && path.exists()
-    {
-        return;
-    }
     let request = DownloadRequest {
         owner_id: wanted.owner_id,
         attachment_id: wanted.attachment_id,

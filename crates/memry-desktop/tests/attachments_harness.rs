@@ -12,6 +12,8 @@
 //! | a file changed between the passes never leaves the device     | `upload::reframe`                      |
 //! | a tampered partial never replaces the good file               | the whole-file checksum before rename  |
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
+//!
+//! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`.
 
 #![cfg(feature = "harness")]
 
@@ -23,6 +25,8 @@ mod events;
 mod harness_server;
 #[path = "attachments_harness/placement.rs"]
 mod placement;
+#[path = "attachments_harness/replace.rs"]
+mod replace;
 #[path = "attachments_harness/service.rs"]
 mod service;
 
