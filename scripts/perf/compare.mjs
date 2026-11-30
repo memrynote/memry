@@ -90,7 +90,7 @@ function table(rows) {
   for (const { budget, limit, value, result } of rows) {
     const shown = value === null ? '-' : `${format(value)} ${budget.unit}`
     lines.push(
-      `| ${budget.id} | ${budget.producer} ${budget.metric} | ${shown} | ${format(limit)} ${budget.unit} | ${result} |`
+      `| ${budget.id} | ${budget.producer} ${budget.metric} | ${shown} | ${limit} ${budget.unit} | ${result} |`
     )
   }
   return lines.join('\n')
@@ -100,7 +100,7 @@ function misses(rows, inputs) {
   return rows
     .filter((row) => row.result === 'fail' || row.result === 'absent')
     .map(({ budget, limit, value, result }) => {
-      const budgetText = `${format(limit)} ${budget.unit} (${budget.id})`
+      const budgetText = `${limit} ${budget.unit} (${budget.id})`
       return result === 'absent'
         ? `${budget.metric} (${budget.producer}) is absent from ${inputs[budget.producer]}; its budget is ${budgetText}`
         : `${budget.metric} (${budget.producer}) is ${format(value)} ${budget.unit}, over its budget of ${budgetText}`
