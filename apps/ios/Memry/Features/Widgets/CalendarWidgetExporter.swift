@@ -15,9 +15,12 @@ import MemryCore
 // over at the write, counts them all and notes where the first it drops
 // starts: that bounds the file and every widget entry built from it, and the
 // widget draws stale where the kept ones no longer tell the day.
+// #4926: the same read spans the write day's month and the next one, and
+// `marks` counts each of their days with the agenda's rule, so the Month
+// widget's dots are the days the Calendar shows items on.
 
 struct CalendarWidgetExporter: WidgetSnapshotExporter {
-    let kinds = [WidgetKind.upNext]
+    let kinds = [WidgetKind.upNext, WidgetKind.month]
     /// Most items one day keeps.
     static let idLimit = 100
     /// The defaults suite the Calendar keeps its view state in; nil is the app's.
@@ -36,8 +39,11 @@ struct CalendarWidgetExporter: WidgetSnapshotExporter {
         let sources = try core.sources()
         let showNotes = try core.setting(path: "calendar.showNotesOnCalendar") == "true"
         let today = CalendarDates.key(context.now)
-        let start = CalendarDates.start(of: today)
-        let end = CalendarDates.start(of: CalendarDates.addDays(today, CalendarSnapshot.dayCount))
+        // From the first of this month to the first of the month after
+        // next: the seven days of the agenda always fall inside it.
+        let month = String(today.prefix(7)) + "-01"
+        let start = CalendarDates.start(of: month)
+        let end = CalendarDates.start(of: CalendarDates.addMonths(month, 2))
         let window = CalendarWindow(startAt: CalendarDates.iso(start), endAt: CalendarDates.iso(end))
         let zone = CalendarDates.zone(from: start, to: end)
         let ranged = try core.range(
@@ -64,7 +70,21 @@ struct CalendarWidgetExporter: WidgetSnapshotExporter {
                 count: left.count, coveredUntil: left.dropFirst(Self.idLimit).map(\.startDate).min()
             ))
         }
+        file.marks = Self.marks(from: month, to: CalendarDates.addMonths(month, 2), in: visible)
         return file
+    }
+
+    /// Each day in `[first, end)` the agenda's rule lists items on, with
+    /// how many.
+    static func marks(from first: String, to end: String, in items: [CalendarItem]) -> [String: Int] {
+        var marks: [String: Int] = [:]
+        var day = first
+        while day < end {
+            let count = JournalDayScheduleItems.on(day, in: items).count
+            if count > 0 { marks[day] = count }
+            day = CalendarDates.addDays(day, 1)
+        }
+        return marks
     }
 }
 

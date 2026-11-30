@@ -13,6 +13,7 @@ struct MemryWidgetsBundle: WidgetBundle {
         TasksWidget()
         TaskProgressWidget()
         UpNextWidget()
+        MonthWidget()
         InboxWidget()
         MemryControls().body
     }
