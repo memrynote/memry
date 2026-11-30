@@ -27,7 +27,9 @@
     "settingsUnreadable": "Impossible de déplacer des dossiers tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
     "settingsUnreadableDelete": "Impossible de supprimer des dossiers tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
     "settingsUnreadableJournalDay": "Impossible de créer des jours du journal tant que le fichier de réglages du coffre (.memry/config.json) est illisible. Corrigez ce fichier, puis réessayez.",
-    "electronNotImported": "Ce coffre contient des données de l'ancienne app MemryNote qui n'ont pas encore été transférées : il ne peut donc pas s'ouvrir ici. Lancez MemryNote sur l'ordinateur où vous utilisiez l'ancienne app pour qu'il transfère le coffre, puis copiez ou synchronisez ce dossier ici et rouvrez-le. Si ce coffre est synchronisé avec votre compte, vous pouvez plutôt choisir Ouvrir depuis Memrynote Sync."
+    "electronNotImported": "Ce coffre contient des données de l'ancienne app MemryNote qui n'ont pas encore été transférées : il ne peut donc pas s'ouvrir ici. Lancez MemryNote sur l'ordinateur où vous utilisiez l'ancienne app pour qu'il transfère le coffre, puis copiez ou synchronisez ce dossier ici et rouvrez-le. Si ce coffre est synchronisé avec votre compte, vous pouvez plutôt choisir Ouvrir depuis Memrynote Sync.",
+    "electronReimportUnavailable": "Ce coffre ne peut pas être réimporté : il contient déjà des notes, ou son dossier ne contient plus de données de l'ancienne app MemryNote. Rien n'a été modifié.",
+    "electronReimportSynced": "Ce coffre n'a pas été réimporté : cet appareil a déjà synchronisé ou mis en file d'attente des notes pour lui, et une réimportation pourrait en ajouter une deuxième copie à votre compte. Rien n'a été modifié."
   },
   "note": {
     "notFound": "Cette note est introuvable. Elle a peut-être été supprimée.",

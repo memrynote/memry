@@ -1698,7 +1698,11 @@
     "movesWaitHint": "O Memry fechou enquanto movia ou renomeava estas notas, e não conseguiu terminar. Elas não podem ser movidas nem renomeadas até que isso aconteça. O Memry tentará de novo na próxima vez que abrir este cofre.",
     "journalDaysRenamed": "Algumas entradas do diário não têm mais uma data como nome",
     "journalDaysRenamedHint": "Estas entradas do diário foram renomeadas fora do Memry enquanto a pasta delas aguardava a configuração da pasta do diário, então seus nomes não são mais datas. Elas continuam como entradas do diário até você restaurar os nomes. Converter uma em nota remove a entrada do diário em todos os seus dispositivos e mantém o texto como nota. As tags dela não são mantidas.",
-    "turnIntoNotes": "Converter em notas"
+    "turnIntoNotes": "Converter em notas",
+    "electronNotImported": "Suas notas da app MemryNote anterior ainda não estão aqui",
+    "electronNotImportedHint": "Esta pasta contém dados da app MemryNote anterior que o Memry não transferiu, por isso os arquivos dela ainda não são notas. Importe-a novamente para recuperar suas notas. Seus arquivos continuam como estão.",
+    "electronReimport": "Importar novamente desta pasta",
+    "electronReimported": "Notas importadas novamente desta pasta"
   },
   "iosBeta": {
     "badge": "Novo · TestFlight",

@@ -1698,7 +1698,11 @@
     "movesWaitHint": "Memry stängdes medan de här anteckningarna flyttades eller bytte namn, och kunde inte slutföra det. De kan inte flyttas eller byta namn förrän det är klart. Memry försöker igen nästa gång valvet öppnas.",
     "journalDaysRenamed": "Vissa dagboksanteckningar har inte längre ett datum som namn",
     "journalDaysRenamedHint": "Dessa dagboksanteckningar döptes om utanför Memry medan deras mapp väntade på inställningen för dagboksmappen, så deras namn är inte längre datum. De förblir dagboksanteckningar tills du ger dem tillbaka sina namn. Görs en om till en anteckning tas dagboksanteckningen bort på alla dina enheter och texten behålls som anteckning. Dess taggar behålls inte.",
-    "turnIntoNotes": "Gör om till anteckningar"
+    "turnIntoNotes": "Gör om till anteckningar",
+    "electronNotImported": "Dina anteckningar från den tidigare MemryNote-appen finns inte här än",
+    "electronNotImportedHint": "Den här mappen innehåller data från den tidigare MemryNote-appen som Memry inte har flyttat, så filerna i den är inte anteckningar än. Importera den igen för att få tillbaka dina anteckningar. Dina filer förblir som de är.",
+    "electronReimport": "Importera igen från den här mappen",
+    "electronReimported": "Anteckningarna har importerats igen från den här mappen"
   },
   "iosBeta": {
     "badge": "Nytt · TestFlight",

@@ -27,7 +27,9 @@
     "settingsUnreadable": "Folder tidak dapat dipindahkan selama file pengaturan brankas (.memry/config.json) tidak dapat dibaca. Perbaiki file itu, lalu coba lagi.",
     "settingsUnreadableDelete": "Folder tidak dapat dihapus selama file pengaturan brankas (.memry/config.json) tidak dapat dibaca. Perbaiki file itu, lalu coba lagi.",
     "settingsUnreadableJournalDay": "Hari jurnal tidak dapat dibuat selama file pengaturan brankas (.memry/config.json) tidak dapat dibaca. Perbaiki file itu, lalu coba lagi.",
-    "electronNotImported": "Brankas ini berisi data dari aplikasi MemryNote sebelumnya yang belum dipindahkan, jadi tidak dapat dibuka di sini. Jalankan MemryNote di komputer tempat Anda menggunakan aplikasi sebelumnya agar brankas dipindahkan, lalu salin atau sinkronkan folder itu ke sini dan buka lagi. Jika brankas ini disinkronkan dengan akun Anda, Anda dapat memilih Buka dari Memrynote Sync."
+    "electronNotImported": "Brankas ini berisi data dari aplikasi MemryNote sebelumnya yang belum dipindahkan, jadi tidak dapat dibuka di sini. Jalankan MemryNote di komputer tempat Anda menggunakan aplikasi sebelumnya agar brankas dipindahkan, lalu salin atau sinkronkan folder itu ke sini dan buka lagi. Jika brankas ini disinkronkan dengan akun Anda, Anda dapat memilih Buka dari Memrynote Sync.",
+    "electronReimportUnavailable": "Brankas ini tidak dapat diimpor ulang: brankas sudah berisi catatan, atau foldernya tidak lagi berisi data dari aplikasi MemryNote sebelumnya. Tidak ada yang diubah.",
+    "electronReimportSynced": "Brankas ini tidak diimpor ulang: perangkat ini sudah menyinkronkan atau mengantrekan catatannya, dan impor ulang bisa menambahkan salinan kedua catatan itu ke akun Anda. Tidak ada yang diubah."
   },
   "note": {
     "notFound": "Catatan ini tidak dapat ditemukan. Catatan mungkin telah dihapus.",

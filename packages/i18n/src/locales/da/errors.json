@@ -27,7 +27,9 @@
     "settingsUnreadable": "Mapper kan ikke flyttes, mens boksens indstillingsfil (.memry/config.json) ikke kan læses. Ret filen, og prøv igen.",
     "settingsUnreadableDelete": "Mapper kan ikke slettes, mens boksens indstillingsfil (.memry/config.json) ikke kan læses. Ret filen, og prøv igen.",
     "settingsUnreadableJournalDay": "Journaldage kan ikke oprettes, mens boksens indstillingsfil (.memry/config.json) ikke kan læses. Ret filen, og prøv igen.",
-    "electronNotImported": "Denne boks indeholder data fra den tidligere MemryNote-app, som endnu ikke er flyttet, så den kan ikke åbnes her. Start MemryNote på den computer, hvor du brugte den tidligere app, så den flytter boksen, og kopiér eller synkroniser derefter mappen hertil, og åbn den igen. Hvis boksen synkroniseres med din konto, kan du i stedet vælge Åbn fra Memrynote Sync."
+    "electronNotImported": "Denne boks indeholder data fra den tidligere MemryNote-app, som endnu ikke er flyttet, så den kan ikke åbnes her. Start MemryNote på den computer, hvor du brugte den tidligere app, så den flytter boksen, og kopiér eller synkroniser derefter mappen hertil, og åbn den igen. Hvis boksen synkroniseres med din konto, kan du i stedet vælge Åbn fra Memrynote Sync.",
+    "electronReimportUnavailable": "Denne boks kan ikke genimporteres: den har allerede noter, eller dens mappe indeholder ikke længere data fra den tidligere MemryNote-app. Intet blev ændret.",
+    "electronReimportSynced": "Denne boks blev ikke genimporteret: denne enhed har allerede synkroniseret eller sat noter i kø for den, og en genimport kunne lægge en ekstra kopi af dem på din konto. Intet blev ændret."
   },
   "note": {
     "notFound": "Denne note kunne ikke findes. Den kan være blevet slettet.",

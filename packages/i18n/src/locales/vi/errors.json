@@ -27,7 +27,9 @@
     "settingsUnreadable": "Không thể di chuyển thư mục khi chưa đọc được tệp cài đặt kho (.memry/config.json). Hãy sửa tệp đó rồi thử lại.",
     "settingsUnreadableDelete": "Không thể xóa thư mục khi chưa đọc được tệp cài đặt kho (.memry/config.json). Hãy sửa tệp đó rồi thử lại.",
     "settingsUnreadableJournalDay": "Không thể tạo ngày nhật ký khi chưa đọc được tệp cài đặt kho (.memry/config.json). Hãy sửa tệp đó rồi thử lại.",
-    "electronNotImported": "Kho này chứa dữ liệu từ ứng dụng MemryNote trước đây chưa được chuyển, nên không thể mở ở đây. Hãy khởi động MemryNote trên máy tính bạn từng dùng ứng dụng trước để nó chuyển kho, rồi sao chép hoặc đồng bộ thư mục đó sang đây và mở lại. Nếu kho này đồng bộ với tài khoản của bạn, bạn có thể chọn Mở từ Memrynote Sync thay thế."
+    "electronNotImported": "Kho này chứa dữ liệu từ ứng dụng MemryNote trước đây chưa được chuyển, nên không thể mở ở đây. Hãy khởi động MemryNote trên máy tính bạn từng dùng ứng dụng trước để nó chuyển kho, rồi sao chép hoặc đồng bộ thư mục đó sang đây và mở lại. Nếu kho này đồng bộ với tài khoản của bạn, bạn có thể chọn Mở từ Memrynote Sync thay thế.",
+    "electronReimportUnavailable": "Không thể nhập lại kho này: kho đã có ghi chú, hoặc thư mục của kho không còn dữ liệu từ ứng dụng MemryNote trước đây. Không có gì thay đổi.",
+    "electronReimportSynced": "Kho này chưa được nhập lại: thiết bị này đã đồng bộ hoặc xếp hàng đợi ghi chú của kho, và nhập lại có thể thêm một bản sao thứ hai của chúng vào tài khoản của bạn. Không có gì thay đổi."
   },
   "note": {
     "notFound": "Không tìm thấy ghi chú này. Có thể nó đã bị xóa.",

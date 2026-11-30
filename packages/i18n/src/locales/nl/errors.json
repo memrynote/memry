@@ -27,7 +27,9 @@
     "settingsUnreadable": "Mappen kunnen niet worden verplaatst zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
     "settingsUnreadableDelete": "Mappen kunnen niet worden verwijderd zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
     "settingsUnreadableJournalDay": "Dagboekdagen kunnen niet worden gemaakt zolang het instellingenbestand van de kluis (.memry/config.json) niet leesbaar is. Herstel dat bestand en probeer het opnieuw.",
-    "electronNotImported": "Deze kluis bevat gegevens uit de vorige MemryNote-app die nog niet zijn overgezet, dus hij kan hier niet worden geopend. Start MemryNote op de computer waarop je de vorige app gebruikte, zodat de kluis wordt overgezet. Kopieer of synchroniseer die map daarna hierheen en open hem opnieuw. Als deze kluis met je account wordt gesynchroniseerd, kun je in plaats daarvan Openen vanuit Memrynote Sync kiezen."
+    "electronNotImported": "Deze kluis bevat gegevens uit de vorige MemryNote-app die nog niet zijn overgezet, dus hij kan hier niet worden geopend. Start MemryNote op de computer waarop je de vorige app gebruikte, zodat de kluis wordt overgezet. Kopieer of synchroniseer die map daarna hierheen en open hem opnieuw. Als deze kluis met je account wordt gesynchroniseerd, kun je in plaats daarvan Openen vanuit Memrynote Sync kiezen.",
+    "electronReimportUnavailable": "Deze kluis kan niet opnieuw worden geïmporteerd: hij heeft al notities, of de map bevat geen gegevens uit de vorige MemryNote-app meer. Er is niets gewijzigd.",
+    "electronReimportSynced": "Deze kluis is niet opnieuw geïmporteerd: dit apparaat heeft al notities ervan gesynchroniseerd of in de wachtrij gezet, en opnieuw importeren kan een tweede kopie ervan aan je account toevoegen. Er is niets gewijzigd."
   },
   "note": {
     "notFound": "Deze notitie kon niet worden gevonden. Mogelijk is deze verwijderd.",
