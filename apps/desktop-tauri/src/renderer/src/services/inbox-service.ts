@@ -27,7 +27,6 @@ import type {
   InboxJobsResponse as JobsResponse,
   InboxListInput,
   InboxListResponse,
-  InboxSnoozedEvent,
   InboxStats,
   InboxSuggestionsResponse as SuggestionsResponse,
   InboxTranscriptionCompleteEvent,
@@ -46,10 +45,16 @@ import {
   type InboxMetadataCompleteEvent,
   type InboxProcessingErrorEvent,
   type InboxSnoozeDueEvent,
+  type InboxSnoozedEvent,
   type InboxUpdatedEvent
 } from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
-import { toActionResponse, toCaptureResponse, toLinkPreview } from './inbox-capture-view'
+import {
+  toActionResponse,
+  toCaptureResponse,
+  toLinkPreview,
+  toSnoozedItem
+} from './inbox-capture-view'
 import { subscribeToEvent } from './tauri-event'
 import { createWindowApiForwarder } from './window-api-forwarder'
 
@@ -111,8 +116,10 @@ function withError<T extends { error?: string | null }>({
  * again. Bulk file,
  * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture,
  * preview and metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer
- * Electron's "Not implemented yet" stub. Convert to note, task, event and reminder (Step 27):
- * Electron's `{ success, <target>Id, error? }`. Every other name still reaches `window.api.inbox`.
+ * Electron's "Not implemented yet" stub. Snooze, unsnooze and the snoozed list (Step 27): Electron's
+ * `{ success, item?, error? }` and `SnoozedItem` rows. Convert to note, task, event and reminder
+ * (Step 27): Electron's `{ success, <target>Id, error? }`. Every other name still reaches
+ * `window.api.inbox`.
  */
 const ported = {
   convertToNote: async (
@@ -151,6 +158,12 @@ const ported = {
     toCaptureResponse(
       await invokeBinary<CaptureResponseView>('inbox_capture_voice', new Uint8Array(data), meta)
     ),
+  snooze: async (input: SnoozeInput): Promise<{ success: boolean; error?: string }> =>
+    toCaptureResponse(await commands.inboxSnooze(input)),
+  unsnooze: async (itemId: string): Promise<{ success: boolean; error?: string }> =>
+    toCaptureResponse(await commands.inboxUnsnooze(itemId)),
+  getSnoozed: async (): Promise<InboxItem[]> =>
+    (await commands.inboxGetSnoozed()).map(toSnoozedItem),
   transcribeAudio: (input: TranscribeAudioInput): Promise<TranscribeAudioResponse> =>
     invokeBinary<TranscribeAudioResponse>('inbox_transcribe_audio', new Uint8Array(input.data), {
       format: input.format,
@@ -184,8 +197,9 @@ export function onInboxFiled(callback: (event: InboxFiledEvent) => void): () => 
   return window.api.onInboxFiled(callback)
 }
 
+/** A capture was snoozed until `snoozeUntil`, the instant as the caller sent it. */
 export function onInboxSnoozed(callback: (event: InboxSnoozedEvent) => void): () => void {
-  return window.api.onInboxSnoozed(callback)
+  return subscribeToEvent(events.inboxSnoozedEvent, callback)
 }
 
 /** The snooze scheduler brought `items` back: refresh the list, show the banner and toast. */

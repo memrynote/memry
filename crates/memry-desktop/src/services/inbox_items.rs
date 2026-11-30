@@ -536,6 +536,7 @@ mod filed_note;
 mod filing;
 mod link;
 mod queries;
+mod snooze;
 #[cfg(test)]
 mod tests;
 mod voice;
@@ -560,4 +561,5 @@ pub use queries::{
     InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,
     InboxStatsView, InboxSuccess, InboxTagCount, InboxTypeShare, ListArchivedInput,
 };
+pub use snooze::{SnoozeInput, SnoozedItemView};
 pub use voice::{CaptureVoiceMeta, check_capture_voice};

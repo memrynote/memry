@@ -270,10 +270,8 @@ impl CaldavSync {
     async fn flag(&self, open: &OpenVault, drained: DrainSummary) -> Result<(), SyncError> {
         for id in drained.attention {
             let writer = self.calendar(open).await?;
-            blocking(move || {
-                writer.provider_source_error(id, "a CalDAV write was not applied".to_owned())
-            })
-            .await??;
+            blocking(move || writer.provider_source_failed(id, "a CalDAV write was not applied"))
+                .await??;
         }
         if drained.failed > 0 || drained.waiting > 0 {
             tracing::info!(
@@ -324,16 +322,27 @@ impl CaldavSync {
                 if error.is_auth() {
                     self.set_auth_failure(open, &account_id, true).await?;
                 }
-                let (writer, id, text) = (calendar.clone(), source.id.clone(), error.to_string());
-                if let Err(error) = blocking(move || writer.provider_source_error(id, text)).await?
+                // `recordFailure`: a refused password reads `reconnect_required`.
+                let text = if error.is_auth() {
+                    "reconnect_required".to_owned()
+                } else {
+                    error.to_string()
+                };
+                let (writer, id) = (calendar.clone(), source.id.clone());
+                if let Err(error) =
+                    blocking(move || writer.provider_source_failed(id, &text)).await?
                 {
                     tracing::warn!(
                         scope = SCOPE,
                         "could not record a CalDAV pull failure: {error}"
                     );
+                    return outcome;
                 }
             }
         }
+        // `saveSource` (`caldav-sync.ts:95-103`): each pull's status write, unchanged or failed
+        // included, sends the calendar once.
+        (self.on_changed)(CalendarChange::Source(source.id.clone()));
         outcome
     }
 

@@ -154,7 +154,7 @@ impl GoogleSync {
                     );
                     let (writer, id, text) =
                         (calendar.clone(), source.id.clone(), error.to_string());
-                    blocking(move || writer.provider_source_error(id, text)).await??;
+                    blocking(move || writer.provider_source_failed(id, &text)).await??;
                     (self.on_changed)(CalendarChange::Source(source.id.clone()));
                     first.get_or_insert(error);
                 }

@@ -765,6 +765,104 @@ async fn a_remote_delete_of_a_bound_event_sends_its_calendar_event_once() {
     assert_eq!(events, [CalendarChange::Event(id)]);
 }
 
+/// A remote edit of a bound event flows back into the Memry event, and the open calendar hears
+/// it once (`applyProviderWriteback`'s `emitCalendarChanged({ entityType: 'calendar_event' })`,
+/// `write-engine.ts:352`).
+#[tokio::test]
+async fn a_remote_edit_of_a_bound_event_sends_its_calendar_event_once() {
+    let rig = Rig::new(true).await;
+    let open = rig.open().await;
+    let (_, source) = rig.connect(&open).await;
+    let id = new_event(&open, "Standup");
+    rig.sync().drain(&open).await.unwrap();
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    rig.changes.lock().unwrap().clear();
+
+    let path = only_object(&rig);
+    let remote = rig
+        .dav
+        .store
+        .object(&path)
+        .unwrap()
+        .1
+        .replace("SUMMARY:Standup", "SUMMARY:Retro");
+    rig.dav.store.put_remote(&path, &remote);
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert_eq!(titles(&open, "event"), ["Retro"]);
+    let events: Vec<_> = rig
+        .changes
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| matches!(c, CalendarChange::Event(_)))
+        .cloned()
+        .collect();
+    assert_eq!(events, [CalendarChange::Event(id)]);
+}
+
+/// The `calendar_source` changes one pull sent (`saveSource`, `caldav-sync.ts:95-103`).
+fn take_sources(rig: &Rig) -> Vec<CalendarChange> {
+    std::mem::take(&mut *rig.changes.lock().unwrap())
+        .into_iter()
+        .filter(|c| matches!(c, CalendarChange::Source(_)))
+        .collect()
+}
+
+/// `lastError` on the synced row of a calendar source.
+fn last_error(open: &OpenVault, source: &str) -> serde_json::Value {
+    let row: serde_json::Value = serde_json::from_str(&stored(open, source).unwrap()).unwrap();
+    row["lastError"].clone()
+}
+
+/// Every pull writes the calendar's status row once and sends `calendar_source` once
+/// (`saveSource`): one that changed events, one whose ctag had not moved, and one that failed,
+/// whose row carries the error (`recordFailure`) until a pull lands again.
+#[tokio::test]
+async fn each_pull_sends_its_calendar_source_once() {
+    let rig = Rig::new(false).await;
+    let open = rig.open().await;
+    let (_, source) = rig.connect(&open).await;
+    let a = format!("{WORK_PATH}a.ics");
+    rig.dav.store.put_remote(&a, &ics("a", "Alpha"));
+    rig.changes.lock().unwrap().clear();
+    let once = [CalendarChange::Source(source.clone())];
+
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert_eq!(take_sources(&rig), once);
+
+    rig.dav.store.put_remote(&a, &ics("a", "Alpha 2"));
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert_eq!(titles(&open, "external_event"), ["Alpha 2"]);
+    assert_eq!(take_sources(&rig), once);
+
+    let mark = rig.harness.seen().len();
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert!(!rig.since(mark).iter().any(|s| s.method == "REPORT"));
+    assert_eq!(take_sources(&rig), once);
+
+    rig.set_hook(|_, _| Reply::status(500));
+    assert!(rig.sync().sync_source(&open, &source).await.is_err());
+    rig.clear_hook();
+    assert_eq!(take_sources(&rig), once);
+    assert_eq!(sync_status(&open, &source), "error");
+    assert!(
+        last_error(&open, &source)
+            .as_str()
+            .is_some_and(|e| !e.is_empty())
+    );
+
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert_eq!(take_sources(&rig), once);
+    assert_eq!(last_error(&open, &source), serde_json::Value::Null);
+
+    // `recordFailure`: a refused password reads `reconnect_required`, not the error's text.
+    rig.set_hook(|_, _| Reply::status(401));
+    assert!(rig.sync().sync_source(&open, &source).await.is_err());
+    rig.clear_hook();
+    assert_eq!(take_sources(&rig), once);
+    assert_eq!(last_error(&open, &source), "reconnect_required");
+}
+
 /// The synced row of a calendar source, archived or not.
 fn stored(open: &OpenVault, source: &str) -> Option<String> {
     let id = source.to_owned();
