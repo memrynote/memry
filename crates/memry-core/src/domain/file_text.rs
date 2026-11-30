@@ -336,6 +336,35 @@ pub fn reset_file(
     tx.commit().map_err(failed)
 }
 
+/// Queues a failed job, or a done one with unreadable parts, again under the
+/// same signature: its unreadable parts go and the text it did read stays, so a
+/// resumed job reads only the parts it has no row for. Matches desktop's
+/// `retryFileTextJob`. Updates an existing row without inserting a new one.
+pub fn retry(
+    conn: &Connection,
+    of: &TextSource,
+    app_version: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    validate_owner(&of.owner)?;
+    let key = of.owner.storage_key();
+    let now = iso(now_ms)?;
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    tx.execute(
+        "DELETE FROM extracted_text WHERE note_id = ?1 AND source = ?2 AND method = ?3",
+        params![key, of.source, ExtractedTextMethod::Unreadable.as_str()],
+    )
+    .map_err(failed)?;
+    tx.execute(
+        "UPDATE file_text_jobs
+            SET status = 'pending', error = NULL, app_version = ?3, updated_at = ?4
+          WHERE note_id = ?1 AND source = ?2",
+        params![key, of.source, app_version, now],
+    )
+    .map_err(failed)?;
+    tx.commit().map_err(failed)
+}
+
 /// Marks a job `done` or `failed`. Updates an existing row without inserting a
 /// new one, so a concurrent delete/prune is never resurrected.
 pub fn finish(
@@ -432,6 +461,23 @@ pub fn stored_parts(
         |row| row.get(0),
     )
     .and_then(|rows| rows.collect())
+    .map_err(failed)
+}
+
+/// Whether `(owner, source)` has any part read as `method`. Matches desktop's
+/// `hasPartsReadAs`.
+pub fn has_parts_read_as(
+    conn: &Connection,
+    of: &TextSource,
+    method: ExtractedTextMethod,
+) -> Result<bool, StorageError> {
+    validate_owner(&of.owner)?;
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM extracted_text
+                         WHERE note_id = ?1 AND source = ?2 AND method = ?3)",
+        params![of.owner.storage_key(), of.source, method.as_str()],
+        |row| row.get(0),
+    )
     .map_err(failed)
 }
 

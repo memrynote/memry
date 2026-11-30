@@ -296,3 +296,99 @@ fn finish_never_resurrects_a_deleted_job_and_rejects_invalid_inputs() {
     })
     .expect("guards");
 }
+
+#[test]
+fn retry_drops_only_unreadable_parts_and_requeues_the_job_like_desktop() {
+    let db = index();
+    let pdf = note_src("n1", "scan.pdf");
+    db.call_blocking(|conn| {
+        reset_file(conn, &pdf, "1:1", "1.0.0", T0)?;
+        save_part(conn, &pdf, 1, ExtractedTextMethod::PdfText, "First page")?;
+        save_part(conn, &pdf, 2, ExtractedTextMethod::Unreadable, "")?;
+        save_part(conn, &pdf, 3, ExtractedTextMethod::Ocr, "Third page")?;
+        finish(
+            conn,
+            &pdf,
+            FileTextJobStatus::Done,
+            Some(3),
+            None,
+            Some("eng"),
+            T0 + 5,
+        )?;
+        assert!(has_parts_read_as(
+            conn,
+            &pdf,
+            ExtractedTextMethod::Unreadable
+        )?);
+        assert!(!has_parts_read_as(conn, &pdf, ExtractedTextMethod::Html)?);
+
+        retry(conn, &pdf, "1.1.0", T0 + 10)?;
+
+        assert!(!has_parts_read_as(
+            conn,
+            &pdf,
+            ExtractedTextMethod::Unreadable
+        )?);
+        assert_eq!(
+            stored_parts(conn, &pdf, None)?
+                .into_iter()
+                .collect::<Vec<_>>(),
+            vec![1, 3]
+        );
+        assert_eq!(
+            extracted_text_for(conn, &FileTextOwner::note("n1"))?,
+            "First page\n\nThird page"
+        );
+        assert_eq!(
+            job(conn, &pdf)?.expect("job"),
+            FileTextJob {
+                owner: FileTextOwner::note("n1"),
+                source: "scan.pdf".to_owned(),
+                signature: "1:1".to_owned(),
+                status: FileTextJobStatus::Pending,
+                page_count: Some(3),
+                error: None,
+                app_version: "1.1.0".to_owned(),
+                updated_at: "2023-11-14T22:13:20.010Z".to_owned(),
+                ocr_languages: Some("eng".to_owned()),
+            }
+        );
+        Ok(())
+    })
+    .expect("retry");
+}
+
+#[test]
+fn retry_clears_a_failed_jobs_error_and_never_resurrects_a_deleted_job() {
+    let db = index();
+    let png = note_src("n1", "photo.png");
+    let gone = note_src("n-gone", "a.pdf");
+    db.call_blocking(|conn| {
+        reset_file(conn, &png, "1:1", "1.0.0", T0)?;
+        save_part(conn, &png, 1, ExtractedTextMethod::Unreadable, "")?;
+        finish(
+            conn,
+            &png,
+            FileTextJobStatus::Failed,
+            Some(1),
+            Some("unreadable-image"),
+            None,
+            T0 + 5,
+        )?;
+
+        retry(conn, &png, "1.0.0", T0 + 10)?;
+        retry(conn, &gone, "1.0.0", T0 + 10)?;
+
+        assert!(stored_parts(conn, &png, None)?.is_empty());
+        let row = job(conn, &png)?.expect("job");
+        assert_eq!(row.status, FileTextJobStatus::Pending);
+        assert_eq!(row.error, None);
+        assert!(job(conn, &gone)?.is_none());
+        assert!(matches!(
+            retry(conn, &note_src("", "a.pdf"), "1.0.0", T0),
+            Err(StorageError::Invalid { .. })
+        ));
+        Ok(())
+    })
+    .expect("retry failed");
+}

@@ -622,6 +622,50 @@ describe('FileTextRunner', () => {
     ])
   })
 
+  it('does not count unreadable pages split by stored readable pages as in a row on retry', async () => {
+    seedFile(harness, 'pdf-1', 'scan.pdf', 'pdf')
+    harness.pages = [
+      { layer: 'one' },
+      { fails: true },
+      { layer: 'three' },
+      { fails: true },
+      { layer: 'five' },
+      { fails: true },
+      { fails: true },
+      { fails: true },
+      { layer: 'nine' }
+    ]
+    const first = start()
+    await settled(harness.db, 'pdf-1', 'failed')
+    await first.stop()
+
+    harness.pages = [
+      { layer: 'not read again' },
+      { fails: true },
+      { layer: 'not read again' },
+      { fails: true },
+      { layer: 'not read again' },
+      { fails: true },
+      { scanned: 'seven' },
+      { scanned: 'eight' },
+      { layer: 'nine' }
+    ]
+    start({ appVersion: '1.0.1' })
+    await settled(harness.db, 'pdf-1', 'done')
+
+    expect(pagesOf(harness.db, 'pdf-1').map((page) => page.text || page.method)).toEqual([
+      'one',
+      'unreadable',
+      'three',
+      'unreadable',
+      'five',
+      'unreadable',
+      'seven',
+      'eight',
+      'nine'
+    ])
+  })
+
   it('reads the PDFs and images a note embeds from its attachments folder into that note', async () => {
     const attachments = path.join(vaultDir, 'attachments', 'md-1')
     fs.mkdirSync(attachments, { recursive: true })

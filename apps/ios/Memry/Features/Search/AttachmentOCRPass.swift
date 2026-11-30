@@ -16,8 +16,10 @@ import UIKit
 //   it has no part for, so a cancelled or paused pass resumes where it stopped.
 // - The owner's FTS row is refreshed after pages 1, 2, 4, 8, ... and the last
 //   one: page 1 of a long scan is searchable before page 2 is read.
-// - Three unreadable pages in a row fail the file; a failed job is read again
-//   a day later or under another app version.
+// - Three adjacent unreadable pages fail the file. A failed job, or a done one
+//   with unreadable pages, is retried a day later or under another app
+//   version (desktop's `isDueForRetry`): its unreadable pages are read again
+//   and the text it read stays.
 //
 // Runs off the main actor at the caller's priority. Logs counts and error
 // codes only, never text, file names or ids.
@@ -27,20 +29,32 @@ enum AttachmentOCRPlan: Equatable {
     case skip
     /// Same bytes, job still pending: read the pages it has no part for.
     case resume
-    /// New or changed bytes, or a failure due for retry: drop old parts first.
+    /// Same bytes, a failed job or a done one with unreadable pages, due:
+    /// drop the unreadable parts, then read the pages it has no part for.
+    case retry
+    /// New or changed bytes: drop old parts first.
     case start
 
-    static let retryFailedAfter: TimeInterval = 24 * 60 * 60
+    static let retryAfter: TimeInterval = 24 * 60 * 60
 
-    static func of(_ job: FileTextJobRecord?, signature: String, appVersion: String, now: Date) -> Self {
+    /// `hasUnreadableParts` is asked only for a done job that is due.
+    static func of(
+        _ job: FileTextJobRecord?, signature: String, appVersion: String, now: Date,
+        hasUnreadableParts: @Sendable () async throws -> Bool
+    ) async rethrows -> Self {
         guard let job, job.signature == signature else { return .start }
         switch job.status {
-        case .done: return .skip
         case .pending: return .resume
-        case .failed:
-            guard job.appVersion == appVersion, let failedAt = Self.date(job.updatedAt) else { return .start }
-            return now.timeIntervalSince(failedAt) >= retryFailedAfter ? .start : .skip
+        case .failed: return isDue(job, appVersion: appVersion, now: now) ? .retry : .skip
+        case .done:
+            guard isDue(job, appVersion: appVersion, now: now) else { return .skip }
+            return try await hasUnreadableParts() ? .retry : .skip
         }
+    }
+
+    private static func isDue(_ job: FileTextJobRecord, appVersion: String, now: Date) -> Bool {
+        guard job.appVersion == appVersion, let ranAt = date(job.updatedAt) else { return true }
+        return now.timeIntervalSince(ranAt) >= retryAfter
     }
 
     /// The core writes `YYYY-MM-DDTHH:MM:SS.mmmZ`.
@@ -99,8 +113,14 @@ struct AttachmentOCRPass: Sendable {
         let signature = "\(record.sizeBytes):\(record.modifiedMs)"
         let job = try await store.job(owner: record.owner, source: record.source)
         var stored: Set<UInt32> = []
-        switch AttachmentOCRPlan.of(job, signature: signature, appVersion: appVersion, now: now()) {
+        let plan = try await AttachmentOCRPlan.of(
+            job, signature: signature, appVersion: appVersion, now: now()
+        ) { try await store.hasUnreadableParts(owner: record.owner, source: record.source) }
+        switch plan {
         case .skip: return false
+        case .retry:
+            try await store.retry(owner: record.owner, source: record.source, appVersion: appVersion)
+            fallthrough
         case .resume:
             stored = Set(try await store.storedParts(owner: record.owner, source: record.source))
         case .start:
@@ -129,7 +149,11 @@ struct AttachmentOCRPass: Sendable {
         var unflushed = !stored.isEmpty
         for index in 0 ..< document.pageCount {
             let part = UInt32(index + 1)
-            if stored.contains(part) { continue }
+            // A skipped stored page splits the run: only adjacent pages count in a row.
+            if stored.contains(part) {
+                failuresInARow = 0
+                continue
+            }
             try checkContinue()
             let (method, text) = Self.fitting(try await readPage(document.page(at: index)))
             try await file.save(part: part, method: method, text: text)

@@ -8676,6 +8676,12 @@ public protocol SearchProtocol: AnyObject, Sendable {
     func finishFileTextJob(owner: FileTextOwner, source: String, status: FileTextJobStatus, pageCount: UInt32?, error: String?, ocrLanguages: String?) throws 
     
     /**
+     * Whether `(owner, source)` has any part read as `method`, such as a
+     * page that was `Unreadable`.
+     */
+    func hasFileTextPartsReadAs(owner: FileTextOwner, source: String, method: ExtractedTextMethod) throws  -> Bool
+    
+    /**
      * Returns every locally-cached image or PDF attachment for live notes,
      * journal days, and inbox items, and prunes orphaned `extracted_text` and
      * `file_text_jobs` rows for deleted owners.
@@ -8694,6 +8700,13 @@ public protocol SearchProtocol: AnyObject, Sendable {
      * `signature`.
      */
     func resetFileText(owner: FileTextOwner, source: String, signature: String, appVersion: String) throws 
+    
+    /**
+     * Queues a failed job, or a done one with unreadable parts, again under
+     * the same signature: drops its unreadable parts and keeps the text it
+     * read, so the job resumes at the parts it has no row for.
+     */
+    func retryFileText(owner: FileTextOwner, source: String, appVersion: String) throws 
     
     /**
      * Upserts normalized text for a 1-based page or image part.
@@ -8904,6 +8917,22 @@ open func finishFileTextJob(owner: FileTextOwner, source: String, status: FileTe
 }
     
     /**
+     * Whether `(owner, source)` has any part read as `method`, such as a
+     * page that was `Unreadable`.
+     */
+open func hasFileTextPartsReadAs(owner: FileTextOwner, source: String, method: ExtractedTextMethod)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_has_file_text_parts_read_as(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),
+        FfiConverterTypeExtractedTextMethod_lower(method),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Returns every locally-cached image or PDF attachment for live notes,
      * journal days, and inbox items, and prunes orphaned `extracted_text` and
      * `file_text_jobs` rows for deleted owners.
@@ -8942,6 +8971,22 @@ open func resetFileText(owner: FileTextOwner, source: String, signature: String,
         FfiConverterTypeFileTextOwner_lower(owner),
         FfiConverterString.lower(source),
         FfiConverterString.lower(signature),
+        FfiConverterString.lower(appVersion),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * Queues a failed job, or a done one with unreadable parts, again under
+     * the same signature: drops its unreadable parts and keeps the text it
+     * read, so the job resumes at the parts it has no row for.
+     */
+open func retryFileText(owner: FileTextOwner, source: String, appVersion: String)throws   {try rustCallWithError(FfiConverterTypeStorageError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_search_retry_file_text(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFileTextOwner_lower(owner),
+        FfiConverterString.lower(source),
         FfiConverterString.lower(appVersion),uniffiCallStatus
     )
 }
@@ -40267,6 +40312,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_search_finish_file_text_job() != 42987) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_search_has_file_text_parts_read_as() != 32767) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_search_list_indexable_attachments() != 33065) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -40274,6 +40322,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_search_reset_file_text() != 16366) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_search_retry_file_text() != 10644) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_search_save_extracted_text_part() != 13527) {
