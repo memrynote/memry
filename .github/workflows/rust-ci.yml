@@ -1169,6 +1169,7 @@ jobs:
         run: |
           cargo nextest archive -p memry-core -p memry-desktop -p memry-media -p memry-tauri -p memry-test-kit -p xtask -p memrynote-cli --features memry-core/markdown --archive-file "$RUNNER_TEMP/nextest-archive.tar.zst"
           ls -l "$RUNNER_TEMP/nextest-archive.tar.zst"
+          echo "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/nextest-archive.workspace"
 
       - name: sccache stats
         if: env.RUSTC_WRAPPER == 'sccache'
@@ -1180,7 +1181,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nextest-archive-${{ matrix.os }}
-          path: ${{ runner.temp }}/nextest-archive.tar.zst
+          path: |
+            ${{ runner.temp }}/nextest-archive.tar.zst
+            ${{ runner.temp }}/nextest-archive.workspace
           if-no-files-found: error
           compression-level: 0
           overwrite: true
@@ -1282,6 +1285,21 @@ jobs:
         with:
           name: nextest-archive-${{ matrix.os }}
           path: ${{ runner.temp }}/nextest-archive
+
+      # `--workspace-remap` moves only paths under crates/. memry-tauri lives outside it
+      # (apps/desktop-tauri/src-tauri), so nextest runs its tests in the build runner's checkout, and
+      # windows-11-arm runners check out on C: or D:. Link the build path to this checkout.
+      - name: Link the archive's build checkout (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: .
+        run: |
+          $built = (Get-Content "$env:RUNNER_TEMP/nextest-archive/nextest-archive.workspace").Trim()
+          if (-not (Test-Path -LiteralPath $built)) {
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $built) | Out-Null
+            New-Item -ItemType Junction -Path $built -Target $env:GITHUB_WORKSPACE | Out-Null
+            Write-Output "Linked $built -> $env:GITHUB_WORKSPACE"
+          }
 
       # The merge queue skips the quarantined tests (#5846), and the flaky-report job posts every test
       # of this step that passed only on retry to #3967.
