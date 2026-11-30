@@ -51,6 +51,22 @@ pub(crate) async fn read_body_counts(db: &Db) -> Result<(u64, u64), StorageError
     db.call(|conn| body_counts(conn)).await
 }
 
+/// The items this device could not open: one per corrupt row (#6169). Read
+/// from the rows, not summed per pull, because the manifest reconcile and the
+/// metadata pass can pull the same corrupt item and each would count it.
+pub(super) async fn read_corrupt_count(db: &Db) -> Result<usize, StorageError> {
+    db.call(|conn| {
+        conn.query_row(
+            "SELECT COUNT(*) FROM sync_items WHERE corrupt_reason IS NOT NULL",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|count| count as usize)
+        .map_err(sqlite_failed)
+    })
+    .await
+}
+
 impl FirstSync {
     /// One records tick from the tables. `inventory_complete` is whether the
     /// feed has been read to its end: before that the vault's total is not
