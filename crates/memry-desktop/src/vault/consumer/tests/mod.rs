@@ -280,7 +280,7 @@ pub(super) fn fixture() -> Fixture {
         Vault::open_with(core.to_string_lossy().into_owned(), OpenOptions::default()).unwrap(),
     );
     let rows = RowOwner::new();
-    rows.open(vault.clone()).unwrap();
+    rows.open(&root, vault.clone()).unwrap();
     let identity = Arc::new(Recorder {
         writer: vault.notes_writer(store.clone()).unwrap(),
         next: Mutex::default(),
@@ -533,6 +533,7 @@ pub(super) fn applier(
         emptied: Mutex::default(),
         writeback: None,
         canvas_gone: None,
+        stop: Arc::default(),
     }
 }
 
@@ -542,6 +543,7 @@ pub(super) fn only_note(f: &Fixture, rel: &str) -> String {
 
 mod activity;
 mod batch;
+mod cross_process;
 mod embeds;
 mod emptied;
 mod facts;

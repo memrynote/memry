@@ -301,6 +301,18 @@ impl NoteFiles {
         self.db.read_blocking(note_files::rows_of_deleted_notes)
     }
 
+    /// `PRAGMA data_version` of the writer: SQLite changes it when another connection commits,
+    /// never for this connection's own commits, so a change means another process wrote the
+    /// database. The desktop row lane reads it to catch up with `memrynote-cli`'s rows.
+    pub fn data_version(&self) -> Result<i64, StorageError> {
+        self.db.call_blocking(|conn| {
+            conn.query_row("PRAGMA data_version", [], |row| row.get(0))
+                .map_err(|error| StorageError::Failed {
+                    what: format!("could not read data_version: {error}"),
+                })
+        })
+    }
+
     pub fn list_paths(&self) -> Result<Vec<(String, String)>, StorageError> {
         self.db.read_blocking(note_files::list_paths)
     }
