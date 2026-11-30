@@ -28,6 +28,14 @@ pub enum RunError {
     /// of the message the renderer shows (`extractErrorMessage` translates `errors:` keys).
     #[error("errors:vault.electronNotImported")]
     ElectronNotImported,
+    /// "Re-import from this folder" on a vault whose core is not the empty Electron one any
+    /// more (`reimport::offers_reimport`): nothing was changed.
+    #[error("errors:vault.electronReimportUnavailable")]
+    ReimportUnavailable,
+    /// The empty core to replace queued or holds note records for the server: replacing it
+    /// could put a second copy of those notes there, so nothing was changed (#6138).
+    #[error("errors:vault.electronReimportSynced")]
+    NoteRecordsSynced { records: u64 },
     #[error(
         "There is not enough free space on {}: moving your data needs {needed} bytes and \
          {available} are free. Free some space and try again.",
@@ -79,6 +87,8 @@ impl RunError {
             Self::NotMigrated => "not-migrated".into(),
             Self::NotMoved { .. } => "not-moved".into(),
             Self::ElectronNotImported => "electron-not-imported".into(),
+            Self::ReimportUnavailable => "reimport-unavailable".into(),
+            Self::NoteRecordsSynced { .. } => "reimport-note-records-synced".into(),
             Self::DiskSpace { .. } => "disk-space".into(),
             Self::ElectronSchema { .. } => "electron-schema".into(),
             Self::SharedStore { .. } => "shared-store".into(),
