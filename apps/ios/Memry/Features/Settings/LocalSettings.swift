@@ -81,6 +81,7 @@ final class LocalSettings {
         imageFiling = ImageFiling(rawValue: defaults.string(forKey: Key.filing) ?? "") ?? .embed
         askEveryTime = defaults.object(forKey: Key.ask) as? Bool ?? true
         journalShowTasks = defaults.object(forKey: Key.journalTasks) as? Bool ?? true
+        widgetContent = defaults.object(forKey: Key.widgetContent) as? Bool ?? true
         journalShowStats = defaults.object(forKey: Key.journalStats) as? Bool ?? false
         journalFolder = defaults.string(forKey: Key.journalFolder) ?? "journal"
         journalDateFormat = defaults.string(forKey: Key.journalDate) ?? "YYYY-MM-DD"
@@ -112,6 +113,11 @@ final class LocalSettings {
     var imageFiling: ImageFiling { didSet { defaults.set(imageFiling.rawValue, forKey: Key.filing); Self.trackChanged("inbox.imageFiling") } }
     var askEveryTime: Bool { didSet { defaults.set(askEveryTime, forKey: Key.ask); Self.trackChanged("inbox.askEveryTime") } }
     var journalShowTasks: Bool { didSet { defaults.set(journalShowTasks, forKey: Key.journalTasks); Self.trackChanged("journal.showTasks") } }
+    /// "Show Content in Widgets". Off: the widget snapshot holds no title and
+    /// no excerpt, and widgets show counts only.
+    var widgetContent: Bool {
+        didSet { defaults.set(widgetContent, forKey: Key.widgetContent); Self.trackChanged("widgets.showContent") }
+    }
     var journalShowStats: Bool { didSet { defaults.set(journalShowStats, forKey: Key.journalStats); Self.trackChanged("journal.showStatsFooter") } }
     var journalFolder: String { didSet { defaults.set(journalFolder, forKey: Key.journalFolder); Self.trackChanged("journal.folder") } }
     var journalDateFormat: String { didSet { defaults.set(journalDateFormat, forKey: Key.journalDate); Self.trackChanged("journal.dateFormat") } }
@@ -168,6 +174,7 @@ final class LocalSettings {
         static let filing = "settings.inbox.imageFiling"
         static let ask = "settings.inbox.askEveryTime"
         static let journalTasks = "settings.journal.showTasks"
+        static let widgetContent = "settings.widgets.showContent"
         static let journalStats = "settings.journal.showStatsFooter"
         static let journalFolder = "settings.journal.folder"
         static let journalDate = "settings.journal.dateFormat"

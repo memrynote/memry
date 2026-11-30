@@ -287,6 +287,65 @@ extension KeyWindowSuites {
 
             #expect(log.order == ["keychain"])
         }
+
+        // MARK: The widget snapshot (#4922)
+
+        /// The snapshot names the vault and, with content on, its titles. Both
+        /// ways out of the account leave the app group without it, also when
+        /// the local vault survives: that vault writes its own when it opens.
+        @Test("sign-out and revocation leave no widget snapshot, a surviving local vault included",
+              arguments: [false, true])
+        func theWidgetSnapshotGoes(revoked: Bool) async throws {
+            let group = try TemporaryGroup()
+            try group.store.write(sampleMeta())
+            let log = OrderLog()
+            let service = SignOutService(
+                session: ScriptedSession(log: log),
+                content: ScriptedContent(log: log, survivor: "local"),
+                executor: executor(),
+                widgets: group.store
+            )
+
+            _ = revoked ? try await service.markRevoked() : try await service.signOut()
+
+            #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+            #expect(try group.allBytes().isEmpty)
+        }
+
+        @Test("a sign-out the core refused keeps the widget snapshot")
+        func aRefusedSignOutKeepsTheWidgetSnapshot() async throws {
+            let group = try TemporaryGroup()
+            try group.store.write(sampleMeta())
+            let log = OrderLog()
+            let service = SignOutService(
+                session: ScriptedSession(log: log, signOut: .failure(SecureStoreError.Locked)),
+                content: ScriptedContent(log: log),
+                executor: executor(),
+                widgets: group.store
+            )
+
+            await #expect(throws: SecureStoreError.self) { try await service.signOut() }
+
+            #expect(group.store.read(WidgetMeta.self).value == sampleMeta())
+        }
+
+        @Test("files that survive the wipe do not keep the widget snapshot")
+        func aFailedVaultRemovalStillClearsTheWidgetSnapshot() async throws {
+            let group = try TemporaryGroup()
+            try group.store.write(sampleMeta())
+            let log = OrderLog()
+            let service = SignOutService(
+                session: ScriptedSession(log: log),
+                content: ScriptedContent(log: log, failure: CocoaError(.fileWriteNoPermission)),
+                executor: executor(),
+                widgets: group.store
+            )
+
+            let wipe = try await service.signOut()
+
+            #expect(!wipe.isComplete)
+            #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+        }
     }
 }
 

@@ -74,6 +74,23 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
     }
 
+    /// #4922. With Tasks off, the app writes `meta.json` when it leaves the
+    /// foreground, and the placed tile dims New Task and says why. The next
+    /// fixture launch turns Tasks back on.
+    func testQuickActionsTasksOff() {
+        app.launchArguments += ["-MEMRY_WIDGET_FIXTURE_OFF", "tasks"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Journal"].firstMatch.waitForExistence(timeout: 60), "the fixture vault did not open")
+        XCUIDevice.shared.press(.home)
+        board.clearHomeScreen()
+        let tile = board.add("Quick Actions", family: "Medium")
+        let newTask = tile.links["New Task"].firstMatch
+        XCTAssertTrue(newTask.waitForExistence(timeout: 30))
+        XCTAssertEqual(newTask.value as? String, "Tasks is turned off")
+        XCTAssertEqual(tile.links["New Note"].firstMatch.value as? String ?? "", "")
+        attachScreen("quick-actions-medium-tasks-off")
+    }
+
     /// The circular widget sits under the clock and opens Quick Capture, its
     /// default action.
     func testQuickActionLockScreen() {

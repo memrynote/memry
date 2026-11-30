@@ -92,13 +92,13 @@ struct QuickActionWidgetTests {
         var configuration = QuickActionsConfigurationIntent()
         configuration.first = "inbox"
         configuration.fourth = "journalToday"
-        let many = QuickActionTimeline.quickActions(configuration, now: now)
+        let many = QuickActionTimeline.quickActions(configuration, meta: .missing, now: now)
         #expect(many.entries == [QuickActionsEntry(date: now, actions: [.inbox, .newNote, .capture, .journalToday])])
         #expect(many.policy == .never)
 
         var single = QuickActionConfigurationIntent()
         single.action = "search"
-        let one = QuickActionTimeline.quickAction(single, now: now)
+        let one = QuickActionTimeline.quickAction(single, meta: .missing, now: now)
         #expect(one.entries == [QuickActionEntry(date: now, action: .search)])
         #expect(one.policy == .never)
     }

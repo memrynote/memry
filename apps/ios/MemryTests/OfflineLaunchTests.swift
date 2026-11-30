@@ -210,6 +210,39 @@ struct OfflineLaunchTests {
         #expect(selection.removedVault == nil)
     }
 
+    @Test("an open vault the account no longer lists takes its widget snapshot with it")
+    func aRemovedVaultClearsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let registry = SwitchableRegistry(.failure(offline))
+        let selection = relaunch(registry)
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        try group.store.write(sampleMeta(vaultId: "b"))
+        let started = group.store.generation
+
+        registry.answer(.success([summary("a", "Work")]))
+        await selection.registryReachable()
+
+        #expect(selection.phase == .opened(summary("a", "Work")))
+        #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+        #expect(group.store.generation != started, "a run started under the removed vault could still land")
+    }
+
+    @Test("reconnecting keeps the widget snapshot of a vault the account still lists")
+    func reconnectingKeepsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let registry = SwitchableRegistry(.failure(offline))
+        let selection = relaunch(registry)
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        try group.store.write(sampleMeta(vaultId: "b"))
+
+        registry.answer(.success([personal]))
+        await selection.registryReachable()
+
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta(vaultId: "b"))
+    }
+
     @Test("a refusal during a re-read keeps the vault and the offline notice")
     func aRefusalDuringAReRead() async {
         let registry = SwitchableRegistry(.failure(offline))

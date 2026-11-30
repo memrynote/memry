@@ -1,0 +1,221 @@
+import Foundation
+import MemryCore
+import WidgetKit
+
+// #4922. The app half of the widget snapshot: one writer per opened vault runs
+// every exporter off the main actor, writes through `WidgetSnapshotStore` and
+// reloads the widget kinds that read a file that changed. The snapshot is
+// written for the extension only; the app never reads it to decide anything.
+
+/// What this device decides for widgets, read on the main actor before a run.
+struct WidgetDeviceSettings: Equatable, Sendable {
+    var features: WidgetMeta.Features
+    /// "Show Content in Widgets". Every exporter leaves out titles and
+    /// excerpts when it is off.
+    var showContent: Bool
+
+    @MainActor
+    static func current(_ local: LocalSettings = .shared) -> WidgetDeviceSettings {
+        WidgetDeviceSettings(
+            features: WidgetMeta.Features(
+                inbox: local.isOn(.inbox),
+                journal: local.isOn(.journal),
+                tasks: local.isOn(.tasks),
+                calendar: local.isOn(.calendar)
+            ),
+            showContent: local.widgetContent
+        )
+    }
+}
+
+/// What an exporter builds its file from. Each exporter makes its own core
+/// handles from the vault, so it never depends on a screen's store.
+struct WidgetExportContext: Sendable {
+    let vault: Vault
+    let secureStore: any SecureStore
+    let device: WidgetDeviceSettings
+    let now: Date
+}
+
+/// Builds one snapshot file.
+protocol WidgetSnapshotExporter: Sendable {
+    associatedtype File: WidgetSnapshotFile
+    /// The widget kinds that read the file.
+    var kinds: [String] { get }
+    func build(_ context: WidgetExportContext) throws -> File
+}
+
+extension WidgetSnapshotExporter {
+    /// Builds and writes the file. Returns the kinds to reload: none when the
+    /// file did not change or could not be written.
+    func export(_ context: WidgetExportContext, to files: WidgetSnapshotStore, generation: UInt64) -> [String] {
+        do {
+            return try files.write(build(context), generation: generation) ? kinds : []
+        } catch {
+            Log.storage.error("a widget snapshot file was not written", .code(ErrorMapping.userFacing(error).code))
+            return []
+        }
+    }
+}
+
+@MainActor
+final class WidgetSnapshotWriter {
+    /// The open vault's writer, for code outside the vault's views (widget
+    /// intents, outbox replay, background refresh). Nil until a vault opens.
+    static weak var current: WidgetSnapshotWriter?
+
+    /// Runs before every export, such as draining the widget outbox so a file
+    /// never undoes an action the widget already shows.
+    var prepare: (@MainActor () async -> Void)?
+
+    private let vault: Vault
+    private let secureStore: any SecureStore
+    private let exporters: [any WidgetSnapshotExporter]
+    private let files: WidgetSnapshotStore
+    /// The store's generation when this writer was made. A clear since then
+    /// (sign-out, revocation, vault switch) retires the writer for good.
+    private let generation: UInt64
+    private let executor: CoreExecutor
+    private let device: @MainActor () -> WidgetDeviceSettings
+    private let reload: @MainActor (String) -> Void
+    private let now: @Sendable () -> Date
+    private let sleep: @Sendable (Duration) async throws -> Void
+
+    private var run: Task<Void, Never>?
+    private var requested = false
+    private var debounce: Task<Void, Never>?
+
+    /// How long after a foreground sync pass the snapshot is rewritten, so a
+    /// burst of passes costs one write.
+    static let syncDebounce = Duration.seconds(6)
+
+    init(
+        vault: Vault,
+        secureStore: any SecureStore,
+        exporters: [any WidgetSnapshotExporter],
+        files: WidgetSnapshotStore = .shared,
+        executor: CoreExecutor = .shared,
+        device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
+        reload: @escaping @MainActor (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) },
+        now: @escaping @Sendable () -> Date = { Date() },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.vault = vault
+        self.secureStore = secureStore
+        self.exporters = exporters
+        self.files = files
+        generation = files.generation
+        self.executor = executor
+        self.device = device
+        self.reload = reload
+        self.now = now
+        self.sleep = sleep
+    }
+
+    /// Writes the snapshot and returns when it is on disk.
+    func write() async {
+        await request().value
+    }
+
+    /// Asks for a write. Requests made while one is pending or running
+    /// collapse into a single further run.
+    @discardableResult
+    func request() -> Task<Void, Never> {
+        requested = true
+        if let run { return run }
+        let task = Task {
+            while requested {
+                requested = false
+                await runOnce()
+            }
+            run = nil
+        }
+        run = task
+        return task
+    }
+
+    /// A sync pass finished: write once the passes settle.
+    @discardableResult
+    func syncPassFinished() -> Task<Void, Never> {
+        debounce?.cancel()
+        let sleep = sleep
+        let task = Task {
+            do { try await sleep(Self.syncDebounce) } catch { return }
+            guard !Task.isCancelled else { return }
+            await write()
+        }
+        debounce = task
+        return task
+    }
+
+    /// The vault's views went away: a pending debounced write is dropped.
+    func cancelPending() {
+        debounce?.cancel()
+        debounce = nil
+    }
+
+    private func runOnce() async {
+        guard files.generation == generation else { return }
+        if let prepare { await prepare() }
+        let context = WidgetExportContext(vault: vault, secureStore: secureStore, device: device(), now: now())
+        let exporters = exporters
+        let files = files
+        let generation = generation
+        let changed: [String]
+        do {
+            changed = try await executor.run {
+                exporters.flatMap { $0.export(context, to: files, generation: generation) }
+            }
+        } catch {
+            return
+        }
+        for kind in Set(changed).sorted() { reload(kind) }
+    }
+}
+
+/// Clears the snapshot when the vault it describes is left: sign-out,
+/// revocation, a vault switch and an open vault the account no longer holds.
+enum WidgetSnapshots {
+    /// The app group holds the snapshot of the vault that is open now, or
+    /// nothing.
+    ///
+    /// A removal that fails leaves a marker beside the folder, and
+    /// ``retryFailedClear(_:)`` removes the folder at the next launch or vault
+    /// open. Writes started before the failed removal are dropped either way:
+    /// the store's generation moved.
+    static func clear(_ files: WidgetSnapshotStore = .shared) {
+        defer { WidgetCenter.shared.reloadAllTimelines() }
+        let marker = files.failedClearMarker
+        do {
+            try files.clear()
+        } catch {
+            Log.storage.fault("the widget snapshot survived", .code(ErrorMapping.userFacing(error).code))
+            if let marker, !FileManager.default.createFile(atPath: marker.path, contents: nil) {
+                Log.storage.fault("a failed widget snapshot clear could not be recorded")
+            }
+            return
+        }
+        guard let marker, FileManager.default.fileExists(atPath: marker.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: marker)
+        } catch {
+            Log.storage.error("a widget snapshot clear marker stayed", .code(ErrorMapping.userFacing(error).code))
+        }
+    }
+
+    /// Runs a clear that failed once more. Called at launch and before an
+    /// opened vault's writer starts, when no file in the group is the open
+    /// vault's yet; with no failed clear behind it, it does nothing.
+    static func retryFailedClear(_ files: WidgetSnapshotStore = .shared) {
+        guard let marker = files.failedClearMarker, FileManager.default.fileExists(atPath: marker.path) else { return }
+        clear(files)
+    }
+}
+
+extension WidgetSnapshotStore {
+    /// `<group>/widgets.clear-failed`: a clear of this store failed and has
+    /// not run since. App-only; the extension never reads it.
+    var failedClearMarker: URL? {
+        folder?.deletingLastPathComponent().appendingPathComponent("widgets.clear-failed")
+    }
+}

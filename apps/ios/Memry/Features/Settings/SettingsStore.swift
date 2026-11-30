@@ -60,9 +60,15 @@ final class SettingsStore {
     // MARK: Typed reads
 
     var theme: ThemeChoice { themeRaw.flatMap(ThemeChoice.init(rawValue:)) ?? .system }
-    var accentHex: String { accentRaw.flatMap(AccentColor.normalized) ?? AccentColor.defaultHex }
+    var accentHex: String { Self.accentHex(accentRaw) }
     var font: FontChoice { fontRaw.flatMap(FontChoice.init(rawValue:)) ?? .system }
     var language: String { languageRaw ?? "en" }
+
+    /// The synced accent as a colour: `#rrggbb`, or the default for an unset
+    /// or malformed value. The widget snapshot mirrors it.
+    nonisolated static func accentHex(_ raw: String?) -> String {
+        raw.flatMap(AccentColor.normalized) ?? AccentColor.defaultHex
+    }
 
     // MARK: Loading
 

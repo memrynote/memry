@@ -33,17 +33,20 @@ private struct RegistryUnreachable: Error {}
 /// `VaultOpeningTests`, which is where the security obligation lives.
 final class ScriptedOpener: VaultOpening, @unchecked Sendable {
     private let failure: (any Error)?
+    /// The ids that fail, or nil for every id.
+    private let failingIds: Set<String>?
     private let opened = Mutex<[String]>([])
 
-    init(failing: (any Error)? = nil) {
+    init(failing: (any Error)? = nil, only failingIds: Set<String>? = nil) {
         failure = failing
+        self.failingIds = failingIds
     }
 
     var openedVaultIds: [String] { opened.withLock { $0 } }
 
     func open(_ vaultId: String) async throws -> Vault {
         opened.withLock { $0.append(vaultId) }
-        if let failure { throw failure }
+        if let failure, failingIds?.contains(vaultId) ?? true { throw failure }
         return Vault(noHandle: Vault.NoHandle())
     }
 }
@@ -175,6 +178,72 @@ struct VaultSelectionTests {
         #expect(selection.vault == nil)
         #expect(selection.phase == .choosing(vaults))
         #expect(opener.openedVaultIds == ["a"])
+    }
+
+    @Test("switching vaults removes the widget snapshot")
+    func switchingClearsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let vaults = [summary("a", "Work"), summary("b", "Personal")]
+        let selection = model(.success(vaults))
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        await selection.open(vaults[0])
+        try group.store.write(sampleMeta(vaultId: "a"))
+
+        await selection.chooseAgain()
+
+        #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+    }
+
+    /// Settings › Vaults switches from the opened vault with no trip through
+    /// the list. The old vault's snapshot goes before the new one opens, so a
+    /// failed open leaves nothing and a run started under it cannot land.
+    @Test("switching vaults from Settings removes the widget snapshot, also when the open fails",
+          arguments: [false, true])
+    func aSettingsSwitchClearsTheWidgetSnapshot(failing: Bool) async throws {
+        let group = try TemporaryGroup()
+        let vaults = [summary("a", "Work"), summary("b", "Personal")]
+        let opener = ScriptedOpener(failing: failing ? RegistryUnreachable() : nil, only: ["b"])
+        let selection = model(.success(vaults), opener: opener)
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        await selection.open(vaults[0])
+        try group.store.write(sampleMeta(vaultId: "a"))
+        let started = group.store.generation
+
+        await selection.open(vaults[1], source: "switch")
+
+        #expect(opener.openedVaultIds == ["a", "b"])
+        #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+        #expect(group.store.generation != started, "a run started under the old vault could still land")
+    }
+
+    @Test("reopening the open vault keeps its widget snapshot")
+    func reopeningKeepsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let vaults = [summary("a", "Work"), summary("b", "Personal")]
+        let selection = model(.success(vaults))
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        await selection.open(vaults[0])
+        try group.store.write(sampleMeta(vaultId: "a"))
+
+        await selection.open(vaults[0], source: "switch")
+
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta(vaultId: "a"))
+    }
+
+    @Test("a retry after an unreadable registry keeps the widget snapshot")
+    func aRetryKeepsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let selection = model(.failure(RegistryUnreachable()))
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        try group.store.write(sampleMeta())
+
+        await selection.chooseAgain()
+
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta())
     }
 
     @Test("the vault open last time reopens without asking, and switching forgets it")

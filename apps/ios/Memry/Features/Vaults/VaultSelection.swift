@@ -314,6 +314,8 @@ final class VaultSelectionViewModel {
     /// Opens one vault through `VaultFiles.openingVault`, which is the whole
     /// security half of this task. See `VaultOpening.swift`.
     func open(_ summary: VaultSummary, source: StaticString = "select") async {
+        // A switch from Settings: the old vault's snapshot goes before this one opens.
+        if case let .opened(open) = phase, open.id != summary.id { WidgetSnapshots.clear(widgetSnapshots) }
         loadGeneration += 1
         phase = .opening(summary)
         do {
@@ -346,6 +348,9 @@ final class VaultSelectionViewModel {
         }
     }
 
+    /// The widget snapshot a vault change clears.
+    @ObservationIgnored var widgetSnapshots = WidgetSnapshotStore.shared
+
     /// Back to the list, from an opened vault or from a failed open.
     ///
     /// The previous handle is dropped, which closes its database. Nothing is
@@ -357,9 +362,11 @@ final class VaultSelectionViewModel {
     /// mechanism this build does not have.
     func chooseAgain() async {
         // Leaving a vault, or one that failed to open, forgets it; a retry
-        // after an unreadable registry keeps it.
+        // after an unreadable registry keeps it. Widgets stop showing it.
         switch phase {
-        case .opened, .failedToOpen: snapshot.vaultClosed()
+        case .opened, .failedToOpen:
+            snapshot.vaultClosed()
+            WidgetSnapshots.clear(widgetSnapshots)
         default: break
         }
         dropVault()
@@ -374,8 +381,9 @@ final class VaultSelectionViewModel {
     }
 
     /// Drops the handle and the shell's lease; the database closes once
-    /// nothing else holds it.
+    /// nothing else holds it. Widgets stop showing the vault.
     private func dropVault() {
+        if vault != nil { WidgetSnapshots.clear(widgetSnapshots) }
         if let lease { opener.release(lease) }
         lease = nil
         vault = nil

@@ -20,6 +20,22 @@ enum WidgetFixture {
     /// The vault the fixture filled, so a second launch adds nothing.
     static let seededKey = "widgetFixture.seededVault"
 
+    /// `-MEMRY_WIDGET_FIXTURE_OFF "tasks content"`: the module switches
+    /// (`AppFeature` raw values) and the content switch (`content`) a test
+    /// turns off. Every fixture launch sets all of them, so a launch without
+    /// the argument turns everything back on.
+    static let offKey = "MEMRY_WIDGET_FIXTURE_OFF"
+
+    /// Applies `offKey` to this device's settings.
+    @MainActor
+    static func applySwitches(defaults: UserDefaults = .standard, local: LocalSettings = .shared) {
+        let off = Set((defaults.string(forKey: offKey) ?? "").split(separator: " ").map(String.init))
+        for feature in AppFeature.allCases where SettingsFeatureGates.isShipped(feature) {
+            local.set(feature, on: !off.contains(feature.rawValue))
+        }
+        local.widgetContent = !off.contains("content")
+    }
+
     /// The start screen's "on this iPhone" choice, made for the test. Called
     /// only from the signed-out entry route, so a signed-in simulator never
     /// gets a local vault from the fixture.
@@ -71,6 +87,7 @@ struct WidgetFixtureOpener: VaultOpening {
 
     func open(_ vaultId: String) async throws -> Vault {
         let vault = try await inner.open(vaultId)
+        await WidgetFixture.applySwitches()
         try await WidgetFixture.seedOnce(vault, store: secureStore, executor: executor)
         return vault
     }
