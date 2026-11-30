@@ -23,7 +23,7 @@ use crate::attachments;
 use crate::locks::Locks;
 use crate::sync::attachments::place_after_write;
 use crate::vault::app_edit::OwnFiles;
-use crate::vault::consumer::rows::{RowOwner, RowSession, RowStat, now_ms};
+use crate::vault::consumer::rows::{RowError, RowOwner, RowSession, RowStat, now_ms};
 use crate::vault::consumer::{Applied, ChangeSource, converter_for};
 use crate::vault::embeds::Resolved;
 use crate::vault::file_types::FileType;
@@ -150,8 +150,10 @@ impl Pass {
     /// edit or move the file in that window.
     #[doc(hidden)]
     pub fn run_checked(&self, note_id: &str, between: &mut dyn FnMut()) -> Outcome {
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Outcome::Kept(Keep::Closed);
+        let mut lane = match self.rows.lane_of(self.session) {
+            Ok(lane) => lane,
+            Err(RowError::Busy) => return Outcome::Failed(RowError::Busy.to_string()),
+            Err(_) => return Outcome::Kept(Keep::Closed),
         };
         // The row's stamp and its log mark: taken before the body is read, so an edit made
         // after the read is after the stamp and the note stays behind its body (`reconcile`).

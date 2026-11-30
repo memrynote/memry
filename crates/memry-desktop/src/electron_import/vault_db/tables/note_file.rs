@@ -33,13 +33,20 @@ pub struct NoteFields {
     pub cover: Option<Map<String, Value>>,
 }
 
-/// A day file as the journal handler reads it; `None` when it could not be read or its
-/// frontmatter does not parse (`parseJournalEntry` throws).
+/// A day file as the journal handler reads it.
 pub struct JournalFields {
     pub content: Option<String>,
     pub tags: Value,
     pub properties: Value,
     pub aliases: Vec<String>,
+}
+
+/// Why a day file gave no [`JournalFields`].
+pub enum DayUnread {
+    /// The file is missing or could not be read.
+    Unread,
+    /// The file reads but its frontmatter does not parse (`parseJournalEntry` throws).
+    Unparsed,
 }
 
 /// `readVaultFileSync` (`lib/paths.ts:299`): the file under the vault, links refused, read as
@@ -151,14 +158,14 @@ pub fn journal_fields(
     rel: &str,
     date: &str,
     create: bool,
-) -> Option<JournalFields> {
-    let raw = read_text(vault, note_id, rel)?;
+) -> Result<JournalFields, DayUnread> {
+    let raw = read_text(vault, note_id, rel).ok_or(DayUnread::Unread)?;
     // `matter(rawContent)` over the whole file, which throws on a block that does not parse.
     let data = match gray_matter_data(&raw) {
         Ok(data) => data,
         Err(error) => {
             tracing::warn!(note_id, path = rel, %error, "electron import: a day file's frontmatter does not parse");
-            return None;
+            return Err(DayUnread::Unparsed);
         }
     };
     let map = as_map(&data);
@@ -175,7 +182,7 @@ pub fn journal_fields(
     }
     let properties = crate::journal::properties_of(&frontmatter);
     let body = gray_matter_parts(&raw).map_or(raw.as_str(), |(_, body)| body);
-    Some(JournalFields {
+    Ok(JournalFields {
         content: create.then(|| js_trim(body).to_owned()),
         tags: payload_tags(frontmatter.get("tags"), map),
         properties: match properties.is_empty() {

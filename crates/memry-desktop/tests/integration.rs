@@ -431,6 +431,8 @@ mod notes_import_files;
 mod notes_kept;
 #[path = "notes_link_rewrite.rs"]
 mod notes_link_rewrite;
+#[path = "notes_link_rewrite_files.rs"]
+mod notes_link_rewrite_files;
 #[path = "notes_local_only.rs"]
 mod notes_local_only;
 #[path = "notes_mixed_order.rs"]

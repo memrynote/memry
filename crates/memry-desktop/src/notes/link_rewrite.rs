@@ -43,8 +43,11 @@
 //!
 //! A moved or renamed note's path links spell its file before and after, as Electron's
 //! `noteLinkStem(path)` does, also where the file is named other than its title
-//! (`Shelf/alpha 1.md` titled `alpha`, `Work/What now.md` titled `What now?`)
+//! (`Shelf/alpha 1.md` titled `alpha`, `Work/What now.md` titled `What now?`), and a PDF or an
+//! image with its extension (`[[Docs/spec.pdf]]`)
 //! ([`LinkNames::file_stem`](memry_core::domain::notes::link_rewrite::LinkNames), #6074, #6082).
+//! Not here: a source whose only link to an image is an embed (`![[Assets/img.png]]`), which
+//! the index holds as an image block, not a link, so no source is found for it.
 //! Divergence from Electron, stated: `[[Folder/Old.md]]` follows too (the core's rule). Not
 //! here: the journal page's own event for a rewritten day (Step 13m), and the lock check
 //! (Step 14).

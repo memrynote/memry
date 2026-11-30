@@ -1164,6 +1164,14 @@ export const commands = {
 	 *  refusal; else the link is `pending` again and its job queued with attempts reset.
 	 */
 	inboxRetryMetadata: (itemId: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_retry_metadata", { itemId }),
+	/**  `inbox:convertToEvent`. */
+	inboxConvertToEvent: (itemId: string, input: ConvertEventInput) => __TAURI_INVOKE<ConvertEventResponse>("inbox_convert_to_event", { itemId, input }),
+	/**  `inbox:convertToNote`: the capture as a new note at the default folder. */
+	inboxConvertToNote: (itemId: string, options: ConvertNoteOptions | null) => __TAURI_INVOKE<FileResponse>("inbox_convert_to_note", { itemId, options }),
+	/**  `inbox:convertToReminder`. */
+	inboxConvertToReminder: (itemId: string, input: ConvertReminderInput) => __TAURI_INVOKE<ConvertReminderResponse>("inbox_convert_to_reminder", { itemId, input }),
+	/**  `inbox:convertToTask`. */
+	inboxConvertToTask: (itemId: string, input: ConvertTaskInput | null) => __TAURI_INVOKE<ConvertTaskResponse>("inbox_convert_to_task", { itemId, input }),
 	/**  `inbox:addTag`: device-local, no event and no push. */
 	inboxAddTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_add_tag", { itemId, tag }),
 	/**  `inbox:archive`, tracked as `inbox_archived`. */
@@ -2819,6 +2827,54 @@ export type ConversationView = {
 	pinned: boolean,
 	createdAt: number,
 	updatedAt: number,
+};
+
+/**  `convertToEvent`'s `input`. */
+export type ConvertEventInput = {
+	startAt: string,
+	endAt?: string | null,
+	isAllDay?: boolean | null,
+	location?: string | null,
+};
+
+/**  `convertToEvent`'s answer: `eventId` is `null` on a refusal. */
+export type ConvertEventResponse = {
+	success: boolean,
+	eventId: string | null,
+	error?: string | null,
+};
+
+/**  `convertToNote`'s `options`. */
+export type ConvertNoteOptions = {
+	plainChecklists?: boolean | null,
+};
+
+/**  `convertToReminder`'s `input`. */
+export type ConvertReminderInput = {
+	remindAt: string,
+	plainChecklists?: boolean | null,
+};
+
+/**  `convertToReminder`'s answer: `noteId` is `null` on a refusal. */
+export type ConvertReminderResponse = {
+	success: boolean,
+	noteId: string | null,
+	error?: string | null,
+};
+
+/**  `convertToTask`'s `input`. */
+export type ConvertTaskInput = {
+	projectId?: string | null,
+	dueDate?: string | null,
+	dueTime?: string | null,
+	priority?: number | null,
+};
+
+/**  `convertToTask`'s answer: `taskId` is `null` on a refusal. */
+export type ConvertTaskResponse = {
+	success: boolean,
+	taskId: string | null,
+	error?: string | null,
 };
 
 /**  `ConvertToSubtaskSchema`. */

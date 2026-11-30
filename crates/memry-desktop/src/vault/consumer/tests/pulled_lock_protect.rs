@@ -19,7 +19,7 @@ use crate::vault::file_types::FileType;
 fn pulled_off_during(f: &Fixture, kind: TargetKind, target: &str, event: VaultEvent) -> Step {
     let tier = VaultTier::new(f.store.clone());
     let rows = tier.rows();
-    let session = rows.open(f.vault.clone()).unwrap();
+    let session = rows.open(&f.root, f.vault.clone()).unwrap();
     let applier = applier(&f.root, &f.vault, &f.store, &rows, f.identity.clone());
     Locks::new(&f.root, &f.vault)
         .set(&rows, session, kind, target, true, "device-a")
