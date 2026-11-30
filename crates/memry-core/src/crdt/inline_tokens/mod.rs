@@ -15,7 +15,7 @@
 //! around it stays in the run. A token in a styled run, in a link's text or in
 //! an inline node stays text, and so does one whose payload is refused.
 
-mod date;
+pub(crate) mod date;
 mod link;
 mod promote;
 

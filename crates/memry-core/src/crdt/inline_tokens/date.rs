@@ -22,7 +22,7 @@ const ATOB: GeneralPurpose = GeneralPurpose::new(
 );
 
 /// `parseDateMentionToken`, else `salvageDateMentionToken`.
-pub(super) fn fate(encoded: &str) -> Fate {
+pub(crate) fn fate(encoded: &str) -> Fate {
     let object = match decode_object(encoded) {
         Decoded::Object(object) => object,
         Decoded::Refused => return Fate::Text,
