@@ -167,12 +167,15 @@ struct TaskWidgetRowStack: View {
         VStack(alignment: .leading, spacing: spacing) {
             // A later column that opens mid-section keeps a header's height,
             // so its rows sit level with the first column's.
-            if isInteractive, offset > 0, page.list.overdue > 0, header(before: offset) == nil {
+            if isInteractive, offset > 0, page.list.overdue > 0, page.header(before: offset) == nil {
                 TaskWidgetSectionHeader(title: TasksCopy.overdueGroup).hidden().accessibilityHidden(true)
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                if isInteractive, let header = header(before: offset + index) {
-                    TaskWidgetSectionHeader(title: header.title, color: header.color)
+                if isInteractive, let header = page.header(before: offset + index) {
+                    TaskWidgetSectionHeader(
+                        title: header,
+                        color: offset + index == 0 ? Tokens.Task.dueOverdue.color : Tokens.Text.secondary.color
+                    )
                 }
                 if isInteractive {
                     Link(destination: AppLink(destination: .task(id: item.id), vaultId: page.vaultId).url) {
@@ -190,15 +193,19 @@ struct TaskWidgetRowStack: View {
             }
         }
     }
+}
 
-    /// The header over row `index`: Overdue over the leading overdue rows and
-    /// the list's title over the first row after them (the page's
-    /// `flatSections`); none without overdue rows.
-    private func header(before index: Int) -> (title: String, color: Color)? {
-        let overdue = page.list.overdue
+extension TasksPage {
+    /// The header over open row `index`, as the page titles its sections:
+    /// Overdue over the leading overdue rows, and on Today "Today" over the
+    /// first row after them; none without overdue rows. Next 7 names no row
+    /// after Overdue: its page splits them into the core's due-date groups
+    /// (Today, Tomorrow, This Week), which the file does not carry.
+    func header(before index: Int) -> String? {
+        let overdue = list.overdue
         guard overdue > 0 else { return nil }
-        if index == 0 { return (TasksCopy.overdueGroup, Tokens.Task.dueOverdue.color) }
-        if index == overdue { return (page.key.title, Tokens.Text.secondary.color) }
+        if index == 0 { return TasksCopy.overdueGroup }
+        if index == overdue, key == .today { return key.title }
         return nil
     }
 }

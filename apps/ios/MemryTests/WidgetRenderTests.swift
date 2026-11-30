@@ -76,6 +76,7 @@ final class WidgetRenderTests: XCTestCase {
             ),
             Pages.Render("empty", Pages.entry(.content(Pages.page(open: 0, done: 0))), [small, medium] + lock),
             Pages.Render("hidden", Pages.entry(.content(Pages.page(showContent: false))), families),
+            Pages.Render("next7", Pages.entry(.content(Pages.page(.next7, open: 6)), key: .next7), [medium]),
             Pages.Render(
                 "next7-hidden",
                 Pages.entry(.content(Pages.page(.next7, open: 4, showContent: false)), key: .next7),

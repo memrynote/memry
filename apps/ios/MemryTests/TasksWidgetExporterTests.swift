@@ -41,14 +41,18 @@ private final class LockedKeychain: SecureStore, Sendable {
 
 @MainActor
 private func writer(
-    _ vault: TasksTestVault, group: TemporaryGroup, keychain: any SecureStore = TaskTestKeychain(), showContent: Bool
+    _ vault: TasksTestVault,
+    group: TemporaryGroup,
+    keychain: any SecureStore = TaskTestKeychain(),
+    executor: CoreExecutor = CoreExecutor(label: "tasks-widget-exporter-tests"),
+    showContent: Bool
 ) -> WidgetSnapshotWriter {
     WidgetSnapshotWriter(
         vault: vault.vault,
         secureStore: keychain,
         exporters: WidgetSnapshotWriter.exporters,
         files: group.store,
-        executor: CoreExecutor(label: "tasks-widget-exporter-tests"),
+        executor: executor,
         device: { WidgetDeviceSettings(features: .allOn, showContent: showContent) },
         reload: { _ in },
         now: { TasksTestVault.referenceNow }
@@ -62,8 +66,7 @@ private func context(
         vault: vault.vault,
         secureStore: TaskTestKeychain(),
         device: WidgetDeviceSettings(features: features, showContent: showContent),
-        now: now,
-        executor: CoreExecutor(label: "tasks-widget-exporter-tests")
+        now: now
     )
 }
 
@@ -86,7 +89,7 @@ struct TasksWidgetExporterTests {
         let ids = try seed(vault)
         let id = { (key: String) in ids[key] ?? "missing \(key)" }
         let now = TasksTestVault.referenceNow
-        let file = try await TasksWidgetExporter().build(context(vault, now: now))
+        let file = try TasksWidgetExporter().build(context(vault, now: now))
 
         #expect(file.days.count == 7)
         #expect(file.days.map(\.date).first == "2026-01-14")
@@ -148,7 +151,7 @@ struct TasksWidgetExporterTests {
         let stamp = try #require(try vault.tasks.all().first { $0.id == done }?.completedAt)
         let now = try Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
 
-        let file = try await TasksWidgetExporter().build(context(vault, now: now))
+        let file = try TasksWidgetExporter().build(context(vault, now: now))
         vault.store.clock = { now }
         await vault.store.load()
         await vault.store.update { $0.tab = .today }
@@ -203,6 +206,84 @@ struct TasksWidgetExporterTests {
         }
     }
 
+    @Test("a failed write with the content switch off removes only files with content: meta.json stays")
+    func failedContentOffWriteKeepsMeta() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        _ = try seed(vault)
+        let group = try TemporaryGroup()
+        await writer(vault, group: group, showContent: true).write()
+        #expect(group.store.read(WidgetMeta.self).value != nil)
+
+        await writer(vault, group: group, keychain: LockedKeychain(), showContent: false).write()
+
+        #expect(group.store.read(WidgetMeta.self).value != nil, "meta.json holds no vault text")
+        #expect(group.store.read(TasksSnapshot.self).value == nil)
+    }
+
+    @Test("every header a list draws is the page's section title over the same row, on all four lists")
+    func headersMatchThePage() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        _ = try seed(vault)
+        let now = TasksTestVault.referenceNow
+        let day = TaskDates.key(now)
+        let file = try TasksWidgetExporter().build(context(vault, now: now))
+        await vault.store.load()
+
+        for key in TaskListKey.allCases {
+            let list = try #require(file.list(key, on: day))
+            let page = TasksPage(
+                key: key, today: day, list: list, tasks: file.tasks, vaultId: file.vaultId, showContent: true
+            )
+            await vault.store.update { $0.tab = TasksTab(rawValue: key.rawValue) ?? .all }
+            // The page's titles by the open row each section starts at.
+            var titles: [Int: String] = [:]
+            var start = 0
+            for section in vault.store.listSections() where section.kind != .done {
+                if let title = section.title { titles[start] = title }
+                start += section.rows.filter { $0.depth == 0 }.count
+            }
+            for index in list.rows.indices {
+                guard let header = page.header(before: index) else { continue }
+                #expect(titles[index] == header, "\(key) row \(index)")
+            }
+            if key == .today || key == .next7 {
+                #expect(page.header(before: 0) == TasksCopy.overdueGroup, "\(key)")
+            }
+        }
+    }
+
+    /// `waits` no-op jobs on the export's core queue, then a completion: the core
+    /// write lands at each point of the export in turn.
+    @Test("a task completed while the export runs is in one vault state across the whole file", arguments: 0 ..< 24)
+    func exportIsOneVaultState(waits: Int) async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let urgent = try #require(try seed(vault)["urgent"])
+        let group = try TemporaryGroup()
+        let executor = CoreExecutor(label: "tasks-widget-race-\(waits)")
+        let tasks = vault.tasks
+        let export = writer(vault, group: group, executor: executor, showContent: true)
+
+        async let written: Void = export.write()
+        for _ in 0 ..< waits {
+            try await executor.run {}
+        }
+        try await executor.run { _ = try tasks.complete(id: urgent, localNow: "2026-01-14T12:00:00") }
+        await written
+
+        let file = try #require(group.store.read(TasksSnapshot.self).value)
+        let row = try #require(file.tasks[urgent])
+        let lists = file.days.flatMap { Array($0.lists.values) } + Array(file.lists.values)
+        for list in lists {
+            #expect(!(row.isDone && list.rows.contains(urgent)), "waits=\(waits): done in the table, open in a list")
+            #expect(!(!row.isDone && list.done.contains(urgent)), "waits=\(waits): open in the table, done in a list")
+        }
+        let open = file.days.compactMap { $0.lists[TaskListKey.next7.rawValue]?.rows.contains(urgent) }
+        #expect(Set(open).count == 1, "waits=\(waits): Next 7 days disagree on the task")
+    }
+
     @Test("with Tasks off the file holds no list and no task")
     func tasksOffWritesNoList() async throws {
         let vault = try TasksTestVault()
@@ -210,7 +291,7 @@ struct TasksWidgetExporterTests {
         _ = try seed(vault)
         let off = WidgetMeta.Features(inbox: true, journal: true, tasks: false, calendar: true)
 
-        let file = try await TasksWidgetExporter().build(
+        let file = try TasksWidgetExporter().build(
             context(vault, now: TasksTestVault.referenceNow, features: off)
         )
 
