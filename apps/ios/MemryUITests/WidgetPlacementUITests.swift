@@ -12,8 +12,8 @@ import XCTest
 // Screen that already holds them is the normal start.
 @MainActor
 final class WidgetPlacementUITests: XCTestCase {
-    private let app = XCUIApplication()
-    private let board = WidgetBoard()
+    let app = XCUIApplication()
+    let board = WidgetBoard()
 
     override func setUp() async throws {
         guard ProcessInfo.processInfo.environment["MEMRY_WIDGET_SIMULATOR"] == "1" else {
@@ -289,7 +289,7 @@ final class WidgetPlacementUITests: XCTestCase {
     }
 
     /// Whether the tile draws a label starting with `prefix` within 30 s.
-    private func waitForText(_ tile: XCUIElement, _ prefix: String) -> Bool {
+    func waitForText(_ tile: XCUIElement, _ prefix: String) -> Bool {
         tile.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
             .waitForExistence(timeout: 30)
     }
@@ -407,7 +407,7 @@ final class WidgetPlacementUITests: XCTestCase {
 
     /// The fixture's events (`WidgetFixture.events`) the widget lists at
     /// `now`: today's that have not ended, then tomorrow's, all-day first.
-    private static func upNextFixture(now: Date) -> [String] {
+    static func upNextFixture(now: Date) -> [String] {
         let midnight = Calendar.current.startOfDay(for: now)
         // Each title with the hour it ends at; nil for all day.
         let today: [(String, Double?)] = [
@@ -421,19 +421,19 @@ final class WidgetPlacementUITests: XCTestCase {
         return left.map(\.0) + ["Fixture holiday", "Fixture dentist"]
     }
 
-    private static func dayKey(_ date: Date) -> String {
+    static func dayKey(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
     }
 
-    private static func title(_ label: String) -> String {
+    static func title(_ label: String) -> String {
         label.components(separatedBy: ", ").first ?? label
     }
 
     /// Taps the tile's link whose label starts with `labelPrefix`.
-    private func tapLink(_ tile: XCUIElement, labelPrefix: String) {
+    func tapLink(_ tile: XCUIElement, labelPrefix: String) {
         let link = tile.links.matching(NSPredicate(format: "label BEGINSWITH %@", labelPrefix)).firstMatch
         XCTAssertTrue(
             link.waitForExistence(timeout: 30),
@@ -451,7 +451,7 @@ final class WidgetPlacementUITests: XCTestCase {
 
     /// Fails with the measured size when the table has no row for this
     /// screen, so the next run can add it.
-    private func assertSize(_ measured: CGSize, _ family: String) {
+    func assertSize(_ measured: CGSize, _ family: String) {
         guard let expected = WidgetSizes.current[family] else {
             XCTFail("no \(family) size for a \(WidgetSizes.screen) pt screen; the placed tile measures \(measured)")
             return
@@ -460,7 +460,7 @@ final class WidgetPlacementUITests: XCTestCase {
         XCTAssertEqual(measured.height, expected.height, accuracy: 1, "\(family) height")
     }
 
-    private func attachScreen(_ name: String) {
+    func attachScreen(_ name: String) {
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways

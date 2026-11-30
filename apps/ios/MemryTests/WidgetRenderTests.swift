@@ -204,6 +204,17 @@ final class WidgetRenderTests: XCTestCase {
         }
     }
 
+    /// #4931. The Today widget in every family, each module off in turn and
+    /// every state.
+    func testToday() throws {
+        for render in TodayRenderPages.renders(try WidgetCanvas.current()) {
+            for family in render.families {
+                let view = TodayWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.today, family: family, state: render.state)
+            }
+        }
+    }
+
     func testQuickAction() throws {
         for action in QuickAction.allCases {
             let state = action.rawValue.replacing(/[A-Z]/) { "-" + $0.output.lowercased() }

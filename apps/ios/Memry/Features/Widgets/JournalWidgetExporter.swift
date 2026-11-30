@@ -12,7 +12,7 @@ import MemryCore
 // properties or attachments, and no preview with the content switch off.
 
 struct JournalWidgetExporter: WidgetSnapshotExporter {
-    let kinds = [WidgetKind.journal]
+    let kinds = [WidgetKind.journal, WidgetKind.today]
 
     /// Previews, with the content switch on.
     let carriesContent = true

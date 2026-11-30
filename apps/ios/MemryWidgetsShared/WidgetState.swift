@@ -57,12 +57,15 @@ enum WidgetMessage: Equatable, Sendable {
     case openMemry
     case update
     case moduleOff(WidgetModule)
+    /// #4931. Every module a widget composes is turned off.
+    case modulesOff([WidgetModule])
 
     var text: String {
         switch self {
         case .openMemry: WidgetCopy.openMemry
         case .update: WidgetCopy.update
         case let .moduleOff(module): WidgetCopy.moduleOff(module)
+        case let .modulesOff(modules): WidgetCopy.modulesOff(modules)
         }
     }
 }

@@ -17,7 +17,7 @@ import MemryCore
 // per list made a large vault's export seconds long.
 
 struct TasksWidgetExporter: WidgetSnapshotExporter {
-    let kinds = [WidgetKind.tasks, WidgetKind.taskProgress]
+    let kinds = [WidgetKind.tasks, WidgetKind.taskProgress, WidgetKind.today]
     /// The defaults suite the Tasks page keeps its view in; nil is the app's.
     var defaultsSuite: String?
 
