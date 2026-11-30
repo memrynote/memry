@@ -170,6 +170,17 @@ final class JournalDayPageModel {
         await read.reload()
         return true
     }
+
+    /// Scan text into this day (#6120): the caret goes to the body's end,
+    /// in a new empty line unless the last one is empty, and the system's
+    /// camera input starts there. An empty day is made first, by its date.
+    func scanText() async {
+        if read.blocks.isEmpty {
+            guard await writeFirstLine("") else { return }
+        }
+        await editor.focusBody(in: read.blocks, atEnd: true, scanning: true)
+        await read.reload()
+    }
 }
 
 /// The pages the Day screen keeps: the shown day and its neighbours, each
