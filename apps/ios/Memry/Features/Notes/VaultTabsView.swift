@@ -194,10 +194,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     capture: capture,
                     draft: capture.homeDraft,
                     captured: { captureReceipt = $0 },
-                    scan: { scan, kind in
-                        lensAfterCapture = .quickCapture(scan, kind: kind, today: capture.today)
-                        capturing = false
-                    }
+                    scan: { (lensAfterCapture, capturing) = (.quickCapture(kind: $0, today: capture.today), false) }
                 )
             }
         }
@@ -247,7 +244,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
         // `memry://` links (#4919); one from before this shell waits in `AppLinks`.
         .appLinkRouting(tasks: router, journal: journalRouter, inbox: inboxRouter, showsMenu: $showsMenu,
                         showsSearch: $showsSearch, capturing: $capturing, handoffMissing: $handoffMissing,
-                        openSearch: openSearch, newNote: newNote)
+                        openSearch: openSearch, newNote: { newNote() })
         .handoffMissingSheet($handoffMissing)
         .attachmentRefusalAlert(openNote: openNote, openStorage: { router.openSettings(.storage) })
         // A tapped inbox notification or a Share hand-off opens the Inbox.
@@ -300,7 +297,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
 
     private func commands(pages: [VaultTab]) -> VaultCommands {
         var newNote: (() -> Void)?
-        if browse?.writer != nil { newNote = self.newNote }
+        if browse?.writer != nil { newNote = { self.newNote() } }
         var quickCapture: (() -> Void)?
         if capture != nil { quickCapture = openCapture }
         let inboxOn = local.isOn(.inbox) && inboxStore != nil
@@ -312,7 +309,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
             quickCapture: quickCapture,
             scanDocument: browse?.writer == nil && inboxStore == nil
                 ? nil : { lensRequest = .scanDocumentCommand(inboxOn: inboxOn) },
-            scanText: capture != nil && LensEntryAvailability.liveText ? { lensRequest = .scanTextCommand() } : nil,
+            scanText: newNote != nil && CameraTextCapture.isAvailable ? { self.newNote(scanning: true) } : nil,
             search: openSearch,
             sideRails: sideRails,
             commandPalette: { $commandPalette.open($0, width: width) }
@@ -324,9 +321,10 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     /// Quick Capture is gone: open the scan it asked for (#5981).
     private func openLensAfterCapture() { (lensRequest, lensAfterCapture) = (lensAfterCapture, nil) }
 
-    /// ⌘N: the Notes page makes the note, as its "+" does.
-    private func newNote() {
+    /// ⌘N, or ⇧⌘T's note to scan text into: the Notes page makes it, as its "+" does.
+    private func newNote(scanning: Bool = false) {
         router.selectedTab = .notes
+        if scanning { return NotesLinks.shared.requestScanText() }
         NotesLinks.shared.requestNewNote(window: PresentingWindow.resolve())
     }
 
