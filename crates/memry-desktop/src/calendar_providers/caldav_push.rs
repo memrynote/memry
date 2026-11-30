@@ -31,7 +31,7 @@ use memry_core::domain::calendar_items::providers::CALDAV;
 use serde_json::{Map, Value, json};
 
 use super::caldav_dav::{self, DavError, Precondition};
-use super::caldav_sync::{CaldavSync, SyncError, apply_objects, blocking, live, now_ms};
+use super::caldav_sync::{CaldavSync, SyncError, blocking, live, now_ms};
 use super::caldav_transport::Transport;
 use super::zones::named_zones;
 use crate::session::OpenVault;
@@ -340,7 +340,7 @@ impl CaldavSync {
         }
         pass.needs_attention(source);
         let cursor = source.sync_cursor.clone();
-        apply_objects(
+        self.apply_objects(
             &pass.calendar,
             source,
             Vec::new(),

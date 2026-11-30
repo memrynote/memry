@@ -45,7 +45,8 @@ pub enum CalendarChange {
     /// after every successful pass.
     Source(String),
     /// A Memry event a Google edit was written onto (`entityType: 'calendar_event'`,
-    /// `write-engine.ts` `applyGoogleCalendarWriteback`).
+    /// `write-engine.ts` `applyGoogleCalendarWriteback`), or that a provider's remote delete
+    /// removed (`applyProviderDelete`).
     Event(String),
 }
 

@@ -191,6 +191,7 @@ fn accounts(app: &AppHandle<Wry>) -> Result<Arc<CaldavAccounts>, CommandError> {
         http,
         ProviderCredentials::new(keychain, device),
         identity,
+        calendar_google::on_calendar_changed(app.clone()),
     )));
     // A concurrent first call may have managed its own first; both use the one that won.
     Ok(app.state::<Arc<CaldavAccounts>>().inner().clone())

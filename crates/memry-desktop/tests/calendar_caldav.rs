@@ -14,6 +14,7 @@ use memry_desktop::calendar_providers::caldav_transport::{
     CaldavHttp, DavRequest, MAX_BODY, TIMEOUT, Transport, TransportError,
 };
 use memry_desktop::calendar_providers::credentials::ProviderCredentials;
+use memry_desktop::calendar_providers::google_sync::OnCalendarChanged;
 use reqwest::Method;
 use url::Url;
 
@@ -39,10 +40,20 @@ pub fn form(server: &str) -> BasicConnection {
 }
 
 pub fn accounts(harness: &Harness, timeout: Duration, secrets: Arc<Secrets>) -> CaldavAccounts {
+    accounts_with(harness, timeout, secrets, Arc::new(|_| {}))
+}
+
+pub fn accounts_with(
+    harness: &Harness,
+    timeout: Duration,
+    secrets: Arc<Secrets>,
+    on_changed: OnCalendarChanged,
+) -> CaldavAccounts {
     CaldavAccounts::new(
         CaldavHttp::new(harness.builder(), timeout).unwrap(),
         ProviderCredentials::new(secrets, None),
         with_device_key(),
+        on_changed,
     )
 }
 
