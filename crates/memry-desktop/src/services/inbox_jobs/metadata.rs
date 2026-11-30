@@ -152,13 +152,11 @@ fn preview(url: &str, metadata: &UrlMetadata) -> Value {
 }
 
 /// An earlier run of this job stored the preview and stopped before it finished (`store`
-/// queues the article first), so a failed rerun leaves the complete link alone.
+/// queues the article first), so a failed rerun leaves the complete link alone. A retry sets
+/// the link `pending` again, so its last failure is stored whatever the old fetch left.
 fn preview_stored(ctx: &Ctx<'_>, item_id: &str) -> bool {
     match ctx.inbox.get(item_id.to_owned()) {
-        Ok(item) => item
-            .and_then(|item| item.metadata_json)
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            .is_some_and(|meta| meta["fetchStatus"] == "complete"),
+        Ok(item) => item.is_some_and(|item| item.processing_status.as_deref() == Some("complete")),
         Err(error) => {
             tracing::warn!(scope = "Inbox:Jobs", %error, "the capture could not be read");
             false
@@ -167,17 +165,16 @@ fn preview_stored(ctx: &Ctx<'_>, item_id: &str) -> bool {
 }
 
 /// The failure half: retried after a delay while attempts remain; the last one marks the
-/// capture failed with the URL-derived title it already has.
+/// capture failed with only the failure's metadata and the URL-derived title.
 fn failed(ctx: &Ctx<'_>, job: &InboxJob, url: &str, error: &str) {
     let item_id = job.item_id.as_str();
     if job.attempts < job.max_attempts || preview_stored(ctx, item_id) {
         ctx.fail(job, error);
         return;
     }
-    let patch = json!({ "url": url, "fetchStatus": "failed", "error": error });
     match ctx
         .inbox
-        .complete_link(item_id.to_owned(), None, None, patch.to_string())
+        .fail_link(item_id.to_owned(), url.to_owned(), error.to_owned())
     {
         Ok(_) => ctx.wrote(
             item_id,

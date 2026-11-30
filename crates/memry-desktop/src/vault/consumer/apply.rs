@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
 
@@ -82,12 +83,15 @@ pub(super) struct Applier {
     pub(super) writeback: Option<Arc<WriteBack>>,
     /// Where a removed canvas path goes (`run::take`); `None` when the app set no hook.
     pub(super) canvas_gone: Option<super::tier::OpenCanvasGone>,
+    /// Set when the consumer stops ([`super::Consumer::stop`]): a wait for the lane ends.
+    pub(super) stop: Arc<AtomicBool>,
 }
 
 impl Applier {
     pub(super) fn apply(&self, event: VaultEvent) -> Step {
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Step::Done;
+        let mut lane = match self.event_lane(&event) {
+            Ok(lane) => lane,
+            Err(step) => return step,
         };
         let outside = outside_file(&event);
         let step = match event {

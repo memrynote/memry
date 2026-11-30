@@ -73,7 +73,7 @@ pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<I
                 );
                 broadcast(app, NoteTagsChangedEvent);
             }
-            Wrote::Deleted => {}
+            Wrote::Deleted | Wrote::Unsnoozed => {}
         }
     }
 }

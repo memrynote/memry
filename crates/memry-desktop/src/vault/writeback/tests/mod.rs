@@ -63,7 +63,7 @@ fn fixture_in(dir: tempfile::TempDir) -> Fixture {
         Vault::open_with(core.to_string_lossy().into_owned(), OpenOptions::default()).unwrap(),
     );
     let rows = RowOwner::new();
-    rows.open(vault.clone()).unwrap();
+    rows.open(&root, vault.clone()).unwrap();
     let echo: Arc<EchoGuard> = Arc::default();
     let own_files: Arc<OwnFiles> = Arc::default();
     let pass = Pass::new(

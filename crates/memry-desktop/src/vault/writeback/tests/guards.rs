@@ -190,7 +190,7 @@ fn a_pass_of_a_closed_session_writes_nothing() {
     f.rows.close_session(f.pass.session);
     let outcome = f.run(&id);
     assert_kept(&mut f, &outcome, Keep::Closed, "n.md", "first words\n");
-    f.rows.open(f.vault.clone()).unwrap();
+    f.rows.open(&f.root, f.vault.clone()).unwrap();
     let outcome = f.run(&id);
     assert_kept(&mut f, &outcome, Keep::Closed, "n.md", "first words\n");
 }

@@ -62,12 +62,13 @@ pub struct LinkNames {
     pub title: String,
     /// `None` is the vault root.
     pub folder: Option<String>,
-    /// Only a markdown note has a path stem a link spells: an attachment's
-    /// extension is not projected, so its path form cannot be rebuilt.
+    /// Whether the note is a markdown file. Without [`Self::file_stem`] only a markdown note
+    /// has a path stem a link spells: an attachment's extension is not projected, so its path
+    /// form cannot be rebuilt from the folder and title.
     pub markdown: bool,
-    /// The stem of the note's file, where a path link spells that instead of the folder and
-    /// title: a file named other than its title, such as `Shelf/alpha 1.md` titled `alpha`
-    /// beside the `alpha` the folder holds, whose folder and title name that other note (#6074).
+    /// Desktop's `noteLinkStem` of the note's file, which a path link spells where it is set:
+    /// the path without `.md`, or a PDF's or an image's whole path (`Docs/spec.pdf`). `None`
+    /// spells the folder and title.
     pub file_stem: Option<String>,
 }
 
@@ -97,8 +98,8 @@ impl LinkNames {
     /// empty when the note has no path form to follow.
     pub(crate) fn path_stem(&self) -> String {
         match (&self.folder, self.markdown, &self.file_stem) {
-            (_, false, _) => String::new(),
-            (_, true, Some(stem)) => stem.clone(),
+            (_, _, Some(stem)) => stem.clone(),
+            (_, false, None) => String::new(),
             (Some(folder), true, None) => format!("{folder}/{}", self.title),
             (None, true, None) => self.title.clone(),
         }
@@ -120,6 +121,8 @@ struct Rule<'a> {
     to_title: String,
     from_stem: String,
     to_stem: String,
+    /// Whether the note is markdown, whose path link may spell its `.md`.
+    markdown: bool,
 }
 
 impl<'a> Rule<'a> {
@@ -131,6 +134,7 @@ impl<'a> Rule<'a> {
             to_title: to.title.clone(),
             from_stem: from.path_stem(),
             to_stem: to.path_stem(),
+            markdown: from.markdown,
         };
         (rule.title_changed() || rule.stem_changed()).then_some(rule)
     }
@@ -447,10 +451,10 @@ fn rewrite_target(
         let lead = if note.starts_with('/') { "/" } else { "" };
         // Desktop compares the stem whole, so `[[Folder/Note.md]]` goes stale
         // there. It resolves to the same note here, so it follows, `.md` kept.
-        let md_at = stem
-            .len()
-            .checked_sub(3)
-            .filter(|&at| stem.is_char_boundary(at) && stem[at..].eq_ignore_ascii_case(".md"));
+        // `[[Docs/spec.pdf.md]]` names a note, not the PDF `Docs/spec.pdf`.
+        let md_at = stem.len().checked_sub(3).filter(|&at| {
+            rule.markdown && stem.is_char_boundary(at) && stem[at..].eq_ignore_ascii_case(".md")
+        });
         let (bare, ext) = match md_at {
             Some(at) if !same(stem, &rule.from_stem) => stem.split_at(at),
             _ => (stem, ""),
@@ -497,6 +501,7 @@ mod tests {
             to_title: to.title.clone(),
             from_stem: from.path_stem(),
             to_stem: to.path_stem(),
+            markdown: true,
         }
     }
 

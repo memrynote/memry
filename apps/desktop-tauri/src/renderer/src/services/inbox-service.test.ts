@@ -7,6 +7,9 @@ const commands = vi.hoisted(() => ({
   inboxBulkArchive: vi.fn(),
   inboxBulkTag: vi.fn(),
   inboxBulkSnooze: vi.fn(),
+  inboxSnooze: vi.fn(),
+  inboxUnsnooze: vi.fn(),
+  inboxGetSnoozed: vi.fn(),
   inboxCaptureLink: vi.fn(),
   inboxPreviewLink: vi.fn(),
   inboxRetryMetadata: vi.fn(),
@@ -17,6 +20,7 @@ const commands = vi.hoisted(() => ({
 }))
 const events = vi.hoisted(() => ({
   inboxUpdatedEvent: { listen: vi.fn() },
+  inboxSnoozedEvent: { listen: vi.fn() },
   inboxCapturedEvent: { listen: vi.fn() },
   inboxMetadataCompleteEvent: { listen: vi.fn() },
   inboxProcessingErrorEvent: { listen: vi.fn() }
@@ -143,7 +147,7 @@ describe('inbox-service', () => {
     expect(inboxService.setStaleThreshold).toBe(api.inbox.setStaleThreshold)
   })
 
-  it('forwards capture, file, and snooze operations', async () => {
+  it('forwards capture and file operations', async () => {
     await inboxService.captureText({ content: 'Hello' })
     expect(api.inbox.captureText).toHaveBeenCalledWith({ content: 'Hello' })
 
@@ -163,9 +167,66 @@ describe('inbox-service', () => {
       itemId: 'item-1',
       destination: { type: 'folder', path: 'projects' }
     })
+  })
 
-    await inboxService.snooze({ itemId: 'item-2', snoozeUntil: '2025-01-02' })
-    expect(api.inbox.snooze).toHaveBeenCalledWith({ itemId: 'item-2', snoozeUntil: '2025-01-02' })
+  it('snoozes and unsnoozes over the generated commands with Electron answers', async () => {
+    const snoozedView = { ...linkView, snoozedUntil: '2026-05-12T12:00:00.000Z' }
+    commands.inboxSnooze.mockResolvedValueOnce({ success: true, item: snoozedView })
+    commands.inboxUnsnooze.mockResolvedValueOnce({
+      success: false,
+      item: null,
+      error: 'Item is not snoozed'
+    })
+
+    const snoozed = await inboxService.snooze({
+      itemId: 'item-2',
+      snoozeUntil: '2026-05-12T12:00:00.000Z',
+      reason: 'later'
+    })
+    expect(snoozed.success).toBe(true)
+    expect(commands.inboxSnooze).toHaveBeenCalledWith({
+      itemId: 'item-2',
+      snoozeUntil: '2026-05-12T12:00:00.000Z',
+      reason: 'later'
+    })
+    await expect(inboxService.unsnooze('item-2')).resolves.toMatchObject({
+      success: false,
+      error: 'Item is not snoozed'
+    })
+    expect(commands.inboxUnsnooze).toHaveBeenCalledWith('item-2')
+    expect(api.inbox.snooze).not.toHaveBeenCalled()
+  })
+
+  it('lists snoozed captures as Electron SnoozedItem rows with dates', async () => {
+    commands.inboxGetSnoozed.mockResolvedValueOnce([
+      {
+        id: 'item-3',
+        type: 'link',
+        title: 'Later',
+        content: null,
+        createdAt: '2026-05-01T08:00:00.000Z',
+        snoozedUntil: '2026-05-12T12:00:00.000Z',
+        snoozeReason: 'later',
+        thumbnailUrl: null,
+        sourceUrl: 'https://example.com',
+        tags: ['read']
+      }
+    ])
+
+    await expect(inboxService.getSnoozed()).resolves.toEqual([
+      {
+        id: 'item-3',
+        type: 'link',
+        title: 'Later',
+        content: null,
+        createdAt: new Date('2026-05-01T08:00:00.000Z'),
+        snoozedUntil: new Date('2026-05-12T12:00:00.000Z'),
+        snoozeReason: 'later',
+        thumbnailUrl: null,
+        sourceUrl: 'https://example.com',
+        tags: ['read']
+      }
+    ])
   })
 
   it('captures a link over inbox_capture_link and answers the item with dates', async () => {
@@ -261,6 +322,7 @@ describe('inbox-service', () => {
 
   it.each([
     ['captured', onInboxCaptured, events.inboxCapturedEvent, 'onInboxCaptured'],
+    ['snoozed', onInboxSnoozed, events.inboxSnoozedEvent, 'onInboxSnoozed'],
     [
       'metadata complete',
       onInboxMetadataComplete,
@@ -437,12 +499,10 @@ describe('inbox-service', () => {
     const unsubscribe = vi.fn()
     api.onInboxArchived = vi.fn(() => unsubscribe)
     api.onInboxFiled = vi.fn(() => unsubscribe)
-    api.onInboxSnoozed = vi.fn(() => unsubscribe)
     api.onInboxTranscriptionComplete = vi.fn(() => unsubscribe)
 
     expect(onInboxArchived(vi.fn())).toBe(unsubscribe)
     expect(onInboxFiled(vi.fn())).toBe(unsubscribe)
-    expect(onInboxSnoozed(vi.fn())).toBe(unsubscribe)
     expect(onInboxTranscriptionComplete(vi.fn())).toBe(unsubscribe)
   })
 
