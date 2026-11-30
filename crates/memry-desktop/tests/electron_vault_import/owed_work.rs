@@ -353,19 +353,74 @@ fn an_owed_merge_of_the_live_holder_with_a_blank_day_is_carried() {
 /// the vault is refused, naming the file to fix.
 #[test]
 fn an_owed_merge_of_the_live_holder_with_unparseable_frontmatter_is_refused() {
-    let vault = Vault::new();
-    seed_markdown(&vault, "f", "journal/2026-02-01.md", Some("2026-02-01"));
-    std::fs::create_dir_all(vault.root.join("journal")).unwrap();
+    let vault = owed_live_holder_day();
     std::fs::write(
         vault.root.join("journal/2026-02-01.md"),
         "---\ntags: [\n---\nMy day",
     )
     .unwrap();
+    assert_refused_for_unreadable_day(&vault);
+}
+
+/// A live holder whose day file exists but does not read, here longer than Electron can read
+/// (`MAX_FILE_BYTES`): Electron's `readDay` gives null there too (`journal-day-merge.ts:634-641`),
+/// so `holdsTextNow` (`:704-705`) keeps the merge owed, as for an unparseable file.
+#[test]
+fn an_owed_merge_of_the_live_holder_with_an_oversized_day_file_is_refused() {
+    let vault = owed_live_holder_day();
+    let day = vault.root.join("journal/2026-02-01.md");
+    std::fs::write(&day, "My day\n").unwrap();
+    // Sparse: past the cap without writing half a gigabyte.
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&day)
+        .unwrap()
+        .set_len((1 << 29) - 23)
+        .unwrap();
+    assert_refused_for_unreadable_day(&vault);
+}
+
+/// A day file that is a link out of the vault, which `readVaultFileSync` refuses
+/// (`refuseOutsideVaultSync`, `lib/paths.ts:257`) and `readDay` catches as null.
+#[cfg(unix)]
+#[test]
+fn an_owed_merge_of_the_live_holder_with_a_day_file_linked_out_of_the_vault_is_refused() {
+    let vault = owed_live_holder_day();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("day.md"), "My day\n").unwrap();
+    std::os::unix::fs::symlink(
+        outside.path().join("day.md"),
+        vault.root.join("journal/2026-02-01.md"),
+    )
+    .unwrap();
+    assert_refused_for_unreadable_day(&vault);
+}
+
+/// A live holder whose day file is missing holds no text of this device's: carried.
+#[test]
+fn an_owed_merge_of_the_live_holder_with_a_missing_day_file_is_carried() {
+    let vault = owed_live_holder_day();
+    import(&vault);
+    let owed = journal_day_merge::owed(&core_conn(&vault)).unwrap();
+    assert_eq!(owed.len(), 1);
+    assert_eq!(owed[0].foreign_id, "f");
+}
+
+/// A vault whose `note_metadata` row `f` holds `journal/2026-02-01.md` and owes the merge of
+/// `f`, with no day file written yet.
+fn owed_live_holder_day() -> Vault {
+    let vault = Vault::new();
+    seed_markdown(&vault, "f", "journal/2026-02-01.md", Some("2026-02-01"));
+    std::fs::create_dir_all(vault.root.join("journal")).unwrap();
     let (key, value) = owed_day(
         "f",
         json!({"foreignId": "f", "date": "2026-02-01", "clock": {"dev-A": 2}, "deleted": true}),
     );
     seed_key(&vault, &key, &value, DEBT_AT_S);
+    vault
+}
+
+fn assert_refused_for_unreadable_day(vault: &Vault) {
     let error = match stage_vault_import(vault.input()) {
         Err(error) => error,
         Ok(_) => panic!("the import was not refused"),
@@ -378,7 +433,7 @@ fn an_owed_merge_of_the_live_holder_with_unparseable_frontmatter_is_refused() {
         error.to_string().contains("journal/2026-02-01.md"),
         "{error}"
     );
-    assert_eq!(written_by_import(&vault), Vec::<String>::new());
+    assert_eq!(written_by_import(vault), Vec::<String>::new());
     assert!(!vault.staging().exists());
 }
 
