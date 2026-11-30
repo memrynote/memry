@@ -53,7 +53,7 @@ final class PassFiller: VaultFilling, @unchecked Sendable {
     }
 }
 
-private final class TallyMint: VaultFillerMinting, @unchecked Sendable {
+final class TallyMint: VaultFillerMinting, @unchecked Sendable {
     private let count = Mutex(0)
     var minted: Int { count.withLock { $0 } }
 
@@ -186,10 +186,12 @@ struct SharedVaultOpenerTests {
             let again = try await fixture.shared.open(fixture.id, named: "", mint: nil)
             #expect(again.vault === opened.vault)
             #expect(fixture.counting.calls == 1)
+            fixture.shared.release(opened.lease)
+            #expect(fixture.shared.holds(fixture.id))
+            // Nothing else holds it now, so the release closes the database
+            // and SQLite removes `-wal` and `-shm`.
+            fixture.shared.release(again.lease)
         }
-        // Nothing else holds it now, so the release closes the database and
-        // SQLite removes `-wal` and `-shm`.
-        fixture.shared.release(fixture.id)
         fixture.attributes.clearHistory()
         let reopened = try await fixture.shared.open(fixture.id, named: "", mint: nil)
 
@@ -321,7 +323,7 @@ struct FixedMint: VaultFillerMinting {
 
 /// Every request fails offline. Its own class, so this suite's logout never
 /// shows up in another suite's request log.
-private final class UnreachableServer: URLProtocol, @unchecked Sendable {
+final class UnreachableServer: URLProtocol, @unchecked Sendable {
     // swiftlint:disable static_over_final_class
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }

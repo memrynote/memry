@@ -142,13 +142,25 @@ struct CoreVaultOpener: VaultOpening {
     }
 }
 
-/// A vault this process holds open, with its filler when it syncs.
+/// One holder's claim on a vault ``SharedVaultOpener`` gave out. Releasing it
+/// twice, or after ``SharedVaultOpener/releaseAll()``, does nothing.
+struct VaultLease: Hashable, Sendable {
+    let vaultId: String
+    fileprivate let token: UInt64
+}
+
+/// A vault this process holds open, with its filler when it syncs, and the
+/// lease the caller gives back when it lets go.
 struct OpenedVault: Sendable {
     let vault: Vault
     let filler: (any VaultFilling)?
+    let lease: VaultLease
 }
 
 /// The vaults open in this process: one handle and one filler each (#4934).
+///
+/// Invariant: an entry lives while any holder holds it; one `CoreVaultOpener`
+/// open and one filler per vault id per process.
 ///
 /// The shell and every background entry open through the one instance
 /// `AuthStartup` builds. A background launch still connects a scene, and the
@@ -157,28 +169,62 @@ struct OpenedVault: Sendable {
 /// caller gets the handle the first one opened. Two handles would be two
 /// connections and two sync drivers over one database.
 ///
-/// An entry goes where the shell drops its handle: another vault, Switch
-/// vault, a failed open, sign-out and revocation. The next open of that id
-/// then goes through ``CoreVaultOpener`` again and sweeps its new sidecars.
+/// Each ``open(_:named:mint:)`` takes a lease. The shell gives its lease back
+/// on another vault, Switch vault and a failed open; a background pass gives
+/// its lease back when the pass ends. Neither closes the vault under the
+/// other. The entry goes with its last lease, or for every vault at sign-out
+/// and revocation, and the next open of that id then goes through
+/// ``CoreVaultOpener`` again and sweeps its new sidecars.
 @MainActor
 final class SharedVaultOpener {
+    /// One vault's open, its filler and its holders.
+    private final class Entry {
+        let opening: Task<Vault, any Error>
+        var vault: Vault?
+        var filler: Task<any VaultFilling, any Error>?
+        var leases: Set<UInt64> = []
+
+        init(opening: Task<Vault, any Error>) {
+            self.opening = opening
+        }
+    }
+
     private let inner: any VaultOpening
-    private var handles: [String: Task<Vault, any Error>] = [:]
-    private var fillers: [String: Task<any VaultFilling, any Error>] = [:]
+    private var entries: [String: Entry] = [:]
+    private var lastToken: UInt64 = 0
 
     init(inner: any VaultOpening) {
         self.inner = inner
     }
 
     /// Whether a handle for the vault is held or being opened.
-    func holds(_ vaultId: String) -> Bool { handles[vaultId] != nil }
+    func holds(_ vaultId: String) -> Bool { entries[vaultId] != nil }
 
     /// Opens the vault, then takes its filler when `mint` is given. The shell's
-    /// open and a background open both run exactly this.
+    /// open and a background open both run exactly this. The caller holds the
+    /// vault until it releases the returned lease.
     func open(_ vaultId: String, named name: String, mint: (any VaultFillerMinting)?) async throws -> OpenedVault {
-        let vault = try await handle(vaultId)
-        guard let mint else { return OpenedVault(vault: vault, filler: nil) }
-        return try await OpenedVault(vault: vault, filler: filler(for: vault, id: vaultId, named: name, mint: mint))
+        let entry = entries[vaultId] ?? start(vaultId)
+        lastToken += 1
+        let lease = VaultLease(vaultId: vaultId, token: lastToken)
+        entry.leases.insert(lease.token)
+        do {
+            let vault = try await entry.opening.value
+            entry.vault = vault
+            // Sign-out or revocation dropped the entry meanwhile, and wiped
+            // the vault: nothing is handed out or filled over it.
+            guard entries[vaultId] === entry else { throw CancellationError() }
+            var filler: (any VaultFilling)?
+            if let mint {
+                filler = try await self.filler(of: entry, vault: vault, named: name, mint: mint)
+                guard entries[vaultId] === entry else { throw CancellationError() }
+            }
+            return OpenedVault(vault: vault, filler: filler, lease: lease)
+        } catch {
+            // A failed open holds nothing, and the next request tries again.
+            release(lease)
+            throw error
+        }
     }
 
     /// The vault's one filler, minted on the first request. Also the late mint
@@ -189,43 +235,42 @@ final class SharedVaultOpener {
         // A handle released meanwhile, or one this opener never gave out, gets
         // a filler of its own: caching it would hand the next handle a filler
         // over a closed database.
-        guard let held = handles[id], (try? await held.value) === vault else {
+        guard let entry = entries[id], entry.vault === vault else {
             return try await mint.filler(for: vault, named: name)
         }
-        if let minting = fillers[id] { return try await minting.value }
+        return try await filler(of: entry, vault: vault, named: name, mint: mint)
+    }
+
+    /// The holder let go. The entry goes with its last lease, and the database
+    /// closes once nothing references the handle.
+    func release(_ lease: VaultLease) {
+        guard let entry = entries[lease.vaultId], entry.leases.remove(lease.token) != nil else { return }
+        if entry.leases.isEmpty { entries[lease.vaultId] = nil }
+    }
+
+    /// Sign-out and revocation: no entry may outlive the account's content,
+    /// whoever holds it.
+    func releaseAll() {
+        entries = [:]
+    }
+
+    private func start(_ vaultId: String) -> Entry {
+        let inner = inner
+        let entry = Entry(opening: Task { try await inner.open(vaultId) })
+        entries[vaultId] = entry
+        return entry
+    }
+
+    private func filler(
+        of entry: Entry, vault: Vault, named name: String, mint: any VaultFillerMinting
+    ) async throws -> any VaultFilling {
+        if let minting = entry.filler { return try await minting.value }
         let minting = Task { try await mint.filler(for: vault, named: name) }
-        fillers[id] = minting
+        entry.filler = minting
         do {
             return try await minting.value
         } catch {
-            if fillers[id] == minting { fillers[id] = nil }
-            throw error
-        }
-    }
-
-    /// The caller dropped its handle. The database closes once nothing else
-    /// holds it.
-    func release(_ vaultId: String) {
-        handles[vaultId] = nil
-        fillers[vaultId] = nil
-    }
-
-    /// Sign-out and revocation: no entry may outlive the account's content.
-    func releaseAll() {
-        handles = [:]
-        fillers = [:]
-    }
-
-    private func handle(_ vaultId: String) async throws -> Vault {
-        if let opening = handles[vaultId] { return try await opening.value }
-        let inner = inner
-        let opening = Task { try await inner.open(vaultId) }
-        handles[vaultId] = opening
-        do {
-            return try await opening.value
-        } catch {
-            // A failed open holds nothing, and the next request tries again.
-            if handles[vaultId] == opening { handles[vaultId] = nil }
+            if entry.filler == minting { entry.filler = nil }
             throw error
         }
     }

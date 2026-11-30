@@ -7,12 +7,19 @@ import MemryCore
 // so when the shell starts in the same process its own open gets this handle
 // and this filler.
 
-/// A vault open for a background entry.
+/// A vault open for a background entry, held until the entry calls ``end()``.
 struct BackgroundVault: Sendable {
     let vault: Vault
     /// `nil` for the local vault while no account holds it.
     let filler: (any VaultFilling)?
     let secureStore: any SecureStore
+    let opener: SharedVaultOpener
+    let lease: VaultLease
+
+    /// The work is over, finished or not. The vault stays open while the shell
+    /// still holds it.
+    @MainActor
+    func end() { opener.release(lease) }
 }
 
 /// Decides whether a background entry may open the last vault, and opens it.
@@ -66,7 +73,13 @@ struct BackgroundVaultOpen {
         do {
             let opened = try await opener.open(last.id, named: VaultLabel(named).text, mint: unattached ? nil : mint)
             Log.storage.notice("a vault was opened in the background")
-            return BackgroundVault(vault: opened.vault, filler: opened.filler, secureStore: secureStore)
+            return BackgroundVault(
+                vault: opened.vault,
+                filler: opened.filler,
+                secureStore: secureStore,
+                opener: opener,
+                lease: opened.lease
+            )
         } catch {
             let code = ErrorMapping.userFacing(error).code
             Log.storage.error("a vault could not be opened in the background", .code(code))

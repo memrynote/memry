@@ -43,8 +43,8 @@ final class CalendarBackgroundRefresh {
 
     /// One pass over the open vault's calendar. With no vault open in this
     /// launch (a cold background launch), the last vault opens headlessly
-    /// through the shell's own opener (#4934); with none to open, the task
-    /// completes with no pass.
+    /// through the shell's own opener (#4934) and is let go when the pass
+    /// ends; with none to open, the task completes with no pass.
     ///
     /// - Parameter background: the headless open. Production passes the
     ///   process root's; a test passes its own, because `BGTaskScheduler`
@@ -59,18 +59,24 @@ final class CalendarBackgroundRefresh {
         schedule()
         let shown = store
         return Self.drive(task) {
-            let store: CalendarStore? = if let shown { shown } else { await Self.headless(background) }
-            guard let store else { return }
-            Log.sync.info("a background calendar refresh started")
-            await store.sync(forceProviders: false)
-            _ = await store.refreshFeeds()
+            if let shown { return await Self.pass(shown) }
+            guard let opened = await background() else { return }
+            defer { opened.end() }
+            // An expiry during the open already completed the task.
+            guard !Task.isCancelled, let store = Self.headless(opened) else { return }
+            await Self.pass(store)
         }
+    }
+
+    private static func pass(_ store: CalendarStore) async {
+        Log.sync.info("a background calendar refresh started")
+        await store.sync(forceProviders: false)
+        _ = await store.refreshFeeds()
     }
 
     /// The calendar `VaultCalendarScope` builds, over a vault opened with no
     /// screen. No tasks store: a sync pass does not need one.
-    private static func headless(_ background: @MainActor () async -> BackgroundVault?) async -> CalendarStore? {
-        guard let opened = await background() else { return nil }
+    private static func headless(_ opened: BackgroundVault) -> CalendarStore? {
         do {
             let calendar = try opened.vault.calendar(store: opened.secureStore)
             return CalendarStore(core: calendar, vaultId: opened.vault.id(), filler: opened.filler, tasks: nil)

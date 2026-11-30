@@ -88,12 +88,9 @@ final class VaultSelectionViewModel {
     /// the local vault) and two overlapping calls would race those writes.
     private var registryReads: Task<Void, Never>?
 
-    /// The open handle, for the screens that read it (T156, T157).
-    ///
-    /// Dropping it closes the connection, which is why switching vaults
-    /// re-enters ``open(_:)`` rather than reusing anything: the next open of
-    /// the same vault creates fresh `-wal`/`-shm` files and must sweep them
-    /// again. See `VaultOpening.swift`.
+    /// The open handle, for the screens that read it (T156, T157), held in
+    /// ``opener`` through ``lease``. The connection closes once no holder is
+    /// left (#4934). See `VaultOpening.swift`.
     private(set) var vault: Vault?
 
     /// T237. The read-only pull over the vault this screen opened.
@@ -104,6 +101,7 @@ final class VaultSelectionViewModel {
     /// filler, which drops the `VaultSync`, which drops its `Arc<AuthSession>`.
     /// See `VaultFilling.swift`.
     private(set) var filler: (any VaultFilling)?
+    @ObservationIgnored private var lease: VaultLease?
 
     private let registry: any VaultRegistry
     /// The process's vault handles; internal for the wiring suite.
@@ -342,7 +340,6 @@ final class VaultSelectionViewModel {
     /// security half of this task. See `VaultOpening.swift`.
     func open(_ summary: VaultSummary, source: StaticString = "select") async {
         loadGeneration += 1
-        if case let .opened(old) = phase, old.id != summary.id { opener.release(old.id) }
         phase = .opening(summary)
         do {
             // T237. The filler is taken before the screen says the vault is
@@ -356,6 +353,9 @@ final class VaultSelectionViewModel {
             // this vault's saved tab and stacks.
             snapshot.vaultOpened(summary)
             vault = opened.vault
+            // After the new lease, so a re-pick of the same vault keeps its handle.
+            if let lease { opener.release(lease) }
+            lease = opened.lease
             phase = .opened(summary)
             Log.storage.notice("a vault was opened")
             Telemetry.shared.track(.vaultOpened, surface: .vault, action: "opened", source: source, result: .success)
@@ -364,7 +364,6 @@ final class VaultSelectionViewModel {
             let mapped = ErrorMapping.userFacing(error)
             Log.storage.error("a vault could not be opened", .code(mapped.code))
             dropVault()
-            opener.release(summary.id)
             phase = .failedToOpen(summary, mapped)
         }
     }
@@ -390,9 +389,11 @@ final class VaultSelectionViewModel {
         await load()
     }
 
-    /// Drops the handle and its entry; the database closes once unheld.
+    /// Drops the handle and the shell's lease; the database closes once
+    /// nothing else holds it.
     private func dropVault() {
-        if vault != nil, case let .opened(open) = phase { opener.release(open.id) }
+        if let lease { opener.release(lease) }
+        lease = nil
         vault = nil
         filler = nil
     }

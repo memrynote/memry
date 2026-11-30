@@ -59,8 +59,24 @@ extension AuthStartup {
     /// The last vault, opened with no screen for a process the system launched
     /// in the background. `nil` when there is none, the phone is locked, or
     /// the account is signed out. Restores the session first when the shell
-    /// has not, through the same ``begin()``.
+    /// has not, through the same ``begin()``. The caller ends the vault's
+    /// lease when its work is over.
     func backgroundVault() async -> BackgroundVault? {
+        if case .starting = phase {
+            // A restore on a phone not unlocked since boot fails on the
+            // keychain, and its `.unavailable` is final for the process: the
+            // shell, which starts once the user unlocks, would show it. A read
+            // that throws is that locked phone; an absent key is not.
+            do {
+                _ = try Keychain(emitter: emitter, items: keychainItems).get(key: .masterKey)
+            } catch {
+                Log.secureStore.notice(
+                    "the key store is locked, no session restored in the background",
+                    .code(ErrorMapping.userFacing(error).code)
+                )
+                return nil
+            }
+        }
         await begin()
         let state: AuthState? = if case let .ready(model) = phase { model.state } else { nil }
         return await BackgroundVaultOpen(
