@@ -104,7 +104,7 @@ fn check_file_item(input: &FileItemInput) -> Result<(), CommandError> {
 }
 
 /// `trackInboxFiled`.
-fn track<R: Runtime>(app: &AppHandle<R>, filed_action: &str, success: bool) {
+pub(super) fn track<R: Runtime>(app: &AppHandle<R>, filed_action: &str, success: bool) {
     let Some(telemetry) = app.try_state::<Arc<Service>>() else {
         return;
     };
