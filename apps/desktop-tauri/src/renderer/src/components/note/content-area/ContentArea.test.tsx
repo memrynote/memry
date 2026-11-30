@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders as render } from '@tests/utils/render'
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands } from '../../../../../generated/bindings'
 import * as Y from 'yjs'
 import { getDefaultReactSlashMenuItems } from '@blocknote/react'
@@ -345,6 +345,10 @@ vi.mock('@/contexts/sync-context', () => ({
   useSyncOptional: vi.fn(() => null)
 }))
 
+vi.mock('@/contexts/auth-context', () => ({
+  useAuthOptional: vi.fn(() => null)
+}))
+
 vi.mock('@/hooks/use-wiki-link-hover', () => ({
   useWikiLinkHover: vi.fn(() => contentAreaMocks.wikiHover)
 }))
@@ -509,6 +513,7 @@ import { ContentArea } from './ContentArea'
 import type * as ScanTaskIntents from './scan-task-intents'
 import { markTaskRemovalsHandled } from './task-removal'
 import { useYjsCollaboration } from '@/sync/use-yjs-collaboration'
+import { useAuthOptional } from '@/contexts/auth-context'
 import { useEditorSync } from './hooks'
 import { useCriticMarkupReview } from '../review/use-critic-markup-review'
 
@@ -1003,6 +1008,49 @@ describe('ContentArea', () => {
       "Waiting for sync — read-only until this note's synced contents arrive"
     )
     expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+  })
+
+  // No pull runs as this user until they sign in again (#5342).
+  describe('waiting for its server body while signed out', () => {
+    function waitForBody(): void {
+      const doc = new Y.Doc()
+      contentAreaMocks.yjsState = {
+        fragment: doc.getXmlFragment('blocks'),
+        doc,
+        provider: { doc, isSynced: true },
+        isReady: true,
+        readOnly: 'body-not-pulled',
+        isRemoteUpdateRef: { current: false }
+      }
+    }
+
+    afterEach(() => {
+      vi.mocked(useAuthOptional).mockReturnValue(null)
+    })
+
+    it('says to sign in once the session ended', () => {
+      waitForBody()
+      vi.mocked(useAuthOptional).mockReturnValue({ state: { status: 'unauthenticated' } } as never)
+
+      render(<ContentArea noteId="note-1" />)
+
+      expect(screen.getByTestId('note-body-not-pulled')).toHaveTextContent(
+        'Signed out — read-only until you sign in and this note syncs'
+      )
+      expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+    })
+
+    it('goes back to waiting for sync once the window is signed in again', () => {
+      waitForBody()
+      vi.mocked(useAuthOptional).mockReturnValue({ state: { status: 'authenticated' } } as never)
+
+      render(<ContentArea noteId="note-1" />)
+
+      expect(screen.getByTestId('note-body-not-pulled')).toHaveTextContent(
+        "Waiting for sync — read-only until this note's synced contents arrive"
+      )
+      expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+    })
   })
 
   it('shows no read-only notice for a lock, which the page shows', () => {
