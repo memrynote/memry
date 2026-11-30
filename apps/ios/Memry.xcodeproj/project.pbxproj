@@ -128,7 +128,9 @@
 			membershipExceptions = (
 				App/AppLink.swift,
 				Design/MemryMark.swift,
+				Design/ThisDevice.swift,
 				"Design/Tokens+Calendar.swift",
+				"Design/Tokens+Journal.swift",
 				Design/Tokens.swift,
 			);
 			target = F0000006 /* MemryWidgets */;

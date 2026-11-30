@@ -186,6 +186,16 @@ final class WidgetRenderTests: XCTestCase {
         }
     }
 
+    /// #4927. The Journal widget in every family and state.
+    func testJournal() throws {
+        for render in JournalRenderPages.renders {
+            for family in render.families {
+                let view = JournalWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.journal, family: family, state: render.state)
+            }
+        }
+    }
+
     /// #4930. The Inbox widget in every family and state.
     func testInbox() throws {
         for render in InboxWidgetRenderPages.renders {

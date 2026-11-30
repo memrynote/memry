@@ -59,6 +59,11 @@ enum CalendarDates {
         return (0 ..< cells).map { addDays(first, $0 - leading) }
     }
 
+    /// The weeks of a `monthGrid`, seven days each.
+    static func weeks(_ grid: [String]) -> [[String]] {
+        stride(from: 0, to: grid.count, by: 7).map { Array(grid[$0 ..< min($0 + 7, grid.count)]) }
+    }
+
     /// `dayIndexFromDate` relative to 2020-01-01, zone-free.
     static func dayIndex(_ key: String) -> Int {
         let parts = key.split(separator: "-").compactMap { Int($0) }

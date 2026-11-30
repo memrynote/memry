@@ -357,6 +357,49 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
     }
 
+    /// #4927. The small Journal tile shows the fixture's streak and today's
+    /// preview (`WidgetFixture.journal`: today and yesterday) and opens today.
+    func testJournalSmall() {
+        board.clearHomeScreen()
+        let tile = board.add("Journal", family: "Small")
+        assertSize(board.content(of: tile).size, "small")
+        XCTAssertTrue(waitForText(tile, "2-day streak"), "no streak: \(board.texts(in: tile))")
+        XCTAssertTrue(waitForText(tile, "Fixture journal today"), "no preview: \(board.texts(in: tile))")
+        attachScreen("journal-small-placed")
+        board.tap(tile, at: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the tile did not open the app")
+        let page = app.descendants(matching: .any)["journal.day.page." + Self.dayKey(Date())]
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "the tile did not open today's page")
+        attachScreen("journal-small-today")
+        app.terminate()
+    }
+
+    /// #4927. The large Journal tile marks the fixture's days in the month
+    /// grid, and a day's cell opens that day's page.
+    func testJournalLarge() {
+        board.clearHomeScreen()
+        let tile = board.add("Journal", family: "Large")
+        assertSize(board.content(of: tile).size, "large")
+        let now = Date()
+        let todayCell = tile.links[Self.cellLabel(now) + ", entry"]
+        XCTAssertTrue(todayCell.waitForExistence(timeout: 30), "today has no entry: \(tile.links.count) links")
+        let streak = tile.links.matching(NSPredicate(format: "label CONTAINS %@", "2-day streak")).firstMatch
+        XCTAssertTrue(streak.exists, "no streak: \(tile.links.allElementsBoundByIndex.map(\.label))")
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now
+        let sameMonth = Calendar.current.isDate(yesterday, equalTo: now, toGranularity: .month)
+        let target = sameMonth ? yesterday : Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        if sameMonth {
+            XCTAssertTrue(tile.links[Self.cellLabel(yesterday) + ", entry"].exists, "yesterday has no entry")
+        }
+        attachScreen("journal-large-placed")
+        tapLink(tile, labelPrefix: Self.cellLabel(target) + ",")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the cell did not open the app")
+        let page = app.descendants(matching: .any)["journal.day.page." + Self.dayKey(target)]
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "the cell did not open \(Self.dayKey(target))")
+        attachScreen("journal-large-day")
+        app.terminate()
+    }
+
     /// A Month cell's label without its count (`MonthCopy.cell`).
     private static func cellLabel(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.wide).month(.wide).day())

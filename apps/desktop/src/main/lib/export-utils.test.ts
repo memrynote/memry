@@ -49,6 +49,20 @@ describe('export-utils', () => {
     expect(html).toContain('<code>&lt;!-- kept --&gt;</code>')
   })
 
+  it('markdownToHtml links an angle-bracket autolink to its own address (#6181)', () => {
+    expect(markdownToHtml('See <https://auto.example.com> now')).toBe(
+      '<p>See <a href="https://auto.example.com">https://auto.example.com</a> now</p>\n'
+    )
+    expect(markdownToHtml('<http://a.b/c?d=1&e=2> <me@x.y> <mailto:me@x.y>')).toBe(
+      '<p><a href="http://a.b/c?d=1&e=2">http://a.b/c?d=1&amp;e=2</a> ' +
+        '<a href="mailto:me@x.y">me@x.y</a> <a href="mailto:me@x.y">mailto:me@x.y</a></p>\n'
+    )
+    // The sanitizer still drops a script address, and a tag beside a link stays text.
+    expect(markdownToHtml('<javascript:alert(1)> <kbd>k</kbd>')).toBe(
+      '<p><a>javascript:alert(1)</a> &lt;kbd&gt;k&lt;/kbd&gt;</p>\n'
+    )
+  })
+
   it('markdownToHtml prints the text after a comment reopened on its close line (BBF-87)', () => {
     for (const markdown of [
       '<!-- a --> <!-- b\nmore [[F]]\nc -->',
