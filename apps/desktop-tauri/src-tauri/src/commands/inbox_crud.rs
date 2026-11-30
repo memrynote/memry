@@ -2,10 +2,13 @@
 //! `archive`, `unarchive`, `addTag`, `removeTag`, `markViewed`, `deletePermanent`, `undoFile`
 //! and `undoArchive`, each one call of `memry_desktop::services::inbox_items`. After a committed
 //! write the shell asks for a push and sends the event, as `syncInboxUpdate` /
-//! `syncInboxDelete` and `emitInboxEvent` do.
+//! `syncInboxDelete` and `emitInboxEvent` do, then the calendar effects of
+//! `inbox/runtime-effects.ts:22-23`: `calendar:changed` for the capture's projection and the
+//! Google push of its `inbox_snooze` source.
 
 use std::sync::Arc;
 
+use memry_desktop::calendar_providers::google_sync::GoogleRunner;
 use memry_desktop::services::inbox_items::{
     CaptureResponse, InboxActionResponse, InboxUpdateInput, Written, Wrote,
 };
@@ -17,8 +20,8 @@ use super::blocking;
 use super::error::CommandError;
 use super::inbox::opened;
 use crate::events::{
-    InboxArchivedEvent, InboxFiledEvent, InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent,
-    NoteTagsChangedEvent, broadcast,
+    CalendarChangeEntityType, CalendarChangedEvent, InboxArchivedEvent, InboxFiledEvent,
+    InboxItemChanges, InboxSnoozedEvent, InboxUpdatedEvent, NoteTagsChangedEvent, broadcast,
 };
 
 /// Sends what a committed edit wrote: a push request, then its event.
@@ -27,10 +30,15 @@ fn announce<R: Runtime, T>(app: &AppHandle<R>, written: Written<T>) -> T {
     written.response
 }
 
-/// Asks for one push when any write queued an outbox row, then sends each write's event in order.
+/// Asks for one push when any write queued an outbox row, sends each write's event in order, then
+/// the calendar effects of the synced captures.
 pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<Item = Wrote>) {
     let wrote: Vec<Wrote> = wrote.into_iter().collect();
-    if wrote.iter().any(Wrote::syncs)
+    let synced: Vec<String> = wrote
+        .iter()
+        .filter_map(|w| w.synced().map(str::to_owned))
+        .collect();
+    if !synced.is_empty()
         && let Some(supervisor) = app.state::<Session>().sync_supervisor()
     {
         supervisor.request_push();
@@ -73,8 +81,30 @@ pub(super) fn publish<R: Runtime>(app: &AppHandle<R>, wrote: impl IntoIterator<I
                 );
                 broadcast(app, NoteTagsChangedEvent);
             }
-            Wrote::Deleted | Wrote::Unsnoozed => {}
+            Wrote::Deleted { .. } | Wrote::Unsnoozed { .. } => {}
         }
+    }
+    calendar_effects(app, &synced);
+}
+
+/// `emitCalendarProjectionChanged` (`entityType: projection`, `id: inbox:<id>`) for each synced
+/// capture, then one
+/// `scheduleGoogleCalendarSourceSync` for them all: the Google runner pushes their queued
+/// `inbox_snooze` sources, and with no Google account connected here schedules nothing.
+pub fn calendar_effects<R: Runtime>(app: &AppHandle<R>, ids: &[String]) {
+    for id in ids {
+        broadcast(
+            app,
+            CalendarChangedEvent {
+                entity_type: CalendarChangeEntityType::Projection,
+                id: format!("inbox:{id}"),
+            },
+        );
+    }
+    if !ids.is_empty()
+        && let Some(runner) = app.try_state::<Arc<GoogleRunner>>()
+    {
+        runner.push_soon();
     }
 }
 

@@ -540,6 +540,7 @@ mod snooze;
 mod suggest;
 #[cfg(test)]
 mod tests;
+mod voice;
 
 pub use batch::{
     BulkArchiveInput, BulkItemError, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
@@ -566,3 +567,4 @@ pub use suggest::{
     FilingSuggestionView, InboxSuggestionsResponse, SuggestedNoteView, SuggestionDestination,
     TrackSuggestionInput,
 };
+pub use voice::{CaptureVoiceMeta, check_capture_voice};

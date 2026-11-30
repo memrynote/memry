@@ -287,7 +287,9 @@ vi.mock('@/components/ui/slider', () => ({
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open?: boolean }) =>
     open ? <div>{children}</div> : null,
-  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>
+  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+  DialogDescription: ({ children }: { children: React.ReactNode }) => <p>{children}</p>
 }))
 
 vi.mock('@/components/ui/alert-dialog', () => ({
@@ -632,8 +634,10 @@ describe('settings section coverage', () => {
 
     expect(screen.getByTestId('account-stats-strip')).toHaveTextContent('account.v2.stats.plan')
 
+    // Free plan: Link new device explains the plan instead of showing a code.
     fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
-    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    expect(screen.getByText('devices.linkNeedsPlan.title')).toBeInTheDocument()
+    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('approve link'))
     expect(mocks.syncContext.clearLinkingRequest).toHaveBeenCalled()
@@ -663,6 +667,10 @@ describe('settings section coverage', () => {
     render(<AccountSettings />)
     expect((await screen.findAllByText('account.billing.plans.pro')).length).toBeGreaterThan(0)
     expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('qr linking'))
 
     // The account section now has a second switch (attachment auto-download);
     // the sync toggle is the first one in the group.
@@ -699,6 +707,19 @@ describe('settings section coverage', () => {
     expect(screen.getByText('account.sync.upsell.benefits.backup')).toBeInTheDocument()
     expect(screen.getByText('account.sync.upsell.guarantee')).toBeInTheDocument()
     expect(screen.queryByText('account.sync.activating.title')).not.toBeInTheDocument()
+  })
+
+  it('offers linking to a paid account whose open vault does not sync', async () => {
+    // A local-only, undecided or foreign vault all reach the renderer as `local_only`
+    // (crates/memry-desktop/src/sync/status.rs: every NotStarted reason but Unavailable).
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
+    mocks.syncStatus.status = 'local_only'
+    render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    expect(screen.queryByText('devices.linkNeedsPlan.title')).not.toBeInTheDocument()
   })
 
   it('offers a refresh, never a second checkout, when an active plan is still gated', async () => {

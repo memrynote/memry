@@ -75,6 +75,7 @@ use crate::vault::config::read_vault_config;
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
 use crate::vault::consumer::rows::Lane;
 use crate::vault::consumer::{Applied, MoveKind};
+use crate::vault::embeds::Relocated;
 use crate::vault::file_move::is_respelling;
 use crate::vault::file_types::FileType;
 use crate::vault::path_key::folded_key;
@@ -150,7 +151,11 @@ impl NotesService {
             .run(note_id, |_| self.move_now(open, note_id, to, after_file))?;
         let refs_kept = followed.and_then(|(from, to)| {
             let kept = self.rewrite_own_refs(open, note_id, &from, &to);
-            self.rewrite_inbound(open, note_id, &from, &to);
+            let moved = Relocated {
+                from: &from.path,
+                to: &to.path,
+            };
+            self.rewrite_inbound(open, note_id, (&from, &to), moved);
             kept
         });
         let note = read::get(open, note_id, None)?

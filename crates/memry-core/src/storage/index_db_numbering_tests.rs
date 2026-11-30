@@ -145,7 +145,7 @@ fn an_index_at_mains_file_text_migrates_in_place_with_its_rows() {
 
 /// feat/tauri-v2 builds before #6112 ran their own 4..9 (`note_stats` .. `property_refs`, now
 /// 5..10) and created `file_text` at 10. A file one of them left at 4..9 never created
-/// `extracted_text`, so it is rebuilt; one at 10..12 holds what this list's 10..12 hold and
+/// `extracted_text`, so it is rebuilt; one at 10..13 holds what this list's 10..13 hold and
 /// migrates in place with its rows. Either way it ends with a fresh file's schema.
 #[test]
 fn an_index_feat_numbered_before_file_text_moved_to_4_opens() {
@@ -180,11 +180,12 @@ fn an_index_feat_numbered_before_file_text_moved_to_4_opens() {
             "file_text",
             "note_embedding_hashes",
             "canvas_refs",
+            "embed_links",
         ]
     );
     let dir = temp_dir("index-feat-file-text");
     let fresh = open_or_rebuild(&dir.path().join("fresh.db")).expect("fresh");
-    for old in 4..=12usize {
+    for old in 4..=13usize {
         let path = dir.path().join(format!("index-{old}.db"));
         index_at(&path, &feat, old);
 

@@ -56,6 +56,7 @@
           "e2e_set_window_rect",
           "e2e_slow_shutdown_step",
           "e2e_spell_ready",
+          "e2e_sync_completed_pulls",
           "e2e_traffic_lights",
           "e2e_tray_probe",
           "e2e_trigger_crash",

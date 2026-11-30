@@ -72,6 +72,8 @@ use crate::domain::file_text::FileTextOwner;
 #[cfg(feature = "markdown")]
 pub mod block_refs;
 mod body_cache;
+#[cfg(feature = "markdown")]
+mod embed_links;
 mod filter;
 mod fuzzy;
 pub mod grouped;

@@ -2,44 +2,21 @@
 // exports (vault/assets/import-sources-todoist/*.csv) go through the shipped Todoist importer.
 // They arrive as two projects with their dates, priorities and subtasks.
 //
-// The native file picker can't be filmed or driven, so setup answers the next picker call in
-// the main process with the two CSV paths; the click on "Choose file…" and everything after it
-// is the real app. OneNote is in the release's list only when ONENOTE_CLIENT_ID is set (the
-// release build ships it in app-config), so record with:
-//   ONENOTE_CLIENT_ID=social-clip-placeholder node marketing/social/engine/clip.mjs import-sources --slot 7
-import { execFileSync } from 'node:child_process'
+// The native file picker can't be filmed or driven, so setup queues the two CSV paths as the
+// next picker's answer (the test-mode build's dialog queue); the click on "Choose file…" and
+// everything after it is the real app. OneNote is in the list only when the build has
+// ONENOTE_CLIENT_ID compiled in (the release build does; build_env.rs reads it at build time), so
+// film a test-mode build made with it:
+//   ONENOTE_CLIENT_ID=social-clip-placeholder pnpm --filter @memry/desktop-tauri build:e2e
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeOtherTabs, expandSection, open, settle } from '../../engine/kit.mjs'
+import { answerNextDialog, closeOtherTabs, expandSection, open, settle } from '../../engine/kit.mjs'
 
 const ASSETS = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../../vault/assets/import-sources-todoist'
 )
 const CSVS = ['Freelance admin.csv', 'Design workshop.csv'].map((f) => path.join(ASSETS, f))
-
-/** The running app's main process, through agent-app.mjs (clip.mjs set the slot's ports). */
-const mainEval = (expr) =>
-  execFileSync(
-    'node',
-    [path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'), 'eval', expr],
-    {
-      encoding: 'utf8'
-    }
-  ).trim()
-
-/** Off camera: the next native file picker returns `paths` instead of opening. */
-function answerNextPicker(paths) {
-  mainEval(`(() => {
-    const { dialog } = process.mainModule.require('electron')
-    const real = dialog.showOpenDialog
-    dialog.showOpenDialog = async () => {
-      dialog.showOpenDialog = real
-      return { canceled: false, filePaths: ${JSON.stringify(paths)} }
-    }
-    return 'armed'
-  })()`)
-}
 
 /** On camera: wheel-scroll by `dy` CSS px over `ms`, eased, under the pointer. */
 async function scrollBy({ page, sleep }, dy, ms) {
@@ -74,7 +51,7 @@ export async function setup({ page }) {
   const sources = await page.locator('[data-testid^=import-source-]').count()
   if (sources !== 15)
     throw new Error(`Import lists ${sources} sources, not 15. Is ONENOTE_CLIENT_ID set?`)
-  answerNextPicker(CSVS)
+  await answerNextDialog(page, 'OpenFile', CSVS)
   await settle(page, 700, 450)
 }
 

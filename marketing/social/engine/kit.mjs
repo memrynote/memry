@@ -11,6 +11,19 @@ export async function open(page, title) {
   await page.waitForTimeout(900)
 }
 
+/** Off camera: an app command, through the page (the test-mode build exposes `window.__TAURI__`). */
+export const invoke = (page, name, args = {}) =>
+  page.evaluate((call) => window.__TAURI__.core.invoke(call.name, call.args), { name, args })
+
+/**
+ * Off camera: the app's next native dialog of `kind` (`OpenFile`, `OpenFolder`, `SaveFile`,
+ * `Confirm`, `Choose`) answers `answer` instead of opening: paths, or a `Choose` button's index.
+ * A native dialog can't be filmed or driven; the test-mode build queues the answer
+ * (apps/desktop-tauri/e2e/HOOKS.md, Dialogs).
+ */
+export const answerNextDialog = (page, kind, answer) =>
+  invoke(page, 'e2e_dialog_queue_push', { kind, paths: answer })
+
 /** Off camera: close every tab but the one named `keep`. */
 export async function closeOtherTabs(page, keep) {
   // Only the window's tab strip: pages have tabs of their own (Inbox: Archived, Insights).

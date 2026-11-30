@@ -42,7 +42,7 @@ impl ReviewOutlet for Outlet {
 }
 
 /// The scheduler's pass as the app builds it at launch.
-fn review(f: &Fixture) -> InboxReview {
+pub(crate) fn review(f: &Fixture) -> InboxReview {
     let app = f.mocked.webview.app_handle().clone();
     let session = app.state::<Session>().inner().clone();
     let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
@@ -55,7 +55,7 @@ fn now_ms() -> i64 {
 }
 
 /// A snooze that came due a minute ago, as one set the day before (or by a peer) is.
-fn come_due(f: &Fixture, id: &str) {
+pub(crate) fn come_due(f: &Fixture, id: &str) {
     let id = id.to_owned();
     let until = now_ms() - 60_000;
     db(f, move |conn| {

@@ -44,7 +44,7 @@ use super::{Device, MIB, REL, Server, VAULT_ID, content, routes};
 
 /// A network the test switches; the drivers hear each change. Online at first.
 #[derive(Default)]
-struct Network {
+pub(super) struct Network {
     offline: AtomicBool,
     observers: Mutex<Vec<Arc<dyn ReachabilityObserver>>>,
 }
@@ -77,7 +77,11 @@ pub(super) fn sync_of(device: &Device, auto: &Arc<AtomicBool>) -> AttachmentSync
     sync_on(device, auto, &Network::default())
 }
 
-fn sync_on(device: &Device, auto: &Arc<AtomicBool>, network: &Network) -> AttachmentSync {
+pub(super) fn sync_on(
+    device: &Device,
+    auto: &Arc<AtomicBool>,
+    network: &Network,
+) -> AttachmentSync {
     sync_telling(device, auto, network, Arc::new(|_| {}))
 }
 

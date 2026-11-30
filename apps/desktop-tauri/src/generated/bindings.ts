@@ -487,6 +487,11 @@ export const commands = {
 	 *  where the save dialog says. Like the HTML export it takes no path from the webview.
 	 */
 	notesExportPdf: (input: ExportNoteInput) => __TAURI_INVOKE<ExportResult>("notes_export_pdf", { input }),
+	/**
+	 *  `notes:check-folder-delete`: the refusal a delete of the folder would meet, with nothing
+	 *  deleted (`NotesService::check_folder_delete`), asked before the notes that go with it.
+	 */
+	notesCheckFolderDelete: (path: string) => __TAURI_INVOKE<null>("notes_check_folder_delete", { path }),
 	/**  `notes:create-folder`: the folder (vault-relative, `/`-separated) and the parents it needs. */
 	notesCreateFolder: (path: string) => __TAURI_INVOKE<null>("notes_create_folder", { path }),
 	/**
@@ -1120,7 +1125,10 @@ export const commands = {
 	calendarGetRange: (input: CalendarRangeInput) => __TAURI_INVOKE<CalendarRangeView>("calendar_get_range", { input }),
 	/**  `calendar:list-linked-notes`. */
 	calendarListLinkedNotes: (input: CalendarLinkedNotesInput) => __TAURI_INVOKE<CalendarLinkedNotesView>("calendar_list_linked_notes", { input }),
-	/**  `calendar:list-sources`. */
+	/**
+	 *  `calendar:list-sources`. A selected Google calendar of an account with no token here reads
+	 *  as this device's pass left it in Electron ([`GoogleAccounts::flag_without_local_auth`]).
+	 */
 	calendarListSources: (input: CalendarListSourcesInput | null) => __TAURI_INVOKE<CalendarSourceListView>("calendar_list_sources", { input }),
 	/**
 	 *  `calendar:promote-external-event`. A gone, read-only or orphaned mirror answers
@@ -1462,6 +1470,7 @@ export const events = {
 	inboxReviewOpenEvent: makeEvent<InboxReviewOpenEvent, InboxReviewOpenEvent>("inbox-review-open-event"),
 	inboxSnoozeDueEvent: makeEvent<InboxSnoozeDueEvent, InboxSnoozeDueEvent>("inbox-snooze-due-event"),
 	inboxSnoozedEvent: makeEvent<InboxSnoozedEvent, InboxSnoozedEvent>("inbox-snoozed-event"),
+	inboxTranscriptionCompleteEvent: makeEvent<InboxTranscriptionCompleteEvent, InboxTranscriptionCompleteEvent>("inbox-transcription-complete-event"),
 	inboxUpdatedEvent: makeEvent<InboxUpdatedEvent, InboxUpdatedEvent>("inbox-updated-event"),
 	journalEntryCreatedEvent: makeEvent<JournalEntryCreatedEvent, JournalEntryCreatedEvent>("journal-entry-created-event"),
 	journalEntryDeletedEvent: makeEvent<JournalEntryDeletedEvent, JournalEntryDeletedEvent>("journal-entry-deleted-event"),
@@ -3900,6 +3909,9 @@ export type InboxItemChanges = {
 	filedAction?: string | null,
 	/**  The tags a bulk tag edit asked for, as sent. */
 	tags?: string[] | null,
+	/**  A voice memo's transcript and its status, as a transcription run wrote them. */
+	transcription?: string | null,
+	transcriptionStatus?: string | null,
 };
 
 /**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
@@ -4118,6 +4130,15 @@ export type InboxSuggestionsResponse = {
 export type InboxTagCount = {
 	tag: string,
 	count: number,
+};
+
+/**
+ *  `InboxTranscriptionCompleteEvent`: memo `id` was transcribed to `transcription`
+ *  (`inbox:transcription-complete`, `transcription.ts:362-365`).
+ */
+export type InboxTranscriptionCompleteEvent = {
+	id: string,
+	transcription: string,
 };
 
 /**  One `typeDistribution` entry; `trend` is always `stable`, as desktop answers. */

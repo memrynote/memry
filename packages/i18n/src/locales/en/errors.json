@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "The journal change couldn't be prepared, so no journal day was moved and your saved setting is kept. Try again.",
     "settingsUnreadable": "Folders can't be moved while the vault settings file (.memry/config.json) can't be read. Fix that file, then try again.",
     "settingsUnreadableDelete": "Folders can't be deleted while the vault settings file (.memry/config.json) can't be read. Fix that file, then try again.",
-    "settingsUnreadableJournalDay": "Journal days can't be created while the vault settings file (.memry/config.json) can't be read. Fix that file, then try again."
+    "settingsUnreadableJournalDay": "Journal days can't be created while the vault settings file (.memry/config.json) can't be read. Fix that file, then try again.",
+    "electronNotImported": "This vault holds data from the previous MemryNote app that hasn't been moved yet, so it can't open here. Start MemryNote on the computer where you used the previous app so it moves the vault, then copy or sync that folder here and open it again. If this vault syncs with your account, you can choose Open from Memrynote Sync instead."
   },
   "note": {
     "notFound": "This note could not be found. It may have been deleted.",

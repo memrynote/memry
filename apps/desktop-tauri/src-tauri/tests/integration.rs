@@ -61,8 +61,12 @@ mod import_start;
 mod inbox;
 #[path = "inbox_batch.rs"]
 mod inbox_batch;
+#[path = "inbox_calendar.rs"]
+mod inbox_calendar;
 #[path = "inbox_capture.rs"]
 mod inbox_capture;
+#[path = "inbox_capture_voice.rs"]
+mod inbox_capture_voice;
 #[path = "inbox_convert.rs"]
 mod inbox_convert;
 #[path = "inbox_crud.rs"]
