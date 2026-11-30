@@ -99,6 +99,9 @@ jobs:
       e2e_build_windows: ${{ steps.matrix.outputs.e2e_build_windows }}
       e2e_windows: ${{ steps.matrix.outputs.e2e_windows }}
       e2e_windows_any: ${{ steps.matrix.outputs.e2e_windows_any }}
+      e2e_build_macos: ${{ steps.matrix.outputs.e2e_build_macos }}
+      e2e_macos: ${{ steps.matrix.outputs.e2e_macos }}
+      e2e_macos_any: ${{ steps.matrix.outputs.e2e_macos_any }}
       paths: ${{ steps.paths.outputs.changed }}
     steps:
       # The CI definitions and the Rust sources, whose `#[cfg(<os>)] mod` declarations tell the tier
@@ -148,6 +151,9 @@ jobs:
             echo "e2e_build_windows=$(jq -c .e2e_build_windows <<<"$split")"
             echo "e2e_windows=$(jq -c .e2e_windows <<<"$split")"
             echo "e2e_windows_any=$(jq -c .e2e_windows_any <<<"$split")"
+            echo "e2e_build_macos=$(jq -c .e2e_build_macos <<<"$split")"
+            echo "e2e_macos=$(jq -c .e2e_macos <<<"$split")"
+            echo "e2e_macos_any=$(jq -c .e2e_macos_any <<<"$split")"
           } >> "$GITHUB_OUTPUT"
           echo "Build matrix: $matrix"
 
@@ -333,12 +339,12 @@ jobs:
   # break them), and only when the diff can change app behavior. Full: every leg the plan job lists
   # (no Apple Silicon in the merge queue, no Intel except on main and dispatch).
   # Entries that name an existing `platform` add their keys to that platform's legs. Each leg
-  # builds and then tests on its own runner, so a platform waits only for itself and a macOS
-  # platform takes one runner slot per variant: `Build debug` also runs the launch smoke and the
-  # no-driver smoke, `Build e2e` also runs the E2E specs. linux-arm64 builds the artifacts the
-  # arm64 Ubuntu VM runs (tart; the vm-repro skill downloads its e2e one); it has no smoke or
-  # specs. macos-x64 has no e2e leg: nothing downloads it. The sharded e2e platforms (linux-x64,
-  # windows-x64) build in e2e-build instead, with these steps, and run their specs in the e2e job.
+  # builds and then tests on its own runner, so a platform waits only for itself: `Build debug`
+  # also runs the launch smoke and the no-driver smoke, `Build e2e` (windows-arm64) also runs the
+  # E2E specs. linux-arm64 builds the artifacts the arm64 Ubuntu VM runs (tart; the vm-repro skill
+  # downloads its e2e one); it has no smoke or specs. macos-x64 has no e2e leg: nothing downloads
+  # it. The sharded e2e platforms (linux-x64, windows-x64, macos-arm64) build in e2e-build-<os>
+  # instead, with these steps, and run their specs in the e2e-<os> job.
   build:
     name: Build ${{ matrix.variant }} (${{ matrix.platform }})
     needs: plan
@@ -533,7 +539,7 @@ jobs:
           path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
           retention-days: 14
 
-      # The spec steps below run in a build leg without `shards` (macos-arm64, windows-arm64) and in
+      # The spec steps below run in a build leg without `shards` (windows-arm64) and in
       # each e2e leg; e2e-build-* (these steps with `shards` and no `shard`/`multi`) only builds and uploads.
       - &harness-tests
         name: Harness unit tests
@@ -714,6 +720,40 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.e2e_windows) }}
+    defaults:
+      run:
+        shell: bash
+    steps: *e2e-steps
+
+  # macOS shards since its 171 specs took 75-77 min in one job with 2 apps on the 3-vCPU runner and
+  # ran past the 90-min limit with the ~11-min build (run 46405473795).
+  e2e-build-macos:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_macos_any == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_macos) }}
+    env: *build-env
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
+
+  e2e-macos:
+    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-macos]
+    if: ${{ !cancelled() && needs.e2e-build-macos.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_macos) }}
     defaults:
       run:
         shell: bash
@@ -934,6 +974,8 @@ jobs:
         e2e-linux,
         e2e-build-windows,
         e2e-windows,
+        e2e-build-macos,
+        e2e-macos,
         e2e-models
       ]
     # Skipped (not red) in noop runs: the merge queue is the authoritative gate.
@@ -957,6 +999,8 @@ jobs:
           E2E_LINUX_RESULT: ${{ needs.e2e-linux.result }}
           E2E_BUILD_WINDOWS_RESULT: ${{ needs.e2e-build-windows.result }}
           E2E_WINDOWS_RESULT: ${{ needs.e2e-windows.result }}
+          E2E_BUILD_MACOS_RESULT: ${{ needs.e2e-build-macos.result }}
+          E2E_MACOS_RESULT: ${{ needs.e2e-macos.result }}
         run: |
           echo "needed job results: $RESULTS"
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
@@ -964,6 +1008,7 @@ jobs:
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_LINUX_RESULT" "$E2E_LINUX_RESULT"
           bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_RESULT" "$E2E_WINDOWS_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_MACOS_RESULT" "$E2E_MACOS_RESULT"
 
   # A failed scheduled run opens (or comments on) one issue: nothing else reads its result. Write access
   # to issues only, and no checkout, so nothing from the repo runs with it.
