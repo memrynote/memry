@@ -30,10 +30,9 @@ use crate::agent_chat::{Chat, Script, chat_on};
 /// Electron's tools that answer "not available in this build yet" here: the task, project,
 /// status, journal, inbox, tag, bulk note, cursor, canvas, artifact and desktop API writes, and
 /// the current-note and desktop API reads, each ported by a later stage of Step 28.
-const UNPORTED: [&str; 48] = [
+const UNPORTED: [&str; 47] = [
     "vault_get_current_note",
     "vault_desktop_read",
-    "vault_desktop_describe",
     "vault_create_task",
     "vault_delete_task",
     "vault_complete_task",
