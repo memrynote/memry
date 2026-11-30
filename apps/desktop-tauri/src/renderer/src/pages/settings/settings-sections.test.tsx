@@ -709,6 +709,19 @@ describe('settings section coverage', () => {
     expect(screen.queryByText('account.sync.activating.title')).not.toBeInTheDocument()
   })
 
+  it('offers linking to a paid account whose open vault does not sync', async () => {
+    // A local-only, undecided or foreign vault all reach the renderer as `local_only`
+    // (crates/memry-desktop/src/sync/status.rs: every NotStarted reason but Unavailable).
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
+    mocks.syncStatus.status = 'local_only'
+    render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    expect(screen.queryByText('devices.linkNeedsPlan.title')).not.toBeInTheDocument()
+  })
+
   it('offers a refresh, never a second checkout, when an active plan is still gated', async () => {
     // #2201: the server has not released sync yet, but the money is already paid.
     billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)

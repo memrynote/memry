@@ -478,6 +478,11 @@ export function AccountSettings() {
   // Free plan (or any unpaid account main gated into `local_only`): sync never
   // connects, so the status row would sit on "Connecting..." forever.
   const isSyncLocked = billing?.plan === 'free' || syncStatus.status === 'local_only'
+  // Linking asks the plan, not the sync status: Tauri also reports `local_only` for a paid
+  // account whose open vault is local-only, undecided or foreign. Mirrors the server's
+  // linking gate (isPaidSyncEntitlementActive). An unknown plan (loading, offline) offers the
+  // QR, and the server answers 402 to an unpaid account.
+  const linkNeedsPlan = billing !== null && (billing.plan === 'free' || billing.status !== 'active')
   const storageCategoryLabels: Record<string, string> = {
     notes: t('account.storage.categories.notes'),
     attachments: t('account.storage.categories.attachments'),
@@ -778,7 +783,7 @@ export function AccountSettings() {
       <Dialog open={showLinkingQr} onOpenChange={setShowLinkingQr}>
         <DialogContent className="sm:max-w-[400px] rounded-xl">
           {/* Without a plan nothing syncs, so a linked device would open an empty vault. */}
-          {isSyncLocked ? (
+          {linkNeedsPlan ? (
             <div className="flex flex-col gap-1.5">
               <DialogTitle className="font-heading text-xl font-semibold tracking-tight text-foreground">
                 {t('devices.linkNeedsPlan.title')}
