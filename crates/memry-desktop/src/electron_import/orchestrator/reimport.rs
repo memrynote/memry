@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
 use memry_core::domain::notes::identity::{ELECTRON_IMPORT_META_KEY, VAULT_ORIGIN_META_KEY};
-use memry_core::domain::projects::{INBOX_ID, ITEM_TYPE as PROJECT_TYPE};
+use memry_core::domain::projects::{INBOX_ID, ITEM_TYPE as PROJECT_TYPE, inbox_is_seed};
 use memry_core::domain::settings::SETTINGS_ITEM_TYPE;
 use memry_core::storage::import::{DATA_FILE, INDEX_FILE};
 use memry_core::storage::recovery::marker_path;
@@ -64,17 +64,19 @@ const NOT_USER_DATA: [&str; 6] = [
     "local_settings",
 ];
 
-/// The rows of a counted table that are not the user's: the Inbox every open seeds
-/// (`projects::ensure_inbox`, queued once a sync pass gives it a clock) and the preferences'
-/// records ([`NOT_USER_DATA`]).
-fn seeded(table: &str) -> String {
+/// The rows of a counted table that are not the user's: the preferences' records
+/// ([`NOT_USER_DATA`]), and the Inbox every open seeds (`projects::ensure_inbox`, queued once a
+/// sync pass gives it a clock) while `inbox_seed` says it is still that seed
+/// ([`inbox_is_seed`]). An Inbox the user renamed or gave other statuses counts.
+fn seeded(table: &str, inbox_seed: bool) -> String {
     match table {
-        "projects" => format!("id = '{INBOX_ID}'"),
-        "project_statuses" => format!("project_id = '{INBOX_ID}'"),
-        "outbox" | "sync_items" => format!(
+        "projects" if inbox_seed => format!("id = '{INBOX_ID}'"),
+        "project_statuses" if inbox_seed => format!("project_id = '{INBOX_ID}'"),
+        "outbox" | "sync_items" if inbox_seed => format!(
             "(item_type = '{PROJECT_TYPE}' AND item_id = '{INBOX_ID}') \
              OR item_type = '{SETTINGS_ITEM_TYPE}'"
         ),
+        "outbox" | "sync_items" => format!("item_type = '{SETTINGS_ITEM_TYPE}'"),
         _ => "0".to_owned(),
     }
 }
@@ -133,6 +135,7 @@ fn held_rows(conn: &Connection) -> Result<Vec<(String, u64)>, ImportError> {
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
         .and_then(|mut stmt| stmt.query_map([], |row| row.get(0))?.collect())
         .map_err(sqlite)?;
+    let inbox_seed = inbox_is_seed(conn).map_err(|e| ImportError::Sqlite(e.to_string()))?;
     let mut held = Vec::new();
     for table in tables {
         if NOT_USER_DATA.contains(&table.as_str()) {
@@ -141,7 +144,7 @@ fn held_rows(conn: &Connection) -> Result<Vec<(String, u64)>, ImportError> {
         let sql = format!(
             "SELECT COUNT(*) FROM \"{}\" WHERE NOT ({})",
             table.replace('"', "\"\""),
-            seeded(&table)
+            seeded(&table, inbox_seed)
         );
         let rows: i64 = conn.query_row(&sql, [], |row| row.get(0)).map_err(sqlite)?;
         if rows > 0 {

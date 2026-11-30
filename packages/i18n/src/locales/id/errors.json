@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "Hari jurnal tidak dapat dibuat selama file pengaturan brankas (.memry/config.json) tidak dapat dibaca. Perbaiki file itu, lalu coba lagi.",
     "electronNotImported": "Brankas ini berisi data dari aplikasi MemryNote sebelumnya yang belum dipindahkan, jadi tidak dapat dibuka di sini. Jalankan MemryNote di komputer tempat Anda menggunakan aplikasi sebelumnya agar brankas dipindahkan, lalu salin atau sinkronkan folder itu ke sini dan buka lagi. Jika brankas ini disinkronkan dengan akun Anda, Anda dapat memilih Buka dari Memrynote Sync.",
     "electronReimportUnavailable": "Brankas ini tidak dapat diimpor ulang: brankas sudah berisi catatan, atau foldernya tidak lagi berisi data dari aplikasi MemryNote sebelumnya. Tidak ada yang diubah.",
-    "electronReimportHeld": "Brankas ini berisi item yang dibuat di aplikasi ini, jadi tidak dapat diimpor ulang dari folder ini: mengimpor ulang akan menyembunyikannya. File dan item Anda tetap seperti semula."
+    "electronReimportHeld": "Brankas ini sudah memiliki data di aplikasi ini, jadi tidak dapat diimpor ulang dari folder ini: mengimpor ulang akan menyembunyikan data tersebut. File dan data Anda tetap seperti semula."
   },
   "note": {
     "notFound": "Catatan ini tidak dapat ditemukan. Catatan mungkin telah dihapus.",

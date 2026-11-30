@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "Journaldager kan ikke opprettes mens hvelvets innstillingsfil (.memry/config.json) ikke kan leses. Rett filen, og prøv igjen.",
     "electronNotImported": "Dette hvelvet inneholder data fra den forrige MemryNote-appen som ikke er flyttet ennå, så det kan ikke åpnes her. Start MemryNote på datamaskinen der du brukte den forrige appen, slik at den flytter hvelvet, og kopier eller synkroniser deretter mappen hit og åpne den igjen. Hvis hvelvet synkroniseres med kontoen din, kan du i stedet velge Åpne fra Memrynote Sync.",
     "electronReimportUnavailable": "Dette hvelvet kan ikke importeres på nytt: det har allerede notater, eller mappen inneholder ikke lenger data fra den forrige MemryNote-appen. Ingenting ble endret.",
-    "electronReimportHeld": "Dette hvelvet har elementer som er opprettet i denne appen, så det kan ikke importeres på nytt fra denne mappen: en ny import ville skjult dem. Filene og elementene dine forblir som de er."
+    "electronReimportHeld": "Dette hvelvet har allerede data i denne appen, så det kan ikke importeres på nytt fra denne mappen: en ny import ville skjult dem. Filene og dataene dine forblir som de er."
   },
   "note": {
     "notFound": "Dette notatet ble ikke funnet. Det kan ha blitt slettet.",

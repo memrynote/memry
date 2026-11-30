@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "Journaldage kan ikke oprettes, mens boksens indstillingsfil (.memry/config.json) ikke kan læses. Ret filen, og prøv igen.",
     "electronNotImported": "Denne boks indeholder data fra den tidligere MemryNote-app, som endnu ikke er flyttet, så den kan ikke åbnes her. Start MemryNote på den computer, hvor du brugte den tidligere app, så den flytter boksen, og kopiér eller synkroniser derefter mappen hertil, og åbn den igen. Hvis boksen synkroniseres med din konto, kan du i stedet vælge Åbn fra Memrynote Sync.",
     "electronReimportUnavailable": "Denne boks kan ikke genimporteres: den har allerede noter, eller dens mappe indeholder ikke længere data fra den tidligere MemryNote-app. Intet blev ændret.",
-    "electronReimportHeld": "Denne boks har elementer, der er oprettet i denne app, så den kan ikke genimporteres fra denne mappe: en genimport ville skjule dem. Dine filer og elementer forbliver, som de er."
+    "electronReimportHeld": "Denne boks har allerede data i denne app, så den kan ikke genimporteres fra denne mappe: en genimport ville skjule dem. Dine filer og data forbliver, som de er."
   },
   "note": {
     "notFound": "Denne note kunne ikke findes. Den kan være blevet slettet.",

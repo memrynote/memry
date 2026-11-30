@@ -4,14 +4,15 @@
 //! The open offers the re-import (`electronNotImported`), the click brings the notes in under
 //! their Electron ids, a crash part way is finished by the next click or open, and no other
 //! vault is offered. An empty core that holds anything the user made or queued there (a task,
-//! an inbox item, an outbox row) is never moved aside: the notice offers no re-import and the
-//! click is refused.
+//! an inbox item, an outbox row, an Inbox no longer the seed) is never moved aside: the notice
+//! offers no re-import and the click is refused.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use memry_core::api::errors::StorageError;
+use memry_core::domain::projects::{ProjectEdit, StatusInput, StatusType};
 use memry_core::domain::tasks::{self, NewTask};
 use memry_core::domain::{inbox, projects};
 use memry_core::storage::import::DATA_FILE;
@@ -326,6 +327,59 @@ fn an_empty_core_that_queued_a_note_record_is_not_replaced() {
         .map(drop)
         .map_err(|e| StorageError::Failed { what: e.to_string() })
     });
+}
+
+#[test]
+fn an_empty_core_whose_inbox_was_renamed_is_not_offered_and_not_replaced() {
+    held_after(|conn| {
+        let edit = ProjectEdit {
+            name: Some("Errands"),
+            ..ProjectEdit::default()
+        };
+        projects::update(conn, projects::INBOX_ID, &edit, "device", NOW_MS).map(drop)
+    });
+}
+
+#[test]
+fn an_empty_core_whose_inbox_got_a_new_status_is_not_offered_and_not_replaced() {
+    held_after(|conn| {
+        let status = |id, name, status_type, order| StatusInput {
+            id,
+            name,
+            color: "#6b7280",
+            status_type,
+            order,
+        };
+        let statuses = [
+            status(Some("inbox-todo"), "To Do", StatusType::Todo, 0),
+            status(
+                Some("inbox-in-progress"),
+                "In Progress",
+                StatusType::InProgress,
+                1,
+            ),
+            status(None, "Waiting", StatusType::InProgress, 2),
+            status(Some("inbox-done"), "Done", StatusType::Done, 3),
+        ];
+        let edit = ProjectEdit {
+            statuses: Some(&statuses),
+            ..ProjectEdit::default()
+        };
+        projects::update(conn, projects::INBOX_ID, &edit, "device", NOW_MS).map(drop)
+    });
+}
+
+/// The seed's own create, queued once a sync pass gives it a clock, is still the seed.
+#[test]
+fn an_empty_core_whose_seeded_inbox_was_queued_is_still_offered() {
+    let mut s = stranded();
+    s.write_core(|conn| projects::seed_unclocked(conn, "device", NOW_MS).map(drop));
+    assert_eq!(s.count("outbox"), 1, "the seed's create is queued");
+    s.e.close();
+    s.e.open();
+    assert!(s.offered() && offers_reimport(&s.e.vault));
+    s.reimport().unwrap();
+    reimported(&mut s);
 }
 
 #[derive(Default)]
