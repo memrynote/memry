@@ -8,7 +8,13 @@ import MemryCore
 // over at midnight without the app. Every list takes the sort and filters the
 // page saved (one set for all tabs) and this device's manual order, so the
 // widget lists the page's rows in the page's order. The page's project scope
-// is left out: the widget names a tab, not a project.
+// is left out: a tab list names a tab, not a project.
+//
+// #4924. Each live project gets the project hub's list (`project:<id>`), and
+// each saved filter, on each day, the page's All with that filter applied
+// (`filter:<id>`), with the names the edit sheet lists. Every list is one
+// question in a single `Tasks.views` call, which reads the vault once: a read
+// per list made a large vault's export seconds long.
 
 struct TasksWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.tasks, WidgetKind.taskProgress]
@@ -31,44 +37,126 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         let defaults = defaultsSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
         var view = TasksViewState.saved(vaultId: file.vaultId, defaults: defaults) ?? TasksViewState()
         view.projectId = nil
-        let orders = TaskListOrders(defaults: defaults, vaultId: file.vaultId)
-        let all = try core.all()
-        let table = TaskTable(
-            tasks: all,
-            projects: try core.projects(includeArchived: true),
-            showContent: context.device.showContent
+        let projects = try core.projects(includeArchived: true)
+        let savedFilters = try core.savedFilters()
+        let showContent = context.device.showContent
+        let table = TaskTable(tasks: try core.all(), projects: projects, showContent: showContent)
+        var plan = TaskListPlan(
+            view: view, orders: TaskListOrders(defaults: defaults, vaultId: file.vaultId), table: table
         )
-        var referenced: Set<String> = []
-        func list(_ tab: TasksTab, now: Date) throws -> TasksSnapshot.List {
-            view.tab = tab
-            let result = try core.view(
-                query: TaskListRules.query(view, now: TaskDates.localInstant(now), weekStartsOn: Self.weekStartsOn)
-            )
-            let sections = TaskListRules.sections(
-                result, view: view, items: table.items, today: TaskDates.key(now), orders: orders
-            )
-            let list = TasksSnapshot.List(sections, showContent: context.device.showContent)
-            referenced.formUnion(list.rows)
-            referenced.formUnion(list.done)
-            return list
+        let live = projects.filter { $0.archivedAt == nil }
+        file.projects = live.map {
+            TasksSnapshot.Project(id: $0.id, name: showContent ? $0.name : nil, color: $0.color)
         }
+        file.filters = savedFilters.map { TasksSnapshot.Filter(id: $0.id, name: showContent ? $0.name : nil) }
         let calendar = Calendar.current
         let midnight = calendar.startOfDay(for: context.now)
         for offset in 0 ..< TasksSnapshot.dayCount {
             let day = offset == 0
                 ? context.now
                 : calendar.date(byAdding: .day, value: offset, to: midnight) ?? midnight
-            var lists: [String: TasksSnapshot.List] = [:]
+            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day), lists: [:]))
             for key in TaskListKey.allCases where key.isDaily {
-                lists[key.rawValue] = try list(TasksTab(key), now: day)
+                plan.tab(TasksTab(key), now: day, into: .day(offset, key.rawValue))
             }
-            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day), lists: lists))
+            for filter in savedFilters {
+                plan.filter(filter, now: day, into: .day(offset, TaskListSelection.filter(id: filter.id).id))
+            }
         }
-        file.lists[TaskListKey.all.rawValue] = try list(.all, now: context.now)
-        for id in referenced {
-            file.tasks[id] = table.row(id)
+        plan.tab(.all, now: context.now, into: .file(TaskListKey.all.rawValue))
+        for project in live {
+            plan.project(project.id, now: context.now, into: .file(TaskListSelection.project(id: project.id).id))
+        }
+        for (slot, list) in try plan.answer(core) {
+            switch slot {
+            case let .day(offset, key): file.days[offset].lists[key] = list
+            case let .file(key): file.lists[key] = list
+            }
+            for id in list.rows + list.done {
+                file.tasks[id] = table.row(id)
+            }
         }
         return file
+    }
+}
+
+/// The lists of one export: each one's place in the file, its core question,
+/// and how the answer is laid out.
+private struct TaskListPlan {
+    enum Slot {
+        /// A list of `TasksSnapshot.days[offset]`.
+        case day(Int, String)
+        /// A list of `TasksSnapshot.lists`.
+        case file(String)
+    }
+
+    private struct Request {
+        let slot: Slot
+        let query: TaskViewQuery
+        let layout: (TaskViewResult) -> TasksSnapshot.List
+    }
+
+    let view: TasksViewState
+    let orders: TaskListOrders
+    let table: TaskTable
+    private var requests: [Request] = []
+
+    init(view: TasksViewState, orders: TaskListOrders, table: TaskTable) {
+        (self.view, self.orders, self.table) = (view, orders, table)
+    }
+
+    /// A tab of the page, with the page's sort, filters and manual order.
+    mutating func tab(_ tab: TasksTab, now: Date, into slot: Slot) {
+        var view = view
+        view.tab = tab
+        page(view, now: now, into: slot)
+    }
+
+    /// #4924. The page's All with a saved filter applied, as its link opens it.
+    mutating func filter(_ filter: SavedFilterItem, now: Date, into slot: Slot) {
+        var view = view
+        view.tab = .all
+        view.apply(savedFilter: filter)
+        page(view, now: now, into: slot)
+    }
+
+    /// #4924. A project hub's rows.
+    mutating func project(_ id: String, now: Date, into slot: Slot) {
+        let items = table.items
+        requests.append(Request(
+            slot: slot,
+            query: TaskListRules.projectQuery(
+                id, now: TaskDates.localInstant(now), weekStartsOn: TasksWidgetExporter.weekStartsOn
+            ),
+            layout: { result in
+                TasksSnapshot.List(
+                    open: TaskListRules.projectRowIds(result.taskIds, items: items),
+                    done: TaskListRules.projectRowIds(result.doneIds, items: items)
+                )
+            }
+        ))
+    }
+
+    /// Every list, from one core call over one read of the vault.
+    func answer(_ core: Tasks) throws -> [(Slot, TasksSnapshot.List)] {
+        let results = try core.views(queries: requests.map(\.query))
+        return zip(requests, results).map { request, result in (request.slot, request.layout(result)) }
+    }
+
+    private mutating func page(_ view: TasksViewState, now: Date, into slot: Slot) {
+        let (items, orders, showContent) = (table.items, orders, table.showContent)
+        requests.append(Request(
+            slot: slot,
+            query: TaskListRules.query(
+                view, now: TaskDates.localInstant(now), weekStartsOn: TasksWidgetExporter.weekStartsOn
+            ),
+            layout: { result in
+                let sections = TaskListRules.sections(
+                    result, view: view, items: items, today: TaskDates.key(now), orders: orders
+                )
+                return TasksSnapshot.List(sections, showContent: showContent)
+            }
+        ))
     }
 }
 
@@ -133,7 +221,22 @@ private extension TasksSnapshot.List {
             overdue: min(overdue, rows.count),
             headers: headers,
             openCount: open.count,
-            done: Array(done.prefix(TasksSnapshot.rowLimit)),
+            done: Array(done.prefix(TasksSnapshot.rowLimit - rows.count)),
+            doneCount: done.count,
+            total: open.count + done.count
+        )
+    }
+}
+
+private extension TasksSnapshot.List {
+    /// #4924. A project hub's list: its top-level rows, no section header.
+    init(open: [String], done: [String]) {
+        let rows = Array(open.prefix(TasksSnapshot.rowLimit))
+        self.init(
+            rows: rows,
+            overdue: 0,
+            openCount: open.count,
+            done: Array(done.prefix(TasksSnapshot.rowLimit - rows.count)),
             doneCount: done.count,
             total: open.count + done.count
         )

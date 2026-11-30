@@ -104,14 +104,7 @@ extension TasksStore {
     /// The project's tasks as the core's `all` view scopes them: open rows
     /// (subtasks riding with their parents) and the Done section.
     func projectTasks(_ id: String) async -> TaskViewResult? {
-        let query = TaskViewQuery(
-            tab: TasksTab.all.rawValue,
-            projectId: id,
-            filtersJson: nil,
-            sortJson: TaskSortSpec().json,
-            now: localNow(),
-            weekStartsOn: weekStartsOn
-        )
+        let query = TaskListRules.projectQuery(id, now: localNow(), weekStartsOn: weekStartsOn)
         return await read { try $0.view(query: query) }
     }
 

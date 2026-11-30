@@ -177,11 +177,12 @@ struct ProjectHubTasks: View {
     /// Each top-level task followed by its own subtasks (the core's order
     /// within each), so a subtask never sits under the wrong parent.
     private func rows(_ ids: [String]) -> [HubRow] {
-        let items = ids.compactMap { store.items[$0] }
-        let present = Set(items.map(\.id))
-        let isChild: (TaskItem) -> Bool = { task in task.parentId.map(present.contains) ?? false }
-        let children = Dictionary(grouping: items.filter(isChild)) { $0.parentId ?? "" }
-        return items.filter { !isChild($0) }.flatMap { top in
+        let tops = TaskListRules.projectRowIds(ids, items: store.items)
+        let topSet = Set(tops)
+        let children = Dictionary(
+            grouping: ids.compactMap { store.items[$0] }.filter { !topSet.contains($0.id) }
+        ) { $0.parentId ?? "" }
+        return tops.compactMap { store.items[$0] }.flatMap { top in
             [HubRow(task: top, depth: 0)] + (children[top.id] ?? []).map { HubRow(task: $0, depth: 1) }
         }
     }

@@ -132,16 +132,10 @@ extension TasksStore {
             filter = savedFilters.first { $0.id == id }
         }
         guard let filter else { return }
-        let config = SavedFilterConfig.decode(filter.configJson)
-        let expression = FilterJSON.decode(filter.expressionJson).flatMap {
-            $0.object == nil ? nil : TaskFilterNode(json: $0)
-        }
         await update { state in
             state.tab = .all
             state.projectId = nil
-            state.filters = config.filters
-            state.filters.expression = expression
-            if let sort = config.sort { state.sort = sort }
+            state.apply(savedFilter: filter)
         }
         scratch[Self.activeSavedFilterKey] = filter.id
     }
@@ -153,14 +147,7 @@ extension TasksStore {
             await updateFilters { $0 = TaskFilterSpec() }
             return
         }
-        let config = SavedFilterConfig.decode(filter.configJson)
-        // The rules sit beside `config` (docs/protocol §13.7.14).
-        let expression = FilterJSON.decode(filter.expressionJson).flatMap { $0.object == nil ? nil : TaskFilterNode(json: $0) }
-        await update { state in
-            state.filters = config.filters
-            state.filters.expression = expression
-            if let sort = config.sort { state.sort = sort }
-        }
+        await update { $0.apply(savedFilter: filter) }
         scratch[Self.activeSavedFilterKey] = filter.id
         showFilterToast(TasksCopy.filterApplied(filter.name))
     }

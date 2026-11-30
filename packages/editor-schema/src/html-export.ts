@@ -74,13 +74,36 @@ function toggleMarkupStarts(markdown: string): Set<number> {
   return starts
 }
 
+/**
+ * A CommonMark autolink, `<scheme:address>` or `<user@host>`, from its `<`. The
+ * scan hides that `<` (it opens no tag, and the editor keeps the characters as
+ * text either way), but hidden from the parser it turns the rest into a bare
+ * URL with the `>` in its address (#6181). A `<` after a backslash escape is
+ * text, and opens none.
+ */
+const AUTOLINK =
+  // oxlint-disable-next-line no-control-regex -- an autolink holds no control character
+  /<(?:[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\u0000-\u0020\u007f<>]*|[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>/y
+
+function opensAutolink(markdown: string, at: number): boolean {
+  let slashes = 0
+  while (markdown[at - 1 - slashes] === '\\') slashes++
+  if (slashes % 2 === 1) return false
+  AUTOLINK.lastIndex = at
+  return AUTOLINK.test(markdown)
+}
+
 /** `markdown` with every construct the editor shows as text hidden from the parser. */
 export function maskRawHtmlForExport(markdown: string): ExportHtmlMask {
   const spans = scanRawHtml(markdown, true)
   const toggles = spans.length > 0 ? toggleMarkupStarts(markdown) : new Set<number>()
   const { markdown: masked, sources } = maskRawHtmlSpans(
     markdown,
-    spans.filter((span) => !toggles.has(span.start))
+    spans.filter(
+      (span) =>
+        !toggles.has(span.start) &&
+        !(span.end - span.start === 1 && opensAutolink(markdown, span.start))
+    )
   )
   const escaped = sources.map(escapeText)
   return { markdown: masked, finish: (html) => restoreRawHtml(sanitizeExportHtml(html), escaped) }

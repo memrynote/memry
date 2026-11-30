@@ -18,6 +18,7 @@ import { journalService } from '@/services/journal-service'
 import { parseISODate } from '@/lib/journal-utils'
 import { resolveJournalTemplateId } from '@/lib/journal-template-resolution'
 import { resolveRandomLines } from '@/lib/journal-random-line'
+import { isHour12 } from '@/lib/time-format'
 
 /**
  * Seed text for a day from its template. The token substitution is
@@ -36,7 +37,8 @@ function applyJournalTemplate(template: Template, date: string): AppliedJournalT
     }).format(dateObj),
     time: new Intl.DateTimeFormat(locale, {
       hour: 'numeric',
-      minute: '2-digit'
+      minute: '2-digit',
+      hour12: isHour12()
     }).format(new Date()),
     dayOfWeek: new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(dateObj)
   })

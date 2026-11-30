@@ -241,6 +241,59 @@ final class WidgetPlacementUITests: XCTestCase {
         attachScreen("tasks-large-placed")
     }
 
+    /// #4924. The edit sheet lists the seeded projects and filter under their
+    /// headings. Set to "Fixture Work", the large tile lists that project's
+    /// tasks under its name and no longer a Today task of the other project;
+    /// its header opens the project.
+    func testTasksProject() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        XCTAssertTrue(waitForText(tile, "Fixture review draft"), "Today lists no Fixture Home task")
+        board.openOptions(tile, parameter: "List")
+        for name in ["Today", "All", "Projects", "Fixture Work", "Fixture Home", "Filters", "Fixture High Priority"] {
+            XCTAssertTrue(board.showsOption(name), "the List options have no \(name)")
+        }
+        attachScreen("tasks-large-project-options")
+        board.pick("Fixture Work", parameter: "List")
+        XCTAssertTrue(waitForText(tile, "Fixture next week review"), "the tile does not list Fixture Work")
+        let texts = board.texts(in: tile)
+        XCTAssertTrue(texts.contains("Fixture Work"), "no project header in \(texts)")
+        XCTAssertFalse(
+            texts.contains { $0.hasPrefix("Fixture review draft") }, "the tile still lists Today: \(texts)"
+        )
+        attachScreen("tasks-large-project-edited")
+
+        tapLink(tile, labelPrefix: "Fixture Work")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the header did not open the app")
+        XCTAssertTrue(app.descendants(matching: .any)["tasks.projectHub"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["Fixture next week review"].firstMatch.waitForExistence(timeout: 30))
+        attachScreen("tasks-large-project-hub")
+        app.terminate()
+    }
+
+    /// #4924. The `showCompleted` switch, a Bool parameter, resolves on this
+    /// OS: flipped on, the "Fixture Home" tile adds its done task under the
+    /// page's Completed header.
+    func testTasksShowCompleted() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        board.edit(tile, parameter: "List", to: "Fixture Home")
+        XCTAssertTrue(waitForText(tile, "Fixture tomorrow errand"), "the tile does not list Fixture Home")
+        XCTAssertFalse(board.texts(in: tile).contains("Completed"), "Completed shows before the switch")
+        attachScreen("tasks-large-completed-off")
+
+        board.toggle(tile, parameter: "Show Completed")
+        XCTAssertTrue(waitForText(tile, "Fixture done today"), "no done row: \(board.texts(in: tile))")
+        XCTAssertTrue(board.texts(in: tile).contains("Completed"), "no Completed header: \(board.texts(in: tile))")
+        attachScreen("tasks-large-completed-on")
+    }
+
+    /// Whether the tile draws a label starting with `prefix` within 30 s.
+    private func waitForText(_ tile: XCUIElement, _ prefix: String) -> Bool {
+        tile.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+            .waitForExistence(timeout: 30)
+    }
+
     /// #4925. The large Up Next tile lists the seeded events of today that
     /// have not ended and those of tomorrow, in the day view's order (all-day
     /// first); a row opens the Calendar on its day with the event open.
@@ -301,6 +354,49 @@ final class WidgetPlacementUITests: XCTestCase {
         sleep(4)
         XCTAssertTrue(app.staticTexts[subtitle].exists, "the Calendar left \(subtitle)")
         attachScreen("month-medium-day")
+        app.terminate()
+    }
+
+    /// #4927. The small Journal tile shows the fixture's streak and today's
+    /// preview (`WidgetFixture.journal`: today and yesterday) and opens today.
+    func testJournalSmall() {
+        board.clearHomeScreen()
+        let tile = board.add("Journal", family: "Small")
+        assertSize(board.content(of: tile).size, "small")
+        XCTAssertTrue(waitForText(tile, "2-day streak"), "no streak: \(board.texts(in: tile))")
+        XCTAssertTrue(waitForText(tile, "Fixture journal today"), "no preview: \(board.texts(in: tile))")
+        attachScreen("journal-small-placed")
+        board.tap(tile, at: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the tile did not open the app")
+        let page = app.descendants(matching: .any)["journal.day.page." + Self.dayKey(Date())]
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "the tile did not open today's page")
+        attachScreen("journal-small-today")
+        app.terminate()
+    }
+
+    /// #4927. The large Journal tile marks the fixture's days in the month
+    /// grid, and a day's cell opens that day's page.
+    func testJournalLarge() {
+        board.clearHomeScreen()
+        let tile = board.add("Journal", family: "Large")
+        assertSize(board.content(of: tile).size, "large")
+        let now = Date()
+        let todayCell = tile.links[Self.cellLabel(now) + ", entry"]
+        XCTAssertTrue(todayCell.waitForExistence(timeout: 30), "today has no entry: \(tile.links.count) links")
+        let streak = tile.links.matching(NSPredicate(format: "label CONTAINS %@", "2-day streak")).firstMatch
+        XCTAssertTrue(streak.exists, "no streak: \(tile.links.allElementsBoundByIndex.map(\.label))")
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now
+        let sameMonth = Calendar.current.isDate(yesterday, equalTo: now, toGranularity: .month)
+        let target = sameMonth ? yesterday : Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        if sameMonth {
+            XCTAssertTrue(tile.links[Self.cellLabel(yesterday) + ", entry"].exists, "yesterday has no entry")
+        }
+        attachScreen("journal-large-placed")
+        tapLink(tile, labelPrefix: Self.cellLabel(target) + ",")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the cell did not open the app")
+        let page = app.descendants(matching: .any)["journal.day.page." + Self.dayKey(target)]
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "the cell did not open \(Self.dayKey(target))")
+        attachScreen("journal-large-day")
         app.terminate()
     }
 

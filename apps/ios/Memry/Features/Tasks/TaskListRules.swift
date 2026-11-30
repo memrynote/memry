@@ -37,6 +37,29 @@ enum TaskListRules {
         )
     }
 
+    /// #4924. The project hub's question: every task of the project on All,
+    /// in the core's default order, with no page filter.
+    static func projectQuery(_ projectId: String, now: String, weekStartsOn: UInt32) -> TaskViewQuery {
+        TaskViewQuery(
+            tab: TasksTab.all.rawValue,
+            projectId: projectId,
+            filtersJson: nil,
+            sortJson: TaskSortSpec().json,
+            now: now,
+            weekStartsOn: weekStartsOn
+        )
+    }
+
+    /// #4924. The project hub's top-level rows of `ids`, in order: each task
+    /// whose parent is not among them. Their subtasks ride under them.
+    static func projectRowIds(_ ids: [String], items: [String: TaskItem]) -> [String] {
+        let present = Set(ids.filter { items[$0] != nil })
+        return ids.filter { id in
+            guard let task = items[id] else { return false }
+            return !(task.parentId.map(present.contains) ?? false)
+        }
+    }
+
     /// The list's sections for an answer to `query(view…)`: one per core
     /// group, or one flat section when the sort has none, whose leading
     /// overdue rows on Today and Next 7 get their own Overdue section; the
@@ -151,5 +174,20 @@ enum TaskListRules {
     /// The live subtasks of `parentId`, in the table's order.
     static func subtasks(of parentId: String, in tasks: [TaskItem]) -> [TaskItem] {
         tasks.filter { $0.parentId == parentId && $0.archivedAt == nil }
+    }
+}
+
+extension TasksViewState {
+    /// #4924. Applies a saved filter as the page does: its `config` filters
+    /// with the rules beside it (`expressionJson`, docs/protocol §13.7.14),
+    /// and its sort when it has one. The page and the Tasks widget's exporter
+    /// both apply filters through this.
+    mutating func apply(savedFilter filter: SavedFilterItem) {
+        let config = SavedFilterConfig.decode(filter.configJson)
+        filters = config.filters
+        filters.expression = FilterJSON.decode(filter.expressionJson).flatMap {
+            $0.object == nil ? nil : TaskFilterNode(json: $0)
+        }
+        if let sort = config.sort { self.sort = sort }
     }
 }

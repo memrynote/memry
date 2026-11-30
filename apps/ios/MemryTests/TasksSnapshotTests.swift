@@ -71,6 +71,40 @@ struct TasksSnapshotTests {
         #expect(read.value == schemaOneSnapshot)
     }
 
+    /// #4924. Project and filter lists, and the names the edit sheet lists,
+    /// are optional fields of schema 1: a file without them still reads.
+    @Test("tasks.json schema 1 with projects and filters keeps its key names")
+    func schemaOneProjects() throws {
+        let empty = ##"{"done":[],"doneCount":0,"headers":[],"openCount":1,"overdue":0,"rows":["t1"],"total":1}"##
+        let golden = ##"{"days":[{"date":"2027-01-15","lists":{"filter:f1":"## + empty + ##"}}],"##
+            + ##""filters":[{"id":"f1","name":"Urgent"}],"lists":{"project:p":"## + empty + ##"},"##
+            + ##""projects":[{"color":"#ff0000","id":"p","name":"Home"},{"id":"q"}],"##
+            + ##""schema":1,"tasks":{},"vaultId":"vault-1","##
+            + ##""writtenAt":"2027-01-15T08:00:00Z"}"##
+        var snapshot = TasksSnapshot(
+            vaultId: "vault-1",
+            writtenAt: Date(timeIntervalSince1970: 1_800_000_000),
+            days: [TasksSnapshot.Day(date: "2027-01-15", lists: ["filter:f1": list(rows: ["t1"])])],
+            lists: ["project:p": list(rows: ["t1"])],
+            tasks: [:]
+        )
+        snapshot.projects = [
+            TasksSnapshot.Project(id: "p", name: "Home", color: "#ff0000"),
+            TasksSnapshot.Project(id: "q", name: nil, color: nil)
+        ]
+        snapshot.filters = [TasksSnapshot.Filter(id: "f1", name: "Urgent")]
+        let group = try TemporaryGroup()
+        try group.store.write(snapshot)
+
+        let written = try Data(contentsOf: group.folder.appendingPathComponent(TasksSnapshot.fileName))
+        #expect(String(bytes: written, encoding: .utf8) == golden)
+        let decoded: SnapshotRead<TasksSnapshot> = WidgetSnapshotStore.decode(Data(golden.utf8))
+        #expect(decoded.value == snapshot)
+        #expect(decoded.value?.list(.project(id: "p"), on: "2027-01-15")?.rows == ["t1"])
+        #expect(decoded.value?.list(.filter(id: "f1"), on: "2027-01-15")?.rows == ["t1"])
+        #expect(decoded.value?.list(.filter(id: "f1"), on: "2027-01-16") == nil)
+    }
+
     @Test("a list with every task done says the list's empty title; only Today is caught up")
     func noOpenTitle() {
         for key in TaskListKey.allCases {
