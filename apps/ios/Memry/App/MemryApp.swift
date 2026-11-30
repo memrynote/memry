@@ -8,15 +8,17 @@ import UserNotifications
 struct MemryApp: App {
     @UIApplicationDelegateAdaptor(MemryAppDelegate.self) private var appDelegate
 
+    init() {
+        // A control's tap (#4937) runs its intent in this process after launch.
+        OpenQuickActionIntent.openURL = AppLinks.open
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
                 // `memry://...` (#4919). Held until the vault shell exists,
                 // which may be after sign-in or unlock.
-                .onOpenURL { url in
-                    DeepLinkTelemetry.opened(url)
-                    if let link = AppLink(url: url) { AppLinks.shared.request(link) }
-                }
+                .onOpenURL { AppLinks.open($0) }
                 // Handoff from another device (#4381), held the same way.
                 .onContinueUserActivity(HandoffActivity.type) { HandoffLinks.shared.request($0) }
         }
