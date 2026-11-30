@@ -172,14 +172,23 @@ final class JournalDayPageModel {
         return true
     }
 
+    /// The day's body is on this device and read, so Scan text knows where
+    /// its end is. A body not pulled here draws no blocks, and an empty
+    /// day must not be told from it (VERIFY-6134).
+    var scansText: Bool {
+        read.preview != .notPulled && read.blocksRead
+    }
+
     /// Scan text into this day (#6120): the caret goes to the body's end,
     /// in a new empty line unless the last one is empty, and the system's
     /// camera input starts there. A line made for it goes again when the
     /// scan puts nothing in it (`EditorSession.scanLine`). The camera runs
-    /// only in a block, so an empty day gets its entry with that line, and
-    /// loses both when the scan ends without Insert (VERIFY-6134): never in
-    /// the first line's field, which would take the preview as typing.
+    /// only in a block, never in the first line's field, which would take
+    /// the preview as typing: an empty day gets its entry with that line,
+    /// and keeps the entry, empty, when the scan ends without Insert. The
+    /// scan never deletes a day (FOLD-6134).
     func scanText() async {
+        guard scansText else { return Log.capture.info("scan text did not start: the day's body is not read here") }
         guard read.blocks.isEmpty else {
             await editor.focusBody(in: read.blocks, atEnd: true, scanning: true)
             return await read.reload()
@@ -188,7 +197,6 @@ final class JournalDayPageModel {
         let session = editor.session
         session.scanOnFocus = id
         session.scanLine = id
-        session.scanLineRemoved = { [weak self] in await self?.deleteDayMadeForScan() }
         // Asked before the line exists, so its row takes the caret as it is
         // first drawn, by whichever re-read draws it.
         session.focus(id)
@@ -197,19 +205,6 @@ final class JournalDayPageModel {
             session.scanLine = nil
             return
         }
-    }
-
-    /// The entry `scanText` made for an empty day, deleted once its line
-    /// went again: the day has nothing else, so it ends with no entry, as
-    /// before the scan.
-    private func deleteDayMadeForScan() async {
-        let store = bridge.store
-        guard let day = store.cachedDay(date), day.tags.isEmpty, day.aliases.isEmpty, day.properties.isEmpty,
-              (try? await bridge.blocks(id: read.route.id))?.isEmpty == true
-        else { return }
-        let date = date
-        await store.perform(date: date) { try $0.deleteDay(date: date) }
-        await read.reload()
     }
 }
 

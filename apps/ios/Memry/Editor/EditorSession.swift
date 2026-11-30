@@ -53,13 +53,15 @@ final class EditorSession {
     @ObservationIgnored var scanOnFocus: String?
     /// The empty line `focusBody` made for that scan, taken back out when
     /// the scan puts nothing in it (`insertScannedText`,
-    /// `cameraRequestDropped`).
-    @ObservationIgnored var scanLine: String? {
-        didSet { if scanLine != oldValue { scanLineRemoved = nil } }
-    }
-    /// Runs once `scanLine` is taken back out: a journal day made for the
-    /// scan goes with it (`JournalDayPageModel.scanText`).
-    @ObservationIgnored var scanLineRemoved: (@MainActor () async -> Void)?
+    /// `cameraRequestDropped`, a camera that declines to start).
+    @ObservationIgnored var scanLine: String?
+    /// The body as the core holds it now, which a sync pass can have
+    /// changed since the page last read it. `nil` reads nothing, and then
+    /// no scan line is taken back out.
+    @ObservationIgnored var storedBlocks: () async throws -> [Block]? = { nil }
+    /// Whether a block can start the system's Scan Text. Injected in tests:
+    /// the Simulator has no camera text input.
+    @ObservationIgnored var cameraTextChecker: any CameraTextCaptureChecking = SystemCameraTextCaptureChecker()
     /// Uploads files dropped on a block, each into a block after it (#4357),
     /// through the pickers' path. `nil` where `attach` is: no drop is taken.
     @ObservationIgnored var attachDropped: (([NSItemProvider], _ after: String) -> Void)?

@@ -99,11 +99,11 @@ Nothing is saved until you tap **Insert**. When you close the camera, switch app
 
 In a note or a journal day, one line goes in at the cursor. Several lines start at the cursor in an empty line, and go after the line when it holds text. Each line becomes its own paragraph, as plain text: a line that starts with `-` or `#` is not turned into a list or a heading. One undo removes all of it, and anything you typed before the scan stays.
 
-The Notes **+** menu and <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> make a new note and open the camera in it. A journal day's **…** menu opens the camera at the end of that day. On a day with no entry, the entry stays only when you tap **Insert**: if you close the camera, the day is left without one. In Quick Capture and the Inbox composer, the text goes into the field, unsent, so you can edit it first. The Inbox composer joins the lines into one.
+The Notes **+** menu and <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> make a new note and open the camera in it. A journal day's **…** menu opens the camera at the end of that day. On a day with no entry, opening the camera starts the day's entry with an empty line. If you close the camera without tapping **Insert**, the empty line goes away, but the day keeps an empty entry. In Quick Capture and the Inbox composer, the text goes into the field, unsent, so you can edit it first. The Inbox composer joins the lines into one.
 
 ### When Scan text is not offered
 
-Scan text needs a camera that supports Live Text, and camera access turned on. On a device without one, such as the iOS Simulator, and when camera access is off or blocked by a device profile or Screen Time, **Scan text** does not show anywhere. iOS offers it only at a cursor, so it also hides while text is selected. To read text from a photo instead, use **Scan document** with **Choose from Photos** and **Text only (OCR)**.
+Scan text needs a camera that supports Live Text, and camera access turned on. On a device without one, such as the iOS Simulator, and when camera access is off or blocked by a device profile or Screen Time, **Scan text** does not show anywhere. iOS offers it only at a cursor, so it also hides while text is selected. A journal day's **…** menu shows it only once that day's text is on your iPhone or iPad. When the day's text has not downloaded yet, wait for it or download it, then try again. To read text from a photo instead, use **Scan document** with **Choose from Photos** and **Text only (OCR)**.
 
 ## Text in attachments you already have
 
