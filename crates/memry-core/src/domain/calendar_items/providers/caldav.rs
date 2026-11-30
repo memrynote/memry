@@ -402,8 +402,9 @@ pub struct Pull {
     pub cursor: Option<String>,
 }
 
-/// What a pull wrote: the rows it changed, and the Memry events a remote delete removed
-/// (`applyProviderDelete`'s `emitCalendarChanged({ entityType: 'calendar_event' })`).
+/// What a pull wrote: the rows it changed, and the Memry events a remote edit was written onto or
+/// a remote delete removed (`applyProviderWriteback` / `applyProviderDelete`'s
+/// `emitCalendarChanged({ entityType: 'calendar_event' })`).
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Applied {
     pub changed: usize,
@@ -512,6 +513,7 @@ pub fn apply_pull(
         source_id,
         pull.cursor.as_deref(),
         if dropped { "error" } else { "ok" },
+        None,
         device_id,
         now_ms,
     )?;

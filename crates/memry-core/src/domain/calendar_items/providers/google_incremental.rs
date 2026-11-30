@@ -181,12 +181,14 @@ pub fn cursor_refused(
     })
 }
 
-/// The synced source row's cursor, status and time.
+/// The synced source row's cursor, status, time and `lastError` (`saveSource` /
+/// `recordSyncError`: `null` after a pull that landed, the failure's text after one that failed).
 pub fn set_source_cursor(
     conn: &Connection,
     source_id: &str,
     cursor: Option<&str>,
     status: &str,
+    last_error: Option<&str>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
@@ -196,6 +198,7 @@ pub fn set_source_cursor(
             ("syncCursor", Change::Set(json!(cursor))),
             ("syncStatus", Change::Set(json!(status))),
             ("lastSyncedAt", Change::Set(json!(at))),
+            ("lastError", Change::Set(json!(last_error))),
         ];
         Ok((changes, metadata.clone(), ()))
     })?;

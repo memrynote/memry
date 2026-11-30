@@ -547,7 +547,8 @@ impl VaultCalendar {
         source_id: String,
         error: String,
     ) -> Result<(), StorageError> {
-        let _ = error;
+        // `recordSyncError` / CalDAV `recordFailure`: `message.slice(0, 200)`.
+        let error: String = error.chars().take(200).collect();
         self.write(move |conn, device, now| {
             let (cursor, archived): (Option<String>, Option<String>) = conn
                 .query_row(
@@ -561,7 +562,15 @@ impl VaultCalendar {
             if archived.is_some() {
                 return Ok(());
             }
-            google::set_source_cursor(conn, &source_id, cursor.as_deref(), "error", device, now)
+            google::set_source_cursor(
+                conn,
+                &source_id,
+                cursor.as_deref(),
+                "error",
+                Some(&error),
+                device,
+                now,
+            )
         })
     }
 }

@@ -47,7 +47,7 @@ fn local_source_at(db: &Db, cursor: Option<&'static str>) {
             "phone",
             NOW,
         )?;
-        google::set_source_cursor(conn, WORK, cursor, "ok", "phone", NOW + 10)
+        google::set_source_cursor(conn, WORK, cursor, "ok", None, "phone", NOW + 10)
     })
     .expect("local source");
 }
