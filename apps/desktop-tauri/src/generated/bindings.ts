@@ -7733,10 +7733,11 @@ export type VaultMergeTarget = {
  *  - `electronNotImported`: the vault's core is the empty one an earlier build created over
  *    Electron's data on a machine with nothing to import it from (#6138), so no file is a note.
  *    Its action re-imports the vault from its folder
- *    (`electron_import::orchestrator::reimport`).
+ *    (`electron_import::orchestrator::reimport`), unless `createdHere`: the core holds rows
+ *    the user made or queued there, which a re-import would hide, so it offers none.
  *  - `more` says a list notice had more items than [`LISTED`].
  */
-export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported" };
+export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
 
 /**  The open vault's notices, as a window reads them. */
 export type VaultNoticeList = {

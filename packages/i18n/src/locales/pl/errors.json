@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "Nie można tworzyć dni dziennika, dopóki nie da się odczytać pliku ustawień sejfu (.memry/config.json). Napraw ten plik i spróbuj ponownie.",
     "electronNotImported": "Ten sejf zawiera dane z poprzedniej aplikacji MemryNote, które nie zostały jeszcze przeniesione, więc nie można go tu otworzyć. Uruchom MemryNote na komputerze, na którym używałeś poprzedniej aplikacji, aby przeniosła sejf, a potem skopiuj lub zsynchronizuj ten folder tutaj i otwórz go ponownie. Jeśli ten sejf synchronizuje się z Twoim kontem, możesz zamiast tego wybrać Otwórz z Memrynote Sync.",
     "electronReimportUnavailable": "Tego sejfu nie można ponownie zaimportować: ma już notatki albo jego folder nie zawiera już danych z poprzedniej aplikacji MemryNote. Nic nie zostało zmienione.",
-    "electronReimportSynced": "Ten sejf nie został ponownie zaimportowany: to urządzenie już zsynchronizowało lub dodało do kolejki jego notatki, a ponowny import mógłby dodać ich drugą kopię do Twojego konta. Nic nie zostało zmienione."
+    "electronReimportHeld": "Ten sejf zawiera elementy utworzone w tej aplikacji, więc nie można go ponownie zaimportować z tego folderu: ponowny import by je ukrył. Twoje pliki i elementy pozostają bez zmian."
   },
   "note": {
     "notFound": "Nie udało się znaleźć tej notatki. Być może została usunięta.",

@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "Dani dnevnika ne mogu se stvoriti dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno.",
     "electronNotImported": "Ovaj trezor sadrži podatke iz prethodne aplikacije MemryNote koji još nisu premješteni pa se ovdje ne može otvoriti. Pokrenite MemryNote na računalu na kojem ste koristili prethodnu aplikaciju kako bi premjestio trezor, a zatim kopirajte ili sinkronizirajte tu mapu ovamo i ponovno je otvorite. Ako se ovaj trezor sinkronizira s vašim računom, umjesto toga možete odabrati Otvori iz usluge Memrynote Sync.",
     "electronReimportUnavailable": "Ovaj trezor ne može se ponovno uvesti: već sadrži bilješke ili njegova mapa više ne sadrži podatke iz prethodne aplikacije MemryNote. Ništa nije promijenjeno.",
-    "electronReimportSynced": "Ovaj trezor nije ponovno uvezen: ovaj je uređaj već sinkronizirao ili stavio u red čekanja njegove bilješke, a ponovni uvoz mogao bi dodati njihovu drugu kopiju na vaš račun. Ništa nije promijenjeno."
+    "electronReimportHeld": "Ovaj trezor sadrži stavke stvorene u ovoj aplikaciji, pa ga nije moguće ponovno uvesti iz ove mape: ponovni uvoz bi ih sakrio. Vaše datoteke i stavke ostaju kakve jesu."
   },
   "note": {
     "notFound": "Ova bilješka nije pronađena. Možda je izbrisana.",

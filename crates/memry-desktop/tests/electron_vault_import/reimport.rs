@@ -3,12 +3,17 @@
 //! notes. Built here the way that build made it, a session with no migrator opening the folder.
 //! The open offers the re-import (`electronNotImported`), the click brings the notes in under
 //! their Electron ids, a crash part way is finished by the next click or open, and no other
-//! vault is offered.
+//! vault is offered. An empty core that holds anything the user made or queued there (a task,
+//! an inbox item, an outbox row) is never moved aside: the notice offers no re-import and the
+//! click is refused.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use memry_core::api::errors::StorageError;
+use memry_core::domain::tasks::{self, NewTask};
+use memry_core::domain::{inbox, projects};
 use memry_core::storage::import::DATA_FILE;
 use memry_desktop::electron_import::orchestrator::reimport::{
     offers_reimport, register_notice, reimport_vault,
@@ -45,9 +50,40 @@ impl Seeded {
     }
 
     fn offered(&self) -> bool {
+        self.notice(false)
+    }
+
+    /// The notice that offers no re-import: the empty core holds the user's rows.
+    fn held(&self) -> bool {
+        self.notice(true)
+    }
+
+    fn notice(&self, created_here: bool) -> bool {
         self.notices
             .list()
-            .contains(&VaultNotice::ElectronNotImported)
+            .contains(&VaultNotice::ElectronNotImported { created_here })
+    }
+
+    /// Runs `write` on the open empty core.
+    fn write_core(
+        &self,
+        write: impl FnOnce(&mut Connection) -> Result<(), StorageError> + Send + 'static,
+    ) {
+        self.e.core().db_handle().call_blocking(write).unwrap();
+    }
+
+    fn count(&self, table: &'static str) -> i64 {
+        self.e
+            .core()
+            .db_handle()
+            .call_blocking(move |conn| {
+                Ok(conn
+                    .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                        row.get(0)
+                    })
+                    .unwrap())
+            })
+            .unwrap()
     }
 
     /// The click: the session closes the vault, re-imports it and opens it again.
@@ -98,13 +134,17 @@ fn electron_vault(s: &Seeded) {
     }
 }
 
-/// The #6138 state, opened: an empty core tagged `electron` beside Electron's `data.db`.
+/// The #6138 state, opened: an empty core tagged `electron` beside Electron's `data.db`, with
+/// the Inbox the shell seeds on every open (`tasks::defaults`), opened again to see it.
 fn stranded() -> Seeded {
     let mut s = session();
     electron_vault(&s);
     s.e.open();
     s.e.facts_until(indexed);
     assert!(s.e.rows().is_empty(), "the empty core adopts no file");
+    s.write_core(|conn| projects::ensure_inbox(conn, NOW_MS).map(drop));
+    s.e.close();
+    s.e.open();
     s
 }
 
@@ -203,27 +243,89 @@ fn a_vault_that_is_not_stranded_is_never_offered_and_never_reimported() {
     assert!(!imported.offered() && !offers_reimport(&imported.e.vault));
 }
 
-#[test]
-fn an_empty_core_that_synced_note_records_is_not_replaced() {
+/// The stranded vault was offered at its open; `write` then adds something the user made there.
+/// The click refuses and moves nothing, and every later open says why instead of offering it.
+fn held_after(write: impl FnOnce(&mut Connection) -> Result<(), StorageError> + Send + 'static) {
     let mut s = stranded();
-    s.e.close();
-    Connection::open(s.core_data())
-        .unwrap()
-        .execute(
-            "INSERT INTO outbox (item_type, item_id, op, enqueued_at) VALUES ('note', 'n', 'upsert', 1)",
-            [],
-        )
-        .unwrap();
-    s.e.open();
+    assert!(s.offered(), "truly empty: offered");
+    s.write_core(write);
+    let outbox = s.count("outbox");
+
     let refused = s.reimport();
-    assert_eq!(refused, Err("errors:vault.electronReimportSynced".into()));
-    assert!(s.e.rows().is_empty(), "the empty core stays, open");
+    assert_eq!(refused, Err("errors:vault.electronReimportHeld".into()));
     assert!(
         !s.e.vault
             .join(".memry")
             .join("core-empty-electron")
-            .exists()
+            .exists(),
+        "the empty core is not moved aside"
     );
+    assert_eq!(s.count("outbox"), outbox, "the empty core stays, open");
+    assert!(s.held() && !s.offered(), "the reopen says why");
+    assert!(!offers_reimport(&s.e.vault));
+
+    s.e.close();
+    s.e.open();
+    assert!(s.held() && !s.offered(), "every open says why");
+    assert!(!offers_reimport(&s.e.vault));
+}
+
+#[test]
+fn an_empty_core_holding_a_task_is_not_offered_and_not_replaced() {
+    held_after(|conn| {
+        let task = NewTask {
+            id: "task-made-here",
+            title: "Made while stuck",
+            project_id: projects::INBOX_ID,
+            due_date: None,
+            due_time: None,
+            priority: 0,
+            repeat_config: None,
+            tags: &[],
+        };
+        tasks::create(conn, &task, "device", NOW_MS).map(drop)
+    });
+}
+
+#[test]
+fn an_empty_core_holding_an_inbox_item_is_not_offered_and_not_replaced() {
+    held_after(|conn| {
+        inbox::write::capture_text(
+            conn,
+            "Captured while stuck",
+            None,
+            None,
+            false,
+            "device",
+            NOW_MS,
+        )
+        .map(drop)
+    });
+}
+
+/// Signed out, nothing is pushed: a record queued for the server is only in the outbox.
+#[test]
+fn an_empty_core_with_a_pending_outbox_row_is_not_offered_and_not_replaced() {
+    held_after(|conn| {
+        conn.execute(
+            "INSERT INTO outbox (item_type, item_id, op, enqueued_at) VALUES ('task', 't', 'upsert', 1)",
+            [],
+        )
+        .map(drop)
+        .map_err(|e| StorageError::Failed { what: e.to_string() })
+    });
+}
+
+#[test]
+fn an_empty_core_that_queued_a_note_record_is_not_replaced() {
+    held_after(|conn| {
+        conn.execute(
+            "INSERT INTO outbox (item_type, item_id, op, enqueued_at) VALUES ('note', 'n', 'upsert', 1)",
+            [],
+        )
+        .map(drop)
+        .map_err(|e| StorageError::Failed { what: e.to_string() })
+    });
 }
 
 #[derive(Default)]

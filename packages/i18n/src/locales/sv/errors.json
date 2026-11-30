@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "Journaldagar kan inte skapas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
     "electronNotImported": "Det här valvet innehåller data från den tidigare MemryNote-appen som inte har flyttats ännu, så det kan inte öppnas här. Starta MemryNote på datorn där du använde den tidigare appen så att den flyttar valvet, och kopiera eller synkronisera sedan mappen hit och öppna den igen. Om valvet synkroniseras med ditt konto kan du i stället välja Öppna från Memrynote Sync.",
     "electronReimportUnavailable": "Det här valvet kan inte importeras igen: det har redan anteckningar, eller så innehåller mappen inte längre data från den tidigare MemryNote-appen. Inget ändrades.",
-    "electronReimportSynced": "Det här valvet importerades inte igen: den här enheten har redan synkroniserat eller köat anteckningar från det, och en ny import kan lägga till en andra kopia av dem i ditt konto. Inget ändrades."
+    "electronReimportHeld": "Det här valvet har objekt som skapats i den här appen, så det kan inte importeras på nytt från den här mappen: en ny import skulle dölja dem. Dina filer och objekt förblir som de är."
   },
   "note": {
     "notFound": "Det gick inte att hitta den här anteckningen. Den kan ha raderats.",

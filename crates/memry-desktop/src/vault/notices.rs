@@ -56,7 +56,8 @@ use crate::session::{OpenStage, Session};
 /// - `electronNotImported`: the vault's core is the empty one an earlier build created over
 ///   Electron's data on a machine with nothing to import it from (#6138), so no file is a note.
 ///   Its action re-imports the vault from its folder
-///   (`electron_import::orchestrator::reimport`).
+///   (`electron_import::orchestrator::reimport`), unless `createdHere`: the core holds rows
+///   the user made or queued there, which a re-import would hide, so it offers none.
 /// - `more` says a list notice had more items than [`LISTED`].
 //
 // The variants carry no doc comments: specta would write them into a union with trailing
@@ -96,7 +97,9 @@ pub enum VaultNotice {
         days: Vec<RenamedDay>,
         more: bool,
     },
-    ElectronNotImported,
+    ElectronNotImported {
+        created_here: bool,
+    },
 }
 
 /// What keeps an unfinished journal setting change's days from going back:
@@ -415,7 +418,7 @@ fn listed_kind(notice: &VaultNotice) -> Option<ListKind> {
         | VaultNotice::WatchLimit
         | VaultNotice::JournalDaysHeld { .. }
         | VaultNotice::JournalChangeWaits { .. }
-        | VaultNotice::ElectronNotImported => None,
+        | VaultNotice::ElectronNotImported { .. } => None,
     }
 }
 

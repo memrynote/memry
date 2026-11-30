@@ -32,10 +32,10 @@ pub enum RunError {
     /// more (`reimport::offers_reimport`): nothing was changed.
     #[error("errors:vault.electronReimportUnavailable")]
     ReimportUnavailable,
-    /// The empty core to replace queued or holds note records for the server: replacing it
-    /// could put a second copy of those notes there, so nothing was changed (#6138).
-    #[error("errors:vault.electronReimportSynced")]
-    NoteRecordsSynced { records: u64 },
+    /// The empty core to replace holds `rows` the user made or queued there (a task, an inbox
+    /// item, an outbox row): moving it aside would hide them, so nothing was changed (#6138).
+    #[error("errors:vault.electronReimportHeld")]
+    CoreHoldsData { rows: u64 },
     #[error(
         "There is not enough free space on {}: moving your data needs {needed} bytes and \
          {available} are free. Free some space and try again.",
@@ -88,7 +88,7 @@ impl RunError {
             Self::NotMoved { .. } => "not-moved".into(),
             Self::ElectronNotImported => "electron-not-imported".into(),
             Self::ReimportUnavailable => "reimport-unavailable".into(),
-            Self::NoteRecordsSynced { .. } => "reimport-note-records-synced".into(),
+            Self::CoreHoldsData { .. } => "reimport-core-holds-data".into(),
             Self::DiskSpace { .. } => "disk-space".into(),
             Self::ElectronSchema { .. } => "electron-schema".into(),
             Self::SharedStore { .. } => "shared-store".into(),

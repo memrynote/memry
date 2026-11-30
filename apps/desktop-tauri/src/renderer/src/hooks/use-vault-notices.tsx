@@ -309,7 +309,15 @@ export function useVaultNotices(): void {
           return
         }
         // The vault closes and opens again with the folder's notes; its notices then clear.
+        // Not offered when the empty core holds what the user made here: it would hide them.
         case 'electronNotImported':
+          if (notice.createdHere) {
+            toast.warning(t('vaultNotice.electronNotImported'), {
+              ...sticky,
+              description: t('errors:vault.electronReimportHeld')
+            })
+            return
+          }
           toast.warning(t('vaultNotice.electronNotImported'), {
             ...sticky,
             description: t('vaultNotice.electronNotImportedHint'),

@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "Dny deníku nelze vytvářet, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
     "electronNotImported": "Tento trezor obsahuje data z předchozí aplikace MemryNote, která ještě nebyla přesunuta, proto ho zde nelze otevřít. Spusťte MemryNote na počítači, kde jste používali předchozí aplikaci, aby trezor přesunula, pak tuto složku zkopírujte nebo synchronizujte sem a otevřete ji znovu. Pokud se tento trezor synchronizuje s vaším účtem, můžete místo toho zvolit Otevřít z Memrynote Sync.",
     "electronReimportUnavailable": "Tento trezor nelze znovu importovat: už obsahuje poznámky, nebo jeho složka už neobsahuje data z předchozí aplikace MemryNote. Nic se nezměnilo.",
-    "electronReimportSynced": "Tento trezor nebyl znovu importován: toto zařízení už pro něj synchronizovalo nebo zařadilo do fronty poznámky a nový import by mohl přidat jejich druhou kopii do vašeho účtu. Nic se nezměnilo."
+    "electronReimportHeld": "Tento trezor obsahuje položky vytvořené v této aplikaci, proto ho nelze znovu importovat z této složky: opětovný import by je skryl. Vaše soubory a položky zůstanou beze změny."
   },
   "note": {
     "notFound": "Tato poznámka nebyla nalezena. Možná byla smazána.",

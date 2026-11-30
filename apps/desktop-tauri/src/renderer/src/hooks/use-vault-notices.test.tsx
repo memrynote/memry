@@ -347,7 +347,9 @@ describe('useVaultNotices (#3531 14l)', () => {
   })
 
   it('re-imports a vault whose notes the previous app still holds, once per click', async () => {
-    mocks.vaultNoticesList.mockResolvedValue(listOf([{ kind: 'electronNotImported' }]))
+    mocks.vaultNoticesList.mockResolvedValue(
+      listOf([{ kind: 'electronNotImported', createdHere: false }])
+    )
     renderHook(() => useVaultNotices())
     await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalledTimes(1))
     expect(mocks.toast.warning.mock.lastCall?.[0]).toBe(
@@ -377,15 +379,30 @@ describe('useVaultNotices (#3531 14l)', () => {
     mocks.vaultReimportElectron.mockRejectedValueOnce({
       kind: 'invalid',
       code: 'vault_not_migrated',
-      message: 'errors:vault.electronReimportSynced'
+      message: 'errors:vault.electronReimportHeld'
     })
     click(lastOptions().action)
     await waitFor(() =>
-      expect(mocks.toast.error).toHaveBeenCalledWith(enErrors.vault.electronReimportSynced)
+      expect(mocks.toast.error).toHaveBeenCalledWith(enErrors.vault.electronReimportHeld)
     )
     expect(mocks.vaultReimportElectron).toHaveBeenCalledTimes(2)
     await changeTo([])
     expect(mocks.toast.dismiss).toHaveBeenCalledWith('vault-notice-electronNotImported')
+  })
+
+  it('offers no re-import of a vault whose empty core holds what the user made in this app', async () => {
+    mocks.vaultNoticesList.mockResolvedValue(
+      listOf([{ kind: 'electronNotImported', createdHere: true }])
+    )
+    renderHook(() => useVaultNotices())
+    await waitFor(() => expect(mocks.toast.warning).toHaveBeenCalledTimes(1))
+    expect(mocks.toast.warning.mock.lastCall?.[0]).toBe(
+      "Your notes from the previous MemryNote app aren't here yet"
+    )
+    expect(lastOptions()).toMatchObject({ id: 'vault-notice-electronNotImported' })
+    expect(lastOptions().description).toBe(enErrors.vault.electronReimportHeld)
+    expect(lastOptions().action).toBeUndefined()
+    expect(mocks.vaultReimportElectron).not.toHaveBeenCalled()
   })
 
   it('offers no turning into notes while a journal settings change waits', async () => {

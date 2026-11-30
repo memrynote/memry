@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "Naplónapok nem hozhatók létre, amíg a széf beállításfájlja (.memry/config.json) nem olvasható. Javítsd ki a fájlt, majd próbáld újra.",
     "electronNotImported": "Ez a széf az előző MemryNote-alkalmazás olyan adatait tartalmazza, amelyek még nincsenek áthelyezve, ezért itt nem nyitható meg. Indítsd el a MemryNote-ot azon a számítógépen, ahol az előző alkalmazást használtad, hogy áthelyezze a széfet, majd másold vagy szinkronizáld ide a mappát, és nyisd meg újra. Ha ez a széf szinkronizálva van a fiókoddal, helyette választhatod a Megnyitás innen: Memrynote Sync lehetőséget.",
     "electronReimportUnavailable": "Ez a széf nem importálható újra: már vannak benne jegyzetek, vagy a mappája már nem tartalmaz adatokat az előző MemryNote-alkalmazásból. Semmi sem változott.",
-    "electronReimportSynced": "Ez a széf nem lett újraimportálva: ez az eszköz már szinkronizálta vagy sorba állította a jegyzeteit, és az újraimportálás egy második példányt adhatna hozzájuk a fiókodhoz. Semmi sem változott."
+    "electronReimportHeld": "Ez a széf ebben az alkalmazásban létrehozott elemeket tartalmaz, ezért nem importálható újra ebből a mappából: az újraimportálás elrejtené őket. A fájljaid és elemeid változatlanok maradnak."
   },
   "note": {
     "notFound": "Ez a jegyzet nem található. Lehet, hogy törölték.",

@@ -3,7 +3,9 @@
 //! Electron's `.memry/data.db`. That core is tagged `electron` and mints no note id, and every
 //! later import rates it `NativeFirst`, so the vault shows no notes for good. [`offers_reimport`]
 //! finds exactly that state, the open raises [`VaultNotice::ElectronNotImported`] for it, and
-//! the user's click runs [`reimport_vault`].
+//! the user's click runs [`reimport_vault`]. Both run only while the empty core holds no row the
+//! user made there and nothing queued for the server ([`held_rows`]): moving the core aside
+//! would hide those, so such a vault is told why it cannot be re-imported instead.
 //!
 //! The re-import reads only the folder: Electron's `data.db` and `index.db` and the vault files,
 //! as Step 36 imports any vault (`vault_db::stage_vault_import`). No Electron profile is needed
@@ -24,9 +26,11 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 
 use memry_core::domain::notes::identity::{ELECTRON_IMPORT_META_KEY, VAULT_ORIGIN_META_KEY};
+use memry_core::domain::projects::{INBOX_ID, ITEM_TYPE as PROJECT_TYPE};
+use memry_core::domain::settings::SETTINGS_ITEM_TYPE;
 use memry_core::storage::import::{DATA_FILE, INDEX_FILE};
 use memry_core::storage::recovery::marker_path;
-use rusqlite::{Connection, OpenFlags, OptionalExtension as _, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension as _};
 
 use super::vault::create_core_dir;
 use super::{IMPORT_LOCK, RunError, electron_profile, probe};
@@ -43,31 +47,66 @@ use crate::vault::notices::{VaultNotice, VaultNotices};
 /// Where the replaced empty core goes, under `<vault>/.memry/`.
 const RETIRED_DIR: &str = "core-empty-electron";
 
-/// The record types of a note's metadata and body (`sync::apply::DOCUMENT_TYPES` and
-/// `note_body_feed::NOTE_BODY_SYNC_TYPE`).
-const NOTE_RECORD_TYPES: [&str; 3] = ["note", "journal", "note_body"];
+/// Tables of the core that hold no row the user made, each for its reason. Every other table
+/// of the core's schema counts ([`held_rows`] reads them from `sqlite_master`), so a table a
+/// later migration adds stops the re-import until it is named here.
+/// - `meta`: the core's own keys, its origin among them.
+/// - `sync_cursors`, `sync_history`: where this device's pull stands and the log of its passes.
+/// - `settings`, `settings_field_clocks`, `local_settings`: preferences. Every open copies the
+///   folder's `.memry/config.json` preferences into them (`SettingsService::on_open`), and the
+///   import carries Electron's own.
+const NOT_USER_DATA: [&str; 6] = [
+    "meta",
+    "sync_cursors",
+    "sync_history",
+    "settings",
+    "settings_field_clocks",
+    "local_settings",
+];
 
-/// Whether `vault` is in the #6138 state, all of: Electron's `.memry/data.db` is there; the
-/// core's `data.db` is a regular file with no recovery under way; it was created over
-/// Electron's database (`vault.origin.v1 = electron`) and no import wrote it (no
-/// `electron_import.v1`); it holds no note, file row or journal day; and the vault holds at
-/// least one markdown file. A native vault, an imported one, and an Electron vault with no notes
-/// to bring are never offered. A core that cannot be read is not offered, and is logged.
-pub fn offers_reimport(vault: &Path) -> bool {
-    empty_core(vault).unwrap_or_else(|error| {
-        tracing::warn!(%error, "could not tell whether the vault's core is an empty Electron one");
-        false
-    })
+/// The rows of a counted table that are not the user's: the Inbox every open seeds
+/// (`projects::ensure_inbox`, queued once a sync pass gives it a clock) and the preferences'
+/// records ([`NOT_USER_DATA`]).
+fn seeded(table: &str) -> String {
+    match table {
+        "projects" => format!("id = '{INBOX_ID}'"),
+        "project_statuses" => format!("project_id = '{INBOX_ID}'"),
+        "outbox" | "sync_items" => format!(
+            "(item_type = '{PROJECT_TYPE}' AND item_id = '{INBOX_ID}') \
+             OR item_type = '{SETTINGS_ITEM_TYPE}'"
+        ),
+        _ => "0".to_owned(),
+    }
 }
 
-fn empty_core(vault: &Path) -> Result<bool, ImportError> {
+/// Whether the user is offered the re-import of `vault`: it is in the #6138 state ([`stranded`])
+/// and its empty core holds nothing the user made ([`held_rows`]). A core that cannot be read
+/// is not offered, and is logged.
+pub fn offers_reimport(vault: &Path) -> bool {
+    match stranded(vault) {
+        Ok(held) => held.is_some_and(|held| held.is_empty()),
+        Err(error) => {
+            tracing::warn!(%error, "could not tell whether the vault's core is an empty Electron one");
+            false
+        }
+    }
+}
+
+/// What the open of `vault` finds of the #6138 state: `None` when the vault is not in it, else
+/// the rows its empty core holds by table ([`held_rows`]), none when it can be re-imported.
+/// In that state: Electron's `.memry/data.db` is there; the core's `data.db` is a regular file
+/// with no recovery under way; it was created over Electron's database (`vault.origin.v1 =
+/// electron`) and no import wrote it (no `electron_import.v1`); and the vault holds at least one
+/// markdown file. A native vault, an imported one, and an Electron vault with no notes to bring
+/// are never in it.
+fn stranded(vault: &Path) -> Result<Option<Vec<(String, u64)>>, ImportError> {
     let memry = vault.join(".memry");
     let data = memry.join(CORE_DIR).join(DATA_FILE);
     if !memry.join("data.db").is_file()
         || !fs::symlink_metadata(&data).is_ok_and(|m| m.is_file())
         || marker_path(&data).exists()
     {
-        return Ok(false);
+        return Ok(None);
     }
     let conn = read_only(&data)?;
     let meta = |key: &str| -> Result<Option<String>, ImportError> {
@@ -80,40 +119,44 @@ fn empty_core(vault: &Path) -> Result<bool, ImportError> {
     if meta(VAULT_ORIGIN_META_KEY)?.as_deref() != Some("electron")
         || meta(ELECTRON_IMPORT_META_KEY)?.is_some()
     {
-        return Ok(false);
+        return Ok(None);
     }
-    let rows: i64 = conn
-        .query_row(
-            "SELECT (SELECT COUNT(*) FROM notes) + (SELECT COUNT(*) FROM note_files)
-                  + (SELECT COUNT(*) FROM journal_entries)",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(sqlite)?;
-    Ok(rows == 0 && count_markdown_files(vault, &[], CountLimits::DEFAULT).count > 0)
+    let held = held_rows(&conn)?;
+    Ok((count_markdown_files(vault, &[], CountLimits::DEFAULT).count > 0).then_some(held))
 }
 
-/// The note records the empty core queued for the server or holds as synced. Its open minted
-/// no note id, so this is 0 unless it pulled or pushed notes; then the server knows them under
-/// the ids this core holds, and the re-import refuses rather than risk a second copy.
-fn note_records(data: &Path) -> Result<u64, ImportError> {
-    let [a, b, c] = NOTE_RECORD_TYPES;
-    read_only(data)?
-        .query_row(
-            "SELECT (SELECT COUNT(*) FROM outbox WHERE item_type IN (?1, ?2, ?3))
-                  + (SELECT COUNT(*) FROM sync_items WHERE item_type IN (?1, ?2, ?3))",
-            params![a, b, c],
-            |row| row.get::<_, i64>(0),
-        )
-        .map(|n| u64::try_from(n).unwrap_or(0))
-        .map_err(sqlite)
+/// The rows of the core the user made or queued, by table, tables with none left out: every
+/// table but [`NOT_USER_DATA`], less the [`seeded`] rows. The outbox is one of them, so a
+/// record queued for the server counts, signed in or not.
+fn held_rows(conn: &Connection) -> Result<Vec<(String, u64)>, ImportError> {
+    let tables: Vec<String> = conn
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name")
+        .and_then(|mut stmt| stmt.query_map([], |row| row.get(0))?.collect())
+        .map_err(sqlite)?;
+    let mut held = Vec::new();
+    for table in tables {
+        if NOT_USER_DATA.contains(&table.as_str()) {
+            continue;
+        }
+        let sql = format!(
+            "SELECT COUNT(*) FROM \"{}\" WHERE NOT ({})",
+            table.replace('"', "\"\""),
+            seeded(&table)
+        );
+        let rows: i64 = conn.query_row(&sql, [], |row| row.get(0)).map_err(sqlite)?;
+        if rows > 0 {
+            held.push((table, u64::try_from(rows).unwrap_or(u64::MAX)));
+        }
+    }
+    Ok(held)
 }
 
 /// Replaces the empty core of `vault` (closed) with an import of its Electron data, as the
 /// user's click on [`VaultNotice::ElectronNotImported`] asks. Runs again after a crash, finishing
 /// the import ([`resume_interrupted`]), and answers `Ok` for a vault a run already imported.
-/// Refuses a vault [`offers_reimport`] does not offer ([`RunError::ReimportUnavailable`]), and
-/// one whose empty core synced note records ([`RunError::NoteRecordsSynced`]), changing nothing.
+/// Refuses a vault not in the #6138 state ([`RunError::ReimportUnavailable`]), and one whose
+/// empty core holds rows the user made or queued ([`RunError::CoreHoldsData`]), changing
+/// nothing: the notice was raised at the open, and the core may have changed since.
 /// On a failure the empty core is put back. `env` is the launch's profile env: an Electron
 /// profile there is only probed, so a running Electron is not read under.
 pub fn reimport_vault(env: Option<&ProfileEnv>, vault: &Path, now_ms: i64) -> Result<(), RunError> {
@@ -124,16 +167,16 @@ pub fn reimport_vault(env: Option<&ProfileEnv>, vault: &Path, now_ms: i64) -> Re
         Some(retired) => retired,
         None if imported(&data)? => return Ok(()),
         None => {
-            if !empty_core(vault)? {
+            let Some(held) = stranded(vault)? else {
                 return Err(RunError::ReimportUnavailable);
-            }
-            let records = note_records(&data)?;
-            if records > 0 {
+            };
+            if !held.is_empty() {
                 tracing::error!(
-                    records,
-                    "the empty core synced note records; not re-imported"
+                    ?held,
+                    "the empty core holds the user's rows; not re-imported"
                 );
-                return Err(RunError::NoteRecordsSynced { records });
+                let rows = held.iter().map(|(_, rows)| rows).sum();
+                return Err(RunError::CoreHoldsData { rows });
             }
             retire(&memry)?
         }
@@ -167,18 +210,32 @@ pub(super) fn resume_interrupted(
     }
 }
 
-/// Raises [`VaultNotice::ElectronNotImported`] on each open of a vault [`offers_reimport`]
-/// offers. Register it after [`VaultNotices::register`], which opens the board at this stage.
+/// Raises [`VaultNotice::ElectronNotImported`] on each open of a vault in the #6138 state
+/// ([`stranded`]), with `created_here` when its empty core holds rows the user made or queued
+/// (logged by table), so the notice offers no re-import. Register it after
+/// [`VaultNotices::register`], which opens the board at this stage.
 pub fn register_notice(notices: &Arc<VaultNotices>, session: &Session) {
     let notices = notices.clone();
     session.on_open(
         "electron-reimport-notice",
         OpenStage::Settings,
         Arc::new(move |vault| {
-            if offers_reimport(&vault.path)
-                && notices.raise(&vault.path, VaultNotice::ElectronNotImported)
-            {
-                tracing::warn!("the vault's core is empty beside Electron's data (#6138)");
+            let held = match stranded(&vault.path) {
+                Ok(Some(held)) => held,
+                Ok(None) => return Ok(()),
+                Err(error) => {
+                    tracing::warn!(%error, "could not tell whether the vault's core is an empty Electron one");
+                    return Ok(());
+                }
+            };
+            let created_here = !held.is_empty();
+            let notice = VaultNotice::ElectronNotImported { created_here };
+            if notices.raise(&vault.path, notice) {
+                if created_here {
+                    tracing::warn!(?held, "the vault's core is the empty one beside Electron's data (#6138) and holds the user's rows; no re-import");
+                } else {
+                    tracing::warn!("the vault's core is empty beside Electron's data (#6138)");
+                }
             }
             Ok(())
         }),

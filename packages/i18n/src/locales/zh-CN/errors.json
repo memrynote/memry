@@ -29,7 +29,7 @@
     "settingsUnreadableJournalDay": "无法读取仓库设置文件（.memry/config.json）时，不能创建日记日期。请修复该文件后重试。",
     "electronNotImported": "此保险库包含尚未迁移的旧版 MemryNote 应用数据，因此无法在这里打开。请在你使用旧版应用的电脑上启动 MemryNote 以迁移该保险库，然后将该文件夹复制或同步到这里并重新打开。如果此保险库已与你的账户同步，也可以改为选择“从 Memrynote 同步打开”。",
     "electronReimportUnavailable": "无法重新导入此保险库：它已有笔记，或其文件夹中已不再包含旧版 MemryNote 应用的数据。未做任何更改。",
-    "electronReimportSynced": "未重新导入此保险库：此设备已同步或排队了它的笔记，重新导入可能会在你的账户中添加这些笔记的第二份副本。未做任何更改。"
+    "electronReimportHeld": "此保险库包含在此应用中创建的项目，因此无法从此文件夹重新导入：重新导入会隐藏这些项目。你的文件和项目保持不变。"
   },
   "note": {
     "notFound": "未找到此笔记。它可能已被删除。",
