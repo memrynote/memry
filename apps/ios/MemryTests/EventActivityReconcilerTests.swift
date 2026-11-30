@@ -12,7 +12,6 @@ final class FakeActivityCenter: EventActivityCenter {
     var live: [EventActivityRecord] = []
     var requests: [EventActivityRequest] = []
     var ended: [String] = []
-    var handOffs: [EventActivityHandOff] = []
     var updates: [EventActivityUpdate] = []
     /// In the background ActivityKit refuses every request.
     var refusesRequests = false
@@ -25,21 +24,12 @@ final class FakeActivityCenter: EventActivityCenter {
         live.removeAll { ids.contains($0.id) }
     }
 
-    func handOff(_ handOff: EventActivityHandOff) async {
-        handOffs.append(handOff)
-        replace(handOff.id, state: handOff.state, phase: .ended)
-    }
-
     func update(_ update: EventActivityUpdate) async {
         updates.append(update)
-        replace(update.id, state: update.state, phase: nil)
-    }
-
-    private func replace(_ id: String, state: EventActivityAttributes.ContentState, phase: EventActivityRecord.Phase?) {
         live = live.map { record in
-            guard record.id == id else { return record }
-            let event = EventActivityEvent(attributes: record.event.attributes, state: state)
-            return EventActivityRecord(id: id, event: event, phase: phase ?? record.phase)
+            guard record.id == update.id else { return record }
+            let event = EventActivityEvent(attributes: record.event.attributes, state: update.state)
+            return EventActivityRecord(id: record.id, event: event, phase: record.phase)
         }
     }
 
@@ -85,6 +75,8 @@ final class EventActivityReconcilerTests: XCTestCase {
     private var settings = EventActivitySettings(isOn: true, lead: 5 * 60, allowed: true, calendarOn: true)
     private var vault: FakeToday!
     private var files: WidgetSnapshotStore!
+    /// The background refresh times the reconciles asked for.
+    private var wakes: [Date?] = []
 
     override func setUp() async throws {
         clock = Clock(start)
@@ -118,7 +110,8 @@ final class EventActivityReconcilerTests: XCTestCase {
             },
             now: { clock.now },
             files: files,
-            mayRequest: mayRequest
+            mayRequest: mayRequest,
+            wake: { [unowned self] in wakes.append($0) }
         )
     }
 
@@ -217,21 +210,39 @@ final class EventActivityReconcilerTests: XCTestCase {
 
     // MARK: REVIEW-6183
 
-    /// Back to back: the running event's activity gives way at the next
-    /// event's lead time, and the next event's activity starts then.
+    /// Back to back: the next event's activity is scheduled for its lead
+    /// time, a background refresh is asked for then, and the running event's
+    /// activity stays shown until a reconcile at or after it.
     func testBackToBackEventsHandOverAtTheNextLeadTime() async {
         vault.events = [event("a", -20), event("b", 10)]
         center.live = [EventActivityRecord(id: "x", event: event("a", -20), phase: .shown)]
         await reconciler().request().value
         let lead = start.addingTimeInterval(5 * 60)
         XCTAssertEqual(center.requests, [EventActivityRequest(event: event("b", 10), start: lead)])
-        XCTAssertEqual(center.handOffs, [EventActivityHandOff(id: "x", state: event("a", -20).state, date: lead)])
         XCTAssertEqual(center.ended, [])
+        XCTAssertEqual(wakes, [lead])
         // A later run before the lead time keeps both as they are.
         clock.now = start.addingTimeInterval(2 * 60)
         await reconciler().request().value
         XCTAssertEqual(center.requests.count, 1)
         XCTAssertEqual(center.ended, [])
+        // The first run after it ends the running one; the next one stays.
+        clock.now = lead.addingTimeInterval(30)
+        await reconciler(mayRequest: false).request().value
+        XCTAssertEqual(center.ended, ["x"])
+        XCTAssertEqual(center.live.map(\.event), [event("b", 10)])
+        XCTAssertEqual(wakes.last, .some(nil))
+    }
+
+    /// Past the lead time with no next activity yet: it is requested first,
+    /// and the running one ends after it.
+    func testALeadPassedRequestsTheNextBeforeEndingTheRunningOne() async {
+        center.live = [EventActivityRecord(id: "x", event: event("a", -20), phase: .shown)]
+        vault.events = [event("a", -20), event("b", 3)]
+        await reconciler().request().value
+        XCTAssertEqual(center.requests, [EventActivityRequest(event: event("b", 3), start: start)])
+        XCTAssertEqual(center.ended, ["x"])
+        XCTAssertEqual(center.live.map(\.event), [event("b", 3)])
     }
 
     /// The headless background pass ends and updates, and requests nothing.
@@ -256,7 +267,6 @@ final class EventActivityReconcilerTests: XCTestCase {
         XCTAssertEqual(center.live.map(\.id), ["x"])
         XCTAssertEqual(center.live.map(\.event.state.title), [UpNextCopy.event])
         XCTAssertEqual(center.live.map(\.phase), [.shown], "with no next activity the running one stays")
-        XCTAssertEqual(center.handOffs, [])
     }
 
     /// A sync pass in the background moves the event whose activity shows.
@@ -269,5 +279,66 @@ final class EventActivityReconcilerTests: XCTestCase {
         await reconciler().request().value
         XCTAssertEqual(center.live.map(\.id), ["x"])
         XCTAssertEqual(center.live.map(\.event), [event("a", 12)])
+    }
+
+    // MARK: VERIFY-6183
+
+    /// The running event's activity, shown, with the next event's activity
+    /// scheduled at its lead time.
+    private func handedOver(_ title: String = "Salary talk") async {
+        center.live = [EventActivityRecord(id: "x", event: event("a", -20, title: title), phase: .shown)]
+        vault.events = [event("a", -20, title: title), event("b", 10)]
+        await reconciler().request().value
+    }
+
+    private var running: EventActivityRecord? { center.live.first { $0.id == "x" } }
+
+    /// The content switch turned off after the next activity was scheduled:
+    /// the running one goes on, titled "Event".
+    func testContentOffAfterTheHandOffKeepsTheRunningActivityAsEvent() async {
+        await handedOver()
+        vault.events = [event("a", -20, title: UpNextCopy.event), event("b", 10, title: UpNextCopy.event)]
+        await reconciler().request().value
+        XCTAssertEqual(running?.phase, .shown)
+        XCTAssertEqual(running?.event.state.title, UpNextCopy.event)
+    }
+
+    func testTheNextEventDeletedAfterTheHandOffKeepsTheRunningActivity() async {
+        await handedOver()
+        vault.events = [event("a", -20, title: "Salary talk")]
+        await reconciler().request().value
+        XCTAssertEqual(running?.phase, .shown)
+        XCTAssertEqual(center.live.map(\.id), ["x"])
+    }
+
+    /// Past the next event's lead time, in the headless pass: the next one
+    /// cannot be requested, so the running one stays.
+    func testALeadPassedInTheBackgroundKeepsTheRunningActivity() async {
+        center.live = [EventActivityRecord(id: "x", event: event("a", -20), phase: .shown)]
+        vault.events = [event("a", -20), event("b", 3)]
+        await reconciler(mayRequest: false).request().value
+        XCTAssertEqual(center.ended, [])
+        XCTAssertEqual(running?.phase, .shown)
+    }
+
+    /// At the system's limit of activities the request is refused.
+    func testALeadPassedWithARefusedRequestKeepsTheRunningActivity() async {
+        center.refusesRequests = true
+        center.live = [EventActivityRecord(id: "x", event: event("a", -20), phase: .shown)]
+        vault.events = [event("a", -20), event("b", 3)]
+        await reconciler().request().value
+        XCTAssertEqual(center.ended, [])
+        XCTAssertEqual(running?.phase, .shown)
+    }
+
+    func testAnEndedActivityNeverShadowsAnotherRunningEventsActivity() async {
+        center.live = [
+            EventActivityRecord(id: "e", event: event("a", -20), phase: .ended),
+            EventActivityRecord(id: "x", event: event("c", -10), phase: .shown)
+        ]
+        vault.events = [event("a", -20), event("c", -10)]
+        await reconciler().request().value
+        XCTAssertFalse(center.ended.contains("x"))
+        XCTAssertEqual(running?.phase, .shown)
     }
 }

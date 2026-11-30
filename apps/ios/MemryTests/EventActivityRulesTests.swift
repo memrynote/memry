@@ -200,7 +200,7 @@ final class EventActivityRulesTests: XCTestCase {
                     now: now, settings: allOn, today: EventActivityToday(running: [], next: next),
                     activities: [record("x", shown)]
                 ),
-                EventActivityPlan(end: [], update: EventActivityUpdate(id: "x", state: next.state))
+                EventActivityPlan(end: [], updates: [EventActivityUpdate(id: "x", state: next.state)])
             )
         }
     }
@@ -226,7 +226,7 @@ final class EventActivityRulesTests: XCTestCase {
             EventActivityRules.plan(
                 now: now, settings: allOn, today: today, activities: [record("x", longer, .pending)]
             ),
-            EventActivityPlan(end: [], update: EventActivityUpdate(id: "x", state: next.state))
+            EventActivityPlan(end: [], updates: [EventActivityUpdate(id: "x", state: next.state)])
         )
     }
 
@@ -245,32 +245,39 @@ final class EventActivityRulesTests: XCTestCase {
         let running = event("a", "A", -10, 30)
         let next = event("b", "B", 30, 30)
         let today = EventActivityToday(running: [running], next: next)
-        // The running activity ends now and leaves at 15, when B's starts.
+        // B's is scheduled for 15, and a wake asked for then; A's stays.
         XCTAssertEqual(
             EventActivityRules.plan(now: now, settings: allOn, today: today, activities: [record("x", running)]),
-            EventActivityPlan(
-                end: [], request: EventActivityRequest(event: next, start: at(15)),
-                handOff: EventActivityHandOff(id: "x", state: running.state, date: at(15))
-            )
+            EventActivityPlan(end: [], request: EventActivityRequest(event: next, start: at(15)), wake: at(15))
         )
-        // Handed over: both stay as they are until then.
-        XCTAssertEqual(
-            EventActivityRules.plan(
-                now: at(5), settings: allOn, today: today,
-                activities: [record("x", running, .ended), record("y", next, .pending)]
-            ),
-            EventActivityPlan(end: [])
-        )
-        // With no next event it stays until it ends, updated when it changes.
+        // Both stay until then, a changed running event updated in place.
         var renamed = running
         renamed.state.title = "Event"
+        XCTAssertEqual(
+            EventActivityRules.plan(
+                now: at(5), settings: allOn, today: EventActivityToday(running: [renamed], next: next),
+                activities: [record("x", running), record("y", next, .pending)]
+            ),
+            EventActivityPlan(end: [], updates: [EventActivityUpdate(id: "x", state: renamed.state)], wake: at(15))
+        )
+        // With no next event it stays until it ends, updated when it changes.
         XCTAssertEqual(
             EventActivityRules.plan(
                 now: now, settings: allOn, today: EventActivityToday(running: [renamed], next: nil),
                 activities: [record("x", running)]
             ),
-            EventActivityPlan(end: [], update: EventActivityUpdate(id: "x", state: renamed.state))
+            EventActivityPlan(end: [], updates: [EventActivityUpdate(id: "x", state: renamed.state)])
         )
+        // At B's lead time with B's pending or shown: A's ends.
+        for phase in [EventActivityRecord.Phase.pending, .shown] {
+            XCTAssertEqual(
+                EventActivityRules.plan(
+                    now: at(15), settings: allOn, today: today,
+                    activities: [record("x", running), record("y", next, phase)]
+                ),
+                EventActivityPlan(end: ["x"])
+            )
+        }
         // Over: the reconcile at its end no longer lists it.
         XCTAssertEqual(
             EventActivityRules.plan(
@@ -282,6 +289,37 @@ final class EventActivityRulesTests: XCTestCase {
         // A running event without an activity gets none: the next one does.
         XCTAssertEqual(
             EventActivityRules.plan(now: now, settings: allOn, today: today, activities: []).request?.event, next
+        )
+    }
+
+    /// An ended activity never stands for a running event: another running
+    /// event's shown one stays, and the ended one stays while it matches.
+    func testAnEndedActivityNeverShadowsAShownOne() {
+        let ended = event("a", "A", -20, 60)
+        let shown = event("c", "C", -10, 60)
+        let today = EventActivityToday(running: [ended, shown], next: nil)
+        XCTAssertEqual(
+            EventActivityRules.plan(
+                now: now, settings: allOn, today: today, activities: [record("e", ended, .ended), record("x", shown)]
+            ),
+            EventActivityPlan(end: [])
+        )
+        var renamed = ended
+        renamed.state.title = "Event"
+        XCTAssertEqual(
+            EventActivityRules.plan(
+                now: now, settings: allOn, today: EventActivityToday(running: [renamed, shown], next: nil),
+                activities: [record("e", ended, .ended), record("x", shown)]
+            ),
+            EventActivityPlan(end: ["e"])
+        )
+    }
+
+    /// The next event's activity outranks the running one's.
+    func testTheNextEventIsMoreRelevantThanTheRunningOne() {
+        XCTAssertGreaterThan(
+            EventActivityRules.relevance(event("b", "B", 10, 30).state),
+            EventActivityRules.relevance(event("a", "A", -50, 60).state)
         )
     }
 
@@ -303,8 +341,9 @@ final class EventActivityRulesTests: XCTestCase {
         )
     }
 
-    /// Back to back (REVIEW-6183): at the next event's lead time the running
-    /// event's activity gives way to it.
+    /// Back to back (REVIEW-6183): past the next event's lead time with no
+    /// activity for it, it is requested at once, and the running event's
+    /// activity ends only once that request succeeds.
     func testTheNextEventTakesOverAtItsLeadTime() {
         let running = event("a", "A", -50, 60)
         let next = event("b", "B", 10, 30)
@@ -313,7 +352,7 @@ final class EventActivityRulesTests: XCTestCase {
                 now: now, settings: allOn, today: EventActivityToday(running: [running], next: next),
                 activities: [record("x", running)]
             ),
-            EventActivityPlan(end: ["x"], request: EventActivityRequest(event: next, start: now))
+            EventActivityPlan(end: [], request: EventActivityRequest(event: next, start: now), handOff: "x")
         )
     }
 }

@@ -8,13 +8,17 @@ import Foundation
 // snooze, note or all-day item. The next one is Up Next's rule
 // (`UpNextPage.first`) over those that start later today.
 //
-// One activity at a time. While an event runs, the activity it already has
-// stays, so its bar fills, until the next event's lead time: then that
-// activity ends and the next event's starts. The app is usually not running
-// then, so the running event's activity is ended at once with the system
-// removing it at that time (`handOff`), and the next one is scheduled for it.
-// A changed event's activity is updated in place, which ActivityKit allows in
-// the background too. A pending activity whose start, lead or title changed is
+// One activity at a time, but for the hand-over. While an event runs, the
+// activity it already has stays shown, so its bar fills, and is updated when
+// the event changes, until the next event's lead time. The next event's
+// activity is requested before then, scheduled to start at that lead time with
+// a higher relevance. The running one ends at the first reconcile at or after
+// the lead time, once the next one is pending or shown, or right after the
+// next request succeeds: never before, so a refused request (the background,
+// the system's limit) leaves it on screen. A background refresh is asked for
+// at the lead time so that reconcile comes near it (`plan.wake`). A changed
+// event's activity is updated in place, which ActivityKit allows in the
+// background too. A pending activity whose start, lead or title changed is
 // requested again: the system starts it at the date, and alerts with the
 // title, it was requested with.
 
@@ -36,8 +40,8 @@ struct EventActivityRecord: Equatable, Sendable {
         case pending
         /// Active or stale.
         case shown
-        /// Handed over to the next event's activity: ended, and removed by
-        /// the system at that activity's start. It takes no update.
+        /// Ended and still on the Lock Screen: the system ended it after
+        /// eight hours. It takes no update.
         case ended
     }
 
@@ -73,21 +77,18 @@ struct EventActivityUpdate: Equatable, Sendable {
     let state: EventActivityAttributes.ContentState
 }
 
-/// The running event's activity, ended now with `state` and removed by the
-/// system at `date`, the next event's lead time.
-struct EventActivityHandOff: Equatable, Sendable {
-    let id: String
-    let state: EventActivityAttributes.ContentState
-    let date: Date
-}
-
 /// The reconcile's answer.
 struct EventActivityPlan: Equatable, Sendable {
     /// Activities to end and remove at once.
     var end: [String]
     var request: EventActivityRequest?
-    var update: EventActivityUpdate?
-    var handOff: EventActivityHandOff?
+    var updates: [EventActivityUpdate] = []
+    /// The running event's activity, past the next event's lead time: it
+    /// ends once `request` succeeds, and stays when it does not.
+    var handOff: String?
+    /// The next event's lead time while the running event's activity waits
+    /// for it.
+    var wake: Date?
 }
 
 enum EventActivityRules {
@@ -126,31 +127,15 @@ enum EventActivityRules {
         let endAll = EventActivityPlan(end: activities.map(\.id))
         guard settings.isActive else { return endAll }
         let leadStart = { (event: EventActivityEvent) in event.state.startAt.addingTimeInterval(-settings.lead) }
-        // The next event's lead time while it is still ahead.
-        let handOffAt = today.next.map(leadStart).flatMap { $0 > now ? $0 : nil }
         var plan = EventActivityPlan(end: [])
         var kept: Set<String> = []
-        // A running event keeps the activity it has until the next event's
-        // lead time.
-        let running = today.running.lazy.compactMap { event in
-            activities.first { $0.phase != .pending && $0.event.attributes == event.attributes }.map { (event, $0) }
-        }.first
-        if let (event, record) = running, today.next == nil || handOffAt != nil {
-            switch record.phase {
-            case .ended:
-                // Already handed over; a changed one leaves now.
-                if record.event.matches(event) { kept.insert(record.id) }
-            case .shown, .pending:
-                kept.insert(record.id)
-                if let handOffAt {
-                    plan.handOff = EventActivityHandOff(id: record.id, state: event.state, date: handOffAt)
-                } else if !record.event.matches(event) {
-                    plan.update = EventActivityUpdate(id: record.id, state: event.state)
-                }
-            }
+        let keep = { (record: EventActivityRecord, event: EventActivityEvent) in
+            kept.insert(record.id)
+            guard !record.event.matches(event) else { return }
+            plan.updates.append(EventActivityUpdate(id: record.id, state: event.state))
         }
+        var nextExists = false
         if let next = today.next {
-            let start = max(now, leadStart(next))
             let own = activities.first { $0.phase != .ended && $0.event.attributes == next.attributes }
             // A pending activity's start and alert are fixed when it is
             // requested: a new lead, start or title requests it again.
@@ -158,14 +143,42 @@ enum EventActivityRules {
                 !replacePending && sameStart(own.event, next) && own.event.state.title == next.state.title
             }
             if let own, own.phase == .shown || fixed(own) {
-                kept.insert(own.id)
-                if !own.event.matches(next) { plan.update = EventActivityUpdate(id: own.id, state: next.state) }
+                keep(own, next)
+                nextExists = true
             } else {
-                plan.request = EventActivityRequest(event: next, start: start)
+                plan.request = EventActivityRequest(event: next, start: max(now, leadStart(next)))
             }
+        }
+        // A running event keeps the activity it has, an ended one never
+        // standing for it, until the next event's lead time.
+        let running = today.running.lazy.compactMap { event in
+            activities.first { $0.phase != .ended && $0.event.attributes == event.attributes }.map { (event, $0) }
+        }.first
+        if let (event, record) = running {
+            let handOffAt = today.next.map(leadStart)
+            if let handOffAt, handOffAt <= now {
+                if !nextExists {
+                    keep(record, event)
+                    plan.handOff = record.id
+                }
+            } else {
+                keep(record, event)
+                plan.wake = handOffAt
+            }
+        }
+        // An ended activity of an unchanged running event stays until the
+        // system removes it.
+        for record in activities where record.phase == .ended && today.running.contains(where: record.event.matches) {
+            kept.insert(record.id)
         }
         plan.end = activities.filter { !kept.contains($0.id) }.map(\.id)
         return plan
+    }
+
+    /// The system shows the most relevant activity first: the next event's
+    /// over the running one's.
+    static func relevance(_ state: EventActivityAttributes.ContentState) -> Double {
+        state.startAt.timeIntervalSince1970
     }
 
     /// Times match to the second: ActivityKit stores the state encoded, and

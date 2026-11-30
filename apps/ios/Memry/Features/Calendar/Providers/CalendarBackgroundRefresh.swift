@@ -21,6 +21,9 @@ final class CalendarBackgroundRefresh {
     /// #4938. The Live Activity seams of the headless pass.
     private let activities: any EventActivityCenter
     private let activitySettings: @MainActor () -> EventActivitySettings
+    /// The next event's lead time while the running event's activity waits
+    /// for it: the next wake is asked for no later than then.
+    private var handOffAt: Date?
 
     init(
         activities: any EventActivityCenter = SystemEventActivities(),
@@ -42,15 +45,29 @@ final class CalendarBackgroundRefresh {
         }
     }
 
-    /// Asks for the next wake; iOS decides when (not before 15 minutes).
+    /// Asks for the next wake; iOS decides when (not before 15 minutes, or
+    /// the Live Activity's hand-over time when that comes first).
     func schedule() {
         let request = BGAppRefreshTaskRequest(identifier: Self.identifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        request.earliestBeginDate = Self.earliestBegin(now: Date(), handOff: handOffAt)
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
             Log.sync.notice("a background calendar refresh could not be scheduled", .code("calendar.bg.schedule"))
         }
+    }
+
+    /// #4938. A reconcile set or cleared the Live Activity's hand-over time.
+    func wake(at date: Date?) {
+        guard date != handOffAt else { return }
+        handOffAt = date
+        if date != nil { schedule() }
+    }
+
+    nonisolated static func earliestBegin(now: Date, handOff: Date?) -> Date {
+        let poll = now.addingTimeInterval(15 * 60)
+        guard let handOff, handOff > now else { return poll }
+        return min(poll, handOff)
     }
 
     /// One pass over the open vault's calendar. With no vault open in this
@@ -88,7 +105,8 @@ final class CalendarBackgroundRefresh {
             // ended, changed or went away elsewhere are ended or updated.
             let read = EventActivityReconciler.read(vault: opened.vault, secureStore: opened.secureStore)
             await EventActivityReconciler(
-                read: read, center: activities, settings: activitySettings, mayRequest: false
+                read: read, center: activities, settings: activitySettings, mayRequest: false,
+                wake: { self.wake(at: $0) }
             ).request().value
         }
     }

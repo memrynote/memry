@@ -43,6 +43,18 @@ struct CalendarBackgroundRefreshTests {
         #expect(task.completions == [false])
     }
 
+    /// #4938. The Live Activity's hand-over time pulls the next wake in, so
+    /// a reconcile comes near it; a later or past one leaves the poll.
+    @Test func theHandOverTimeBringsTheNextWakeForward() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let poll = now.addingTimeInterval(15 * 60)
+        let soon = now.addingTimeInterval(5 * 60)
+        #expect(CalendarBackgroundRefresh.earliestBegin(now: now, handOff: soon) == soon)
+        #expect(CalendarBackgroundRefresh.earliestBegin(now: now, handOff: now.addingTimeInterval(3600)) == poll)
+        #expect(CalendarBackgroundRefresh.earliestBegin(now: now, handOff: now.addingTimeInterval(-60)) == poll)
+        #expect(CalendarBackgroundRefresh.earliestBegin(now: now, handOff: nil) == poll)
+    }
+
     @Test(.timeLimit(.minutes(1)))
     func aFinishedPassCompletesTheTaskOnce() async {
         let task = FakeTaskRun()
