@@ -5,7 +5,7 @@
 use memry_core::api::errors::StorageError;
 use memry_core::api::note_files::NoteFiles;
 use memry_core::api::vault::Vault;
-use memry_core::domain::note_files::NoteFileStat;
+use memry_core::domain::note_files::{NoteFileStat, UnfiledFile};
 
 struct Fixture {
     dir: tempfile::TempDir,
@@ -716,6 +716,40 @@ fn unfiled_lists_live_notes_and_days_no_row_names() {
     assert_eq!(day.cover, None);
     for id in ["n-filed", "n-deleted", "n-image", "d-owed", "d-deleted"] {
         assert_eq!(files.unfiled(id).unwrap(), None, "{id}");
+    }
+}
+
+/// An unfiled file note is a live PDF, image, audio or video note no row names (#6139): the
+/// desktop names its file before the download lands it. A markdown note, a filed or deleted file
+/// note and an id a live day holds are not.
+#[test]
+fn unfiled_file_reads_a_live_file_note_no_row_names() {
+    let Fixture { vault, .. } = fixture();
+    let files = vault.note_files();
+    exec(
+        &vault,
+        "INSERT INTO notes (id, title, folder_path, file_type, mime_type, deleted_at) VALUES
+           ('f-pulled', 'Scan', 'Scans', 'pdf', 'application/pdf', NULL),
+           ('f-filed', 'Filed', NULL, 'image', 'image/png', NULL),
+           ('f-deleted', 'Gone', NULL, 'pdf', NULL, 5),
+           ('f-day', 'Day', NULL, 'image', NULL, NULL),
+           ('n-markdown', 'Plan', NULL, 'markdown', NULL, NULL);
+         INSERT INTO journal_entries (id, date, deleted_at) VALUES ('f-day', '2026-11-05', NULL);",
+    );
+    files.upsert_stat(stat("f-filed", "Filed.png")).unwrap();
+
+    let pulled = files.unfiled_file("f-pulled").unwrap().expect("unfiled");
+    assert_eq!(
+        pulled,
+        UnfiledFile {
+            title: "Scan".into(),
+            folder_path: Some("Scans".into()),
+            file_type: "pdf".into(),
+            mime_type: Some("application/pdf".into()),
+        }
+    );
+    for id in ["f-filed", "f-deleted", "f-day", "n-markdown", "never"] {
+        assert_eq!(files.unfiled_file(id).unwrap(), None, "{id}");
     }
 }
 

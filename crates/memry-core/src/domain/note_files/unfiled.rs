@@ -89,6 +89,42 @@ pub fn unfiled(conn: &Connection, id: &str) -> Result<Option<Unfiled>, StorageEr
     record_of(conn, id, (title, folder_path, is_day, aliases)).map(Some)
 }
 
+/// A live file note (a PDF, an image) no `note_files` row names: a record pulled from another
+/// device, whose file the attachment download writes. The desktop names its file and records
+/// the row first, as Electron's pull does (`note-handler.ts:734-777`), so the download has a
+/// file to land on (#6139).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnfiledFile {
+    pub title: String,
+    pub folder_path: Option<String>,
+    /// `notes.file_type`: `pdf`, `image`, `audio`, `video`, or a type a newer build wrote.
+    pub file_type: String,
+    pub mime_type: Option<String>,
+}
+
+/// The file note `id` when it is live and no row names it. `None` for a markdown note, a
+/// deleted one, and an id a live journal day holds ([`UNFILED`]'s invariant).
+pub fn unfiled_file(conn: &Connection, id: &str) -> Result<Option<UnfiledFile>, StorageError> {
+    conn.query_row(
+        "SELECT title, folder_path, file_type, mime_type FROM notes n
+          WHERE id = ?1 AND deleted_at IS NULL AND file_type != 'markdown'
+            AND NOT EXISTS (SELECT 1 FROM note_files f WHERE f.note_id = n.id)
+            AND NOT EXISTS (SELECT 1 FROM journal_entries d
+                             WHERE d.id = n.id AND d.deleted_at IS NULL)",
+        params![id],
+        |row| {
+            Ok(UnfiledFile {
+                title: row.get(0)?,
+                folder_path: row.get(1)?,
+                file_type: row.get(2)?,
+                mime_type: row.get(3)?,
+            })
+        },
+    )
+    .optional()
+    .map_err(failed)
+}
+
 /// The live markdown note or journal day `id` as its record reads now, whether or not a row
 /// names its file: what a pulled change gives the file it has (desktop write-back, #5309; a
 /// day's tags, other names and properties, #5509). `None` for a deleted day or note, and for a

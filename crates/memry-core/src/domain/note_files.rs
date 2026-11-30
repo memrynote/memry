@@ -53,7 +53,7 @@ pub use marks::{LogMark, StampMark, mark_unmarked, stamped_mark};
 pub use text_files::{FiledTextFile, filed_text_files, gone_notes, markdown_notes};
 #[cfg(feature = "markdown")]
 pub use unfiled::days_wait;
-pub use unfiled::{Unfiled, placed, unfiled, unfiled_bodies};
+pub use unfiled::{Unfiled, UnfiledFile, placed, unfiled, unfiled_bodies, unfiled_file};
 
 /// Largest note file read into memory. Bigger files are handled by the large-file class and
 /// stream; a read that has to hold one as a string refuses instead of exhausting memory.
