@@ -12,6 +12,7 @@ import type {
   InboxActionResponse,
   InboxItemView,
   LinkPreviewView,
+  SnoozedItemView,
   Value
 } from '../../../generated/bindings'
 
@@ -94,6 +95,27 @@ export function toCaptureResponse(view: CaptureResponse): InboxCaptureResponse {
     ...(view.duplicate != null && { duplicate: view.duplicate }),
     ...(view.existingItem != null && { existingItem: view.existingItem })
   }
+}
+
+/**
+ * A row of `getSnoozedItems` as Electron answered it (`SnoozedItem` in `inbox/snooze.ts`), dates
+ * as `Date`. The contract types the answer as `InboxItem[]`; Electron sends only these fields.
+ */
+export function toSnoozedItem(view: SnoozedItemView): InboxItem {
+  const item = {
+    id: view.id,
+    type: oneOf(ITEM_TYPES, view.type) ?? 'note',
+    title: view.title,
+    content: view.content,
+    createdAt: new Date(view.createdAt),
+    snoozedUntil: new Date(view.snoozedUntil),
+    snoozeReason: view.snoozeReason,
+    thumbnailUrl: view.thumbnailUrl,
+    sourceUrl: view.sourceUrl,
+    tags: view.tags
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Electron's `SnoozedItem` under the contract's `InboxItem`, as its IPC answered
+  return item as InboxItem
 }
 
 export function toActionResponse(view: InboxActionResponse): { success: boolean; error?: string } {

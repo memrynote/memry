@@ -8,8 +8,8 @@
 use memry_core::api::errors::StorageError;
 use serde::{Deserialize, Serialize};
 
-use super::crud::{Written, Wrote, message};
-use super::{CaptureResponse, InboxItems};
+use super::InboxItems;
+use super::crud::{Wrote, message};
 
 /// `BulkResponse`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
@@ -137,51 +137,6 @@ pub(super) fn each(
 }
 
 impl InboxItems {
-    /// `snoozeItem`: until a future instant, refused for a filed capture. Desktop's `new Date`
-    /// reads more forms than ISO-8601 with a zone; the renderer sends `toISOString()`.
-    pub fn snooze(
-        &self,
-        id: String,
-        snooze_until: &str,
-        reason: Option<String>,
-    ) -> Written<CaptureResponse> {
-        let answer = |item, error: Option<String>| CaptureResponse {
-            success: error.is_none(),
-            item,
-            error,
-            duplicate: None,
-            existing_item: None,
-        };
-        let Ok(until) = chrono::DateTime::parse_from_rfc3339(snooze_until) else {
-            return Written {
-                response: answer(None, Some("Invalid snooze date format".to_owned())),
-                wrote: None,
-            };
-        };
-        match self
-            .inbox
-            .snooze(id.clone(), until.timestamp_millis(), reason)
-        {
-            Ok(record) => {
-                self.reindex(&id);
-                Written {
-                    response: answer(Some(self.shape().item(record)), None),
-                    wrote: Some(Wrote::Snoozed {
-                        id,
-                        snooze_until: snooze_until.to_owned(),
-                    }),
-                }
-            }
-            Err(error) => {
-                tracing::warn!(scope = "Inbox", %error, "inbox snooze refused");
-                Written {
-                    response: answer(None, Some(message(&error))),
-                    wrote: None,
-                }
-            }
-        }
-    }
-
     /// `handleBulkSnooze` / `bulkSnoozeItems`.
     pub fn bulk_snooze(&self, input: Option<BulkSnoozeInput>) -> BulkWritten {
         let Some(input) = input else {
