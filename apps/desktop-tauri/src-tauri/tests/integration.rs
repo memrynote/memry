@@ -75,6 +75,8 @@ mod inbox_link;
 mod inbox_query;
 #[path = "inbox_snooze.rs"]
 mod inbox_snooze;
+#[path = "inbox_suggest.rs"]
+mod inbox_suggest;
 #[path = "ipc_round_trip.rs"]
 mod ipc_round_trip;
 #[path = "journal.rs"]

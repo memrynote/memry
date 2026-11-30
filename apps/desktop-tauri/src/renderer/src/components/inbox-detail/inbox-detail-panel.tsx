@@ -32,6 +32,7 @@ import { TypeSelector } from './type-selector'
 import { NOTE_ONLY_TYPES, type ConvertType } from './convert-types'
 import { InboxTitleInput } from './inbox-title-input'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
+import { inboxService } from '@/services/inbox-service'
 import { useRetryTranscription, useUpdateInboxItem } from '@/hooks/use-inbox'
 import { isMac, isInputFocused } from '@/hooks/use-keyboard-shortcuts'
 import type { InboxItem, InboxItemListItem, Folder } from '@/types'
@@ -150,7 +151,7 @@ export const InboxDetailPanel = ({
     queryFn: async () => {
       if (!item?.id) return []
       try {
-        const response = await window.api.inbox.getSuggestions(item.id)
+        const response = await inboxService.getSuggestions(item.id)
         return response.suggestions || []
       } catch {
         return []
@@ -247,7 +248,7 @@ export const InboxDetailPanel = ({
       const topSuggestion = aiSuggestions[0]
       const suggestedPath = topSuggestion?.destination?.path || ''
 
-      window.api.inbox
+      inboxService
         .trackSuggestion({
           itemId: item.id,
           itemType: item.type,

@@ -41,12 +41,14 @@ import {
   commands,
   events,
   type CaptureResponse as CaptureResponseView,
+  type FilingSuggestionView,
   type InboxCapturedEvent,
   type InboxMetadataCompleteEvent,
   type InboxProcessingErrorEvent,
   type InboxSnoozeDueEvent,
   type InboxSnoozedEvent,
-  type InboxUpdatedEvent
+  type InboxUpdatedEvent,
+  type TrackSuggestionInput
 } from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
 import {
@@ -102,6 +104,37 @@ export type {
   SuggestionsResponse
 }
 
+type FilingSuggestion = SuggestionsResponse['suggestions'][number]
+type DestinationType = FilingSuggestion['destination']['type']
+
+const isDestinationType = (type: string): type is DestinationType =>
+  type === 'folder' || type === 'note' || type === 'new-note'
+
+/**
+ * A suggestion as `FilingSuggestion` types it. A history suggestion's type is the synced capture's
+ * `filedAction`, which Electron only ever writes as one of the three; any other is dropped.
+ */
+function toSuggestions(views: FilingSuggestionView[]): SuggestionsResponse {
+  const suggestions: FilingSuggestion[] = []
+  for (const view of views) {
+    const { type, path, noteId, noteTitle } = view.destination
+    if (!isDestinationType(type)) continue
+    suggestions.push({
+      destination: {
+        type,
+        path: path ?? undefined,
+        noteId: noteId ?? undefined,
+        noteTitle: noteTitle ?? undefined
+      },
+      confidence: view.confidence ?? 0,
+      reason: view.reason,
+      suggestedTags: view.suggestedTags,
+      suggestedNote: view.suggestedNote ?? undefined
+    })
+  }
+  return { suggestions }
+}
+
 /** A Rust answer's absent `error` arrives as `null`; Electron's answer leaves it out. */
 function withError<T extends { error?: string | null }>({
   error,
@@ -118,7 +151,8 @@ function withError<T extends { error?: string | null }>({
  * preview and metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer
  * Electron's "Not implemented yet" stub. Snooze, unsnooze and the snoozed list (Step 27): Electron's
  * `{ success, item?, error? }` and `SnoozedItem` rows. Convert to note, task, event and reminder
- * (Step 27): Electron's `{ success, <target>Id, error? }`. Every other name still reaches
+ * (Step 27): Electron's `{ success, <target>Id, error? }`. Filing suggestions and their feedback
+ * (Step 27): Electron's answers, neither rejecting. Every other name still reaches
  * `window.api.inbox`.
  */
 const ported = {
@@ -150,6 +184,10 @@ const ported = {
     toCaptureResponse(await commands.inboxCapturePdf({})),
   captureClip: async (_input: CaptureClipInput): Promise<CaptureResponse> =>
     toCaptureResponse(await commands.inboxCaptureClip({})),
+  getSuggestions: async (itemId: string): Promise<SuggestionsResponse> =>
+    toSuggestions((await commands.inboxGetSuggestions(itemId)).suggestions),
+  trackSuggestion: (input: TrackSuggestionInput): Promise<{ success: boolean }> =>
+    commands.inboxTrackSuggestion(input),
   bulkFile: (input: BulkFileInput): Promise<BulkResponse> => commands.inboxBulkFile(input),
   bulkArchive: (input: BulkArchiveInput): Promise<BulkResponse> => commands.inboxBulkArchive(input),
   bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),

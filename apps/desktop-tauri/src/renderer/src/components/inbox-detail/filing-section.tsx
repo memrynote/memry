@@ -17,6 +17,7 @@ import { DRAWER_ROW, DrawerSectionHeading } from '@/components/tasks/drawer-sect
 import { cn } from '@/lib/utils'
 import { confidenceBand } from '@/lib/confidence-band'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
+import { inboxService } from '@/services/inbox-service'
 import type { InboxItem, InboxItemListItem, Folder as FolderType, LinkedNote } from '@/types'
 import type { ImageFilingMode } from '@memry/domain-inbox'
 import { createLogger } from '@/lib/logger'
@@ -115,7 +116,7 @@ export const FilingSection = ({
     queryFn: async () => {
       if (!item?.id) return []
       try {
-        const response = await window.api.inbox.getSuggestions(item.id)
+        const response = await inboxService.getSuggestions(item.id)
         return response.suggestions || []
       } catch (error) {
         log.error('Failed to fetch AI suggestions', error)

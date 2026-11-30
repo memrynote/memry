@@ -537,6 +537,7 @@ mod filing;
 mod link;
 mod queries;
 mod snooze;
+mod suggest;
 #[cfg(test)]
 mod tests;
 mod voice;
@@ -562,4 +563,8 @@ pub use queries::{
     InboxStatsView, InboxSuccess, InboxTagCount, InboxTypeShare, ListArchivedInput,
 };
 pub use snooze::{SnoozeInput, SnoozedItemView};
+pub use suggest::{
+    FilingSuggestionView, InboxSuggestionsResponse, SuggestedNoteView, SuggestionDestination,
+    TrackSuggestionInput,
+};
 pub use voice::{CaptureVoiceMeta, check_capture_voice};
