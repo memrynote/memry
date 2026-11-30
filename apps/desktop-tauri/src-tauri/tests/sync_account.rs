@@ -239,11 +239,11 @@ fn sync_logout_forgets_google_calendar_tokens_when_the_account_teardown_fails() 
     assert_eq!(secrets.get_secret(GOOGLE_SERVICE, &access).unwrap(), None);
 }
 
-const EMAIL: &str = "me@example.com";
-const GOOGLE_SERVICE: &str = "com.memrynote.memry.calendar.google";
+pub(crate) const EMAIL: &str = "me@example.com";
+pub(crate) const GOOGLE_SERVICE: &str = "com.memrynote.memry.calendar.google";
 
 #[derive(Default)]
-struct Secrets(Mutex<HashMap<(String, String), Vec<u8>>>);
+pub(crate) struct Secrets(Mutex<HashMap<(String, String), Vec<u8>>>);
 
 impl GenericSecrets for Secrets {
     fn get_secret(

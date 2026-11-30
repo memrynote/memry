@@ -55,8 +55,12 @@ pub type OnCalendarChanged = Arc<dyn Fn(CalendarChange) + Send + Sync>;
 
 pub struct GoogleSync {
     accounts: Arc<GoogleAccounts>,
-    /// `runExclusive(GOOGLE_SYNC_KEY)`: a pass while one runs is skipped.
+    /// `runExclusive(GOOGLE_SYNC_KEY)` (`sync-service.ts:663-666`): a pass while one runs is
+    /// skipped. A push alone does not hold it (`local-sync-effects.ts:21-24` takes no key), so a
+    /// manual pass asked during a push runs after it.
     running: tokio::sync::Mutex<()>,
+    /// One pass or push sends at a time, so no queued item is written to Google twice.
+    sending: tokio::sync::Mutex<()>,
     on_changed: OnCalendarChanged,
 }
 
@@ -65,6 +69,7 @@ impl GoogleSync {
         Arc::new(Self {
             accounts,
             running: tokio::sync::Mutex::new(()),
+            sending: tokio::sync::Mutex::new(()),
             on_changed,
         })
     }
@@ -86,7 +91,7 @@ impl GoogleSync {
     /// changes queued, with no calendar list and no pull, so a change that queued nothing for
     /// Google sends no request. An item whose target calendar is not made yet waits for a pass.
     pub async fn push_now(&self, open: &OpenVault) -> Result<(), GoogleAccountError> {
-        let _running = self.running.lock().await;
+        let _sending = self.sending.lock().await;
         let local = self.accounts.local_accounts(open).await?;
         if local.is_empty() {
             return Ok(());
@@ -104,6 +109,7 @@ impl GoogleSync {
         let Ok(_running) = self.running.try_lock() else {
             return Ok(());
         };
+        let _sending = self.sending.lock().await;
         let local = self.accounts.local_accounts(open).await?;
         if local.is_empty() {
             return Ok(());
@@ -379,6 +385,10 @@ impl GoogleRunner {
                 }
             }
             let mut push_only = false;
+            // `setInterval(runPeriodicSync)` (`google-sync-runner.ts:164`) fires whatever local
+            // pushes do, so only a whole pass moves the next one: steady inbox writes cannot
+            // hold back the pull.
+            let mut next_whole = tokio::time::Instant::now();
             loop {
                 let pass = async {
                     if push_only {
@@ -393,24 +403,26 @@ impl GoogleRunner {
                         tracing::warn!(scope = SCOPE, "Google Calendar sync pass failed: {error}");
                     },
                 }
+                if !push_only {
+                    next_whole = tokio::time::Instant::now() + tick;
+                }
                 // Registered before `idle` reads true, so no trigger that sees it is lost.
                 let woken = waker.notified();
                 tokio::pin!(woken);
                 woken.as_mut().enable();
                 waiting.store(true, Ordering::SeqCst);
                 // Read after `idle` is set: a local change that found the task busy is pushed now.
-                let ticked = if owing.load(Ordering::SeqCst) {
-                    false
-                } else {
+                if !owing.load(Ordering::SeqCst) {
                     tokio::select! {
                         () = token.cancelled() => break,
-                        () = tokio::time::sleep(tick) => true,
-                        () = &mut woken => false,
+                        () = tokio::time::sleep_until(next_whole) => {}
+                        () = &mut woken => {}
                     }
-                };
+                }
                 waiting.store(false, Ordering::SeqCst);
                 // The tick, a wake and a focus run the whole pass, which pushes first.
-                let whole = asked.swap(false, Ordering::SeqCst) || ticked;
+                let whole = asked.swap(false, Ordering::SeqCst)
+                    || tokio::time::Instant::now() >= next_whole;
                 push_only = owing.swap(false, Ordering::SeqCst) && !whole;
             }
         });
@@ -462,8 +474,9 @@ impl GoogleRunner {
 
     /// `scheduleGoogleCalendarSourceSync` after a local change: the polling task pushes what the
     /// change queued now, or right after the pass it runs, which coalesces a burst of changes into
-    /// one push. No cooldown, and none moved. With no task polling (no account connected here)
-    /// nothing is scheduled; the change stays queued for the next pass.
+    /// one push. No cooldown, and none moved; the next periodic pass stays where it was. With no
+    /// task polling (no account connected here) nothing is scheduled; the change stays queued for
+    /// the next pass.
     pub fn push_soon(&self) -> Triggered {
         let state = lock(&self.state);
         let Some(running) = state.running.as_ref().filter(|running| running.alive()) else {

@@ -2,17 +2,28 @@
 //! `inbox/runtime-effects.ts:22-23,29-30`), through the IPC a renderer calls over a real vault:
 //! each write desktop syncs sends one `calendar:changed` for the capture's projection and leaves
 //! its `inbox_snooze` source queued for the Google push; a device-local or refused write sends
-//! none. The Google runner's push of that queue is covered in memry-desktop's
-//! `calendar_google_sync.rs`.
+//! none, and the Google runner polling the vault pushes that queue at once. What the push sends
+//! is covered in memry-desktop's `calendar_google_sync.rs`.
 
+use std::sync::Arc;
+use std::time::Duration;
+
+use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
+use memry_desktop::calendar_providers::credentials::ProviderCredentials;
+use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
+use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
+use memry_desktop::calendar_providers::google_sync::{GoogleRunner, GoogleSync};
+use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_tauri::events::CalendarChangedEvent;
 use serde_json::{Value, json};
+use tauri::Manager;
 use tauri_specta::Event;
 
 use crate::inbox::Fixture;
 use crate::inbox::opened;
 use crate::inbox_batch::{Heard, captures, db, listen, take};
 use crate::inbox_snooze::{come_due, review};
+use crate::sync_account::{EMAIL, GOOGLE_SERVICE, Secrets};
 
 const LATER: &str = "2999-01-01T00:00:00.000Z";
 
@@ -165,4 +176,103 @@ fn device_local_and_refused_inbox_writes_send_no_calendar_change() {
         "not snoozed"
     );
     assert!(take(&heard).is_empty());
+}
+
+/// A Google runner polling the fixture's vault, past its first pass, with an account connected
+/// here, the primary calendar as the write target and Google unreachable (each request is
+/// refused at once): the push queue shows what it sent.
+fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
+    let unreachable = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let secrets = Arc::new(Secrets::default());
+    for token in ["access-token", "refresh-token"] {
+        let key = format!("{token}-{EMAIL}");
+        secrets.set_secret(GOOGLE_SERVICE, &key, b"t").unwrap();
+    }
+    let client = memry_desktop::http::builder()
+        .no_proxy()
+        .resolve("www.googleapis.com", unreachable)
+        .resolve("oauth2.googleapis.com", unreachable)
+        .build()
+        .unwrap();
+    let auth = GoogleAuth::new(
+        GoogleClientConfig {
+            client_id: Some("cid.apps.googleusercontent.com".into()),
+            client_secret: None,
+        },
+        client,
+        Arc::new(ProviderCredentials::new(secrets, None)),
+    );
+    let session = f.mocked.session().inner().clone();
+    let open = session.current().unwrap();
+    let calendar = open.vault.calendar(f.mocked.store.clone()).unwrap();
+    calendar
+        .set_setting(
+            "calendar.defaultWriteTarget".into(),
+            json!({ "provider": "google", "remoteCalendarId": EMAIL }).to_string(),
+        )
+        .unwrap();
+    calendar
+        .google_connect(
+            EMAIL.into(),
+            None,
+            CalendarGoogleCalendar {
+                id: EMAIL.into(),
+                title: "Mine".into(),
+                timezone: None,
+                color: None,
+                is_primary: true,
+            },
+            Vec::new(),
+            "UTC".into(),
+        )
+        .unwrap();
+    let accounts = Arc::new(GoogleAccounts::new(auth, f.mocked.store.clone()));
+    let runner = GoogleRunner::new(
+        GoogleSync::new(accounts, Arc::new(|_| {})),
+        session,
+        tauri::async_runtime::handle().inner().clone(),
+        Duration::from_secs(3600),
+    );
+    f.mocked.webview.manage(runner.clone());
+    runner.start(&open);
+    until(|| runner.is_idle());
+    runner
+}
+
+fn until(mut done: impl FnMut() -> bool) {
+    for _ in 0..400 {
+        if done() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    panic!("the Google runner never got there");
+}
+
+#[test]
+fn an_inbox_write_asks_the_polling_google_runner_to_push() {
+    let f = opened();
+    let ids = captures(&f, 1);
+    let runner = polling_google(&f);
+    clear_push_queue(&f);
+
+    f.ok(
+        "inbox_snooze",
+        json!({ "input": { "itemId": ids[0], "snoozeUntil": LATER } }),
+    );
+    // The runner's next tick is an hour away: only the write's push request sends now, and the
+    // unreachable Google marks the row's attempt.
+    until(|| {
+        db(&f, |conn| {
+            conn.query_row(
+                "SELECT attempts FROM calendar_push_queue WHERE source_type = 'inbox_snooze'",
+                [],
+                |row| row.get::<_, i64>(0),
+            )
+        }) > 0
+    });
+    assert!(runner.stop(Duration::from_secs(5)));
 }
