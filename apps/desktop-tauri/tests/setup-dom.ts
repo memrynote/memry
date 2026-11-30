@@ -148,7 +148,8 @@ vi.mock('../src/generated/bindings', () => {
     window.api.tasks as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   const listedTasks = async (result: Promise<unknown>) =>
     ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
-  // `window.api.inbox` keeps the Electron names; component tests still set the bulk calls.
+  // `window.api.inbox` keeps the Electron names; component tests still set the bulk and
+  // filing-suggestion calls.
   const inbox = () =>
     window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
@@ -163,6 +164,8 @@ vi.mock('../src/generated/bindings', () => {
       inboxRetryMetadata: (itemId: string) => inbox().retryMetadata(itemId),
       inboxCapturePdf: (input: unknown) => inbox().capturePdf(input),
       inboxCaptureClip: (input: unknown) => inbox().captureClip(input),
+      inboxGetSuggestions: (itemId: string) => inbox().getSuggestions(itemId),
+      inboxTrackSuggestion: (input: unknown) => inbox().trackSuggestion(input),
       tasksCreate: (input: unknown) => tasks().create(input),
       tasksGet: (id: string) => tasks().get(id),
       tasksUpdate: (input: unknown) => tasks().update(input),

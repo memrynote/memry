@@ -69,6 +69,8 @@ mod inbox_file;
 mod inbox_link;
 #[path = "inbox_query.rs"]
 mod inbox_query;
+#[path = "inbox_suggest.rs"]
+mod inbox_suggest;
 #[path = "ipc_round_trip.rs"]
 mod ipc_round_trip;
 #[path = "journal.rs"]

@@ -84,6 +84,8 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
             memry_tauri::commands::inbox_query::inbox_get_tags::<MockRuntime>,
             memry_tauri::commands::inbox_query::inbox_list_archived::<MockRuntime>,
             memry_tauri::commands::inbox_query::inbox_set_stale_threshold::<MockRuntime>,
+            memry_tauri::commands::inbox_suggest::inbox_get_suggestions::<MockRuntime>,
+            memry_tauri::commands::inbox_suggest::inbox_track_suggestion::<MockRuntime>,
             memry_tauri::commands::search::search_query::<MockRuntime>,
         ])
 }

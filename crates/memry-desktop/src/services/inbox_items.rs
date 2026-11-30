@@ -535,6 +535,7 @@ mod filed_note;
 mod filing;
 mod link;
 mod queries;
+mod suggest;
 #[cfg(test)]
 mod tests;
 
@@ -553,4 +554,8 @@ pub use queries::{
     CapturePatternView, FilingHistoryEntryView, FilingHistoryInput, FilingHistoryResponse,
     InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,
     InboxStatsView, InboxSuccess, InboxTagCount, InboxTypeShare, ListArchivedInput,
+};
+pub use suggest::{
+    FilingSuggestionView, InboxSuggestionsResponse, SuggestedNoteView, SuggestionDestination,
+    TrackSuggestionInput,
 };
