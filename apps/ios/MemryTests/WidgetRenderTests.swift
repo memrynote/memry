@@ -111,6 +111,16 @@ final class WidgetRenderTests: XCTestCase {
         }
     }
 
+    /// #4930. The Inbox widget in every family and state.
+    func testInbox() throws {
+        for render in InboxWidgetRenderPages.renders {
+            for family in render.families {
+                let view = InboxWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.inbox, family: family, state: render.state)
+            }
+        }
+    }
+
     func testQuickAction() throws {
         for action in QuickAction.allCases {
             let state = action.rawValue.replacing(/[A-Z]/) { "-" + $0.output.lowercased() }

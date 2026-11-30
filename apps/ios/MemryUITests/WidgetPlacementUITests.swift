@@ -36,6 +36,79 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
     }
 
+    /// #4930. The medium Inbox tile counts and lists the seeded captures as the
+    /// Inbox screen does; set to Links it lists the link alone. Its header
+    /// opens the Inbox, a row its capture and "+" Quick Capture set to Inbox.
+    func testInboxMedium() {
+        board.clearHomeScreen()
+        let tile = board.add("Inbox", family: "Medium")
+        assertSize(board.content(of: tile).size, "medium")
+        let header = tile.links["Inbox"].firstMatch
+        XCTAssertTrue(header.waitForExistence(timeout: 30), "no Inbox header link")
+        let count = header.value as? String ?? ""
+        // A row reads "<Type>: <title>", newest first.
+        let tileRows = tile.links.allElementsBoundByIndex.map(\.label).filter { $0.contains(": Fixture ") }
+        XCTAssertEqual(tileRows.count, 3, "the tile's rows: \(tileRows)")
+        attachScreen("inbox-medium-placed")
+
+        tapLink(tile, labelPrefix: "Inbox")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the header did not open the app")
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.list"].waitForExistence(timeout: 30))
+        XCTAssertTrue(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", count)).firstMatch
+                .waitForExistence(timeout: 30),
+            "the Inbox does not say \(count)"
+        )
+        let appRows = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "inbox.row.")).allElementsBoundByIndex
+            .sorted { $0.frame.minY < $1.frame.minY }
+            .map(\.label)
+        XCTAssertEqual(appRows.count, tileRows.count, "the Inbox lists \(appRows)")
+        for (appRow, tileRow) in zip(appRows, tileRows) {
+            XCTAssertTrue(appRow.hasPrefix(tileRow), "the Inbox row \(appRow) is not the tile's \(tileRow)")
+        }
+        attachScreen("inbox-medium-inbox")
+        app.terminate()
+
+        board.showFirstPage()
+        board.edit(tile, parameter: "Type", to: "Links")
+        XCTAssertTrue(tile.links["Links"].firstMatch.waitForExistence(timeout: 30), "the tile is not set to Links")
+        let links = tile.links.allElementsBoundByIndex.map(\.label).filter { $0.contains(": Fixture ") }
+        XCTAssertEqual(links, ["Link: Fixture inbox link"])
+        XCTAssertEqual(tile.links["Links"].firstMatch.value as? String, "1 to process")
+        attachScreen("inbox-medium-links")
+
+        tapLink(tile, labelPrefix: "Link: Fixture inbox link")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the row did not open the app")
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.detail.title"].waitForExistence(timeout: 30))
+        attachScreen("inbox-medium-item")
+        app.terminate()
+
+        board.showFirstPage()
+        tapLink(tile, labelPrefix: "Quick Capture")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "+ did not open the app")
+        XCTAssertTrue(
+            app.buttons["capture.kind.inbox"].firstMatch.wait(for: \.isSelected, toEqual: true, timeout: 30),
+            "Quick Capture did not open set to Inbox"
+        )
+        attachScreen("inbox-medium-capture")
+        app.terminate()
+    }
+
+    /// #4930. The circular Inbox widget counts the seeded captures and opens
+    /// the Inbox.
+    func testInboxLockScreen() {
+        board.clearLockScreen()
+        let tile = board.addToLockScreen("Inbox", kind: "memry.inbox")
+        assertSize(tile.frame.size, "circular")
+        attachScreen("inbox-circular-placed")
+        tile.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the Lock Screen widget did not open the app")
+        XCTAssertTrue(app.descendants(matching: .any)["inbox.list"].waitForExistence(timeout: 30))
+        attachScreen("inbox-circular-inbox")
+        app.terminate()
+    }
+
     func testQuickActionsSmall() {
         quickActions(family: "Small", name: "small")
     }
