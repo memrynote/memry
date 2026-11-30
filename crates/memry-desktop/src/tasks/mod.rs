@@ -4,12 +4,14 @@
 
 pub mod contract;
 pub mod defaults;
+pub mod project_capture;
 pub mod project_contract;
 pub mod project_notes;
 mod projects;
 pub mod reminder_contract;
 pub mod reminder_service;
 pub mod reminders;
+pub mod saved_filters;
 pub mod service;
 pub mod write_contract;
 mod writes;

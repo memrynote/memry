@@ -24,7 +24,8 @@ vi.mock('../../../generated/bindings', () => {
       syncDeviceRemovedEvent: event('revoked'),
       syncLinkingRequestedEvent: event('linking-request'),
       syncLinkingApprovedEvent: event('linking-approved'),
-      syncVaultBindingChangedEvent: event('binding')
+      syncVaultBindingChangedEvent: event('binding'),
+      syncVaultRecoveryNeededEvent: event('recovery')
     }
   }
 })
@@ -35,6 +36,7 @@ import {
   onLinkingRequest,
   onSessionExpired,
   onVaultBindingChanged,
+  onVaultRecoveryNeeded,
   syncAccountService
 } from './sync-account-service'
 
@@ -98,16 +100,18 @@ describe('sync-account-service', () => {
       onDeviceRevoked((e) => seen.push(['revoked', e])),
       onLinkingRequest((e) => seen.push(['linking-request', e])),
       onLinkingApproved((e) => seen.push(['linking-approved', e])),
-      onVaultBindingChanged((e) => seen.push(['binding', e]))
+      onVaultBindingChanged((e) => seen.push(['binding', e])),
+      onVaultRecoveryNeeded((e) => seen.push(['recovery', e]))
     ]
-    await vi.waitFor(() => expect(mocks.listeners.size).toBe(5))
+    await vi.waitFor(() => expect(mocks.listeners.size).toBe(6))
 
     const payloads: Record<string, unknown> = {
       expired: { reason: 'refresh_rejected' },
       revoked: { unsyncedCount: 3 },
       'linking-request': { sessionId: 's-1', newDeviceName: 'Laptop' },
       'linking-approved': { sessionId: 's-1' },
-      binding: { status: 'foreign' }
+      binding: { status: 'foreign' },
+      recovery: { reason: 'vault-key-mismatch' }
     }
     for (const [name, payload] of Object.entries(payloads)) {
       mocks.listeners.get(name)?.({ payload })

@@ -1,0 +1,206 @@
+//! `DesktopToolHost`: the vault tools behind the agent's [`ToolRegistry`], the Rust twin of
+//! Electron's `tools/read-tools.ts` and `tools/write-tools.ts` over `tools/handles-adapter.ts`
+//! (Step 28, #3545). The registry has already validated the arguments and, for a write tool,
+//! passed the write gate. The write tools run only on a host given the app's notes owner
+//! ([`DesktopToolHost::with_note_writes`]); without it they answer "not available".
+//!
+//! The host belongs to one vault: every call reads the session's open vault and refuses when it
+//! is not the vault the agent was built for, so a tool never reads another vault's data after a
+//! switch. Tools not ported yet answer `INTERNAL` with "not available in this build yet".
+//!
+//! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
+
+mod desktop_describe;
+mod note_sync;
+mod read_canvas;
+mod read_help;
+mod read_inbox;
+mod read_journal;
+mod read_note;
+mod read_notes;
+mod read_tasks;
+mod view_file;
+mod write_notes;
+
+use std::fmt::Display;
+use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use async_trait::async_trait;
+use memry_core::seams::secure_store::SecureStore;
+use serde_json::Value;
+
+use crate::agent::mcp::{CallContext, ToolError, ToolErrorCode, ToolReply, VaultToolHost};
+use crate::session::{OpenVault, Session};
+use crate::sync::ops::sync_eligible;
+
+pub use read_canvas::CANVAS_DISABLED;
+pub use view_file::FileViewer;
+pub use write_notes::{NoteWriteEvents, NoteWrites};
+
+/// The refusal of a call that reaches the host after its vault closed.
+pub const VAULT_CLOSED: &str = "The vault this agent was opened for is no longer open.";
+
+pub struct DesktopToolHost {
+    session: Session,
+    vault_id: String,
+    identity: Arc<dyn SecureStore>,
+    viewer: Option<FileViewer>,
+    note_writes: Option<NoteWrites>,
+}
+
+impl DesktopToolHost {
+    /// The tools of the vault `vault_id`; `identity` signs the reads that open a synced store.
+    pub fn new(session: Session, vault_id: String, identity: Arc<dyn SecureStore>) -> Self {
+        Self {
+            session,
+            vault_id,
+            identity,
+            viewer: None,
+            note_writes: None,
+        }
+    }
+
+    /// The note and folder write tools, over the notes owner the app's commands use.
+    pub fn with_note_writes(mut self, writes: NoteWrites) -> Self {
+        self.note_writes = Some(writes);
+        self
+    }
+
+    fn open_vault(&self) -> Result<OpenVault, ToolError> {
+        self.session
+            .current()
+            .filter(|open| open.vault_id == self.vault_id)
+            .ok_or_else(|| ToolError::new(ToolErrorCode::PermissionDenied, VAULT_CLOSED))
+    }
+}
+
+#[async_trait]
+impl VaultToolHost for DesktopToolHost {
+    async fn call(&self, tool: &str, args: Value, _: &CallContext) -> Result<ToolReply, ToolError> {
+        match tool {
+            "memry_help_search" => Ok(ToolReply::new(read_help::search(&args))),
+            "memry_help_read" => read_help::read(&args).map(ToolReply::new),
+            desktop_describe::TOOL => desktop_describe::call(&args).map(ToolReply::new),
+            _ if read_tasks::TOOLS.contains(&tool) => {
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || read_tasks::call(&tool, &args, &open, identity))
+                    .await
+                    .map_err(internal)?
+                    .map(ToolReply::new)
+            }
+            _ if read_canvas::TOOLS.contains(&tool) => {
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    read_canvas::call(&tool, &args, &open, identity)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if read_inbox::TOOLS.contains(&tool) => {
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                let now = now_ms();
+                tokio::task::spawn_blocking(move || {
+                    read_inbox::call(&tool, &args, &open, identity, now)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            read_note::TOOL => {
+                let open = self.open_vault()?;
+                let eligible = sync_eligible(&self.session);
+                tokio::task::spawn_blocking(move || {
+                    let mut items = [read_note::call(&args, &open)?];
+                    note_sync::with_note_sync(&open, eligible, &mut items, |_| true);
+                    let [note] = items;
+                    Ok(note)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ if read_notes::TOOLS.contains(&tool) || read_journal::TOOLS.contains(&tool) => {
+                let open = self.open_vault()?;
+                let eligible = sync_eligible(&self.session);
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    note_reads(&tool, &args, &open, identity, eligible)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            view_file::TOOL => self.view_file(args).await,
+            _ if write_notes::TOOLS.contains(&tool) => {
+                let Some(writes) = self.note_writes.clone() else {
+                    return Err(not_available(tool));
+                };
+                let open = self.open_vault()?;
+                let identity = Arc::clone(&self.identity);
+                let tool = tool.to_owned();
+                tokio::task::spawn_blocking(move || {
+                    write_notes::call(&tool, &args, &open, &writes, identity)
+                })
+                .await
+                .map_err(internal)?
+                .map(ToolReply::new)
+            }
+            _ => Err(not_available(tool)),
+        }
+    }
+}
+
+/// The note and journal reads, each note item with its sync state (`withNoteSync`). A day's
+/// entry answers itself, or `null` when the day has no file; the lists answer arrays.
+fn note_reads(
+    tool: &str,
+    args: &Value,
+    open: &OpenVault,
+    identity: Arc<dyn SecureStore>,
+    eligible: bool,
+) -> Result<Value, ToolError> {
+    let mut items = if read_journal::TOOLS.contains(&tool) {
+        read_journal::call(tool, args, open, identity)?
+    } else {
+        read_notes::call(tool, args, open)?
+    };
+    note_sync::with_note_sync(open, eligible, &mut items, |item| {
+        read_notes::is_note(tool, item)
+    });
+    if tool == "vault_get_journal_entry" {
+        return Ok(items.pop().unwrap_or(Value::Null));
+    }
+    Ok(Value::Array(items))
+}
+
+fn arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+        })
+}
+
+fn not_available(tool: &str) -> ToolError {
+    ToolError::new(
+        ToolErrorCode::Internal,
+        format!("{tool} is not available in this build yet."),
+    )
+}
+
+fn internal(error: impl Display) -> ToolError {
+    ToolError::new(ToolErrorCode::Internal, error.to_string())
+}

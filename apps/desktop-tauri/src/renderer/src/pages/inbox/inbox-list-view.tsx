@@ -587,7 +587,7 @@ export function InboxListView({
       setSelectedItemIds(new Set())
 
       try {
-        const result = await window.api.inbox.bulkFile({
+        const result = await inboxService.bulkFile({
           itemIds,
           destination: { type: 'folder', path: folderId },
           tags
@@ -625,7 +625,7 @@ export function InboxListView({
     async (tags: string[]): Promise<void> => {
       const itemIds = Array.from(selectedItemIds)
       try {
-        const result = await window.api.inbox.bulkTag({ itemIds, tags })
+        const result = await inboxService.bulkTag({ itemIds, tags })
         if (result.success || result.processedCount > 0) {
           void queryClient.invalidateQueries({ queryKey: inboxKeys.lists() })
           toast.success(
@@ -727,7 +727,7 @@ export function InboxListView({
           if (willBeEmpty) scheduleEmptyStateReveal()
 
           try {
-            const result = await window.api.inbox.bulkSnooze({ itemIds: idsToSnooze, snoozeUntil })
+            const result = await inboxService.bulkSnooze({ itemIds: idsToSnooze, snoozeUntil })
             if (result.success || result.processedCount > 0) {
               setPendingArchiveIds((prev) => {
                 const next = new Set(prev)

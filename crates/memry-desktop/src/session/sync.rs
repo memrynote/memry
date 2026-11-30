@@ -101,6 +101,12 @@ impl Session {
             (factory, slot.signals.clone())
         };
         self.stop_sync();
+        // The sandbox is local-only: it holds generated demo content, and syncing it would put
+        // that content into the user's account (`vault/index.ts:943`).
+        if self.inner.registry.is_sandbox(&open.path) {
+            tracing::info!("the sandbox vault never syncs");
+            return;
+        }
         let supervisor = factory(open, &signals);
         // Swapped, not stored: whatever got in meanwhile is stopped, never left running.
         let replaced = std::mem::replace(&mut lock(&self.inner.sync).running, supervisor);
@@ -239,6 +245,28 @@ mod tests {
             "detached: nothing more is built"
         );
         assert_eq!(lock(&paths).len(), 2);
+    }
+
+    /// The sandbox (`<userData>/Sandbox`, beside the registry's config file) gets no supervisor,
+    /// opened or switched to, and switching away from it starts the next vault's.
+    #[test]
+    fn the_sandbox_never_syncs() {
+        let f = fixture();
+        let built = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&built);
+        f.session
+            .attach_sync(Arc::new(move |_: &OpenVault, _: &AuthSignals| {
+                counted.fetch_add(1, Ordering::SeqCst);
+                None
+            }));
+        let sandbox = f.vault("app/Sandbox");
+        f.session.open(&sandbox, OpenSource::Select).unwrap();
+        assert_eq!(built.load(Ordering::SeqCst), 0);
+        let mine = f.vault("mine");
+        f.session.switch(&mine).unwrap();
+        assert_eq!(built.load(Ordering::SeqCst), 1);
+        f.session.switch(&sandbox).unwrap();
+        assert_eq!(built.load(Ordering::SeqCst), 1);
     }
 
     /// Keeps every observer, as `DesktopReachability` does.

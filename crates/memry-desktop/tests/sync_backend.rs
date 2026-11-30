@@ -13,10 +13,13 @@ use memry_core::protocol::auth::DevicePlatform;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::open_data;
+use memry_desktop::account::{
+    VaultKeyErrorKind, VaultRecoveryReason, classify_vault_key_error, vault_recovery_reason,
+};
 use memry_desktop::seams::tls::{PinFailure, PinFailureSink};
 use memry_desktop::seams::transport::app_transport;
 use memry_desktop::session::at_rest_key::AtRestKeys;
-use memry_desktop::sync::backend::{SyncBackend, VaultSyncBackend};
+use memry_desktop::sync::backend::{RaiseVaultRecovery, SyncBackend, VaultSyncBackend};
 use memry_desktop::sync::error_category::SyncErrorCategory;
 use memry_desktop::sync::gate::{Entitlement, SyncStartGate, VaultBinding};
 use memry_desktop::sync::supervisor::{SupervisorParts, SyncSupervisor};
@@ -316,4 +319,59 @@ async fn a_locked_keychain_is_only_read_again_never_written() {
         0,
         "no secret written or deleted"
     );
+}
+
+/// Every key failure the backend reported for recovery, as `AccountService` classifies them.
+fn recovery_sink() -> (
+    Arc<std::sync::Mutex<Vec<VaultRecoveryReason>>>,
+    RaiseVaultRecovery,
+) {
+    let heard = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let sink = Arc::clone(&heard);
+    let raise = Arc::new(move |error: &str| {
+        if classify_vault_key_error(error) == VaultKeyErrorKind::RecoveryNeeded {
+            sink.lock().unwrap().push(vault_recovery_reason(error));
+        }
+    });
+    (heard, raise)
+}
+
+/// `startSyncRuntime` (`sync/runtime.ts:452-466`): a master key the vault's verifier refuses asks
+/// for recovery once per failed open, with the mismatch reason.
+#[tokio::test]
+async fn a_master_key_the_vault_refuses_asks_for_recovery_once_per_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = device_key::with_device_key();
+    store.set(SecureStoreKey::MasterKey, vec![9u8; 32]).unwrap();
+    let keys = AtRestKeys::new(Arc::clone(&store));
+    let (heard, raise) = recovery_sink();
+    let (vault, backend) = unbound_with(dir.path(), Arc::clone(&store), Arc::clone(&keys));
+    let backend = backend.with_vault_recovery(raise);
+    drop(keys.acquire(&vault).expect("the vault binds key A"));
+    store.set(SecureStoreKey::MasterKey, vec![7u8; 32]).unwrap();
+
+    assert!(
+        backend.open(Vec::new()).await.is_err(),
+        "key B opens nothing"
+    );
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [VaultRecoveryReason::VaultKeyMismatch]
+    );
+    assert!(backend.open(Vec::new()).await.is_err());
+    assert_eq!(heard.lock().unwrap().len(), 2, "one prompt per failed open");
+}
+
+/// A failure after the key went in (here: no server vault) is not a key failure.
+#[tokio::test]
+async fn an_open_that_fails_past_the_key_asks_for_no_recovery() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = device_key::with_device_key();
+    store.set(SecureStoreKey::MasterKey, vec![9u8; 32]).unwrap();
+    let (heard, raise) = recovery_sink();
+    let (_vault, backend) = unbound(dir.path(), store);
+    let backend = backend.with_vault_recovery(raise);
+
+    assert!(backend.open(Vec::new()).await.is_err());
+    assert!(heard.lock().unwrap().is_empty());
 }

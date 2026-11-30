@@ -24,6 +24,7 @@ pub(super) fn markdown_to_html(markdown: &str) -> String {
         },
         "&lt;!--",
         "&lt;!--",
+        false,
     );
     let (body, notes) = render_footnotes(&replace_prose_wiki_links(&uncommented));
     render_markdown(&body) + &notes

@@ -83,12 +83,21 @@ pub fn appended(text: &str, markdown: &str) -> Result<String, NotesError> {
     Ok(serialize_parsed_markdown_note(&parsed, &content, false)?)
 }
 
+/// What [`NotesService::edit_held`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeldEdit {
+    /// The note holds the new text: its document, and its file now or after the write-back.
+    Landed,
+    /// The edit left the file as it was.
+    Unchanged,
+}
+
 /// The refusal of a target whose file its note never took.
 fn never_taken(note_id: &str) -> NotesError {
     tracing::info!(
         scope = SCOPE,
         note_id,
-        "blocks were not moved: the target's file is one its note never took"
+        "the app's edit was not made: the note's file is one its note never took"
     );
     NotesError::TargetNotTaken
 }
@@ -140,40 +149,9 @@ impl NotesService {
         };
         let markdown = rewrite_note_refs_for_move(&markdown, &source.path, &target.path, options)
             .unwrap_or(markdown);
-        let edit = AppEdit::new(&self.tier, &self.store, open)?;
-        let edited = self.order.run(&target_id, |turn| {
-            // The new text, once the seam asked for it: past every check the seam makes before
-            // the document takes it.
-            let mut asked = None;
-            let edited = edit.run(turn, Precondition::Held, ChangeSource::AppEdit, |text| {
-                let next = appended(text, &markdown)?;
-                asked = Some(next.clone());
-                Ok::<_, NotesError>(Some(next))
-            });
-            let unwritten = matches!(edited, Ok(Edited::Kept(Kept::FileChanged)) | Err(_));
-            match asked {
-                Some(next) if unwritten && self.document_holds(open, &target_id, &target.path, &next) => {
-                    tracing::warn!(
-                        scope = SCOPE,
-                        note_id = target_id,
-                        ?edited,
-                        "moved blocks are in the note but not in its file; the write-back writes them"
-                    );
-                    Ok(None)
-                }
-                _ => edited.map(Some),
-            }
-        })?;
-        match edited {
-            // `None`: the document took the blocks and the file write did not land.
-            wrote @ (None | Some(Edited::Wrote { .. })) => {
-                if let Some(Edited::Wrote { held: false, .. }) = wrote {
-                    tracing::warn!(
-                        scope = SCOPE,
-                        note_id = target_id,
-                        "moved blocks are in the file; the watcher brings them to the note"
-                    );
-                }
+        let next = |text: &str| appended(text, &markdown).map(Some);
+        match self.edit_held(open, &target_id, &target.path, next)? {
+            HeldEdit::Landed => {
                 tracing::info!(
                     scope = SCOPE,
                     note_id = target_id,
@@ -187,23 +165,74 @@ impl NotesService {
             }
             // Text was appended, so the file always changes; a move that wrote nothing must not
             // let the source drop its blocks.
-            Some(Edited::Unchanged { .. }) => {
-                Err(NotesError::InvalidAppend("there is nothing to move"))
+            HeldEdit::Unchanged => Err(NotesError::InvalidAppend("there is nothing to move")),
+        }
+    }
+
+    /// The app's edit of the note `note_id` at `path` that adds text and replaces none
+    /// (`notes:append-blocks`, the inbox's link into a note): `next` gets the file's text and
+    /// answers the new one, or `None` to leave it. It runs through the app-edit seam in the
+    /// note's write turn with [`Precondition::Held`], so an editor showing the note merges the
+    /// text and the next write-back keeps it, and typing not written yet refuses it
+    /// (`note_edit_kept`). See the module comment for when it landed and when it is refused.
+    pub fn edit_held(
+        &self,
+        open: &OpenVault,
+        note_id: &str,
+        path: &str,
+        next: impl FnOnce(&str) -> Result<Option<String>, NotesError>,
+    ) -> Result<HeldEdit, NotesError> {
+        let edit = AppEdit::new(&self.tier, &self.store, open)?;
+        let edited = self.order.run(note_id, |turn| {
+            // The new text, once the seam asked for it: past every check the seam makes before
+            // the document takes it.
+            let mut asked = None;
+            let edited = edit.run(turn, Precondition::Held, ChangeSource::AppEdit, |text| {
+                let wanted = next(text)?;
+                asked.clone_from(&wanted);
+                Ok::<_, NotesError>(wanted)
+            });
+            let unwritten = matches!(edited, Ok(Edited::Kept(Kept::FileChanged)) | Err(_));
+            match asked {
+                Some(text) if unwritten && self.document_holds(open, note_id, path, &text) => {
+                    tracing::warn!(
+                        scope = SCOPE,
+                        note_id,
+                        ?edited,
+                        "the edit is in the note but not in its file; the write-back writes it"
+                    );
+                    Ok(None)
+                }
+                _ => edited.map(Some),
             }
+        })?;
+        match edited {
+            // `None`: the document took the edit and the file write did not land.
+            wrote @ (None | Some(Edited::Wrote { .. })) => {
+                if let Some(Edited::Wrote { held: false, .. }) = wrote {
+                    tracing::warn!(
+                        scope = SCOPE,
+                        note_id,
+                        "the edit is in the file; the watcher brings it to the note"
+                    );
+                }
+                Ok(HeldEdit::Landed)
+            }
+            Some(Edited::Unchanged { .. }) => Ok(HeldEdit::Unchanged),
             // Only a feed takes an owed file in, whose row then still names the bytes before it
-            // (`FileChanged`): the move would be refused on every retry.
-            Some(Edited::Kept(Kept::FileAhead)) => Err(never_taken(&target_id)),
-            Some(Edited::Kept(Kept::FileChanged)) if owes_file_body(open, &target_id) => {
-                Err(never_taken(&target_id))
+            // (`FileChanged`): the edit would be refused on every retry.
+            Some(Edited::Kept(Kept::FileAhead)) => Err(never_taken(note_id)),
+            Some(Edited::Kept(Kept::FileChanged)) if owes_file_body(open, note_id) => {
+                Err(never_taken(note_id))
             }
             Some(Edited::Kept(kept)) => {
                 tracing::info!(
                     scope = SCOPE,
-                    note_id = target_id,
+                    note_id,
                     ?kept,
-                    "blocks were not moved: the target's file is kept as it is"
+                    "the app's edit was not made: the note's file is kept as it is"
                 );
-                Err(NotesError::kept(&target_id, kept))
+                Err(NotesError::kept(note_id, kept))
             }
         }
     }

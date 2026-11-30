@@ -2,7 +2,10 @@
 # and $mac, the rust_windows and rust_macos legs), $event, the run's event name, and the optional
 # --arg base, the pull request's base branch.
 # scripts/ci-tier.test.mjs runs it for each event. The optional --arg warm (the daily cache-warm run)
-# adds the cache-saving `seams` leg of each OS the merge queue runs.
+# adds the legs that save a cargo entry: the `seams` leg of each OS the merge queue runs, the Linux
+# `budget` leg, the windows-2022 `lint` leg, and the ubuntu-22.04 and windows-2022 partitions of the
+# queue and the macos-15 partitions of a PR, whose test-archive jobs save each OS's suite build (no
+# other run of feat/tauri-v2 builds those archives).
 #
 # Post-merge (the scheduled run of feat/tauri-v2): the legs the merge queue skips. Apple Silicon, every
 # windows-11-arm leg and the Linux `perf` leg (the release perf budgets). `covered` (a push the queue
@@ -19,13 +22,17 @@
 # Linux and Windows legs split in jobs that run in parallel: `lint` (fmt, clippy, doctests, the
 # iOS feature check, line ceilings), `seams` (the live OS seams, the read pool release test, the sync
 # harness, the agent MCP client, memry-ml, the worker and memry-cli) and the nextest suite in six
-# partitions. `checks` was lint and seams in one job, 59 to 62 minutes cold. The Apple Silicon leg of
-# a PR into any base but main splits the same way, with the suite in four partitions: as one `all` job
-# it took about 100 minutes (run 45986308547: clippy 17, the suite 57, the seams 20), and every
-# round let other PRs land first. Four, because the suite runs 31 minutes on one runner, so a
-# partition runs about 8, and the macOS pool ran up to 20 jobs with no queue wait over a minute (27
-# Nov, 02:14 to 13:40 UTC). Every other macOS leg (main, pushes, the schedule, Intel) stays one
-# `all` job.
+# partitions, ten on windows-2022: there a partition of six ran 8.7 minutes of tests after an 18-minute
+# archive build and set the length of the merge queue's Rust CI (28 minutes at p50, 28 to 29 Nov).
+# `checks` was lint and seams in one job, 59 to 62 minutes cold. Linux adds `budget`,
+# the calendar range budget's release build and run: inside `seams` it took 18 to 22 of the leg's 32
+# to 48 minutes and set the length of every Rust CI run after #5904 (runs 46058633973, 46066546747,
+# 46070972308). The Apple Silicon leg of a PR into any base but main splits the same way, with the
+# suite in four partitions: as one `all` job it took about 100 minutes (run 45986308547: clippy 17,
+# the suite 57, the seams 20), and every round let other PRs land first. Four, because the suite
+# runs 31 minutes on one runner, so a partition runs about 8, and the macOS pool ran up to 20 jobs
+# with no queue wait over a minute (27 Nov, 02:14 to 13:40 UTC). Every other macOS leg (main,
+# pushes, the schedule, Intel) stays one `all` job.
 # rust-ci.yml's plan job moves the partitions (the legs with a `partition`) to the test-partitions
 # job, which runs them from the nextest archive that test-archive builds once per OS.
 #
@@ -34,24 +41,36 @@
 # `checks` leg lint and seams.
 #
 # The ML model steps (golden vectors, real embeds, the release smoke) run on the full tier only, in
-# the one job per OS marked `models: true` (the `seams` job). windows-11-arm runs them in a job of its
-# own, part `models`: they took 16 of the 41-43 minutes of its old checks job (#3517).
+# the one job per OS marked `models: true`. On Linux, Windows x64 and Windows ARM64 they run in a
+# separate `part: "models"` job in parallel with `seams` (in `seams` they added ~12.5 min on
+# windows-2022 and ~4.5 min on ubuntu-22.04). In the merge queue, `ubuntu-22.04` and `windows-2022`
+# models run only when `$models == "true"` (ML/worker/media/vectors/Cargo/rust-ci changed); the
+# 6-hourly post-merge schedule runs them for every SHA so queue + schedule covers a full push.
 def lint($os): {os: $os, part: "lint", lint: true};
 def seams($os): {os: $os, part: "seams", seams: true};
+def models($os): {os: $os, part: "models", models: true};
+def budget($os): if $os == "ubuntu-22.04" then {os: $os, part: "budget", budget: true} else empty end;
 def split_mac: $event == "pull_request" and (($ARGS.named.base // "") | . != "" and . != "main");
 def partitions($os; $n): range(1; $n + 1) | {os: $os, part: "tests", partition: "\(.)/\($n)", tests: true};
-def leg($os): if $os == "macos-15" and split_mac then (lint($os), seams($os), partitions($os; 4))
+def mac_partitions: partitions("macos-15"; 4);
+def leg($os): if $os == "macos-15" and split_mac then (lint($os), seams($os), mac_partitions)
   elif ($os | startswith("macos")) then {os: $os, part: "all", lint: true, seams: true, tests: true}
-  else (lint($os), seams($os), partitions($os; 6)) end;
-def full_leg($os): if $os == "windows-11-arm" then (leg($os), {os: $os, part: "models", models: true})
-  else leg($os) | if .part == "seams" or .part == "all" then . + {models: true} else . end end;
+  else (lint($os), seams($os), budget($os), partitions($os; if $os == "windows-2022" then 10 else 6 end)) end;
+def with_models: ($ARGS.named.models // "true") == "true";
+def full_leg($os): if ($os | startswith("macos")) then
+    leg($os) | if .part == "seams" or .part == "all" then . + {models: true} else . end
+  elif $os == "windows-11-arm" or with_models then (leg($os), models($os))
+  else leg($os) end;
 def perf_leg: {os: "ubuntu-22.04", part: "perf", perf: true};
 def off_queue: $event != "merge_group";
-def warm_legs: [(["ubuntu-22.04", "windows-2022"])[] | full_leg(.)] | map(select(.part == "seams"));
+def warm_legs: [(["ubuntu-22.04", "windows-2022"])[] | full_leg(.)]
+  | map(select(.part == "seams" or .part == "budget" or (.part == "lint" and .os == "windows-2022") or .partition))
+  + [mac_partitions];
 (if $post_merge == "covered" then
   []
 elif $post_merge == "true" then
-  [((if $macos == "true" then ["macos-15"] else [] end) + ["windows-11-arm"])[] | full_leg(.)] + [perf_leg]
+  [((if $macos == "true" then ["macos-15"] else [] end) + ["windows-11-arm"])[] | full_leg(.)]
+  + [models("ubuntu-22.04"), models("windows-2022"), perf_leg]
 elif $full == "true" then
   [(["ubuntu-22.04"]
     + (if $macos == "true" then ["macos-15"] else [] end)

@@ -100,6 +100,15 @@ impl VaultRegistry {
         &self.config
     }
 
+    /// `path` is the sandbox vault, `<userData>/Sandbox` beside this registry's config file,
+    /// which stays out of the vault list and out of sync.
+    pub fn is_sandbox(&self, path: &Path) -> bool {
+        self.config
+            .path()
+            .parent()
+            .is_some_and(|user_data| crate::sandbox::marker::is_sandbox(user_data, path))
+    }
+
     /// Every registered vault with its reachability, accent and icon read from the vault's
     /// own `.memry/config.json` (absent for a folder that is not there). The sandbox vault is
     /// never a list entry; the caller passes its state.

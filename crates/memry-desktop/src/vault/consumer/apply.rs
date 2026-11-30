@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
 
@@ -12,7 +13,7 @@ use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 use memry_core::domain::app_settings::AppSettings;
 
-use super::activity::report_unread;
+use super::activity::{log_watch, report_unread};
 use super::body::{Body, Emptied, Write};
 use super::identity::{Adoption, Candidate, IdentityCtx, NoteIdentity, Removal, Rename};
 use super::rows::{Lane, RowOwner, RowSession, RowStat};
@@ -23,6 +24,7 @@ use crate::vault::app_edit::OwnFiles;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::note_file::{NoteFile, large_by_size, large_file_class, record_large_file};
 use crate::vault::watch::filter::WatchFilter;
+use crate::vault::watch::reconcile::coarse_mtime;
 use crate::vault::watch::{VaultEvent, WatchHandle};
 use crate::vault::writeback::WriteBack;
 
@@ -32,10 +34,11 @@ mod owed_record;
 mod read;
 mod watched;
 
+use locked::outside_file;
 use read::Unread;
 use watched::refresh_read_back;
 
-const SCOPE: &str = "vault_consumer";
+pub(super) const SCOPE: &str = "vault_consumer";
 
 /// What the run loop does after a fact.
 #[derive(Debug, PartialEq, Eq)]
@@ -78,14 +81,20 @@ pub(super) struct Applier {
     /// The open's write-back, which writes a body that won over an outside edit; `None` in a
     /// test that runs none.
     pub(super) writeback: Option<Arc<WriteBack>>,
+    /// Where a removed canvas path goes (`run::take`); `None` when the app set no hook.
+    pub(super) canvas_gone: Option<super::tier::OpenCanvasGone>,
+    /// Set when the consumer stops ([`super::Consumer::stop`]): a wait for the lane ends.
+    pub(super) stop: Arc<AtomicBool>,
 }
 
 impl Applier {
     pub(super) fn apply(&self, event: VaultEvent) -> Step {
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Step::Done;
+        let mut lane = match self.event_lane(&event) {
+            Ok(lane) => lane,
+            Err(step) => return step,
         };
-        match event {
+        let outside = outside_file(&event);
+        let step = match event {
             VaultEvent::Added {
                 path,
                 file_type,
@@ -110,6 +119,7 @@ impl Applier {
                 new_path,
                 ..
             } => self.renamed(&mut lane, &note_id, &old_path, &new_path),
+            VaultEvent::AttachmentFound { .. } => Step::Done,
             other => {
                 log_watch(&other);
                 self.report(&other);
@@ -119,7 +129,11 @@ impl Applier {
                 lane.publish(Applied::Vault(other));
                 Step::Done
             }
+        };
+        if let Some(path) = outside {
+            self.protected(&path);
         }
+        step
     }
 
     pub(super) fn ctx(&self) -> IdentityCtx<'_> {
@@ -399,7 +413,12 @@ impl Applier {
                 }
             }
         } else {
-            if row.file_size == i64::try_from(size).ok() && modified_ms <= row.indexed_at {
+            // A whole-second mtime hides an edit inside its tick: the watcher compared the bytes,
+            // and no clock here tells that edit from the one the row recorded.
+            if row.file_size == i64::try_from(size).ok()
+                && modified_ms <= row.indexed_at
+                && !coarse_mtime(modified_ms)
+            {
                 return Step::Done;
             }
             None
@@ -571,21 +590,5 @@ fn record_file_hash(lane: &Lane<'_>, note_id: &str, had: Option<&str>, now: Opti
             note_id,
             "the file hash was not recorded: {error}"
         );
-    }
-}
-
-fn log_watch(event: &VaultEvent) {
-    match event {
-        VaultEvent::WatchFailed { limit, .. } => {
-            tracing::warn!(scope = SCOPE, limit, "the vault watcher failed");
-        }
-        VaultEvent::Unreachable | VaultEvent::Reachable => {
-            tracing::warn!(
-                scope = SCOPE,
-                kind = event.kind(),
-                "vault reachability changed"
-            );
-        }
-        other => tracing::debug!(scope = SCOPE, kind = other.kind()),
     }
 }

@@ -1,19 +1,24 @@
 //! The agent of the open vault (Step 28d, #3545): the first use builds its tool registry with the
-//! write gate installed over the production gate host (`AgentService::ensure_started`), and
-//! every close, switch and quit (`stop-chat-server`) shuts it down. Attached after account sync,
+//! write gate installed over the production gate host and its MCP server
+//! (`AgentService::ensure_started`), and every close, switch and quit (`stop-chat-server`) shuts
+//! both down. Attached after account sync,
 //! which owns the at-rest key and its close hook: the agent's close hook then runs first and lets
 //! go of the key.
 
 use std::sync::Arc;
 
 use memry_desktop::account::vault_sync::SyncWiring;
+use memry_desktop::agent::backends::{CliBackends, CliConfig};
+use memry_desktop::agent::chat::{ChatBackends, StreamTargets};
 use memry_desktop::agent::mcp::ToolRegistry;
-use memry_desktop::agent::runtime::{
-    AgentService, HostParts, ToolsNotPorted, VaultAgent, VaultGateHost,
-};
+use memry_desktop::agent::runtime::{AgentService, HostParts, VaultAgent, VaultGateHost};
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
+use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
+use memry_desktop::paths::AppPaths;
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::services::file_text::{PdfReader, WorkerHandle};
+use memry_desktop::services::image_processing::ImageService;
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use memry_desktop::session::{OpenVault, Session};
 use tauri::{AppHandle, Manager, Wry};
@@ -21,7 +26,7 @@ use tokio::sync::watch;
 
 use crate::commands::error::CommandError;
 use crate::events::{AgentEventEmittedEvent, broadcast};
-use crate::shell::services;
+use crate::shell::{agent_tools, services};
 use crate::startup::{self, Stage};
 
 pub fn register_stages() {
@@ -37,13 +42,23 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         return Ok(());
     };
     let runtime = tauri::async_runtime::handle().inner().clone();
+    let mcp_runtime = runtime.clone();
     let keys = app.state::<Arc<AtRestKeys>>().inner().clone();
     let identity = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
     let recovered = wiring.keychain_recovered.clone();
     let session = app.state::<Session>().inner().clone();
     let config = session.registry().config().clone();
+    let tools_session = session.clone();
+    let tools_app = app.clone();
     let events_app = app.clone();
     let telemetry = services::telemetry(app);
+    // `vault_view_file` renders PDF pages with the worker the file text runner reads with.
+    let viewer = FileViewer {
+        images: Arc::new(ImageService::new()),
+        pdf: app
+            .try_state::<Arc<WorkerHandle>>()
+            .map(|worker| -> Arc<dyn PdfReader> { worker.inner().clone() }),
+    };
     let build = move |open: &OpenVault| -> Option<VaultAgent> {
         let device_id = match open.vault.notes_writer(identity.clone()) {
             Ok(writer) => writer.device_id(),
@@ -68,7 +83,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         let host = VaultGateHost::new(HostParts {
             vault_id: open.vault_id.clone(),
             config: config.clone(),
-            store,
+            store: Arc::clone(&store),
             events: Arc::new(move |event| {
                 broadcast(&events_app, AgentEventEmittedEvent(event));
             }),
@@ -78,15 +93,27 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
                 }
             }),
         });
-        let registry = Arc::new(ToolRegistry::new(Arc::new(ToolsNotPorted)));
-        Some(VaultAgent::new(
+        let tools = DesktopToolHost::new(
+            tools_session.clone(),
             open.vault_id.clone(),
-            registry,
-            Arc::new(host),
-        ))
+            identity.clone(),
+        );
+        let tools = agent_tools::with_app_tools(&tools_app, tools, viewer.clone());
+        let registry = Arc::new(ToolRegistry::new(Arc::new(tools)));
+        Some(VaultAgent::new(open.vault_id.clone(), registry, Arc::new(host)).with_store(store))
     };
     let service = AgentService::new(Arc::new(build));
     service.attach(&session);
+    // Each agent serves its vault on a loopback MCP server, which the CLI backends reach the
+    // vault through; Codex, Antigravity and the local engine join in the next stages of 28e.
+    service.serve_mcp(mcp_runtime);
+    let config = CliConfig {
+        workdirs: app.state::<AppPaths>().data_dir.join("agent-workdirs"),
+        path: None,
+    };
+    let backends = CliBackends::new(config, service.clone());
     app.manage(service);
+    app.manage(Arc::new(StreamTargets::default()));
+    app.manage::<Arc<dyn ChatBackends>>(Arc::new(backends));
     Ok(())
 }

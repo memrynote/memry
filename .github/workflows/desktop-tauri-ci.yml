@@ -23,12 +23,17 @@ on:
       - '.github/actions/ci-tier/**'
       - '.github/actions/free-disk/**'
       - '.github/actions/libsodium-dist/**'
+      - '.github/actions/ort-static/**'
       - '.github/actions/paths-changed/**'
+      - '.github/actions/sccache/**'
       - '.github/actions/setup-pnpm/**'
       - '.github/actions/tesseract-sources/**'
       - 'scripts/check-renderer-no-sync-host*.mjs'
       - 'scripts/release/**'
       - 'scripts/rehearsal/**'
+      - 'scripts/perf/**'
+      - 'scripts/launch-bench.mjs'
+      - 'perf/**'
   # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
   merge_group:
   workflow_dispatch:
@@ -88,10 +93,18 @@ jobs:
       swift: ${{ steps.tier.outputs.swift }}
       intel: ${{ steps.tier.outputs.intel }}
       macos: ${{ steps.tier.outputs.macos }}
+      e2e_only: ${{ steps.tier.outputs.e2e_only }}
+      e2e_models: ${{ steps.tier.outputs.e2e_models }}
       build_matrix: ${{ steps.matrix.outputs.build }}
-      e2e_build_matrix: ${{ steps.matrix.outputs.e2e_build }}
-      e2e_matrix: ${{ steps.matrix.outputs.e2e }}
-      e2e: ${{ steps.matrix.outputs.e2e_any }}
+      e2e_build_linux: ${{ steps.matrix.outputs.e2e_build_linux }}
+      e2e_linux: ${{ steps.matrix.outputs.e2e_linux }}
+      e2e_linux_any: ${{ steps.matrix.outputs.e2e_linux_any }}
+      e2e_build_windows: ${{ steps.matrix.outputs.e2e_build_windows }}
+      e2e_windows: ${{ steps.matrix.outputs.e2e_windows }}
+      e2e_windows_any: ${{ steps.matrix.outputs.e2e_windows_any }}
+      e2e_build_macos: ${{ steps.matrix.outputs.e2e_build_macos }}
+      e2e_macos: ${{ steps.matrix.outputs.e2e_macos }}
+      e2e_macos_any: ${{ steps.matrix.outputs.e2e_macos_any }}
       paths: ${{ steps.paths.outputs.changed }}
     steps:
       # The CI definitions and the Rust sources, whose `#[cfg(<os>)] mod` declarations tell the tier
@@ -135,9 +148,15 @@ jobs:
           split=$(jq -c -f .github/actions/ci-tier/tauri-split.jq <<<"$matrix")
           {
             echo "build=$(jq -c .build <<<"$split")"
-            echo "e2e_build=$(jq -c .e2e_build <<<"$split")"
-            echo "e2e=$(jq -c .e2e <<<"$split")"
-            echo "e2e_any=$(jq -c .e2e_any <<<"$split")"
+            echo "e2e_build_linux=$(jq -c .e2e_build_linux <<<"$split")"
+            echo "e2e_linux=$(jq -c .e2e_linux <<<"$split")"
+            echo "e2e_linux_any=$(jq -c .e2e_linux_any <<<"$split")"
+            echo "e2e_build_windows=$(jq -c .e2e_build_windows <<<"$split")"
+            echo "e2e_windows=$(jq -c .e2e_windows <<<"$split")"
+            echo "e2e_windows_any=$(jq -c .e2e_windows_any <<<"$split")"
+            echo "e2e_build_macos=$(jq -c .e2e_build_macos <<<"$split")"
+            echo "e2e_macos=$(jq -c .e2e_macos <<<"$split")"
+            echo "e2e_macos_any=$(jq -c .e2e_macos_any <<<"$split")"
           } >> "$GITHUB_OUTPUT"
           echo "Build matrix: $matrix"
 
@@ -148,7 +167,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|paths-changed|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal)/)'
+          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal|perf)/|scripts/launch-bench\.mjs$|perf/)'
 
   static:
     name: Static checks
@@ -221,6 +240,12 @@ jobs:
         with:
           toolchain: '1.98.1'
 
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
@@ -250,6 +275,10 @@ jobs:
           TURBO_CACHE: local:rw,remote:r
         run: pnpm typecheck
 
+      - name: sccache stats
+        if: always() && env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
+
       - name: Format
         run: pnpm format:check
 
@@ -261,16 +290,17 @@ jobs:
 
       # The Tauri pack and rehearsal scripts (vpk-args, pe-imports, the WebView2 pin, the bridge
       # feeds) have no other CI run: desktop-ci's "Test repo scripts" globs only scripts/*.test.mjs,
-      # so a pack check could lose its test unnoticed.
-      - name: Release and rehearsal script tests
-        run: node --test scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs
+      # so a pack check could lose its test unnoticed. The perf budget gate (#3558) reads the
+      # launch-bench report, so its tests run here too.
+      - name: Release, rehearsal and perf script tests
+        run: node --test scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs scripts/perf/*.test.mjs
 
   # The 1069 jsdom test files took 17 minutes in one vitest run on a 4-vCPU runner, the longest job
   # of the fast tier once Rust CI went Linux-only. Three shards keep each under the Linux e2e build.
   renderer-tests:
     name: Renderer tests (${{ matrix.shard }}/3)
     needs: plan
-    if: ${{ !cancelled() && (needs.plan.outputs.post_merge || 'false') == 'false' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
+    if: ${{ !cancelled() && (needs.plan.outputs.post_merge || 'false') == 'false' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && ((github.event.action != 'labeled' && !(github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) || (github.event.action == 'labeled' && github.base_ref != 'main' && github.event.label.name == 'full-ci')) }}
     runs-on: ubuntu-22.04
     timeout-minutes: 40
     strategy:
@@ -313,25 +343,30 @@ jobs:
   # break them), and only when the diff can change app behavior. Full: every leg the plan job lists
   # (no Apple Silicon in the merge queue, no Intel except on main and dispatch).
   # Entries that name an existing `platform` add their keys to that platform's legs. Each leg
-  # builds and then tests on its own runner, so a platform waits only for itself and a macOS
-  # platform takes one runner slot per variant: `Build debug` also runs the launch smoke and the
-  # no-driver smoke, `Build e2e` also runs the E2E specs. linux-arm64 builds the artifacts the
-  # arm64 Ubuntu VM runs (tart; the vm-repro skill downloads its e2e one); it has no smoke or
-  # specs. macos-x64 has no e2e leg: nothing downloads it. The sharded e2e platforms (linux-x64,
-  # windows-x64) build in e2e-build instead, with these steps, and run their specs in the e2e job.
+  # builds and then tests on its own runner, so a platform waits only for itself: `Build debug`
+  # also runs the launch smoke and the no-driver smoke, `Build e2e` (windows-arm64) also runs the
+  # E2E specs. linux-arm64 builds the artifacts the arm64 Ubuntu VM runs (tart; the vm-repro skill
+  # downloads its e2e one); it has no smoke or specs. macos-x64 has no e2e leg: nothing downloads
+  # it. The sharded e2e platforms (linux-x64, windows-x64, macos-arm64) build in e2e-build-<os>
+  # instead, with these steps, and run their specs in the e2e-<os> job.
   build:
     name: Build ${{ matrix.variant }} (${{ matrix.platform }})
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
       # Built by the plan job (see "Build the build matrix"). The fallback is the fast tier, for a plan
       # job that failed.
       matrix: ${{ fromJSON(needs.plan.outputs.build_matrix || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"debug"}]}') }}
-    env:
+    env: &build-env
       VITE_MEMRY_DEV_API_PROXY: '1'
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -C link-arg=-fuse-ld=mold
     defaults:
       run:
         shell: bash
@@ -364,6 +399,12 @@ jobs:
           packages: >-
             libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
 
+      - name: Install mold (Linux x64)
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
       - name: Setup Rust
         id: rust
         uses: dtolnay/rust-toolchain@stable
@@ -393,6 +434,12 @@ jobs:
       # "Peer disconnected"); this caches it, fetches it with retries and sets SODIUM_DIST_DIR.
       - name: libsodium archives
         uses: ./.github/actions/libsodium-dist
+
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
@@ -431,6 +478,10 @@ jobs:
           esac
           node scripts/fetch-pdfium.mjs --target "$target"
 
+      - name: sccache stats
+        if: env.RUSTC_WRAPPER == 'sccache'
+        run: sccache --show-stats
+
       - name: Locate binary
         id: binary
         run: |
@@ -450,14 +501,17 @@ jobs:
 
       # A build without the `e2e` cargo feature, as a release is, started the way a test starts
       # the app (`MEMRY_E2E=1`, a driver port), must not listen, must not log a driver and must
-      # carry no `e2e_` command.
+      # carry no `e2e_` command and no model host override (`download::model_host`, which the
+      # e2e model leg checks is in the e2e build).
       - name: No e2e command in the binary
         if: matrix.variant == 'debug' && contains(fromJSON('["macos-arm64","windows-x64","linux-x64"]'), matrix.platform)
         run: |
-          if grep -c e2e_request_quit "${{ steps.binary.outputs.path }}" | grep -qv '^0$'; then
-            echo "the binary carries e2e_request_quit"
-            exit 1
-          fi
+          for needle in e2e_request_quit MEMRY_MODEL_BASE_URL; do
+            if grep -c "$needle" "${{ steps.binary.outputs.path }}" | grep -qv '^0$'; then
+              echo "the binary carries $needle"
+              exit 1
+            fi
+          done
 
       - name: Launch smoke (carries no driver)
         timeout-minutes: 5
@@ -489,8 +543,8 @@ jobs:
           path: ${{ steps.stage.outputs.dir || steps.binary.outputs.path }}
           retention-days: 14
 
-      # The spec steps below run in a build leg without `shards` (macos-arm64, windows-arm64) and in
-      # each e2e leg; e2e-build (these steps with `shards`) only builds and uploads.
+      # The spec steps below run in a build leg without `shards` (windows-arm64) and in
+      # each e2e leg; e2e-build-* (these steps with `shards` and no `shard`/`multi`) only builds and uploads.
       - &harness-tests
         name: Harness unit tests
         if: matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard == 1)
@@ -502,7 +556,7 @@ jobs:
       # writes those too. The harness copies the dump of an app that died under it (#3967).
       - &wer-dumps
         name: WER local dumps (Windows)
-        if: matrix.variant == 'e2e' && runner.os == 'Windows' && (!matrix.shards || matrix.shard)
+        if: matrix.variant == 'e2e' && runner.os == 'Windows' && (!matrix.shards || matrix.shard || matrix.multi)
         shell: pwsh
         run: |
           $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Memrynote.exe'
@@ -515,7 +569,7 @@ jobs:
       # password. Every other OS has its keychain already.
       - &e2e-specs
         name: E2E specs
-        if: matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && runner.os != 'Linux' && (!matrix.shards || matrix.shard)
+        if: matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && runner.os != 'Linux' && (!matrix.shards || matrix.shard || matrix.multi)
         env:
           MEMRY_E2E_BINARY: ${{ github.workspace }}/${{ steps.binary.outputs.path }}
           MEMRY_E2E_WER_DUMPS: ${{ runner.os == 'Windows' && format('{0}\wer-dumps', runner.temp) || '' }}
@@ -523,27 +577,39 @@ jobs:
           MEMRY_E2E_FILE_TEXT: ${{ matrix.platform == 'windows-arm64' && '1' || '' }}
           # One app per vCPU: 4 on the Windows runners, 2 on the 3-vCPU macOS runner.
           MEMRY_E2E_WORKERS: ${{ runner.os == 'Windows' && '4' || '2' }}
-          SHARD: ${{ matrix.shard && format('--shard={0}/{1}', matrix.shard, matrix.shards) || '' }}
-        # The two-device spec runs once, in the last shard (the lightest of wdio's count split).
+          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
+          MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
         run: |
-          pnpm --filter @memry/desktop-tauri test:e2e ${SHARD:+"$SHARD"}
-          if [ "${{ matrix.shard || 1 }}" = "${{ matrix.shards || 1 }}" ]; then pnpm --filter @memry/desktop-tauri test:e2e:multi; fi
+          if [ -n "$MULTI_ONLY" ]; then
+            pnpm --filter @memry/desktop-tauri test:e2e:multi
+          elif [ -n "$MEMRY_E2E_SHARD" ]; then
+            pnpm --filter @memry/desktop-tauri test:e2e
+          else
+            pnpm --filter @memry/desktop-tauri test:e2e
+            pnpm --filter @memry/desktop-tauri test:e2e:multi
+          fi
 
       - &e2e-specs-linux
         name: E2E specs (Linux)
-        if: matrix.variant == 'e2e' && matrix.platform == 'linux-x64' && (!matrix.shards || matrix.shard)
+        if: matrix.variant == 'e2e' && matrix.platform == 'linux-x64' && (!matrix.shards || matrix.shard || matrix.multi)
         env:
           MEMRY_E2E_BINARY: ${{ github.workspace }}/${{ steps.binary.outputs.path }}
-          # One app per vCPU. The 48 specs hold ~15 minutes of app time; two workers took ~10.
+          # One app per vCPU.
           MEMRY_E2E_WORKERS: '4'
           # Every app gets an Xvfb of its own with the X input focus, as a user's window has.
           # On the shared display no window is focused and `document.hasFocus()` is false, and
           # WebKitGTK then collapses a contenteditable selection (#3967).
           MEMRY_E2E_DISPLAY_PER_APP: '1'
-          SHARD: ${{ matrix.shard && format('--shard={0}/{1}', matrix.shard, matrix.shards) || '' }}
+          MEMRY_E2E_SHARD: ${{ matrix.shard && format('{0}/{1}', matrix.shard, matrix.shards) || '' }}
+          MULTI_ONLY: ${{ matrix.multi && '1' || '' }}
         run: |
-          specs="pnpm --filter @memry/desktop-tauri test:e2e${SHARD:+ $SHARD}"
-          if [ "${{ matrix.shard || 1 }}" = "${{ matrix.shards || 1 }}" ]; then specs="$specs && pnpm --filter @memry/desktop-tauri test:e2e:multi"; fi
+          if [ -n "$MULTI_ONLY" ]; then
+            specs="pnpm --filter @memry/desktop-tauri test:e2e:multi"
+          elif [ -n "$MEMRY_E2E_SHARD" ]; then
+            specs="pnpm --filter @memry/desktop-tauri test:e2e"
+          else
+            specs="pnpm --filter @memry/desktop-tauri test:e2e && pnpm --filter @memry/desktop-tauri test:e2e:multi"
+          fi
           # -noreset: by default Xvfb resets when its last client disconnects and closes every
           # client still in connection setup. An app connecting then panics in GTK init with exit
           # 101; each wdio run hit this when `onPrepare` killed its probe app (#3947).
@@ -554,54 +620,52 @@ jobs:
 
       - &purge-keychain
         name: Purge leaked e2e keychain items
-        if: always() && matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard)
+        if: always() && matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard || matrix.multi)
         run: pnpm --filter @memry/desktop-tauri keychain:purge-e2e || true
 
       - &upload-results
         name: Upload e2e results
-        if: always() && matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard)
+        if: always() && matrix.variant == 'e2e' && matrix.platform != 'linux-arm64' && (!matrix.shards || matrix.shard || matrix.multi)
         uses: actions/upload-artifact@v4
         with:
-          name: e2e-results-${{ matrix.platform }}${{ matrix.shard && format('-{0}', matrix.shard) || '' }}
+          name: e2e-results-${{ matrix.platform }}${{ matrix.multi && '-multi' || (matrix.shard && format('-{0}', matrix.shard) || '') }}
           path: apps/desktop-tauri/test-results/e2e
           if-no-files-found: ignore
           retention-days: 7
 
-  # The e2e app of each sharded platform, built once (the build job's steps; its spec steps skip a
-  # leg with `shards`) and uploaded as memry-tauri-e2e-<platform>, the artifact the e2e legs and the
-  # vm-repro skill download.
-  e2e-build:
+  # Per-OS e2e build -> e2e shards chains so Linux shards start immediately after the Linux build
+  # instead of waiting for Windows.
+  e2e-build-linux:
     name: Build e2e (${{ matrix.platform }})
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || ((needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e == 'true')) }}
+    if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || ((needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_linux_any == 'true')) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_matrix || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":4}]}') }}
-    env:
-      VITE_MEMRY_DEV_API_PROXY: '1'
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8}]}') }}
+    env: *build-env
     defaults:
       run:
         shell: bash
     steps: *build-steps
 
-  # The e2e specs of a sharded platform, `shard` of `shards`, against the app e2e-build uploaded. It
-  # waits only for e2e-build, not for the debug and arm64 legs of build. A failed or cancelled
-  # e2e-build makes the gate fail; the gate also fails when e2e-build passed and this job did not.
-  e2e:
-    name: E2E specs ${{ matrix.shard }}/${{ matrix.shards }} (${{ matrix.platform }})
-    needs: [plan, e2e-build]
-    if: ${{ !cancelled() && needs.e2e-build.result == 'success' }}
+  e2e-linux:
+    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-linux]
+    if: ${{ !cancelled() && needs.e2e-build-linux.result == 'success' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.e2e_matrix || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":4,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":4,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":4,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":4,"shard":4}]}') }}
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_linux || '{"include":[{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":1},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":2},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":3},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":4},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":5},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":6},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":7},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"shard":8},{"platform":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu","variant":"e2e","shards":8,"multi":true}]}') }}
     defaults:
       run:
         shell: bash
-    steps:
+    steps: &e2e-steps
       - *checkout
       - *setup-pnpm
       - *setup-node
@@ -633,13 +697,291 @@ jobs:
       - *purge-keychain
       - *upload-results
 
+  e2e-build-windows:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_windows_any == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_windows) }}
+    env: *build-env
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
+
+  e2e-windows:
+    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-windows]
+    if: ${{ !cancelled() && needs.e2e-build-windows.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_windows) }}
+    defaults:
+      run:
+        shell: bash
+    steps: *e2e-steps
+
+  # macOS shards since its 171 specs took 75-77 min in one job with 2 apps on the 3-vCPU runner and
+  # ran past the 90-min limit with the ~11-min build (run 46405473795).
+  e2e-build-macos:
+    name: Build e2e (${{ matrix.platform }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && (needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') && needs.plan.outputs.e2e_macos_any == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_build_macos) }}
+    env: *build-env
+    defaults:
+      run:
+        shell: bash
+    steps: *build-steps
+
+  e2e-macos:
+    name: E2E ${{ matrix.multi && 'multi' || format('specs {0}/{1}', matrix.shard, matrix.shards) }} (${{ matrix.platform }})
+    needs: [plan, e2e-build-macos]
+    if: ${{ !cancelled() && needs.e2e-build-macos.result == 'success' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.e2e_macos) }}
+    defaults:
+      run:
+        shell: bash
+    steps: *e2e-steps
+
+  # The specs that need the real models (#3540, #3541): semantic search and similar notes on the
+  # embedding model, and local transcription on Whisper. Its own job, so the 8 Linux shards keep
+  # their time: it builds the e2e app and a memry-ml-worker with `embed` and `transcribe` beside it,
+  # and seeds the models from e2e/models.lock (pinned revisions, sha256 checked; cached under the
+  # lock's hash). The tier runs it for a diff that can change search, embeddings or voice (tier.sh
+  # `e2e_models`), and on the 6-hourly schedule of feat/tauri-v2.
+  e2e-models:
+    name: E2E model specs (linux-x64)
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.paths == 'true' && needs.plan.outputs.e2e_models == 'true' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    # The linux-x64 values of *build-env, so the cargo flags match the e2e build's.
+    env:
+      VITE_MEMRY_DEV_API_PROXY: '1'
+      RUSTFLAGS: -D warnings
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER: clang
+      CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS: -D warnings -C link-arg=-fuse-ld=mold
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with: *lean-checkout
+
+      - name: Free disk space
+        uses: ./.github/actions/free-disk
+
+      - name: Setup pnpm
+        uses: ./.github/actions/setup-pnpm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install Linux system libraries
+        uses: ./.github/actions/apt-install
+        timeout-minutes: 12
+        with:
+          packages: >-
+            libwebkit2gtk-4.1-dev libsoup-3.0-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libsecret-1-dev libfontconfig1-dev patchelf xvfb gnome-keyring dbus-x11 python3-gi
+
+      - name: Install mold
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mold
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        timeout-minutes: 5
+        with:
+          toolchain: '1.98.1'
+
+      - name: libsodium archives
+        uses: ./.github/actions/libsodium-dist
+
+      # memry-ml links ONNX Runtime statically (crates/AGENTS.md, ONNX Runtime).
+      - name: ONNX Runtime static library
+        uses: ./.github/actions/ort-static
+        with:
+          token: ${{ github.token }}
+
+      - name: Cache cargo
+        id: cargo-cache
+        uses: Swatinem/rust-cache@v2
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 3
+        with:
+          workspaces: crates
+          key: ubuntu-22.04-checks-lint-and-test
+          add-job-id-key: false
+          save-if: false
+
+      - name: Drop a partial cargo cache
+        if: steps.cargo-cache.outcome == 'failure'
+        run: rm -rf crates/target "$HOME/.cargo/registry/cache" "$HOME/.cargo/registry/index" "$HOME/.cargo/git/db"
+
+      - name: sccache
+        uses: ./.github/actions/sccache
+        with:
+          access-key-id: ${{ secrets.SCCACHE_R2_ACCESS_KEY_ID }}
+          secret-access-key: ${{ secrets.SCCACHE_R2_SECRET_ACCESS_KEY }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+
+      - name: Build (e2e)
+        env:
+          VITE_MEMRY_E2E: '1'
+        run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --features e2e --config src-tauri/tauri.e2e.conf.json
+
+      # The other half of `No e2e command in the binary`: the string that step must not find is in
+      # an e2e build, so that step would see it if the override leaked into a build without `e2e`.
+      - name: The e2e build carries the model host override
+        run: grep -q MEMRY_MODEL_BASE_URL crates/target/debug/memrynote
+
+      # Built from crates/ so its .cargo/config.toml (whisper.cpp's `[env]`) applies; it lands beside
+      # the app in crates/target/debug, where a dev build looks for it. pdfium for the `pdf` feature
+      # the binary requires goes under the checkout's resources (`resource_dir`, ml_worker.rs).
+      - name: Build memry-ml-worker (embed, transcribe) and fetch pdfium
+        run: |
+          (cd crates && cargo build -p memry-ml-worker --bin memry-ml-worker --no-default-features --features pdf,embed,transcribe)
+          node scripts/fetch-pdfium.mjs --target linux-x64
+
+      - name: Restore the models
+        id: models-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/e2e-models
+          key: e2e-models-${{ hashFiles('apps/desktop-tauri/e2e/models.lock') }}
+
+      # Downloads only on a cache miss; checks every file against its pin either way.
+      - name: Fetch and check the models
+        working-directory: ${{ runner.temp }}/
+        run: |
+          grep -v '^#' "$GITHUB_WORKSPACE/apps/desktop-tauri/e2e/models.lock" | while read -r sum size repo revision file; do
+            dest="e2e-models/$repo/$file"
+            if [ ! -f "$dest" ]; then
+              mkdir -p "$(dirname "$dest")"
+              curl -fsSL --retry 3 -o "$dest" "https://huggingface.co/$repo/resolve/$revision/$file"
+            fi
+            if [ "$(stat -c %s "$dest")" != "$size" ] || [ "$(sha256sum "$dest" | cut -d' ' -f1)" != "$sum" ]; then
+              echo "::error::$repo/$file does not match its pin in e2e/models.lock"
+              exit 1
+            fi
+          done
+
+      - name: Save the models
+        if: steps.models-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/feat/tauri-v2'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/e2e-models
+          key: e2e-models-${{ hashFiles('apps/desktop-tauri/e2e/models.lock') }}
+
+      - name: E2E model specs
+        env:
+          MEMRY_E2E_BINARY: ${{ github.workspace }}/crates/target/debug/memrynote
+          MEMRY_E2E_WORKERS: '2'
+          MEMRY_E2E_DISPLAY_PER_APP: '1'
+          # A missing worker or model fails the semantic specs instead of skipping them.
+          MEMRY_E2E_SEMANTIC: '1'
+          MEMRY_E2E_MODEL_DIR: ${{ runner.temp }}/e2e-models/onnx-community/embeddinggemma-2-ONNX
+          MEMRY_TEST_WHISPER_MODEL: ${{ runner.temp }}/e2e-models/ggerganov/whisper.cpp/ggml-small.bin
+        run: |
+          # Both specs are required: a renamed or deleted one fails the leg instead of shrinking it.
+          specs=""
+          for spec in e2e/specs/notes/semantic-search.e2e.ts e2e/specs/voice-capture.e2e.ts; do
+            if [ ! -f "apps/desktop-tauri/$spec" ]; then
+              echo "::error::apps/desktop-tauri/$spec is missing: the model leg requires it (update this list, the case list below and e2e_models_pattern in .github/actions/ci-tier/tier.sh)"
+              exit 1
+            fi
+            specs="$specs --spec $spec"
+          done
+          dbus-run-session -- bash -c "
+            echo '' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            xvfb-run -a -s '-screen 0 1920x1080x24 -noreset' pnpm --filter @memry/desktop-tauri test:e2e $specs
+          "
+
+      # A model case that skipped would pass the step above: each must have run and passed.
+      - name: Every model case ran
+        working-directory: apps/desktop-tauri
+        run: |
+          failed=0
+          while IFS='|' read -r spec title; do
+            line=$(grep -hF "name=\"$title\"" test-results/e2e/*.xml || true)
+            if [ -z "$line" ] || grep -qE '<skipped/>|<failure' <<<"$line"; then
+              echo "::error::$spec: '$title' did not run and pass"
+              failed=1
+            else
+              echo "ran: $title"
+            fi
+          done <<'EOF'
+          e2e/specs/notes/semantic-search.e2e.ts|a note is found by meaning with no shared word
+          e2e/specs/notes/semantic-search.e2e.ts|the similar notes list shows a note on the same topic
+          e2e/specs/notes/semantic-search.e2e.ts|a failed model download backs off before the next load
+          e2e/specs/voice-capture.e2e.ts|the local model transcribes the recording
+          e2e/specs/voice-capture.e2e.ts|a voice memo lands in the inbox and is transcribed
+          EOF
+          exit "$failed"
+
+      - name: Purge leaked e2e keychain items
+        if: always()
+        run: pnpm --filter @memry/desktop-tauri keychain:purge-e2e || true
+
+      - name: Upload e2e results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results-linux-x64-models
+          path: apps/desktop-tauri/test-results/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The one check name a ruleset requires for this workflow (merge queue, #3517). Matrix legs and
   # fast/full tiers change which jobs exist; this name does not. A skipped job counts as passed.
   # Runs only for feat/tauri-v2, the PRs stacked on it and the merge queue, so main and its PRs see
   # no new check.
   gate:
     name: Desktop Tauri CI gate
-    needs: [plan, static, renderer-tests, build, e2e-build, e2e]
+    needs:
+      [
+        plan,
+        static,
+        renderer-tests,
+        build,
+        e2e-build-linux,
+        e2e-linux,
+        e2e-build-windows,
+        e2e-windows,
+        e2e-build-macos,
+        e2e-macos,
+        e2e-models
+      ]
     # Skipped (not red) in noop runs: the merge queue is the authoritative gate.
     if: ${{ always() && !((github.event.action == 'labeled' && !(github.base_ref != 'main' && github.event.label.name == 'full-ci')) || (github.event.action == 'opened' && github.base_ref != 'main' && contains(github.event.pull_request.labels.*.name, 'full-ci'))) && (github.event_name == 'merge_group' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main') || github.ref == 'refs/heads/feat/tauri-v2') }}
     runs-on: ubuntu-22.04
@@ -657,14 +999,20 @@ jobs:
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
           DETECT_RESULT: ${{ needs.plan.result }}
-          E2E_BUILD_RESULT: ${{ needs.e2e-build.result }}
-          E2E_RESULT: ${{ needs.e2e.result }}
+          E2E_BUILD_LINUX_RESULT: ${{ needs.e2e-build-linux.result }}
+          E2E_LINUX_RESULT: ${{ needs.e2e-linux.result }}
+          E2E_BUILD_WINDOWS_RESULT: ${{ needs.e2e-build-windows.result }}
+          E2E_WINDOWS_RESULT: ${{ needs.e2e-windows.result }}
+          E2E_BUILD_MACOS_RESULT: ${{ needs.e2e-build-macos.result }}
+          E2E_MACOS_RESULT: ${{ needs.e2e-macos.result }}
         run: |
           echo "needed job results: $RESULTS"
           # A skipped detection job (a noop `labeled` or `opened` run) must not read as a pass.
           if [ "$DETECT_RESULT" != success ]; then echo "::error::plan job result was $DETECT_RESULT"; exit 1; fi
           case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
-          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_RESULT" "$E2E_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_LINUX_RESULT" "$E2E_LINUX_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_WINDOWS_RESULT" "$E2E_WINDOWS_RESULT"
+          bash .github/actions/ci-tier/e2e-gate.sh "$E2E_BUILD_MACOS_RESULT" "$E2E_MACOS_RESULT"
 
   # A failed scheduled run opens (or comments on) one issue: nothing else reads its result. Write access
   # to issues only, and no checkout, so nothing from the repo runs with it.

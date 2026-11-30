@@ -5,17 +5,16 @@
 //! `stopVaultAgentServices` around `AgentRuntime.install` and `killAll` (`runtime.ts:327-345`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 
-use async_trait::async_trait;
 use serde::Serialize;
 use serde_json::Value;
+use tokio::runtime::Handle;
 
 use super::turns::{KillBackend, TrackedBackend, Turn, TurnError, Turns};
 use super::write_gate::{AgentWriteGate, GateHost};
-use crate::agent::mcp::{
-    CallContext, ToolError, ToolErrorCode, ToolRegistry, ToolReply, VaultToolHost,
-};
+use crate::agent::mcp::{McpEndpoint, McpServer, ToolRegistry};
+use crate::agent::store::AgentStore;
 use crate::session::{OpenVault, Session};
 use crate::shell::shutdown::StepFn;
 
@@ -24,6 +23,9 @@ pub struct VaultAgent {
     registry: Arc<ToolRegistry>,
     gate: Arc<AgentWriteGate>,
     turns: Arc<Turns>,
+    store: Option<Arc<AgentStore>>,
+    /// The vault MCP server over `registry`, taken by [`Self::shutdown`].
+    mcp: Mutex<Option<McpServer>>,
 }
 
 impl VaultAgent {
@@ -36,7 +38,50 @@ impl VaultAgent {
             registry,
             turns: Turns::new(Arc::clone(&gate)),
             gate,
+            store: None,
+            mcp: Mutex::default(),
         }
+    }
+
+    /// Serves the registry on a loopback MCP server for the agent's life
+    /// (`startAgentMcpLifecycle`). A server that fails to bind leaves the agent without one, and
+    /// a CLI turn then fails as Electron's does with no server running.
+    fn serve_mcp(&self, runtime: &Handle) {
+        let _context = runtime.enter();
+        match McpServer::start(Arc::clone(&self.registry)) {
+            Ok(server) => *lock(&self.mcp) = Some(server),
+            Err(error) => {
+                tracing::warn!(scope = "AgentMcp", %error, "MCP server failed to start");
+            }
+        }
+    }
+
+    /// `getPublicStatus`: the URL and bearer of this agent's server, `None` once it stopped.
+    pub fn mcp_endpoint(&self) -> Option<McpEndpoint> {
+        lock(&self.mcp).as_ref().map(|server| McpEndpoint {
+            url: server.url().to_owned(),
+            token: server.token(),
+        })
+    }
+
+    /// `rotateToken`: mints a new bearer for this agent's server and returns the endpoint with
+    /// it; the previous bearer is refused from the next request on. `None` once it stopped.
+    pub fn rotate_mcp_token(&self) -> Option<McpEndpoint> {
+        lock(&self.mcp).as_ref().map(|server| McpEndpoint {
+            url: server.url().to_owned(),
+            token: server.rotate_token(),
+        })
+    }
+
+    /// The vault's conversations and messages, which the chat commands read and its turns write.
+    /// An agent without them runs tools but no chat.
+    pub fn with_store(mut self, store: Arc<AgentStore>) -> Self {
+        self.store = Some(store);
+        self
+    }
+
+    pub fn store(&self) -> Option<&Arc<AgentStore>> {
+        self.store.as_ref()
     }
 
     pub fn vault_id(&self) -> &str {
@@ -64,26 +109,19 @@ impl VaultAgent {
         self.turns.cancel(conversation_id);
     }
 
-    /// Kills every backend, revokes every grant, denies every card and takes the gate out of
-    /// the registry. Idempotent.
+    /// Kills every backend, revokes every grant, denies every card, stops the MCP server and
+    /// takes the gate out of the registry. Idempotent.
     pub fn shutdown(&self) {
         self.turns.shutdown();
+        drop(lock(&self.mcp).take());
         self.registry.set_write_gate(None);
     }
 }
 
-/// The registry's host until the vault tools land with `DesktopToolHost` (Step 28c4). Nothing
-/// calls the registry before then: no MCP server or turn runs yet.
-pub struct ToolsNotPorted;
-
-#[async_trait]
-impl VaultToolHost for ToolsNotPorted {
-    async fn call(&self, tool: &str, _: Value, _: &CallContext) -> Result<ToolReply, ToolError> {
-        Err(ToolError::new(
-            ToolErrorCode::Internal,
-            format!("{tool} is not available in this build yet."),
-        ))
-    }
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// What `agent_get_tool_call` serves for a card on screen: the arguments the all-window event
@@ -100,6 +138,8 @@ pub type AgentFactory = Arc<dyn Fn(&OpenVault) -> Option<VaultAgent> + Send + Sy
 pub struct AgentService {
     factory: AgentFactory,
     current: Mutex<Option<Arc<VaultAgent>>>,
+    /// Set by [`Self::serve_mcp`]: the runtime each agent's MCP server runs on.
+    mcp: OnceLock<Handle>,
     /// Set by `stop-chat-server`: the app is quitting and no use starts an agent again.
     quitting: AtomicBool,
 }
@@ -109,14 +149,20 @@ impl AgentService {
         Arc::new(Self {
             factory,
             current: Mutex::new(None),
+            mcp: OnceLock::new(),
             quitting: AtomicBool::new(false),
         })
     }
 
+    /// From here on every agent this service starts serves its registry on a loopback MCP
+    /// server on `runtime`, for the CLI backends and external clients, and stops it with the
+    /// agent. Call it before the first use.
+    pub fn serve_mcp(&self, runtime: Handle) {
+        let _ = self.mcp.set(runtime);
+    }
+
     fn current_slot(&self) -> MutexGuard<'_, Option<Arc<VaultAgent>>> {
-        self.current
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        lock(&self.current)
     }
 
     /// Shuts the agent down on every close (a switch closes first). Register it after the
@@ -147,7 +193,14 @@ impl AgentService {
                 if let Some(agent) = slot.as_ref().filter(|a| a.vault_id == open.vault_id) {
                     return Some(Arc::clone(agent));
                 }
-                let agent = (self.factory)(open).map(Arc::new);
+                // The server starts here, under the lifecycle queue and the slot, so a close
+                // either runs before it (no agent) or after the install (it stops the server).
+                let agent = (self.factory)(open).map(|agent| {
+                    if let Some(runtime) = self.mcp.get() {
+                        agent.serve_mcp(runtime);
+                    }
+                    Arc::new(agent)
+                });
                 if let Some(previous) = std::mem::replace(&mut *slot, agent.clone()) {
                     previous.shutdown();
                 }

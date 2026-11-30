@@ -317,7 +317,7 @@ jobs:
           # Info.plist and the binary read the same config.version; x64 codegen drops the binary's literal, so no byte grep.
           [ "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION" ] || { echo "::error::Info.plist does not carry $VERSION"; exit 1; }
 
-      - name: The worker and pdfium are signed with the hardened runtime, the app's Team ID and no entitlements
+      - name: The worker, the CLI and pdfium are signed with the hardened runtime, the app's Team ID and no entitlements
         run: |
           set -euo pipefail
           contents=pack/MemryNote.app/Contents
@@ -325,13 +325,16 @@ jobs:
           [[ "$team" =~ ^[A-Z0-9]{10}$ ]] || { echo "::error::the main binary has no Team ID"; exit 1; }
           # The control: the main binary keeps the app's entitlements, so the check below can see keys.
           codesign -d --entitlements - --xml "$contents/MacOS/MemryNote" | grep -q '<key>' || { echo "::error::the main binary has no entitlements"; exit 1; }
-          for file in "$contents/MacOS/memry-ml-worker" "$contents/Resources/pdfium/libpdfium.dylib"; do
+          for file in "$contents/MacOS/memry-ml-worker" "$contents/MacOS/memrynote-cli" "$contents/Resources/pdfium/libpdfium.dylib"; do
             codesign -dv --verbose=2 "$file" 2>&1 | tee "$RUNNER_TEMP/codesign.txt"
             grep -qxF "TeamIdentifier=$team" "$RUNNER_TEMP/codesign.txt" || { echo "::error::$file is not signed by the app's team"; exit 1; }
             grep -qE '^CodeDirectory .*flags=.*runtime' "$RUNNER_TEMP/codesign.txt" || { echo "::error::$file lacks the hardened runtime"; exit 1; }
             entitlements="$(codesign -d --entitlements - --xml "$file")"
             if [[ "$entitlements" == *'<key>'* ]]; then echo "::error::$file has entitlements: $entitlements"; exit 1; fi
           done
+
+      - name: The EventKit helper is signed with the hardened runtime, the app's Team ID and the calendars entitlement only
+        run: node scripts/release/assert-eventkit-signature.mjs pack/MemryNote.app
 
       - name: The bundled worker opens a PDF with the bundled pdfium
         run: node scripts/release/smoke-worker.mjs pack/MemryNote.app macos crates/memry-ml-worker/tests/fixtures/two-pages.pdf
@@ -384,6 +387,7 @@ jobs:
           codesign -d --entitlements - "$app"
           worker_entitlements="$(codesign -d --entitlements - --xml "$app/Contents/MacOS/memry-ml-worker")"
           if [[ "$worker_entitlements" == *'<key>'* ]]; then echo "::error::the packed worker has entitlements"; exit 1; fi
+          node scripts/release/assert-eventkit-signature.mjs "$app"
           plutil -p "$app/Contents/Info.plist"
           [ "$(lipo -archs "$app/Contents/MacOS/MemryNote")" = "${{ matrix.lipo }}" ] || { echo "::error::the main binary is not ${{ matrix.lipo }}"; exit 1; }
           spctl -a -vv "$app" 2>&1 | tee "$RUNNER_TEMP/spctl.txt"

@@ -1,6 +1,7 @@
 //! Device-local rows of the import that are no sync records: an Inbox capture's tags, its
 //! pending file upload and its background jobs (Step 27), and the events of a calendar feed
-//! each device fetches itself (spec 007 §5 F1). Nothing here reaches `sync_items` or the outbox.
+//! each device fetches itself (spec 007 §5 F1), and the calendars of a device-only provider.
+//! Nothing here reaches `sync_items` or the outbox.
 //! Also Electron's local settings rows into `local_settings` and the two `meta` keys Electron
 //! keeps in its settings table. Neither syncs.
 
@@ -164,6 +165,24 @@ impl ImportWriter {
                     e.raw_payload,
                     e.modified_at,
                 ],
+            )
+            .map_err(failed)?;
+        }
+        tx.commit().map_err(failed)
+    }
+
+    /// Records the calendars of a provider whose sources never leave the device, as
+    /// `(provider, remote_id)`, so routing still finds their provider (`calendar_device_calendars`).
+    pub fn put_device_calendars(
+        &mut self,
+        calendars: &[(String, String)],
+    ) -> Result<(), StorageError> {
+        let tx = nested_tx::begin(&self.data).map_err(failed)?;
+        for (provider, remote_id) in calendars {
+            tx.execute(
+                "INSERT OR IGNORE INTO calendar_device_calendars (provider, remote_id)
+                 VALUES (?1, ?2)",
+                params![provider, remote_id],
             )
             .map_err(failed)?;
         }

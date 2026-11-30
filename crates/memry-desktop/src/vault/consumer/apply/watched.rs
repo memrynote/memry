@@ -1,13 +1,34 @@
 //! A watcher's change of a note's file, and the typing of the windows that have the note open
 //! (`editor::typing`).
 
-use super::super::rows::{Lane, RowStat};
+use std::sync::atomic::Ordering;
+
+use super::super::rows::{Lane, RowError, RowStat};
 use super::{Applier, SCOPE, Step};
 use crate::editor::BARRIER_WAIT;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::note_file::{large_file_class, record_large_file};
+use crate::vault::watch::VaultEvent;
 
 impl Applier {
+    /// The lane for `event`. The watcher reports a file again when told to forget it
+    /// ([`Step::no_lane`]), but not a removal, a move or a vault fact it settled already: those
+    /// wait for the lane.
+    pub(super) fn event_lane(&self, event: &VaultEvent) -> Result<Lane<'_>, Step> {
+        match event {
+            VaultEvent::Added { path, .. } | VaultEvent::Changed { path, .. } => {
+                (self.rows.lane_of(self.session)).map_err(|e| Step::no_lane(path, e))
+            }
+            other => (self.rows)
+                .lane_owed(self.session, other.kind(), &|| self.stopped())
+                .map_err(|_| Step::Done),
+        }
+    }
+
+    pub(in crate::vault::consumer) fn stopped(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
     /// A change that feeds the note's document waits for the typing of its windows first
     /// (`hold_typing`): before the lane, so a window that does not answer holds up no write of
     /// the rows, and dropped after the change applied, so a window hears the release after the
@@ -15,6 +36,7 @@ impl Applier {
     /// its row names asks no window: the app's own write, which the watcher reads as a change
     /// once its echo's record is gone, or a change applied already. Asked for
     /// those, a window refused the typing of every save of a note with an inline tag (#3967).
+    /// Either way the file is protected after, under the lane (`protected`).
     pub(super) fn watched_change(
         &self,
         mut lane: Lane<'_>,
@@ -24,6 +46,7 @@ impl Applier {
         modified_ms: i64,
     ) -> Step {
         if self.read_back(&mut lane, note_id, path, size) {
+            self.protected(path);
             return Step::Done;
         }
         drop(lane);
@@ -31,10 +54,13 @@ impl Applier {
             .editor
             .upgrade()
             .and_then(|editor| editor.hold_typing(note_id, BARRIER_WAIT));
-        let Ok(mut lane) = self.rows.lane_of(self.session) else {
-            return Step::Done;
+        let mut lane = match self.rows.lane_of(self.session) {
+            Ok(lane) => lane,
+            Err(error) => return Step::no_lane(path, error),
         };
-        self.changed(&mut lane, note_id, path, size, modified_ms, None)
+        let step = self.changed(&mut lane, note_id, path, size, modified_ms, None);
+        self.protected(path);
+        step
     }
 
     /// Whether the markdown file at `path` is the text the note's row names, as `changed` reads
@@ -76,5 +102,19 @@ pub(super) fn refresh_read_back(
     };
     if let Err(error) = lane.refresh(note_id, path, stat) {
         tracing::warn!(scope = SCOPE, note_id, "the row was not refreshed: {error}");
+    }
+}
+
+impl Step {
+    /// The file at `path` whose lane was not taken: a lane another process holds past the wait
+    /// is retried at the path, which the watcher then reports again; a closed vault's is done.
+    pub(in crate::vault::consumer) fn no_lane(path: &str, error: RowError) -> Self {
+        match error {
+            RowError::Busy => {
+                tracing::warn!(scope = SCOPE, path, "the file is retried: {error}");
+                Self::Retry(path.to_owned())
+            }
+            _ => Self::Done,
+        }
     }
 }

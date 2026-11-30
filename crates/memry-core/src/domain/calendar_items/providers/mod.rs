@@ -17,6 +17,10 @@ pub mod bindings;
 pub mod caldav;
 pub mod caldav_bound;
 pub mod google;
+pub mod google_conflict;
+pub mod google_discover;
+pub mod google_incremental;
+pub mod google_memry;
 pub mod ical_write;
 
 use std::collections::HashMap;
@@ -69,7 +73,9 @@ pub fn live_binding(
     .map_err(failed)
 }
 
-/// `findCalendarByRemoteId`: Google wins a collision.
+/// `findCalendarByRemoteId`: Google wins a collision. Desktop keeps a device-only provider's
+/// calendars (macOS Calendar) as source rows that never sync; here they are
+/// `calendar_device_calendars`.
 fn calendar_provider_for(
     conn: &Connection,
     remote_calendar_id: &str,
@@ -77,7 +83,9 @@ fn calendar_provider_for(
     let mut stmt = conn
         .prepare(
             "SELECT provider FROM calendar_sources WHERE kind = 'calendar' AND remote_id = ?1
-               AND archived_at IS NULL AND deleted_at IS NULL",
+               AND archived_at IS NULL AND deleted_at IS NULL
+             UNION ALL
+             SELECT provider FROM calendar_device_calendars WHERE remote_id = ?1",
         )
         .map_err(failed)?;
     let providers: Vec<String> = stmt
@@ -409,6 +417,18 @@ pub fn queue(conn: &Connection) -> Result<Vec<Queued>, StorageError> {
     .map_err(failed)
 }
 
+/// The item has a local change still to write out. A Google pull leaves such an item alone: its
+/// push carries the old ETag, meets the 412 and merges Google's copy then, so neither side's
+/// change is lost.
+pub fn queued(conn: &Connection, target: &Target) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM calendar_push_queue WHERE source_type = ?1 AND source_id = ?2)",
+        params![target.source_type, target.source_id],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
 /// Done (written, or nothing to write): off the queue.
 pub fn dequeue(conn: &Connection, target: &Target) -> Result<(), StorageError> {
     conn.execute(
@@ -476,14 +496,16 @@ pub fn mark_failed(conn: &Connection, target: &Target, error: &str) -> Result<()
 
 /// `applyProviderDelete`: the remote event of a bound item is gone. The
 /// Memry event is deleted, a task unscheduled; the binding retires. Bound
-/// reminders and inbox snoozes are left to desktop (§6 CL074).
+/// reminders and inbox snoozes are left to desktop (§6 CL074). True when a
+/// live Memry event was deleted.
 pub fn apply_remote_delete(
     conn: &Connection,
     target: &Target,
     binding_id: &str,
     device_id: &str,
     now_ms: i64,
-) -> Result<(), StorageError> {
+) -> Result<bool, StorageError> {
+    let mut deleted = false;
     match target.source_type.as_str() {
         "event" => {
             if crate::domain::calendar_items::write::live_payload(
@@ -499,6 +521,7 @@ pub fn apply_remote_delete(
                     device_id,
                     now_ms,
                 )?;
+                deleted = true;
             }
         }
         "task" => {
@@ -508,5 +531,6 @@ pub fn apply_remote_delete(
         _ => {}
     }
     bindings::record_delete(conn, binding_id, device_id, now_ms)?;
-    dequeue(conn, target)
+    dequeue(conn, target)?;
+    Ok(deleted)
 }

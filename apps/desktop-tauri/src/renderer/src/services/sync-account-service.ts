@@ -2,7 +2,8 @@ import type {
   DeviceRevokedEvent,
   LinkingApprovedEvent,
   LinkingRequestEvent,
-  SessionExpiredEvent
+  SessionExpiredEvent,
+  VaultRecoveryNeededEvent
 } from '@memry/contracts/ipc-events'
 import type {
   RepairDeviceKeysResult,
@@ -53,3 +54,8 @@ export const onLinkingApproved = (callback: (event: LinkingApprovedEvent) => voi
 
 export const onVaultBindingChanged = (callback: (state: VaultBindingState) => void): (() => void) =>
   subscribeToEvent(events.syncVaultBindingChangedEvent, callback)
+
+/** The master key cannot decrypt the account's data; the user restores it with the recovery phrase. */
+export const onVaultRecoveryNeeded = (
+  callback: (event: VaultRecoveryNeededEvent) => void
+): (() => void) => subscribeToEvent(events.syncVaultRecoveryNeededEvent, callback)

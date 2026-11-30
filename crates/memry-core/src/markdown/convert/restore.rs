@@ -139,7 +139,7 @@ pub fn doc_to_markdown<T: ReadTxn>(
     fragment: &str,
     options: &SerializeOptions,
 ) -> Option<SerializedBody> {
-    let canonical = serialize_canonical(txn, fragment, None)?;
+    let canonical = serialize_canonical(txn, fragment, env.callout_types, None)?;
     let Some(record) = read_markdown_source_record(txn) else {
         return done(canonical, SourceRestoreOutcome::NoRecord);
     };
@@ -149,8 +149,18 @@ pub fn doc_to_markdown<T: ReadTxn>(
     let source = record.source.clone();
     // A record from before #2741 sits beside a document whose parse dropped
     // every comment, so the source is read the same way.
-    let mut canonicalize =
-        |markdown: &str| canonical_markdown(env, markdown, options.note_path, record.html_comments);
+    // A record from before lossless blocks sits beside tables cut and quotes
+    // flattened the old way: read the same way, a cut row or a flat quote is
+    // unchanged and keeps the file's bytes.
+    let mut canonicalize = |markdown: &str| {
+        canonical_markdown(
+            env,
+            markdown,
+            options.note_path,
+            record.html_comments,
+            record.lossless_blocks,
+        )
+    };
     let restored = restore_markdown_source(&canonical, Some(&source), &mut canonicalize);
     if restored == source {
         return done(restored, SourceRestoreOutcome::Source);

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type React from 'react'
 import { AISettingsProvider } from '@/contexts/ai-settings-context'
+import { commands } from '../../../generated/bindings'
 import { QuickCapture } from './quick-capture'
 
 const mocks = vi.hoisted(() => ({
@@ -12,9 +13,9 @@ const mocks = vi.hoisted(() => ({
   ensureVoiceReady: vi.fn(),
   prepareAudio: vi.fn(),
   previewLink: vi.fn(),
-  close: vi.fn(),
+  windowClose: vi.fn(),
   resize: vi.fn(),
-  getClipboard: vi.fn(),
+  clipboardReadText: vi.fn(),
   openSettings: vi.fn()
 }))
 
@@ -214,7 +215,8 @@ describe('QuickCapture', () => {
       format: 'webm'
     })
     mocks.previewLink.mockResolvedValue({ title: 'Preview', domain: 'example.com' })
-    mocks.getClipboard.mockResolvedValue('')
+    mocks.clipboardReadText.mockResolvedValue('')
+    mocks.windowClose.mockResolvedValue(null)
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -231,18 +233,18 @@ describe('QuickCapture', () => {
         read: vi.fn().mockRejectedValue(new Error('no clipboard'))
       }
     })
+    vi.spyOn(commands, 'inboxPreviewLink').mockImplementation(mocks.previewLink)
+    vi.spyOn(commands, 'windowClose').mockImplementation(mocks.windowClose)
+    vi.spyOn(commands, 'shellClipboardReadText').mockImplementation(mocks.clipboardReadText)
     const api = (window as any).api
-    api.inbox = { previewLink: mocks.previewLink }
     api.quickCapture = {
-      close: mocks.close,
       resize: mocks.resize,
-      getClipboard: mocks.getClipboard,
       openSettings: mocks.openSettings
     }
   })
 
   it('prefills clipboard text and captures notes', async () => {
-    mocks.getClipboard.mockResolvedValue('Ship coverage\nwith focused tests')
+    mocks.clipboardReadText.mockResolvedValue('Ship coverage\nwith focused tests')
 
     render(<QuickCapture />)
     await act(async () => {
@@ -263,7 +265,21 @@ describe('QuickCapture', () => {
     )
 
     fireEvent.click(await screen.findByText('captured'))
-    expect(mocks.close).toHaveBeenCalled()
+    expect(mocks.windowClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes the window from the duplicate close button', async () => {
+    mocks.captureText.mockResolvedValue({
+      duplicate: true,
+      existingItem: { id: 'dup', title: 'Existing note', createdAt: '2026-01-01' }
+    })
+
+    render(<QuickCapture />)
+    fireEvent.change(screen.getByLabelText('quick input'), { target: { value: 'a thought' } })
+    fireEvent.click(screen.getByText('submit'))
+    fireEvent.click(await screen.findByText('close duplicate'))
+
+    expect(mocks.windowClose).toHaveBeenCalledTimes(1)
   })
 
   it('captures links, shows preview, and handles duplicate force capture', async () => {
@@ -481,7 +497,7 @@ describe('QuickCapture', () => {
     )
 
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(mocks.close).toHaveBeenCalled()
+    expect(mocks.windowClose).toHaveBeenCalledTimes(1)
   })
 
   it('blocks quick capture audio paths when AI is disabled', async () => {

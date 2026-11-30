@@ -14,6 +14,12 @@
 //! | a vault that is away keeps every queued upload               | `uploadFileState`                    |
 //! | a revival reupload waits for its vault                       | `uploadFileState`                    |
 //! | a revoked device stops the drain, no attempt counted         | `drainOutboxWith` (#3414)            |
+//! | an upload clears its queue row in either path form           | `onSaved` `clearUploadQueue`         |
+//! | an empty file is not offered again until it has bytes        | `queueUploadIfAbsent` (#5606)        |
+//! | a file over the limit is refused once until it changes       | `refuseUpload` (#5606)               |
+//! | a revived note queues only its file that was not refused     | `reuploadFreedAttachments` (#5606)   |
+//! | a sign-out keeps refusals, so the file is not offered again  | `device-local-state.ts:63` (#5756)   |
+//! | a file written before its refusal lands is offered again     | REVIEW-5908 refuse race              |
 
 #[allow(unused_imports)]
 use crate::http_fakes;
@@ -26,6 +32,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use tokio::sync::watch;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -36,20 +43,25 @@ use memry_core::domain::notes::{self, NewNote};
 use memry_core::protocol::account::DeviceSigner;
 use memry_core::protocol::attachments::{AttachmentError, SignerResolver};
 use memry_core::protocol::http::{ClientIdentity, HttpClient};
+use memry_core::seams::transport::{
+    HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
+};
 use memry_core::storage::Db;
 use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::holds::{NOTE_PROBE_DOMAIN, canvas_asset_holder_id, holder_id};
-use memry_core::sync::attachments::outbox::drain_uploads;
+use memry_core::sync::attachments::outbox::{MAX_CONCURRENT_UPLOADS, UploadDrain, drain_uploads};
 use memry_core::sync::attachments::plan::RELEASE_GRACE_MS;
 use memry_core::sync::attachments::queue::{
     DownloadFn, DownloadQueue, DownloadRequest, DownloadSource, QueueCleared, VaultFiles,
 };
+use memry_core::sync::attachments::records::record_uploaded;
 use memry_core::sync::attachments::release::{CanvasAsset, CanvasAssets, CanvasKept, release_due};
 use memry_core::sync::attachments::revival::{mark_revived, revived, settle_revived};
 use memry_core::sync::attachments::server::AttachmentServer;
 use memry_core::sync::attachments::store::releases::{self, ItemType};
 use memry_core::sync::attachments::store::{files, upload_queue};
 use memry_core::sync::attachments::transfer::{AttachmentTransfer, TransferError};
+use memry_core::sync::attachments::upload::MAX_ATTACHMENT_SIZE;
 use rusqlite::Connection;
 use serde_json::json;
 use support::{ScratchDb, hex_field, scratch_data_db, scratch_dir, str_field, vector_file};
@@ -76,6 +88,17 @@ impl TempVault {
 
     fn abs(&self, rel: &str) -> String {
         self.0.path().join(rel).to_string_lossy().into_owned()
+    }
+
+    /// A sparse file `extra` bytes over the upload limit: nothing reads it.
+    fn write_oversized(&self, rel: &str, extra: u64) {
+        self.write(rel, b"");
+        File::options()
+            .write(true)
+            .open(self.0.path().join(rel))
+            .unwrap()
+            .set_len(MAX_ATTACHMENT_SIZE + extra)
+            .unwrap();
     }
 
     /// Unmounts (`true`) or remounts the vault, as a removable or network
@@ -285,6 +308,7 @@ async fn a_duplicate_download_joins_the_running_one_and_takes_no_slot() {
         source: DownloadSource::Eager,
         size_hint: None,
         recency_hint: None,
+        seen: None,
     };
     let mut first = Box::pin(queue.enqueue(request("/v/attachments/note-1")));
     let mut elsewhere = Box::pin(queue.enqueue(request("/v/elsewhere")));
@@ -342,6 +366,7 @@ async fn a_cleared_queue_takes_no_failed_download_back() {
         source: DownloadSource::Eager,
         size_hint: None,
         recency_hint: None,
+        seen: None,
     };
     let mut running = Box::pin(queue.enqueue(request.clone()));
     poll_once(&mut running).await;
@@ -409,7 +434,7 @@ async fn a_revived_note_is_probed_before_its_file_is_queued() {
     assert_eq!((report.queued, report.freed), (1, 1));
     assert_eq!(
         queued(&db),
-        vec![("n1".to_owned(), vault.abs("attachments/n1/abc123-pic.png"))]
+        vec![("n1".to_owned(), "attachments/n1/abc123-pic.png".to_owned())]
     );
     assert!(references(&db, "n1").is_empty(), "the freed id is dropped");
     assert!(with(&db, revived).is_empty(), "the check settled");
@@ -488,7 +513,7 @@ async fn record_moves_survive_a_crash_before_the_reupload() {
     assert_eq!((report.queued, report.freed), (1, 1));
     assert_eq!(
         queued(&db),
-        vec![("n1".to_owned(), vault.abs("attachments/n1/abc123-new.png"))]
+        vec![("n1".to_owned(), "attachments/n1/abc123-new.png".to_owned())]
     );
     assert!(references(&db, "n1").is_empty());
     assert!(with(&db, revived).is_empty());
@@ -624,6 +649,8 @@ async fn a_deleted_note_is_freed_on_day_30_and_never_a_live_reference() {
 #[cfg(feature = "markdown")]
 mod backfill {
     use super::*;
+    use memry_core::storage::open_data;
+    use memry_core::sync::account_binding;
     use memry_core::sync::attachments::backfill::{backfill, embedded_files};
     use proptest::prelude::*;
 
@@ -674,12 +701,131 @@ mod backfill {
         assert_eq!(
             all,
             vec![
-                ("n1".to_owned(), vault.abs("attachments/n1/a.png")),
-                ("n2".to_owned(), vault.abs("attachments/n2/b.png")),
-                ("n2".to_owned(), vault.abs("images/c d.png")),
+                ("n1".to_owned(), "attachments/n1/a.png".to_owned()),
+                ("n2".to_owned(), "attachments/n2/b.png".to_owned()),
+                ("n2".to_owned(), "images/c d.png".to_owned()),
             ]
         );
         assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 0);
+    }
+
+    #[tokio::test]
+    async fn an_empty_file_is_not_offered_again_until_it_has_bytes() {
+        let db = scratch_data_db("backfill-empty");
+        let vault = Arc::new(TempVault::new());
+        note(&db, "n1", "n1.md", &[]);
+        note(&db, "f1", "scan.pdf", &[]);
+        sql(&db, "UPDATE notes SET file_type = 'pdf' WHERE id = 'f1';");
+        vault.write("n1.md", b"text");
+        vault.write("attachments/n1/a.png", b"");
+        vault.write("scan.pdf", b"");
+        let server = Server::new();
+
+        for pass in 0..3 {
+            let offered = backfill(&db, vault.clone()).await.unwrap();
+            let drained = drain_once(&db, &server, &vault).await;
+            assert_eq!(
+                (offered.queued, drained.dropped.len()),
+                (0, 0),
+                "pass {pass}: {offered:?} {drained:?}"
+            );
+        }
+        assert!(queued(&db).is_empty());
+
+        vault.write("attachments/n1/a.png", b"picture");
+        vault.write("scan.pdf", b"%PDF-1.7");
+        assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 2);
+        for _ in 0..2 {
+            server
+                .transport
+                .push(error_response(400, "BAD_REQUEST", "refused"));
+        }
+        let drained = drain_once(&db, &server, &vault).await;
+        assert_eq!(drained.failed, 2, "{drained:?}");
+        let initiated = server
+            .paths()
+            .iter()
+            .filter(|path| path.ends_with("/sync/attachments/upload/initiate"))
+            .count();
+        assert_eq!(initiated, 2, "both files went to the uploader");
+    }
+
+    #[tokio::test]
+    async fn a_file_over_the_limit_is_refused_once_until_it_changes() {
+        let dir = scratch_dir("backfill-too-large");
+        let path = dir.path().join("data.db");
+        let db = open_data(&path).unwrap();
+        let vault = Arc::new(TempVault::new());
+        note(&db, "n1", "n1.md", &[]);
+        vault.write("n1.md", b"text");
+        vault.write_oversized("attachments/n1/big.mov", 1);
+        let server = Server::new();
+
+        assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 1);
+        let drained = drain_once(&db, &server, &vault).await;
+        assert_eq!(drained.dropped.len(), 1, "{drained:?}");
+        for _ in 0..2 {
+            assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 0);
+        }
+
+        drop(db);
+        let db = open_data(&path).unwrap();
+        assert_eq!(
+            backfill(&db, vault.clone()).await.unwrap().queued,
+            0,
+            "the refusal survives a reopen"
+        );
+
+        vault.write_oversized("attachments/n1/big.mov", 2);
+        assert_eq!(
+            backfill(&db, vault.clone()).await.unwrap().queued,
+            1,
+            "a changed file is offered again"
+        );
+        assert!(server.paths().is_empty(), "{:?}", server.paths());
+    }
+
+    /// The uploader refused the file, then a save rewrote it before the
+    /// refusal landed: the refusal must not hold back the good bytes.
+    #[tokio::test]
+    async fn a_file_written_before_its_refusal_lands_is_offered_again() {
+        let db = scratch_data_db("backfill-refusal-race");
+        let vault = Arc::new(TempVault::new());
+        note(&db, "n1", "n1.md", &[]);
+        vault.write("n1.md", b"text");
+        vault.write("attachments/n1/a.png", b"picture");
+        let path = vault.abs("attachments/n1/a.png");
+        let files = vault.clone();
+        with(&db, move |conn| {
+            upload_queue::refuse(conn, files.as_ref(), "n1", &path)
+        });
+
+        assert_eq!(
+            backfill(&db, vault.clone()).await.unwrap().queued,
+            1,
+            "a file the uploader would take is never held back"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_sign_out_keeps_refusals_so_the_file_is_not_offered_again() {
+        let db = scratch_data_db("backfill-refusal-sign-out");
+        let vault = Arc::new(TempVault::new());
+        note(&db, "n1", "n1.md", &[]);
+        vault.write("n1.md", b"text");
+        vault.write_oversized("attachments/n1/big.mov", 1);
+        let server = Server::new();
+        assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 1);
+        assert_eq!(drain_once(&db, &server, &vault).await.dropped.len(), 1);
+        assert_eq!(backfill(&db, vault.clone()).await.unwrap().queued, 0);
+
+        with(&db, account_binding::clear_session_state);
+
+        assert_eq!(
+            backfill(&db, vault.clone()).await.unwrap().queued,
+            0,
+            "the refusal describes this device's file and outlives the session"
+        );
     }
 
     fn row_path(conn: &Connection) -> String {
@@ -720,9 +866,13 @@ mod backfill {
 }
 
 fn transfer(server: &Server) -> Arc<AttachmentTransfer> {
+    transfer_over(server, server.transport.clone())
+}
+
+fn transfer_over(server: &Server, transport: Arc<dyn Transport>) -> Arc<AttachmentTransfer> {
     let (_, secret) = sodium::sign_seed_keypair(&[11u8; 32]).unwrap();
     let http = HttpClient::new(
-        server.transport.clone(),
+        transport,
         "https://sync.example",
         ClientIdentity::new("desktop", "1.2.3").unwrap(),
     )
@@ -739,6 +889,44 @@ fn transfer(server: &Server) -> Arc<AttachmentTransfer> {
         Arc::new(signers),
         |name| name.to_owned(),
     ))
+}
+
+async fn drain_once(db: &Db, server: &Server, vault: &Arc<TempVault>) -> UploadDrain {
+    drain_uploads(db.clone(), transfer(server), vault.clone(), DEVICE.into())
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_revived_note_queues_only_its_file_that_was_not_refused() {
+    let db = scratch_data_db("revival-refused");
+    let vault = Arc::new(TempVault::new());
+    note(&db, "n1", "n1.md", &["att-a", "att-big"]);
+    vault.write("attachments/n1/abc123-a.png", b"picture");
+    vault.write_oversized("attachments/n1/abc123-big.mov", 1);
+    // An earlier build's absolute row: its refusal still holds the relative re-offer.
+    let big = vault.abs("attachments/n1/abc123-big.mov");
+    with(&db, move |conn| {
+        files::record(conn, "n1", "attachments/n1/abc123-a.png", "att-a", NOW)?;
+        files::record(conn, "n1", "attachments/n1/abc123-big.mov", "att-big", NOW)?;
+        upload_queue::enqueue(conn, "n1", &big, NOW)
+    });
+    let server = Server::new();
+    let drained = drain_once(&db, &server, &vault).await;
+    assert_eq!(drained.dropped.len(), 1, "{drained:?}");
+
+    with(&db, |conn| mark_revived(conn, "n1", NOW));
+    server.not_found();
+    server.not_found();
+    let report = settle_revived(&db, server.view(), vault.clone(), DEVICE)
+        .await
+        .unwrap();
+
+    assert_eq!((report.queued, report.freed), (1, 2), "{report:?}");
+    assert_eq!(
+        queued(&db),
+        vec![("n1".to_owned(), "attachments/n1/abc123-a.png".to_owned())]
+    );
 }
 
 /// Every queued row with its attempts.
@@ -759,14 +947,14 @@ async fn a_vault_that_is_away_keeps_every_queued_upload() {
     vault.write("notes/n1.md", b"");
     for rel in ["attachments/n1/a.png", "attachments/n1/b.png"] {
         vault.write(rel, b"picture");
-        let path = vault.abs(rel);
+        let path = rel.to_owned();
         with(&db, move |conn| {
             upload_queue::enqueue(conn, "n1", &path, NOW)
         });
     }
     let both = vec![
-        (vault.abs("attachments/n1/a.png"), 0),
-        (vault.abs("attachments/n1/b.png"), 0),
+        ("attachments/n1/a.png".to_owned(), 0),
+        ("attachments/n1/b.png".to_owned(), 0),
     ];
     let server = Server::new();
     let drain = || {
@@ -821,7 +1009,7 @@ async fn a_revival_reupload_waits_for_its_vault() {
         references(&db, "n1").is_empty(),
         "the gone id is already dropped"
     );
-    let row = vec![(vault.abs("attachments/n1/abc123-pic.png"), 0)];
+    let row = vec![("attachments/n1/abc123-pic.png".to_owned(), 0)];
     let drain = || {
         drain_uploads(
             (*db).clone(),
@@ -853,6 +1041,33 @@ async fn a_revival_reupload_waits_for_its_vault() {
     );
 }
 
+/// Answers no request until `slots` of them are in flight, so the first refusal cannot land
+/// while a row is still ahead of its check of the drain's revoked flag. Without the gate the
+/// rows already running when the refusal lands is a scheduling accident, not a guarantee.
+struct HeldUntilInFlight {
+    inner: Arc<FakeTransport>,
+    arrived: watch::Sender<usize>,
+    slots: usize,
+}
+
+#[async_trait::async_trait]
+impl Transport for HeldUntilInFlight {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        self.arrived.send_modify(|arrived| *arrived += 1);
+        let slots = self.slots;
+        let _ = self.arrived.subscribe().wait_for(|n| *n >= slots).await;
+        self.inner.send(request).await
+    }
+
+    fn open_socket(
+        &self,
+        request: SocketRequest,
+        listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        self.inner.open_socket(request, listener)
+    }
+}
+
 #[tokio::test]
 async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
     let db = scratch_data_db("drain-revoked");
@@ -862,7 +1077,7 @@ async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
     for index in 0..5 {
         let rel = format!("attachments/n1/{index}.png");
         vault.write(&rel, b"picture");
-        let path = vault.abs(&rel);
+        let path = rel.clone();
         rows.push((path.clone(), 0));
         with(&db, move |conn| {
             upload_queue::enqueue(conn, "n1", &path, NOW)
@@ -876,9 +1091,16 @@ async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
             .push(error_response(401, "AUTH_DEVICE_REVOKED", "revoked"));
     }
 
+    // Three rows run at once and each is refused; the other two wait for a slot, and by then
+    // the refusal is known.
+    let gated = Arc::new(HeldUntilInFlight {
+        inner: server.transport.clone(),
+        arrived: watch::channel(0).0,
+        slots: MAX_CONCURRENT_UPLOADS,
+    });
     let report = drain_uploads(
         (*db).clone(),
-        transfer(&server),
+        transfer_over(&server, gated),
         vault.clone(),
         DEVICE.into(),
     )
@@ -889,4 +1111,27 @@ async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
     assert_eq!(report.failed, 0, "{report:?}");
     assert_eq!(attempts(&db), rows, "every row as it was");
     assert_eq!(server.paths().len(), 3, "no row starts after the refusal");
+}
+
+/// Rows queued under the vault-relative path and under the absolute one (an
+/// earlier build's) both clear with the upload's record.
+#[tokio::test]
+async fn an_upload_clears_its_queue_row_in_either_path_form() {
+    let db = scratch_data_db("record-uploaded-key");
+    let vault = TempVault::new();
+    note(&db, "n1", "notes/n1.md", &[]);
+    let absolute = vault.abs("attachments/n1/a.png");
+    for (queued, rel, id) in [
+        (absolute.as_str(), "attachments/n1/a.png", "id-a"),
+        ("attachments/n1/b.png", "attachments/n1/b.png", "id-b"),
+    ] {
+        let queued = queued.to_owned();
+        let pending = with(&db, move |conn| {
+            upload_queue::enqueue(conn, "n1", &queued, NOW)?;
+            record_uploaded(conn, "n1", rel, &queued, id, DEVICE, NOW)?;
+            upload_queue::has_pending(conn, "n1", &queued)
+        });
+        assert!(!pending, "the {rel} row is cleared");
+    }
+    assert!(attempts(&db).is_empty());
 }

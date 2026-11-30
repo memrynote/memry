@@ -20,6 +20,7 @@
 //! default only when a no-op is a correct answer.
 
 use memry_core::markdown::frontmatter::YamlMap;
+use serde_json::{Value, json};
 
 use crate::attachments::SavedAttachment;
 
@@ -124,6 +125,72 @@ pub struct ImportedRepeat {
     pub end: RepeatEnd,
     /// The run's start as `toISOString` writes it.
     pub created_at: String,
+}
+
+impl ImportedRepeat {
+    /// The `repeatConfig` column as Electron's domain stores it (`JSON.stringify` of the
+    /// plan's `RepeatConfig`): a number that is not finite is `null`.
+    pub fn to_repeat_config(&self) -> Value {
+        let frequency = match self.frequency {
+            RepeatFrequency::Daily => "daily",
+            RepeatFrequency::Weekly => "weekly",
+            RepeatFrequency::Monthly => "monthly",
+            RepeatFrequency::Yearly => "yearly",
+        };
+        let mut record = json!({
+            "frequency": frequency,
+            "interval": js_number(self.interval),
+            "endType": "never",
+            "completedCount": 0,
+            "createdAt": self.created_at,
+        });
+        let Value::Object(fields) = &mut record else {
+            unreachable!("json! of an object literal")
+        };
+        if let Some(days) = &self.days_of_week {
+            fields.insert("daysOfWeek".to_owned(), json!(days));
+        }
+        match &self.monthly {
+            Some(MonthlyRepeat::DayOfMonth(day)) => {
+                fields.insert("monthlyType".to_owned(), json!("dayOfMonth"));
+                fields.insert("dayOfMonth".to_owned(), js_number(*day));
+            }
+            Some(MonthlyRepeat::WeekPattern {
+                week_of_month,
+                day_of_week,
+            }) => {
+                fields.insert("monthlyType".to_owned(), json!("weekPattern"));
+                fields.insert("weekOfMonth".to_owned(), js_number(*week_of_month));
+                if let Some(day) = day_of_week {
+                    fields.insert("dayOfWeekForMonth".to_owned(), json!(day));
+                }
+            }
+            None => {}
+        }
+        match &self.end {
+            RepeatEnd::Never => {}
+            RepeatEnd::Date(date) => {
+                fields.insert("endType".to_owned(), json!("date"));
+                fields.insert("endDate".to_owned(), json!(date));
+            }
+            RepeatEnd::Count(count) => {
+                fields.insert("endType".to_owned(), json!("count"));
+                fields.insert("endCount".to_owned(), js_number(*count));
+            }
+        }
+        record
+    }
+}
+
+/// A JS number as `JSON.stringify` writes it: `null` for `NaN` and the infinities.
+fn js_number(n: f64) -> Value {
+    if !n.is_finite() {
+        Value::Null
+    } else if n.fract() == 0.0 && n.abs() < 9.007_199_254_740_992e15 {
+        json!(n as i64)
+    } else {
+        json!(n)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

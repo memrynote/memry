@@ -3,19 +3,13 @@
 //! Ignored, a release-build measurement that asserts no time:
 //!
 //! ```text
-//! MEMRY_ENV=development cargo test -p memry-tauri --release --test ipc_round_trip -- --ignored --nocapture
+//! MEMRY_ENV=development cargo test -p memry-tauri --release --test integration ipc_round_trip:: -- --ignored --nocapture
 //! ```
-
-#[allow(
-    dead_code,
-    reason = "the measurement uses only the IPC of the shared mock"
-)]
-mod support;
 
 use std::time::{Duration, Instant};
 
+use crate::support::Mocked;
 use serde_json::{Value, json};
-use support::Mocked;
 use tauri::test::MockRuntime;
 use tauri_specta::{ErrorHandlingMode, collect_commands};
 

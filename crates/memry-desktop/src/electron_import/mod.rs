@@ -14,6 +14,7 @@ mod leveldb_log;
 mod leveldb_manifest;
 mod leveldb_table;
 pub mod local_storage;
+pub mod orchestrator;
 pub mod profile;
 pub mod progress;
 pub mod report;
@@ -91,8 +92,8 @@ pub enum ImportError {
     /// The source holds data whose importer a later build brings. The message is the user's:
     /// `area` in their words, and what to do. `detail` names the table or key, for logs.
     #[error(
-        "This version of MemryNote cannot move this vault's {area} yet. Nothing was changed. \
-         Keep using the previous MemryNote app for this vault, and update MemryNote to try again."
+        "This version of MemryNote cannot move this vault's {area} yet. Your data is still in \
+         the previous MemryNote app. Keep using it, and update MemryNote to try again."
     )]
     NotReady { area: &'static str, detail: String },
     /// A queued delete has no clock, and `memry-config.json` names no device to stamp one with
@@ -136,6 +137,19 @@ pub enum ImportError {
          try again."
     )]
     UndrainedJournalDay { foreign_ids: Vec<String> },
+    /// Owed journal day merges whose foreign id still holds a day file that exists but does not
+    /// read (too large, an I/O error, a link out of the vault) or whose frontmatter does not
+    /// parse. Electron's drain cannot read the day and keeps the merge owed (`holdsTextNow`,
+    /// `journal-day-merge.ts:704-705`), so its text is only in that file. Nothing was written.
+    #[error(
+        "A journal day file in this vault ({}) cannot be read, so its text has not synced yet. \
+         Nothing was changed. Fix or remove the properties block between the --- lines at the \
+         top of that file, or, if it is a link to a file outside the vault or too large to \
+         open, replace it with a plain file in the vault. Then open the previous MemryNote app \
+         while online, let it finish syncing, quit it and try again.",
+        day_files.join(", ")
+    )]
+    UnreadableJournalDay { day_files: Vec<String> },
     /// Queued note body pushes whose Yjs document the store copy does not hold. Staged
     /// without one, the push of an empty payload would have no state to send.
     #[error(

@@ -12,7 +12,7 @@ use memry_desktop::attachments::{self, SavedAttachment};
 use memry_desktop::import::{
     ImportProgress, ImportSink, ImportedBookmark, ImportedJournalEntry, ImportedNote,
     ImportedProjectTask, ImportedRepeat, ImportedStatus, ImportedTask, ImportedTickTickTask,
-    JournalEntry, MonthlyRepeat, ProjectStatus, RepeatEnd, SinkError, StatusKind,
+    JournalEntry, ProjectStatus, SinkError, StatusKind,
 };
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -252,7 +252,7 @@ impl ImportSink for RecordingSink {
             "startDate": task.start_date,
             "dueDate": task.due_date,
             "dueTime": task.due_time,
-            "repeatConfig": task.repeat.map(repeat_record),
+            "repeatConfig": task.repeat.as_ref().map(ImportedRepeat::to_repeat_config),
             "tags": task.tags,
         }));
         Ok(format!(
@@ -361,61 +361,6 @@ fn kind(kind: StatusKind) -> &'static str {
         StatusKind::InProgress => "in_progress",
         StatusKind::Done => "done",
     }
-}
-
-/// A JS number as `JSON.stringify` writes it: `null` for `NaN` and the infinities.
-fn js_number(n: f64) -> Value {
-    if !n.is_finite() {
-        Value::Null
-    } else if n.fract() == 0.0 && n.abs() < 9.007_199_254_740_992e15 {
-        json!(n as i64)
-    } else {
-        json!(n)
-    }
-}
-
-/// `RepeatConfig` as `JSON.stringify` writes it.
-fn repeat_record(repeat: ImportedRepeat) -> Value {
-    let mut record = json!({
-        "frequency": format!("{:?}", repeat.frequency).to_lowercase(),
-        "interval": js_number(repeat.interval),
-        "endType": "never",
-        "completedCount": 0,
-        "createdAt": repeat.created_at,
-    });
-    let fields = record.as_object_mut().unwrap();
-    if let Some(days) = repeat.days_of_week {
-        fields.insert("daysOfWeek".to_owned(), json!(days));
-    }
-    match repeat.monthly {
-        Some(MonthlyRepeat::DayOfMonth(day)) => {
-            fields.insert("monthlyType".to_owned(), json!("dayOfMonth"));
-            fields.insert("dayOfMonth".to_owned(), js_number(day));
-        }
-        Some(MonthlyRepeat::WeekPattern {
-            week_of_month,
-            day_of_week,
-        }) => {
-            fields.insert("monthlyType".to_owned(), json!("weekPattern"));
-            fields.insert("weekOfMonth".to_owned(), js_number(week_of_month));
-            if let Some(day) = day_of_week {
-                fields.insert("dayOfWeekForMonth".to_owned(), json!(day));
-            }
-        }
-        None => {}
-    }
-    match repeat.end {
-        RepeatEnd::Never => {}
-        RepeatEnd::Date(date) => {
-            fields.insert("endType".to_owned(), json!("date"));
-            fields.insert("endDate".to_owned(), json!(date));
-        }
-        RepeatEnd::Count(count) => {
-            fields.insert("endType".to_owned(), json!("count"));
-            fields.insert("endCount".to_owned(), js_number(count));
-        }
-    }
-    record
 }
 
 /// The generator's `noteRecord`; `exact_created` records `created` as written.

@@ -172,7 +172,7 @@ pub const ONENOTE_DOWNLOADING_ATTACHMENT_CODE: &str = "status.onenote.downloadin
 
 /// `ImportMessage`: a code the renderer translates, the English text it shows otherwise, and
 /// the values the translation interpolates (strings or numbers, in insertion order).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct ImportMessage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
@@ -200,7 +200,7 @@ impl ImportMessage {
 
 /// `string | ImportMessage` (`ImportPreviewMessage`): a status line, warning or skip reason.
 /// Plain text renders verbatim; payloads of older builds carry it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(untagged)]
 pub enum ImportText {
     Text(String),

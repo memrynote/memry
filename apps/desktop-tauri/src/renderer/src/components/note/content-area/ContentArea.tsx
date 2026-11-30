@@ -66,7 +66,7 @@ import type { ContentAreaProps } from './types'
 import { WikiLinkMenu } from './wiki-link-menu'
 import { AddNameDialog } from '../names/add-name-dialog'
 import { useAddNameFlow } from '../names/use-add-name-flow'
-import { DatabaseReadOnlyNotice } from '../locked-note-notice'
+import { BodyNotPulledNotice, DatabaseReadOnlyNotice } from '../locked-note-notice'
 import { TagSuggestionPopover } from './tag-suggestion-popover'
 import { WikiLinkPreviewCard } from './wiki-link-preview-card'
 import { FootnoteHoverCard, useFootnotes } from './footnote-hover-card'
@@ -74,6 +74,7 @@ import { LinkMentionPreviewCard } from './link-mention-preview-card'
 import { BlockDropIndicator, EmptyDocumentDropIndicator } from './block-drop-indicator'
 import { BodySyncPendingHint } from './body-sync-pending-hint'
 import { getCalloutSlashMenuItem, getCustomCalloutSlashMenuItems } from './callout-block'
+import { convertCurrentBlockOnPick } from './slash-menu-convert'
 import { useCalloutTypes } from './callout-types-store'
 import { getMathSlashMenuItem } from './math-block'
 import { getWhiteboardSlashMenuItem } from './whiteboard-block'
@@ -754,7 +755,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       // side by side, the way Notion does; anywhere else is BlockNote's own
       // drop cursor.
       dropCursor: multiColumnDropCursor,
-      pasteHandler: handleEditorPaste
+      pasteHandler: (context) => handleEditorPaste({ ...context, resolveNotePath: fetchNotePath })
     })
   )
 
@@ -1556,7 +1557,11 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // exists at this point, and a block left on `taskId: ''` can never find it.
   const completeConverted = useCallback(async (taskId: string, completedAt: string | null) => {
     try {
-      await tasksService.complete({ id: taskId, ...(completedAt ? { completedAt } : {}) })
+      await tasksService.complete({
+        id: taskId,
+        ...(completedAt ? { completedAt } : {}),
+        recordOnly: true
+      })
     } catch (err) {
       toast.error(extractErrorMessage(err, tRef.current('editor.obsidianTask.completeFailed')))
     }
@@ -1650,9 +1655,10 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
           }
 
           // The plugin fields were lifted off the line already, so quick-add
-          // parses the description alone.
+          // parses the description alone. Its `[[…]]` links stay in the title:
+          // the line is what renders and indexes them (#5294).
           const parsed = title
-            ? parseQuickAdd(title, projects)
+            ? parseQuickAdd(title, projects, new Date(), { keepNoteLinks: true })
             : { title: '', priority: 'none', projectId: null, dueDate: null, tags: [] }
           // A checklist line of nothing but quick-add tokens ("- [ ] #errand")
           // parses to an empty title, which `tasks:create` rejects. Leave it as
@@ -1946,7 +1952,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
           }
 
           const parsed = title
-            ? parseQuickAdd(title, projects)
+            ? parseQuickAdd(title, projects, new Date(), { keepNoteLinks: true })
             : { title: '', priority: 'none', projectId: null, dueDate: null }
           // The draft scan only checks the raw block title, so a token-only draft
           // reaches here with nothing left to name the task. Not retried for
@@ -3316,11 +3322,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
                 variant="sticky"
                 onAddComment={review?.onAddComment}
                 onStickyChange={onStickyToolbarChange}
+                aiAvailable={aiEnabled && aiReady}
               />
             ) : (
               <ReviewFormattingToolbarController
                 onAddComment={review?.onAddComment}
                 onStickyChange={onStickyToolbarChange}
+                aiAvailable={aiEnabled && aiReady}
               />
             )}
             {/* Memry's block menu: BlockNote's stock drag-handle menu carries
@@ -3713,7 +3721,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
                     ...templateItems
                   ]
                   return buildSlashMenuItems({
-                    items: withSecondaryActions(items, [
+                    items: withSecondaryActions(convertCurrentBlockOnPick(editor, items), [
                       {
                         from: 'check_list',
                         to: 'task',
@@ -3913,6 +3921,7 @@ export const ContentArea = memo(function ContentArea(props: ContentAreaProps) {
   return (
     <TaskPrefetchProvider noteId={props.noteId}>
       {readOnly === 'database-read-only' && <DatabaseReadOnlyNotice className="mb-2" />}
+      {readOnly === 'body-not-pulled' && <BodyNotPulledNotice className="mb-2" />}
       <ContentAreaEditor
         {...props}
         // The host refuses this window's edits of a locked or large-file note: the editor takes

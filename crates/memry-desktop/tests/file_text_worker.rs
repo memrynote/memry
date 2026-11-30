@@ -23,8 +23,11 @@ use std::time::{Duration, Instant};
 use flate2::Compression;
 use flate2::write::ZlibEncoder;
 use memry_core::domain::file_text::{ExtractedTextMethod, FileTextJobStatus};
+use memry_desktop::agent::mcp::{CallContext, ToolRegistry};
+use memry_desktop::agent::tools::{DesktopToolHost, FileViewer};
 use memry_desktop::services::file_text::ocr::OcrEngine;
 use memry_desktop::services::file_text::{PdfReader, WorkerHandle, WorkerPaths};
+use memry_desktop::services::image_processing::ImageService;
 use memry_desktop::services::ocr_languages::OcrLanguage;
 
 use file_text_env::{Ft, Ocr, ft_built, ft_with, own};
@@ -193,6 +196,55 @@ fn a_pdf_text_layer_is_read_by_pdfium() {
     assert!(text.contains("Alpha harbor lantern"), "{text}");
     assert!(text.contains("Beta orchard compass"), "{text}");
     assert_eq!(f.found("orchard"), [id]);
+}
+
+/// `vault_view_file` renders a page of the real PDF through pdfium, at the 1568 px edge.
+#[test]
+#[ignore = "needs `cargo build -p memry-ml-worker --bins` and pdfium"]
+fn the_agent_views_a_pdf_page_rendered_by_pdfium() {
+    let pdf = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../memry-ml-worker/tests/fixtures/two-pages.pdf"),
+    )
+    .unwrap();
+    let f = ft_with(
+        &[("two-pages.pdf", &pdf)],
+        worker("memry-ml-worker", pdfium_dir()),
+    );
+    let id = f.id_of("two-pages.pdf");
+    let open = f.e.session.current().unwrap();
+    let host = DesktopToolHost::new(
+        f.e.session.clone(),
+        open.vault_id,
+        device_key::with_device_key(),
+    )
+    .with_file_view(FileViewer {
+        images: Arc::new(ImageService::new()),
+        pdf: Some(f.pdf.clone()),
+    });
+    let registry = ToolRegistry::new(Arc::new(host));
+    let args = serde_json::json!({ "id": id, "page": 2 });
+    let result = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(registry.call(
+            "vault_view_file",
+            args.as_object().cloned(),
+            &CallContext::default(),
+        ));
+    let result = serde_json::to_value(&result).unwrap();
+    assert_ne!(result["isError"], serde_json::json!(true), "{result}");
+    let reply: serde_json::Value =
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        (&reply["page"], &reply["page_count"]),
+        (&serde_json::json!(2), &serde_json::json!(2))
+    );
+    let edge = reply["width"]
+        .as_u64()
+        .max(reply["height"].as_u64())
+        .unwrap();
+    assert!((1..=1568).contains(&edge), "{reply}");
+    assert_eq!(result["content"][1]["type"], serde_json::json!("image"));
 }
 
 fn ocr_fixture() -> Vec<u8> {

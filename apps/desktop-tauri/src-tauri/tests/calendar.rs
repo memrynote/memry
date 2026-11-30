@@ -8,13 +8,17 @@ mod support;
 
 use std::sync::{Arc, Mutex};
 
-use memry_core::api::errors::StorageError;
+use memry_core::api::errors::{SecureStoreError, StorageError};
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::repositories::sync_items::InboundRecord;
 use memry_core::sync::apply::apply_inbound;
 use memry_desktop::calendar::service::CalendarService;
+use memry_desktop::calendar_providers::credentials::ProviderCredentials;
+use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientConfig};
+use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::registry::AppConfig;
+use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::settings::SettingsService;
 use memry_desktop::telemetry::Service;
@@ -424,6 +428,74 @@ fn sources_list_filter_and_change_selection() {
     assert_eq!(missing["success"], false);
     assert_eq!(missing["source"], Value::Null);
     assert!(!missing["error"].as_str().unwrap().is_empty());
+}
+
+/// A keychain with no device identity whose writes fail, each write counted.
+#[derive(Default)]
+struct NoIdentity(Mutex<usize>);
+
+impl SecureStore for NoIdentity {
+    fn get(&self, _: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        Ok(None)
+    }
+
+    fn set(&self, _: SecureStoreKey, _: Vec<u8>) -> Result<(), SecureStoreError> {
+        *self.0.lock().unwrap() += 1;
+        Err(SecureStoreError::Locked)
+    }
+
+    fn delete(&self, _: SecureStoreKey) -> Result<(), SecureStoreError> {
+        *self.0.lock().unwrap() += 1;
+        Err(SecureStoreError::Locked)
+    }
+
+    fn clear(&self) -> Result<(), SecureStoreError> {
+        *self.0.lock().unwrap() += 1;
+        Err(SecureStoreError::Locked)
+    }
+}
+
+struct NoTokens;
+
+impl GenericSecrets for NoTokens {
+    fn get_secret(&self, _: &str, _: &str) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        Ok(None)
+    }
+
+    fn set_secret(&self, _: &str, _: &str, _: &[u8]) -> Result<(), SecureStoreError> {
+        unreachable!("a listing stores no token")
+    }
+
+    fn delete_secret(&self, _: &str, _: &str) -> Result<(), SecureStoreError> {
+        unreachable!("a listing deletes no token")
+    }
+}
+
+/// Electron's `listSources` touches no keychain and never fails on Google, so a failed read of
+/// this device's Google accounts leaves the listing unflagged, and the listing mints no device
+/// identity.
+#[test]
+fn a_failed_google_account_read_lists_the_sources_unflagged_and_writes_no_keychain() {
+    let cal = opened(&[]);
+    cal.apply(&google_records());
+    let auth = GoogleAuth::new(
+        GoogleClientConfig {
+            client_id: Some("cid.apps.googleusercontent.com".into()),
+            client_secret: None,
+        },
+        memry_desktop::http::client(),
+        Arc::new(ProviderCredentials::new(Arc::new(NoTokens), None)),
+    );
+    let store = Arc::new(NoIdentity::default());
+    let app = cal.mocked.webview.app_handle().clone();
+    app.manage(Arc::new(GoogleAccounts::new(auth, store.clone())));
+
+    let listed = cal.ok("calendar_list_sources", json!({ "input": null }));
+    let source = &listed["sources"][0];
+    assert_eq!(source["id"], SOURCE);
+    assert_eq!(source["syncStatus"], "idle");
+    assert_eq!(source["lastError"], Value::Null);
+    assert_eq!(*store.0.lock().unwrap(), 0, "a listing writes no keychain");
 }
 
 /// The issue's perf row (#3546): `calendar_get_range` for one month, through the IPC the

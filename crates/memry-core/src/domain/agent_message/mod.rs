@@ -326,7 +326,7 @@ pub fn get_by_conversation(
         let mut statement = conn
             .prepare_cached(
                 "SELECT id FROM agent_messages WHERE conversation_id = ?1 AND deleted_at IS NULL
-                 ORDER BY created_at, id",
+                 ORDER BY created_at, rowid",
             )
             .map_err(failed)?;
         statement

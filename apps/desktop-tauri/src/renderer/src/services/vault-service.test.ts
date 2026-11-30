@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
     vaultRemove: vi.fn(),
     vaultReveal: vi.fn(),
     vaultSetIcon: vi.fn(),
+    vaultPrepareSandbox: vi.fn(),
     vaultReindex: vi.fn(),
     vaultGetConfig: vi.fn(),
     vaultUpdateConfig: vi.fn(),
@@ -147,6 +148,13 @@ describe('vault-service over the vault commands', () => {
     expect(mocks.commands.vaultClose).toHaveBeenCalled()
     expect(mocks.commands.vaultRemove).toHaveBeenCalledWith('/old')
     expect(mocks.commands.vaultSetIcon).toHaveBeenCalledWith('/v/a', 'icon:Book')
+  })
+
+  it('prepares the sandbox through its command, no reset as null', async () => {
+    mocks.commands.vaultPrepareSandbox.mockResolvedValue({ path: '/userData/Sandbox' })
+    expect(await vaultService.prepareSandbox()).toEqual({ path: '/userData/Sandbox' })
+    await vaultService.prepareSandbox(true)
+    expect(mocks.commands.vaultPrepareSandbox.mock.calls).toEqual([[null], [true]])
   })
 
   it('lists and deletes account vaults through their commands', async () => {

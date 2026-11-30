@@ -16,10 +16,8 @@ import {
   SettingRow
 } from '@/components/settings/settings-primitives'
 import { useT } from '@memry/i18n/renderer'
-
-type TerminalCommandStatus = Awaited<
-  ReturnType<typeof window.api.settings.getTerminalCommandStatus>
->
+import { extractErrorMessage } from '@/lib/ipc-error'
+import { commands, type TerminalCommandStatus } from '../../../../generated/bindings'
 
 export function CommandLineSettings({
   embedded = false
@@ -32,9 +30,9 @@ export function CommandLineSettings({
   const refresh = useCallback(async () => {
     setIsLoading(true)
     try {
-      setStatus(await window.api.settings.getTerminalCommandStatus())
+      setStatus(await commands.settingsGetTerminalCommandStatus())
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('commandLine.status.loadFailed'))
+      toast.error(extractErrorMessage(error, t('commandLine.status.loadFailed')))
     } finally {
       setIsLoading(false)
     }
@@ -50,8 +48,8 @@ export function CommandLineSettings({
       setIsChanging(true)
       try {
         const result = enabled
-          ? await window.api.settings.installTerminalCommand()
-          : await window.api.settings.uninstallTerminalCommand()
+          ? await commands.settingsInstallTerminalCommand()
+          : await commands.settingsUninstallTerminalCommand()
 
         if (result.status) setStatus(result.status)
 
@@ -78,7 +76,7 @@ export function CommandLineSettings({
       if (vaultPath === 'none') return
       setIsChanging(true)
       try {
-        const result = await window.api.settings.setTerminalCommandDefaultVault(vaultPath)
+        const result = await commands.settingsSetTerminalCommandDefaultVault(vaultPath)
         if (result.status) setStatus(result.status)
         if (!result.success) {
           toast.error(result.error)

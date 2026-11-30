@@ -18,6 +18,14 @@ use super::{Locks, SCOPE};
 use crate::shell::file_open::{OpenError, file_identity};
 use crate::vault::paths::open_vault_file;
 
+#[cfg(test)]
+thread_local! {
+    /// Runs on the protecting thread between the lock read and the protect of
+    /// [`Locks::protect_if_locked`]: a test lifts the lock there, as a pull does.
+    pub(crate) static LOCK_READ: std::cell::RefCell<Option<Box<dyn FnMut()>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// A file's permission bits as Node reports them, and its identity.
 pub(super) struct Found {
     pub mode: u32,
@@ -80,6 +88,27 @@ impl Locks<'_> {
     /// `protectFileAsFound`: read-only, for a locked file the app did not just write.
     pub(super) fn protect_as_found(&self, rel: &str) {
         self.change_mode(rel, true, true);
+    }
+
+    /// `protectLockedFile`: a file added or replaced outside the app, read-only when a lock
+    /// covers it. Never fails: a lock that cannot be read is logged, and the next open's
+    /// reconcile protects the file.
+    pub fn protect_if_locked(&self, rel: &str) {
+        let locked = self.is_path_locked(rel);
+        #[cfg(test)]
+        LOCK_READ.with_borrow_mut(|hook| {
+            if let Some(run) = hook {
+                run();
+            }
+        });
+        match locked {
+            Ok(true) => self.protect_as_found(rel),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(
+                scope = SCOPE,
+                "the lock of a file changed outside the app could not be read: {error}"
+            ),
+        }
     }
 
     /// `releaseLockedFile`: no lock covers the file any more, so its recorded bits come back

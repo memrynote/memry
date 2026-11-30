@@ -3,6 +3,7 @@
 
 pub mod account_sync;
 pub mod agent;
+pub mod agent_tools;
 pub mod billing;
 pub mod capture;
 pub mod clipboard;
@@ -10,6 +11,7 @@ pub mod dialogs;
 pub mod drop_stage;
 pub mod external;
 pub mod folder_sync;
+pub mod inbox_jobs;
 pub mod inbox_review;
 pub mod journal_events;
 pub mod lock_events;
@@ -20,4 +22,5 @@ pub mod pdf;
 pub mod permissions;
 pub mod readwise;
 pub mod services;
+pub mod terminal_shim;
 pub mod vault_boot;

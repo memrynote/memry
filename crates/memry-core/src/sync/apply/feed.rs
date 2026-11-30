@@ -88,8 +88,7 @@ pub(super) fn record(
     if record.item_type == notes::ITEM_TYPE
         && (outcome != AppliedOutcome::Skipped || identical_skip(conn, record)?)
     {
-        feed.downloads
-            .extend(downloads(record, outcome == AppliedOutcome::Created));
+        feed.downloads.extend(downloads(record));
     }
     Ok(())
 }
@@ -161,16 +160,18 @@ fn identical_skip(conn: &Connection, record: &InboundRecord) -> Result<bool, Sto
     Ok(remote.is_some_and(|remote| remote == stored))
 }
 
-/// The attachments a note references and, when `created` and the note is not
-/// markdown, its own file (Electron's `note-handler.ts:637-644`).
-fn downloads(record: &InboundRecord, created: bool) -> Vec<AttachmentDownload> {
+/// The attachments a note references and, when the note is not markdown, its
+/// own file: on a create (Electron's `note-handler.ts:637-644`) and on an
+/// update, which may name a peer's replacement (`note-handler.ts:311,413-414`,
+/// #5592). The observer's runner decides whether the file is already here.
+fn downloads(record: &InboundRecord) -> Vec<AttachmentDownload> {
     let Ok(payload) = serde_json::from_str::<Json>(&record.payload_json) else {
         return Vec::new();
     };
     let own_file = payload
         .get("fileType")
         .and_then(Json::as_str)
-        .filter(|file_type| created && *file_type != "markdown")
+        .filter(|file_type| *file_type != "markdown")
         .and(payload.get("attachmentId").and_then(Json::as_str))
         .map(|attachment_id| AttachmentDownload {
             owner_id: record.item_id.clone(),

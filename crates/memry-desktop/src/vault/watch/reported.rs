@@ -35,7 +35,8 @@ pub const CAPACITY: usize = 200_000;
 pub struct Seen {
     /// The spelling the OS reported.
     pub path: String,
-    /// Content hash, for markdown.
+    /// Content hash: of markdown, and of any other file whose mtime is whole seconds
+    /// (`reconcile::coarse_mtime`).
     pub hash: Option<String>,
     /// Size and modification time (ms), for every other kind.
     pub stat: (u64, i64),

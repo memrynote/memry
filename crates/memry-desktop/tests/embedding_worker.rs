@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use memry_desktop::embedding::MAX_CONSECUTIVE_FAILURES;
-use memry_desktop::embedding::download::Abort;
+use memry_desktop::embedding::download::{Abort, HUB_HOST};
 use memry_desktop::embedding::service::{EmbeddingService, ModelLoader, Timing};
 use memry_desktop::embedding::worker::WorkerModel;
 use memry_desktop::services::file_text::WorkerPaths;
@@ -37,6 +37,7 @@ fn stub_service(
     };
     let model = WorkerModel::new(
         &paths,
+        HUB_HOST.to_owned(),
         cache.path().to_path_buf(),
         runtime.handle().clone(),
         Arc::new(|_, _| {}),

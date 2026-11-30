@@ -4,12 +4,10 @@
 //! and once the pattern is dropped the writes land again.
 //! Electron's index drops such a note, so each of these fails there with "Note not found".
 
-mod support;
-
 use std::fs;
 
+use crate::support::Mocked;
 use serde_json::{Value, json};
-use support::Mocked;
 use tauri::test::MockRuntime;
 use tauri_specta::{ErrorHandlingMode, collect_commands};
 

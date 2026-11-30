@@ -891,7 +891,8 @@ describe('useSavedFilters', () => {
       name: 'New Filter',
       config: expect.objectContaining({
         filters: expect.any(Object)
-      })
+      }),
+      expression: null
     })
   })
 
@@ -1042,13 +1043,12 @@ describe('useSavedFilters', () => {
     })
 
     expect(result.current.savedFilters[0].starred).toBe(true)
+    // Only the flag: a rebuilt config would drop keys a newer build wrote.
     await waitFor(() =>
-      expect(savedFiltersService.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          id: 'filter-1',
-          config: expect.objectContaining({ starred: true })
-        })
-      )
+      expect(savedFiltersService.update).toHaveBeenLastCalledWith({
+        id: 'filter-1',
+        starred: true
+      })
     )
   })
 
@@ -1176,5 +1176,23 @@ describe('loadSavedFilters', () => {
     const result = loadSavedFilters()
 
     expect(result[0].filters.tags).toEqual([])
+  })
+})
+
+describe('saved-filter expression', () => {
+  it("applies a saved filter's rules to the task list", async () => {
+    const { applyFiltersAndSort } = await import('@memry/domain-tasks/filtering')
+    const expression = {
+      match: 'all' as const,
+      rules: [{ field: 'priority' as const, op: 'any' as const, values: ['high' as const] }]
+    }
+    const applied = dbToFrontendFilter({ ...createDbSavedFilter(), expression }).filters
+    expect(applied.expression).toEqual(expression)
+
+    const high = createMockTask({ id: 'high', priority: 'high' })
+    const low = createMockTask({ id: 'low', priority: 'low' })
+    const project = createMockProject({ id: 'project-1' })
+    const shown = applyFiltersAndSort([high, low], applied, defaultSort, [project], new Date(), 1)
+    expect(shown.map((task) => task.id)).toEqual(['high'])
   })
 })

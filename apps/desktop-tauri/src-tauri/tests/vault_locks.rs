@@ -4,17 +4,15 @@
 //! refused by its code, and an outside edit of a locked note sends
 //! `VaultLocksExternalEditRestoredEvent` once the tier wrote the locked text back.
 
-mod support;
-
 use std::fs;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::support::{Mocked, WAIT};
 use memry_desktop::vault::consumer::VaultTier;
 use memry_tauri::events::{VaultLocksChangedEvent, VaultLocksExternalEditRestoredEvent};
 use memry_tauri::shell::lock_events;
 use serde_json::{Value, json};
-use support::{Mocked, WAIT};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
 use tauri_specta::{Event, collect_commands};

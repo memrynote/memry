@@ -3,12 +3,10 @@
 //! merge and a rename landing in the note's file, a refused edit reaching the renderer by its
 //! code, and relation refs resolved for their chips (13q-2).
 
-mod support;
-
 use std::fs;
 
+use crate::support::Mocked;
 use serde_json::{Value, json};
-use support::Mocked;
 use tauri_specta::collect_commands;
 
 const NOTE: &str = "---\ntags: [x]\ndue: 2026-10-07\nstage: Draft\n---\nThe body.\n";

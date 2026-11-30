@@ -26,9 +26,15 @@ const billing = vi.hoisted(() => ({
   accountPreviewPlanChange: vi.fn(),
   accountChangePlan: vi.fn()
 }))
+const terminal = vi.hoisted(() => ({
+  settingsGetTerminalCommandStatus: vi.fn(),
+  settingsInstallTerminalCommand: vi.fn(),
+  settingsUninstallTerminalCommand: vi.fn(),
+  settingsSetTerminalCommandDefaultVault: vi.fn()
+}))
 vi.mock('../../../../generated/bindings', async (importOriginal) => {
   const actual = await importOriginal<typeof Bindings>()
-  return { ...actual, commands: { ...actual.commands, ...localProvider, ...billing } }
+  return { ...actual, commands: { ...actual.commands, ...localProvider, ...billing, ...terminal } }
 })
 
 const mocks = vi.hoisted(() => ({
@@ -281,7 +287,9 @@ vi.mock('@/components/ui/slider', () => ({
 vi.mock('@/components/ui/dialog', () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open?: boolean }) =>
     open ? <div>{children}</div> : null,
-  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>
+  DialogContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  DialogTitle: ({ children }: { children: React.ReactNode }) => <h2>{children}</h2>,
+  DialogDescription: ({ children }: { children: React.ReactNode }) => <p>{children}</p>
 }))
 
 vi.mock('@/components/ui/alert-dialog', () => ({
@@ -515,88 +523,58 @@ function installWindowApi() {
         autoSync: true,
         attachmentAutoDownload: true
       }),
-      setSyncSettings: vi.fn().mockResolvedValue({ success: true }),
-      getTerminalCommandStatus: vi.fn().mockResolvedValue({
-        supported: true,
-        installed: false,
-        command: 'memrynote',
-        platform: 'darwin',
-        shimPath: '/Users/kaan/.local/bin/memrynote',
-        binDir: '/Users/kaan/.local/bin',
-        targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-        inPath: true,
-        pathHint: null,
-        defaultVaultPath: '/vaults/personal',
-        vaults: [
-          { path: '/vaults/personal', name: 'personal', isDefault: true },
-          { path: '/vaults/work', name: 'work', isDefault: false }
-        ]
-      }),
-      installTerminalCommand: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: true,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/personal',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: true },
-            { path: '/vaults/work', name: 'work', isDefault: false }
-          ]
-        }
-      }),
-      uninstallTerminalCommand: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: false,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/personal',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: true },
-            { path: '/vaults/work', name: 'work', isDefault: false }
-          ]
-        }
-      }),
-      setTerminalCommandDefaultVault: vi.fn().mockResolvedValue({
-        success: true,
-        status: {
-          supported: true,
-          installed: false,
-          command: 'memrynote',
-          platform: 'darwin',
-          shimPath: '/Users/kaan/.local/bin/memrynote',
-          binDir: '/Users/kaan/.local/bin',
-          targetPath: '/Applications/MemryNote.app/Contents/MacOS/MemryNote',
-          inPath: true,
-          pathHint: null,
-          defaultVaultPath: '/vaults/work',
-          vaults: [
-            { path: '/vaults/personal', name: 'personal', isDefault: false },
-            { path: '/vaults/work', name: 'work', isDefault: true }
-          ]
-        }
-      })
+      setSyncSettings: vi.fn().mockResolvedValue({ success: true })
     }
   }
+}
+
+function terminalStatus(
+  overrides: Partial<Bindings.TerminalCommandStatus> = {}
+): Bindings.TerminalCommandStatus {
+  return {
+    supported: true,
+    installed: false,
+    command: 'memrynote',
+    platform: 'darwin',
+    shimPath: '/Users/kaan/.local/bin/memrynote',
+    binDir: '/Users/kaan/.local/bin',
+    targetPath: '/Applications/MemryNote.app/Contents/MacOS/memrynote-cli',
+    inPath: true,
+    pathHint: null,
+    defaultVaultPath: '/vaults/personal',
+    vaults: [
+      { path: '/vaults/personal', name: 'personal', isDefault: true },
+      { path: '/vaults/work', name: 'work', isDefault: false }
+    ],
+    ...overrides
+  }
+}
+
+function installTerminalCommands(): void {
+  terminal.settingsGetTerminalCommandStatus.mockReset().mockResolvedValue(terminalStatus())
+  terminal.settingsInstallTerminalCommand
+    .mockReset()
+    .mockResolvedValue({ success: true, status: terminalStatus({ installed: true }) })
+  terminal.settingsUninstallTerminalCommand
+    .mockReset()
+    .mockResolvedValue({ success: true, status: terminalStatus() })
+  terminal.settingsSetTerminalCommandDefaultVault.mockReset().mockResolvedValue({
+    success: true,
+    status: terminalStatus({
+      defaultVaultPath: '/vaults/work',
+      vaults: [
+        { path: '/vaults/personal', name: 'personal', isDefault: false },
+        { path: '/vaults/work', name: 'work', isDefault: true }
+      ]
+    })
+  })
 }
 
 describe('settings section coverage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     installWindowApi()
+    installTerminalCommands()
     installBillingCommands()
     mocks.authState = { status: 'authenticated', email: 'kaan@example.com' }
     mocks.syncStatus.status = 'idle'
@@ -656,8 +634,10 @@ describe('settings section coverage', () => {
 
     expect(screen.getByTestId('account-stats-strip')).toHaveTextContent('account.v2.stats.plan')
 
+    // Free plan: Link new device explains the plan instead of showing a code.
     fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
-    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    expect(screen.getByText('devices.linkNeedsPlan.title')).toBeInTheDocument()
+    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByText('approve link'))
     expect(mocks.syncContext.clearLinkingRequest).toHaveBeenCalled()
@@ -687,6 +667,10 @@ describe('settings section coverage', () => {
     render(<AccountSettings />)
     expect((await screen.findAllByText('account.billing.plans.pro')).length).toBeGreaterThan(0)
     expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('qr linking'))
 
     // The account section now has a second switch (attachment auto-download);
     // the sync toggle is the first one in the group.
@@ -725,9 +709,47 @@ describe('settings section coverage', () => {
     expect(screen.queryByText('account.sync.activating.title')).not.toBeInTheDocument()
   })
 
-  it('offers a refresh, never a second checkout, when an active plan is still gated', async () => {
-    // #2201: the server has not released sync yet, but the money is already paid.
+  it('offers linking to a paid account whose open vault does not sync', async () => {
+    // A local-only, undecided or foreign vault all reach the renderer as `local_only`
+    // (crates/memry-desktop/src/sync/status.rs: every NotStarted reason but Unavailable).
     billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
+    mocks.syncStatus.status = 'local_only'
+    render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('qr linking')).toBeInTheDocument()
+    expect(screen.queryByText('devices.linkNeedsPlan.title')).not.toBeInTheDocument()
+  })
+
+  it('shows the paid Sync group, never a sync card, to an active plan whose vault reports local_only', async () => {
+    // Tauri reports `local_only` for a local-only, undecided or foreign vault too, so the
+    // plan decides. #2201 still holds: a paying account is never sold a second checkout.
+    billing.accountGetBillingStatus.mockResolvedValueOnce(PRO_MONTHLY)
+    mocks.syncStatus.status = 'local_only'
+
+    render(<AccountSettings />)
+    await screen.findAllByText('account.billing.plans.pro')
+
+    expect(screen.queryByText('account.sync.activating.title')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.billing.actions.unlockSync')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
+    expect(screen.getByText('account.sync.attachmentAutoDownload.label')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByText('account.billing.actions.refresh'))
+    await waitFor(() => expect(billing.accountRefreshBillingStatus).toHaveBeenCalled())
+    expect(billing.accountStartCheckout).not.toHaveBeenCalled()
+  })
+
+  it('offers a refresh, never a second checkout or a link QR, when an active plan has expired', async () => {
+    // #2201: Rust `is_paid` (billing/entitlement.rs) and the server's isPaidSyncEntitlementActive
+    // treat a passed `expiresAt` as unpaid, so sync reports local_only while billing still
+    // says `active`. The money is paid; the renewal has not landed yet.
+    billing.accountGetBillingStatus.mockResolvedValueOnce({
+      ...PRO_MONTHLY,
+      expiresAt: Math.floor(Date.now() / 1000) - 60
+    })
     mocks.syncStatus.status = 'local_only'
 
     render(<AccountSettings />)
@@ -735,11 +757,41 @@ describe('settings section coverage', () => {
     expect(await screen.findByText('account.sync.activating.title')).toBeInTheDocument()
     expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
     expect(screen.queryByText('account.sync.upsell.guarantee')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.sync.attachmentAutoDownload.label')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('devices.linkNeedsPlan.title')).toBeInTheDocument()
+    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
 
     // Two refresh buttons now (sync card + billing actions); either must refresh.
     fireEvent.click(screen.getAllByText('account.billing.actions.refresh')[0])
     await waitFor(() => expect(billing.accountRefreshBillingStatus).toHaveBeenCalled())
     expect(billing.accountStartCheckout).not.toHaveBeenCalled()
+  })
+
+  it('sells sync to a paid plan that is not active even before sync reports local_only', async () => {
+    billing.accountGetBillingStatus.mockResolvedValueOnce({ ...PRO_MONTHLY, status: 'past_due' })
+
+    render(<AccountSettings />)
+
+    expect(await screen.findByText('account.sync.upsell.title')).toBeInTheDocument()
+    expect(screen.queryByText('account.sync.attachmentAutoDownload.label')).not.toBeInTheDocument()
+  })
+
+  it('decides on the sync status while billing is unknown, as Electron does', async () => {
+    // Guards the unknown-billing branch of isSyncLocked: unlocking or locking it regardless of
+    // the sync status fails one half. The base behaved the same here by design.
+    billing.accountGetBillingStatus.mockReturnValue(new Promise(() => {}))
+    mocks.syncStatus.status = 'local_only'
+    const { rerender } = render(<AccountSettings />)
+
+    expect(screen.getAllByText('account.billing.checking').length).toBeGreaterThan(0)
+    expect(screen.getByText('account.sync.upsell.title')).toBeInTheDocument()
+
+    mocks.syncStatus.status = 'idle'
+    rerender(<AccountSettings />)
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
   })
 
   it('prices the yearly switch first and applies it on the second click', async () => {
@@ -1301,8 +1353,26 @@ describe('settings section coverage', () => {
     await screen.findByText('commandLine.command.descriptionNotInstalled')
     fireEvent.click(screen.getByRole('switch'))
 
-    await waitFor(() => expect(window.api.settings.installTerminalCommand).toHaveBeenCalled())
+    await waitFor(() => expect(terminal.settingsInstallTerminalCommand).toHaveBeenCalled())
     expect(toast.success).toHaveBeenCalledWith('commandLine.status.installedToast')
+  })
+
+  it('shows the refusal when a file the app did not create is at the shim path', async () => {
+    const refusal =
+      '/Users/kaan/.local/bin/memrynote already exists and was not created by memrynote'
+    terminal.settingsInstallTerminalCommand.mockResolvedValue({
+      success: false,
+      error: refusal,
+      status: terminalStatus()
+    })
+    render(<CommandLineSettings />)
+
+    await screen.findByText('commandLine.command.descriptionNotInstalled')
+    fireEvent.click(screen.getByRole('switch'))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(refusal))
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(screen.getByRole('switch')).not.toBeChecked()
   })
 
   it('sets the default CLI vault from command line settings', async () => {
@@ -1312,9 +1382,7 @@ describe('settings section coverage', () => {
     fireEvent.click(screen.getByText('work'))
 
     await waitFor(() =>
-      expect(window.api.settings.setTerminalCommandDefaultVault).toHaveBeenCalledWith(
-        '/vaults/work'
-      )
+      expect(terminal.settingsSetTerminalCommandDefaultVault).toHaveBeenCalledWith('/vaults/work')
     )
     expect(toast.success).toHaveBeenCalledWith('commandLine.status.defaultVaultUpdatedToast')
   })

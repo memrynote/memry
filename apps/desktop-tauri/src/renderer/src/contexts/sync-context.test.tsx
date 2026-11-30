@@ -20,7 +20,6 @@ let queueClearedListeners: VoidCallback[] = []
 let clockSkewWarningListeners: VoidCallback[] = []
 let securityWarningListeners: EventCallback[] = []
 let certificatePinFailedListeners: VoidCallback[] = []
-let vaultRecoveryNeededListeners: EventCallback[] = []
 let vaultStatusListeners: EventCallback[] = []
 let statusListening: (() => void) | undefined
 let i18n: I18nInstance
@@ -92,9 +91,19 @@ vi.mock('@/services/sync-account-service', () => {
     onDeviceRevoked: subscribe('deviceRevoked'),
     onLinkingRequest: subscribe('linkingRequest'),
     onLinkingApproved: subscribe('linkingApproved'),
-    onVaultBindingChanged: subscribe('vaultBinding')
+    onVaultBindingChanged: subscribe('vaultBinding'),
+    onVaultRecoveryNeeded: subscribe('vaultRecovery')
   }
 })
+
+vi.mock('@/services/attachment-events', () => ({
+  onAttachmentUploadFailed: (cb: EventCallback): (() => void) => {
+    attachmentUploadFailedListeners.push(cb)
+    return () => {
+      attachmentUploadFailedListeners = attachmentUploadFailedListeners.filter((l) => l !== cb)
+    }
+  }
+}))
 
 const listenersOf = (name: string): EventCallback[] =>
   (accountEvents.get(name) ?? []) as unknown as EventCallback[]
@@ -179,7 +188,6 @@ beforeEach(async () => {
   clockSkewWarningListeners = []
   securityWarningListeners = []
   certificatePinFailedListeners = []
-  vaultRecoveryNeededListeners = []
   vaultStatusListeners = []
   logoutMock.mockClear()
   vi.mocked(useAuth).mockReturnValue({
@@ -198,18 +206,6 @@ beforeEach(async () => {
     downloadProgressListeners.push(cb)
     return () => {
       downloadProgressListeners = downloadProgressListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onAttachmentUploadFailed = vi.fn((cb: EventCallback) => {
-    attachmentUploadFailedListeners.push(cb)
-    return () => {
-      attachmentUploadFailedListeners = attachmentUploadFailedListeners.filter((l) => l !== cb)
-    }
-  })
-  api.onVaultRecoveryNeeded = vi.fn((cb: EventCallback) => {
-    vaultRecoveryNeededListeners.push(cb)
-    return () => {
-      vaultRecoveryNeededListeners = vaultRecoveryNeededListeners.filter((l) => l !== cb)
     }
   })
   api.onVaultStatusChanged = vi.fn((cb: EventCallback) => {
@@ -392,6 +388,21 @@ describe('SyncProvider', () => {
       expect(result.current.state.uploadProgress).toEqual({
         'att-1': { progress: 50, status: 'uploading' }
       })
+    })
+  })
+
+  describe('#given the vault recovery event #when listening', () => {
+    it('#then holds the event for the recovery dialog until it is dismissed', async () => {
+      const { result } = renderHook(() => useSync(), { wrapper })
+      await vi.waitFor(() => expect(listenersOf('vaultRecovery').length).toBeGreaterThan(0))
+
+      act(() => {
+        for (const cb of listenersOf('vaultRecovery')) cb({ reason: 'master-key-missing' })
+      })
+      expect(result.current.vaultRecovery).toEqual({ reason: 'master-key-missing' })
+
+      act(() => result.current.clearVaultRecovery())
+      expect(result.current.vaultRecovery).toBeNull()
     })
   })
 

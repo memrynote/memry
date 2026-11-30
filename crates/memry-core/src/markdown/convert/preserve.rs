@@ -10,11 +10,12 @@ use super::ConvertError;
 use super::serialize::serialize_blocks;
 use crate::markdown::frontmatter::js::js_trim;
 use crate::markdown::schema::blocks::callout::serialize_callout_block;
+use crate::markdown::schema::blocks::callout::serialize_quote_of_blocks;
 use crate::markdown::schema::blocks::file::{FileBlockProps, serialize_file_block};
 use crate::markdown::schema::blocks::math::serialize_math_block;
 use crate::markdown::schema::blocks::toggle::serialize_toggle_block;
+use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::columns::serialize_column_list_block;
-use crate::markdown::schema::quote::serialize_quote_block;
 use crate::markdown::shared::block_colors::{
     has_non_default_colors, serialize_block_colors_marker,
 };
@@ -111,8 +112,8 @@ fn latex_of(block: &Json) -> &str {
         .unwrap_or("")
 }
 
-fn serialized_trimmed(blocks: &[Json]) -> Result<String, ConvertError> {
-    Ok(js_trim(&serialize_blocks(blocks)?).to_owned())
+fn serialized_trimmed(blocks: &[Json], types: &CalloutTypes) -> Result<String, ConvertError> {
+    Ok(js_trim(&serialize_blocks(blocks, types)?).to_owned())
 }
 
 /// A copy of `block` as a bare paragraph: same content, `props`, no children.
@@ -127,9 +128,13 @@ fn as_paragraph(block: &Json, props: Json) -> Json {
 }
 
 /// `serializeBlocksWithNestingMarkers`.
-fn serialize_with_nesting_markers(blocks: &[Json]) -> Result<String, ConvertError> {
+fn serialize_with_nesting_markers(
+    blocks: &[Json],
+    types: &CalloutTypes,
+) -> Result<String, ConvertError> {
     fn append(
         block: &Json,
+        types: &CalloutTypes,
         level: usize,
         current: &mut usize,
         parts: &mut Vec<String>,
@@ -146,21 +151,21 @@ fn serialize_with_nesting_markers(blocks: &[Json]) -> Result<String, ConvertErro
                 if let Some(map) = shallow.as_object_mut() {
                     map.insert("children".into(), json!([]));
                 }
-                serialized_trimmed(&[shallow])?
+                serialized_trimmed(&[shallow], types)?
             }
         };
         if !markdown.is_empty() {
             parts.push(markdown);
         }
         for child in children_of(block) {
-            append(child, level + 1, current, parts)?;
+            append(child, types, level + 1, current, parts)?;
         }
         Ok(())
     }
     let mut parts = Vec::new();
     let mut current = 0;
     for block in blocks {
-        append(block, 0, &mut current, &mut parts)?;
+        append(block, types, 0, &mut current, &mut parts)?;
     }
     if current != 0 {
         parts.push(create_block_nesting_marker(0.0));
@@ -169,17 +174,17 @@ fn serialize_with_nesting_markers(blocks: &[Json]) -> Result<String, ConvertErro
 }
 
 /// `serializeToggle`: children go inside the `<details>`.
-fn serialize_toggle(block: &Json) -> Result<String, ConvertError> {
+fn serialize_toggle(block: &Json, types: &CalloutTypes) -> Result<String, ConvertError> {
     let props = props_of(block);
     let open = props.get("open") == Some(&Json::Bool(true));
     let mut summary_props = props.as_object().cloned().unwrap_or_default();
     summary_props.shift_remove("open");
-    let summary = serialized_trimmed(&[as_paragraph(block, Json::Object(summary_props))])?;
+    let summary = serialized_trimmed(&[as_paragraph(block, Json::Object(summary_props))], types)?;
     let children = children_of(block);
     let body = if children.is_empty() {
         String::new()
     } else {
-        blocks_to_markdown_preserving(children)?
+        blocks_to_markdown_preserving(children, types)?
     };
     let colors = has_non_default_colors(props).then(|| serialize_block_colors_marker(props));
     Ok(serialize_toggle_block(
@@ -191,18 +196,23 @@ fn serialize_toggle(block: &Json) -> Result<String, ConvertError> {
 }
 
 /// `serializeQuote`: children inside the blockquote.
-fn serialize_quote(block: &Json) -> Result<String, ConvertError> {
+fn serialize_quote(block: &Json, types: &CalloutTypes) -> Result<String, ConvertError> {
     let mut run = vec![as_paragraph(block, json!({}))];
     run.extend(children_of(block).iter().cloned());
-    let inner = blocks_to_markdown_preserving(&run)?;
-    Ok(serialize_quote_block(js_trim(&inner)))
+    let inner = blocks_to_markdown_preserving(&run, types)?;
+    // The escaper judges the quote's own line as a paragraph's, so a line
+    // that reads back as a callout marker is escaped here.
+    Ok(serialize_quote_of_blocks(js_trim(&inner), types))
 }
 
 /// `serializeCalloutWithChildren`.
-fn serialize_callout_with_children(block: &Json) -> Result<String, ConvertError> {
+fn serialize_callout_with_children(
+    block: &Json,
+    types: &CalloutTypes,
+) -> Result<String, ConvertError> {
     let mut run = vec![as_paragraph(block, json!({}))];
     run.extend(children_of(block).iter().cloned());
-    let inner = blocks_to_markdown_preserving(&run)?;
+    let inner = blocks_to_markdown_preserving(&run, types)?;
     let props = props_of(block);
     let callout_type = match props.get("type") {
         Some(Json::String(s)) => s.clone(),
@@ -224,7 +234,10 @@ fn with_markers(markers: &[String], text: String) -> String {
 }
 
 /// `blocksToMarkdownPreserving`.
-pub fn blocks_to_markdown_preserving(blocks: &[Json]) -> Result<String, ConvertError> {
+pub fn blocks_to_markdown_preserving(
+    blocks: &[Json],
+    types: &CalloutTypes,
+) -> Result<String, ConvertError> {
     let mut segments: Vec<MarkdownSegment> = Vec::new();
     let mut group: Vec<Json> = Vec::new();
     let mut empty_count: u64 = 0;
@@ -232,11 +245,12 @@ pub fn blocks_to_markdown_preserving(blocks: &[Json]) -> Result<String, ConvertE
     fn flush_group(
         group: &mut Vec<Json>,
         segments: &mut Vec<MarkdownSegment>,
+        types: &CalloutTypes,
     ) -> Result<(), ConvertError> {
         if group.is_empty() {
             return Ok(());
         }
-        let md = serialize_blocks(group)?;
+        let md = serialize_blocks(group, types)?;
         segments.push(MarkdownSegment::Content {
             text: js_trim(&md).to_owned(),
         });
@@ -262,54 +276,55 @@ pub fn blocks_to_markdown_preserving(blocks: &[Json]) -> Result<String, ConvertE
         let content = |text: String| MarkdownSegment::Content { text };
 
         if ty == "taskBlock" {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             flush_gap(&mut empty_count, &mut segments);
             let lines =
                 serialize_task_block_tree(block).ok_or_else(|| fail("task block has no props"))?;
             segments.push(content(lines.join("\n")));
         } else if ty == "file" {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             flush_gap(&mut empty_count, &mut segments);
             segments.push(content(serialize_file_block(&file_props(props_of(block)))));
         } else if ty == "mathBlock" {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             flush_gap(&mut empty_count, &mut segments);
             let math = serialize_math_block(latex_of(block));
             segments.push(content(with_markers(&markers, math)));
         } else if ty == "toggleListItem" {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             flush_gap(&mut empty_count, &mut segments);
-            segments.push(content(serialize_toggle(block)?));
+            segments.push(content(serialize_toggle(block, types)?));
         } else if ty == "columnList" {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             flush_gap(&mut empty_count, &mut segments);
             let text = serialize_column_list_block(block, &mut |children| {
-                blocks_to_markdown_preserving(children).map_err(|e| e.to_string())
+                blocks_to_markdown_preserving(children, types).map_err(|e| e.to_string())
             })
             .map_err(fail)?;
             segments.push(content(text));
         } else if (ty == "quote" || ty == "callout") && !children_of(block).is_empty() {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             flush_gap(&mut empty_count, &mut segments);
             let quoted = if ty == "quote" {
-                serialize_quote(block)?
+                serialize_quote(block, types)?
             } else {
-                serialize_callout_with_children(block)?
+                serialize_callout_with_children(block, types)?
             };
             segments.push(content(with_markers(&markers, quoted)));
         } else if is_empty_paragraph(block) {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             empty_count += 1;
         } else if !markers.is_empty() {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             flush_gap(&mut empty_count, &mut segments);
-            let md = serialize_blocks(std::slice::from_ref(block))?;
+            let md = serialize_blocks(std::slice::from_ref(block), types)?;
             segments.push(content(format!("{}\n{}", markers.join("\n"), js_trim(&md))));
         } else if has_marker_serialized_children(block) {
-            flush_group(&mut group, &mut segments)?;
+            flush_group(&mut group, &mut segments, types)?;
             flush_gap(&mut empty_count, &mut segments);
             segments.push(content(serialize_with_nesting_markers(
                 std::slice::from_ref(block),
+                types,
             )?));
         } else {
             flush_gap(&mut empty_count, &mut segments);
@@ -317,7 +332,7 @@ pub fn blocks_to_markdown_preserving(blocks: &[Json]) -> Result<String, ConvertE
         }
     }
 
-    flush_group(&mut group, &mut segments)?;
+    flush_group(&mut group, &mut segments, types)?;
     // The host editor keeps an empty paragraph after a trailing portal so the
     // caret has somewhere to go. It is not content.
     let last = blocks.iter().rfind(|b| !is_empty_paragraph(b));

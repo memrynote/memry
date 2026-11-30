@@ -32,22 +32,23 @@ impl VaultTier {
         }
     }
 
-    /// [`Self::schedule`] for a note a pull changed: its pass also gives its file the record's
-    /// place and frontmatter (`vault::writeback::place`). `title_before` is the note's title
-    /// before the pull ([`memry_core::sync::driver::observer::AppliedRecord::title_before`]).
-    pub fn schedule_pulled(&self, note_id: &str, title_before: Option<&str>) {
-        if let Some(open) = self.current() {
-            open.pass.mark_pulled(note_id, title_before);
-        }
-        self.schedule(note_id);
-    }
-
     /// Takes the file `note_id` owes ([`super::owed`]) when `vault` is the open one, and schedules
     /// its write-back.
     pub fn take_owed_file(&self, vault: &Arc<Vault>, note_id: &str) -> Taken {
         match self.current() {
             Some(open) if Arc::ptr_eq(&open.view.vault, vault) => open.owed.take(note_id),
             _ => Taken::NotOwed,
+        }
+    }
+
+    /// Records the row of the pulled file note `note_id` when `vault` is the open one and no row
+    /// names it ([`Pass::place_file_note`]): the attachment sync asks right before it downloads
+    /// the note's own file, which needs a row to land on (#6139).
+    pub fn place_file_note(&self, vault: &Arc<Vault>, note_id: &str) {
+        if let Some(open) = self.current()
+            && Arc::ptr_eq(&open.view.vault, vault)
+        {
+            open.pass.place_file_note(note_id);
         }
     }
 

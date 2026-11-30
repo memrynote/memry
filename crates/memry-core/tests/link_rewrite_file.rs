@@ -18,6 +18,7 @@ fn names(title: &str) -> LinkNames {
         title: title.to_owned(),
         folder: None,
         markdown: true,
+        file_stem: None,
     }
 }
 

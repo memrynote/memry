@@ -14,19 +14,17 @@ mod support;
 use std::collections::BTreeMap;
 
 use memry_core::markdown::schema::{
-    cell_code_spaces, link_code_spans, link_destinations, token_masking,
+    cell_code_spans, link_code_spans, link_destinations, token_masking,
 };
 use memry_core::markdown::shared::{
     block_nesting, empty_lines, hard_breaks, html_comments, link_references, markdown_code,
 };
 use serde::Serialize;
 use serde_json::{Value as Json, json};
-use support::vector_compare::{Failures, json_equal};
+use support::vector_compare::{FIXED_WORD, Failures, json_equal, mask_word_in, mask_word_out};
 use support::vector_file;
 
 type Replacer = Box<dyn FnMut(&str, bool, bool) -> String>;
-
-const WORD: &str = "ABCDEFGHIJKL";
 
 fn to_json<T: Serialize>(value: &T) -> Result<Json, String> {
     serde_json::to_value(value).map_err(|e| e.to_string())
@@ -143,6 +141,7 @@ fn replace_markdown_comments(args: &[Json]) -> Result<Json, String> {
         &mut *replace,
         open,
         unclosed,
+        false,
     )))
 }
 
@@ -189,9 +188,11 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
         "htmlComments.splitHtmlCommentTokens" => {
             to_json(&html_comments::split_html_comment_tokens(s(0)?))?
         }
-        "htmlComments.maskHtmlComments" => Json::String(html_comments::mask_html_comments(s(0)?)),
+        "htmlComments.maskHtmlComments" => {
+            Json::String(html_comments::mask_html_comments(s(0)?, true))
+        }
         "htmlComments.maskDecodeSplit" => {
-            let masked = html_comments::mask_html_comments(s(0)?);
+            let masked = html_comments::mask_html_comments(s(0)?, true);
             json!({
                 "masked": masked,
                 "decoded": html_comments::decode_html_comment_tokens(&masked),
@@ -317,17 +318,19 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
         "linkCodeSpans.linkCodeAsText" => Json::String(link_code_spans::link_code_as_text(s(0)?)),
         "linkCodeSpans.codeSpanRanges" => to_json(&link_code_spans::code_span_ranges(s(0)?))?,
 
-        "cellCodeSpaces.maskCellCodeSpaces" => {
-            to_json(&cell_code_spaces::mask_cell_code_spaces(s(0)?))?
-        }
-        "cellCodeSpaces.maskRestore" => {
-            let masked = cell_code_spaces::mask_cell_code_spaces(s(0)?);
+        "cellCodeSpans.maskCellCodeSpans" => to_json(&cell_code_spans::mask_cell_code_spans(
+            s(0)?,
+            args.get(1).and_then(Json::as_bool).unwrap_or(false),
+        ))?,
+        "cellCodeSpans.maskRestore" => {
+            let pipes = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+            let masked = cell_code_spans::mask_cell_code_spans(s(0)?, pipes);
             let restored =
-                cell_code_spaces::restore_cell_code_spaces(&masked.markdown, &masked.spaces);
+                cell_code_spans::restore_cell_code_spans(&masked.markdown, &masked.chars);
             json!({"masked": masked, "restored": restored})
         }
-        "cellCodeSpaces.restoreCellCodeSpaces" => Json::String(
-            cell_code_spaces::restore_cell_code_spaces(s(0)?, &strings(args, 1)?),
+        "cellCodeSpans.restoreCellCodeSpans" => Json::String(
+            cell_code_spans::restore_cell_code_spans(s(0)?, &strings(args, 1)?),
         ),
 
         other => return Err(format!("no Rust function for {other}")),
@@ -336,8 +339,8 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
 
 #[test]
 fn text_layer_vectors() {
-    html_comments::pin_process_word(WORD).expect("pin the comment token word");
-    link_destinations::pin_process_word(WORD).expect("pin the placeholder word");
+    html_comments::pin_process_word(FIXED_WORD).expect("pin the comment token word");
+    link_destinations::pin_process_word(FIXED_WORD).expect("pin the placeholder word");
 
     let vectors = vector_file("markdown-convert/layer-text");
     let mut failures = Failures::default();
@@ -345,10 +348,11 @@ fn text_layer_vectors() {
     for case in vectors["cases"].as_array().expect("cases") {
         let id = case["id"].as_str().expect("id");
         let name = case["input"]["fn"].as_str().expect("fn");
-        let args = case["input"]["args"].as_array().expect("args");
+        let args = mask_word_in(&case["input"]["args"]);
+        let args = args.as_array().expect("args");
         *per_fn.entry(name.to_owned()).or_default() += 1;
         let expected = &case["expected"];
-        let actual = dispatch(name, args);
+        let actual = dispatch(name, args).map(|value| mask_word_out(&value));
         let outcome = match (expected["status"].as_str(), actual) {
             (Some("ok"), Ok(value)) => json_equal(&expected["output"], &value),
             (Some("ok"), Err(e)) => Err(format!("failed: {e}")),

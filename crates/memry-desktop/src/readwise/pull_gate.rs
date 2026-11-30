@@ -178,6 +178,16 @@ impl PullGate {
         &self.claim
     }
 
+    /// `claimThisDevice` for "Sync here instead" (`readwise::takeover`): writes this device's
+    /// claim over any other device's, and returns once the server has it, so the old device stops
+    /// before this one reads anything. The first run still waits for a confirming pull. Blocking:
+    /// up to `PUSH_TIMEOUT_MS`.
+    pub fn take_claim(&self) -> Result<(), RunError> {
+        self.confirmed.store(false, Ordering::SeqCst);
+        self.claim_this_device(&self.sync.env())?;
+        self.await_delivered(&CancellationToken::new())
+    }
+
     /// `awaitPullAuthority`, plus the confirming pull (the module's departure). Returns `Ok` on
     /// cancel; the engine checks the signal next.
     fn await_authority(&self, cancel: &CancellationToken) -> Result<(), RunError> {

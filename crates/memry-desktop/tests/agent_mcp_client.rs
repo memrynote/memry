@@ -58,7 +58,7 @@ async fn the_official_client_sees_electrons_server() {
     let registry = Arc::new(ToolRegistry::new(host.clone()));
     let gate = Arc::new(FakeGate::default());
     registry.set_write_gate(Some(gate.clone()));
-    let server = McpServer::start(registry).await.unwrap();
+    let server = McpServer::start(registry).unwrap();
     let old = server.token();
     let token = server.rotate_token();
 

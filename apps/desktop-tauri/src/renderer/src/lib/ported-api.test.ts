@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type * as Bindings from '../../../generated/bindings'
 import { installNotPortedShim } from './not-ported'
 import { installPortedApi, type PortedApiHost } from './ported-api'
+import { importService } from '../services/import-service'
 import { readwiseService } from '../services/readwise-service'
 import { settingsService } from '../services/settings-service'
 
@@ -61,12 +62,19 @@ describe('installPortedApi', () => {
 
     expect(typeof api.onReadwiseStatusChanged).toBe('function')
     expect(api.import.readwise.status).toBe(readwiseService.status)
+    expect(api.import.readwise.takeOver).toBe(readwiseService.takeOver)
+    expect(api.import.readwise.reimportBook).toBe(readwiseService.reimportBook)
+    expect(api.import.readwise.restoreBook).toBe(readwiseService.restoreBook)
+    // A name no step ports: every Electron Readwise name is ported now.
+    const unported = 'notPortedByAnyStep'
+    expect(unported in readwiseService).toBe(false)
     let pending: Promise<unknown> | undefined
     expect(() => {
-      pending = api.import.readwise.takeOver()
+      pending = api.import.readwise[unported]()
     }).not.toThrow()
     await expect(pending).rejects.toMatchObject({ name: 'NotPortedError' })
     expect(typeof api.import.preview).toBe('function')
+    expect(api.import.pickFiles).toBe(importService.pickFiles)
   })
 
   it('sends ported sync names to the Rust commands and rejects the unported ones', async () => {

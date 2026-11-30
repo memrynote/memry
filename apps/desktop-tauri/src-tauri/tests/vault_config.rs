@@ -3,15 +3,13 @@
 //! `vault:config-changed`, the journal days moved with a new format or folder, new exclude
 //! patterns saved with every note kept, and a refused change with nothing written or sent.
 
-mod support;
-
 use std::fs;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::support::Mocked;
 use memry_tauri::events::VaultConfigChangedEvent;
 use serde_json::{Value, json};
-use support::Mocked;
 use tauri::Listener;
 use tauri::test::MockRuntime;
 use tauri_specta::Event;

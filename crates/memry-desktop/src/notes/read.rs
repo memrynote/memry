@@ -46,6 +46,15 @@ pub fn get(
     }
 }
 
+/// The note's title, `None` as [`get`] answers it: no live note with that id and a row, or its
+/// file is gone. Neither its text is read nor its size class recorded.
+pub fn title(open: &OpenVault, note_id: &str) -> Result<Option<String>, NotesError> {
+    let Some(listed) = open.vault.note_files().listed_by_id(note_id)? else {
+        return Ok(None);
+    };
+    Ok(open_vault_file(&open.path, &listed.path)?.map(|_| listed.title))
+}
+
 /// The note whose file is at the vault-relative `path`.
 pub fn get_by_path(
     open: &OpenVault,

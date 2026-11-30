@@ -54,6 +54,7 @@ fn bin(path: &Path) -> Result<(), String> {
 
 fn plan() -> NewNoteFile {
     NewNoteFile {
+        id: None,
         title: "Plan".into(),
         content: "Hello world".into(),
         folder: Some("work".into()),
@@ -62,6 +63,7 @@ fn plan() -> NewNoteFile {
         emoji: Some(Some("🙂".into())),
         template: None,
         plain_checklists: false,
+        ..NewNoteFile::default()
     }
 }
 
@@ -296,6 +298,7 @@ fn a_note_made_from_a_note_carries_its_tags_properties_and_icon_beside_it() {
     let source = read::get(&open, &source.id, None).unwrap().unwrap();
     // `useCreateNoteFromNote`: an empty note in the source's folder.
     let from = |title: &str| NewNoteFile {
+        id: None,
         title: title.into(),
         content: String::new(),
         folder: source
@@ -307,6 +310,7 @@ fn a_note_made_from_a_note_carries_its_tags_properties_and_icon_beside_it() {
         emoji: Some(source.emoji.clone()),
         template: None,
         plain_checklists: false,
+        ..NewNoteFile::default()
     };
     let copy = notes.create(&open, from("Plan")).unwrap();
     assert_eq!(copy.path, "work/Plan 1.md", "the taken name was reused");

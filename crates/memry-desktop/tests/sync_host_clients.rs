@@ -86,6 +86,18 @@ const ALLOWED: &[(&str, &str)] = &[
         "user-chosen CalDAV hosts, through calendar_providers::caldav_transport",
     ),
     (
+        "crates/memry-desktop/src/calendar_providers/google/auth.rs",
+        "Google OAuth (oauth2.googleapis.com: token here, revoke through post_form)",
+    ),
+    (
+        "crates/memry-desktop/src/calendar_providers/google/client.rs",
+        "the Google Calendar API (www.googleapis.com)",
+    ),
+    (
+        "crates/memry-desktop/src/calendar_providers/google/errors.rs",
+        "the Google Calendar error type; only the reqwest error type, no request",
+    ),
+    (
         "crates/memry-desktop/src/ai/catalog.rs",
         "the inline AI provider the person picked (OpenAI, Anthropic, Google, OpenRouter) or their local Ollama",
     ),

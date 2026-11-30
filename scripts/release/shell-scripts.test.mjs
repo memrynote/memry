@@ -194,8 +194,16 @@ describe(
       here,
       '../../apps/desktop-tauri/eventkit/entitlements.plist'
     )
+    const workerEntitlements = path.resolve(
+      here,
+      '../../apps/desktop-tauri/src-tauri/entitlements.ml-worker.plist'
+    )
+    const cliEntitlements = path.resolve(
+      here,
+      '../../apps/desktop-tauri/src-tauri/entitlements.cli.plist'
+    )
 
-    it('gives the app entitlements to the main binary and the bundle only, and the EventKit helper calendars only', () =>
+    it('gives the app entitlements to the main binary and the bundle only, and each sidecar its own file', () =>
       inTemp((dir) => {
         const app = path.join(dir, 'MemryNote.app')
         const files = {
@@ -204,6 +212,7 @@ describe(
             '<key>CFBundleExecutable</key><string>MemryNote</string></dict></plist>',
           'Contents/MacOS/MemryNote': 'bin',
           'Contents/MacOS/memry-ml-worker': 'bin',
+          'Contents/MacOS/memrynote-cli': 'bin',
           'Contents/MacOS/memry-eventkit': 'bin',
           'Contents/Resources/pdfium/libpdfium.dylib': 'lib'
         }
@@ -220,7 +229,8 @@ describe(
         assert.equal(result.status, 0, result.stderr)
         const signing = '--force --timestamp --options runtime'
         assert.deepEqual(readFileSync(calls, 'utf8').trim().split('\n'), [
-          `codesign ${signing} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memry-ml-worker`,
+          `codesign ${signing} --entitlements ${workerEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memry-ml-worker`,
+          `codesign ${signing} --entitlements ${cliEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memrynote-cli`,
           `codesign ${signing} --entitlements ${eventkitEntitlements} --keychain kc --sign Developer ID ${app}/Contents/MacOS/memry-eventkit`,
           `codesign ${signing} --keychain kc --sign Developer ID ${app}/Contents/Resources/pdfium/libpdfium.dylib`,
           `codesign ${signing} --entitlements app.plist --keychain kc --sign Developer ID ${app}/Contents/MacOS/MemryNote`,
@@ -229,7 +239,11 @@ describe(
         ])
       }))
 
-    for (const missing of ['Contents/MacOS/memry-eventkit', 'Contents/MacOS/memry-ml-worker']) {
+    for (const missing of [
+      'Contents/MacOS/memry-eventkit',
+      'Contents/MacOS/memry-ml-worker',
+      'Contents/MacOS/memrynote-cli'
+    ]) {
       it(`fails before signing when the manifest's ${path.basename(missing)} is not in the bundle`, () =>
         inTemp((dir) => {
           const app = path.join(dir, 'MemryNote.app')
@@ -239,6 +253,7 @@ describe(
               '<key>CFBundleExecutable</key><string>MemryNote</string></dict></plist>',
             'Contents/MacOS/MemryNote': 'bin',
             'Contents/MacOS/memry-ml-worker': 'bin',
+            'Contents/MacOS/memrynote-cli': 'bin',
             'Contents/MacOS/memry-eventkit': 'bin',
             'Contents/Resources/pdfium/libpdfium.dylib': 'lib'
           }
@@ -260,6 +275,50 @@ describe(
     }
   }
 )
+
+describe('the sidecar entitlements table in sign-macos-bundle.sh', () => {
+  const table = readFileSync(path.join(here, 'sign-macos-bundle.sh'), 'utf8').match(
+    /^sidecars='([^']*)'$/m
+  )
+  const lines = (table?.[1] ?? '').split('\n').map((row) => row.split(' '))
+  const rows = Object.fromEntries(lines)
+  // The grants each sidecar's code uses (the script's comment above the table says why).
+  const grants = {
+    'memry-ml-worker': [],
+    'memrynote-cli': [],
+    'memry-eventkit': ['com.apple.security.personal-information.calendars']
+  }
+
+  // The script signs with the first row of a name and the object above keeps the last.
+  it('names each sidecar once', () => {
+    const names = lines.map(([name]) => name)
+    assert.deepEqual(
+      names.filter((name, index) => names.indexOf(name) !== index),
+      [],
+      'repeated sidecar rows'
+    )
+  })
+
+  it('names every macOS executable of the payload manifest but the main binary', () => {
+    const manifest = JSON.parse(readFileSync(path.join(here, 'payload-manifest.json'), 'utf8'))
+    assert.ok(table, 'sign-macos-bundle.sh has no sidecars table')
+    assert.deepEqual(
+      Object.keys(rows).toSorted(),
+      manifest.platforms.macos.executables.filter((name) => name !== 'MemryNote').toSorted()
+    )
+  })
+
+  it('signs each sidecar with a file that grants exactly what its code uses', () => {
+    assert.deepEqual(Object.keys(rows).toSorted(), Object.keys(grants).toSorted())
+    for (const [name, file] of Object.entries(rows)) {
+      const plist = readFileSync(path.resolve(here, '../..', file), 'utf8')
+      assert.match(plist, /<plist version="1\.0">\s*<dict\s*\/?>/, `${file} is not a plist dict`)
+      const keys = [...plist.matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map((match) => match[1])
+      assert.deepEqual(keys, grants[name], `${name} is signed with ${file}`)
+      assert.equal([...plist.matchAll(/<key>/g)].length, keys.length, `${file} has a non-true key`)
+    }
+  })
+})
 
 it('the EventKit helper entitlements grant calendars and nothing else', () => {
   const plist = readFileSync(

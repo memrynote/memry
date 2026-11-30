@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getMockApi } from '@tests/utils/render'
+import { enErrors } from '@memry/i18n/locales/en-errors'
 import { useVault, useVaultList } from './use-vault'
 import { tabStateStorageKey } from '@/contexts/tabs/persistence'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
@@ -178,6 +179,24 @@ describe('useVault', () => {
       expect(response).toEqual({ success: false, vault: null, error: 'select exploded' })
     })
     expect(result.current.error).toBe('select exploded')
+  })
+
+  // #6138: the open refuses an Electron vault no import brought over with an `errors:` key.
+  it('shows a refused Electron vault open in the user language', async () => {
+    const api = vaultApi()
+    api.vault.select.mockResolvedValueOnce({
+      success: false,
+      vault: null,
+      error: 'errors:vault.electronNotImported'
+    })
+    const { result } = renderHook(() => useVault())
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    await act(async () => {
+      await result.current.selectVault('/copied')
+    })
+
+    expect(result.current.error).toBe(enErrors.vault.electronNotImported)
   })
 
   it('stores and clears index recovery info after the timeout', async () => {

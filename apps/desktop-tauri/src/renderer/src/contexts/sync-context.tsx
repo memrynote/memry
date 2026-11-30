@@ -17,8 +17,10 @@ import {
   onLinkingRequest,
   onSessionExpired,
   onVaultBindingChanged,
+  onVaultRecoveryNeeded,
   syncAccountService
 } from '@/services/sync-account-service'
+import { onAttachmentUploadFailed } from '@/services/attachment-events'
 import {
   onCertificatePinFailed,
   onClockSkewWarning,
@@ -422,7 +424,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     // Attachment upload failures were emitted to this channel with no listener,
     // so a 58-day outage was completely silent to the user. Surface it.
     cleanups.push(
-      window.api.onAttachmentUploadFailed((event) => {
+      onAttachmentUploadFailed((event) => {
         if (cancelled) return
         // A file over the plan limit has an actionable cause, and the generic
         // "it stays on this device" hides it. Older main processes send no
@@ -554,7 +556,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onVaultRecoveryNeeded((event) => {
+      onVaultRecoveryNeeded((event) => {
         if (cancelled) return
         setVaultRecovery(event)
       })

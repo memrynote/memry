@@ -95,6 +95,7 @@ pub async fn notes_create<R: Runtime>(
     blocking("notes_create", move || {
         let open = open_vault(&app)?;
         let note = NewNoteFile {
+            id: None,
             title: input.title,
             content: input.content.unwrap_or_default(),
             folder: input.folder,
@@ -103,6 +104,7 @@ pub async fn notes_create<R: Runtime>(
             emoji: input.emoji,
             template: input.template,
             plain_checklists: input.plain_checklists.unwrap_or(false),
+            ..NewNoteFile::default()
         };
         let created = service(&app)?
             .create(&open, note)

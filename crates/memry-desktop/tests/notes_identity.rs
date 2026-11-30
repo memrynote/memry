@@ -1122,6 +1122,9 @@ fn a_note_holding_an_image_embed_is_its_files_again_when_its_row_is_lost() {
     e.write("x.md", "Before\n\n![[img.png]]\n\nAfter\n");
     e.open();
     e.facts_until(indexed);
+    // The rows are lost as a crash leaves them, after this open's reconcile: one still to run
+    // would give the record, which no row names now, a first file of its own (`x 1.md`).
+    e.after_reconcile();
     let id = row_id(&e, "x.md").unwrap();
     let lost = id.clone();
     e.core()
@@ -1136,8 +1139,10 @@ fn a_note_holding_an_image_embed_is_its_files_again_when_its_row_is_lost() {
         .unwrap();
 
     reopen(&mut e);
-    assert_eq!(row_id(&e, "x.md"), Some(id));
-    assert_eq!(records(&e).len(), 1, "{:?}", records(&e));
+    assert_eq!(row_id(&e, "x.md"), Some(id.clone()));
+    // The reconcile barrier's note is the other record, deleted with its file.
+    let live: Vec<_> = records(&e).into_iter().filter(|r| !r.3).collect();
+    assert_eq!(live, vec![(id, "x".to_owned(), None, false)]);
 }
 
 #[test]

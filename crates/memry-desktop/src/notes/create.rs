@@ -47,12 +47,13 @@
 
 use std::path::Path;
 
+use memry_core::api::notes_write::NotesWriter;
 use memry_core::crdt::errors::CrdtError;
 use memry_core::domain::external_feed::{AppRead, FeedInput, FeedOutcome};
 use memry_core::domain::note_stats::word_count;
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::convert::apply::CriticMarks;
-use memry_core::markdown::frontmatter::{split_frontmatter_block, write_markdown_note};
+use memry_core::markdown::frontmatter::{YamlMap, split_frontmatter_block, write_markdown_note};
 use memry_core::markdown::shared::checklist_plain::mark_added_checklist_lines_plain;
 use memry_core::markdown::shared::writing_tools::WritingFrontmatter;
 use serde_json::{Map, Value};
@@ -69,12 +70,12 @@ use crate::shell::file_open::Resolution;
 use crate::templates::{TemplateView, Templates};
 use crate::vault::config::read_vault_config;
 use crate::vault::consumer::rows::{Lane, RowStat, now_ms};
-use crate::vault::consumer::{Applied, ChangeSource, converter_for};
+use crate::vault::consumer::{Applied, BodySink, ChangeSource, converter_for};
 use crate::vault::embeds::Resolved;
 use crate::vault::file_types::FileType;
 use crate::vault::hash::content_hash;
 use crate::vault::note_file::{NoteFileError, large_file_class, record_large_file, write_new_note};
-use crate::vault::paths::{generate_note_path, resolve_vault_file, unique_candidates};
+use crate::vault::paths::{generate_file_path, resolve_vault_file, unique_candidates};
 use crate::vault::watch::EchoGuard;
 
 /// Names tried before a create gives up: `<title>.md`, then `<title> 1.md` up to this.
@@ -88,6 +89,9 @@ const MAX_TAG_UNITS: usize = 50;
 /// What a create is asked to make.
 #[derive(Debug, Clone, Default)]
 pub struct NewNoteFile {
+    /// A preset id (`NoteCreateInput.id`): an import saves attachments or task rows under it
+    /// before the note exists. `None` mints one.
+    pub id: Option<String>,
     pub title: String,
     pub content: String,
     pub folder: Option<String>,
@@ -100,6 +104,14 @@ pub struct NewNoteFile {
     /// The body's checkbox lines stay checklists (`plainChecklists`, Step 32h1): each gets the
     /// plain marker, so the editor does not turn it into a task.
     pub plain_checklists: bool,
+    /// The values of `properties` the file keeps in a YAML type JSON has none of (an imported
+    /// `Date` or `Buffer`), by name: the file holds these, the record their JSON form, as
+    /// Electron's `createNote` wrote gray-matter's values to the file and their JSON to the cache.
+    pub file_values: YamlMap,
+    /// `NoteCreateInput.created`/`modified` in epoch milliseconds: an import keeps its source
+    /// file's dates. `None` is the time of the create.
+    pub created: Option<i64>,
+    pub modified: Option<i64>,
 }
 
 impl NewNoteFile {
@@ -159,6 +171,19 @@ impl NotesService {
         self.create_checked(open, note, &mut || {}, &mut || Ok(()))
     }
 
+    /// [`Self::create`] that hands `reserved` the new note's id once its record and row exist
+    /// and before its file is written, so a caller can record which note it made before a
+    /// crash could leave it unknown (inbox filing, `services::inbox_items::filing`). An error
+    /// from `reserved` takes the record and the row back and fails the create.
+    pub fn create_reserving(
+        &self,
+        open: &OpenVault,
+        note: NewNoteFile,
+        reserved: &mut dyn FnMut(&str) -> Result<(), NotesError>,
+    ) -> Result<NoteView, NotesError> {
+        self.create_inner(open, note, reserved, &mut || {}, &mut || Ok(()))
+    }
+
     /// [`Self::create`] with two hooks for tests: `before_file` runs with the row reserved and
     /// before the file is written, `after_file` once the file landed and before its body is
     /// seeded, so a test can fail the step after it.
@@ -167,6 +192,17 @@ impl NotesService {
         &self,
         open: &OpenVault,
         note: NewNoteFile,
+        before_file: &mut dyn FnMut(),
+        after_file: &mut dyn FnMut() -> Result<(), NotesError>,
+    ) -> Result<NoteView, NotesError> {
+        self.create_inner(open, note, &mut |_| Ok(()), before_file, after_file)
+    }
+
+    fn create_inner(
+        &self,
+        open: &OpenVault,
+        note: NewNoteFile,
+        reserved: &mut dyn FnMut(&str) -> Result<(), NotesError>,
         before_file: &mut dyn FnMut(),
         after_file: &mut dyn FnMut() -> Result<(), NotesError>,
     ) -> Result<NoteView, NotesError> {
@@ -187,7 +223,7 @@ impl NotesService {
             Some(_) => root.to_path_buf(),
             None => root.join(read_vault_config(root).default_note_folder),
         };
-        let rel = free_path(&lane, root, &notes_dir, &note.title, folder)?;
+        let rel = free_path(&lane, root, &notes_dir, &note.title, "md", folder)?;
         let folder = rel.rsplit_once('/').map(|(folder, _)| folder);
         // The folder the file lands in, the default note folder too (`assertFolderWritable` and
         // Electron's file guard on the new path), as the disk spells it: `ARCHIVE` names a
@@ -195,16 +231,23 @@ impl NotesService {
         Locks::of(open).refuse_folder(&disk_spelling(root, folder.unwrap_or("")))?;
         // A file under an exclude pattern, which the next save would refuse.
         Locks::of(open).refuse_path(&rel)?;
-        let frontmatter = new_file_frontmatter(&note.tags, &note.properties);
+        let mut frontmatter = new_file_frontmatter(&note.tags, &note.properties);
+        for (name, value) in note.file_values.iter() {
+            if frontmatter.get(name).is_some() {
+                frontmatter.insert(name.to_owned(), value.clone());
+            }
+        }
         let output = write_markdown_note(&frontmatter, &note.content)?;
         let hash = content_hash(&output);
         let properties = (!note.properties.is_empty()).then_some(&note.properties);
-        let id = writer.create_with(
+        let id = writer.create_with_id(
+            note.id.clone().unwrap_or_else(NotesWriter::new_note_id),
             &note.title,
             folder,
             &note.tags,
             properties,
             note.emoji.as_ref().and_then(Option::as_deref),
+            dates(&note),
         )?;
         let unseeded = RowStat {
             file_type: FileType::Markdown,
@@ -215,6 +258,11 @@ impl NotesService {
         if let Err(error) = lane.put(&id, &rel, unseeded) {
             undo_record(&writer, &id);
             return Err(error.into());
+        }
+        if let Err(error) = reserved(&id) {
+            undo_record(&writer, &id);
+            remove_row(&mut lane, &id);
+            return Err(error);
         }
         before_file();
         let echo = self.tier.echo();
@@ -254,7 +302,7 @@ impl NotesService {
             file_type: FileType::Markdown,
             size: output.len() as u64,
             content_hash: holds_text.then(|| hash.clone()),
-            file_hash: Some(hash.clone()),
+            file_hash: self.seeded_file_hash(&hash),
         };
         if let Err(error) = lane.put(&id, &rel, stat) {
             return take_back(&mut lane, error.into());
@@ -295,10 +343,19 @@ impl NotesService {
     }
 }
 
+/// `input.created ?? now` and `input.modified ?? now`; `None` when neither is given.
+fn dates(note: &NewNoteFile) -> Option<(i64, i64)> {
+    if note.created.is_none() && note.modified.is_none() {
+        return None;
+    }
+    let now = now_ms();
+    Some((note.created.unwrap_or(now), note.modified.unwrap_or(now)))
+}
+
 /// The note just written as `output`, as a read of it answers: past the large-file class,
 /// without its text and the fields of its frontmatter (`read::get`).
 fn new_note_view(id: String, path: String, note: NewNoteFile, output: &str) -> NoteView {
-    let now = now_ms();
+    let (created, modified) = dates(&note).unwrap_or_else(|| (now_ms(), now_ms()));
     let mut view = NoteView {
         id,
         path,
@@ -306,8 +363,8 @@ fn new_note_view(id: String, path: String, note: NewNoteFile, output: &str) -> N
         word_count: 0,
         content: String::new(),
         frontmatter: Map::new(),
-        created: now,
-        modified: now,
+        created,
+        modified,
         tags: note.tags,
         header_tags: Vec::new(),
         aliases: Vec::new(),
@@ -342,8 +399,8 @@ fn new_note_view(id: String, path: String, note: NewNoteFile, output: &str) -> N
     view
 }
 
-/// The first name for the note `title` in `folder` under `notes_dir` that no note holds and
-/// nothing stands at, vault-relative with `/`. The folder is resolved through links and must
+/// The first name for the note `title` with `extension` in `folder` under `notes_dir` that no
+/// note holds and nothing stands at, vault-relative with `/`. The folder is resolved through links and must
 /// stay inside the vault; at the name, any entry takes it: a file, a folder, a link, a
 /// dangling one included. A local create and a pulled note's first file both name it so.
 pub(crate) fn free_path(
@@ -351,9 +408,10 @@ pub(crate) fn free_path(
     root: &Path,
     notes_dir: &Path,
     title: &str,
+    extension: &str,
     folder: Option<&str>,
 ) -> Result<String, NotesError> {
-    let base = generate_note_path(notes_dir, title, folder);
+    let base = generate_file_path(notes_dir, title, extension, folder);
     let Some(base_rel) = vault_relative(root, &base) else {
         return Err(NotesError::Outside);
     };
@@ -445,6 +503,10 @@ impl Seed<'_> {
         service: &NotesService,
         step: impl FnOnce(&Converter, FeedInput<'_>) -> Result<FeedOutcome, CrdtError>,
     ) -> Result<bool, NotesError> {
+        // The command line's writer: the app's consumer, or the next open's walk, feeds the file.
+        if service.writes_files_only() {
+            return Ok(false);
+        }
         let split = split_frontmatter_block(self.raw);
         // Outside the feed's write: the lookup reads the database the feed holds.
         let embeds = Resolved::of_markdown(
@@ -476,6 +538,20 @@ impl Seed<'_> {
     }
 }
 
+impl NotesService {
+    /// The command line's writer ([`BodySink::File`]): a note's text goes to its file alone.
+    pub(crate) fn writes_files_only(&self) -> bool {
+        self.tier.body_sink() == BodySink::File
+    }
+
+    /// The `file_hash` of the row of a file just written and seeded, `hash`. The command line's
+    /// writer records none: the running app's watcher takes a file whose row names its bytes
+    /// for one it saw already, and would never report it to its consumer.
+    pub(crate) fn seeded_file_hash(&self, hash: &str) -> Option<String> {
+        (!self.writes_files_only()).then(|| hash.to_owned())
+    }
+}
+
 /// Takes back the file this create wrote, as the app's own removal.
 pub(crate) fn remove_file(echo: &EchoGuard, root: &Path, rel: &str) {
     if let Err(error) = super::delete::unlink(echo, root, rel) {
@@ -487,7 +563,7 @@ pub(crate) fn remove_file(echo: &EchoGuard, root: &Path, rel: &str) {
 }
 
 /// Tombstones the record this create made; the create was queued, so peers get both.
-fn undo_record(writer: &memry_core::api::notes_write::NotesWriter, id: &str) {
+fn undo_record(writer: &NotesWriter, id: &str) {
     if let Err(error) = writer.delete(id.to_owned()) {
         tracing::error!(
             scope = SCOPE,

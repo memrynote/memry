@@ -5,17 +5,14 @@
 //! after the answer reaches the window through the vault status's error, as Electron's `reindex`
 //! sets it.
 
-#[allow(dead_code, reason = "the reindex reads no vault file")]
-mod support;
-
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Instant;
 
+use crate::support::{Mocked, WAIT};
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::session::response::VaultStatus;
 use memry_tauri::events::VaultStatusChangedEvent;
 use serde_json::{Value, json};
-use support::{Mocked, WAIT};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
 use tauri_specta::{Event, collect_commands};

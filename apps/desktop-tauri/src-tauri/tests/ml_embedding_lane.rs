@@ -3,10 +3,6 @@
 //! managed `EmbeddingService` over a fake model. A mock app test lives here, not in the lib's
 //! unit tests: the lib test exe has no Common Controls v6 manifest on Windows (#3842).
 
-// Only its store and wait: the mock vault of the command tests does not register the lane.
-#[allow(dead_code)]
-mod support;
-
 use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -31,7 +27,7 @@ use tauri::Manager;
 use tauri::test::{MockRuntime, mock_app};
 use tokio::sync::broadcast::error::TryRecvError;
 
-use support::{MemoryStore, WAIT};
+use crate::support::{MemoryStore, WAIT};
 
 const ALPHA: &str = "Alpha keeps the first body of this note.\n";
 const BETA: &str = "Beta is a second note with enough text.\n";

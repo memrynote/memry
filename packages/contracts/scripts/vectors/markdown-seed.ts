@@ -12,17 +12,19 @@
  * `apps/desktop/src/main/sync/blocknote-converter.ts`, which reaches
  * `electron-log`, the index database and the vault through its imports, and a
  * `packages/contracts` script must not depend on an app (the boundary
- * `record-envelope.ts` records). So this generator runs the same production
- * pieces that function runs, in its order: `splitMarkdownByToggles`,
- * `splitMarkdownPreservingBlanks`, `parseMarkdownToBlocksRepaired` through a
- * `ServerBlockNoteEditor` on desktop's schema (code block options included),
- * the untagged-fence repair, and `blocksToYXmlFragment`. The layers it does not
- * reproduce (CriticMarkup, link references, embeds, colour spans, toggles,
- * callouts, math, structured quotes, marker lines, task blocks, plain-checkbox
- * markers) are refused by
- * {@link refuseUnreproduced} rather than skipped. The proof that the result is
- * desktop's is `apps/desktop/src/main/sync/markdown-seed-vectors.test.ts`,
- * which runs the real `markdownToYFragment` over every case here.
+ * `record-envelope.ts` records). So this generator runs the production pieces
+ * that function runs, in its order: line endings to `\n`, `maskHtmlComments`,
+ * then `parseNoteMarkdown`, the note pipeline both desktop processes share,
+ * with `parseMarkdownToBlocksRepaired` through a `ServerBlockNoteEditor` on
+ * desktop's schema (code block options included) and desktop's
+ * `serializeBlocks`, and `blocksToYXmlFragment`. The layers before that
+ * pipeline it does not reproduce (CriticMarkup, link references, wiki embeds),
+ * and the layers no case here is proven against (colour spans, column regions,
+ * `<!--` comments and sidecar markers, inline tokens, task blocks,
+ * plain-checkbox markers), are refused by {@link refuseUnreproduced} rather
+ * than skipped. The proof that the result is desktop's is
+ * `apps/desktop/src/main/sync/markdown-seed-vectors.test.ts`, which runs the
+ * real `markdownToYFragment` over every case here.
  *
  * Block ids are random in BlockNote, so every `blockContainer` line of the
  * canonical form is written without its `id` attribute, and a port compares
@@ -30,8 +32,9 @@
  */
 import * as Y from 'yjs'
 import { createMemrySchema } from '@memry/editor-schema'
-import { splitMarkdownByToggles } from '@memry/editor-schema/blocks'
 import { memryCodeBlockOptions } from '@memry/editor-schema/code-block'
+import { writeHtmlCommentTokens } from '@memry/editor-schema/inline'
+import { parseNoteMarkdown } from '@memry/editor-schema/note-markdown'
 import { parseMarkdownToBlocksRepaired } from '@memry/editor-schema/parse-markdown'
 // `@blocknote/server-util` is a dependency of `@memry/editor-schema`, not of
 // this package; the schema package re-exports it so both share one
@@ -41,7 +44,13 @@ import {
   createServerBlockSpecs,
   createServerInlineSpecs
 } from '@memry/editor-schema/server'
-import { splitMarkdownPreservingBlanks } from '../../../shared/src/empty-lines.ts'
+import { normalizeSerializedMarkdown } from '../../../shared/src/empty-lines.ts'
+import {
+  extractInlineColorRuns,
+  restoreInlineColorTokens
+} from '../../../shared/src/inline-colors.ts'
+import { maskHtmlComments } from '../../../shared/src/html-comments.ts'
+import { withPlainCheckboxMarkers } from '../../../shared/src/plain-checkbox.ts'
 
 import { canonicalFragment } from '../fragment-canonical'
 import { MARKDOWN_SEED_CASES } from './markdown-seed-cases'
@@ -79,17 +88,20 @@ function refuseUnreproduced(name: string, markdown: string): void {
   const layers: Array<[string, RegExp]> = [
     ['CriticMarkup', /\{(\+\+|--|~~|==|>>)/],
     ['link reference definition', /^ {0,3}\[[^\]]+\]:/m],
-    ['HTML, toggle, colour span or marker line', /<[A-Za-z/!?]/],
-    ['image or embed', /!\[/],
-    ['callout', /\[!/],
-    ['math', /\$\$/],
+    // Toggle markup lines and file markers are reproduced; any other tag,
+    // comment or sidecar marker is not.
+    [
+      'HTML, colour span or marker line',
+      /<(?!details[\s>]|\/details>|summary>|\/summary>|!-- file:\{)[A-Za-z/!?]/
+    ],
+    ['wiki embed', /!\[\[/],
+    // `blocks/columns.ts` `readColumnRegion`: an MCM start line, or a
+    // Pandoc `:::` opener naming a columns class.
+    ['column region', /^(?:---|===)\s*(?:start-multi-column|multi-column-start)|^:{3,}.*column/im],
     ['inline token', /\(\((mention|date):/],
     ['task block', /\{task:/],
     ['plain checkbox', /\{check\}/],
-    ['structured quote', /^(>|> >.*|> {1,4}([-*+]|\d{1,9}[.)])([ \t].*)?)$/m],
-    ['table', /^\s*\|.*\|\s*$/m],
-    ['masking token', /MEMRY/],
-    ['line terminator', /[\r\u2028\u2029]/]
+    ['line terminator', /[\u2028\u2029]/]
   ]
   for (const [layer, pattern] of layers) {
     if (pattern.test(markdown)) {
@@ -98,32 +110,35 @@ function refuseUnreproduced(name: string, markdown: string): void {
   }
 }
 
-function emptyParagraph(): SeedBlock {
-  return { type: 'paragraph', props: {}, content: [], children: [] }
+function parse(markdown: string): Promise<SeedBlock[]> {
+  return parseMarkdownToBlocksRepaired<SeedBlock>(serverEditor(), markdown)
+}
+
+/** `blocknote-converter.ts` `serializeBlocks`, the callout and quote claims' proof. */
+async function serializeBlocks(blocks: SeedBlock[]): Promise<string> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
+  const marked = withPlainCheckboxMarkers(blocks as never[])
+  const { blocks: wrapped, replacements } = extractInlineColorRuns(marked)
+  const markdown = normalizeSerializedMarkdown(
+    await writeHtmlCommentTokens(wrapped, (b) =>
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- vector generator over untyped fixture rows; the fixture literals fix the shape and vectors:check pins the output
+      serverEditor().blocksToMarkdownLossy(b as never)
+    )
+  )
+  return restoreInlineColorTokens(markdown, replacements)
 }
 
 /**
- * `blocknote-converter.ts` `markdownToBlocksPreserving` → `parseMaskedMarkdown`
- * for markdown with nothing but BlockNote's own constructs: toggle segments
- * and their gaps, blank-line gaps, then one parse per content chunk.
+ * `prepareFragmentSeed` → `markdownToBlocks` → `markdownToBlocksPreserving` for
+ * the reproduced layers: every comment masked before any line is split
+ * (`@memry/shared/html-comments`), then the note pipeline both desktop
+ * processes run (`@memry/editor-schema/note-markdown`).
  */
-async function markdownToBlocks(markdown: string): Promise<SeedBlock[]> {
-  const blocks: SeedBlock[] = []
-  for (const segment of splitMarkdownByToggles(markdown)) {
-    if (segment.kind === 'toggle') throw new Error('toggle segment in a markdown-seed case')
-    if (segment.kind === 'gap') {
-      for (let i = 0; i < segment.extraLines; i++) blocks.push(emptyParagraph())
-      continue
-    }
-    for (const piece of splitMarkdownPreservingBlanks(segment.text)) {
-      if (piece.type === 'gap') {
-        for (let i = 0; i < piece.extraLines; i++) blocks.push(emptyParagraph())
-      } else if (piece.text.trim()) {
-        blocks.push(...(await parseMarkdownToBlocksRepaired<SeedBlock>(serverEditor(), piece.text)))
-      }
-    }
-  }
-  return blocks
+function markdownToBlocks(markdown: string): Promise<SeedBlock[]> {
+  return parseNoteMarkdown<SeedBlock>(
+    { parse, serialize: serializeBlocks },
+    maskHtmlComments(markdown.replace(/\r\n?/g, '\n'))
+  )
 }
 
 /** Fixed ids in place of `ensureBlockIds`' random ones; stripped below anyway. */
@@ -166,7 +181,7 @@ export async function buildMarkdownSeed(): Promise<Record<string, unknown>> {
       canonical: 'packages/contracts/scripts/fragment-canonical.ts',
       fragmentName: 'prosemirror',
       authoredBy:
-        "desktop's markdownToYFragment path: splitMarkdownByToggles, splitMarkdownPreservingBlanks, parseMarkdownToBlocksRepaired on desktop's server schema, blocksToYXmlFragment",
+        "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, blocksToYXmlFragment",
       provenAgainst: 'apps/desktop/src/main/sync/markdown-seed-vectors.test.ts',
       blockIds: 'removed from every blockContainer line: BlockNote mints them at random',
       caseCount: cases.length

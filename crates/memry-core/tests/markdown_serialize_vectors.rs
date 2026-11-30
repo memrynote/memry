@@ -28,7 +28,7 @@ impl EmbedResolver for Files {
     }
 }
 
-fn serialize_seed(input: &Json) -> Result<Option<String>, String> {
+fn callout_types_of(input: &Json) -> CalloutTypes {
     let defs: Vec<CalloutTypeDefinition> = input["calloutTypes"]
         .as_array()
         .map(|a| {
@@ -37,7 +37,11 @@ fn serialize_seed(input: &Json) -> Result<Option<String>, String> {
                 .collect()
         })
         .unwrap_or_default();
-    let types = CalloutTypes::new(defs);
+    CalloutTypes::new(defs)
+}
+
+fn serialize_seed(input: &Json) -> Result<Option<String>, String> {
+    let types = callout_types_of(input);
     let files = Files(
         input["embedFiles"]
             .as_object()
@@ -53,6 +57,7 @@ fn serialize_seed(input: &Json) -> Result<Option<String>, String> {
         embeds: &files,
         serializer: &BlockNoteSerializer,
         html_comments: true,
+        lossless_blocks: true,
     };
     let writing = input.get("writing").and_then(read_writing_frontmatter);
     let seed = prepare_fragment_seed(
@@ -62,7 +67,7 @@ fn serialize_seed(input: &Json) -> Result<Option<String>, String> {
         writing,
     )
     .map_err(|e| format!("seed failed: {e}"))?;
-    serialize_blocks(&seed.blocks)
+    serialize_blocks(&seed.blocks, &types)
         .map(Some)
         .map_err(|e| format!("serialize failed: {e}"))
 }
@@ -80,7 +85,7 @@ fn serialize_vectors() {
             Some("serialize-seed") => serialize_seed(input),
             Some("serialize-blocks") => {
                 let blocks = input["blocks"].as_array().expect("blocks");
-                serialize_blocks(blocks)
+                serialize_blocks(blocks, &callout_types_of(input))
                     .map(Some)
                     .map_err(|e| format!("serialize failed: {e}"))
             }

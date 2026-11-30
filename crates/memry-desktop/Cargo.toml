@@ -175,7 +175,7 @@ zbus = { version = "5.19.0", default-features = false, features = ["blocking-api
 zbus-secret-service-keyring-store = { version = "1.0.1", features = ["rt-async-io-crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Security_Cryptography", "Win32_Security_Credentials", "Win32_System_SystemInformation"] }
+windows = { version = "0.62.2", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_Security_Cryptography", "Win32_Security_Credentials", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 windows-native-keyring-store = { version = "1.1.0", default-features = false }
 
 [features]
@@ -249,9 +249,18 @@ path = "tests/export_untrusted.rs"
 name = "integration"
 path = "tests/integration.rs"
 
+# Re-runs its binary as the command line's second process.
+[[test]]
+name = "headless_writer"
+path = "tests/headless_writer.rs"
+
 [[test]]
 name = "electron_vault_import"
 path = "tests/electron_vault_import.rs"
+
+[[test]]
+name = "electron_first_launch"
+path = "tests/electron_first_launch.rs"
 
 [[test]]
 name = "obsidian_task_local_zone"

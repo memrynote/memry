@@ -26,7 +26,7 @@ pub enum InboxJobType {
 }
 
 impl InboxJobType {
-    const ALL: [Self; 3] = [
+    pub(crate) const ALL: [Self; 3] = [
         Self::MetadataScrape,
         Self::ArticleExtract,
         Self::Transcription,
@@ -185,10 +185,16 @@ pub fn enqueue(
     })
 }
 
-/// The earliest pending job due at `now_ms`, marked `running` with one more
-/// attempt and a new `run_id` (`processInboxJob`); `None` when nothing is due.
-pub fn claim_next(conn: &Connection, now_ms: i64) -> Result<Option<InboxJob>, StorageError> {
-    let known = known_types();
+/// The earliest pending job of `job_types` due at `now_ms`, marked `running`
+/// with one more attempt and a new `run_id` (`processInboxJob`); `None` when
+/// nothing is due. A runner names only the types it processes, so a job of
+/// another type waits for its own owner.
+pub fn claim_next(
+    conn: &Connection,
+    now_ms: i64,
+    job_types: &[InboxJobType],
+) -> Result<Option<InboxJob>, StorageError> {
+    let known = type_list(job_types);
     let id: Option<String> = conn
         .query_row(
             &format!(
@@ -314,9 +320,6 @@ pub fn list(
 pub struct InboxJobsResumed {
     /// `running` jobs a quit or crash interrupted, pending again.
     pub requeued: u32,
-    /// Interrupted jobs already run past their attempts, now `failed`, so a
-    /// job that takes the app down cannot loop forever.
-    pub exhausted: u32,
     /// Jobs whose capture is deleted or gone, removed.
     pub dropped: u32,
 }
@@ -325,10 +328,9 @@ pub struct InboxJobsResumed {
 /// pending again with its attempts kept and no current run, and a job whose
 /// capture is gone is removed.
 ///
-/// Desktop re-runs an interrupted job however often it was interrupted. Here
-/// a quit mid-run still gets one more run past `max_attempts` (a
-/// transcription allows one attempt, and quitting must not cost it), but a
-/// job interrupted again after that is `failed`.
+/// An interrupted job runs again however often it was interrupted, as on
+/// Electron (jobs.ts:589-601): a quit mid-run must not cost a transcription
+/// its one attempt, nor leave its memo `processing` with no retry.
 pub fn resume(conn: &Connection, now_ms: i64) -> Result<InboxJobsResumed, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let dropped = tx
@@ -337,14 +339,6 @@ pub fn resume(conn: &Connection, now_ms: i64) -> Result<InboxJobsResumed, Storag
                SELECT 1 FROM inbox_items i
                 WHERE i.id = inbox_jobs.item_id AND i.deleted_at IS NULL)",
             [],
-        )
-        .map_err(failed)?;
-    let exhausted = tx
-        .execute(
-            "UPDATE inbox_jobs SET status = 'failed', completed_at = ?1, updated_at = ?1,
-                    last_error = 'Interrupted before it finished.'
-              WHERE status = 'running' AND attempts > max_attempts",
-            params![now_ms],
         )
         .map_err(failed)?;
     let requeued = tx
@@ -359,15 +353,17 @@ pub fn resume(conn: &Connection, now_ms: i64) -> Result<InboxJobsResumed, Storag
     let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
     Ok(InboxJobsResumed {
         requeued: count(requeued),
-        exhausted: count(exhausted),
         dropped: count(dropped),
     })
 }
 
-/// When the next pending job is due, for the runner's sleep; `None` when
-/// nothing is pending.
-pub fn next_due(conn: &Connection) -> Result<Option<i64>, StorageError> {
-    let known = known_types();
+/// When the next pending job of `job_types` is due, for the runner's sleep;
+/// `None` when none is pending.
+pub fn next_due(
+    conn: &Connection,
+    job_types: &[InboxJobType],
+) -> Result<Option<i64>, StorageError> {
+    let known = type_list(job_types);
     conn.query_row(
         &format!(
             "SELECT min(next_run_at) FROM inbox_jobs
@@ -379,8 +375,12 @@ pub fn next_due(conn: &Connection) -> Result<Option<i64>, StorageError> {
     .map_err(failed)
 }
 
-fn known_types() -> String {
-    InboxJobType::ALL
+/// `job_types` as an SQL list; `NULL` for none, which matches no row.
+fn type_list(job_types: &[InboxJobType]) -> String {
+    if job_types.is_empty() {
+        return "NULL".to_owned();
+    }
+    job_types
         .iter()
         .map(|kind| format!("'{}'", kind.as_str()))
         .collect::<Vec<_>>()

@@ -35,6 +35,7 @@ impl AccountService {
             self.write_sync(|sync| {
                 sync.insert("deviceId".into(), Value::from(device_id));
             })?;
+            self.record_signing_key();
             tracing::info!(
                 scope = "Sync",
                 "restored the device id from the registered key"

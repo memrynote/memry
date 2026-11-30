@@ -19,11 +19,13 @@
 
 pub mod at_rest_key;
 mod headless;
+mod headless_writer;
 mod hooks;
 mod open;
 pub mod projection;
 pub mod prompt;
 mod provision;
+mod reimport;
 mod repair;
 pub mod response;
 mod startup;
@@ -41,8 +43,13 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 
+pub(crate) use headless::unimported_electron;
 pub use headless::{HeadlessOpen, open_headless};
-pub use hooks::{BackgroundHook, CloseHook, OpenHook, OpenStage};
+pub use headless_writer::{
+    HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, ROWS_WAIT, open_headless_writer,
+    open_headless_writer_with_trash,
+};
+pub use hooks::{BackgroundHook, CloseHook, OpenHook, OpenStage, VaultMigrator};
 use hooks::{Hooks, run_with_deadline};
 pub(crate) use open::prepare_core_dir;
 use projection::{ProjectionRuntime, Projector};
@@ -85,6 +92,10 @@ pub enum SessionError {
     /// picked the name, so it is someone else's and stays untouched.
     #[error("A folder already exists at {0}")]
     FolderExists(String),
+    /// The [`VaultMigrator`] refused the folder: the previous app's data has not moved into it
+    /// yet. Never a verdict on the vault, so a startup open keeps it current and tries again.
+    #[error("{0}")]
+    NotMigrated(String),
 }
 
 impl CoreError for SessionError {
@@ -98,6 +109,7 @@ impl CoreError for SessionError {
             Self::AlreadyOpen => (FailureKind::Invalid, "vault_already_open"),
             Self::Held(_) => (FailureKind::Locked, "vault_held"),
             Self::FolderExists(_) => (FailureKind::Invalid, "vault_folder_exists"),
+            Self::NotMigrated(_) => (FailureKind::Invalid, "vault_not_migrated"),
         }
     }
 }
@@ -321,6 +333,15 @@ impl Session {
         lock(&self.inner.hooks).close.push((name.to_owned(), hook));
     }
 
+    /// Runs before every open creates `.memry/core` ([`VaultMigrator`]).
+    pub fn set_vault_migrator(&self, migrate: VaultMigrator) {
+        lock(&self.inner.hooks).migrate = Some(migrate);
+    }
+
+    fn vault_migrator(&self) -> Option<VaultMigrator> {
+        lock(&self.inner.hooks).migrate.clone()
+    }
+
     /// [`Self::on_open`] and [`Self::on_close`] for a service that starts after the vault may
     /// already be open: `open` also runs for the vault open now. Queued behind a running open,
     /// close or switch, so no vault opens or closes in between; never call it from a hook.
@@ -340,6 +361,13 @@ impl Session {
     pub fn with_current<T>(&self, f: impl FnOnce(&OpenVault) -> T) -> Option<T> {
         let _queue = lock(&self.inner.lifecycle);
         self.current().map(|open| f(&open))
+    }
+
+    /// Runs `f` with the open vault's path, if any, queued behind a running open, close or
+    /// switch like they are (`runVaultLifecycleOperation`); never call it from a hook.
+    pub fn exclusive<T>(&self, f: impl FnOnce(Option<&Path>) -> T) -> T {
+        let _queue = lock(&self.inner.lifecycle);
+        f(self.current().as_ref().map(|open| open.path.as_path()))
     }
 
     /// Registered before a vault opens; each open starts a lane for it.

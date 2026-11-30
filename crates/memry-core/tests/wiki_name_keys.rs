@@ -468,3 +468,44 @@ proptest! {
         }
     }
 }
+
+/// A desktop note numbered into `Shelf/alpha 1.md` beside the `alpha` the folder holds has
+/// that note's folder and title: a path names the note whose file it is, as desktop resolves
+/// it (#6074), and a vault with no file rows (iOS) still resolves by folder and title.
+#[test]
+fn a_path_names_the_note_whose_file_it_is_before_a_folder_and_title() {
+    let data = db();
+    note(&data, "a-moved", "alpha", Some("Shelf"), "markdown");
+    note(&data, "b-other", "alpha", Some("Shelf"), "markdown");
+    let opens = |target: &str| {
+        let names = WikiNames::load_for(&data, [target]).expect("names");
+        names.resolve_target(target).map(|(found, _)| found.id)
+    };
+    assert_eq!(opens("Shelf/alpha").as_deref(), Some("a-moved"));
+    assert_eq!(opens("Shelf/alpha 1"), None);
+
+    for (id, path) in [
+        ("a-moved", "Shelf/alpha 1.md"),
+        ("b-other", "Shelf/alpha.md"),
+    ] {
+        data.execute(
+            "INSERT INTO note_files (note_id, path, indexed_at) VALUES (?1, ?2, 1)",
+            params![id, path],
+        )
+        .expect("file row");
+    }
+    settle_name_keys(&data).expect("settle");
+    for (target, id) in [
+        ("Shelf/alpha", "b-other"),
+        ("/Shelf/alpha.md", "b-other"),
+        ("Shelf/alpha 1", "a-moved"),
+        ("Shelf/alpha 1.md#Goals", "a-moved"),
+    ] {
+        assert_eq!(opens(target).as_deref(), Some(id), "{target}");
+    }
+    same_answers(
+        &data,
+        &["Shelf/alpha", "Shelf/alpha 1", "/Shelf/alpha 1.md", "alpha"],
+    )
+    .unwrap();
+}

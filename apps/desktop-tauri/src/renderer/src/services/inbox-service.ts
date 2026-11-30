@@ -16,7 +16,6 @@ import type {
   InboxBulkResponse as BulkResponse,
   InboxCapturePattern as CapturePattern,
   InboxCaptureResponse as CaptureResponse,
-  InboxCapturedEvent,
   InboxClientAPI,
   InboxFileResponse as FileResponse,
   InboxFiledEvent,
@@ -28,22 +27,39 @@ import type {
   InboxJobsResponse as JobsResponse,
   InboxListInput,
   InboxListResponse,
-  InboxMetadataCompleteEvent,
-  InboxProcessingErrorEvent,
-  InboxSnoozedEvent,
   InboxStats,
   InboxSuggestionsResponse as SuggestionsResponse,
   InboxTranscriptionCompleteEvent,
   InboxUpdateInput,
-  InboxUpdatedEvent,
   LinkPreviewData,
   ListArchivedInput,
   SnoozeInput,
   TranscribeAudioInput,
   TranscribeAudioResponse
 } from '@memry/rpc/inbox'
-import { commands, events, type InboxSnoozeDueEvent } from '../../../generated/bindings'
+import {
+  commands,
+  events,
+  type CaptureResponse as CaptureResponseView,
+  type FileResponse as FileResponseView,
+  type FilingSuggestionView,
+  type InboxCapturedEvent,
+  type InboxMetadataCompleteEvent,
+  type InboxProcessingErrorEvent,
+  type InboxSnoozeDueEvent,
+  type InboxSnoozedEvent,
+  type InboxUpdatedEvent,
+  type TrackSuggestionInput
+} from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
+import {
+  toActionResponse,
+  toCaptureResponse,
+  toInboxItem,
+  toLinkPreview,
+  toSnoozedItem
+} from './inbox-capture-view'
+import { toFilingHistory, toJobs, toListResponse, toPattern, toStats } from './inbox-query-view'
 import { subscribeToEvent } from './tauri-event'
 import { createWindowApiForwarder } from './window-api-forwarder'
 
@@ -91,12 +107,137 @@ export type {
   SuggestionsResponse
 }
 
+type FilingSuggestion = SuggestionsResponse['suggestions'][number]
+type DestinationType = FilingSuggestion['destination']['type']
+
+const isDestinationType = (type: string): type is DestinationType =>
+  type === 'folder' || type === 'note' || type === 'new-note'
+
 /**
- * Transcription runs over Rust commands (Step 24, #3541): dictation sends the recording as a
- * raw body, a retry resolves once the memo is transcribed again. Every other name still reaches
- * `window.api.inbox`.
+ * A suggestion as `FilingSuggestion` types it. A history suggestion's type is the synced capture's
+ * `filedAction`, which Electron only ever writes as one of the three; any other is dropped.
  */
-const transcription = {
+function toSuggestions(views: FilingSuggestionView[]): SuggestionsResponse {
+  const suggestions: FilingSuggestion[] = []
+  for (const view of views) {
+    const { type, path, noteId, noteTitle } = view.destination
+    if (!isDestinationType(type)) continue
+    suggestions.push({
+      destination: {
+        type,
+        path: path ?? undefined,
+        noteId: noteId ?? undefined,
+        noteTitle: noteTitle ?? undefined
+      },
+      confidence: view.confidence ?? 0,
+      reason: view.reason,
+      suggestedTags: view.suggestedTags,
+      suggestedNote: view.suggestedNote ?? undefined
+    })
+  }
+  return { suggestions }
+}
+
+/** A Rust answer's absent `error` arrives as `null`; Electron's answer leaves it out. */
+function withError<T extends { error?: string | null }>({
+  error,
+  ...answer
+}: T): Omit<T, 'error'> & { error?: string } {
+  return error ? { ...answer, error } : answer
+}
+
+/**
+ * Electron's `FileResponse`: absent `noteId` and `error` stay absent. The command has no
+ * `fellBackToLink` (an image filed as a link after an embed was asked), so it is never set.
+ */
+function toFileResponse(view: FileResponseView): FileResponse {
+  const { noteId, ...answer } = withError(view)
+  return noteId ? { ...answer, noteId } : answer
+}
+
+/**
+ * The names that run over Rust commands. Transcription (Step 24, #3541): dictation and a voice
+ * memo capture send the recording as a raw body, a retry resolves once the memo is transcribed
+ * again. Bulk file,
+ * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture,
+ * preview and metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer
+ * Electron's "Not implemented yet" stub. Snooze, unsnooze and the snoozed list (Step 27): Electron's
+ * `{ success, item?, error? }` and `SnoozedItem` rows. Convert to note, task, event and reminder
+ * (Step 27): Electron's `{ success, <target>Id, error? }`. Filing suggestions and their feedback
+ * (Step 27): Electron's answers, neither rejecting. Stats, patterns, stale threshold, archived
+ * list, filing history and jobs (Step 27, #6100): Electron's `inbox-query-handlers.ts` answers,
+ * dates as `Date`, each optional input sent as `options ?? {}`. Text capture, get, list, update,
+ * archive, tags, viewed, filing and the undo calls (Step 27, #3541): Electron's
+ * `inbox-crud-handlers.ts`, `inbox-query-handlers.ts` and `inbox-handlers.ts` answers. Only
+ * `captureImage` and `linkToNote`, which have no Rust command, still reach `window.api.inbox`.
+ */
+const ported = {
+  captureText: async (input: CaptureTextInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCaptureText(input)),
+  get: async (id: string): Promise<InboxItem | null> => {
+    const view = await commands.inboxGet(id)
+    return view ? toInboxItem(view) : null
+  },
+  list: async (options?: InboxListInput): Promise<InboxListResponse> =>
+    toListResponse(await commands.inboxList(options ?? {})),
+  update: async (input: InboxUpdateInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxUpdate(input)),
+  archive: async (id: string) => toActionResponse(await commands.inboxArchive(id)),
+  unarchive: async (id: string) => toActionResponse(await commands.inboxUnarchive(id)),
+  deletePermanent: async (id: string) => toActionResponse(await commands.inboxDeletePermanent(id)),
+  undoFile: async (id: string) => toActionResponse(await commands.inboxUndoFile(id)),
+  undoArchive: async (id: string) => toActionResponse(await commands.inboxUndoArchive(id)),
+  markViewed: async (itemId: string) => toActionResponse(await commands.inboxMarkViewed(itemId)),
+  addTag: async (itemId: string, tag: string) =>
+    toActionResponse(await commands.inboxAddTag(itemId, tag)),
+  removeTag: async (itemId: string, tag: string) =>
+    toActionResponse(await commands.inboxRemoveTag(itemId, tag)),
+  getTags: (): Promise<Array<{ tag: string; count: number }>> => commands.inboxGetTags(),
+  file: async (input: FileItemInput): Promise<FileResponse> =>
+    toFileResponse(await commands.inboxFile(input)),
+  fileAllStale: (): Promise<BulkResponse> => commands.inboxFileAllStale(),
+  convertToNote: async (
+    itemId: string,
+    options?: Parameters<InboxClientAPI['convertToNote']>[1]
+  ): Promise<FileResponse> =>
+    toFileResponse(await commands.inboxConvertToNote(itemId, options ?? null)),
+  convertToTask: async (itemId: string, input?: Parameters<InboxClientAPI['convertToTask']>[1]) =>
+    withError(await commands.inboxConvertToTask(itemId, input ?? null)),
+  convertToEvent: async (itemId: string, input: Parameters<InboxClientAPI['convertToEvent']>[1]) =>
+    withError(await commands.inboxConvertToEvent(itemId, input)),
+  convertToReminder: async (
+    itemId: string,
+    input: Parameters<InboxClientAPI['convertToReminder']>[1]
+  ) => withError(await commands.inboxConvertToReminder(itemId, input)),
+  captureLink: async (input: CaptureLinkInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCaptureLink(input)),
+  previewLink: async (url: string): Promise<LinkPreviewData> =>
+    toLinkPreview(await commands.inboxPreviewLink(url)),
+  retryMetadata: async (itemId: string): Promise<{ success: boolean; error?: string }> =>
+    toActionResponse(await commands.inboxRetryMetadata(itemId)),
+  // Electron's stubs (ipc/inbox-handlers.ts:30-36) read no field of the input: none is sent.
+  capturePdf: async (_input: CapturePdfInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCapturePdf({})),
+  captureClip: async (_input: CaptureClipInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCaptureClip({})),
+  getSuggestions: async (itemId: string): Promise<SuggestionsResponse> =>
+    toSuggestions((await commands.inboxGetSuggestions(itemId)).suggestions),
+  trackSuggestion: (input: TrackSuggestionInput): Promise<{ success: boolean }> =>
+    commands.inboxTrackSuggestion(input),
+  bulkFile: (input: BulkFileInput): Promise<BulkResponse> => commands.inboxBulkFile(input),
+  bulkArchive: (input: BulkArchiveInput): Promise<BulkResponse> => commands.inboxBulkArchive(input),
+  bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),
+  bulkSnooze: (input: BulkSnoozeInput): Promise<BulkResponse> => commands.inboxBulkSnooze(input),
+  captureVoice: async ({ data, ...meta }: CaptureVoiceInput): Promise<CaptureResponse> =>
+    toCaptureResponse(
+      await invokeBinary<CaptureResponseView>('inbox_capture_voice', new Uint8Array(data), meta)
+    ),
+  snooze: async (input: SnoozeInput): Promise<{ success: boolean; error?: string }> =>
+    toCaptureResponse(await commands.inboxSnooze(input)),
+  unsnooze: async (itemId: string): Promise<{ success: boolean; error?: string }> =>
+    toCaptureResponse(await commands.inboxUnsnooze(itemId)),
+  getSnoozed: async (): Promise<InboxItem[]> =>
+    (await commands.inboxGetSnoozed()).map(toSnoozedItem),
   transcribeAudio: (input: TranscribeAudioInput): Promise<TranscribeAudioResponse> =>
     invokeBinary<TranscribeAudioResponse>('inbox_transcribe_audio', new Uint8Array(input.data), {
       format: input.format,
@@ -105,20 +246,32 @@ const transcription = {
   retryTranscription: async (itemId: string): Promise<{ success: boolean; error?: string }> => {
     const { success, error } = await commands.inboxRetryTranscription(itemId)
     return error ? { success, error } : { success }
-  }
+  },
+  getStats: async (): Promise<InboxStats> => toStats(await commands.inboxGetStats()),
+  getPatterns: async (): Promise<CapturePattern> => toPattern(await commands.inboxGetPatterns()),
+  getStaleThreshold: (): Promise<number> => commands.inboxGetStaleThreshold(),
+  setStaleThreshold: (days: number): Promise<{ success: boolean }> =>
+    commands.inboxSetStaleThreshold(days),
+  listArchived: async (options?: ListArchivedInput): Promise<InboxListResponse> =>
+    toListResponse(await commands.inboxListArchived(options ?? {})),
+  getFilingHistory: async (options?: GetFilingHistoryInput): Promise<InboxFilingHistoryResponse> =>
+    toFilingHistory(await commands.inboxGetFilingHistory(options ?? {})),
+  getJobs: async (options?: GetJobsInput): Promise<JobsResponse> =>
+    toJobs(await commands.inboxGetJobs(options ?? {}))
 }
 
 export const inboxService: InboxClientAPI = createWindowApiForwarder<
   InboxClientAPI,
-  keyof typeof transcription
->(() => window.api.inbox, transcription)
+  keyof typeof ported
+>(() => window.api.inbox, ported)
 
 export function onInboxCaptured(callback: (event: InboxCapturedEvent) => void): () => void {
-  return window.api.onInboxCaptured(callback)
+  return subscribeToEvent(events.inboxCapturedEvent, callback)
 }
 
+/** A capture's fields changed: an edit, a bulk tag, or a job that wrote metadata. */
 export function onInboxUpdated(callback: (event: InboxUpdatedEvent) => void): () => void {
-  return window.api.onInboxUpdated(callback)
+  return subscribeToEvent(events.inboxUpdatedEvent, callback)
 }
 
 export function onInboxArchived(callback: (event: InboxArchivedEvent) => void): () => void {
@@ -129,8 +282,9 @@ export function onInboxFiled(callback: (event: InboxFiledEvent) => void): () => 
   return window.api.onInboxFiled(callback)
 }
 
+/** A capture was snoozed until `snoozeUntil`, the instant as the caller sent it. */
 export function onInboxSnoozed(callback: (event: InboxSnoozedEvent) => void): () => void {
-  return window.api.onInboxSnoozed(callback)
+  return subscribeToEvent(events.inboxSnoozedEvent, callback)
 }
 
 /** The snooze scheduler brought `items` back: refresh the list, show the banner and toast. */
@@ -151,19 +305,19 @@ export function onInboxReviewOpen(callback: () => void): () => void {
 export function onInboxTranscriptionComplete(
   callback: (event: InboxTranscriptionCompleteEvent) => void
 ): () => void {
-  return window.api.onInboxTranscriptionComplete(callback)
+  return subscribeToEvent(events.inboxTranscriptionCompleteEvent, callback)
 }
 
 export function onInboxMetadataComplete(
   callback: (event: InboxMetadataCompleteEvent) => void
 ): () => void {
-  return window.api.onInboxMetadataComplete(callback)
+  return subscribeToEvent(events.inboxMetadataCompleteEvent, callback)
 }
 
 export function onInboxProcessingError(
   callback: (event: InboxProcessingErrorEvent) => void
 ): () => void {
-  return window.api.onInboxProcessingError(callback)
+  return subscribeToEvent(events.inboxProcessingErrorEvent, callback)
 }
 
 export function getInboxItemIcon(type: InboxItem['type']): string {

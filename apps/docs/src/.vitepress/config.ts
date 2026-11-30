@@ -120,7 +120,7 @@ function unifiedSidebar() {
             { text: 'Daily Review Reminder', link: '/user-guide/inbox/review-reminder' },
             { text: 'Filters & Views', link: '/user-guide/inbox/filters' },
             { text: 'Snooze & Archive', link: '/user-guide/inbox/snooze-archive' },
-            { text: 'Health', link: '/user-guide/inbox/health' },
+            { text: 'Insights', link: '/user-guide/inbox/health' },
             { text: 'Inbox on iPhone', link: '/user-guide/inbox/on-iphone' }
           ]
         },
@@ -191,7 +191,7 @@ function unifiedSidebar() {
             { text: 'Linking Another Device', link: '/user-guide/sync/linking-devices' },
             { text: 'Account on the Web', link: '/user-guide/sync/web-account' },
             { text: 'iPhone: Free Use and Plans', link: '/user-guide/sync/iphone-plans' },
-            { text: 'Recovery Key & Rotation', link: '/user-guide/sync/recovery-rotation' },
+            { text: 'Recovery Key', link: '/user-guide/sync/recovery-rotation' },
             { text: 'Conflict & Health', link: '/user-guide/sync/conflict-health' }
           ]
         },
@@ -213,6 +213,7 @@ function unifiedSidebar() {
       items: [
         { text: 'Overview', link: '/architecture' },
         { text: 'Monorepo Layout', link: '/architecture/monorepo' },
+        { text: 'Desktop Runtime (Tauri)', link: '/architecture/desktop-runtime' },
         { text: 'Local Storage (Dual SQLite)', link: '/architecture/local-storage' },
         { text: 'IPC Boundary', link: '/architecture/ipc' },
         { text: 'CRDT & Notes Sync', link: '/architecture/crdt' },
@@ -236,7 +237,7 @@ function unifiedSidebar() {
         { text: 'Setting Up', link: '/contributing' },
         { text: 'Repo Workflow', link: '/contribute/workflow' },
         { text: 'Testing', link: '/contribute/testing' },
-        { text: 'Desktop on Tauri', link: '/contribute/desktop-tauri' },
+        { text: 'Desktop App (Tauri)', link: '/contribute/desktop-tauri' },
         { text: 'Electron profile format', link: '/contribute/electron-profile-format' },
         { text: 'Releasing', link: '/contribute/releasing' },
         { text: 'Common Gotchas', link: '/contribute/gotchas' }

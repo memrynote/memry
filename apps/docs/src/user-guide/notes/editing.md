@@ -298,6 +298,13 @@ first row is the header row, and it counts toward the rows you pick. The header
 row is part of the table, not a style: notes are stored as markdown, and a
 markdown table always writes its first row as the header.
 
+A table written in another app opens with every cell it holds. A row with more
+cells than the header row makes the table that much wider: the header row gets
+empty cells to match, and shorter rows get empty cells at their end. A `|`
+inside a code span, as in `` `a|b` ``, is part of the code and stays in its
+cell; memrynote writes it back as `\|`, the escaped form GitHub and Obsidian
+keep in one cell.
+
 Use the row and column handles on the edge of a table to toggle a header row or
 a header column on and off. The same table controls are available in task
 descriptions and in inbox items.
@@ -396,6 +403,8 @@ table.
 
 Type `/` anywhere in the editor to insert a block. Filter by typing — `/h2` jumps straight to Heading 2. Press <kbd>Enter</kbd> or <kbd>Tab</kbd> to confirm the highlighted command.
 
+On a line that already has text, a command for a text block turns that line into it and keeps the text: `Groceries /h2` makes **Groceries** a Heading 2. That covers paragraph, the headings, the lists, check list, toggle list, quote, callout, code block and task, the same types the block menu's **Turn into** offers. Every other command, such as divider, table, equation, diagram, columns, image or file, adds its block after the line. Undo once and the line goes back to what it was before you typed `/`, without the command. The iOS app works the same way.
+
 - **Recent** — the last three commands you used sit at the top of the menu, above every other command. They are remembered on this device only.
 - **Groups** — the rest of the menu is always the same order: **Blocks**, **More headings** (Heading 4–6), **Insert**, **Media** and **AI**. Every command is listed; none of them is hidden behind search.
 - **Best match** — while you type, the command <kbd>Enter</kbd> will pick is lifted to the top. A command found through another name says so, for example `/tod` shows **Task** with _matches todo_.
@@ -452,6 +461,10 @@ line. The types use the common Markdown callout names (summary is saved as `abst
 a `> [!note]` or `> [!tip]` callout written in another app opens as a callout here. A
 callout with a title after the marker, a type Memry does not have (such as `[!danger]`), or
 an uppercase marker such as GitHub's `> [!NOTE]` opens as a quote and keeps its bytes.
+A callout directly under a heading, a list, a table or a line of text, with no blank line
+between, opens as a callout too. So does one indented under a list item, the way
+Obsidian nests it: it opens inside that item. A callout can hold tables, headings, lists
+and code blocks, and they stay inside it.
 
 Click the arrow at a callout's right edge to fold it. A folded callout shows only its type
 name, and its body is hidden. The fold is saved in the note with Obsidian's marker:
@@ -585,7 +598,11 @@ $$
 ```
 
 That is the same block form Obsidian, GitHub and Pandoc read, so an equation written
-here is an equation there, and one written there opens here as a block.
+here is an equation there, and one written there opens here as a block. A block below
+a paragraph, a heading, a list or another equation, with a blank line between, is an
+equation too. So is one directly under a heading, a list, a table, a code block or a
+callout, or directly above one, with no blank line between. One indented under a list
+item opens inside that item. That includes Markdown you paste and a template you insert.
 
 Two shapes are deliberately left alone:
 
@@ -836,6 +853,22 @@ Pasting a URL offers four ways to keep it: plain **URL**, an inline **Mention** 
 The link it leaves behind is ordinary text. You can put the cursor on either side of it, select part or all of it, copy it, retype it, delete it, or drag it to another line — the same as any other words in the note. It is saved as plain Markdown, so it reads the same way after a sync or in another editor.
 
 This works inside a table cell too. **Mention** replaces the pasted URL in that one cell and leaves the rest of the table alone. **Embed** and **Bookmark** are blocks in their own right and a cell holds text only, so they take the URL out of the cell and place the card after the whole table.
+
+## Pasting Markdown
+
+A Markdown document you copy from an AI chat such as Claude or bolt.new, or from a text editor, pastes as formatted blocks: headings, bulleted and numbered lists, quotes, tables, and code blocks. This works with either line ending, so text copied on Windows (where lines end in `\r\n`) gives the same blocks as text copied on macOS or Linux.
+
+Pasted Markdown is read the same way MemryNote reads a note file, so a paste gives the blocks the note will show after it is saved and opened again:
+
+- A `> [!note]` or `> [!tip]` callout becomes a [callout](#callouts). The same rules apply as in a file: a callout with a title, a type MemryNote does not have, or an uppercase marker stays a quote.
+- A `$$` equation on lines of its own becomes an [equation block](#equations).
+- A code fence tagged `mermaid` becomes a [diagram](#diagrams).
+- A line holding only an image becomes an image block, and a YouTube link written as an image (`![](https://www.youtube.com/watch?v=…)`) becomes a playable embed.
+- A toggle that MemryNote saved (`<details data-memry-toggle>`) becomes a [toggle](#toggle-lists) again. A plain `<details>` section from somewhere else stays as text, as it does in a file.
+
+Pasting into an empty line replaces it. Pasting in the middle of a paragraph splits it: a first line of plain text joins the text before the cursor, and a callout, equation or table starts its own block. A selected block, such as an image you clicked, is replaced by the paste. When a paste replaces the end of a block that has nested blocks, the nested blocks move under the last pasted block. Columns pasted into a column add their blocks to that column. **Undo** takes back the whole paste in one step.
+
+When the clipboard also carries rich text, as it does when you copy part of a web page, the rich text is pasted unless the plain text looks like Markdown. A code block keeps everything you paste into it as plain text.
 
 ## Pasting into a Table Cell
 

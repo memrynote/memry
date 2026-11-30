@@ -279,6 +279,21 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "attachment_revivals",
         sql: include_str!("migrations/data/0045_attachment_revivals.sql"),
     },
+    Migration {
+        version: 46,
+        name: "note_pulled_marks",
+        sql: include_str!("migrations/data/0046_note_pulled_marks.sql"),
+    },
+    Migration {
+        version: 47,
+        name: "canvas_scene_marks",
+        sql: include_str!("migrations/data/0047_canvas_scene_marks.sql"),
+    },
+    Migration {
+        version: 48,
+        name: "calendar_device_calendars",
+        sql: include_str!("migrations/data/0048_calendar_device_calendars.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
@@ -347,6 +362,11 @@ pub const INDEX_MIGRATIONS: &[Migration] = &[
         version: 12,
         name: "canvas_refs",
         sql: include_str!("migrations/index/0012_canvas_refs.sql"),
+    },
+    Migration {
+        version: 13,
+        name: "embed_links",
+        sql: include_str!("migrations/index/0013_embed_links.sql"),
     },
 ];
 
@@ -467,6 +487,8 @@ mod agent_records_tests;
 #[cfg(test)]
 mod attachment_sync_tests;
 #[cfg(test)]
+mod canvas_scene_marks_tests;
+#[cfg(test)]
 mod canvases_tests;
 #[cfg(test)]
 mod concurrent_open_tests;
@@ -479,6 +501,8 @@ mod legacy_numbering;
 mod note_file_marks_tests;
 #[cfg(test)]
 mod note_large_files_tests;
+#[cfg(test)]
+mod note_pulled_marks_tests;
 #[cfg(test)]
 mod numbering_tests;
 #[cfg(test)]

@@ -11,7 +11,8 @@
 //!   frontmatter included, as Electron rewrites it; a frontmatter value is written as YAML
 //!   writes it where Electron's raw rewrite would break the block. A link the new name would
 //!   turn into another link (a `|`, `]` or `#` in it) is left, and the log says so.
-//! - **How**: through [`AppEdit`] with [`Precondition::Held`], in each source's own write turn:
+//! - **How**: through [`AppEdit`] with [`Precondition::HeldOver`] the move, in each source's own
+//!   write turn:
 //!   its document, then its file, then its row, then a note event the renderer takes as an
 //!   outside edit (`ChangeSource::LinkRewrite`), so an open editor shows the new link. A link in a
 //!   frontmatter value is a property value: the record takes it once the file holds it, in the
@@ -41,9 +42,18 @@
 //! and the move's answer says why ([`RefsKept`]), so the renderer tells the user: Electron only
 //! logs it.
 //!
-//! Divergences from Electron, stated: a path link names a note's folder and title, as Tauri
-//! resolves it (`wiki_target`), where Electron used the file's path (they differ only for a
-//! file named other than its title); `[[Folder/Old.md]]` follows too (the core's rule). Not
+//! A moved or renamed note's path links spell its file before and after, as Electron's
+//! `noteLinkStem(path)` does, also where the file is named other than its title
+//! (`Shelf/alpha 1.md` titled `alpha`, `Work/What now.md` titled `What now?`), and a PDF or an
+//! image with its extension (`[[Docs/spec.pdf]]`)
+//! ([`LinkNames::file_stem`](memry_core::domain::notes::link_rewrite::LinkNames), #6074, #6082).
+//! An image embed is a link in the index on desktop, as in Electron's scan of the file
+//! (#6105), and the rewrite's scan, as Electron's regex, matches the `[[...]]` inside `![[...]]`:
+//! `![[Assets/img.png]]` follows its image as `[[Assets/img.png]]` does, and a bare
+//! `![[img.png]]` is a title link that stays, still resolved by its file name. The document of
+//! such a source holds the image at its old path, so it is compared with its embeds resolved as
+//! before the move ([`Precondition::HeldOver`]).
+//! Divergence from Electron, stated: `[[Folder/Old.md]]` follows too (the core's rule). Not
 //! here: the journal page's own event for a rewritten day (Step 13m), and the lock check
 //! (Step 14).
 
@@ -66,6 +76,7 @@ use super::view::RefsKept;
 use crate::session::OpenVault;
 use crate::vault::app_edit::{AppEdit, Edited, Kept, Precondition};
 use crate::vault::consumer::ChangeSource;
+use crate::vault::embeds::Relocated;
 
 /// How long a moved note's refs wait for the write-back before their second try.
 const SETTLE: Duration = Duration::from_secs(2);
@@ -181,6 +192,7 @@ impl NotesService {
             | Kept::NotMarkdown
             | Kept::NoFile
             | Kept::NotRead
+            | Kept::AppWriting
             | Kept::FileChanged
             | Kept::BodyAhead
             | Kept::FileAhead
@@ -193,14 +205,14 @@ impl NotesService {
         })
     }
 
-    /// Re-points the links to `note_id`, which was named `from` and is named `to` now. Never
-    /// fails: see the module comment.
+    /// Re-points the links to `note_id`, which was named `from` and is named `to` now by
+    /// `moved` (its own move, or its folder's). Never fails: see the module comment.
     pub(super) fn rewrite_inbound(
         &self,
         open: &OpenVault,
         note_id: &str,
-        from: &Named,
-        to: &Named,
+        (from, to): (&Named, &Named),
+        moved: Relocated<'_>,
     ) {
         let (from, to) = (&from.link, &to.link);
         let sources = match open.search.link_rewrite_sources(note_id, from) {
@@ -265,7 +277,7 @@ impl NotesService {
                     }
                     Ok(false)
                 };
-                let held = Precondition::Held;
+                let held = Precondition::HeldOver(moved);
                 edit.run_then(
                     turn,
                     held,

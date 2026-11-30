@@ -10,6 +10,34 @@ import {
 } from '@memry/contracts/import-channels'
 import type { OneNotePanelState } from './onenote-import-panel'
 
+/**
+ * The first-import preview: `readwiseService.preview` over `import_readwise_preview`, and its
+ * cancel, `importService.cancel` over `import_cancel`.
+ */
+const service: {
+  preview: (input: { importId: string }) => unknown
+  cancel: (input: { importId: string }) => unknown
+  listDeleted: () => unknown
+  restoreBook: (input: unknown) => unknown
+} = {
+  preview: () => undefined,
+  cancel: () => undefined,
+  listDeleted: () => undefined,
+  restoreBook: () => undefined
+}
+
+vi.mock('@/services/import-service', () => ({
+  importService: { cancel: (input: { importId: string }) => service.cancel(input) }
+}))
+
+vi.mock('@/services/readwise-service', () => ({
+  readwiseService: {
+    preview: (input: { importId: string }) => service.preview(input),
+    listDeleted: () => service.listDeleted(),
+    restoreBook: (input: unknown) => service.restoreBook(input)
+  }
+}))
+
 vi.mock('@/hooks/use-notes-query', () => ({
   useNoteFoldersQuery: () => ({ folders: [{ path: 'Inbox' }] })
 }))
@@ -62,6 +90,8 @@ describe('ReadwiseImportPanel', () => {
     syncNow = vi.fn(() => Promise.resolve({ success: true }))
     listDeleted = vi.fn(() => Promise.resolve({ books: [] }))
     restoreBook = vi.fn(() => Promise.resolve({ success: true }))
+    service.listDeleted = listDeleted
+    service.restoreBook = restoreBook
     takeOver = vi.fn(() => Promise.resolve(connectedStatus))
     cancel = vi.fn(() => Promise.resolve({ success: true }))
     statusListeners = []
@@ -79,8 +109,6 @@ describe('ReadwiseImportPanel', () => {
           disconnect,
           setOptions,
           syncNow,
-          listDeleted,
-          restoreBook,
           takeOver,
           cancel
         }
@@ -279,10 +307,8 @@ describe('ReadwiseImportPanel', () => {
       status.mockResolvedValue(firstImportStatus)
       preview = vi.fn(() => Promise.resolve(libraryPreview))
       cancelPreview = vi.fn(() => Promise.resolve())
-      ;(window as unknown as { api: { import: Record<string, unknown> } }).api.import.preview =
-        preview
-      ;(window as unknown as { api: { import: Record<string, unknown> } }).api.import.cancel =
-        cancelPreview
+      service.preview = preview
+      service.cancel = cancelPreview
     })
 
     it('shows a count per category, and the books the enabled ones will import', async () => {
@@ -292,9 +318,7 @@ describe('ReadwiseImportPanel', () => {
       expect(
         await screen.findByText(/2,?024 highlights across 505 books are ready|are ready/)
       ).toBeInTheDocument()
-      expect(preview).toHaveBeenCalledWith(
-        expect.objectContaining({ importerId: 'readwise', sourcePaths: [] })
-      )
+      expect(preview).toHaveBeenCalledWith({ importId: expect.any(String) })
       expect(screen.getByText('311')).toBeInTheDocument()
       expect(
         screen.getByText('Off: Supplementals. 505 books will import.', { exact: false })

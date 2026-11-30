@@ -20,6 +20,10 @@ mod svg_inert;
 mod unsplash_server;
 mod vault_env;
 
+#[path = "account_device_keys.rs"]
+mod account_device_keys;
+#[path = "account_key_check.rs"]
+mod account_key_check;
 #[path = "account_oauth.rs"]
 mod account_oauth;
 #[path = "account_service.rs"]
@@ -36,6 +40,8 @@ mod account_vault_download;
 mod activity_log;
 #[path = "activity_scan.rs"]
 mod activity_scan;
+#[path = "agent_desktop_describe.rs"]
+mod agent_desktop_describe;
 #[path = "agent_gate_wiring.rs"]
 mod agent_gate_wiring;
 #[path = "agent_mcp.rs"]
@@ -44,10 +50,22 @@ mod agent_mcp;
 mod agent_mcp_http;
 #[path = "agent_mcp_parts.rs"]
 mod agent_mcp_parts;
+#[path = "agent_read_canvas.rs"]
+mod agent_read_canvas;
+#[path = "agent_read_inbox.rs"]
+mod agent_read_inbox;
+#[path = "agent_read_notes.rs"]
+mod agent_read_notes;
+#[path = "agent_read_tools.rs"]
+mod agent_read_tools;
 #[path = "agent_store.rs"]
 mod agent_store;
+#[path = "agent_view_file.rs"]
+mod agent_view_file;
 #[path = "agent_write_gate.rs"]
 mod agent_write_gate;
+#[path = "agent_write_notes.rs"]
+mod agent_write_notes;
 #[path = "ai_catalog.rs"]
 mod ai_catalog;
 #[path = "ai_features.rs"]
@@ -76,6 +94,8 @@ mod app_edit;
 mod article_constants;
 #[path = "article_dom.rs"]
 mod article_dom;
+#[path = "article_guards.rs"]
+mod article_guards;
 #[path = "article_map.rs"]
 mod article_map;
 #[path = "article_markdown.rs"]
@@ -132,18 +152,40 @@ mod calendar_caldav_sync;
 mod calendar_eventkit;
 #[path = "calendar_feeds.rs"]
 mod calendar_feeds;
+#[path = "calendar_google.rs"]
+mod calendar_google;
+#[path = "calendar_google_connect.rs"]
+mod calendar_google_connect;
+#[path = "calendar_google_discover.rs"]
+mod calendar_google_discover;
+#[path = "calendar_google_incremental.rs"]
+mod calendar_google_incremental;
+#[path = "calendar_google_memry.rs"]
+mod calendar_google_memry;
+#[path = "calendar_google_push.rs"]
+mod calendar_google_push;
+#[path = "calendar_google_sync.rs"]
+mod calendar_google_sync;
 #[path = "calendar_ics_fetch.rs"]
 mod calendar_ics_fetch;
 #[path = "calendar_settings.rs"]
 mod calendar_settings;
+#[path = "canvas_assets.rs"]
+mod canvas_assets;
 #[path = "canvas_files.rs"]
 mod canvas_files;
 #[path = "canvas_folders.rs"]
 mod canvas_folders;
+#[path = "canvas_mirror.rs"]
+mod canvas_mirror;
+#[path = "canvas_reconcile.rs"]
+mod canvas_reconcile;
 #[path = "canvas_service.rs"]
 mod canvas_service;
 #[path = "canvas_vault_id.rs"]
 mod canvas_vault_id;
+#[path = "canvas_watch.rs"]
+mod canvas_watch;
 #[path = "capture_pairing.rs"]
 mod capture_pairing;
 #[path = "capture_requests.rs"]
@@ -219,10 +261,16 @@ mod icons;
 mod image_embedding_lane;
 #[path = "image_processing.rs"]
 mod image_processing;
+#[path = "import_checklist.rs"]
+mod import_checklist;
 #[path = "import_copy.rs"]
 mod import_copy;
+#[path = "import_imported_note.rs"]
+mod import_imported_note;
 #[path = "import_runner.rs"]
 mod import_runner;
+#[path = "import_task_writes.rs"]
+mod import_task_writes;
 #[path = "importer_bear.rs"]
 mod importer_bear;
 #[path = "importer_google_keep.rs"]
@@ -247,6 +295,14 @@ mod importer_untrusted;
 mod importer_untrusted_html;
 #[path = "importer_vectors.rs"]
 mod importer_vectors;
+#[path = "inbox_jobs.rs"]
+mod inbox_jobs;
+#[path = "inbox_jobs_retry.rs"]
+mod inbox_jobs_retry;
+#[path = "inbox_jobs_voice.rs"]
+mod inbox_jobs_voice;
+#[path = "inbox_link_editor.rs"]
+mod inbox_link_editor;
 #[path = "inbox_review.rs"]
 mod inbox_review;
 #[path = "index_tag_definitions.rs"]
@@ -301,6 +357,10 @@ mod large_file_search;
 mod large_file_sessions;
 #[path = "local_agent_server.rs"]
 mod local_agent_server;
+#[path = "lock_attachment_watch.rs"]
+mod lock_attachment_watch;
+#[path = "lock_folder_watch.rs"]
+mod lock_folder_watch;
 #[path = "lock_outside_edits.rs"]
 mod lock_outside_edits;
 #[path = "lock_service.rs"]
@@ -355,6 +415,8 @@ mod notes_apply_template;
 mod notes_create_template;
 #[path = "notes_folder_delete.rs"]
 mod notes_folder_delete;
+#[path = "notes_folder_delete_case_twins.rs"]
+mod notes_folder_delete_case_twins;
 #[path = "notes_folder_move.rs"]
 mod notes_folder_move;
 #[path = "notes_folder_move_spelling.rs"]
@@ -371,6 +433,8 @@ mod notes_import_files;
 mod notes_kept;
 #[path = "notes_link_rewrite.rs"]
 mod notes_link_rewrite;
+#[path = "notes_link_rewrite_files.rs"]
+mod notes_link_rewrite_files;
 #[path = "notes_local_only.rs"]
 mod notes_local_only;
 #[path = "notes_mixed_order.rs"]
@@ -439,12 +503,16 @@ mod property_usage;
 mod reminder_commands;
 #[path = "reminder_scheduler.rs"]
 mod reminder_scheduler;
+#[path = "sandbox_generator.rs"]
+mod sandbox_generator;
 #[path = "sanitize_svg_inert.rs"]
 mod sanitize_svg_inert;
 #[path = "sanitize_svg_untrusted.rs"]
 mod sanitize_svg_untrusted;
 #[path = "sanitize_svg_vectors.rs"]
 mod sanitize_svg_vectors;
+#[path = "saved_filters_service.rs"]
+mod saved_filters_service;
 #[path = "seams_tls.rs"]
 mod seams_tls;
 #[path = "seams_transport.rs"]
@@ -494,6 +562,8 @@ mod templates_legacy;
 #[cfg(windows)]
 #[path = "trash_held.rs"]
 mod trash_held;
+#[path = "turndown_guards.rs"]
+mod turndown_guards;
 #[path = "typing_barrier.rs"]
 mod typing_barrier;
 #[path = "unsplash.rs"]
@@ -530,6 +600,8 @@ mod vault_settings;
 mod vault_walk;
 #[path = "vault_watch.rs"]
 mod vault_watch;
+#[path = "vault_watch_coarse_mtime.rs"]
+mod vault_watch_coarse_mtime;
 #[path = "vault_watch_reported.rs"]
 mod vault_watch_reported;
 #[path = "vault_watch_session.rs"]

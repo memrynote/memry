@@ -68,18 +68,27 @@ pub fn type_counts(conn: &Connection) -> Result<Vec<(String, i64)>, StorageError
     Ok(counts)
 }
 
-/// `handleListArchived`: archived rows, most recently archived first, with
-/// desktop's `LIKE %search%` over title and content.
+/// Archived rows, most recently archived first, with desktop's `LIKE %search%`
+/// over title and content; a blank `search` matches every row.
 pub fn archived(
     conn: &Connection,
     search: Option<&str>,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<InboxItem>, StorageError> {
-    let pattern = search
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("%{s}%"));
+    let search = search.map(str::trim).filter(|s| !s.is_empty());
+    archived_matching(conn, search, limit, offset)
+}
+
+/// `handleListArchived`'s page: `search` goes into `'%' + search + '%'` as
+/// given, untrimmed, as desktop's does; `None` matches every archived row.
+pub fn archived_matching(
+    conn: &Connection,
+    search: Option<&str>,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<InboxItem>, StorageError> {
+    let pattern = search.map(|s| format!("%{s}%"));
     select_items(
         conn,
         &format!(
@@ -91,6 +100,19 @@ pub fn archived(
         ),
         &[&pattern, &limit, &offset],
     )
+}
+
+/// `handleListArchived`'s `count(*)`: the rows [`archived_matching`] pages over.
+pub fn archived_count(conn: &Connection, search: Option<&str>) -> Result<i64, StorageError> {
+    let pattern = search.map(|s| format!("%{s}%"));
+    conn.query_row(
+        "SELECT count(*) FROM inbox_view
+          WHERE deleted_at IS NULL AND archived_at IS NOT NULL
+            AND (?1 IS NULL OR title LIKE ?1 OR content LIKE ?1)",
+        [&pattern],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// `getSnoozedItems`: every snoozed, unfiled capture, soonest first. Past-due

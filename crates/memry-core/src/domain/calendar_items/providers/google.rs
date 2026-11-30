@@ -10,6 +10,7 @@ use rusqlite::Connection;
 use serde_json::{Map, Value, json};
 
 use super::bindings;
+pub use super::google_incremental::set_source_cursor;
 use super::{GOOGLE, Target, local_day};
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
@@ -64,6 +65,14 @@ pub fn event_body(input: &Value, zone: &dyn LocalZone) -> Value {
         "extendedProperties".into(),
         json!({ "private": { "memrySourceType": input["sourceType"], "memrySourceId": input["sourceId"] } }),
     );
+    body.extend(extras(input));
+    Value::Object(body)
+}
+
+/// The fields of the push body beyond title, text, place and time: recurrence, attendees,
+/// reminders, visibility and colour, as `toGoogleEventPayload` sends them.
+pub fn extras(input: &Value) -> Map<String, Value> {
+    let mut body = Map::new();
     if let Some(lines) = input["recurrence"].as_array().filter(|l| !l.is_empty()) {
         body.insert("recurrence".into(), json!(lines));
     }
@@ -96,7 +105,7 @@ pub fn event_body(input: &Value, zone: &dyn LocalZone) -> Value {
             body.insert(key.into(), input[key].clone());
         }
     }
-    Value::Object(body)
+    body
 }
 
 /// `mapRemoteEvent`.
@@ -180,6 +189,12 @@ fn upsert_mirror(
     if cancelled && existing.is_none() {
         return Ok(());
     }
+    // A tombstone keeps its archive time, so listing it again changes nothing (sync-service.ts:601).
+    let archived_at = match existing.as_ref().and_then(|e| e.get("archivedAt")) {
+        Some(kept) if cancelled && !kept.is_null() => kept.clone(),
+        _ if cancelled => json!(at),
+        _ => Value::Null,
+    };
     let fields = json!({
         "sourceId": source_id,
         "remoteEventId": remote_id,
@@ -200,7 +215,7 @@ fn upsert_mirror(
         "colorId": event["colorId"],
         "conferenceData": event["conferenceData"],
         "rawPayload": event["raw"],
-        "archivedAt": if cancelled { json!(at) } else { Value::Null },
+        "archivedAt": archived_at,
         "modifiedAt": at,
     });
     match existing {
@@ -237,7 +252,7 @@ fn upsert_mirror(
 /// Tasks follow the remote start as their due day / time. The binding keeps
 /// the new ETag so the next push sends a current `If-Match`.
 #[allow(clippy::too_many_arguments)]
-fn write_back(
+pub(super) fn write_back(
     conn: &Connection,
     target: &Target,
     event: &Value,
@@ -309,9 +324,18 @@ pub(super) fn apply_remote_fields(
     }
 }
 
+/// What one answer did: how many of its events were mirrored or written back (`listed`, every
+/// event of the answer, changed or not), and the Memry events a Google edit was written onto or
+/// a Google delete deleted.
+#[derive(Debug, Default)]
+pub struct Pulled {
+    pub listed: usize,
+    pub events: Vec<String>,
+}
+
 #[allow(clippy::too_many_arguments)]
-/// `syncGoogleCalendarSourceInner` after the list call: every event applied,
-/// then the cursor, status and time on the synced source row.
+/// `syncGoogleCalendarSourceInner` after the list call: every event, then the source's cursor,
+/// status and time. A source disconnected or turned off meanwhile takes nothing (reread).
 pub fn apply_pull(
     conn: &Connection,
     source_id: &str,
@@ -323,58 +347,84 @@ pub fn apply_pull(
     named: &HashMap<String, CalendarZone>,
     device_id: &str,
     now_ms: i64,
-) -> Result<usize, StorageError> {
-    let mut changed = 0;
+) -> Result<Pulled, StorageError> {
+    if !syncable(conn, source_id)? {
+        return Ok(Pulled::default());
+    }
+    let pulled = apply_events(
+        conn,
+        source_id,
+        calendar_id,
+        raw_events,
+        zone,
+        zone_id,
+        named,
+        device_id,
+        now_ms,
+    )?;
+    set_source_cursor(
+        conn,
+        source_id,
+        next_cursor,
+        "ok",
+        Some(None),
+        device_id,
+        now_ms,
+    )?;
+    Ok(pulled)
+}
+
+#[allow(clippy::too_many_arguments)]
+/// Every event of an answer: mirrored, or written back into the item it is bound to.
+pub(super) fn apply_events(
+    conn: &Connection,
+    source_id: &str,
+    calendar_id: &str,
+    raw_events: &[Value],
+    zone: &dyn LocalZone,
+    zone_id: &str,
+    named: &HashMap<String, CalendarZone>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Pulled, StorageError> {
+    let mut pulled = Pulled::default();
     for raw in raw_events {
         let event = remote_event(calendar_id, raw);
         let remote_id = event["id"].as_str().unwrap_or("");
         if let Some(target) = bindings::by_remote(conn, GOOGLE, calendar_id, remote_id)? {
             if event["status"].as_str() == Some("cancelled") {
                 // Deleted in Google: the item follows (`applyProviderDelete`).
-                if let Some(binding) = bindings::find(conn, GOOGLE, &target)? {
-                    super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)?;
+                if let Some(binding) = bindings::find(conn, GOOGLE, &target)?
+                    && super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)?
+                {
+                    pulled.events.push(target.source_id);
                 }
-            } else {
+            } else if !super::queued(conn, &target)? {
                 write_back(
                     conn, &target, &event, zone, zone_id, named, device_id, now_ms,
                 )?;
+                if target.source_type == "event" {
+                    pulled.events.push(target.source_id);
+                }
             }
-            changed += 1;
+            pulled.listed += 1;
             continue;
         }
         let tx = nested_tx::begin(conn).map_err(failed)?;
         upsert_mirror(&tx, source_id, &event, device_id, now_ms)?;
         tx.commit().map_err(failed)?;
-        changed += 1;
+        pulled.listed += 1;
     }
-    set_source_cursor(conn, source_id, next_cursor, "ok", device_id, now_ms)?;
-    Ok(changed)
+    Ok(pulled)
 }
 
-/// The synced source row's cursor, status and time.
-pub fn set_source_cursor(
-    conn: &Connection,
-    source_id: &str,
-    cursor: Option<&str>,
-    status: &str,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<(), StorageError> {
-    let tx = nested_tx::begin(conn).map_err(failed)?;
-    let Some(stored) = live_payload(&tx, SOURCE_TYPE, source_id)? else {
-        return Ok(());
-    };
-    let at = iso(now_ms)?;
-    let changes = vec![
-        ("syncCursor", Change::Set(json!(cursor))),
-        ("syncStatus", Change::Set(json!(status))),
-        ("lastSyncedAt", Change::Set(json!(at))),
-        ("modifiedAt", Change::Set(json!(at))),
-        ("clock", Change::Set(next_clock(&stored, device_id)?)),
-    ];
-    sync_items::apply_local_edit_in(&tx, SOURCE_TYPE, source_id, &changes, now_ms)?;
-    outbox::enqueue(&tx, &outbox::Change::upsert(SOURCE_TYPE, source_id), now_ms)?;
-    tx.commit().map_err(failed)
+pub(super) fn syncable(conn: &Connection, source_id: &str) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND archived_at IS NULL AND deleted_at IS NULL AND is_selected = 1)",
+        [source_id],
+        |row| row.get(0),
+    )
+    .map_err(failed)
 }
 
 /// A Google calendar `calendarList` returned.
@@ -464,7 +514,7 @@ pub fn connect(
     tx.commit().map_err(failed)
 }
 
-fn upsert(
+pub(super) fn upsert(
     tx: &Connection,
     id: &str,
     fields: Value,
@@ -540,43 +590,5 @@ pub fn disconnect(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::domain::calendar_items::zone::FixedZone;
-
-    #[test]
-    fn a_timed_push_body_carries_the_memry_source() {
-        let input = json!({"sourceType": "event", "sourceId": "e1", "title": "Plan", "description": null,
-            "location": "Room 1", "startAt": "2026-03-10T09:00:00.000Z", "endAt": "2026-03-10T10:00:00.000Z",
-            "isAllDay": false, "timezone": "Europe/Istanbul", "recurrence": null, "colorId": "11"});
-        let body = event_body(&input, &FixedZone(3 * 3_600_000));
-        assert_eq!(
-            body["start"],
-            json!({"dateTime": "2026-03-10T09:00:00.000Z", "timeZone": "Europe/Istanbul"})
-        );
-        assert_eq!(
-            body["extendedProperties"]["private"]["memrySourceId"],
-            json!("e1")
-        );
-        assert_eq!(body["location"], json!("Room 1"));
-        assert!(body.get("description").is_none());
-        assert_eq!(body["colorId"], json!("11"));
-    }
-
-    #[test]
-    fn an_all_day_push_sends_local_days_and_a_pull_reads_utc_midnights() {
-        let input = json!({"sourceType": "task", "sourceId": "t", "title": "Day", "startAt": "2026-10-11T21:00:00.000Z",
-            "endAt": "2026-10-12T21:00:00.000Z", "isAllDay": true, "timezone": "Europe/Istanbul"});
-        let body = event_body(&input, &FixedZone(3 * 3_600_000));
-        assert_eq!(body["start"]["date"], json!("2026-10-12"));
-        assert_eq!(body["end"]["date"], json!("2026-10-13"));
-        let pulled = remote_event(
-            "primary",
-            &json!({"id": "x", "status": "confirmed", "start": {"date": "2026-10-12"}, "end": {"date": "2026-10-13"}}),
-        );
-        assert_eq!(pulled["startAt"], json!("2026-10-12T00:00:00.000Z"));
-        assert_eq!(pulled["isAllDay"], json!(true));
-        assert_eq!(pulled["timezone"], json!("UTC"));
-        assert_eq!(pulled["title"], json!("Untitled event"));
-    }
-}
+#[path = "google_tests.rs"]
+mod tests;

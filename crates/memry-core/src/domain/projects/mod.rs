@@ -57,6 +57,7 @@
 
 mod contents;
 mod delete;
+mod inbox_seed;
 mod links;
 mod note_property;
 mod propagate;
@@ -79,6 +80,7 @@ pub use contents::{
     LinkedEvent, LinkedFile, LinkedNote, ProjectContents, ProjectRef, contents, projects_for_item,
 };
 pub use delete::{TaskDisposition, delete, delete_leaving_notes};
+pub use inbox_seed::inbox_is_seed;
 pub use links::{
     LinkItemType, PROJECT_PROPERTY_KEY, ProjectLink, link, links, set_link_pinned, unlink,
 };
@@ -92,8 +94,9 @@ pub use statuses::{
     NewStatus, StatusPatch, create_status, delete_status, reorder_statuses, update_status,
 };
 pub use write::{
-    DEFAULT_PROJECT_COLOR, INBOX_ID, NewProject, ProjectEdit, create, ensure_inbox, reorder,
-    seed_unclocked, set_archived, set_home_note, update, update_leaving_notes,
+    DEFAULT_PROJECT_COLOR, INBOX_ID, NewProject, ProjectEdit, create, create_as_written,
+    ensure_inbox, reorder, seed_unclocked, set_archived, set_home_note, update,
+    update_leaving_notes,
 };
 
 /// The `(type, _)` half of every key this module reads and writes.

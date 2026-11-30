@@ -26,9 +26,11 @@ use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 mod project_writes;
+mod saved_filters;
 mod writes;
 
 pub use project_writes::{NoteNames, ProjectRefusal, StoredProject};
+pub use saved_filters::SavedFilterEdit;
 pub use writes::NewDesktopTask;
 
 /// Built by [`crate::api::vault::Vault::task_store`].
@@ -154,6 +156,22 @@ impl TaskStore {
     pub fn nested_subtasks(&self) -> Result<bool, StorageError> {
         self.db
             .read_blocking(|conn| task_settings::read(conn).map(|s| s.nested_subtasks))
+    }
+
+    /// `resolveImportTarget`: the project an imported note's checklist tasks land in. The
+    /// configured default (`tasks.defaultProjectId`), then the Inbox, then the first by
+    /// position; never an archived one. `None` when the vault has no live project. One read of
+    /// the project rows, with no task counts.
+    pub fn import_target(&self) -> Result<Option<String>, StorageError> {
+        self.db.read_blocking(|conn| {
+            let configured = task_settings::read(conn)?.default_project_id;
+            let live = projects::list(conn, false)?;
+            let target = configured
+                .and_then(|id| live.iter().find(|p| p.id == id))
+                .or_else(|| live.iter().find(|p| p.is_inbox))
+                .or_else(|| live.first());
+            Ok(target.map(|p| p.id.clone()))
+        })
     }
 
     /// `tasks:status-delete` ([`projects::delete_status`]): the project the

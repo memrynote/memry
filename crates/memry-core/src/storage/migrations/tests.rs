@@ -42,7 +42,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
     let version = db
         .call_blocking(|conn| user_version(conn))
         .expect("user_version");
-    assert_eq!(version, 45);
+    assert_eq!(version, 48);
 
     let names = table_names(&db);
     // Source of record, §A.2.
@@ -70,6 +70,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
     // Typed projections, §A.4.
     for expected in [
         "calendar_bindings",
+        "calendar_device_calendars",
         "calendar_events",
         "calendar_external_events",
         "calendar_local_events",
@@ -115,7 +116,7 @@ fn a_fresh_index_database_reaches_the_latest_version() {
     let version = db
         .call_blocking(|conn| user_version(conn))
         .expect("user_version");
-    assert_eq!(version, 12);
+    assert_eq!(version, 13);
 
     let names = table_names(&db);
     for expected in [
@@ -285,6 +286,65 @@ fn a_database_at_0044_gains_attachment_revivals_at_0045() {
         table_names(&db)
             .iter()
             .any(|n| n == "attachment_revived_notes")
+    );
+}
+
+#[test]
+fn a_database_at_0045_gains_note_pulled_marks_at_0046() {
+    let db = Db::open_in_memory().expect("open");
+    let at_45 = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..45]))
+        .expect("migrate to 45");
+    assert_eq!(at_45, 45);
+    assert!(!table_names(&db).iter().any(|n| n == "note_pulled_marks"));
+
+    let version = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..46]))
+        .expect("step forward");
+
+    assert_eq!(version, 46);
+    assert!(table_names(&db).iter().any(|n| n == "note_pulled_marks"));
+}
+
+#[test]
+fn a_database_at_0046_gains_canvas_scene_marks_at_0047() {
+    let db = Db::open_in_memory().expect("open");
+    let at_46 = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..46]))
+        .expect("migrate to 46");
+    assert_eq!(at_46, 46);
+    assert!(!table_names(&db).iter().any(|n| n == "canvas_scene_marks"));
+
+    let version = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..47]))
+        .expect("step forward");
+
+    assert_eq!(version, 47);
+    assert!(table_names(&db).iter().any(|n| n == "canvas_scene_marks"));
+}
+
+#[test]
+fn a_database_at_0047_gains_calendar_device_calendars_at_0048() {
+    let db = Db::open_in_memory().expect("open");
+    let at_47 = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..47]))
+        .expect("migrate to 47");
+    assert_eq!(at_47, 47);
+    assert!(
+        !table_names(&db)
+            .iter()
+            .any(|n| n == "calendar_device_calendars")
+    );
+
+    let version = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..48]))
+        .expect("step forward");
+
+    assert_eq!(version, 48);
+    assert!(
+        table_names(&db)
+            .iter()
+            .any(|n| n == "calendar_device_calendars")
     );
 }
 

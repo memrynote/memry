@@ -10,8 +10,12 @@
 //!     back to the raw string ([`split`], [`WikiNames::resolve_target`]).
 //!   * A title is a file's basename and never holds `/`, so a note half with a
 //!     `/` is a path from the vault root (`Folder/Note`), matched with the tag
-//!     fold against the note's vault-relative path with or without `.md`. A
-//!     path that matches nothing falls back to the names.
+//!     fold against the note's vault-relative path with or without `.md`. The
+//!     vault path of a markdown note's file (`note_files`), as spelled, answers
+//!     first, as desktop resolves a path: a note numbered into `Shelf/alpha 1.md`
+//!     beside the `alpha` the folder holds has the folder and title of that
+//!     note, and only the file tells them apart (#6074). A path that matches
+//!     nothing falls back to the names.
 //!   * Then a title spelled exactly as written, then a title with the same
 //!     [`name_key`], then an alias with the same key: a title always beats an
 //!     alias. A journal day is titled with its date, as desktop titles it.
@@ -102,6 +106,8 @@ pub struct WikiNames {
     by_id: HashMap<String, usize>,
     by_path: HashMap<String, usize>,
     by_file: HashMap<String, usize>,
+    /// A markdown note's file path as `note_files` spells it.
+    by_file_path: HashMap<String, usize>,
     by_title: HashMap<String, usize>,
     by_title_key: HashMap<String, usize>,
     by_alias_key: HashMap<String, usize>,
@@ -119,6 +125,8 @@ struct Row {
     id: String,
     title: String,
     stem: Option<(String, bool)>,
+    /// The vault path of a markdown note's file, when a `note_files` row names it.
+    file_path: Option<String>,
     journal_date: Option<String>,
     aliases: Vec<String>,
 }
@@ -141,17 +149,24 @@ impl WikiNames {
         conn: &Connection,
         targets: impl IntoIterator<Item = &'a str>,
     ) -> Result<Self, StorageError> {
-        let keys: HashSet<String> = targets.into_iter().flat_map(target_keys).collect();
-        let keys = to_json(&keys)?;
+        let targets: Vec<&str> = targets.into_iter().collect();
+        let keys: HashSet<String> = targets.iter().copied().flat_map(target_keys).collect();
+        let files: HashSet<String> = targets.iter().copied().flat_map(file_paths).collect();
+        let (keys, files) = (to_json(&keys)?, to_json(&files)?);
         // Both reads in one snapshot, so a rename committed between them is not half seen.
         let snapshot = if conn.is_autocommit() {
             Some(nested_tx::begin(conn).map_err(failed)?)
         } else {
             None
         };
-        let mut statement = conn.prepare(CANDIDATES).map_err(failed)?;
+        let mut statement = conn
+            .prepare(&format!(
+                "{CANDIDATES} UNION SELECT note_id FROM note_files \
+                 WHERE path IN (SELECT value FROM json_each(?2))"
+            ))
+            .map_err(failed)?;
         let ids = statement
-            .query_map([keys], |row| row.get::<_, String>(0))
+            .query_map([keys, files], |row| row.get::<_, String>(0))
             .map_err(failed)?
             .collect::<Result<HashSet<_>, _>>()
             .map_err(failed)?;
@@ -172,6 +187,7 @@ impl WikiNames {
             by_id: HashMap::new(),
             by_path: HashMap::new(),
             by_file: HashMap::new(),
+            by_file_path: HashMap::new(),
             by_title: HashMap::new(),
             by_title_key: HashMap::new(),
             by_alias_key: HashMap::new(),
@@ -184,6 +200,9 @@ impl WikiNames {
             }
             if let Some(file) = claims.file {
                 names.by_file.entry(file).or_insert(at);
+            }
+            if let Some(path) = &row.file_path {
+                names.by_file_path.entry(path.clone()).or_insert(at);
             }
             names.by_title.entry(claims.title).or_insert(at);
             if let Some(key) = claims.title_key {
@@ -211,7 +230,12 @@ impl WikiNames {
         let written = js_trim(half);
         if written.contains('/') {
             let stem = written.strip_prefix('/').unwrap_or(written);
-            if let Some(at) = self.by_path(stem) {
+            let file = || {
+                let named = |path: &str| self.by_file_path.get(path).copied();
+                named(&format!("{stem}.md"))
+                    .or_else(|| named(stem).filter(|_| stem.ends_with(".md")))
+            };
+            if let Some(at) = file().or_else(|| self.by_path(stem)) {
                 return Some(self.matched(at, MatchedBy::Path));
             }
         }
@@ -366,6 +390,16 @@ fn link_forms(row: &Row) -> (Vec<String>, Vec<String>) {
 
 /// Every key a lookup of `half` reads in [`WikiNames::resolve`]: the path forms of a half
 /// with a `/`, the title as written, and its name key.
+/// The `note_files` paths a path-form target can name a markdown note's file by, as spelled.
+fn file_paths(target: &str) -> Vec<String> {
+    let raw = target.trim();
+    [target, raw, split(raw).0]
+        .into_iter()
+        .filter_map(|half| path_stem(js_trim(half)))
+        .flat_map(|stem| [stem.to_owned(), format!("{stem}.md")])
+        .collect()
+}
+
 fn half_keys(half: &str) -> Vec<String> {
     let written = js_trim(half);
     let mut keys = vec![written.to_owned()];
@@ -451,9 +485,11 @@ fn rows(conn: &Connection, ids: Option<&str>) -> Result<Vec<Row>, StorageError> 
     let mut rows = Vec::new();
     let mut notes = conn
         .prepare(&format!(
-            "SELECT id, title, folder_path, file_type, aliases FROM notes \
-             WHERE deleted_at IS NULL AND {}{only}",
-            crate::domain::journal::not_a_journal_day("id")
+            "SELECT n.id, n.title, n.folder_path, n.file_type, n.aliases, f.path FROM notes n \
+             LEFT JOIN note_files f ON f.note_id = n.id \
+             WHERE n.deleted_at IS NULL AND {}{}",
+            crate::domain::journal::not_a_journal_day("n.id"),
+            only.replace("id IN", "n.id IN")
         ))
         .map_err(failed)?;
     let found = notes
@@ -464,11 +500,13 @@ fn rows(conn: &Connection, ids: Option<&str>) -> Result<Vec<Row>, StorageError> 
                 row.get::<_, Option<String>>(2)?,
                 row.get::<_, String>(3)?,
                 row.get::<_, Option<String>>(4)?,
+                row.get::<_, Option<String>>(5)?,
             ))
         })
         .map_err(failed)?;
     for row in found {
-        let (id, title, folder, file_type, aliases) = row.map_err(failed)?;
+        let (id, title, folder, file_type, aliases, file_path) = row.map_err(failed)?;
+        let markdown = file_type == "markdown";
         let stem = match folder.filter(|folder| !folder.is_empty()) {
             Some(folder) => format!("{folder}/{title}"),
             None => title.clone(),
@@ -477,7 +515,8 @@ fn rows(conn: &Connection, ids: Option<&str>) -> Result<Vec<Row>, StorageError> 
             aliases: parse_aliases(&id, aliases)?,
             id,
             title,
-            stem: Some((stem, file_type == "markdown")),
+            stem: Some((stem, markdown)),
+            file_path: file_path.filter(|_| markdown),
             journal_date: None,
         });
     }
@@ -505,6 +544,7 @@ fn rows(conn: &Connection, ids: Option<&str>) -> Result<Vec<Row>, StorageError> 
             id,
             title: date.clone(),
             stem: None,
+            file_path: None,
             journal_date: Some(date),
         });
     }

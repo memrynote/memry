@@ -33,8 +33,7 @@ pub struct NoteFields {
     pub cover: Option<Map<String, Value>>,
 }
 
-/// A day file as the journal handler reads it; `None` when it could not be read or its
-/// frontmatter does not parse (`parseJournalEntry` throws).
+/// A day file as the journal handler reads it.
 pub struct JournalFields {
     pub content: Option<String>,
     pub tags: Value,
@@ -42,10 +41,21 @@ pub struct JournalFields {
     pub aliases: Vec<String>,
 }
 
+/// Why a note or day file gave no fields.
+pub enum DayUnread {
+    /// No file at the path.
+    Missing,
+    /// The file exists but does not read: longer than [`MAX_FILE_BYTES`], an I/O error, or a
+    /// path `open_vault_file` refuses (a link out of the vault, a hard link, not a file).
+    Unreadable,
+    /// The file reads but its frontmatter does not parse (`parseJournalEntry` throws).
+    Unparsed,
+}
+
 /// `readVaultFileSync` (`lib/paths.ts:299`): the file under the vault, links refused, read as
-/// UTF-8 with replacement. A missing, refused or unreadable file is `None`, which Electron's
+/// UTF-8 with replacement. A missing, refused or unreadable file is an error, which Electron's
 /// push catches and logs.
-fn read_text(vault: &Path, note_id: &str, rel: &str) -> Option<String> {
+fn read_text(vault: &Path, note_id: &str, rel: &str) -> Result<String, DayUnread> {
     let file = match open_vault_file(vault, rel) {
         Ok(Some(file)) => file,
         Ok(None) => {
@@ -54,7 +64,7 @@ fn read_text(vault: &Path, note_id: &str, rel: &str) -> Option<String> {
                 path = rel,
                 "electron import: a note file is missing"
             );
-            return None;
+            return Err(DayUnread::Missing);
         }
         Err(error) => {
             tracing::warn!(
@@ -63,7 +73,7 @@ fn read_text(vault: &Path, note_id: &str, rel: &str) -> Option<String> {
                 ?error,
                 "electron import: a note file could not be opened"
             );
-            return None;
+            return Err(DayUnread::Unreadable);
         }
     };
     // Checked before the read allocates; the bounded read covers a file that grows meanwhile.
@@ -76,12 +86,12 @@ fn read_text(vault: &Path, note_id: &str, rel: &str) -> Option<String> {
             path = rel,
             "electron import: a note file is longer than Electron can read"
         );
-        return None;
+        return Err(DayUnread::Unreadable);
     }
     let mut bytes = Vec::new();
     if let Err(error) = file.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes) {
         tracing::warn!(note_id, path = rel, %error, "electron import: a note file could not be read");
-        return None;
+        return Err(DayUnread::Unreadable);
     }
     if bytes.len() as u64 > MAX_FILE_BYTES {
         tracing::warn!(
@@ -89,9 +99,9 @@ fn read_text(vault: &Path, note_id: &str, rel: &str) -> Option<String> {
             path = rel,
             "electron import: a note file is longer than Electron can read"
         );
-        return None;
+        return Err(DayUnread::Unreadable);
     }
-    Some(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// `tags ?? []` as the payload carries it. The core reads `tags` as an array of strings, so a
@@ -122,7 +132,7 @@ pub fn note_fields(
     title: &str,
     create: bool,
 ) -> Option<NoteFields> {
-    let raw = read_text(vault, note_id, rel)?;
+    let raw = read_text(vault, note_id, rel).ok()?;
     let split = split_frontmatter_block(&raw);
     // A block that does not parse reads as no frontmatter, and the body stays (`parseNote`).
     let data = match split.block.map(gray_matter_data).transpose() {
@@ -151,14 +161,14 @@ pub fn journal_fields(
     rel: &str,
     date: &str,
     create: bool,
-) -> Option<JournalFields> {
+) -> Result<JournalFields, DayUnread> {
     let raw = read_text(vault, note_id, rel)?;
     // `matter(rawContent)` over the whole file, which throws on a block that does not parse.
     let data = match gray_matter_data(&raw) {
         Ok(data) => data,
         Err(error) => {
             tracing::warn!(note_id, path = rel, %error, "electron import: a day file's frontmatter does not parse");
-            return None;
+            return Err(DayUnread::Unparsed);
         }
     };
     let map = as_map(&data);
@@ -175,7 +185,7 @@ pub fn journal_fields(
     }
     let properties = crate::journal::properties_of(&frontmatter);
     let body = gray_matter_parts(&raw).map_or(raw.as_str(), |(_, body)| body);
-    Some(JournalFields {
+    Ok(JournalFields {
         content: create.then(|| js_trim(body).to_owned()),
         tags: payload_tags(frontmatter.get("tags"), map),
         properties: match properties.is_empty() {

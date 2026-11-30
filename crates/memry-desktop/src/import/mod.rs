@@ -13,7 +13,9 @@
 pub mod apple_journal;
 pub mod assets;
 pub mod bear;
+pub mod checklist;
 pub mod context;
+pub mod core_sink;
 pub mod csv;
 pub mod csv_lex;
 pub mod enex;
@@ -21,6 +23,7 @@ pub mod evernote;
 pub mod google_keep;
 pub mod html;
 pub mod html_md;
+pub mod imported_note;
 pub mod markdown;
 pub mod messages;
 pub mod noteplan;
@@ -32,6 +35,7 @@ pub mod roam;
 pub mod runner;
 pub mod sink;
 pub mod source_paths;
+pub mod task_writes;
 pub mod ticktick;
 pub mod todoist;
 pub mod zip;
@@ -114,7 +118,7 @@ pub(crate) fn count(label_key: &str, value: usize) -> PreviewCount {
 }
 
 /// `ImportInput`: the picked paths and the importer's own options.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportInput {
     pub source_paths: Vec<String>,
@@ -156,7 +160,7 @@ pub struct ImporterMeta {
 }
 
 /// `ImportPreviewGroup.counts[]`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewCount {
     pub label_key: String,
@@ -164,7 +168,7 @@ pub struct PreviewCount {
 }
 
 /// `ImportPreviewGroup`: what one file or project would import.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct PreviewGroup {
     pub label: String,
@@ -178,7 +182,7 @@ pub struct PreviewGroup {
     pub error: Option<ImportText>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 pub struct ImportPreview {
     pub groups: Vec<PreviewGroup>,
 }

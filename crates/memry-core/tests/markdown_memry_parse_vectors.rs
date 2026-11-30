@@ -71,6 +71,7 @@ fn memry_parse_vectors() {
             embeds: &files,
             serializer: &BlockNoteSerializer,
             html_comments: true,
+            lossless_blocks: true,
         };
         let writing = input.get("writing").and_then(read_writing_frontmatter);
         let result = prepare_fragment_seed(

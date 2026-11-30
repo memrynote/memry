@@ -280,6 +280,12 @@ impl ProfileLock {
         Ok(lock)
     }
 
+    /// No Electron profile on this machine, so nothing to probe: the re-import of a folder
+    /// whose Electron data another machine wrote (`orchestrator::reimport`, #6138).
+    pub(crate) fn none() -> Self {
+        Self { dirs: Vec::new() }
+    }
+
     /// Probes the same directories again: Electron may have started since [`Self::probe`].
     pub fn recheck(&self) -> Result<(), ImportError> {
         self.dirs.iter().try_for_each(|dir| Self::probe_dir(dir))

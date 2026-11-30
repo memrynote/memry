@@ -2,15 +2,14 @@
 //! `settings/ai-settings.ts:124-171`, #3540): its status, load and reindex, and the progress
 //! events they send, over the vault and fake model of `search_support`.
 
-#[allow(dead_code, reason = "search.rs uses the rest")]
-mod search_support;
-#[allow(dead_code, reason = "only the open and invoke of the harness are used")]
-mod support;
-
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 
+use crate::search_support::{
+    Fixture, Model, garden_near_everything, note_id, note_ids, opened, query, set_ai, until,
+    with_model,
+};
 use memry_desktop::ai::features;
 use memry_desktop::embedding::projector::NoteEmbeddingProjector;
 use memry_desktop::locale::LocaleService;
@@ -18,10 +17,6 @@ use memry_desktop::session::OpenSource;
 use memry_desktop::settings::SettingsService;
 use memry_tauri::events::AiEmbeddingProgressEvent;
 use memry_tauri::ml_worker::pass_progress;
-use search_support::{
-    Fixture, Model, garden_near_everything, note_id, note_ids, opened, query, set_ai, until,
-    with_model,
-};
 use serde_json::{Value, json};
 use tauri::{Listener, Manager};
 use tauri_specta::Event;

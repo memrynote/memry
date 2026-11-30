@@ -141,9 +141,7 @@ mod untrusted {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn a_deeply_nested_body_is_refused_and_the_server_keeps_serving() {
-        let server = McpServer::start(Arc::new(ToolRegistry::new(Arc::new(Echo))))
-            .await
-            .unwrap();
+        let server = McpServer::start(Arc::new(ToolRegistry::new(Arc::new(Echo)))).unwrap();
         let token = server.token();
         let depth = 100_000;
         let body = format!(

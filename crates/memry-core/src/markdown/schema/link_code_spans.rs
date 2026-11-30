@@ -48,6 +48,9 @@ pub fn link_code_as_text(html: &str) -> String {
 pub fn code_span_ranges(text: &str) -> Vec<(usize, usize)> {
     let bytes = text.as_bytes();
     let mut ranges = Vec::new();
+    // The UTF-16 length of `text[..counted]`, carried forward so each span
+    // counts only the text since the last one.
+    let (mut counted, mut units) = (0, 0);
     let mut at = 0;
     while at < bytes.len() {
         if bytes[at] != b'`' {
@@ -62,9 +65,11 @@ pub fn code_span_ranges(text: &str) -> Vec<(usize, usize)> {
         });
         match found {
             Some((start, end)) => {
-                let before: usize = text[..start].encode_utf16().count();
+                units += text[counted..start].encode_utf16().count();
                 let length = text[start..end].encode_utf16().count();
-                ranges.push((before, length));
+                ranges.push((units, length));
+                units += length;
+                counted = end;
                 at = end;
             }
             None => at = run_end,

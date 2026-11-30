@@ -39,6 +39,16 @@ const NANOID_ALPHABET: &[u8; 64] =
     b"useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
 const NANOID_LEN: usize = 21;
 
+/// The Inbox [`ensure_inbox`] seeds.
+pub(super) const INBOX_SEED: NewProject<'static> = NewProject {
+    id: Some(INBOX_ID),
+    name: "Inbox",
+    description: Some("Quick capture for tasks"),
+    color: None,
+    icon: Some("📥"),
+    statuses: None,
+};
+
 /// What a new project carries (`ProjectCreateInput`).
 #[derive(Debug, Clone, Copy)]
 pub struct NewProject<'a> {
@@ -79,13 +89,33 @@ pub fn create(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
-    insert(conn, project, false, device_id, now_ms)
+    insert(conn, project, false, Names::Checked, device_id, now_ms)
+}
+
+/// [`create`] as Electron's importers call `createProject`: the project's and its statuses'
+/// names land as the export wrote them, past `ProjectCreateSchema`'s and `StatusInputSchema`'s
+/// name bounds, which Electron's domain does not check. Every other rule still applies.
+pub fn create_as_written(
+    conn: &Connection,
+    project: &NewProject<'_>,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<String>, StorageError> {
+    insert(conn, project, false, Names::AsWritten, device_id, now_ms)
+}
+
+/// Whether a new project's and its statuses' names are held to the command bounds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Names {
+    Checked,
+    AsWritten,
 }
 
 fn insert(
     conn: &Connection,
     project: &NewProject<'_>,
     is_inbox: bool,
+    names: Names,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
@@ -93,7 +123,7 @@ fn insert(
         Some(id) => tasks::valid_item_id(id)?.to_owned(),
         None => mint_id(),
     };
-    let mut payload = new_payload(project, &id, is_inbox, now_ms)?;
+    let mut payload = new_payload(project, &id, is_inbox, names, now_ms)?;
     outbox::commit(
         conn,
         &outbox::Change::upsert(ITEM_TYPE, &id),
@@ -110,13 +140,16 @@ fn insert(
 }
 
 /// A new project's payload, validated, without its position and clocks.
-fn new_payload(
+pub(super) fn new_payload(
     project: &NewProject<'_>,
     id: &str,
     is_inbox: bool,
+    names: Names,
     now_ms: i64,
 ) -> Result<Object, StorageError> {
-    valid_name(project.name)?;
+    if names == Names::Checked {
+        valid_name(project.name)?;
+    }
     if let Some(description) = project.description {
         valid_description(description)?;
     }
@@ -124,7 +157,7 @@ fn new_payload(
     valid_color(color)?;
     let at = iso(now_ms)?;
     let statuses = match project.statuses {
-        Some(inputs) => custom_statuses(id, inputs, &at)?,
+        Some(inputs) => custom_statuses(id, inputs, names, &at)?,
         None => default_statuses(id, &at),
     };
     let mut payload = object(json!({
@@ -168,6 +201,8 @@ fn first_clocks(device_id: &str) -> Result<(Value, Value), StorageError> {
 /// seed no pull replaced its clock and queues it ([`seed_unclocked`]), as
 /// desktop's `seedUnclocked` does, so every device still meets on the one id.
 /// Returns whether it wrote one.
+///
+/// [`super::inbox_is_seed`] tells whether the Inbox is still this seed.
 pub fn ensure_inbox(conn: &Connection, now_ms: i64) -> Result<bool, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let exists: bool = tx
@@ -181,15 +216,7 @@ pub fn ensure_inbox(conn: &Connection, now_ms: i64) -> Result<bool, StorageError
     if exists {
         return Ok(false);
     }
-    let inbox = NewProject {
-        id: Some(INBOX_ID),
-        name: "Inbox",
-        description: Some("Quick capture for tasks"),
-        color: None,
-        icon: Some("📥"),
-        statuses: None,
-    };
-    let mut payload = new_payload(&inbox, INBOX_ID, true, now_ms)?;
+    let mut payload = new_payload(&INBOX_SEED, INBOX_ID, true, Names::Checked, now_ms)?;
     payload.insert("position".to_owned(), json!(next_position(&tx)?));
     insert_local(&tx, ITEM_TYPE, INBOX_ID, payload, now_ms)?;
     tx.commit().map_err(failed)?;

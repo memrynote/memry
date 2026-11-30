@@ -106,11 +106,13 @@ final class EditorSession {
     /// The arrow keys moved `highlighted` in the open menu
     /// (`menuFollowsKeys`).
     var highlightMoved = false
-    /// The menu Esc closed, by its trigger character and where it starts, so
-    /// it stays closed while the caret is still in that trigger.
-    @ObservationIgnored private var dismissedMenu: DismissedMenu?
+    /// The trigger the user typed, by its character and where it starts: its
+    /// menu shows while the caret stays in it, until Esc. Only typing a
+    /// trigger (`willType`) or a toolbar button (`openMenu`) sets it, as
+    /// only desktop's `handleTextInput` and `openSuggestionMenu` open one.
+    @ObservationIgnored private var openedMenu: MenuAnchor?
 
-    private struct DismissedMenu: Equatable {
+    private struct MenuAnchor: Equatable {
         let trigger: Character
         let location: Int
     }
@@ -203,7 +205,9 @@ final class EditorSession {
     @ObservationIgnored private var panelSwapGeneration = 0
     // `nonisolated(unsafe)`: written once in `init`, read only by `deinit`,
     // which runs after the last reference is gone.
-    @ObservationIgnored private nonisolated(unsafe) var keyboardObserver: NSObjectProtocol?
+    @ObservationIgnored private nonisolated(unsafe) var keyboardObservers: [NSObjectProtocol] = []
+    /// Looks again while anything is presented over the page (`syncToolbar`).
+    @ObservationIgnored private var coveredWatch: Timer?
     /// Where the lifecycle notifications are heard. A seam for tests: the
     /// app-wide center reaches every editor of every suite running in parallel (#5484).
     @ObservationIgnored private nonisolated let notifications: NotificationCenter
@@ -221,21 +225,36 @@ final class EditorSession {
 
     init(notifications: NotificationCenter = .default) {
         self.notifications = notifications
-        keyboardObserver = NotificationCenter.default.addObserver(
-            forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main
-        ) { [weak self] note in
-            guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
-            let screen = note.object as? UIScreen
-            let isLocal = note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false
-            MainActor.assumeIsolated {
-                // #4344: a keyboard on another screen, or another app's on
-                // this one (Split View, Stage Manager), says nothing about
-                // this window's.
-                guard isLocal, let self, self.panel == .none, let window = self.field?.textView.window,
-                      let frame = PresentingWindow.keyboardFrame(frame, on: screen, in: window)
-                else { return }
-                let accessory = self.accessory.frame.height
-                if frame.height - accessory > 200 { self.keyboardHeight = frame.height - accessory }
+        // The toolbar can still be out of its window as the keys are about
+        // to show; it is placed by the time they have shown.
+        let shows = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification]
+        keyboardObservers = shows.map {
+            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] note in
+                guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+                let screen = note.object as? UIScreen
+                let isLocal = note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false
+                MainActor.assumeIsolated {
+                    // #4344: a keyboard on another screen, or another app's
+                    // on this one (Split View, Stage Manager), says nothing
+                    // about this window's.
+                    guard isLocal, let self, self.panel == .none, let screen, self.accessory.window != nil,
+                          screen === self.field?.textView.window?.windowScene?.screen
+                    else { return }
+                    // The keys are what lies below the toolbar on screen. The
+                    // frame's height minus the toolbar's overstated them: iOS
+                    // 26 gives the first frame a bottom inset more than the
+                    // toolbar and keys, and a hardware keyboard's runs off the
+                    // screen.
+                    let toolbar = self.accessory.convert(self.accessory.bounds, to: screen.coordinateSpace)
+                    let keys = min(frame.maxY, screen.bounds.maxY) - toolbar.maxY
+                    if keys > 200 { self.keyboardHeight = keys }
+                }
+            }
+        }
+        let moves = [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification]
+        keyboardObservers += moves.map {
+            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.syncToolbar() }
             }
         }
         // #2820: typing is committed when editing ends, and leaving the app
@@ -253,7 +272,37 @@ final class EditorSession {
     }
 
     deinit {
-        if let keyboardObserver { NotificationCenter.default.removeObserver(keyboardObserver) }
+        keyboardObservers.forEach(NotificationCenter.default.removeObserver)
+    }
+
+    /// With a hardware keyboard the toolbar floats in the keyboard's window,
+    /// above anything the page presents. UIKit hides it as a menu opens and
+    /// lays the menu out to the screen's bottom edge, then shows the toolbar
+    /// again over the menu's last rows. So it steps aside while a menu, alert
+    /// or sheet is over the page. The keys come back while a sheet is still
+    /// on its way out, so that one counts as closed, but a swipe-down can
+    /// snap the sheet back. Only the page with the caret decides; another
+    /// page's toolbar is not on screen. UIKit says nothing as a presentation
+    /// ends or snaps back, and the keys need not move then, so the toolbar
+    /// looks again every tenth of a second while anything is presented.
+    private func syncToolbar() {
+        guard focusedBlockId != nil, let window = field?.textView.window else { return stopWatchingCover() }
+        accessory.alpha = PresentingWindow.keepsPresenting(over: window) ? 0 : 1
+        guard PresentingWindow.isPresenting(over: window) else { return stopWatchingCover() }
+        guard coveredWatch == nil else { return }
+        let watch = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
+            guard let self else { return timer.invalidate() }
+            MainActor.assumeIsolated { self.syncToolbar() }
+        }
+        watch.tolerance = 0.05
+        // Common modes, so it also looks during a sheet's swipe-down drag.
+        RunLoop.main.add(watch, forMode: .common)
+        coveredWatch = watch
+    }
+
+    private func stopWatchingCover() {
+        coveredWatch?.invalidate()
+        coveredWatch = nil
     }
 
     /// Commits the focused block's typing, and holds a background task until
@@ -313,13 +362,26 @@ final class EditorSession {
     /// A plain clear view, not a `.keyboard` `UIInputView`: on iOS 26 that
     /// style paints its own soft blur band above the accessory, which reads as
     /// a shadow over the note behind the glass toolbar.
+    ///
+    /// Hosted without a view controller. UIKit puts the accessory back in
+    /// its window on every input-view reload, and a hosting controller
+    /// appearing there with Liquid Glass in it redraws the page under the
+    /// caret. A context menu open on the page sends its rows again on that
+    /// redraw, which reloads the input views: the main thread never rested,
+    /// and the menu took no tap. Auto Layout sizes the view from its content,
+    /// which says when its height changes, as when a `[[` menu opens.
     private func floatingAccessory<Content: View>(_ content: Content) -> UIView {
-        let hosting = UIHostingController(rootView: content)
-        hosting.sizingOptions = .intrinsicContentSize
-        hosting.view.backgroundColor = .clear
-        let view = hosting.view ?? UIView()
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        objc_setAssociatedObject(view, &Self.hostingKey, hosting, .OBJC_ASSOCIATION_RETAIN)
+        weak var hosted: UIView?
+        let view = UIHostingConfiguration {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in
+                hosted?.invalidateIntrinsicContentSize()
+            }
+        }
+        .margins(.all, 0)
+        .makeContentView()
+        hosted = view
+        view.backgroundColor = .clear
+        view.translatesAutoresizingMaskIntoConstraints = false
         return view
     }
 
@@ -426,16 +488,19 @@ final class EditorSession {
 
     func focusChanged(to field: BlockField?) {
         focusedBlockId = field?.blockId
-        dismissedMenu = nil
+        openedMenu = nil
         if let field {
             focusMemory.forget()
             self.field = field
-            focusedKind = field.block.kind
-            focusedLevel = field.value("level").flatMap(Int.init)
-            focusedProps = Dictionary(field.block.props.map { ($0.name, $0.value) }) { $1 }
+            readFocusedBlock(of: field)
             selectionChanged(in: field)
         } else {
-            if panel != .none { panel = .none }
+            if panel != .none {
+                panel = .none
+                // The block the panel was open in gets its keys back: the
+                // panel, closed, is blank the next time it takes the caret.
+                self.field?.textView.inputView = nil
+            }
             formatting = false
             // A caret back over a selection brings the format slide back
             // (`selectionChanged`), as after the Link prompt (#4667).
@@ -447,8 +512,51 @@ final class EditorSession {
         }
     }
 
+    /// The type, level and props the toolbar shows, from the block the
+    /// focused row holds: as it takes the caret, and as it takes a new read
+    /// of its block. An undo, a redo or another pane's edit can change the
+    /// type under a row that keeps its text view (a bullet to a numbered
+    /// item, one heading level to another).
+    func readFocusedBlock(of field: BlockField) {
+        guard field === self.field else { return }
+        focusedKind = field.block.kind
+        focusedLevel = field.value("level").flatMap(Int.init)
+        focusedProps = Dictionary(field.block.props.map { ($0.name, $0.value) }) { $1 }
+    }
+
+    /// A key about to replace `range` with `text`: one that types a trigger
+    /// opens its menu, as desktop's `handleTextInput` does. Pasting,
+    /// dictating, deleting and moving the caret open none.
+    func willType(_ text: String, replacing range: NSRange, in field: BlockField) {
+        guard text.count == 1, "/@#[".contains(text) else { return }
+        let after = (field.textView.text as NSString).replacingCharacters(in: range, with: text)
+        if let typed = Self.freshTrigger(in: after, at: range.location + (text as NSString).length) {
+            openedMenu = typed
+        }
+    }
+
+    /// Opens the menu of the trigger just inserted before the caret, as
+    /// desktop's `openSuggestionMenu`: the toolbar's `/`, `@` and `#`, and
+    /// the slash menu's link row.
+    private func openMenu(in field: BlockField) {
+        openedMenu = Self.freshTrigger(in: field.textView.text, at: field.textView.selectedRange.location)
+        selectionChanged(in: field)
+    }
+
+    /// The trigger the caret is right after, with no query typed yet.
+    private static func freshTrigger(in text: String, at caret: Int) -> MenuAnchor? {
+        if let trigger = InlineTrigger.active(in: text, caret: caret), trigger.query.isEmpty {
+            return anchor(trigger)
+        }
+        if let tag = HashTagTrigger.active(in: text, caret: caret), tag.query.isEmpty {
+            return MenuAnchor(trigger: "#", location: tag.range.location)
+        }
+        return nil
+    }
+
     func selectionChanged(in field: BlockField) {
         guard field === self.field else { return }
+        syncToolbar()
         refreshTypingState()
         let textView = field.textView
         let range = textView.selectedRange
@@ -471,12 +579,12 @@ final class EditorSession {
         let typed = range.length == 0 && !inCode ? InlineTrigger.active(in: textView.text, caret: range.location) : nil
         let typedTag = range.length == 0 && !inCode
             ? HashTagTrigger.active(in: textView.text, caret: range.location) : nil
-        let typedMenu = typed.map(Self.dismissable)
-        let typedTagMenu = typedTag.map { DismissedMenu(trigger: "#", location: $0.range.location) }
-        if let dismissed = dismissedMenu, typedMenu != dismissed, typedTagMenu != dismissed {
-            dismissedMenu = nil
-        }
-        let next = typedMenu == dismissedMenu ? nil : typed
+        // The caret left the opened trigger, or the trigger went: its menu
+        // stays closed, even with the caret back beside it.
+        let typedMenu = typed.map(Self.anchor)
+        let typedTagMenu = typedTag.map { MenuAnchor(trigger: "#", location: $0.range.location) }
+        if typedMenu != openedMenu, typedTagMenu != openedMenu { openedMenu = nil }
+        let next = typedMenu == openedMenu ? typed : nil
         if next != trigger {
             let leftWiki: Bool = if case .wiki = trigger { next == nil } else { false }
             trigger = next
@@ -496,7 +604,7 @@ final class EditorSession {
                 commit(field)
             }
         }
-        let nextTag = trigger == nil && typedTagMenu != dismissedMenu ? typedTag : nil
+        let nextTag = trigger == nil && typedTagMenu == openedMenu ? typedTag : nil
         if nextTag != tagTrigger {
             tagTrigger = nextTag
             tagSuggestions = nextTag.map { TagSuggestions.rank(query: $0.query, tags: tags) } ?? []
@@ -504,24 +612,22 @@ final class EditorSession {
         }
     }
 
-    /// Esc over an open menu: it closes and stays closed until the caret
-    /// leaves its trigger.
+    /// Esc over an open menu: it closes until its trigger is typed again.
     func closeMenu() {
-        dismissedMenu = trigger.map(Self.dismissable)
-            ?? tagTrigger.map { DismissedMenu(trigger: "#", location: $0.range.location) }
+        openedMenu = nil
         trigger = nil
         suggestions = []
         tagTrigger = nil
         tagSuggestions = []
     }
 
-    private static func dismissable(_ trigger: InlineTrigger) -> DismissedMenu {
+    private static func anchor(_ trigger: InlineTrigger) -> MenuAnchor {
         let character: Character = switch trigger {
         case .wiki: "["
         case .mention: "@"
         case .slash: "/"
         }
-        return DismissedMenu(trigger: character, location: trigger.range.location)
+        return MenuAnchor(trigger: character, location: trigger.range.location)
     }
 
     /// A menu's rows changed: the highlight goes back to the first, and a
@@ -721,7 +827,7 @@ final class EditorSession {
     func turn(_ model: NoteEditorViewModel, _ blockId: String, into block: InsertableBlock) async {
         let previous = focusedKind ?? "paragraph"
         history.record(await model.turnIntoStep(blockId, into: block, from: previous))
-        focusedKind = block.id
+        focusedKind = block.kind
         focusedLevel = block.level
     }
 
@@ -808,7 +914,7 @@ final class EditorSession {
         textView.insertText("[[]]")
         let caret = textView.selectedRange.location
         textView.selectedRange = NSRange(location: max(0, caret - 2), length: 0)
-        if let field { selectionChanged(in: field) }
+        if let field { openMenu(in: field) }
     }
 
     /// The `@` and `#` buttons: the trigger at the caret, after a space when
@@ -831,7 +937,7 @@ final class EditorSession {
         let before = caret > 0 && caret <= string.length ? string.character(at: caret - 1) : 32
         let wordEnds = before != 32 && before != 9 && before != 10 && before != 0xA0 && before != 0xFFFC
         textView.insertText(wordEnds ? " " + character : character)
-        selectionChanged(in: field)
+        openMenu(in: field)
     }
 
     /// Replaces the open `#query` with a `hashTag` node and a space, as
@@ -881,20 +987,8 @@ final class EditorSession {
         return BlockSiblings.of(index, in: blocks)
     }
 
-    /// The core nests any block under its previous sibling, and refuses the
-    /// first block of its parent (`indent` in `structure.rs`).
-    var canIndent: Bool { focusedSiblings.previous != nil }
-    /// The core lifts any nested block, and refuses a top-level one and a
-    /// column's own block (`outdent` in `structure.rs`), as desktop's
-    /// `liftItem` does nothing there.
-    var canOutdent: Bool {
-        let blocks = blocks()
-        guard let focusedBlockId, let index = blocks.firstIndex(where: { $0.id == focusedBlockId }),
-              blocks[index].depth > 0
-        else { return false }
-        guard let parent = NoteColumns.parentIndex(of: index, in: blocks) else { return true }
-        return blocks[parent].kind != "column"
-    }
+    var canIndent: Bool { focusedSiblings.canIndent }
+    var canOutdent: Bool { focusedSiblings.canOutdent }
 
     /// The block menu's actions for the focused block.
     var focusedRunner: BlockActionRunner? {
@@ -902,8 +996,8 @@ final class EditorSession {
         return BlockActionRunner(session: self, target: BlockActionTarget(block: block, siblings: focusedSiblings))
     }
 
-    /// The toolbar's items for the focused block.
-    var toolbarItems: [EditorToolbarItem] { EditorToolbarItem.order(for: focusedKind) }
+    /// The toolbar's scrolling items for the focused block.
+    var toolbarItems: [EditorToolbarItem] { EditorToolbarItem.scrolling(for: focusedKind) }
 
     func showFormatting(_ on: Bool) {
         formatting = on
@@ -1111,10 +1205,9 @@ final class EditorSession {
     /// it out a level; the core refuses an indent with nothing to nest under.
     func nest(_ indent: Bool) {
         withFocused { [weak self] model, blockId in
-            let forward: BlockEdit = indent ? .indent(blockId: blockId) : .outdent(blockId: blockId)
-            let backward: BlockEdit = indent ? .outdent(blockId: blockId) : .indent(blockId: blockId)
-            await model.apply(forward)
-            self?.history.record(EditorUndoStep(name: indent ? "Indent" : "Outdent", backward: backward, forward: forward))
+            let step = EditorUndoStep.nest(blockId: blockId, indent: indent)
+            await model.apply(step.forward)
+            self?.history.record(step)
             self?.pendingFocus = blockId
         }
     }

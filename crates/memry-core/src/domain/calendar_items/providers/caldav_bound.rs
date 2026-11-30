@@ -32,6 +32,8 @@ pub struct Bound {
     /// The remote event ids the bindings hold.
     pub handled: Vec<String>,
     pub changed: usize,
+    /// The Memry events a remote edit was written onto or a remote delete removed.
+    pub events: Vec<String>,
 }
 
 pub(super) fn queued(conn: &Connection, target: &Target) -> Result<bool, StorageError> {
@@ -63,6 +65,7 @@ pub fn apply(
         whole: false,
         handled: Vec::new(),
         changed: 0,
+        events: Vec::new(),
     };
     for (target, binding) in bindings::for_object(conn, calendar_url, &object.href)? {
         bound.handled.push(binding.remote_event_id.clone());
@@ -76,19 +79,25 @@ pub fn apply(
         let (_, rid) = bindings::caldav_parts(&binding.remote_event_id);
         let instance = instance_for(&binding, object, root, instances, window, zones);
         match instance {
-            Some(instance) => write_back(
-                conn,
-                &target,
-                &binding,
-                calendar_url,
-                object,
-                &instance,
-                device_zone,
-                zone_id,
-                &zones.named,
-                device_id,
-                now_ms,
-            )?,
+            Some(instance) => {
+                write_back(
+                    conn,
+                    &target,
+                    &binding,
+                    calendar_url,
+                    object,
+                    &instance,
+                    device_zone,
+                    zone_id,
+                    &zones.named,
+                    device_id,
+                    now_ms,
+                )?;
+                // `applyProviderWriteback` sends each Memry event it wrote (`write-engine.ts:352`).
+                if target.source_type == "event" {
+                    bound.events.push(target.source_id.clone());
+                }
+            }
             // An occurrence the series no longer produces (EXDATE, a cancelled override) inside
             // the window is gone; one outside it is left for a later pull.
             None => {
@@ -98,7 +107,9 @@ pub fn apply(
                 if !inside {
                     continue;
                 }
-                super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)?;
+                if super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)? {
+                    bound.events.push(target.source_id.clone());
+                }
             }
         }
         bound.changed += 1;

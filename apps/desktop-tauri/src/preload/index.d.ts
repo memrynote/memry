@@ -13,7 +13,6 @@ import type {
   PortedJournalMethod
 } from '../renderer/src/services/journal-service'
 import type * as TasksRpc from '@memry/rpc/tasks'
-import type { AgentMcpStatus } from '@memry/contracts/agent-mcp-channels'
 import type {
   ImpactQuery,
   ImpactResult,
@@ -922,10 +921,6 @@ export interface GraphClientAPI {
 
 // Quick Capture types
 export interface QuickCaptureClientAPI {
-  /** Close the quick capture window */
-  close(): void
-  /** Get current clipboard text content */
-  getClipboard(): Promise<string>
   /** Resize the quick capture window height */
   resize(height: number): void
   /** Open the main settings modal to a section */
@@ -1364,11 +1359,6 @@ interface SyncAttachmentsClientAPI {
   }>
 }
 
-interface AgentMcpClientAPI {
-  getStatus: () => Promise<AgentMcpStatus>
-  rotateToken: () => Promise<AgentMcpStatus>
-}
-
 interface AgentClientAPI {
   listConversations: (input?: { vaultId?: string }) => Promise<Conversation[]>
   createConversation: (input?: {
@@ -1488,12 +1478,15 @@ interface API
   syncAttachments: SyncAttachmentsClientAPI
   sticky: StickyClientAPI
   onboarding: OnboardingClientAPI
-  agentMcp: AgentMcpClientAPI
   agent: AgentClientAPI
   import: {
-    pickFiles: (input: ImportPickFilesInput) => Promise<ImportPickFilesResult>
+    pickFiles: (
+      input: ImportPickFilesInput
+    ) => Promise<ImportPickFilesResult | { success: false; error: string }>
     start: (input: ImportStartInput) => Promise<ImportStartResponse>
-    cancel: (input: ImportCancelInput) => Promise<{ success: true }>
+    cancel: (
+      input: ImportCancelInput
+    ) => Promise<{ success: true } | { success: false; error: string }>
     preview: (input: ImportPreviewInput) => Promise<ImportPreviewResponse>
     list: () => Promise<ImporterMeta[]>
     appleNotes: {

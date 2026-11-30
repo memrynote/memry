@@ -33,6 +33,7 @@ import {
   resolveExecutable,
   summarize
 } from './launch-bench.mjs'
+import { quit } from './launch-bench-app.mjs'
 import {
   assertControlNamesProfile,
   controlFilePath,
@@ -477,6 +478,19 @@ describe('checkProfile', () => {
       symlinkSync(realProfile, link, process.platform === 'win32' ? 'junction' : 'dir')
       assert.throws(() => checkProfile(link, {}, process.platform, home), /real profile/)
     })
+  })
+})
+
+describe('quit', () => {
+  it('leaves no deadline timer behind once the app has exited', async () => {
+    const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })
+    const exited = new Promise((resolve) => child.once('exit', resolve))
+    await exited
+    const timers = () => process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length
+    const before = timers()
+
+    assert.equal(await quit({ child, exited }), null)
+    assert.equal(timers(), before)
   })
 })
 

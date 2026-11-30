@@ -14,18 +14,21 @@ use memry_core::api::calendar_records::{
     CalendarZone,
 };
 use memry_core::api::errors::AuthError;
+use memry_core::domain::calendar_items::SOURCE_TYPE;
 use memry_core::protocol::account_admin::AccountDevice;
+use memry_core::storage::repositories::sync_items;
 use memry_desktop::calendar_providers::caldav_accounts::CaldavAccounts;
 use memry_desktop::calendar_providers::caldav_push::PENDING_CREATES_KEY;
 use memry_desktop::calendar_providers::caldav_sync::CaldavSync;
 use memry_desktop::calendar_providers::caldav_transport::TIMEOUT;
+use memry_desktop::calendar_providers::google_sync::CalendarChange;
 use memry_desktop::calendar_providers::writer_compat::{AccountDevices, SignIn};
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 
 use crate::caldav_server::dav::{Auth, Collection, Dav, Secrets};
 use crate::caldav_server::{Harness, Reply, Seen, serve};
-use crate::calendar_caldav::{PASS, USER, accounts, form};
+use crate::calendar_caldav::{PASS, USER, accounts_with, form};
 use crate::device_key::with_device_key;
 
 const SERVER: &str = "https://dav.example/dav/";
@@ -59,6 +62,8 @@ struct Rig {
     secrets: Arc<Secrets>,
     accounts: Arc<CaldavAccounts>,
     hook: Arc<Mutex<Option<Hook>>>,
+    /// Every `emitCalendarChanged` the sync sent.
+    changes: Arc<Mutex<Vec<CalendarChange>>>,
 }
 
 impl Rig {
@@ -92,7 +97,14 @@ impl Rig {
         let config = AppConfig::load(dir.path().join("app").join("memry-config.json"));
         let session = Session::new(VaultRegistry::new(Arc::new(config)));
         let secrets = Arc::new(Secrets::default());
-        let accounts = Arc::new(accounts(&harness, TIMEOUT, secrets.clone()));
+        let changes: Arc<Mutex<Vec<CalendarChange>>> = Arc::default();
+        let sink = changes.clone();
+        let accounts = Arc::new(accounts_with(
+            &harness,
+            TIMEOUT,
+            secrets.clone(),
+            Arc::new(move |change| sink.lock().unwrap().push(change)),
+        ));
         Self {
             _dir: dir,
             vault,
@@ -102,6 +114,7 @@ impl Rig {
             secrets,
             accounts,
             hook,
+            changes,
         }
     }
 
@@ -724,6 +737,176 @@ async fn a_ctag_pull_deletes_the_item_of_a_bound_object_deleted_on_the_server() 
     rig.dav.store.delete_remote(&only_object(&rig));
     rig.sync().sync_source(&open, &source).await.unwrap();
     assert!(titles(&open, "event").is_empty());
+}
+
+/// A Memry event whose bound object the server deleted is gone, and the open calendar hears it
+/// once (`applyProviderDelete`'s `emitCalendarChanged({ entityType: 'calendar_event' })`).
+#[tokio::test]
+async fn a_remote_delete_of_a_bound_event_sends_its_calendar_event_once() {
+    let rig = Rig::new(true).await;
+    let open = rig.open().await;
+    let (_, source) = rig.connect(&open).await;
+    let id = new_event(&open, "Standup");
+    rig.sync().drain(&open).await.unwrap();
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    rig.changes.lock().unwrap().clear();
+
+    rig.dav.store.delete_remote(&only_object(&rig));
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert!(titles(&open, "event").is_empty());
+    let events: Vec<_> = rig
+        .changes
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| matches!(c, CalendarChange::Event(_)))
+        .cloned()
+        .collect();
+    assert_eq!(events, [CalendarChange::Event(id)]);
+}
+
+/// A remote edit of a bound event flows back into the Memry event, and the open calendar hears
+/// it once (`applyProviderWriteback`'s `emitCalendarChanged({ entityType: 'calendar_event' })`,
+/// `write-engine.ts:352`).
+#[tokio::test]
+async fn a_remote_edit_of_a_bound_event_sends_its_calendar_event_once() {
+    let rig = Rig::new(true).await;
+    let open = rig.open().await;
+    let (_, source) = rig.connect(&open).await;
+    let id = new_event(&open, "Standup");
+    rig.sync().drain(&open).await.unwrap();
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    rig.changes.lock().unwrap().clear();
+
+    let path = only_object(&rig);
+    let remote = rig
+        .dav
+        .store
+        .object(&path)
+        .unwrap()
+        .1
+        .replace("SUMMARY:Standup", "SUMMARY:Retro");
+    rig.dav.store.put_remote(&path, &remote);
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert_eq!(titles(&open, "event"), ["Retro"]);
+    let events: Vec<_> = rig
+        .changes
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|c| matches!(c, CalendarChange::Event(_)))
+        .cloned()
+        .collect();
+    assert_eq!(events, [CalendarChange::Event(id)]);
+}
+
+/// The `calendar_source` changes one pull sent (`saveSource`, `caldav-sync.ts:95-103`).
+fn take_sources(rig: &Rig) -> Vec<CalendarChange> {
+    std::mem::take(&mut *rig.changes.lock().unwrap())
+        .into_iter()
+        .filter(|c| matches!(c, CalendarChange::Source(_)))
+        .collect()
+}
+
+/// `lastError` on the synced row of a calendar source.
+fn last_error(open: &OpenVault, source: &str) -> serde_json::Value {
+    let row: serde_json::Value = serde_json::from_str(&stored(open, source).unwrap()).unwrap();
+    row["lastError"].clone()
+}
+
+/// Every pull writes the calendar's status row once and sends `calendar_source` once
+/// (`saveSource`): one that changed events, one whose ctag had not moved, and one that failed,
+/// whose row carries the error (`recordFailure`) until a pull lands again.
+#[tokio::test]
+async fn each_pull_sends_its_calendar_source_once() {
+    let rig = Rig::new(false).await;
+    let open = rig.open().await;
+    let (_, source) = rig.connect(&open).await;
+    let a = format!("{WORK_PATH}a.ics");
+    rig.dav.store.put_remote(&a, &ics("a", "Alpha"));
+    rig.changes.lock().unwrap().clear();
+    let once = [CalendarChange::Source(source.clone())];
+
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert_eq!(take_sources(&rig), once);
+
+    rig.dav.store.put_remote(&a, &ics("a", "Alpha 2"));
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert_eq!(titles(&open, "external_event"), ["Alpha 2"]);
+    assert_eq!(take_sources(&rig), once);
+
+    let mark = rig.harness.seen().len();
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert!(!rig.since(mark).iter().any(|s| s.method == "REPORT"));
+    assert_eq!(take_sources(&rig), once);
+
+    rig.set_hook(|_, _| Reply::status(500));
+    assert!(rig.sync().sync_source(&open, &source).await.is_err());
+    rig.clear_hook();
+    assert_eq!(take_sources(&rig), once);
+    assert_eq!(sync_status(&open, &source), "error");
+    assert!(
+        last_error(&open, &source)
+            .as_str()
+            .is_some_and(|e| !e.is_empty())
+    );
+
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    assert_eq!(take_sources(&rig), once);
+    assert_eq!(last_error(&open, &source), serde_json::Value::Null);
+
+    // `recordFailure`: a refused password reads `reconnect_required`, not the error's text.
+    rig.set_hook(|_, _| Reply::status(401));
+    assert!(rig.sync().sync_source(&open, &source).await.is_err());
+    rig.clear_hook();
+    assert_eq!(take_sources(&rig), once);
+    assert_eq!(last_error(&open, &source), "reconnect_required");
+}
+
+/// The synced row of a calendar source, archived or not.
+fn stored(open: &OpenVault, source: &str) -> Option<String> {
+    let id = source.to_owned();
+    open.vault
+        .db_handle()
+        .call_blocking(move |conn| {
+            Ok(sync_items::load(conn, SOURCE_TYPE, &id)?.and_then(|row| row.payload))
+        })
+        .unwrap()
+}
+
+/// A disconnect lands while a pull is out, and that pull then fails: the calendar the disconnect
+/// archived keeps the row the disconnect left, with no error status written onto it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pull_failing_after_a_disconnect_leaves_the_archived_calendar_as_it_was() {
+    let rig = Rig::new(true).await;
+    let open = rig.open().await;
+    let (account, source) = rig.connect(&open).await;
+    rig.sync().sync_source(&open, &source).await.unwrap();
+    let archived: Arc<Mutex<Option<Option<String>>>> = Arc::default();
+    let (seen, at_hook, id) = (archived.clone(), open.clone(), source.clone());
+    rig.set_hook(move |request, reply| {
+        if request.target.starts_with(WORK_PATH) && seen.lock().unwrap().is_none() {
+            calendar(&at_hook)
+                .caldav_disconnect(account.clone())
+                .unwrap();
+            *seen.lock().unwrap() = Some(stored(&at_hook, &id));
+            return Reply::status(500);
+        }
+        reply
+    });
+
+    assert!(rig.sync().sync_source(&open, &source).await.is_err());
+    let archived = archived
+        .lock()
+        .unwrap()
+        .clone()
+        .expect("the pull reached the server");
+    assert!(
+        archived
+            .as_deref()
+            .is_some_and(|row| row.contains("\"archivedAt\":\""))
+    );
+    assert_eq!(stored(&open, &source), archived);
 }
 
 /// A bound object moved out of the window on the server is not in the window query; a full pull

@@ -76,7 +76,8 @@ impl Pass {
             if stopped() {
                 break;
             }
-            let Ok(mut lane) = self.rows.lane_of(self.session) else {
+            let lane = (self.rows).lane_owed(self.session, "the deleted notes' files", stopped);
+            let Ok(mut lane) = lane else {
                 break;
             };
             // Read under the lane: a row moved or removed since the list is not this one.

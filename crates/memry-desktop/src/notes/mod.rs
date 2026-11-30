@@ -1,5 +1,6 @@
 //! Notes-domain services of the desktop app.
 
+pub mod agent_update;
 pub mod aliases;
 pub mod append_blocks;
 pub mod apply_template;

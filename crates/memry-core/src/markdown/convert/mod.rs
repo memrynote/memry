@@ -55,7 +55,11 @@ impl EmbedResolver for NoEmbeds {
 /// colours, plain-checkbox markers, HTML comment tokens, BlockNote's own
 /// serializer, `normalizeSerializedMarkdown`): [`serialize::BlockNoteSerializer`].
 pub trait BlockSerializer {
-    fn serialize_blocks(&self, blocks: &[Json]) -> Result<String, ConvertError>;
+    fn serialize_blocks(
+        &self,
+        blocks: &[Json],
+        callout_types: &CalloutTypes,
+    ) -> Result<String, ConvertError>;
 }
 
 /// The collaborators every Y.Doc-level conversion reads: the callout types the

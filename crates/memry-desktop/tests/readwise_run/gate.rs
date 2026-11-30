@@ -51,7 +51,7 @@ enum PassStep {
 /// One device's memry sync.
 pub(super) struct FakeSync {
     db: Db,
-    cloud: Cloud,
+    pub(super) cloud: Cloud,
     env: Mutex<PullEnv>,
     pulled_version: AtomicU64,
     /// Passes that pulled and ended.
@@ -62,7 +62,7 @@ pub(super) struct FakeSync {
     requested: AtomicBool,
     after_push: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     /// The sync server is unreachable: no pass runs.
-    offline: AtomicBool,
+    pub(super) offline: AtomicBool,
     indexing: Box<dyn Fn() -> bool + Send + Sync>,
     name: &'static str,
 }
@@ -101,7 +101,12 @@ impl FakeSync {
         }
     }
 
-    fn push(&self) {
+    /// Changes what the gate reads from memry sync.
+    pub(super) fn set_env(&self, change: impl FnOnce(&mut PullEnv)) {
+        change(&mut self.env.lock().unwrap());
+    }
+
+    pub(super) fn push(&self) {
         let cloud = Arc::clone(&self.cloud);
         self.db
             .call_blocking(move |conn| {

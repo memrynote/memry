@@ -1,15 +1,12 @@
-# Recovery Key & Rotation
+# Recovery Key
 
-What the recovery phrase is for, where to find it, and when to rotate the vault key.
+What the recovery phrase is for, where to find it, and what to do if it or a device leaks.
 
 <!-- screenshot: recovery phrase display screen -->
 
 ## Recovery Phrase
 
-A list of words generated at vault creation. It's the **only way** to decrypt your data if you:
-
-- Forget your passphrase
-- Lose every device that has the vault key sealed for it
+A list of 24 words generated when you create your account. Your encryption key derives from the phrase alone. There is no password. You sign in with an email code, and each device holds its own copy of the key. The phrase is the **only way** to decrypt your data if you lose every device that holds the key.
 
 memrynote **never stores** the recovery phrase in the cloud. It exists only where you save it.
 
@@ -23,25 +20,21 @@ Pick at least one of:
 
 **Don't** screenshot it on a synced phone, email it to yourself, or paste it in a sticky note app — those defeat the purpose.
 
-## Re-Displaying the Recovery Phrase
+## The Phrase Is Shown Once
 
-You can re-show the recovery phrase from [Settings → Account → Security](/user-guide/settings#account):
+memrynote shows the phrase once, during account setup, on the screen "Save your recovery phrase". It cannot show the phrase again later. If the phrase cannot be loaded during setup, the screen "Couldn't load your recovery phrase" says: "Your recovery phrase is shown only once during setup and can't be retrieved later. Start over to generate a new one."
 
-1. Click **Recovery Key**
-2. Confirm your passphrase
-3. The phrase displays. You can copy it (briefly to clipboard) or write it down.
-
-The display screen has a 60-second auto-clear so you don't accidentally leave it visible.
+**Copy** puts the phrase on the clipboard and clears the clipboard after 30 seconds. **Download** saves `memrynote-recovery-phrase.txt`.
 
 ## Restoring with Recovery
 
 If you lose every device:
 
-1. Install memrynote on a fresh device
-2. Choose **Restore from recovery phrase** during setup
-3. Enter the words in order
-4. Set a new passphrase (the recovery phrase + new passphrase regenerates the wrapping key)
-5. The device pulls and decrypts your vault
+1. Install memrynote on a fresh device.
+2. Choose **Sign in** and enter the code from your email.
+3. On **Link this device**, choose **Recovery phrase**.
+4. On **Enter your recovery phrase**, enter the 24 words in order, then choose **Restore access**.
+5. The device derives your key from the phrase, then pulls and decrypts your vault.
 
 The recovered device is treated as a new linked device.
 
@@ -81,48 +74,30 @@ and it explains everything before it does anything:
 Only use it when the phrase is gone for good. If there is any chance of finding it — a password
 manager, a printout, another device still signed in — recover instead.
 
-## Key Rotation
+## If You Think Your Key Leaked
 
-The **rotation wizard** generates a new vault key, re-encrypts all payloads under it, and reseals the new key for every linked device.
+If a device is lost or stolen, or someone may have seen your recovery phrase, cut off access to
+your account:
 
-### When to Rotate
+- **Revoke the device.** On any other signed-in device, open the
+  [Devices list](/user-guide/sync/linking-devices#revoking-a-device) and click **Revoke** on the
+  lost one. A device cannot revoke itself.
+- **Log out everywhere.** On [memrynote.com](/user-guide/sync/web-account#profile), **Log out
+  everywhere** revokes every device and session on your account. Each device must sign in again
+  afterward.
+- **Protect your email account.** Signing in uses a code sent to your email (or your Google
+  account), so whoever controls that account can sign in again.
 
-| Situation                                     | Rotate?                                    |
-| --------------------------------------------- | ------------------------------------------ |
-| Lost or stolen device that wasn't revoked yet | Yes — immediately                          |
-| Recovery phrase exposed                       | Yes                                        |
-| Major OS or backup compromise                 | Yes                                        |
-| Suspect API key leak                          | No (rotate the API key, not the vault key) |
-| Routine maintenance                           | Optional; rotation is safe but takes time  |
+**Sign Out** in [Settings → Account](/user-guide/settings#account) acts on this device only. It
+stops sync here and removes this device's keys; other devices stay signed in.
 
-### Running Rotation
+### Known Limitation: The Vault Key Cannot Be Replaced
 
-1. [Settings → Account → Security](/user-guide/settings#account) → **Rotate Keys**
-2. Confirm your passphrase
-3. The wizard:
-   - Generates a new vault key
-   - Re-encrypts payloads (streamed; resumable)
-   - Reseals the new key for each linked device
-   - Bumps `crypto_version` on sync items
-
-For large vaults, rotation can take a while. It's safe to interrupt — the wizard resumes from the last checkpoint.
-
-### Effects
-
-- Old sealed keys on revoked devices are now useless even if they were exfiltrated
-- The new key is unknown to the server (it sees only ciphertext)
-- The recovery phrase remains valid (rotation doesn't reset it)
-
-## Recovery Phrase vs Passphrase
-
-|                      | Recovery phrase             | Passphrase        |
-| -------------------- | --------------------------- | ----------------- |
-| What it does         | Re-derives the wrapping key | Daily sign-in     |
-| When you use it      | After losing access         | Every sign-in     |
-| How often it changes | Almost never                | Whenever you want |
-| Where it lives       | Off-device, manual          | In your head      |
-
-Changing your passphrase doesn't invalidate the recovery phrase or the vault key — it only re-encrypts the wrapping key against the new passphrase.
+memrynote cannot rotate the vault key. The key derives from your recovery phrase, and nothing
+re-encrypts your synced data under a new key. A leaked recovery phrase stays valid for your
+account, and revoking a device or logging out everywhere does not change any key. Anyone who has
+the phrase and can sign in to your account can decrypt your synced data, so keep both the phrase
+and your email account secure.
 
 ## See Also
 

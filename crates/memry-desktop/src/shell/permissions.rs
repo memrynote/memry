@@ -20,6 +20,19 @@ pub enum Permission {
     Other,
 }
 
+impl Permission {
+    /// A WebKitGTK user-media request. `getDisplayMedia` arrives as one too, flagged `display`
+    /// and possibly with audio, so a screen capture is [`Permission::Other`] whatever else it
+    /// asks for: it is never granted as the microphone.
+    pub fn user_media(audio: bool, video: bool, display: bool) -> Self {
+        if display {
+            Self::Other
+        } else {
+            Self::Media { audio, video }
+        }
+    }
+}
+
 /// The origins of the app's own pages. `dev_origin` is the dev server (`http://localhost:5173`),
 /// `None` in a packaged build. Only that exact origin is trusted, not every loopback address: the
 /// loopback media server's embed frames live on `127.0.0.1` too.
@@ -198,5 +211,24 @@ mod tests {
             None
         ));
         assert!(!allowed_without_frame(Permission::Other, APP, None));
+    }
+
+    #[test]
+    fn a_user_media_request_is_granted_for_the_microphone_only() {
+        let grant = |audio, video, display, origin| {
+            allowed_without_frame(Permission::user_media(audio, video, display), origin, DEV)
+        };
+        assert!(grant(true, false, false, APP));
+        assert!(grant(true, false, false, DEV));
+        // The camera, alone or with the microphone.
+        assert!(!grant(false, true, false, APP));
+        assert!(!grant(true, true, false, APP));
+        // A screen capture, with or without its audio.
+        assert!(!grant(false, false, true, APP));
+        assert!(!grant(true, false, true, APP));
+        assert!(!grant(true, true, true, APP));
+        // The microphone for a page that is not the app's.
+        assert!(!grant(true, false, false, Some("https://example.com")));
+        assert!(!grant(true, false, false, Some("http://127.0.0.1:41234")));
     }
 }

@@ -7,6 +7,9 @@
 //!   outside the app since its last read is kept, and a file it replaces is kept as a version
 //!   first. A crash before the schedule loses nothing: the next open's reconcile writes every
 //!   file left behind its body.
+//! - **Pulled place.** Each pulled note or day is marked in `data.db` before its schedule
+//!   ([`NoteFiles::mark_pulled`], migration 46): its pass gives the file the record's place and
+//!   frontmatter, and the next open's reconcile schedules every mark a quit left.
 //! - **Owed files.** When the pass's body step settled its debts (`bodies_settled`), every owed
 //!   file is taken ([`VaultTier::take_owed_file`]), which schedules its write-back. Not on
 //!   `bodies_applied`: the core tells that one before the pulled document's debt settles, so the
@@ -14,8 +17,12 @@
 //!   write-back kept its file for a body not pulled yet and no longer owed
 //!   ([`VaultTier::schedule_body_waits`]): a body can settle with no `bodies_applied` of its own.
 //! - **Locks.** A pulled `vault_lock` record brings the disk in line with the locks
-//!   ([`Locks::reconcile`], Electron's `onRemoteVaultLockApplied`). The reconcile takes no rows'
-//!   lane and no editor lock, so it cannot wait on a writer that waits on this pass.
+//!   ([`Locks::reconcile`], Electron's `onRemoteVaultLockApplied`), under the rows' lane, as a
+//!   lock change of this device is ([`crate::locks::set`]): the write-back holds the lane from
+//!   its lock check through its write, and the consumer through an attachment's protect, so a
+//!   pulled lock or unlock never lands between a lock check and its chmod (#5924). The lane
+//!   never waits on a pass: nothing that holds it awaits the pass gate. The reconcile takes no
+//!   editor lock.
 //!
 //! Every call runs on the driver's blocking pool after its page committed, under the pass gate;
 //! nothing here awaits a pass.
@@ -25,6 +32,9 @@ use std::sync::Arc;
 
 use memry_core::api::vault::Vault;
 use memry_core::sync::driver::{AppliedOutcome, AppliedRecord, ApplyObserver};
+
+#[cfg(doc)]
+use memry_core::api::note_files::NoteFiles;
 
 use crate::locks::Locks;
 use crate::vault::consumer::VaultTier;
@@ -48,6 +58,22 @@ impl DiskObserver {
     }
 }
 
+impl DiskObserver {
+    /// [`Locks::reconcile`] under the rows' lane of the open vault. With no rows session for this
+    /// vault (its watcher did not start, or it is closing) no write of the lane runs on it, and
+    /// the reconcile runs alone, as it did before the lane.
+    fn reconcile_locks(&self) {
+        let rows = self.tier.rows();
+        let _lane = rows.lane_for(&self.vault).ok();
+        if let Err(error) = Locks::new(&self.root, &self.vault).reconcile() {
+            tracing::warn!(
+                scope = SCOPE,
+                "the locked files were not brought in line after a pulled lock: {error}"
+            );
+        }
+    }
+}
+
 impl ApplyObserver for DiskObserver {
     fn name(&self) -> &str {
         "sync-disk"
@@ -60,16 +86,21 @@ impl ApplyObserver for DiskObserver {
         let mut locks = false;
         for record in applied {
             if FILE_TYPES.contains(&record.item_type.as_str()) {
-                self.tier
-                    .schedule_pulled(&record.item_id, record.title_before.as_deref());
+                let (id, title_before) = (&record.item_id, record.title_before.as_deref());
+                if let Err(error) = self.vault.note_files().mark_pulled(id, title_before) {
+                    tracing::error!(
+                        scope = SCOPE,
+                        note_id = id,
+                        "a pulled place was not marked; the file keeps its place until the next \
+                         pull of the note: {error}"
+                    );
+                }
+                self.tier.schedule(id);
             }
             locks |= record.item_type == LOCK_TYPE;
         }
-        if locks && let Err(error) = Locks::new(&self.root, &self.vault).reconcile() {
-            tracing::warn!(
-                scope = SCOPE,
-                "the locked files were not brought in line after a pulled lock: {error}"
-            );
+        if locks {
+            self.reconcile_locks();
         }
     }
 

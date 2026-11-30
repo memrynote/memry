@@ -16,6 +16,7 @@ use memry_desktop::calendar::views::{
     CalendarEventSearchItemView, CalendarEventView, CalendarExternalEventView,
     CalendarLinkedNoteView, CalendarProjectionItemView, CalendarSourceView,
 };
+use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::session::OpenVault;
@@ -28,9 +29,6 @@ use super::blocking;
 use super::error::CommandError;
 use super::notes::open_vault;
 use crate::events::{CalendarChangeEntityType, CalendarChangedEvent, broadcast};
-
-mod registry;
-pub(crate) use registry::{collect_commands_with_calendar, collect_events_with_calendar};
 
 /// `CalendarRangeResponse`.
 #[derive(Debug, Serialize, specta::Type)]
@@ -387,20 +385,28 @@ pub async fn calendar_promote_external_event<R: Runtime>(
     .await
 }
 
-/// `calendar:list-sources`.
+/// `calendar:list-sources`. A selected Google calendar of an account with no token here reads
+/// as this device's pass left it in Electron ([`GoogleAccounts::flag_without_local_auth`]).
 #[tauri::command]
 #[specta::specta]
 pub async fn calendar_list_sources<R: Runtime>(
     app: AppHandle<R>,
     input: Option<CalendarListSourcesInput>,
 ) -> Result<CalendarSourceListView, CommandError> {
-    on_calendar(app, "calendar_list_sources", |_, service, open| {
+    let google = app
+        .try_state::<Arc<GoogleAccounts>>()
+        .map(|state| state.inner().clone());
+    let (mut sources, open) = on_calendar(app, "calendar_list_sources", |_, service, open| {
         let sources = service
             .sources(open, input.unwrap_or_default())
             .map_err(|e| failed(&e))?;
-        Ok(CalendarSourceListView { sources })
+        Ok((sources, open.clone()))
     })
-    .await
+    .await?;
+    if let Some(google) = google {
+        google.flag_without_local_auth(&open, &mut sources).await;
+    }
+    Ok(CalendarSourceListView { sources })
 }
 
 /// `calendar:update-source-selection`. It sends no calendar event, as the handler sent none.

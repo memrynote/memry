@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use memry_core::api::vault::Vault;
 use memry_core::storage::OpenOptions;
 
-use super::{Session, SessionError, lock};
+use super::{Session, SessionError, canonical, lock};
 use crate::registry::vaults::{StoredVault, basename, iso_millis};
 
 impl Session {
@@ -53,10 +53,8 @@ impl Session {
             return Ok(());
         }
         let created = first_missing(folder);
-        // A new folder is made before the held check: a held vault's folder exists, so it is
-        // refused as taken at once and a download moves on to the next name.
         let made = if new_folder {
-            create_new_dir(folder).and_then(|()| self.ensure_not_held(folder))
+            self.create_new_dir(folder)
         } else {
             self.ensure_not_held(folder)?;
             std::fs::create_dir_all(folder).map_err(|e| not_created(folder, &e))
@@ -72,7 +70,7 @@ impl Session {
     }
 
     fn provision_in(&self, folder: &Path, server_vault_id: &str) -> Result<(), SessionError> {
-        let core = super::open::prepare_core_dir(folder)?;
+        let core = super::open::prepare_core_dir(folder, self.vault_migrator().as_ref())?;
         let vault = Vault::open_with(
             core.to_string_lossy().into_owned(),
             OpenOptions {
@@ -100,15 +98,39 @@ impl Session {
     }
 }
 
-/// Makes `folder`'s missing parents, then `folder` itself, refusing one that exists.
-fn create_new_dir(folder: &Path) -> Result<(), SessionError> {
-    if let Some(parent) = folder.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| not_created(parent, &e))?;
+impl Session {
+    /// Makes `folder`'s missing parents, then `folder` itself, refusing as taken one that exists,
+    /// the open vault's path, or a path a closed vault is still held under (in both, the folder
+    /// was deleted): the open or held vault would write into the new folder by path. These checks
+    /// come first and never wait, so a download moves on to the next name at once and a crash
+    /// cannot leave an empty folder under a held name. Runs under the lifecycle queue, which
+    /// every open and close takes, so neither changes between the check and `create_dir`.
+    fn create_new_dir(&self, folder: &Path) -> Result<(), SessionError> {
+        let taken = || SessionError::FolderExists(folder.display().to_string());
+        if let Some(parent) = folder.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| not_created(parent, &e))?;
+            let key = deleted_folder_key(folder);
+            let open_here = self
+                .current()
+                .is_some_and(|open| deleted_folder_key(&open.path) == key);
+            if open_here || self.held_now(&key) {
+                return Err(taken());
+            }
+        }
+        std::fs::create_dir(folder).map_err(|e| match e.kind() {
+            io::ErrorKind::AlreadyExists => taken(),
+            _ => not_created(folder, &e),
+        })
     }
-    std::fs::create_dir(folder).map_err(|e| match e.kind() {
-        io::ErrorKind::AlreadyExists => SessionError::FolderExists(folder.display().to_string()),
-        _ => not_created(folder, &e),
-    })
+}
+
+/// The key `close` stored for a vault (its canonical path), computed in a way that still works
+/// once the folder is deleted: the canonical parent joined with the folder's name.
+fn deleted_folder_key(folder: &Path) -> PathBuf {
+    match (folder.parent(), folder.file_name()) {
+        (Some(parent), Some(name)) => canonical(parent).join(name),
+        _ => canonical(folder),
+    }
 }
 
 fn not_created(folder: &Path, error: &io::Error) -> SessionError {
@@ -292,12 +314,13 @@ mod tests {
     }
 
     /// The folder of a held vault was deleted: the name is free on disk but its databases are
-    /// still held, so the new folder is refused and removed again. Unix only: Windows cannot
-    /// delete a folder whose databases are open.
+    /// still held, so the name is refused as taken without making its folder or waiting for the
+    /// thread (the production deadline here). Unix only: Windows cannot delete a folder whose
+    /// databases are open.
     #[cfg(unix)]
     #[test]
-    fn a_new_vault_in_a_held_path_whose_folder_is_gone_is_refused_and_removed() {
-        let f = fixture_with(Duration::from_millis(100));
+    fn a_new_vault_in_a_held_path_whose_folder_is_gone_is_refused_as_taken_and_never_made() {
+        let f = fixture();
         let path = f.vault("work");
         f.session.open(&path, OpenSource::Select).expect("open");
         let _held = f.session.current().expect("open").vault;
@@ -309,7 +332,7 @@ mod tests {
             .provision_new_dormant(&path, "server-vault-uuid")
             .unwrap_err();
 
-        assert!(matches!(error, SessionError::Held(_)), "{error:?}");
+        assert!(matches!(error, SessionError::FolderExists(_)), "{error:?}");
         assert!(!path.exists());
     }
 

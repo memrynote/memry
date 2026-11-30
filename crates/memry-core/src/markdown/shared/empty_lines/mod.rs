@@ -109,7 +109,7 @@ pub fn split_markdown_preserving_blanks(markdown: &str) -> Vec<MarkdownSegment> 
 pub fn assemble_markdown_with_blanks(segments: &[MarkdownSegment]) -> String {
     let mut result = String::new();
     let mut prev_was_content = false;
-    for segment in segments {
+    for (index, segment) in segments.iter().enumerate() {
         match segment {
             MarkdownSegment::Content { text } => {
                 if prev_was_content {
@@ -119,7 +119,13 @@ pub fn assemble_markdown_with_blanks(segments: &[MarkdownSegment]) -> String {
                 prev_was_content = true;
             }
             MarkdownSegment::Gap { extra_lines } => {
-                result.push_str("\n\n");
+                // A gap ending the note is one newline shorter: the seed reads
+                // each newline after the last block's own as one empty paragraph.
+                result.push_str(if index == segments.len() - 1 {
+                    "\n"
+                } else {
+                    "\n\n"
+                });
                 result.push_str(&"\n".repeat(usize::try_from(*extra_lines).unwrap_or(usize::MAX)));
                 prev_was_content = false;
             }

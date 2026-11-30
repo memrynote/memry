@@ -1698,7 +1698,11 @@
     "movesWaitHint": "Memry bu notları taşırken veya yeniden adlandırırken kapandı ve işlemi bitiremedi. İşlem bitene kadar bu notlar taşınamaz veya yeniden adlandırılamaz. Memry bu kasayı bir sonraki açışında yeniden dener.",
     "journalDaysRenamed": "Bazı günlük sayfalarının adı artık tarih değil",
     "journalDaysRenamedHint": "Bu günlük sayfaları, klasörleri günlük klasörü ayarını beklerken Memry dışında yeniden adlandırıldı, bu yüzden adları artık tarih değil. Adlarını geri verene kadar günlük sayfası olarak kalırlar. Birini nota dönüştürmek, günlük sayfasını tüm cihazlarından kaldırır ve metnini not olarak saklar. Etiketleri korunmaz.",
-    "turnIntoNotes": "Nota dönüştür"
+    "turnIntoNotes": "Nota dönüştür",
+    "electronNotImported": "Önceki MemryNote uygulamasındaki notların henüz burada değil",
+    "electronNotImportedHint": "Bu klasör, önceki MemryNote uygulamasından Memry'nin taşımadığı veriler içeriyor, bu yüzden dosyaları henüz not değil. Notlarını geri getirmek için klasörü yeniden içe aktar. Dosyaların olduğu gibi kalır.",
+    "electronReimport": "Bu klasörden yeniden içe aktar",
+    "electronReimported": "Notlar bu klasörden yeniden içe aktarıldı"
   },
   "iosBeta": {
     "badge": "Yeni · TestFlight",

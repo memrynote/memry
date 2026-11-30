@@ -115,6 +115,8 @@ fn select(db: &Db, source_id: &'static str, selected: bool, at: i64) {
 fn turning_a_calendar_off_and_on_pulls_it_in_full() {
     let db = open();
     connect(&db, NOW);
+    // The pull takes a shown calendar only.
+    select(&db, WORK, true, NOW + 1);
     pull(&db, WORK, "work@group.calendar.google.com", "sync-token:a");
     assert_eq!(live_events(&db), 1);
 
@@ -152,6 +154,8 @@ fn reconnecting_an_account_pulls_every_calendar_in_full() {
 fn connecting_pulls_the_primary_in_full_but_keeps_a_live_calendars_progress() {
     let db = open();
     connect(&db, NOW);
+    // The pull takes a shown calendar only.
+    select(&db, WORK, true, NOW + 1);
     pull(&db, PRIMARY, "me@example.com", "sync-token:p");
     pull(&db, WORK, "work@group.calendar.google.com", "sync-token:w");
 
@@ -164,6 +168,8 @@ fn connecting_pulls_the_primary_in_full_but_keeps_a_live_calendars_progress() {
 fn discovery_pulls_in_full_a_calendar_an_older_build_archived_with_its_cursor() {
     let db = open();
     connect(&db, NOW);
+    // The pull takes a shown calendar only.
+    select(&db, WORK, true, NOW + 1);
     pull(&db, WORK, "work@group.calendar.google.com", "sync-token:w");
     // What a build before the fix left behind: archived, events gone, cursor kept.
     db.call_blocking(|conn| {

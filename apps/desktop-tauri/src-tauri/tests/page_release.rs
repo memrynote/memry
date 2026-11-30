@@ -4,16 +4,11 @@
 //! leaves another page's alone. The plugin's hooks are not driven: `RunEvent` is
 //! non-exhaustive and `PageLoadPayload` has no public constructor.
 
-#[allow(
-    dead_code,
-    reason = "the release reaches the services directly, never through the IPC"
-)]
-mod support;
-
 use std::fs;
 use std::sync::Arc;
 use std::time::Instant;
 
+use crate::support::{Mocked, WAIT};
 use memry_desktop::ai::provider::AiProvider;
 use memry_desktop::ai::proxy::{AiProviderRequest, AiProxy, HttpMethod, Owner, ProxyError};
 use memry_desktop::ai::settings::InlineAiSettings;
@@ -22,7 +17,6 @@ use memry_desktop::large_file::{
     EventSink, LargeFileOpenResult, LargeFileReadLinesInput, LargeFiles,
 };
 use memry_tauri::guards::process_gone::release_page_resources;
-use support::{Mocked, WAIT};
 use tauri::Manager;
 
 /// The stored key: a test value, never a real one.

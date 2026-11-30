@@ -16,7 +16,7 @@ import { resetVaultStatusCache } from '@/lib/vault-status-cache'
 // i18n singleton: initialize English so components using useT without an
 // explicit <I18nextProvider> get real translations (not raw keys). Tests that
 // need a specific locale wrap the render in their own <I18nextProvider>.
-// initImmediate: false makes init synchronous.
+// initAsync: false makes init synchronous.
 // ============================================================================
 
 void addI18nextPlugin(IcuFormatter)
@@ -29,7 +29,7 @@ void addI18nextPlugin(IcuFormatter)
     resources: RESOURCES,
     interpolation: { escapeValue: false },
     react: { useSuspense: false },
-    initImmediate: false
+    initAsync: false
   })
 
 // The renderer logger writes to the console; tests that assert on log calls read these spies.
@@ -143,9 +143,106 @@ vi.mock('../src/generated/bindings', () => {
     if (answer?.success === false) throw new Error(answer.error ?? '')
     return null
   }
+  // `window.api.tasks` keeps the Electron names and envelopes; component tests still set them.
+  const tasks = () =>
+    window.api.tasks as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
+  const listedTasks = async (result: Promise<unknown>) =>
+    ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
+  // `window.api.inbox` keeps the Electron names; component tests still set the bulk, snooze,
+  // filing-suggestion, query, capture and edit calls (the query calls answer in the command view
+  // shapes).
+  const inbox = () =>
+    window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
+      inboxBulkArchive: (input: unknown) => inbox().bulkArchive(input),
+      inboxBulkTag: (input: unknown) => inbox().bulkTag(input),
+      inboxBulkSnooze: (input: unknown) => inbox().bulkSnooze(input),
+      inboxSnooze: (input: unknown) => inbox().snooze(input),
+      inboxUnsnooze: (itemId: string) => inbox().unsnooze(itemId),
+      inboxGetSnoozed: () => inbox().getSnoozed(),
+      inboxCaptureLink: (input: unknown) => inbox().captureLink(input),
+      inboxPreviewLink: (url: string) => inbox().previewLink(url),
+      inboxRetryMetadata: (itemId: string) => inbox().retryMetadata(itemId),
+      inboxCapturePdf: (input: unknown) => inbox().capturePdf(input),
+      inboxCaptureClip: (input: unknown) => inbox().captureClip(input),
+      inboxGetSuggestions: (itemId: string) => inbox().getSuggestions(itemId),
+      inboxTrackSuggestion: (input: unknown) => inbox().trackSuggestion(input),
+      inboxGetStats: () => inbox().getStats(),
+      inboxGetPatterns: () => inbox().getPatterns(),
+      inboxGetStaleThreshold: () => inbox().getStaleThreshold(),
+      inboxSetStaleThreshold: (days: number) => inbox().setStaleThreshold(days),
+      inboxListArchived: (input: unknown) => inbox().listArchived(input),
+      inboxGetFilingHistory: (input: unknown) => inbox().getFilingHistory(input),
+      inboxGetJobs: (input: unknown) => inbox().getJobs(input),
+      inboxCaptureText: (input: unknown) => inbox().captureText(input),
+      inboxGet: (id: string) => inbox().get(id),
+      inboxList: (input: unknown) => inbox().list(input),
+      inboxUpdate: (input: unknown) => inbox().update(input),
+      inboxArchive: (id: string) => inbox().archive(id),
+      inboxUnarchive: (id: string) => inbox().unarchive(id),
+      inboxDeletePermanent: (id: string) => inbox().deletePermanent(id),
+      inboxUndoFile: (id: string) => inbox().undoFile(id),
+      inboxUndoArchive: (id: string) => inbox().undoArchive(id),
+      inboxMarkViewed: (itemId: string) => inbox().markViewed(itemId),
+      inboxAddTag: (itemId: string, tag: string) => inbox().addTag(itemId, tag),
+      inboxRemoveTag: (itemId: string, tag: string) => inbox().removeTag(itemId, tag),
+      inboxGetTags: () => inbox().getTags(),
+      inboxFile: (input: unknown) => inbox().file(input),
+      inboxFileAllStale: () => inbox().fileAllStale(),
+      tasksCreate: (input: unknown) => tasks().create(input),
+      tasksGet: (id: string) => tasks().get(id),
+      tasksUpdate: (input: unknown) => tasks().update(input),
+      tasksDelete: (id: string) => tasks().delete(id),
+      tasksList: (input: unknown) => tasks().list(input),
+      tasksComplete: (input: unknown) => tasks().complete(input),
+      tasksUncomplete: (id: string) => tasks().uncomplete(id),
+      tasksArchive: (id: string) => tasks().archive(id),
+      tasksUnarchive: (id: string) => tasks().unarchive(id),
+      tasksMove: (input: unknown) => tasks().move(input),
+      tasksReorder: (input: { taskIds: string[]; positions: number[] }) =>
+        tasks().reorder(input.taskIds, input.positions),
+      tasksDuplicate: (id: string) => tasks().duplicate(id),
+      tasksGetSubtasks: (parentId: string) => tasks().getSubtasks(parentId),
+      tasksConvertToSubtask: (input: { taskId: string; parentId: string }) =>
+        tasks().convertToSubtask(input.taskId, input.parentId),
+      tasksConvertToTask: (id: string) => tasks().convertToTask(id),
+      tasksProjectCreate: (input: unknown) => tasks().createProject(input),
+      tasksProjectGet: (id: string) => tasks().getProject(id),
+      tasksProjectUpdate: (input: unknown) => tasks().updateProject(input),
+      tasksProjectDelete: (id: string) => tasks().deleteProject(id),
+      tasksProjectList: () => tasks().listProjects(),
+      tasksProjectArchive: (id: string) => tasks().archiveProject(id),
+      tasksProjectReorder: (input: { projectIds: string[]; positions: number[] }) =>
+        tasks().reorderProjects(input.projectIds, input.positions),
+      tasksProjectLinkItem: (input: unknown) => tasks().linkProjectItem(input),
+      tasksProjectUnlinkItem: (input: unknown) => tasks().unlinkProjectItem(input),
+      tasksProjectListLinks: (id: string) => tasks().listProjectLinks(id),
+      tasksProjectListContents: (id: string) => tasks().listProjectContents(id),
+      tasksProjectSetLinkPinned: (input: unknown) => tasks().setProjectLinkPinned(input),
+      tasksProjectSetHomeNote: (input: unknown) => tasks().setProjectHomeNote(input),
+      tasksProjectListForItem: (input: { itemType: string; itemId: string }) =>
+        tasks().listForItem(input.itemType, input.itemId),
+      tasksStatusCreate: (input: unknown) => tasks().createStatus(input),
+      tasksStatusUpdate: ({ id, ...updates }: { id: string }) => tasks().updateStatus(id, updates),
+      tasksStatusDelete: (id: string) => tasks().deleteStatus(id),
+      tasksStatusReorder: (input: { statusIds: string[]; positions: number[] }) =>
+        tasks().reorderStatuses(input.statusIds, input.positions),
+      tasksStatusList: (projectId: string) => tasks().listStatuses(projectId),
+      tasksGetTags: () => tasks().getTags(),
+      tasksBulkComplete: (input: { ids: string[] }) => tasks().bulkComplete(input.ids),
+      tasksBulkDelete: (input: { ids: string[] }) => tasks().bulkDelete(input.ids),
+      tasksBulkMove: (input: { ids: string[]; projectId: string }) =>
+        tasks().bulkMove(input.ids, input.projectId),
+      tasksBulkArchive: (input: { ids: string[] }) => tasks().bulkArchive(input.ids),
+      tasksGetStats: () => tasks().getStats(),
+      tasksGetToday: () => listedTasks(tasks().getToday()),
+      tasksGetUpcoming: (days: number | null) => listedTasks(tasks().getUpcoming(days)),
+      tasksGetOverdue: () => listedTasks(tasks().getOverdue()),
+      tasksGetLinkedTasks: (noteId: string) => tasks().getLinkedTasks(noteId),
+      tasksGetActivity: (input: unknown) => tasks().getActivity(input),
       folderViewGetConfig: async (folderPath: string) => {
         const answer = (await folderView().getConfig(folderPath)) as
           | { config?: unknown }
@@ -177,6 +274,8 @@ vi.mock('../src/generated/bindings', () => {
       folderViewFolderExists: (folderPath: string) => folderView().folderExists(folderPath),
       // `openLink` (lib/external-link-guard.ts); a test spies on it to see what was opened.
       shellOpenLink: (_url: string) => Promise.resolve(null),
+      // Quick capture's prefill (services/quick-capture-service.ts); its tests spy on it.
+      shellClipboardReadText: () => Promise.resolve(''),
       vaultSelect: (path: string | null) => vault().select(path ?? undefined),
       vaultCreate: (parent: string, name: string) => vault().create(parent, name),
       vaultGetDefaultParent: () => vault().getDefaultParent(),
@@ -189,6 +288,7 @@ vi.mock('../src/generated/bindings', () => {
       vaultRemove: (path: string) => vault().remove(path),
       vaultReveal: () => vault().reveal(),
       vaultSetIcon: (path: string, icon: string | null) => vault().setIcon(path, icon),
+      vaultPrepareSandbox: (reset: boolean | null) => vault().prepareSandbox(reset ?? undefined),
       vaultListAccount: () => vault().listAccount(),
       vaultDeleteFromAccount: (vaultUuid: string) => vault().deleteFromAccount(vaultUuid),
       vaultDownloadRemote: (vaultUuid: string, parent: string | null) =>
@@ -359,6 +459,13 @@ vi.mock('../src/generated/bindings', () => {
       },
       notesRenameFolder: async (oldPath: string, newPath: string) => {
         const result = (await notes().renameFolder(oldPath, newPath)) as
+          | { success?: boolean; error?: string }
+          | undefined
+        if (result?.success === false) throw new Error(result.error ?? '')
+        return null
+      },
+      notesCheckFolderDelete: async (path: string) => {
+        const result = (await notes().checkFolderDelete?.(path)) as
           | { success?: boolean; error?: string }
           | undefined
         if (result?.success === false) throw new Error(result.error ?? '')
@@ -549,6 +656,12 @@ vi.mock('../src/generated/bindings', () => {
       reminderDueEvent: { listen: async () => () => undefined },
       reminderClickedEvent: { listen: async () => () => undefined },
       inboxSnoozeDueEvent: event(() => api().onInboxSnoozeDue),
+      inboxSnoozedEvent: event(() => api().onInboxSnoozed),
+      inboxUpdatedEvent: event(() => api().onInboxUpdated),
+      inboxCapturedEvent: event(() => api().onInboxCaptured),
+      inboxMetadataCompleteEvent: event(() => api().onInboxMetadataComplete),
+      inboxTranscriptionCompleteEvent: event(() => api().onInboxTranscriptionComplete),
+      inboxProcessingErrorEvent: event(() => api().onInboxProcessingError),
       journalEntryCreatedEvent: event(() => api().onJournalEntryCreated),
       journalEntryUpdatedEvent: event(() => api().onJournalEntryUpdated),
       journalEntryDeletedEvent: event(() => api().onJournalEntryDeleted),
@@ -578,6 +691,22 @@ vi.mock('../src/generated/bindings', () => {
       tagsProgressEvent: event(() => api().onTagsProgress),
       vaultLocksChangedEvent: event(() => api().onVaultLocksChanged),
       vaultLocksExternalEditRestoredEvent: event(() => api().onVaultLockExternalEditRestored),
+      // Electron's payloads carry the record; the service reads it back by the event's id.
+      taskCreatedEvent: event(
+        () => api().onTaskCreated,
+        (payload) => ({ id: (payload as { task: { id: string } }).task.id })
+      ),
+      taskUpdatedEvent: event(() => api().onTaskUpdated),
+      taskDeletedEvent: event(() => api().onTaskDeleted),
+      taskCompletedEvent: event(() => api().onTaskCompleted),
+      taskMovedEvent: event(() => api().onTaskMoved),
+      taskActivityCreatedEvent: event(() => api().onTaskActivityCreated),
+      projectCreatedEvent: event(
+        () => api().onProjectCreated,
+        (payload) => ({ id: (payload as { project: { id: string } }).project.id })
+      ),
+      projectUpdatedEvent: event(() => api().onProjectUpdated),
+      projectDeletedEvent: event(() => api().onProjectDeleted),
       vaultIndexRecoveredEvent: event(
         () => window.api.onVaultIndexRecovered,
         (recovered) => ({ ...(recovered as object), detail: '' })
@@ -790,6 +919,7 @@ const createMockApi = () => ({
     getTabSettings: vi.fn().mockResolvedValue({}),
     setTabSettings: vi.fn().mockResolvedValue({ success: true }),
     getStartupThemeSync: vi.fn().mockReturnValue('system'),
+    getCalloutTypes: vi.fn().mockResolvedValue([]),
     getCalendarGoogleSettings: vi.fn().mockResolvedValue({
       defaultTargetCalendarId: null,
       onboardingCompleted: true,
@@ -839,7 +969,9 @@ const createMockApi = () => ({
     retryMetadata: vi.fn().mockResolvedValue({ success: true }),
     getStats: vi.fn().mockResolvedValue({ totalItems: 0 }),
     getJobs: vi.fn().mockResolvedValue({ jobs: [] }),
-    getPatterns: vi.fn().mockResolvedValue({}),
+    getPatterns: vi
+      .fn()
+      .mockResolvedValue({ timeHeatmap: [], typeDistribution: [], topDomains: [], topTags: [] }),
     getStaleThreshold: vi.fn().mockResolvedValue(7),
     setStaleThreshold: vi.fn().mockResolvedValue({ success: true }),
     listArchived: vi.fn().mockResolvedValue({ items: [], total: 0, hasMore: false }),

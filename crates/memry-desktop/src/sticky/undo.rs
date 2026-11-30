@@ -61,6 +61,13 @@ impl UndoLedger {
         entries.retain(|_, undo| undo.expires_at_ms > now_ms);
         entries.remove(token)
     }
+
+    /// Hands back the send of a [`UndoLedger::take`] whose undo failed with its text still in
+    /// the target, so Undo can be tried again until its window closes.
+    pub fn put_back(&self, token: String, undo: Undo) {
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.insert(token, undo);
+    }
 }
 
 #[cfg(test)]

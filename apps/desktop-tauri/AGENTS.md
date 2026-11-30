@@ -11,11 +11,18 @@ This directory owns the Tauri v2 desktop app (`@memry/desktop-tauri`), the app t
 
 ## Dual renderer rule
 
-Until the cutover step deletes `apps/desktop`, a renderer change that fixes a critical bug lands in both `apps/desktop/src/renderer` and `apps/desktop-tauri/src/renderer` in the same PR, and the PR body names both paths. The Tauri copy differs from the Electron one only in `index.html`, `main.tsx`, `env.d.ts`, `lib/logger.ts`, `lib/startup-theme.ts`, `lib/startup-locale.ts`, `lib/ipc-error.ts`, `lib/ipc-binary.ts`, `lib/not-ported.ts`, `lib/launch-marks.ts`, `lib/startup/`, `services/vault-service.ts`, `hooks/use-account-vaults.ts`, `components/vault-switcher.tsx`, `pages/settings/vault-section.tsx` and `pages/settings/journal-section.tsx` (a refused journal folder change shows its message and puts the saved folder back, as the date format field does; Electron refuses no folder). The Tauri copy has no `pdf-host.html` and no `src/pdf-host/`: the `memry-ml-worker` sidecar reads PDFs instead (#3542). Voice capture records PCM through an AudioWorklet (`lib/pcm-capture*.ts`) instead of `MediaRecorder`, because the three webviews write different containers. So `hooks/use-voice-capture.ts`, `lib/voice-memo-audio.ts` and the recorder callers (`voice-recorder.tsx`, `capture-bar.tsx`, `capture-input.tsx`, `quick-capture.tsx`, `agent-chat/voice-dictation-button.tsx`) take an `AudioBuffer` (#3541). Check with `diff -r apps/desktop/src/renderer apps/desktop-tauri/src/renderer`.
+`src/renderer` started as a copy of `apps/desktop/src/renderer` and has diverged: it calls `commands.*` where Electron calls `window.api`, so nearly all of `services/` and many hooks, components and pages differ. Compare one file with `git diff --no-index apps/desktop/src/renderer/<path> apps/desktop-tauri/src/renderer/<path>`.
+
+- A renderer change for the desktop app (feature, port or fix) goes in `apps/desktop-tauri/src/renderer` only.
+- Electron's copy changes too only for a critical bug fix to the shipped Electron app, the one change the frozen app takes ([apps/desktop/AGENTS.md](../desktop/AGENTS.md)). Until the cutover step deletes `apps/desktop`, that fix lands in both renderers in the same PR, and the PR body names both paths.
+- Write each copy's fix against that copy's own code. A file copied across carries the other app's IPC calls.
+- Some Electron paths have no Tauri file to mirror. The `memry-ml-worker` sidecar reads PDFs, so the Tauri copy has no `pdf-host.html` or `src/pdf-host/` (#3542). Voice capture records PCM through an AudioWorklet (`lib/pcm-capture*.ts`) into an `AudioBuffer` instead of using `MediaRecorder`, because the three webviews write different containers (#3541).
+- A main -> feat/tauri-v2 sync PR carries the output of `node scripts/list-renderer-ports.mjs <sync merge sha | origin/feat/tauri-v2..HEAD>` in its body: each Electron renderer commit it brings, marked ported, missing or needs-review against the Tauri copy. Compare each needs-review row's files by hand and replace its status with ported, missing or n.a. (the change does not apply to the Tauri copy). Then link a port issue (lane) in the row of every user-visible commit that is missing.
+- No CI check compares the two trees; review holds the rule. `scripts/check-staged-renderer-guards.mjs` reads the Electron copy only to skip a Tauri file that is still byte-identical to it.
 
 ## Commands
 
-- Name a command `<domain>_<verb>` in snake_case. Its module lives in `src-tauri/src/commands/<domain>.rs`, and its path goes in `src-tauri/src/registry.rs` under the domain's comment, one fully qualified path per line, domains in alphabetical order.
+- Name a command `<domain>_<verb>` in snake_case. Its module lives in `src-tauri/src/commands/<domain>.rs`, and its path goes in its area's `src-tauri/src/registry/<area>.rs`, one fully qualified path per line. A new area adds its module to `registry.rs` and its name to the `areas!` chain there. `registry.rs` and `events/mod.rs` list no command or event (`tests/registration_layout.rs`).
 - Command types derive `Serialize`, `Deserialize` and `specta::Type` with `#[serde(rename_all = "camelCase")]`.
 - No 64-bit integer that needs more than 53 bits crosses IPC. Ids and hashes travel as strings. The builder casts `i64` to a JavaScript number because every `i64` that crosses is an epoch-millisecond timestamp, a count or a size.
 - A command returns `Result<T, CommandError>`. A rejected call throws the serialized `CommandError { kind, code, message }`, which `extractErrorMessage` reads. Call `log_failure(command, &error)` in the `map_err`. Messages never carry secrets.
@@ -27,7 +34,7 @@ Until the cutover step deletes `apps/desktop`, a renderer change that fixes a cr
 ## Events
 
 - An event is a struct deriving `tauri_specta::Event`, named `<Domain><Noun><Verb>Event` (`CalendarChangedEvent`, `SyncStatusChangedEvent`). The wire name is the one tauri-specta derives. Legacy channel strings are not used.
-- List it in `registry.rs` and emit it after commit with `events::broadcast` or `events::send_to`. Both log a failed delivery and return, so they are safe inside a transaction. Do not call `emit` directly.
+- Define it in `src-tauri/src/events/<area>.rs`, list it in `registry/<area>.rs`, and emit it after commit with `events::broadcast` or `events::send_to`. Both log a failed delivery and return, so they are safe inside a transaction. Do not call `emit` directly.
 
 ## Sync
 
@@ -57,6 +64,7 @@ Until the cutover step deletes `apps/desktop`, a renderer change that fixes a cr
 ## Startup
 
 - `startup::register(stage, name, f)` adds work to a boot stage (`Paths`, `Logging`, `Guards`, ... `Schedulers`). `run()` executes stages in enum order. A failing stage exits with code 2. Do not edit `run()` to add boot work.
+- A registration can pause the boot with `startup::suspend_boot()`: the stages after it wait while the event loop runs, until `startup::resume_boot(app)` runs them on the main thread. The first-launch migration (`src-tauri/src/migration/`, `Stage::Migration`) is the one user: no telemetry, account, vault or sync stage may sort before it (`tests/startup.rs`).
 - `StartupState` is the one startup type. Rust publishes it as `window.__MEMRY_STARTUP__` through the main window's init script, and `src/renderer/src/lib/startup/` applies it before first paint.
 
 ## The not-ported shim

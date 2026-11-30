@@ -36,10 +36,10 @@ use tokio::sync::broadcast::error::RecvError;
 use crate::commands::error::{CommandError, ErrorKind};
 use crate::commands::vault_index::{send_indexing_status, send_status};
 use crate::events::{
-    CrdtProviderReadyEvent, CrdtProviderResetEvent, CrdtWriteBackFailedEvent, NoteFoldUpdatedEvent,
-    NoteTagsChangedEvent, VaultActivityChangedEvent, VaultErrorEvent, VaultIndexProgressEvent,
-    VaultIndexRecoveredEvent, VaultListChangedEvent, VaultNoticesChangedEvent,
-    WriteBackFailureReason, announce_links, broadcast,
+    CanvasDeletedEvent, CrdtProviderReadyEvent, CrdtProviderResetEvent, CrdtWriteBackFailedEvent,
+    NoteFoldUpdatedEvent, NoteTagsChangedEvent, VaultActivityChangedEvent, VaultErrorEvent,
+    VaultIndexProgressEvent, VaultIndexRecoveredEvent, VaultListChangedEvent,
+    VaultNoticesChangedEvent, WriteBackFailureReason, announce_links, broadcast,
 };
 use crate::shell::{dialogs, services};
 use crate::shutdown::ShutdownService;
@@ -142,6 +142,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
     ));
     tier.register(session);
     notices.register(session);
+    memry_desktop::electron_import::orchestrator::reimport::register_notice(&notices, session);
     forward_notice_changes(app.clone(), notices.subscribe());
     app.manage(notices);
     let reporter = app.clone();
@@ -236,8 +237,9 @@ fn register_fold(
 
 /// Serves each open vault's documents to the editor windows (`commands::editor`), tells the
 /// windows when a vault's editor goes and when the next one serves, has the vault tier write
-/// the file of each note a window edited, and has it ask the windows for their typing before an
-/// outside edit of their note applies.
+/// the file of each note a window edited, has it ask the windows for their typing before an
+/// outside edit of their note applies, and asks sync for a pass when a note opens waiting for
+/// its server body.
 fn register_editor_host(app: &AppHandle<Wry>, session: &Session) {
     // Managed by the `Handlers` stage, which runs before this one.
     let Some(store) = app.try_state::<Arc<DeviceIdentityStore>>() else {
@@ -252,6 +254,7 @@ fn register_editor_host(app: &AppHandle<Wry>, session: &Session) {
     let tier = app
         .try_state::<Arc<VaultTier>>()
         .map(|tier| tier.inner().clone());
+    let synced = session.clone();
     let host = EditorHost::new(store.inner().clone(), move |event| match event {
         HostEvent::Reset => broadcast(&notifier, CrdtProviderResetEvent),
         HostEvent::Ready { vault_path } => {
@@ -263,6 +266,16 @@ fn register_editor_host(app: &AppHandle<Wry>, session: &Session) {
                 scope = "editor",
                 note_id,
                 "no vault tier: the edit reaches the file on the next open"
+            ),
+        },
+        // A pass's body step pulls the owed bodies. The push request starts one at once, or
+        // after its debounce, and waits out a failure's backoff.
+        HostEvent::BodyOwed { note_id } => match synced.sync_supervisor() {
+            Some(supervisor) => supervisor.request_push(),
+            None => tracing::info!(
+                scope = "editor",
+                note_id,
+                "a note waits for its server body until sync runs"
             ),
         },
     });
@@ -291,6 +304,34 @@ fn register_task_defaults(app: &AppHandle<Wry>, session: &Session) {
         return;
     };
     memry_desktop::tasks::defaults::register(session, store.inner().clone());
+}
+
+/// The canvas reconcile in the background of every open, as Electron's `reconcileCanvasFiles`,
+/// and the canvas delete of a document removed outside the app (Step 30e2).
+fn register_canvas_reconcile(app: &AppHandle<Wry>, session: &Session) {
+    // Managed by the `Handlers` stage, which runs before this one.
+    let Some(store) = app.try_state::<Arc<DeviceIdentityStore>>() else {
+        tracing::error!(
+            scope = "CanvasReconcile",
+            "no device identity store: vaults open without a canvas reconcile"
+        );
+        return;
+    };
+    memry_desktop::canvas::reconcile::register(session, store.inner().clone());
+    // A canvas document removed outside the app deletes its canvas (`trackExternalCanvasRemoval`).
+    // Managed by `register_vault_watcher`, which runs before this one.
+    let Some(tier) = app.try_state::<Arc<VaultTier>>() else {
+        tracing::error!(
+            scope = "CanvasWatch",
+            "no vault tier: a canvas document removed outside the app deletes nothing"
+        );
+        return;
+    };
+    let events = app.clone();
+    tier.set_canvas_gone(memry_desktop::canvas::watch::gone_hook(
+        store.inner().clone(),
+        Arc::new(move |id| broadcast(&events, CanvasDeletedEvent { id })),
+    ));
 }
 
 /// The chunked attachment uploads, ended with the vault and swept at its next open (14f-2).
@@ -392,7 +433,11 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     // Loaded by the `I18n` stage, which needs it for the language.
     let config = app.state::<Arc<AppConfig>>().inner().clone();
     let session = Session::new(VaultRegistry::new(config));
+    crate::migration::electron::install_vault_migrator(app, &session);
     register_settings_hook(app, &session);
+    if super::terminal_shim::this_launch_may_refresh() {
+        super::terminal_shim::register(&session, memrynote_cli::shim::ShimOptions::current);
+    }
     // Locked files read-only on disk at each open, before the watcher starts (Step 14e-2b).
     memry_desktop::locks::register(&session);
     register_vault_watcher(app, &session);
@@ -400,9 +445,12 @@ fn open_last_vault(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     register_large_files(app, &session);
     register_uploads(app, &session);
     register_task_defaults(app, &session);
+    register_canvas_reconcile(app, &session);
+    super::inbox_jobs::register(app, &session);
     crate::ml_worker::register(app, &session);
     crate::reminders::register(app, &session);
     crate::commands::calendar_ics::register(app, &session);
+    crate::commands::calendar_google::register(app, &session);
     // Subscribed before the first open, so the launch's own events reach the renderer's
     // listeners; the renderer reads `status()` once after it subscribes.
     forward_events(app.clone(), session.subscribe());

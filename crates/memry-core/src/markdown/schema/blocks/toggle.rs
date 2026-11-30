@@ -1,17 +1,21 @@
 //! The toggle block of `blocks/markdown.ts`: `<details data-memry-toggle>`
 //! wrapping a `<summary>` and the collapsed body.
 
+use std::sync::LazyLock;
+
 use serde::Serialize;
 
 use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
+use crate::markdown::schema::blocks::block_starts::details_markup_end;
 use crate::markdown::shared::markdown_fences::FenceTracker;
+use crate::markdown::shared::mask_word::mask_word;
 
 pub const TOGGLE_OPEN_LINE: &str = "<details data-memry-toggle>";
 pub const TOGGLE_OPEN_LINE_EXPANDED: &str = "<details data-memry-toggle open>";
 pub const TOGGLE_CLOSE_LINE: &str = "</details>";
 
 /// The `<` of a declined `<details>` line, while it crosses the parser.
-const DETAILS_LT_TOKEN: &str = "MEMRYDLT;";
+static DETAILS_LT_TOKEN: LazyLock<String> = LazyLock::new(|| format!("MEMRYDLT{};", mask_word()));
 
 /// `.` of a JS regex: anything but a line terminator.
 fn is_dot(c: char) -> bool {
@@ -62,7 +66,7 @@ fn is_details_markup_line(line: &str) -> bool {
 /// toggle claimed, so the parser reads the line as text.
 fn escape_details_markup(line: &str) -> String {
     if is_details_markup_line(line) {
-        line.replace('<', DETAILS_LT_TOKEN)
+        line.replace('<', &DETAILS_LT_TOKEN)
     } else {
         line.to_owned()
     }
@@ -70,7 +74,60 @@ fn escape_details_markup(line: &str) -> String {
 
 /// `restoreDetailsMarkup`: put back every `<` that `escapeDetailsMarkup` hid.
 pub fn restore_details_markup(text: &str) -> String {
-    text.replace(DETAILS_LT_TOKEN, "<")
+    text.replace(DETAILS_LT_TOKEN.as_str(), "<")
+}
+
+/// `PREFIXED_DETAILS_LINE_REGEX`'s prefix, `(?:>[ \t]?)*|#{1,6}[ \t]+`: quote
+/// markers, or a heading's `#`s and the blanks after them.
+fn details_line_prefix(line: &str) -> Option<usize> {
+    let bytes = line.as_bytes();
+    let hashes = bytes.iter().take_while(|b| **b == b'#').count();
+    if hashes > 0 {
+        let blanks = bytes[hashes..]
+            .iter()
+            .take_while(|b| matches!(b, b' ' | b'\t'))
+            .count();
+        return (hashes <= 6 && blanks > 0).then_some(hashes + blanks);
+    }
+    let mut at = 0;
+    while bytes.get(at) == Some(&b'>') {
+        at += 1;
+        if matches!(bytes.get(at), Some(b' ' | b'\t')) {
+            at += 1;
+        }
+    }
+    Some(at)
+}
+
+/// `escapePrefixedDetailsMarkup`: `markdown` with every details markup line
+/// escaped, behind quote markers or a heading's `#`s or not; fenced code keeps
+/// its bytes. The breaks after the markup stay on its line.
+pub fn escape_prefixed_details_markup(markdown: &str) -> String {
+    if !(markdown.contains("<details")
+        || markdown.contains("<summary>")
+        || markdown.contains("</details>"))
+    {
+        return markdown.to_owned();
+    }
+    let mut fence = FenceTracker::new();
+    markdown
+        .split('\n')
+        .map(|line| {
+            if fence.consume(line) {
+                return line.to_owned();
+            }
+            let Some(prefix) = details_line_prefix(line) else {
+                return line.to_owned();
+            };
+            let Some(markup) = details_markup_end(&line[prefix..], true) else {
+                return line.to_owned();
+            };
+            let (head, rest) = line.split_at(prefix);
+            let (markup, tail) = rest.split_at(markup);
+            format!("{head}{}{tail}", markup.replace('<', &DETAILS_LT_TOKEN))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// `serializeToggleBlock`.

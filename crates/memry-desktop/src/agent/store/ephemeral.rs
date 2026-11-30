@@ -17,7 +17,9 @@ use super::{
 pub(super) struct Ephemeral {
     /// Each conversation with whether it was deleted.
     conversations: Mutex<HashMap<String, (Conversation, bool)>>,
-    messages: Mutex<HashMap<String, Message>>,
+    /// In append order, which breaks a tie between messages of the same millisecond, as SQLite's
+    /// insertion order does for Electron's `listByConversation`.
+    messages: Mutex<Vec<Message>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -45,7 +47,8 @@ impl Ephemeral {
     ) -> Result<Message, AgentError> {
         let mut messages = lock(&self.messages);
         let message = messages
-            .get_mut(id)
+            .iter_mut()
+            .find(|message| message.id == id)
             .ok_or_else(|| not_found("agent message", id))?;
         if is_terminal(&message.status) {
             return Err(invalid(format!("agent message {id} is already terminal")));
@@ -75,7 +78,7 @@ impl Ephemeral {
             .collect();
         conversations.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
         let mut messages: Vec<Message> = lock(&self.messages)
-            .values()
+            .iter()
             .filter(|message| {
                 conversations
                     .iter()
@@ -83,7 +86,7 @@ impl Ephemeral {
             })
             .cloned()
             .collect();
-        messages.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+        messages.sort_by_key(|message| message.created_at);
         (conversations, messages)
     }
 }
@@ -178,7 +181,11 @@ impl ChatRecords for Ephemeral {
             created_at: now,
             updated_at: now,
         };
-        lock(&self.messages).insert(message.id.clone(), message.clone());
+        let mut messages = lock(&self.messages);
+        match messages.iter_mut().find(|known| known.id == message.id) {
+            Some(known) => *known = message.clone(),
+            None => messages.push(message.clone()),
+        }
         Ok(message)
     }
 
@@ -202,11 +209,48 @@ impl ChatRecords for Ephemeral {
 
     fn messages(&self, conversation_id: &str) -> Result<Vec<Message>, AgentError> {
         let mut found: Vec<Message> = lock(&self.messages)
-            .values()
+            .iter()
             .filter(|message| message.conversation_id == conversation_id)
             .cloned()
             .collect();
-        found.sort_by(|a, b| a.created_at.cmp(&b.created_at).then(a.id.cmp(&b.id)));
+        found.sort_by_key(|message| message.created_at);
         Ok(found)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// A turn appends the user message and its reply within one millisecond, and ids are random:
+    /// the append order alone keeps the reply after the question. Ids here fall as they are
+    /// appended, so an id tie-break would reverse every pair that shares a millisecond.
+    #[test]
+    fn messages_read_back_in_append_order() {
+        let store = Ephemeral::default();
+        let (content, attachments) = (json!({ "role": "user", "data": { "text": "" } }), json!([]));
+        let appended: Vec<String> = (0..200).rev().map(|n| format!("m{n:03}")).collect();
+        for id in &appended {
+            store
+                .append_message(&NewMessage {
+                    id: Some(id),
+                    conversation_id: "c1",
+                    role: "user",
+                    content: &content,
+                    attachments: &attachments,
+                    tool_call_id: None,
+                    status: "completed",
+                })
+                .unwrap();
+        }
+        let read: Vec<String> = store
+            .messages("c1")
+            .unwrap()
+            .into_iter()
+            .map(|message| message.id)
+            .collect();
+        assert_eq!(read, appended);
     }
 }

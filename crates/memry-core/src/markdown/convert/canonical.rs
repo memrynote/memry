@@ -18,6 +18,7 @@ use crate::crdt::registry::OFFSET_KIND;
 use crate::markdown::bn::dom_parser::ParseError;
 use crate::markdown::bn::node_to_block::node_to_block;
 use crate::markdown::pm::{Node, Schema};
+use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::shared::link_references::restore_link_references;
 use crate::markdown::yxml::read_fragment;
 
@@ -76,11 +77,13 @@ pub fn dropped_elements<T: ReadTxn>(txn: &T, fragment: &str) -> usize {
 /// attribute ends up in the document it builds (`ReadFragment::removed` and
 /// `ReadFragment::lost` both zero), so a write that rebuilds the fragment from
 /// that document deletes nothing. A fragment the read refuses (nested too deep,
-/// text at its root) is not.
+/// text at its root) is not, and neither is one with more than one root: the
+/// body is the first root's ([`doc_to_blocks`]), and the editor deletes the rest
+/// (a body seeded from its file beside the server body it was owed).
 pub fn read_is_lossless<T: ReadTxn>(txn: &T, fragment: &str) -> bool {
     txn.get_xml_fragment(fragment).is_none_or(|f| {
         read_fragment(Schema::memry(), txn, &f)
-            .is_ok_and(|read| read.removed == 0 && read.lost == 0)
+            .is_ok_and(|read| read.removed == 0 && read.lost == 0 && read.doc.children().len() <= 1)
     })
 }
 
@@ -121,6 +124,7 @@ fn holds_block_container<F: XmlFragment, T: ReadTxn>(node: &F, txn: &T) -> bool 
 pub fn serialize_canonical<T: ReadTxn>(
     txn: &T,
     fragment: &str,
+    callout_types: &CalloutTypes,
     prepare: Option<&mut dyn FnMut(&Utf16Copy)>,
 ) -> Option<String> {
     // y-prosemirror deletes any element it cannot build. This port never does, so
@@ -149,7 +153,7 @@ pub fn serialize_canonical<T: ReadTxn>(
             .is_some_and(|original| holds_block_container(&original, txn));
         return if held { None } else { Some(String::new()) };
     }
-    let body = blocks_to_markdown_preserving(&blocks).ok()?;
+    let body = blocks_to_markdown_preserving(&blocks, callout_types).ok()?;
     let (definitions, usages) = read_link_references(txn);
     Some(restore_link_references(&body, &definitions, &usages))
 }
@@ -162,6 +166,7 @@ pub fn canonical_markdown(
     markdown: &str,
     note_path: Option<&str>,
     html_comments: bool,
+    lossless_blocks: bool,
 ) -> Option<String> {
     let scratch = Doc::with_options(Options {
         offset_kind: OFFSET_KIND,
@@ -173,6 +178,7 @@ pub fn canonical_markdown(
         embeds: env.embeds,
         serializer: &BlockNoteSerializer,
         html_comments,
+        lossless_blocks,
     };
     let prepared = prepare_fragment_seed(&seed_env, markdown, note_path, None).ok()?;
     {
@@ -182,7 +188,7 @@ pub fn canonical_markdown(
         }
     }
     let txn = scratch.transact();
-    serialize_canonical(&txn, BODY_FRAGMENT, None)
+    serialize_canonical(&txn, BODY_FRAGMENT, env.callout_types, None)
 }
 
 /// `findUnrepresentableNodes`: node names in the fragment the schema cannot

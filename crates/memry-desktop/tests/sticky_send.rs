@@ -13,6 +13,7 @@
 //! | a task send with no inbox project is refused                | `PROJECT_MISSING_ERROR`             |
 //! | an undo restores the draft and deletes the task             | `undoStickySend`                    |
 //! | an undo whose note is gone keeps no restored draft          | REVIEW-5092 7                       |
+//! | an undo whose draft cannot be saved keeps the note and token | Low n11.1, n11.2                    |
 //! | a journal send appends a paragraph to the day               | `appendToJournalEntry`              |
 //! | a journal send to a day with no file makes the day          | `updateJournalEntry` makes the day  |
 //! | journal sends at once each keep their paragraph             | REVIEW-5092 2                       |
@@ -287,6 +288,38 @@ fn an_undo_whose_note_is_gone_keeps_no_restored_draft() {
         "{undone:?}"
     );
     assert!(w.drafts.list().unwrap().is_empty());
+}
+
+/// Makes the vault's data.db refuse every new sticky draft, as a full disk would, or lets it
+/// take them again.
+fn refuse_draft_saves(w: &World, refuse: bool) {
+    let db = rusqlite::Connection::open(w.e.vault.join(".memry/core/data.db")).unwrap();
+    db.execute_batch(if refuse {
+        "CREATE TRIGGER refuse_drafts BEFORE INSERT ON sticky_drafts \
+         BEGIN SELECT RAISE(ABORT, 'disk full'); END;"
+    } else {
+        "DROP TRIGGER refuse_drafts;"
+    })
+    .unwrap();
+}
+
+#[test]
+fn an_undo_whose_draft_cannot_be_saved_keeps_the_note_and_its_token() {
+    let w = world();
+    let landed = w.send("Milk", StickyKind::Note).1.unwrap();
+    let token = landed.undo_token.unwrap();
+    refuse_draft_saves(&w, true);
+    let undone = w.flow().undo(&token, 2_000);
+    assert!(undone.is_err(), "{undone:?}");
+    // The draft comes back before the note goes: the text is still in the note.
+    assert!(w.e.vault.join("Sticky/Milk.md").exists());
+    assert!(w.drafts.list().unwrap().is_empty());
+    // The failed undo kept its token, so Undo works once the draft can be saved.
+    refuse_draft_saves(&w, false);
+    let draft = w.flow().undo(&token, 2_000).unwrap();
+    assert_eq!(draft.content, "Milk");
+    assert!(w.has_draft(&draft.id));
+    assert!(!w.e.vault.join("Sticky/Milk.md").exists());
 }
 
 #[test]

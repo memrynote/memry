@@ -3,14 +3,12 @@
 //! `ai` with no fields and tracks nothing, a patch tracks one `setting_changed` per field, and
 //! the AI switch drives the embedding model and its catch-up pass (#3540).
 
-#[allow(dead_code, reason = "only the open and invoke of the harness are used")]
-mod support;
-
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::support::{MemoryStore, Mocked};
 use memry_desktop::embedding::download::Abort;
 use memry_desktop::embedding::service::{
     EmbeddingService, Engine, ModelLoader, ModelProgress, Timing,
@@ -25,7 +23,6 @@ use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::service::{Context, Sender};
 use memry_tauri::events::SettingsChangedEvent;
 use serde_json::{Value, json};
-use support::{MemoryStore, Mocked};
 use tauri::test::MockRuntime;
 use tauri::{Listener, Manager};
 use tauri_specta::{Event, collect_commands};

@@ -4,19 +4,21 @@
 
 use std::collections::HashMap;
 
-use serde_json::Value;
-
 use crate::api::calendar::VaultCalendar;
 use crate::api::calendar_providers::CalendarFeedZones;
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
-use crate::domain::calendar_items::ical::{IcalWindow, IcalZones};
-use crate::domain::calendar_items::ics;
+use crate::domain::calendar_items::ical::IcalZones;
 use crate::domain::calendar_items::providers::{
-    self, CALDAV, GOOGLE, Target, bindings, caldav, google, ical_write,
+    self, CALDAV, GOOGLE, Target, bindings, caldav, google, google_memry, ical_write,
 };
 use crate::domain::calendar_items::write::mint_id;
 use crate::storage::repositories::instants;
+
+mod caldav_pull;
+mod google_discover;
+mod google_pull;
+mod source_error;
 
 /// One item waiting to be written out.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -143,36 +145,18 @@ fn plan(action: &str, provider: &str) -> CalendarPushPlan {
     }
 }
 
-#[uniffi::export]
 impl VaultCalendar {
-    /// The items this device changed and has not written out yet.
-    pub fn push_queue(&self) -> Result<Vec<CalendarPushItem>, StorageError> {
-        self.write(|conn, _, _| {
-            Ok(providers::queue(conn)?
-                .into_iter()
-                .map(|q| CalendarPushItem {
-                    source_type: q.target.source_type,
-                    source_id: q.target.source_id,
-                    attempts: q.attempts,
-                    queued_at: q.queued_at,
-                })
-                .collect())
-        })
-    }
-
-    /// What to send for one queued item. `held` lists the providers whose
-    /// accounts this device holds (`google`, `caldav`); `zones` are the IANA
-    /// zones the shell resolved (the device's first); `base` is the CalDAV
-    /// object a `fetch` plan asked for.
-    pub fn push_plan(
+    /// `push_plan`. With `memry_fallback`, an item no binding, event target or default target
+    /// routes to Google goes to the default account's Memry calendar; only desktop asks for it
+    /// (`google_push_plan`).
+    fn plan_push(
         &self,
-        source_type: String,
-        source_id: String,
+        target: Target,
         held: Vec<String>,
         zones: CalendarFeedZones,
         base: Option<CalendarCaldavObject>,
+        memry_fallback: bool,
     ) -> Result<CalendarPushPlan, StorageError> {
-        let target = target(source_type, source_id);
         self.write(move |conn, _, now| {
             let route = providers::route(conn, &target)?;
             let provider = route.provider.clone();
@@ -250,13 +234,18 @@ impl VaultCalendar {
             {
                 return Ok(plan("none", &provider));
             }
-            let Some(calendar_id) = binding
+            let routed = binding
                 .as_ref()
                 .map(|b| b.remote_calendar_id.clone())
-                .or(route.remote_calendar_id.clone())
-            else {
-                // Desktop's last resort creates a managed "memrynote" calendar
-                // in Google; the phone leaves that to desktop (§6 CL071).
+                .or(route.remote_calendar_id.clone());
+            // Desktop's last resort is the managed "memrynote" calendar its
+            // pass creates in Google; the phone leaves that to desktop and
+            // the item waits, as it does until the calendar exists (§6 CL071).
+            let routed = match routed {
+                None if memry_fallback => google_memry::target(conn)?,
+                routed => routed,
+            };
+            let Some(calendar_id) = routed else {
                 return Ok(plan("wait", &provider));
             };
             let item_zone = input["timezone"]
@@ -270,6 +259,7 @@ impl VaultCalendar {
                 return Ok(CalendarPushPlan {
                     calendar_id,
                     remote_event_id: binding.as_ref().map(|b| b.remote_event_id.clone()),
+                    if_match: binding.as_ref().and_then(|b| b.remote_version.clone()),
                     body: Some(google::event_body(&input, device).to_string()),
                     ..plan("upsert", GOOGLE)
                 });
@@ -327,6 +317,39 @@ impl VaultCalendar {
                 ..plan("upsert", CALDAV)
             })
         })
+    }
+}
+
+#[uniffi::export]
+impl VaultCalendar {
+    /// The items this device changed and has not written out yet.
+    pub fn push_queue(&self) -> Result<Vec<CalendarPushItem>, StorageError> {
+        self.write(|conn, _, _| {
+            Ok(providers::queue(conn)?
+                .into_iter()
+                .map(|q| CalendarPushItem {
+                    source_type: q.target.source_type,
+                    source_id: q.target.source_id,
+                    attempts: q.attempts,
+                    queued_at: q.queued_at,
+                })
+                .collect())
+        })
+    }
+
+    /// What to send for one queued item. `held` lists the providers whose
+    /// accounts this device holds (`google`, `caldav`); `zones` are the IANA
+    /// zones the shell resolved (the device's first); `base` is the CalDAV
+    /// object a `fetch` plan asked for.
+    pub fn push_plan(
+        &self,
+        source_type: String,
+        source_id: String,
+        held: Vec<String>,
+        zones: CalendarFeedZones,
+        base: Option<CalendarCaldavObject>,
+    ) -> Result<CalendarPushPlan, StorageError> {
+        self.plan_push(target(source_type, source_id), held, zones, base, false)
     }
 
     /// A push landed: the binding records the remote (`body` is what was
@@ -464,38 +487,16 @@ impl VaultCalendar {
         cursor: Option<String>,
         zones: CalendarFeedZones,
     ) -> Result<u32, StorageError> {
-        self.write(move |conn, device, now| {
-            let local = zones.local.clone();
-            let zone_id = local.identifier.clone();
-            let ical_zones: IcalZones = zones.clone().into();
-            let pull = caldav::Pull {
-                objects: objects
-                    .into_iter()
-                    .map(|o| caldav::Object {
-                        href: o.href,
-                        etag: o.etag,
-                        data: o.data,
-                    })
-                    .collect(),
-                removed,
-                full,
-                cursor,
-            };
-            let window: IcalWindow = ics::window(now);
-            let changed = caldav::apply_pull(
-                conn,
-                &source_id,
-                &calendar_url,
-                &pull,
-                window,
-                &ical_zones,
-                &local,
-                &zone_id,
-                device,
-                now,
-            )?;
-            Ok(u32::try_from(changed).unwrap_or(u32::MAX))
-        })
+        let applied = self.caldav_pull(
+            source_id,
+            calendar_url,
+            objects,
+            removed,
+            full,
+            cursor,
+            zones,
+        )?;
+        Ok(u32::try_from(applied.changed).unwrap_or(u32::MAX))
     }
 
     /// A Google account connected on this device: its synced rows.
@@ -537,31 +538,8 @@ impl VaultCalendar {
         next_cursor: Option<String>,
         zones: CalendarFeedZones,
     ) -> Result<u32, StorageError> {
-        let events: Vec<Value> =
-            serde_json::from_str(&events_json).map_err(|e| StorageError::Invalid {
-                what: e.to_string(),
-            })?;
-        self.write(move |conn, device, now| {
-            let zone_id = zones.local.identifier.clone();
-            let named: HashMap<String, CalendarZone> = zones
-                .named
-                .iter()
-                .map(|z| (z.identifier.clone(), z.clone()))
-                .collect();
-            let changed = google::apply_pull(
-                conn,
-                &source_id,
-                &calendar_id,
-                &events,
-                next_cursor.as_deref(),
-                &zones.local,
-                &zone_id,
-                &named,
-                device,
-                now,
-            )?;
-            Ok(u32::try_from(changed).unwrap_or(u32::MAX))
-        })
+        let pulled = self.google_pull(source_id, calendar_id, events_json, next_cursor, zones)?;
+        Ok(u32::try_from(pulled.listed).unwrap_or(u32::MAX))
     }
 
     /// A source's pull failed; the synced row says so (`recordSyncError`).
@@ -570,17 +548,10 @@ impl VaultCalendar {
         source_id: String,
         error: String,
     ) -> Result<(), StorageError> {
+        // iOS sends a bare code (`"pull"`), which is not a message: `lastError` stays as it was.
+        // The desktop shell stores its text through `provider_source_failed`.
         let _ = error;
-        self.write(move |conn, device, now| {
-            let cursor: Option<String> = conn
-                .query_row(
-                    "SELECT sync_cursor FROM calendar_sources WHERE id = ?1",
-                    [&source_id],
-                    |row| row.get(0),
-                )
-                .map_err(crate::domain::notes::failed)?;
-            google::set_source_cursor(conn, &source_id, cursor.as_deref(), "error", device, now)
-        })
+        self.mark_source_error(source_id, None)
     }
 }
 

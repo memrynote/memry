@@ -38,7 +38,33 @@ impl NotesWriter {
         properties: Option<&Object>,
         emoji: Option<&str>,
     ) -> Result<String, StorageError> {
-        let id = Self::new_id();
+        self.create_with_id(
+            Self::new_id(),
+            title,
+            folder_path,
+            tags,
+            properties,
+            emoji,
+            None,
+        )
+    }
+
+    /// [`Self::create_with`] under an id the caller minted first ([`Self::new_note_id`]), as
+    /// an import does when it saves a note's attachments or task rows under the id before the
+    /// note exists (`NoteCreateInput.id`). An id the note table holds, or one that is not a
+    /// document id, refuses the create. `dates` are the note's `createdAt` and `modifiedAt` in
+    /// epoch milliseconds (an import keeps its source file's); `None` is now for both.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_with_id(
+        &self,
+        id: String,
+        title: &str,
+        folder_path: Option<&str>,
+        tags: &[String],
+        properties: Option<&Object>,
+        emoji: Option<&str>,
+        dates: Option<(i64, i64)>,
+    ) -> Result<String, StorageError> {
         let device_id = self.device_id.clone();
         let note = NewNote {
             id: &id,
@@ -49,8 +75,10 @@ impl NotesWriter {
             properties,
             emoji,
         };
+        let now = now_ms();
         self.db.call_blocking(|conn| {
-            let _payload = notes::create(conn, &note, &device_id, now_ms())?.acknowledge();
+            let dates = dates.unwrap_or((now, now));
+            let _payload = notes::create_dated(conn, &note, &device_id, now, dates)?.acknowledge();
             Ok(())
         })?;
         Ok(id)

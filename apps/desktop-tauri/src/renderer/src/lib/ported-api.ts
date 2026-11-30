@@ -1,3 +1,4 @@
+import { onAttachmentMaterialized } from '../services/attachment-events'
 import {
   diagnosticsApi,
   feedbackService,
@@ -5,6 +6,7 @@ import {
   onLocaleChanged,
   telemetryService
 } from '../services/app-services'
+import { importService } from '../services/import-service'
 import { onReadwiseStatusChanged, readwiseService } from '../services/readwise-service'
 import {
   onSettingsChanged,
@@ -35,7 +37,7 @@ const ported: Record<string, unknown> = {
   feedback: feedbackService,
   diagnostics: diagnosticsApi,
   syncOps: syncService,
-  import: { readwise: readwiseService },
+  import: { readwise: readwiseService, pickFiles: importService.pickFiles },
   onReadwiseStatusChanged,
   onSettingsChanged,
   onSettingsOpenRequested,
@@ -45,7 +47,8 @@ const ported: Record<string, unknown> = {
   onClockSkewWarning,
   onInitialSyncProgress,
   onSecurityWarning,
-  onCertificatePinFailed
+  onCertificatePinFailed,
+  onAttachmentMaterialized
 }
 
 export interface PortedApiHost {

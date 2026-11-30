@@ -18,6 +18,10 @@
 //!    outbox row each), so a refused write leaves the record as the file says; the note event
 //!    ([`ChangeSource::Save`]) reads them.
 //!
+//! The agent's body edit ([`super::agent_update`]) runs the same steps as the app's edit, not a
+//! save: [`Precondition::Held`] (or [`Precondition::Replace`]), its body joined to the body the
+//! turn read ([`BodyMerge`]).
+//!
 //! Once the turn ends, a header tag the edit added may bring its template
 //! ([`super::tag_template`], `applyTagTemplateAfterAdd`), in a turn of its own.
 //!
@@ -43,6 +47,7 @@ use memry_core::markdown::shared::cover_image::cover_sync;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 
+use super::agent_update::BodyMerge;
 use super::error::{NotesError, SCOPE};
 use super::frontmatter::cover_fields;
 use super::properties::{EditedValues, edited_values, mirror_properties};
@@ -200,18 +205,23 @@ struct Saved {
     kept_outside: bool,
     kept: Option<String>,
     body: String,
+    /// The body the edit sent, merged with the body read ([`Plan::sent`]).
+    sent: Option<String>,
 }
 
 /// An update, checked.
-struct Edit {
-    id: String,
-    content: Option<String>,
-    header_tags: Option<HeaderTagEdit>,
-    emoji: Option<Option<String>>,
-    frontmatter: Option<Map<String, Value>>,
-    keep_replaced: bool,
-    editor: Option<String>,
-    ignore_inline_tags: bool,
+pub(super) struct Edit {
+    pub(super) id: String,
+    pub(super) content: Option<String>,
+    pub(super) header_tags: Option<HeaderTagEdit>,
+    pub(super) emoji: Option<Option<String>>,
+    pub(super) frontmatter: Option<Map<String, Value>>,
+    pub(super) keep_replaced: bool,
+    pub(super) editor: Option<String>,
+    pub(super) ignore_inline_tags: bool,
+    /// The agent's edit: `content` joins the body the note's turn reads, through the app-edit
+    /// seam as the app's edit ([`super::agent_update`]).
+    pub(super) merge: Option<BodyMerge>,
 }
 
 impl NotesService {
@@ -261,6 +271,7 @@ impl NotesService {
             frontmatter: input.frontmatter,
             keep_replaced: input.keep_replaced,
             editor: input.editor,
+            merge: None,
         };
         let managed = edit
             .frontmatter
@@ -276,8 +287,21 @@ impl NotesService {
             true => self.definition_types(open),
             false => HashMap::new(),
         };
+        self.apply(open, &edit, &types, between)
+            .map(|(updated, _)| updated)
+    }
+
+    /// The checked `edit` in the note's turn, then a header tag's template and the tags' mint;
+    /// with the body the edit sent.
+    pub(super) fn apply(
+        &self,
+        open: &OpenVault,
+        edit: &Edit,
+        types: &HashMap<String, String>,
+        between: &mut dyn FnMut(),
+    ) -> Result<(Updated, Option<String>), NotesError> {
         let saved = self.order.run(&edit.id, |turn| {
-            self.update_now(open, &edit, &types, turn, between)
+            self.update_now(open, edit, types, turn, between)
         })?;
         let Saved {
             tags_changed,
@@ -285,6 +309,7 @@ impl NotesService {
             kept_outside: kept_outside_edit,
             kept: kept_replaced_hash,
             body,
+            sent,
         } = saved;
         // `addedInOrder`: the added tags in the order the caller asked for them.
         let added = match edit.header_tags.as_ref().filter(|e| !e.add.is_empty()) {
@@ -305,14 +330,15 @@ impl NotesService {
         if tags_changed {
             self.define_tags(open, &note.header_tags, &body);
         }
-        Ok(Updated {
+        let updated = Updated {
             saved_content: Some(body),
             note,
             tags_changed,
             tag_template,
             kept_outside_edit,
             kept_replaced_hash,
-        })
+        };
+        Ok((updated, sent))
     }
 
     fn update_now(
@@ -332,13 +358,22 @@ impl NotesService {
         let app_edit = self.save_edit(open)?;
         // What the text decided, for the record once the file holds it.
         let planned = RefCell::new(None);
+        let (precondition, source) = match (edit.merge, edit.keep_replaced) {
+            (Some(BodyMerge::Replace), _) => (Precondition::Replace, ChangeSource::AppEdit),
+            (Some(_), _) => (Precondition::Held, ChangeSource::AppEdit),
+            (None, true) => (
+                Precondition::SaveOver(&self.own_files, edit.editor.as_deref()),
+                ChangeSource::Save,
+            ),
+            (None, false) => (
+                Precondition::Save(&self.own_files, edit.editor.as_deref()),
+                ChangeSource::Save,
+            ),
+        };
         let edited = app_edit.run_then(
             turn,
-            match edit.keep_replaced {
-                true => Precondition::SaveOver(&self.own_files, edit.editor.as_deref()),
-                false => Precondition::Save(&self.own_files, edit.editor.as_deref()),
-            },
-            ChangeSource::Save,
+            precondition,
+            source,
             |text| {
                 let listed = open
                     .vault
@@ -399,6 +434,7 @@ impl NotesService {
                 kept_outside,
                 kept,
                 body,
+                sent: Some(plan.sent),
             },
             None => Saved {
                 tags_changed: false,
@@ -406,6 +442,7 @@ impl NotesService {
                 kept_outside,
                 kept,
                 body,
+                sent: None,
             },
         })
     }
@@ -425,6 +462,8 @@ struct Plan {
     tags_changed: bool,
     /// The tags the header gained, by tag fold.
     added: Vec<String>,
+    /// The body the file takes.
+    sent: String,
 }
 
 /// The file's next text: `text`, the file without a byte order mark, with the update applied.
@@ -451,6 +490,13 @@ fn next_text(
         ignore_inline_tags: edit.ignore_inline_tags,
         ..Update::default()
     };
+    // The agent's body joined to the body this turn read.
+    let merged = edit
+        .merge
+        .zip(edit.content.as_deref())
+        .map(|(merge, content)| merge.merged(&parsed.content, content));
+    let content = merged.as_deref().or(edit.content.as_deref());
+    let update = Update { content, ..update };
     let tags = header_tags::next(&existing, &update, with_fields);
     let change = header_tags::compare(&before, &tags);
     let mut patched = frontmatter.clone();
@@ -473,14 +519,9 @@ fn next_text(
         // A top level that is a list or a scalar is the author's; no key goes into it.
         return Err(NotesError::FrontmatterNotAMap);
     }
-    let body_tags_changed = edit
-        .content
-        .as_deref()
-        .is_some_and(|content| tag_keys(&parsed.content) != tag_keys(content));
-    let body = edit
-        .content
-        .clone()
-        .unwrap_or_else(|| parsed.content.clone());
+    let body_tags_changed =
+        content.is_some_and(|content| tag_keys(&parsed.content) != tag_keys(content));
+    let body = content.map_or_else(|| parsed.content.clone(), str::to_owned);
     let properties = keys_changed
         .then(|| edited_values(&frontmatter, &patched, types))
         .filter(|(before, after)| before != after);
@@ -502,6 +543,7 @@ fn next_text(
         cover,
         tags_changed: tags_edited || body_tags_changed,
         added: change.map(|change| change.added).unwrap_or_default(),
+        sent: body.clone(),
     };
     Ok((output, plan))
 }

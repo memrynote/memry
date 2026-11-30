@@ -84,6 +84,8 @@ pub struct Reconciler {
     pub(super) folded: Option<HashMap<String, Vec<usize>>>,
     pub(super) limits: Limits,
     pub(super) held_adds: Vec<HeldAdd>,
+    /// Removed canvas paths waiting out their rename window, with when it ends (`canvas`).
+    pub(super) canvas_gone: Vec<(String, Instant)>,
     /// Rescans whose `Rescanned` waits for their deletes and held adds.
     pub(super) rescans: Vec<RescanReport>,
     pub(super) reported: Reported,
@@ -118,6 +120,18 @@ pub(crate) fn modified_ms(meta: &Metadata) -> i64 {
         .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
 }
 
+/// The longest mtime tick of a disk the vault can live on: FAT and exFAT keep two seconds.
+pub(crate) const COARSE_TICK_MS: i64 = 2_000;
+
+/// Whether `modified_ms` may come from a disk that keeps whole seconds or coarser (HFS+, FAT,
+/// exFAT, some network shares). There a same-size edit inside the tick keeps size and mtime,
+/// so only the bytes tell it apart (#5925). No clock tells such an edit apart either, since a
+/// share stamps mtimes with the server's: Electron's `vault/added-file-keys` (#5910) also
+/// trusts a whole-second stat only with a content hash.
+pub(crate) fn coarse_mtime(modified_ms: i64) -> bool {
+    modified_ms % 1000 == 0
+}
+
 impl Reconciler {
     pub fn new(
         root: PathBuf,
@@ -140,6 +154,7 @@ impl Reconciler {
             folded: None,
             limits: Limits::DEFAULT,
             held_adds: Vec::new(),
+            canvas_gone: Vec::new(),
             rescans: Vec::new(),
             reported: Reported::default(),
             new_files: NewFiles::Report,
@@ -182,6 +197,7 @@ impl Reconciler {
     pub fn clear(&mut self) {
         self.tracker.clear();
         self.held_adds.clear();
+        self.canvas_gone.clear();
         self.rescans.clear();
     }
 
@@ -276,6 +292,10 @@ impl Reconciler {
             if self.stopped() {
                 return;
             }
+            if self.filter.in_attachments(&rel) {
+                self.attachments_touched(&rel);
+                continue;
+            }
             if self.filter.ignores(&rel) {
                 continue;
             }
@@ -314,6 +334,7 @@ impl Reconciler {
             self.reported.forget_tree(rel);
             return;
         }
+        self.track_canvas_gone(rel, now);
         let homes = match self.homes_gone_at(rel) {
             Ok(homes) => homes,
             Err(error) => return self.storage_failed(&error),
@@ -336,6 +357,7 @@ impl Reconciler {
         for pending in self.tracker.expired(now) {
             self.confirm_removed(pending);
         }
+        self.settle_canvas_gone(now);
         self.report_settled_rescans(now);
     }
 

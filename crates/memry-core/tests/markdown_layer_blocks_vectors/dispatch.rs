@@ -146,6 +146,7 @@ pub fn run(name: &str, args: &[Value]) -> Result<Value, String> {
             a.usize(1),
             a.bool(2),
             &a.custom(3),
+            true,
         )),
         "callout.resolve" => {
             let run: CalloutRun = a.typed(0);
@@ -159,7 +160,8 @@ pub fn run(name: &str, args: &[Value]) -> Result<Value, String> {
         "callout.readAndResolve" => {
             let types = a.custom(3);
             let stub = a.stub(4);
-            let Some(run) = read_callout_run(&a.strings(0), a.usize(1), a.bool(2), &types) else {
+            let Some(run) = read_callout_run(&a.strings(0), a.usize(1), a.bool(2), &types, true)
+            else {
                 return Ok(Value::Null);
             };
             let resolved = resolve_callout_run(&run, &types, &mut |m| stub.parse(m), &mut |b| {
@@ -169,7 +171,12 @@ pub fn run(name: &str, args: &[Value]) -> Result<Value, String> {
         }
 
         "quote.serialize" => Ok(json!(serialize_quote_block(a.str(0)))),
-        "quote.read" => json_of(&read_structured_quote_run(&a.strings(0), a.usize(1))),
+        "quote.read" => json_of(&read_structured_quote_run(
+            &a.strings(0),
+            a.usize(1),
+            true,
+            false,
+        )),
         "quote.resolve" => {
             let run: QuoteRun = a.typed(0);
             let stub = a.stub(1);
@@ -179,7 +186,8 @@ pub fn run(name: &str, args: &[Value]) -> Result<Value, String> {
         }
         "quote.readAndResolve" => {
             let stub = a.stub(2);
-            let Some(run) = read_structured_quote_run(&a.strings(0), a.usize(1)) else {
+            let Some(run) = read_structured_quote_run(&a.strings(0), a.usize(1), true, false)
+            else {
                 return Ok(Value::Null);
             };
             let resolved =
@@ -189,7 +197,7 @@ pub fn run(name: &str, args: &[Value]) -> Result<Value, String> {
         "quote.itemHoldsNonList" => Ok(json!(item_holds_non_list(&args[0]))),
 
         "math.serialize" => Ok(json!(serialize_math_block(a.str(0)))),
-        "math.read" => json_of(&read_math_run(&a.strings(0), a.usize(1), a.bool(2))),
+        "math.read" => json_of(&read_math_run(&a.strings(0), a.usize(1), a.bool(2), true)),
 
         "toggle.serialize" => Ok(json!(serialize_toggle_block(
             a.str(0),

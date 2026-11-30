@@ -9,11 +9,13 @@
 //! [`rebase`] moves the template's dates to today, [`replay`] builds the vault from the
 //! template, and [`marker`] records which app version generated the folder.
 
+pub mod generator;
 pub mod manifest;
 pub mod marker;
 pub mod rebase;
 pub mod replay;
 
+pub use generator::SandboxGenerator;
 pub use manifest::{AssetCopy, Manifest, Row, TemplateInfo};
 pub use rebase::{Rebase, device_zone_name};
 pub use replay::{ReplayOptions, SeedCounts, Template, replay};
@@ -53,4 +55,7 @@ pub enum SandboxError {
     Core(String),
     #[error("sandbox note {0:?} was not created")]
     NoteNotCreated(String),
+    /// `prepareSandboxVault` (`vault/index.ts:1351`): generation replaces the folder.
+    #[error("Leave the sandbox before resetting it")]
+    SandboxOpen,
 }

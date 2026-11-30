@@ -77,6 +77,8 @@ mod api_vault_reads;
 mod api_vault_sync;
 #[path = "attachment_cache.rs"]
 mod attachment_cache;
+#[path = "attachment_delete_records.rs"]
+mod attachment_delete_records;
 #[path = "attachment_download.rs"]
 mod attachment_download;
 #[path = "attachment_holds.rs"]
@@ -113,6 +115,8 @@ mod body_edit_columns;
 mod body_edit_merge;
 #[path = "body_edit_ops.rs"]
 mod body_edit_ops;
+#[path = "body_edit_paste.rs"]
+mod body_edit_paste;
 #[path = "body_edit_replace_text.rs"]
 mod body_edit_replace_text;
 #[path = "body_edit_restore.rs"]
@@ -133,6 +137,12 @@ mod calendar_external_relation;
 mod calendar_feed_untrusted;
 #[path = "calendar_feeds.rs"]
 mod calendar_feeds;
+#[path = "calendar_google_incremental.rs"]
+mod calendar_google_incremental;
+#[path = "calendar_google_memry.rs"]
+mod calendar_google_memry;
+#[path = "calendar_google_pull.rs"]
+mod calendar_google_pull;
 #[path = "calendar_ical_vectors.rs"]
 mod calendar_ical_vectors;
 #[path = "calendar_provider_push.rs"]
@@ -141,6 +151,8 @@ mod calendar_provider_push;
 mod calendar_schema;
 #[path = "calendar_settings_sync.rs"]
 mod calendar_settings_sync;
+#[path = "calendar_source_error.rs"]
+mod calendar_source_error;
 #[path = "calendar_source_purge.rs"]
 mod calendar_source_purge;
 #[path = "calendar_vectors.rs"]
@@ -332,6 +344,8 @@ mod driver_unknown_signer;
 mod driver_vault_header;
 #[path = "dryoc_parity.rs"]
 mod dryoc_parity;
+#[path = "editor_body_not_pulled.rs"]
+mod editor_body_not_pulled;
 #[path = "editor_compaction.rs"]
 mod editor_compaction;
 #[path = "editor_concurrency.rs"]
@@ -431,6 +445,8 @@ mod markdown_atomic;
 mod markdown_bn_parse_vectors;
 #[path = "markdown_class_vectors.rs"]
 mod markdown_class_vectors;
+#[path = "markdown_custom_callout_write.rs"]
+mod markdown_custom_callout_write;
 #[path = "markdown_depth.rs"]
 mod markdown_depth;
 #[path = "markdown_depth_untrusted.rs"]
@@ -463,6 +479,8 @@ mod markdown_memry_parse_vectors;
 mod markdown_pm_vectors;
 #[path = "markdown_seed_corpus_vectors.rs"]
 mod markdown_seed_corpus_vectors;
+#[path = "markdown_seed_limits.rs"]
+mod markdown_seed_limits;
 #[path = "markdown_seed_vectors.rs"]
 mod markdown_seed_vectors;
 #[path = "markdown_serialize_vectors.rs"]

@@ -75,6 +75,7 @@ use crate::vault::config::read_vault_config;
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
 use crate::vault::consumer::rows::Lane;
 use crate::vault::consumer::{Applied, MoveKind};
+use crate::vault::embeds::Relocated;
 use crate::vault::file_move::is_respelling;
 use crate::vault::file_types::FileType;
 use crate::vault::path_key::folded_key;
@@ -150,7 +151,11 @@ impl NotesService {
             .run(note_id, |_| self.move_now(open, note_id, to, after_file))?;
         let refs_kept = followed.and_then(|(from, to)| {
             let kept = self.rewrite_own_refs(open, note_id, &from, &to);
-            self.rewrite_inbound(open, note_id, &from, &to);
+            let moved = Relocated {
+                from: &from.path,
+                to: &to.path,
+            };
+            self.rewrite_inbound(open, note_id, (&from, &to), moved);
             kept
         });
         let note = read::get(open, note_id, None)?
@@ -237,17 +242,9 @@ impl NotesService {
             return Err(error);
         }
         let markdown = row.file_type == FileType::Markdown.as_str();
-        let names = |title: &str, path: &str| Named {
-            path: path.to_owned(),
-            link: LinkNames {
-                title: title.to_owned(),
-                folder: path.rsplit_once('/').map(|(folder, _)| folder.to_owned()),
-                markdown,
-            },
-        };
         let renamed = keeps_kind.then(|| {
-            let to = names(moved.title.unwrap_or(&listed.title), &new);
-            (names(&listed.title, &old), to)
+            let to = Named::at(&new, moved.title.unwrap_or(&listed.title), markdown);
+            (Named::at(&old, &listed.title, markdown), to)
         });
         lane.publish(Applied::Renamed {
             note_id: note_id.to_owned(),
@@ -266,6 +263,32 @@ impl NotesService {
 pub(super) struct Named {
     pub path: String,
     pub link: LinkNames,
+}
+
+impl Named {
+    /// The note titled `title` at `path`. Its path links spell the file, as Electron's
+    /// `noteLinkStem(path)` does (`notes-rename.ts:328-329`): a file named other than its title
+    /// (`Shelf/alpha 1.md` titled `alpha`, #6074; `Work/What now.md` titled `What now?`, #6082)
+    /// is not named by its folder and title, and a file other than markdown keeps its
+    /// extension (`Docs/spec.pdf`, `wiki-target.ts:71-73`).
+    pub(super) fn at(path: &str, title: &str, markdown: bool) -> Self {
+        let (folder, name) = path
+            .rsplit_once('/')
+            .map_or((None, path), |(folder, name)| (Some(folder), name));
+        let stem = match markdown {
+            true => &path[..path.len() - extension_of(name).len()],
+            false => path,
+        };
+        Self {
+            path: path.to_owned(),
+            link: LinkNames {
+                title: title.to_owned(),
+                folder: folder.map(str::to_owned),
+                markdown,
+                file_stem: Some(stem.to_owned()),
+            },
+        }
+    }
 }
 
 /// The file name `title` gives the note whose file is `name`, its extension kept. A file that

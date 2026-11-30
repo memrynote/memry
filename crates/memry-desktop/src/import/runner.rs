@@ -6,8 +6,8 @@
 //! and the final `done` snapshot, which always do. After the importer returns, or panics, the
 //! run writes one activity log line, lets the sink finish (the index flush), then sends `done`.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -53,6 +53,8 @@ pub struct ImportRunner {
     /// The token of each run or preview in flight, by `importId`.
     active: Active,
     vaults: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    /// The runs a cancel reached, until [`Self::take_cancelled`] asks.
+    cancelled: Mutex<HashSet<String>>,
 }
 
 impl ImportRunner {
@@ -69,6 +71,7 @@ impl ImportRunner {
             clock,
             active: Active::default(),
             vaults: Mutex::new(HashMap::new()),
+            cancelled: Mutex::default(),
         }
     }
 
@@ -76,11 +79,30 @@ impl ImportRunner {
         &self.registry
     }
 
+    /// Whether a run or preview of `import_id` is in flight, so a second one would be refused
+    /// with [`ImportError::DuplicateImport`].
+    pub fn is_running(&self, import_id: &str) -> bool {
+        lock(&self.active).contains_key(import_id)
+    }
+
     /// `cancelImport`: the importer stops at its next check and the run returns what it did.
     pub fn cancel(&self, import_id: &str) {
         if let Some(token) = lock(&self.active).get(import_id) {
             token.cancel();
+            self.cancelled
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .insert(import_id.to_owned());
         }
+    }
+
+    /// Whether [`Self::cancel`] reached the run of `import_id` (`signal.aborted`), asked once
+    /// after the run returned, for its telemetry.
+    pub fn take_cancelled(&self, import_id: &str) -> bool {
+        self.cancelled
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(import_id)
     }
 
     /// `runImport`. `on_progress` gets the throttled snapshots, the last one `done` with the
@@ -166,6 +188,16 @@ impl ImportRunner {
         .map_err(|_| ImportError::Crashed)?
     }
 
+    /// Registers `import_id` so [`Self::cancel`] reaches a preview that runs outside the
+    /// registry (Readwise's, which needs the open vault's runs). The id is free again once the
+    /// returned registration drops; one already in flight is refused.
+    pub fn register(
+        &self,
+        import_id: &str,
+    ) -> Result<(Registered, CancellationToken), ImportError> {
+        Registered::new(&self.active, import_id)
+    }
+
     fn vault_lock(&self, root: &Path) -> Arc<tokio::sync::Mutex<()>> {
         let mut vaults = self.vaults.lock().unwrap_or_else(PoisonError::into_inner);
         Arc::clone(vaults.entry(root.to_path_buf()).or_default())
@@ -179,7 +211,7 @@ fn lock(active: &Active) -> std::sync::MutexGuard<'_, HashMap<String, Cancellati
 /// A run's token in `active`, dropped on every exit as `runImport`'s `finally` does. Electron
 /// let a second run with the same `importId` replace the first's token, so the first could no
 /// longer be cancelled; here the second is refused.
-struct Registered {
+pub struct Registered {
     active: Active,
     import_id: String,
 }

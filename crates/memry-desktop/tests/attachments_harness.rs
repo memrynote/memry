@@ -12,13 +12,31 @@
 //! | a file changed between the passes never leaves the device     | `upload::reframe`                      |
 //! | a tampered partial never replaces the good file               | the whole-file checksum before rename  |
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
+//!
+//! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`. A file note
+//! pulled on a fresh desktop vault: `attachments_harness/fresh.rs`.
+//! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file.
 
 #![cfg(feature = "harness")]
 
 #[path = "device_key/mod.rs"]
 mod device_key;
+#[path = "attachments_harness/events.rs"]
+mod events;
+#[path = "attachments_harness/fresh.rs"]
+mod fresh;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "attachments_harness/landing.rs"]
+mod landing;
+#[path = "attachments_harness/placement.rs"]
+mod placement;
+#[path = "attachments_harness/replace.rs"]
+mod replace;
+#[path = "attachments_harness/service.rs"]
+mod service;
+#[path = "vault_env/mod.rs"]
+mod vault_env;
 
 use std::collections::BTreeSet;
 use std::io::{Seek, SeekFrom, Write};
@@ -37,7 +55,7 @@ use memry_core::domain::notes;
 use memry_core::protocol::account::{DeviceDirectory, DeviceSigner, device_directory};
 use memry_core::protocol::attachments::{AttachmentError, SignerResolver};
 use memry_core::protocol::auth::DevicePlatform;
-use memry_core::seams::secure_store::SecureStoreKey;
+use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::seams::transport::{
     HttpRequest, HttpResponse, SocketHandle, SocketListener, SocketRequest, Transport,
 };
@@ -49,6 +67,7 @@ use memry_core::sync::attachments::transfer::{AttachmentTransfer, TransferError}
 use memry_desktop::seams::transport::app_transport;
 use memry_desktop::vault::paths::{open_vault_file, sanitize_filename};
 use serde_json::Value;
+use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
 const MASTER_KEY: [u8; 32] = [9u8; 32];
@@ -67,11 +86,30 @@ struct Sent {
 
 type Cut = Box<dyn Fn(&HttpRequest) -> bool + Send + Sync>;
 
-/// The desktop transport, recording every request and cutting off the ones `cut` names.
+/// Where a request [`Wire::hold`] named waits: it is counted on arrival, then goes on when
+/// released.
+struct Gate {
+    arrived: Semaphore,
+    released: Semaphore,
+}
+
+impl Gate {
+    async fn reached(&self) {
+        self.arrived.acquire().await.unwrap().forget();
+    }
+
+    fn release(&self) {
+        self.released.add_permits(1);
+    }
+}
+
+/// The desktop transport, recording every request, holding the first one `hold` names and
+/// cutting off the ones `cut` names.
 struct Wire {
     inner: Arc<dyn Transport>,
     sent: Mutex<Vec<Sent>>,
     cut: Mutex<Option<Cut>>,
+    held: Mutex<Option<(Cut, Arc<Gate>)>>,
 }
 
 impl Wire {
@@ -80,7 +118,18 @@ impl Wire {
             inner: app_transport(&["127.0.0.1".to_owned()], Arc::new(NoPins)),
             sent: Mutex::new(Vec::new()),
             cut: Mutex::new(None),
+            held: Mutex::new(None),
         })
+    }
+
+    /// Holds the next request `rule` names, in flight, until the gate is released.
+    fn hold(&self, rule: impl Fn(&HttpRequest) -> bool + Send + Sync + 'static) -> Arc<Gate> {
+        let gate = Arc::new(Gate {
+            arrived: Semaphore::new(0),
+            released: Semaphore::new(0),
+        });
+        *self.held.lock().unwrap() = Some((Box::new(rule), Arc::clone(&gate)));
+        gate
     }
 
     fn cut(&self, rule: impl Fn(&HttpRequest) -> bool + Send + Sync + 'static) {
@@ -109,6 +158,17 @@ impl Transport for Wire {
             path,
             body: request.body.clone().unwrap_or_default(),
         });
+        let gate = {
+            let mut held = self.held.lock().unwrap();
+            match held.as_ref() {
+                Some((rule, _)) if rule(&request) => held.take().map(|(_, gate)| gate),
+                _ => None,
+            }
+        };
+        if let Some(gate) = gate {
+            gate.arrived.add_permits(1);
+            gate.released.acquire().await.unwrap().forget();
+        }
         if self
             .cut
             .lock()
@@ -144,11 +204,12 @@ struct Device {
     _dir: tempfile::TempDir,
     vault: PathBuf,
     db: Db,
-    _core: Vault,
+    core: Arc<Vault>,
+    store: Arc<dyn SecureStore>,
     clock_id: String,
     secret: Vec<u8>,
     registered: String,
-    session: AuthSession,
+    session: Arc<AuthSession>,
     wire: Arc<Wire>,
 }
 
@@ -164,6 +225,9 @@ impl Device {
             .unwrap();
         let token = boot["accessToken"].as_str().unwrap().as_bytes().to_vec();
         store.set(SecureStoreKey::AccessToken, token).unwrap();
+        store
+            .set(SecureStoreKey::MasterKey, MASTER_KEY.to_vec())
+            .unwrap();
         let dir = tempfile::tempdir().unwrap();
         let vault = dir.path().join("vault");
         let data = vault.join(".memry").join("core");
@@ -173,7 +237,7 @@ impl Device {
         let transport: Arc<dyn Transport> = wire.clone();
         let session = AuthSession::new(
             transport,
-            store,
+            Arc::clone(&store),
             server.url.clone(),
             "desktop".into(),
             DeviceDescriptor {
@@ -191,11 +255,12 @@ impl Device {
             _dir: dir,
             vault,
             db: core.db_handle(),
-            _core: core,
+            core: Arc::new(core),
+            store,
             clock_id: keys::local_device_id_hex(&secret[32..]).unwrap(),
             secret,
             registered: boot["deviceId"].as_str().unwrap().to_owned(),
-            session,
+            session: Arc::new(session),
             wire,
         }
     }
@@ -558,7 +623,7 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     let clock = a.clock_id.clone();
     let recorded = id.clone();
     let referenced =
-        a.db.call(move |conn| record_uploaded(conn, "note-1", REL, &recorded, &clock, 4))
+        a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, &clock, 4))
             .await
             .unwrap();
     assert!(referenced);
@@ -572,7 +637,7 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
 
     let clock = a.clock_id.clone();
     let recorded = id.clone();
-    a.db.call(move |conn| record_uploaded(conn, "note-1", REL, &recorded, &clock, 5))
+    a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, &clock, 5))
         .await
         .unwrap();
     assert_eq!(references(&a).await, ["from-a-peer".to_owned(), id.clone()]);

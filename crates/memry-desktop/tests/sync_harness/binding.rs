@@ -64,6 +64,7 @@ pub(super) fn wiring_with_tier(
         bindings: Arc::new(OpenVaultBinding::default()),
         on_binding: Arc::new(move |state| seen.lock().unwrap().push(state.clone())),
         on_vault_list_changed: Arc::new(|| {}),
+        on_canvas: Arc::new(|_| {}),
         tier,
         on_gate: Arc::new(|_| {}),
     });

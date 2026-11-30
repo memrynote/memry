@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithProviders as render } from '@tests/utils/render'
 import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { commands } from '../../../../../generated/bindings'
 import * as Y from 'yjs'
 import { getDefaultReactSlashMenuItems } from '@blocknote/react'
@@ -284,6 +284,7 @@ vi.mock('@blocknote/shadcn', () => ({
 
 vi.mock('@blocknote/xl-ai', () => ({
   AIMenuController: () => <div data-testid="ai-menu" />,
+  AIToolbarButton: () => <button type="button">ask ai</button>,
   getAISlashMenuItems: vi.fn(() => [{ title: 'AI Write', aliases: ['ai'] }])
 }))
 
@@ -343,6 +344,10 @@ vi.mock('@/contexts/sync-context', () => ({
   // Tolerant by contract: null must read as "no sync information", which keeps
   // the body-sync pending hint out of every test that is not about it.
   useSyncOptional: vi.fn(() => null)
+}))
+
+vi.mock('@/contexts/auth-context', () => ({
+  useAuthOptional: vi.fn(() => null)
 }))
 
 vi.mock('@/hooks/use-wiki-link-hover', () => ({
@@ -509,6 +514,7 @@ import { ContentArea } from './ContentArea'
 import type * as ScanTaskIntents from './scan-task-intents'
 import { markTaskRemovalsHandled } from './task-removal'
 import { useYjsCollaboration } from '@/sync/use-yjs-collaboration'
+import { useAuthOptional } from '@/contexts/auth-context'
 import { useEditorSync } from './hooks'
 import { useCriticMarkupReview } from '../review/use-critic-markup-review'
 
@@ -983,6 +989,69 @@ describe('ContentArea', () => {
       "Read-only. This device can't save changes."
     )
     expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+  })
+
+  // Typing into the empty body would start a second body beside the server's (#2536).
+  it('says why a note waiting for its server body takes no typing', () => {
+    const doc = new Y.Doc()
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      readOnly: 'body-not-pulled',
+      isRemoteUpdateRef: { current: false }
+    }
+
+    render(<ContentArea noteId="note-1" />)
+
+    expect(screen.getByTestId('note-body-not-pulled')).toHaveTextContent(
+      "Waiting for sync — read-only until this note's synced contents arrive"
+    )
+    expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+  })
+
+  // No pull runs as this user until they sign in again (#5342).
+  describe('waiting for its server body while signed out', () => {
+    function waitForBody(): void {
+      const doc = new Y.Doc()
+      contentAreaMocks.yjsState = {
+        fragment: doc.getXmlFragment('blocks'),
+        doc,
+        provider: { doc, isSynced: true },
+        isReady: true,
+        readOnly: 'body-not-pulled',
+        isRemoteUpdateRef: { current: false }
+      }
+    }
+
+    afterEach(() => {
+      vi.mocked(useAuthOptional).mockReturnValue(null)
+    })
+
+    it('says to sign in once the session ended', () => {
+      waitForBody()
+      vi.mocked(useAuthOptional).mockReturnValue({ state: { status: 'unauthenticated' } } as never)
+
+      render(<ContentArea noteId="note-1" />)
+
+      expect(screen.getByTestId('note-body-not-pulled')).toHaveTextContent(
+        'Signed out — read-only until you sign in and this note syncs'
+      )
+      expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+    })
+
+    it('goes back to waiting for sync once the window is signed in again', () => {
+      waitForBody()
+      vi.mocked(useAuthOptional).mockReturnValue({ state: { status: 'authenticated' } } as never)
+
+      render(<ContentArea noteId="note-1" />)
+
+      expect(screen.getByTestId('note-body-not-pulled')).toHaveTextContent(
+        "Waiting for sync — read-only until this note's synced contents arrive"
+      )
+      expect(screen.getByTestId('blocknote-view')).toHaveAttribute('data-editable', 'false')
+    })
   })
 
   it('shows no read-only notice for a lock, which the page shows', () => {
@@ -2633,6 +2702,49 @@ describe('ContentArea', () => {
     )
   })
 
+  // A task is created from the line's text, and quick-add lifts its tokens off
+  // that text. A `[[…]]` is not one of them in a note: dropping it from the
+  // created title raced the follow-up rename and lost the link (#5294).
+  it('keeps note links in the title of a converted checkbox', async () => {
+    contentAreaMocks.blocks.get('standalone').content = [
+      { type: 'text', text: 'Check up on [[Note A]] at [[Note B]] #urgent', styles: {} }
+    ]
+    contentAreaMocks.analyzeTaskIntents.mockReturnValueOnce({
+      ...emptyIntents(new Set()),
+      standaloneCandidate: { blockId: 'standalone' }
+    })
+
+    render(<ContentArea noteId="note-1" />)
+    fireEvent.click(screen.getByText('change'))
+
+    await waitFor(() =>
+      expect(contentAreaMocks.tasksService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Check up on [[Note A]] at [[Note B]]',
+          tags: ['urgent']
+        })
+      )
+    )
+  })
+
+  it('keeps note links in the title of a draft task', async () => {
+    contentAreaMocks.analyzeTaskIntents.mockImplementation((_blocks, dismissed: Set<string>) => ({
+      ...emptyIntents(new Set()),
+      draftTaskBlock: dismissed.has('draft')
+        ? null
+        : { blockId: 'draft', title: 'Call [[Anna]] !high' }
+    }))
+
+    render(<ContentArea noteId="note-1" />)
+    fireEvent.click(screen.getByText('change'))
+
+    await waitFor(() =>
+      expect(contentAreaMocks.tasksService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Call [[Anna]]', priority: 3 })
+      )
+    )
+  })
+
   // y-prosemirror renders the Y.Doc into the view while it mounts, before
   // BlockNoteView subscribes `onChange`, so the content a note opens with never
   // produces a change. An Obsidian Tasks line in a file written outside Memry
@@ -2697,7 +2809,9 @@ describe('ContentArea', () => {
     expect(contentAreaMocks.tasksService.complete).toHaveBeenCalledWith({
       id: 'created-task',
       // The plugin wrote a calendar date, so the instant is local midnight on it.
-      completedAt: new Date(2026, 0, 7).toISOString()
+      completedAt: new Date(2026, 0, 7).toISOString(),
+      // The note already holds the done line; a repeat must not roll again.
+      recordOnly: true
     })
     // The plugin fields left the block, so the markdown line the `{task:<id>}`
     // suffix lands on is the description alone.

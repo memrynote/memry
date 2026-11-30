@@ -26,12 +26,7 @@ use tauri::test::{MockRuntime, mock_app};
 use tauri::{App, Listener, Manager};
 use tauri_specta::Event;
 
-#[allow(
-    dead_code,
-    reason = "its mock app runs a note index, whose pass would mint the tags too"
-)]
-mod support;
-use support::MemoryStore;
+use crate::support::MemoryStore;
 
 const WAIT: Duration = Duration::from_secs(25);
 

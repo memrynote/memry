@@ -402,6 +402,15 @@ pub struct Pull {
     pub cursor: Option<String>,
 }
 
+/// What a pull wrote: the rows it changed, and the Memry events a remote edit was written onto or
+/// a remote delete removed (`applyProviderWriteback` / `applyProviderDelete`'s
+/// `emitCalendarChanged({ entityType: 'calendar_event' })`).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Applied {
+    pub changed: usize,
+    pub events: Vec<String>,
+}
+
 /// `syncCaldavSource` after the requests. Objects Memry wrote (a binding on
 /// their href) flow back into their items; the rest mirror.
 #[allow(clippy::too_many_arguments)]
@@ -416,8 +425,9 @@ pub fn apply_pull(
     zone_id: &str,
     device_id: &str,
     now_ms: i64,
-) -> Result<usize, StorageError> {
+) -> Result<Applied, StorageError> {
     let mut changed = 0;
+    let mut events = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for object in &pull.objects {
         seen.push(object.href.clone());
@@ -457,6 +467,7 @@ pub fn apply_pull(
             now_ms,
         )?;
         changed += bound.changed;
+        events.extend(bound.events);
         if bound.whole {
             continue;
         }
@@ -475,7 +486,9 @@ pub fn apply_pull(
     for href in &pull.removed {
         for (target, binding) in bindings::for_object(conn, calendar_url, href)? {
             dropped |= super::caldav_bound::queued(conn, &target)?;
-            super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)?;
+            if super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)? {
+                events.push(target.source_id);
+            }
             changed += 1;
         }
     }
@@ -500,10 +513,11 @@ pub fn apply_pull(
         source_id,
         pull.cursor.as_deref(),
         if dropped { "error" } else { "ok" },
+        Some(None),
         device_id,
         now_ms,
     )?;
-    Ok(changed)
+    Ok(Applied { changed, events })
 }
 
 #[cfg(test)]

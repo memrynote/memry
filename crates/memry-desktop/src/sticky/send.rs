@@ -185,14 +185,22 @@ impl StickySend<'_> {
         })
     }
 
-    /// `undoStickySend`: the draft comes back first, then the note or task goes. A target that
-    /// cannot be deleted takes the restored draft away again, so the text is in one place.
+    /// `undoStickySend`: the draft comes back first, then the note or task goes, so a failed
+    /// step never leaves the text in neither place. A target that cannot be deleted takes the
+    /// restored draft away again, so the text is in one place. An undo that failed with the text
+    /// still only in its target keeps its token for another try (Electron spends it first).
     pub fn undo(&self, token: &str, now_ms: i64) -> Result<StickyDraft, SendError> {
         let undo = self
             .ledger
             .take(token, now_ms)
             .ok_or(SendError::UndoExpired)?;
-        let draft = self.drafts.save(None, undo.content.clone(), undo.kind)?;
+        let draft = match self.drafts.save(None, undo.content.clone(), undo.kind) {
+            Ok(draft) => draft,
+            Err(error) => {
+                self.ledger.put_back(token.to_owned(), undo);
+                return Err(error.into());
+            }
+        };
         let deleted = match undo.kind {
             StickyKind::Task => self
                 .open
@@ -207,11 +215,12 @@ impl StickySend<'_> {
                 .map_err(SendError::from),
         };
         if let Err(error) = deleted {
-            if let Err(cleanup) = self.drafts.delete(draft.id.clone()) {
-                tracing::error!(
+            match self.drafts.delete(draft.id.clone()) {
+                Ok(_) => self.ledger.put_back(token.to_owned(), undo),
+                Err(cleanup) => tracing::error!(
                     scope = "StickySend",
                     "an undo's restored draft stayed after the undo failed: {cleanup}"
-                );
+                ),
             }
             return Err(error);
         }
@@ -352,7 +361,9 @@ impl StickySend<'_> {
 
     /// `sendToJournal`: a paragraph after today's text. The write-back of an open editor's
     /// typing runs first (`writebackNow`); one that does not finish refuses the send, so the
-    /// append never goes over typing its file does not hold yet.
+    /// append never goes over typing its file does not hold yet. As in Electron, whose
+    /// `writebackNow` writes only the doc main holds, typing the editor has not sent yet is not
+    /// covered.
     fn journal(&self, content: &str, now: LocalDateTime) -> Result<(Sent, DayUpdated), SendError> {
         if !self.notes.tier.flush(SETTLE) {
             return Err(SendError::JournalBusy);

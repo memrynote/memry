@@ -31,7 +31,7 @@
       "dependsOn": ["^typecheck"],
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": ["**/*.tsbuildinfo"],
-      "passThroughEnv": ["CARGO_*", "ANDROID_NDK_HOME"]
+      "passThroughEnv": ["CARGO_*", "ANDROID_NDK_HOME", "RUSTC_WRAPPER", "SCCACHE_*"]
     },
     "test": {
       "cache": true,

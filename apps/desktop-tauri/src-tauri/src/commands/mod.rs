@@ -1,8 +1,10 @@
 //! Tauri commands, one module per domain. A domain step adds its module here and its command
-//! paths to `registry.rs`.
+//! paths to `registry/<area>.rs`.
 
 pub mod account;
 pub mod agent;
+pub mod agent_chat;
+pub mod agent_mcp;
 pub mod ai;
 pub mod ai_structured;
 pub mod app;
@@ -12,6 +14,7 @@ pub mod billing;
 pub mod bookmarks;
 pub mod calendar;
 pub mod calendar_eventkit;
+pub mod calendar_google;
 pub mod calendar_ics;
 pub mod calendar_providers;
 pub mod canvas;
@@ -29,6 +32,17 @@ pub mod folder_view;
 pub mod folders;
 pub mod graph;
 pub mod home_pages;
+pub mod import;
+pub mod inbox;
+pub mod inbox_batch;
+pub mod inbox_capture;
+pub mod inbox_capture_voice;
+pub mod inbox_convert;
+pub mod inbox_crud;
+pub mod inbox_file;
+pub mod inbox_query;
+pub mod inbox_snooze;
+pub mod inbox_suggest;
 pub mod ios_beta;
 pub mod journal;
 pub mod large_file;
@@ -36,6 +50,7 @@ pub mod launch;
 pub mod linking;
 pub mod locale;
 pub mod logging;
+pub mod migration;
 pub mod notes;
 pub mod notes_import;
 pub mod notes_similarity;
@@ -43,11 +58,14 @@ pub mod notes_versions;
 pub mod ocr_languages;
 pub mod onboarding;
 pub mod portals;
+pub mod project_capture;
 pub mod properties;
 pub mod property_definitions;
 pub mod readwise;
 pub mod recents;
 pub mod reminders;
+pub mod sandbox;
+pub mod saved_filters;
 pub mod search;
 pub mod settings;
 pub mod shell;
@@ -76,6 +94,7 @@ pub mod vault_files;
 pub mod vault_index;
 pub mod vault_locks;
 pub mod vault_notices;
+pub mod vault_reimport;
 pub mod voice;
 
 use error::{CommandError, ErrorKind, log_failure};

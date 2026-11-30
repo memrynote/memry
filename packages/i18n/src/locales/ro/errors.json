@@ -26,7 +26,10 @@
     "journalChangeUnrecorded": "Modificarea jurnalului nu a putut fi pregătită, așa că nicio zi din jurnal nu a fost mutată, iar setarea salvată se păstrează. Încearcă din nou.",
     "settingsUnreadable": "Folderele nu pot fi mutate cât timp fișierul de setări al seifului (.memry/config.json) nu poate fi citit. Repară fișierul, apoi încearcă din nou.",
     "settingsUnreadableDelete": "Folderele nu pot fi șterse cât timp fișierul de setări al seifului (.memry/config.json) nu poate fi citit. Repară fișierul, apoi încearcă din nou.",
-    "settingsUnreadableJournalDay": "Zilele de jurnal nu pot fi create cât timp fișierul de setări al seifului (.memry/config.json) nu poate fi citit. Repară fișierul, apoi încearcă din nou."
+    "settingsUnreadableJournalDay": "Zilele de jurnal nu pot fi create cât timp fișierul de setări al seifului (.memry/config.json) nu poate fi citit. Repară fișierul, apoi încearcă din nou.",
+    "electronNotImported": "Acest seif conține date din aplicația MemryNote anterioară care nu au fost încă mutate, așa că nu poate fi deschis aici. Pornește MemryNote pe computerul pe care ai folosit aplicația anterioară ca să mute seiful, apoi copiază sau sincronizează acel dosar aici și deschide-l din nou. Dacă acest seif se sincronizează cu contul tău, poți alege în schimb Deschide din Memrynote Sync.",
+    "electronReimportUnavailable": "Acest seif nu poate fi importat din nou: are deja notițe sau dosarul lui nu mai conține date din aplicația MemryNote anterioară. Nu s-a schimbat nimic.",
+    "electronReimportHeld": "Acest seif are deja date în această aplicație, așa că nu poate fi reimportat din acest dosar: reimportul le-ar ascunde. Fișierele și datele tale rămân neschimbate."
   },
   "note": {
     "notFound": "Această notiță nu a putut fi găsită. Este posibil să fi fost ștearsă.",

@@ -8,8 +8,8 @@
   "scripts": {
     "dev:renderer": "cross-env VITE_MEMRY_DEV_API_PROXY=1 vite",
     "dev:worker": "node scripts/dev-worker.mjs",
-    "build:renderer": "cross-env VITE_MEMRY_DEV_API_PROXY=1 vite build",
-    "build:renderer:e2e": "cross-env VITE_MEMRY_E2E=1 VITE_MEMRY_DEV_API_PROXY=1 vite build",
+    "build:renderer": "cross-env VITE_MEMRY_DEV_API_PROXY=1 node --max-old-space-size=6144 node_modules/vite/bin/vite.js build",
+    "build:renderer:e2e": "cross-env VITE_MEMRY_E2E=1 VITE_MEMRY_DEV_API_PROXY=1 node --max-old-space-size=6144 node_modules/vite/bin/vite.js build",
     "tauri": "tauri",
     "tauri:dev": "cross-env VITE_MEMRY_DEV_API_PROXY=1 MEMRY_ENV=development MEMRY_DEVICE=dev tauri dev",
     "tauri:dev:a": "cross-env VITE_MEMRY_DEV_API_PROXY=1 MEMRY_ENV=development MEMRY_DEVICE=A tauri dev",
@@ -154,7 +154,7 @@
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.2",
-    "@vitest/coverage-v8": "4.1.10",
+    "@vitest/coverage-v8": "4.1.11",
     "@wdio/cli": "9.32.0",
     "@wdio/globals": "9.31.3",
     "@wdio/local-runner": "9.32.0",
@@ -172,7 +172,7 @@
     "tsx": "4.21.0",
     "typescript": "^7.0.2",
     "vite": "^7.3.6",
-    "vitest": "4.1.10",
+    "vitest": "4.1.11",
     "webdriverio": "9.32.0",
     "yaml": "2.9.0"
   }

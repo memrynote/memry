@@ -11,7 +11,8 @@ use crate::electron_import::VaultEvidence;
 
 /// The device key against the current-device rows that name this install's device, compared as
 /// base64 text (`sync-core-handlers.ts:140`). Also proves the 64 bytes are one Ed25519 secret key:
-/// seed then public half. `Ok(true)` when at least one registered public key was compared.
+/// seed then public half. `Ok(Some(key))`, the registered public key, when at least one row was
+/// compared.
 ///
 /// Sign-out clears only the vault open at the time, so every other vault keeps the previous
 /// session's current-device row until Electron binds it again and drops that row
@@ -21,7 +22,7 @@ use crate::electron_import::VaultEvidence;
 pub(super) fn check_device(
     device: &Secret,
     evidence: &SecretsEvidence,
-) -> Result<bool, SecretsError> {
+) -> Result<Option<String>, SecretsError> {
     let malformed = SecretsError::Malformed {
         kind: kind(SecureStoreKey::DeviceSigningKey),
     };
@@ -43,12 +44,12 @@ pub(super) fn check_device(
             .into_iter()
             .collect(),
     };
-    let mut compared = false;
+    let mut compared = None;
     for row in rows.iter().filter_map(|v| v.device_public_key.as_deref()) {
         if row != public {
             return Err(SecretsError::DeviceKeyMismatch);
         }
-        compared = true;
+        compared = Some(public.clone());
     }
     Ok(compared)
 }

@@ -16,7 +16,7 @@ Two ways, both passwordless:
 
 The browser registers itself as a lightweight **device** (its own signing key, generated
 locally) so it can talk to the account API. It does **not** create or download a vault — there
-is no encryption passphrase and no note data on the web. To set up a vault, use the desktop app.
+are no vault keys and no note data on the web. To set up a vault, use the desktop app.
 
 ## Account Dashboard
 
@@ -60,6 +60,6 @@ subscriptions.
 ## What the Web Cannot Do
 
 - It cannot read, decrypt, or edit your notes — the web never holds your vault keys.
-- It cannot change your **vault passphrase**; that is a desktop-only operation, since only your
-  devices hold the encryption keys.
+- It cannot show your **recovery phrase**. The web never receives it, and the desktop app shows
+  it only once, during setup.
 - There is no account password to change — sign-in is always a one-time email code or Google.

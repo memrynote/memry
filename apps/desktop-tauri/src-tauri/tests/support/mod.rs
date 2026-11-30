@@ -30,9 +30,9 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder}
 use tokio::sync::broadcast::error::TryRecvError;
 
 #[cfg(windows)]
-const LOCAL_ORIGIN: &str = "http://tauri.localhost";
+pub const LOCAL_ORIGIN: &str = "http://tauri.localhost";
 #[cfg(not(windows))]
-const LOCAL_ORIGIN: &str = "tauri://localhost";
+pub const LOCAL_ORIGIN: &str = "tauri://localhost";
 
 pub const WAIT: Duration = Duration::from_secs(25);
 
@@ -119,8 +119,13 @@ impl Mocked {
             }
         }
 
+        // Routed as the app routes them, so a test can call a binary command too.
         let app = mock_builder()
-            .invoke_handler(commands.invoke_handler())
+            .invoke_handler(memry_tauri::registry::dispatcher(
+                memry_tauri::binary::COMMANDS,
+                memry_tauri::binary::handler(),
+                commands.invoke_handler(),
+            ))
             .build(mock_context(noop_assets()))
             .unwrap();
         app.manage(session);
@@ -153,18 +158,27 @@ impl Mocked {
     /// `cmd` invoked as the generated bindings invoke it, with `args` as the JSON body: the
     /// answer, or the serialized `CommandError` it threw.
     pub fn invoke(&self, cmd: &str, args: Value) -> Result<Value, Value> {
-        let request = InvokeRequest {
-            cmd: cmd.into(),
-            callback: CallbackFn(0),
-            error: CallbackFn(1),
-            url: LOCAL_ORIGIN.parse().unwrap(),
-            body: InvokeBody::Json(args),
-            headers: tauri::http::HeaderMap::new(),
-            invoke_key: INVOKE_KEY.to_string(),
-        };
-        get_ipc_response(&self.webview, request).map(|body| match body {
-            InvokeResponseBody::Json(json) => serde_json::from_str(&json).unwrap(),
-            InvokeResponseBody::Raw(_) => panic!("{cmd} answered raw bytes"),
-        })
+        invoke_on(&self.webview, cmd, args)
     }
+}
+
+/// [`Mocked::invoke`] on a webview, for a call made from another thread or a listener.
+pub fn invoke_on(
+    webview: &WebviewWindow<MockRuntime>,
+    cmd: &str,
+    args: Value,
+) -> Result<Value, Value> {
+    let request = InvokeRequest {
+        cmd: cmd.into(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: LOCAL_ORIGIN.parse().unwrap(),
+        body: InvokeBody::Json(args),
+        headers: tauri::http::HeaderMap::new(),
+        invoke_key: INVOKE_KEY.to_string(),
+    };
+    get_ipc_response(webview, request).map(|body| match body {
+        InvokeResponseBody::Json(json) => serde_json::from_str(&json).unwrap(),
+        InvokeResponseBody::Raw(_) => panic!("{cmd} answered raw bytes"),
+    })
 }

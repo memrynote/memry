@@ -62,9 +62,14 @@ pub struct LinkNames {
     pub title: String,
     /// `None` is the vault root.
     pub folder: Option<String>,
-    /// Only a markdown note has a path stem a link spells: an attachment's
-    /// extension is not projected, so its path form cannot be rebuilt.
+    /// Whether the note is a markdown file. Without [`Self::file_stem`] only a markdown note
+    /// has a path stem a link spells: an attachment's extension is not projected, so its path
+    /// form cannot be rebuilt from the folder and title.
     pub markdown: bool,
+    /// Desktop's `noteLinkStem` of the note's file, which a path link spells where it is set:
+    /// the path without `.md`, or a PDF's or an image's whole path (`Docs/spec.pdf`). `None`
+    /// spells the folder and title.
+    pub file_stem: Option<String>,
 }
 
 impl LinkNames {
@@ -81,6 +86,7 @@ impl LinkNames {
                         .get::<_, Option<String>>(1)?
                         .filter(|folder| !folder.is_empty()),
                     markdown: row.get::<_, String>(2)? == "markdown",
+                    file_stem: None,
                 })
             },
         )
@@ -91,10 +97,11 @@ impl LinkNames {
     /// Desktop's `noteLinkStem`: the vault-relative path without `.md`, or
     /// empty when the note has no path form to follow.
     pub(crate) fn path_stem(&self) -> String {
-        match (&self.folder, self.markdown) {
-            (_, false) => String::new(),
-            (Some(folder), true) => format!("{folder}/{}", self.title),
-            (None, true) => self.title.clone(),
+        match (&self.folder, self.markdown, &self.file_stem) {
+            (_, _, Some(stem)) => stem.clone(),
+            (_, false, None) => String::new(),
+            (Some(folder), true, None) => format!("{folder}/{}", self.title),
+            (None, true, None) => self.title.clone(),
         }
     }
 }
@@ -114,6 +121,8 @@ struct Rule<'a> {
     to_title: String,
     from_stem: String,
     to_stem: String,
+    /// Whether the note is markdown, whose path link may spell its `.md`.
+    markdown: bool,
 }
 
 impl<'a> Rule<'a> {
@@ -125,6 +134,7 @@ impl<'a> Rule<'a> {
             to_title: to.title.clone(),
             from_stem: from.path_stem(),
             to_stem: to.path_stem(),
+            markdown: from.markdown,
         };
         (rule.title_changed() || rule.stem_changed()).then_some(rule)
     }
@@ -310,6 +320,8 @@ fn text_step(n: usize) {
 /// starts before the bracket it stopped at, so the scan resumes there.
 ///
 /// A link the new name would turn into another link is left as it was (see [`spells_another`]).
+/// An embed `![[target]]` is the link `[[target]]` after a `!`, as the reference's regex reads
+/// it, so it follows as the link does (#6105).
 pub fn rewrite_text(
     text: &str,
     note_id: &str,
@@ -441,10 +453,10 @@ fn rewrite_target(
         let lead = if note.starts_with('/') { "/" } else { "" };
         // Desktop compares the stem whole, so `[[Folder/Note.md]]` goes stale
         // there. It resolves to the same note here, so it follows, `.md` kept.
-        let md_at = stem
-            .len()
-            .checked_sub(3)
-            .filter(|&at| stem.is_char_boundary(at) && stem[at..].eq_ignore_ascii_case(".md"));
+        // `[[Docs/spec.pdf.md]]` names a note, not the PDF `Docs/spec.pdf`.
+        let md_at = stem.len().checked_sub(3).filter(|&at| {
+            rule.markdown && stem.is_char_boundary(at) && stem[at..].eq_ignore_ascii_case(".md")
+        });
         let (bare, ext) = match md_at {
             Some(at) if !same(stem, &rule.from_stem) => stem.split_at(at),
             _ => (stem, ""),
@@ -482,6 +494,7 @@ mod tests {
             title: title.to_owned(),
             folder: folder.map(str::to_owned),
             markdown: true,
+            file_stem: None,
         };
         let (from, to) = (names(from), names(to));
         Rule {
@@ -490,6 +503,7 @@ mod tests {
             to_title: to.title.clone(),
             from_stem: from.path_stem(),
             to_stem: to.path_stem(),
+            markdown: true,
         }
     }
 
@@ -526,6 +540,24 @@ mod tests {
             Some("Sprint #5")
         );
         assert_eq!(rewrite("Sprint #4", &renamed, true), None);
+    }
+
+    #[test]
+    fn an_embed_follows_as_the_link_inside_it() {
+        let names = |folder: &str| LinkNames {
+            title: "img".to_owned(),
+            folder: Some(folder.to_owned()),
+            markdown: false,
+            file_stem: Some(format!("{folder}/img.png")),
+        };
+        let text = "![[Assets/img.png|300]], ![[img.png]] and [[Assets/img.png]]\n";
+        let moved = rewrite_text(text, "img", &names("Assets"), &names("Shelf"), |_| {
+            Ok(false)
+        });
+        assert_eq!(
+            moved.expect("no storage").as_deref(),
+            Some("![[Shelf/img.png|300]], ![[img.png]] and [[Shelf/img.png]]\n")
+        );
     }
 
     #[test]

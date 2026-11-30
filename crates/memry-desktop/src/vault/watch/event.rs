@@ -40,8 +40,16 @@ pub enum VaultEvent {
         new_path: String,
         content_hash: Option<String>,
     },
+    /// A canvas document under `canvases/`, or a folder of them, is gone for good: the rename
+    /// window closed, the vault is there and the path is not on disk. The canvas service decides
+    /// which canvas, if any, that deletes (`canvas::watch`).
+    CanvasGone { path: String },
     /// A file of a type the vault does not index appeared.
     Unsupported { path: String },
+    /// A file in a note's folder under the root `attachments/` (`attachments/<noteId>/<file>`)
+    /// appeared or changed. The index takes none; the lock owner makes it read-only when its
+    /// note is locked (`locks::Locks::protect_if_locked`).
+    AttachmentFound { path: String },
     /// A file exists and could not be read (hard-linked, not UTF-8 is not checked here,
     /// permission, a lock). It is left alone.
     Unreadable { path: String, reason: String },
@@ -80,7 +88,9 @@ impl VaultEvent {
             Self::Changed { .. } => "changed",
             Self::Removed { .. } => "removed",
             Self::Renamed { .. } => "renamed",
+            Self::CanvasGone { .. } => "canvas_gone",
             Self::Unsupported { .. } => "unsupported",
+            Self::AttachmentFound { .. } => "attachment_found",
             Self::Unreadable { .. } => "unreadable",
             Self::Unreachable => "unreachable",
             Self::Reachable => "reachable",

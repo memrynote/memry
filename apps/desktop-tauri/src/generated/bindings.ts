@@ -72,6 +72,51 @@ export const commands = {
 	agentSetLocalProviderSettings: (input: AgentLocalProviderSettingsUpdate) => __TAURI_INVOKE<AgentLocalProviderSettings>("agent_set_local_provider_settings", { input }),
 	/**  `agent:testLocalProvider`: the server answers `GET /models` and lists the model. */
 	agentTestLocalProvider: () => __TAURI_INVOKE<AgentLocalProviderProbeResult>("agent_test_local_provider"),
+	/**
+	 *  `agent:approveTool`: the answer to an approval card. A card that already settled, or that
+	 *  belongs to another conversation, is left alone.
+	 */
+	agentApproveTool: (conversationId: string, toolCallId: string, decision: ApproveToolDecision) => __TAURI_INVOKE<AgentOk>("agent_approve_tool", { conversationId, toolCallId, decision }),
+	/**
+	 *  `agent:cancelTurn`: stops the backend, revokes the turn's write grant and denies its open
+	 *  cards. The turn then ends as `cancelled`.
+	 */
+	agentCancelTurn: (conversationId: string) => __TAURI_INVOKE<AgentOk>("agent_cancel_turn", { conversationId }),
+	/**  `agent:createConversation`. Every window hears `AgentConversationsChangedEvent`. */
+	agentCreateConversation: (vaultId: string | null, backend: AgentBackendId | null, backendModel: string | null) => __TAURI_INVOKE<ConversationView>("agent_create_conversation", { vaultId, backend, backendModel }),
+	/**  The conversation an `AgentConversationUpdatedEvent` names. */
+	agentGetConversation: (conversationId: string) => __TAURI_INVOKE<ConversationView>("agent_get_conversation", { conversationId }),
+	/**  The message an `AgentMessageUpsertedEvent` names. */
+	agentGetMessage: (conversationId: string, messageId: string) => __TAURI_INVOKE<MessageView>("agent_get_message", { conversationId, messageId }),
+	/**  `agent:getWindowId`: the label of the calling window. */
+	agentGetWindowId: () => __TAURI_INVOKE<AgentWindowId>("agent_get_window_id"),
+	/**  `agent:listConversations`. Without an open vault: an empty list. */
+	agentListConversations: (vaultId: string | null) => __TAURI_INVOKE<ConversationView[]>("agent_list_conversations", { vaultId }),
+	/**
+	 *  `agent:loadConversation`: the conversation (`null` when it is not this vault's) and its
+	 *  messages, oldest first.
+	 */
+	agentLoadConversation: (id: string) => __TAURI_INVOKE<LoadedConversation>("agent_load_conversation", { id }),
+	/**
+	 *  `agent:sendTurn`: takes the conversation's turn lock and starts the turn; its progress
+	 *  arrives as events. A refusal is the response envelope the composer renders.
+	 */
+	agentSendTurn: (request: SendTurnRequest) => __TAURI_INVOKE<SendTurnResponse>("agent_send_turn", { request }),
+	/**
+	 *  `agent:setStreamTarget`: the calling window shows `conversation_id` (`null`: Agent Chat with
+	 *  none selected) and takes that conversation's deltas and tool calls over `channel`.
+	 */
+	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
+	/**
+	 *  `agent_mcp:get_status`: the running server's URL, bearer and tool count, empty without a
+	 *  vault.
+	 */
+	agentMcpGetStatus: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_get_status"),
+	/**
+	 *  `agent_mcp:rotate_token`: mints a new bearer and returns the status with it. Fails as
+	 *  Electron's does without a vault (`No vault is open`) or without a running server.
+	 */
+	agentMcpRotateToken: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_rotate_token"),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -156,26 +201,6 @@ export const commands = {
 	 *  answers `sync_failed`. The answer carries no `source` until the source view lands (#4894).
 	 */
 	calendarRefreshProvider: (input: ProviderRequestInput) => __TAURI_INVOKE<ProviderMutationView>("calendar_refresh_provider", { input }),
-	/**  `canvas:create`. */
-	canvasCreate: (input: CanvasCreateInput) => __TAURI_INVOKE<CanvasView>("canvas_create", { input }),
-	/**  `canvas:delete`: the document goes to the OS trash. */
-	canvasDelete: (id: string) => __TAURI_INVOKE<CanvasDeleteResponse>("canvas_delete", { id }),
-	/**  `canvas:duplicate`: `null` when the original is gone or its document cannot be read. */
-	canvasDuplicate: (id: string) => __TAURI_INVOKE<CanvasSummaryView | null>("canvas_duplicate", { id }),
-	/**  `canvas:get`: `null` for a deleted canvas. */
-	canvasGet: (id: string) => __TAURI_INVOKE<CanvasView | null>("canvas_get", { id }),
-	/**  `canvas:library-list`. */
-	canvasLibraryList: () => __TAURI_INVOKE<CanvasLibraryListResponse>("canvas_library_list"),
-	/**  `canvas:library-save`. */
-	canvasLibrarySave: (input: CanvasLibrarySaveInput) => __TAURI_INVOKE<CanvasLibrarySaveResponse>("canvas_library_save", { input }),
-	/**  `canvas:list`. */
-	canvasList: () => __TAURI_INVOKE<CanvasListResponse>("canvas_list"),
-	/**  `canvas:open-external`: the document in the OS default app. */
-	canvasOpenExternal: (id: string) => __TAURI_INVOKE<null>("canvas_open_external", { id }),
-	/**  `canvas:reveal-in-finder`. */
-	canvasRevealInFinder: (id: string) => __TAURI_INVOKE<null>("canvas_reveal_in_finder", { id }),
-	/**  `canvas:update`. A conflict or a missing canvas fails with Electron's message. */
-	canvasUpdate: (input: CanvasUpdateInput) => __TAURI_INVOKE<CanvasUpdateResponse>("canvas_update", { input }),
 	/**  `canvasFolder:create`: a directory and its record under `parent` (`null` the root). */
 	canvasFolderCreate: (parent: string | null, name: string) => __TAURI_INVOKE<CanvasFolderMutationResponse>("canvas_folder_create", { parent, name }),
 	/**  `canvasFolder:delete`: one [`CanvasDeletedEvent`] per canvas it took, then the folder's. */
@@ -299,6 +324,24 @@ export const commands = {
 	/**  Saves how the cover sits in its band; only the fields that changed are sent. */
 	homePagesSetCoverFraming: (id: string, changes: CoverFramingInput) => __TAURI_INVOKE<HomePageView>("home_pages_set_cover_framing", { id, changes }),
 	homePagesUpdate: (input: HomePageUpdateInput) => __TAURI_INVOKE<HomePageView>("home_pages_update", { input }),
+	/**
+	 *  `import:cancel`: the run of `importId` stops at its importer's next check. An id with no
+	 *  run in flight is a no-op, as in Electron.
+	 */
+	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
+	/**
+	 *  `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
+	 *  next, with the picks before it not read yet. A cancel grants nothing. `message` is the
+	 *  panel's message on macOS and shown nowhere else, as Electron's `showOpenDialog` does.
+	 */
+	importPickFiles: (input: ImportPickFilesInput) => __TAURI_INVOKE<ImportPickFilesResult>("import_pick_files", { input }),
+	/**
+	 *  `import:start`: runs the import and answers its summary. A run that failed as a whole (an
+	 *  unknown importer, a folder that could not be listed) rejects with its message, as
+	 *  Electron's envelope carried it. A path the import picker did not return refuses the call with
+	 *  `import_path_refused`, and nothing is read.
+	 */
+	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
 	importReadwiseAckErrorToast: () => __TAURI_INVOKE<boolean>("import_readwise_ack_error_toast"),
 	/**  `import:readwise:cancel`: stops the run in progress at its next book. */
@@ -307,12 +350,34 @@ export const commands = {
 	importReadwiseConnect: (token: string) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_connect", { token }),
 	/**  `import:readwise:disconnect`: the token and run state go, the notes stay. */
 	importReadwiseDisconnect: () => __TAURI_INVOKE<null>("import_readwise_disconnect"),
+	/**  `import:readwise:list-deleted`: the books whose note the user deleted. Writes nothing. */
+	importReadwiseListDeleted: () => __TAURI_INVOKE<ReadwiseDeletedBook[]>("import_readwise_list_deleted"),
+	/**
+	 *  `import:preview` for Readwise (`readwiseImporter.preview`): what a first import would bring
+	 *  per category, or an error group when Readwise is not connected or refuses. Writes nothing:
+	 *  no claim, no note, no cursor. `import:cancel` with the same `importId` stops it.
+	 */
+	importReadwisePreview: (importId: string) => __TAURI_INVOKE<ImportPreview>("import_readwise_preview", { importId }),
+	/**  `import:readwise:refresh-book`: the book's Readwise fields, cover and missing tags. */
+	importReadwiseRefreshBook: (noteId: string) => __TAURI_INVOKE<null>("import_readwise_refresh_book", { noteId }),
+	/**  `import:readwise:reimport-book`: the note's section is written again from the full book. */
+	importReadwiseReimportBook: (noteId: string) => __TAURI_INVOKE<null>("import_readwise_reimport_book", { noteId }),
+	/**
+	 *  `import:readwise:restore-book`: a deleted book's note, by exactly one of a v2 book id or a
+	 *  Reader document id (`ReadwiseRestoreBookSchema`).
+	 */
+	importReadwiseRestoreBook: (readwiseBookId: number | null, readerDocumentId: string | null) => __TAURI_INVOKE<null>("import_readwise_restore_book", { readwiseBookId, readerDocumentId }),
 	/**  `import:readwise:set-options`: writes the given options, answers the status. */
 	importReadwiseSetOptions: (input: ReadwiseOptionsInput) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_set_options", { input }),
 	/**  `import:readwise:status`. */
 	importReadwiseStatus: () => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_status"),
 	/**  `import:readwise:sync-now`: runs now, or joins the scheduled run, and returns when it ends. */
 	importReadwiseSyncNow: () => __TAURI_INVOKE<null>("import_readwise_sync_now"),
+	/**
+	 *  `import:readwise:take-over`: "Sync here instead". Checks the pasted token, moves the claim
+	 *  here and waits until the server has it, then stores the token; the first run adopts the notes.
+	 */
+	importReadwiseTakeOver: (token: string) => __TAURI_INVOKE<ReadwiseStatus>("import_readwise_take_over", { token }),
 	/**  With the account's token when signed in. */
 	iosBetaJoin: (input: IosBetaJoinInput) => __TAURI_INVOKE<IosBetaJoinResult>("ios_beta_join", { input }),
 	/**
@@ -432,6 +497,11 @@ export const commands = {
 	 *  where the save dialog says. Like the HTML export it takes no path from the webview.
 	 */
 	notesExportPdf: (input: ExportNoteInput) => __TAURI_INVOKE<ExportResult>("notes_export_pdf", { input }),
+	/**
+	 *  `notes:check-folder-delete`: the refusal a delete of the folder would meet, with nothing
+	 *  deleted (`NotesService::check_folder_delete`), asked before the notes that go with it.
+	 */
+	notesCheckFolderDelete: (path: string) => __TAURI_INVOKE<null>("notes_check_folder_delete", { path }),
 	/**  `notes:create-folder`: the folder (vault-relative, `/`-separated) and the parents it needs. */
 	notesCreateFolder: (path: string) => __TAURI_INVOKE<null>("notes_create_folder", { path }),
 	/**
@@ -647,7 +717,10 @@ export const commands = {
 	ocrLanguagesRetry: () => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_retry"),
 	/**  Stores the chosen languages (English is always added) and starts converging on them. */
 	ocrLanguagesSet: (languages: OcrLanguage[]) => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_set", { languages }),
-	/**  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults. */
+	/**
+	 *  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults,
+	 *  which an import run may then read (`onboarding::detect_and_grant`).
+	 */
 	onboardingDetectSources: () => __TAURI_INVOKE<OnboardingSources>("onboarding_detect_sources"),
 	/**  `onboarding:is-memry-vault`: whether a folder the user picked already has `.memry`. */
 	onboardingIsMemryVault: (path: string) => __TAURI_INVOKE<boolean>("onboarding_is_memry_vault", { path }),
@@ -1017,6 +1090,16 @@ export const commands = {
 	 *  that is not here (the note stays kept).
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
+	/**
+	 *  Re-imports the open vault from its folder and opens it again. Refused when no vault is open
+	 *  or its core is not the empty Electron one; a failed import leaves the vault as it was, open.
+	 */
+	vaultReimportElectron: () => __TAURI_INVOKE<null>("vault_reimport_electron"),
+	/**
+	 *  Generates the sandbox vault when it is missing, left over from another app version, or
+	 *  `reset`, and resolves to its path. Switching into it stays `vault_switch`.
+	 */
+	vaultPrepareSandbox: (reset: boolean | null) => __TAURI_INVOKE<PrepareSandboxResponse>("vault_prepare_sandbox", { reset }),
 	/**  `inbox:retry-transcription`: transcribes a voice memo again and resolves when it is done. */
 	inboxRetryTranscription: (itemId: string) => __TAURI_INVOKE<TranscriptionResult>("inbox_retry_transcription", { itemId }),
 	/**
@@ -1057,7 +1140,10 @@ export const commands = {
 	calendarGetRange: (input: CalendarRangeInput) => __TAURI_INVOKE<CalendarRangeView>("calendar_get_range", { input }),
 	/**  `calendar:list-linked-notes`. */
 	calendarListLinkedNotes: (input: CalendarLinkedNotesInput) => __TAURI_INVOKE<CalendarLinkedNotesView>("calendar_list_linked_notes", { input }),
-	/**  `calendar:list-sources`. */
+	/**
+	 *  `calendar:list-sources`. A selected Google calendar of an account with no token here reads
+	 *  as this device's pass left it in Electron ([`GoogleAccounts::flag_without_local_auth`]).
+	 */
 	calendarListSources: (input: CalendarListSourcesInput | null) => __TAURI_INVOKE<CalendarSourceListView>("calendar_list_sources", { input }),
 	/**
 	 *  `calendar:promote-external-event`. A gone, read-only or orphaned mirror answers
@@ -1071,6 +1157,107 @@ export const commands = {
 	calendarUpdateEvent: (input: CalendarUpdateEventInput) => __TAURI_INVOKE<CalendarEventMutationView>("calendar_update_event", { input }),
 	/**  `calendar:update-source-selection`. It sends no calendar event, as the handler sent none. */
 	calendarUpdateSourceSelection: (input: CalendarSourceSelectionInput) => __TAURI_INVOKE<CalendarSourceMutationView>("calendar_update_source_selection", { input }),
+	/**
+	 *  `inbox:captureText`: a schema refusal rejects; a write the core refuses answers
+	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
+	 */
+	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
+	/**  `inbox:bulkArchive`: a schema refusal rejects. */
+	inboxBulkArchive: (input: BulkArchiveInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_archive", { input }),
+	/**  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do. */
+	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
+	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
+	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
+	/**  `inbox:capture-clip`: Electron's stub; nothing is written. */
+	inboxCaptureClip: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_clip", { input }),
+	/**
+	 *  `inbox:capture-link`: a schema refusal rejects; a write the core refuses (not a web address)
+	 *  answers `success: false`; a duplicate of a live capture answers it unless `force`.
+	 */
+	inboxCaptureLink: (input: CaptureLinkInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_link", { input }),
+	/**  `inbox:capture-pdf`: Electron's stub; nothing is written. */
+	inboxCapturePdf: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_pdf", { input }),
+	/**
+	 *  `inbox:preview-link`: the page's preview, or the title and domain the URL gives when the
+	 *  fetch fails. Writes nothing.
+	 */
+	inboxPreviewLink: (url: string) => __TAURI_INVOKE<LinkPreviewView>("inbox_preview_link", { url }),
+	/**
+	 *  `inbox:retry-metadata`: a capture that is gone, not a link, or has no URL answers Electron's
+	 *  refusal; else the link is `pending` again and its job queued with attempts reset.
+	 */
+	inboxRetryMetadata: (itemId: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_retry_metadata", { itemId }),
+	/**  `inbox:convertToEvent`. */
+	inboxConvertToEvent: (itemId: string, input: ConvertEventInput) => __TAURI_INVOKE<ConvertEventResponse>("inbox_convert_to_event", { itemId, input }),
+	/**  `inbox:convertToNote`: the capture as a new note at the default folder. */
+	inboxConvertToNote: (itemId: string, options: ConvertNoteOptions | null) => __TAURI_INVOKE<FileResponse>("inbox_convert_to_note", { itemId, options }),
+	/**  `inbox:convertToReminder`. */
+	inboxConvertToReminder: (itemId: string, input: ConvertReminderInput) => __TAURI_INVOKE<ConvertReminderResponse>("inbox_convert_to_reminder", { itemId, input }),
+	/**  `inbox:convertToTask`. */
+	inboxConvertToTask: (itemId: string, input: ConvertTaskInput | null) => __TAURI_INVOKE<ConvertTaskResponse>("inbox_convert_to_task", { itemId, input }),
+	/**  `inbox:addTag`: device-local, no event and no push. */
+	inboxAddTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_add_tag", { itemId, tag }),
+	/**  `inbox:archive`, tracked as `inbox_archived`. */
+	inboxArchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_archive", { id }),
+	/**  `inbox:deletePermanent`: a tombstone that syncs, then the capture's files. */
+	inboxDeletePermanent: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_delete_permanent", { id }),
+	/**  `inbox:markViewed`. */
+	inboxMarkViewed: (itemId: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_mark_viewed", { itemId }),
+	/**  `inbox:removeTag`: device-local, no event and no push. */
+	inboxRemoveTag: (itemId: string, tag: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_remove_tag", { itemId, tag }),
+	/**  `inbox:unarchive`. */
+	inboxUnarchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_unarchive", { id }),
+	/**  `inbox:undoArchive`: the archive toast's undo, the same write as `inbox:unarchive`. */
+	inboxUndoArchive: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_undo_archive", { id }),
+	/**  `inbox:undoFile`: the capture is back in the inbox; the filed note stays. */
+	inboxUndoFile: (id: string) => __TAURI_INVOKE<InboxActionResponse>("inbox_undo_file", { id }),
+	/**  `inbox:update`: title and/or body; a refusal answers `success: false`. */
+	inboxUpdate: (input: InboxUpdateInput) => __TAURI_INVOKE<CaptureResponse>("inbox_update", { input }),
+	/**
+	 *  `inbox:bulkFile`: a schema refusal rejects; a destination other than a folder answers
+	 *  `success: false`; each id is filed on its own.
+	 */
+	inboxBulkFile: (input: BulkFileInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_file", { input }),
+	/**
+	 *  `inbox:file`: a schema refusal rejects; a refused filing answers `success: false`.
+	 *  Tracked as desktop's handler does, `filed_action: folder` for every destination.
+	 */
+	inboxFile: (input: FileItemInput) => __TAURI_INVOKE<FileResponse>("inbox_file", { input }),
+	/**  `inbox:fileAllStale`: every stale capture into `Unsorted`. */
+	inboxFileAllStale: () => __TAURI_INVOKE<BulkResponse>("inbox_file_all_stale"),
+	/**  `inbox:get`: one live capture, or `null`. */
+	inboxGet: (id: string) => __TAURI_INVOKE<InboxItemView | null>("inbox_get", { id }),
+	/**  `inbox:getFilingHistory`. */
+	inboxGetFilingHistory: (input: FilingHistoryInput | null) => __TAURI_INVOKE<FilingHistoryResponse>("inbox_get_filing_history", { input }),
+	/**  `inbox:getJobs`. */
+	inboxGetJobs: (input: InboxJobListInput | null) => __TAURI_INVOKE<InboxJobsResponse>("inbox_get_jobs", { input }),
+	/**
+	 *  `inbox:getPatterns`: the empty pattern when the inbox cannot open (no vault, no device
+	 *  identity) or the read fails, as desktop's two `try`/`catch` blocks answer.
+	 */
+	inboxGetPatterns: () => __TAURI_INVOKE<CapturePatternView>("inbox_get_patterns"),
+	/**  `inbox:getStaleThreshold`: the default while no vault is open, as desktop's read does. */
+	inboxGetStaleThreshold: () => __TAURI_INVOKE<number>("inbox_get_stale_threshold"),
+	/**  `inbox:getStats`. */
+	inboxGetStats: () => __TAURI_INVOKE<InboxStatsView>("inbox_get_stats"),
+	/**  `inbox:getTags`. */
+	inboxGetTags: () => __TAURI_INVOKE<InboxTagCount[]>("inbox_get_tags"),
+	/**  `inbox:listArchived`. */
+	inboxListArchived: (input: ListArchivedInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list_archived", { input }),
+	/**  `inbox:setStaleThreshold`: clamped to 1..=365 days. */
+	inboxSetStaleThreshold: (days: number | null) => __TAURI_INVOKE<InboxSuccess>("inbox_set_stale_threshold", { days }),
+	/**  `inbox:list`. */
+	inboxList: (input: InboxListInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list", { input }),
+	/**  `inbox:getSnoozed`: snoozed, unfiled captures, soonest first. */
+	inboxGetSnoozed: () => __TAURI_INVOKE<SnoozedItemView[]>("inbox_get_snoozed"),
+	/**  `inbox:snooze`: a refusal answers `success: false`; a snooze sends `inbox:snoozed`. */
+	inboxSnooze: (input: SnoozeInput) => __TAURI_INVOKE<CaptureResponse>("inbox_snooze", { input }),
+	/**  `inbox:unsnooze`: a refusal answers `success: false`; desktop sends no event for it. */
+	inboxUnsnooze: (itemId: string) => __TAURI_INVOKE<CaptureResponse>("inbox_unsnooze", { itemId }),
+	/**  `inbox:get-suggestions`: up to three folders, then up to three notes to link. */
+	inboxGetSuggestions: (itemId: string) => __TAURI_INVOKE<InboxSuggestionsResponse>("inbox_get_suggestions", { itemId }),
+	/**  `inbox:track-suggestion`: records whether the user filed where the top suggestion pointed. */
+	inboxTrackSuggestion: (input: TrackSuggestionInput) => __TAURI_INVOKE<InboxSuccess>("inbox_track_suggestion", { input }),
 	/**
 	 *  Shows the inbox review notification now (Settings > Inbox), so the user can check that the
 	 *  system shows it and, on macOS, answer the permission prompt (`sendTestReviewNotification`).
@@ -1107,6 +1294,10 @@ export const commands = {
 	tasksUnarchive: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_unarchive", { id }),
 	tasksUncomplete: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_uncomplete", { id }),
 	tasksUpdate: (input: TaskUpdateInput) => __TAURI_INVOKE<TaskMutation>("tasks_update", { input }),
+	/**  `tasks:project-capture-url`. */
+	tasksProjectCaptureUrl: (input: ProjectCaptureUrlInput) => __TAURI_INVOKE<CaptureUrlResult>("tasks_project_capture_url", { input }),
+	/**  `tasks:project-import-files`. */
+	tasksProjectImportFiles: (input: ProjectImportFilesInput) => __TAURI_INVOKE<ImportFilesToProjectResult>("tasks_project_import_files", { input }),
 	tasksProjectArchive: (id: string) => __TAURI_INVOKE<ProjectMutation>("tasks_project_archive", { id }),
 	tasksProjectCreate: (input: ProjectCreateInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_create", { input }),
 	tasksProjectDelete: (id: string) => __TAURI_INVOKE<ProjectMutation>("tasks_project_delete", { id }),
@@ -1121,6 +1312,11 @@ export const commands = {
 	tasksProjectSetLinkPinned: (input: ProjectSetLinkPinnedInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_set_link_pinned", { input }),
 	tasksProjectUnlinkItem: (input: ProjectLinkItemInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_unlink_item", { input }),
 	tasksProjectUpdate: (input: ProjectUpdateInput) => __TAURI_INVOKE<ProjectMutation>("tasks_project_update", { input }),
+	savedFiltersCreate: (input: SavedFilterCreateInput) => __TAURI_INVOKE<SavedFilterMutation>("saved_filters_create", { input }),
+	savedFiltersDelete: (id: string) => __TAURI_INVOKE<SavedFilterResult>("saved_filters_delete", { id }),
+	savedFiltersList: () => __TAURI_INVOKE<SavedFilterListView>("saved_filters_list"),
+	savedFiltersReorder: (input: SavedFilterReorderInput) => __TAURI_INVOKE<SavedFilterResult>("saved_filters_reorder", { input }),
+	savedFiltersUpdate: (input: SavedFilterUpdateInput) => __TAURI_INVOKE<SavedFilterMutation>("saved_filters_update", { input }),
 	/**  Bookmarks each item not bookmarked yet and answers how many it made. */
 	bookmarksBulkCreate: (items: BookmarkItemInput[]) => __TAURI_INVOKE<number>("bookmarks_bulk_create", { items }),
 	/**  Removes each bookmark of `bookmark_ids` and answers how many it removed. */
@@ -1188,11 +1384,67 @@ export const commands = {
 	graphGetLayout: (viewKey: string) => __TAURI_INVOKE<GraphLayoutView | null>("graph_get_layout", { viewKey }),
 	/**  `graph:save-layout`: replaces the view's layout. */
 	graphSaveLayout: (viewKey: string, layout: GraphLayoutView) => __TAURI_INVOKE<null>("graph_save_layout", { viewKey, layout }),
+	/**  Marks `electron-localstorage.json` applied, so no later window sets its keys again. */
+	migrationLocalstorageApplied: () => __TAURI_INVOKE<null>("migration_localstorage_applied"),
+	/**
+	 *  Show details: shows the verification report (`electron-import-report.json`) in the file
+	 *  manager.
+	 */
+	migrationOpenReport: () => __TAURI_INVOKE<null>("migration_open_report"),
+	/**
+	 *  Try again: runs the import again after a failure. Refused while a run is going, after it
+	 *  succeeded, and on a launch without one.
+	 */
+	migrationRetry: () => __TAURI_INVOKE<null>("migration_retry"),
+	/**  What the migration view shows now; `idle` on a launch that migrates nothing. */
+	migrationStatus: () => __TAURI_INVOKE<MigrationStatus>("migration_status"),
+	/**
+	 *  `canvas:can-upload-asset`: `false` until the attachment upload lands (30f), Electron's answer
+	 *  with no sync. The editor then keeps new images inline in the scene.
+	 */
+	canvasCanUploadAsset: () => __TAURI_INVOKE<CanvasCanUploadAssetResponse>("canvas_can_upload_asset"),
+	/**  `canvas:create`. */
+	canvasCreate: (input: CanvasCreateInput) => __TAURI_INVOKE<CanvasView>("canvas_create", { input }),
+	/**  `canvas:delete`: the document goes to the OS trash. */
+	canvasDelete: (id: string) => __TAURI_INVOKE<CanvasDeleteResponse>("canvas_delete", { id }),
+	/**  `canvas:duplicate`: `null` when the original is gone or its document cannot be read. */
+	canvasDuplicate: (id: string) => __TAURI_INVOKE<CanvasSummaryView | null>("canvas_duplicate", { id }),
+	/**  `canvas:get`: `null` for a deleted canvas. */
+	canvasGet: (id: string) => __TAURI_INVOKE<CanvasView | null>("canvas_get", { id }),
+	/**  `canvas:get-asset`. */
+	canvasGetAsset: (canvasId: string, fileId: string) => __TAURI_INVOKE<CanvasGetAssetResponse>("canvas_get_asset", { canvasId, fileId }),
+	/**  `canvas:library-list`. */
+	canvasLibraryList: () => __TAURI_INVOKE<CanvasLibraryListResponse>("canvas_library_list"),
+	/**  `canvas:library-save`. */
+	canvasLibrarySave: (input: CanvasLibrarySaveInput) => __TAURI_INVOKE<CanvasLibrarySaveResponse>("canvas_library_save", { input }),
+	/**  `canvas:list`. */
+	canvasList: () => __TAURI_INVOKE<CanvasListResponse>("canvas_list"),
+	/**  `canvas:list-assets`. */
+	canvasListAssets: (canvasId: string) => __TAURI_INVOKE<CanvasListAssetsResponse>("canvas_list_assets", { canvasId }),
+	/**  `canvas:live-closed`: only the window that owns the canvas releases it. */
+	canvasLiveClosed: (canvasId: string) => __TAURI_INVOKE<CanvasLiveAck>("canvas_live_closed", { canvasId }),
+	/**  `canvas:live-opened`: the calling window now has the canvas in its editor. */
+	canvasLiveOpened: (canvasId: string) => __TAURI_INVOKE<CanvasLiveAck>("canvas_live_opened", { canvasId }),
+	/**  `canvas:open-external`: the document in the OS default app. */
+	canvasOpenExternal: (id: string) => __TAURI_INVOKE<null>("canvas_open_external", { id }),
+	/**  `canvas:reveal-in-finder`. */
+	canvasRevealInFinder: (id: string) => __TAURI_INVOKE<null>("canvas_reveal_in_finder", { id }),
+	/**  `canvas:update`. A conflict or a missing canvas fails with Electron's message. */
+	canvasUpdate: (input: CanvasUpdateInput) => __TAURI_INVOKE<CanvasUpdateResponse>("canvas_update", { input }),
+	/**
+	 *  `canvas:upload-asset`: only bytes this vault already stores (a dedup hit); the upload of new
+	 *  bytes is 30f's.
+	 */
+	canvasUploadAsset: (input: CanvasUploadAssetInput) => __TAURI_INVOKE<UploadedAsset>("canvas_upload_asset", { input }),
 };
 
 /** Events */
 export const events = {
+	agentConversationUpdatedEvent: makeEvent<AgentConversationUpdatedEvent, AgentConversationUpdatedEvent>("agent-conversation-updated-event"),
+	agentConversationsChangedEvent: makeEvent<AgentConversationsChangedEvent, AgentConversationsChangedEvent>("agent-conversations-changed-event"),
 	agentEventEmittedEvent: makeEvent<AgentEventEmittedEvent, AgentEventEmittedEvent>("agent-event-emitted-event"),
+	agentMessageUpsertedEvent: makeEvent<AgentMessageUpsertedEvent, AgentMessageUpsertedEvent>("agent-message-upserted-event"),
+	agentTurnEndedEvent: makeEvent<AgentTurnEndedEvent, AgentTurnEndedEvent>("agent-turn-ended-event"),
 	aiEmbeddingProgressEvent: makeEvent<AiEmbeddingProgressEvent, AiEmbeddingProgressEvent>("ai-embedding-progress-event"),
 	aiInlineSettingsChangedEvent: makeEvent<AiInlineSettingsChangedEvent, AiInlineSettingsChangedEvent>("ai-inline-settings-changed-event"),
 	appNavigationRequestedEvent: makeEvent<AppNavigationRequestedEvent, AppNavigationRequestedEvent>("app-navigation-requested-event"),
@@ -1221,11 +1473,20 @@ export const events = {
 	homePageCreatedEvent: makeEvent<HomePageCreatedEvent, HomePageCreatedEvent>("home-page-created-event"),
 	homePageDeletedEvent: makeEvent<HomePageDeletedEvent, HomePageDeletedEvent>("home-page-deleted-event"),
 	homePageUpdatedEvent: makeEvent<HomePageUpdatedEvent, HomePageUpdatedEvent>("home-page-updated-event"),
+	importProgressEvent: makeEvent<ImportProgressEvent, ImportProgressEvent>("import-progress-event"),
 	importReadwiseStatusChangedEvent: makeEvent<ImportReadwiseStatusChangedEvent, ImportReadwiseStatusChangedEvent>("import-readwise-status-changed-event"),
+	inboxArchivedEvent: makeEvent<InboxArchivedEvent, InboxArchivedEvent>("inbox-archived-event"),
+	inboxCapturedEvent: makeEvent<InboxCapturedEvent, InboxCapturedEvent>("inbox-captured-event"),
+	inboxFiledEvent: makeEvent<InboxFiledEvent, InboxFiledEvent>("inbox-filed-event"),
+	inboxMetadataCompleteEvent: makeEvent<InboxMetadataCompleteEvent, InboxMetadataCompleteEvent>("inbox-metadata-complete-event"),
 	inboxOpenItemEvent: makeEvent<InboxOpenItemEvent, InboxOpenItemEvent>("inbox-open-item-event"),
+	inboxProcessingErrorEvent: makeEvent<InboxProcessingErrorEvent, InboxProcessingErrorEvent>("inbox-processing-error-event"),
 	inboxReviewDueEvent: makeEvent<InboxReviewDueEvent, InboxReviewDueEvent>("inbox-review-due-event"),
 	inboxReviewOpenEvent: makeEvent<InboxReviewOpenEvent, InboxReviewOpenEvent>("inbox-review-open-event"),
 	inboxSnoozeDueEvent: makeEvent<InboxSnoozeDueEvent, InboxSnoozeDueEvent>("inbox-snooze-due-event"),
+	inboxSnoozedEvent: makeEvent<InboxSnoozedEvent, InboxSnoozedEvent>("inbox-snoozed-event"),
+	inboxTranscriptionCompleteEvent: makeEvent<InboxTranscriptionCompleteEvent, InboxTranscriptionCompleteEvent>("inbox-transcription-complete-event"),
+	inboxUpdatedEvent: makeEvent<InboxUpdatedEvent, InboxUpdatedEvent>("inbox-updated-event"),
 	journalEntryCreatedEvent: makeEvent<JournalEntryCreatedEvent, JournalEntryCreatedEvent>("journal-entry-created-event"),
 	journalEntryDeletedEvent: makeEvent<JournalEntryDeletedEvent, JournalEntryDeletedEvent>("journal-entry-deleted-event"),
 	journalEntryUpdatedEvent: makeEvent<JournalEntryUpdatedEvent, JournalEntryUpdatedEvent>("journal-entry-updated-event"),
@@ -1256,10 +1517,15 @@ export const events = {
 	reminderDueEvent: makeEvent<ReminderDueEvent, ReminderDueEvent>("reminder-due-event"),
 	reminderSnoozedEvent: makeEvent<ReminderSnoozedEvent, ReminderSnoozedEvent>("reminder-snoozed-event"),
 	reminderUpdatedEvent: makeEvent<ReminderUpdatedEvent, ReminderUpdatedEvent>("reminder-updated-event"),
+	savedFilterCreatedEvent: makeEvent<SavedFilterCreatedEvent, SavedFilterCreatedEvent>("saved-filter-created-event"),
+	savedFilterDeletedEvent: makeEvent<SavedFilterDeletedEvent, SavedFilterDeletedEvent>("saved-filter-deleted-event"),
+	savedFilterUpdatedEvent: makeEvent<SavedFilterUpdatedEvent, SavedFilterUpdatedEvent>("saved-filter-updated-event"),
 	settingsChangedEvent: makeEvent<SettingsChangedEvent, SettingsChangedEvent>("settings-changed-event"),
 	settingsOpenSectionEvent: makeEvent<SettingsOpenSectionEvent, SettingsOpenSectionEvent>("settings-open-section-event"),
 	stickyDraftsChangedEvent: makeEvent<StickyDraftsChangedEvent, StickyDraftsChangedEvent>("sticky-drafts-changed-event"),
 	stickyOpenTargetRequestedEvent: makeEvent<StickyOpenTargetRequestedEvent, StickyOpenTargetRequestedEvent>("sticky-open-target-requested-event"),
+	syncAttachmentMaterializedEvent: makeEvent<SyncAttachmentMaterializedEvent, SyncAttachmentMaterializedEvent>("sync-attachment-materialized-event"),
+	syncAttachmentUploadFailedEvent: makeEvent<SyncAttachmentUploadFailedEvent, SyncAttachmentUploadFailedEvent>("sync-attachment-upload-failed-event"),
 	syncCertificatePinFailedEvent: makeEvent<SyncCertificatePinFailedEvent, SyncCertificatePinFailedEvent>("sync-certificate-pin-failed-event"),
 	syncClockSkewWarningEvent: makeEvent<SyncClockSkewWarningEvent, SyncClockSkewWarningEvent>("sync-clock-skew-warning-event"),
 	syncDeviceRemovedEvent: makeEvent<SyncDeviceRemovedEvent, SyncDeviceRemovedEvent>("sync-device-removed-event"),
@@ -1274,6 +1540,7 @@ export const events = {
 	syncSecurityWarningEvent: makeEvent<SyncSecurityWarningEvent, SyncSecurityWarningEvent>("sync-security-warning-event"),
 	syncStatusChangedEvent: makeEvent<SyncStatusChangedEvent, SyncStatusChangedEvent>("sync-status-changed-event"),
 	syncVaultBindingChangedEvent: makeEvent<SyncVaultBindingChangedEvent, SyncVaultBindingChangedEvent>("sync-vault-binding-changed-event"),
+	syncVaultRecoveryNeededEvent: makeEvent<SyncVaultRecoveryNeededEvent, SyncVaultRecoveryNeededEvent>("sync-vault-recovery-needed-event"),
 	tagCategoriesChangedEvent: makeEvent<TagCategoriesChangedEvent, TagCategoriesChangedEvent>("tag-categories-changed-event"),
 	tagColorUpdatedEvent: makeEvent<TagColorUpdatedEvent, TagColorUpdatedEvent>("tag-color-updated-event"),
 	tagDeletedEvent: makeEvent<TagDeletedEvent, TagDeletedEvent>("tag-deleted-event"),
@@ -1354,6 +1621,34 @@ export type AddReasonInput = {
 	searchQuery: string,
 };
 
+/**  `AgentAccessModeSchema`. */
+export type AgentAccessMode = "vault_only" | "computer_access";
+
+/**  `AgentBackendIdSchema`. */
+export type AgentBackendId = "claude_cli" | "codex_cli" | "antigravity_cli" | "local_openai_compatible";
+
+/**
+ *  `AgentBackendOptionsSchema`: the backend and the knobs of the one chosen. The backend reads
+ *  the knobs that are its own.
+ */
+export type AgentBackendOptions = {
+	backend: AgentBackendId,
+	model?: string | null,
+	claudeEffort?: string | null,
+	reasoningEffort?: string | null,
+	toolsEnabled?: boolean | null,
+};
+
+/**  `conversation_updated`: the conversation's row changed during a turn (backend, title). */
+export type AgentConversationUpdatedEvent = {
+	conversationId: string,
+};
+
+/**  `agent:conversations-changed`: a conversation was created or its trust list rewritten. */
+export type AgentConversationsChangedEvent = {
+	conversationId: string,
+};
+
 /**
  *  The approval-card events, which reach every window. They carry ids and small hints only,
  *  never the tool arguments: a card fetches those through `agent_get_tool_call`, served from
@@ -1361,6 +1656,10 @@ export type AddReasonInput = {
  */
 export type AgentEvent = { kind: "tool_call_pending_approval"; conversationId: string; toolCallId: string; name: string; requiresDiff: boolean; previewKind: PreviewKind; reviewTarget: ReviewTarget | null } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
 
+/**
+ *  The approval cards: `tool_call_pending_approval` and the `tool_call_failed` of a card nobody
+ *  answered.
+ */
 export type AgentEventEmittedEvent = AgentEvent;
 
 export type AgentEventError = {
@@ -1418,15 +1717,54 @@ export type AgentLocalProviderSettingsUpdate = {
 /**  `AgentLocalThinking`: `off` asks a thinking model to answer without thinking. */
 export type AgentLocalThinking = "default" | "off";
 
+/**
+ *  Electron's `AgentMcpStatus` (`@memry/contracts/agent-mcp-channels`): the base URL (clients
+ *  post to `<url>/mcp`), the bearer, and the number of tools the server lists. All empty while
+ *  no server runs.
+ */
+export type AgentMcpStatus = {
+	url: string | null,
+	token: string | null,
+	toolCount: number,
+};
+
+/**  `message_upserted`: the message was appended or rewritten. */
+export type AgentMessageUpsertedEvent = {
+	conversationId: string,
+	messageId: string,
+};
+
+export type AgentOk = {
+	ok: boolean,
+};
+
 /**  The open vault's standing tool approvals (`AgentToolGrantsSchema`), for the Settings list. */
 export type AgentToolGrants = {
 	tools: string[],
+};
+
+/**  `turn_completed`, `turn_cancelled` and `turn_error`. `message` only for an error. */
+export type AgentTurnEndedEvent = {
+	conversationId: string,
+	turnId: string,
+	outcome: TurnOutcome,
+	message: string | null,
+};
+
+/**  `AgentTurnPermissionsSchema`. */
+export type AgentTurnPermissions = {
+	accessMode?: AgentAccessMode,
+	webSearchEnabled?: boolean,
 };
 
 /**  The vault branch of `EditTrustListRequestSchema`: grants `add`, then revokes `remove`. */
 export type AgentVaultTrustEdit = {
 	add?: string[],
 	remove?: string[],
+};
+
+export type AgentWindowId = {
+	windowId: string | null,
 };
 
 /**  `EmbeddingProgressEvent.phase`: the model's download and load, then a note embedding pass. */
@@ -1503,6 +1841,9 @@ export type AiSettingsPatch = {
 	summarizeAgent?: FoldAgentChoice | null,
 };
 
+/**  How far a standing "always allow" reaches (`AlwaysAllowScopeSchema`). */
+export type AlwaysAllowScope = "conversation" | "vault";
+
 export type AppInfo = {
 	version: string,
 	platform: string,
@@ -1558,6 +1899,9 @@ export type ApplyTemplateInput = {
 	plainChecklists?: boolean,
 };
 
+/**  `ApproveToolDecisionSchema` (`ipc-agent.ts:570`). */
+export type ApproveToolDecision = { kind: "allow" } | { kind: "allow_always"; scope?: AlwaysAllowScope } | { kind: "edit_allow"; editedArgs?: Value | null } | { kind: "deny" };
+
 /**  The kinds of a note whose file is not markdown. */
 export type AttachedFileType = "pdf" | "image" | "audio" | "video";
 
@@ -1575,6 +1919,13 @@ export type AttachmentInfo = {
 	size: number,
 	mimeType: string,
 	type: AttachmentKind,
+};
+
+/**  `AttachmentInputSchema`. */
+export type AttachmentInput = {
+	kind: string,
+	ref_id: string,
+	label: string,
 };
 
 /**  `image` or `file`; a video stays `file`, which older clients read as a file block (#2190). */
@@ -1848,9 +2199,35 @@ export type BuiltInColumnView = {
 	type: string,
 };
 
+/**  `BulkArchiveSchema`. */
+export type BulkArchiveInput = {
+	itemIds: string[],
+};
+
+/**  `BulkFileSchema.destination`; `type` is `folder`, `note` or `new-note`. */
+export type BulkFileDestination = {
+	type: DestinationKind,
+	path?: string | null,
+	noteId?: string | null,
+};
+
+/**  `BulkFileSchema`. */
+export type BulkFileInput = {
+	itemIds: string[],
+	destination: BulkFileDestination,
+	tags?: string[] | null,
+	plainChecklists?: boolean | null,
+};
+
 /**  `BulkIdsSchema`. */
 export type BulkIdsInput = {
 	ids: string[],
+};
+
+/**  One refused item of a bulk edit; `itemId` is `""` for a refused request. */
+export type BulkItemError = {
+	itemId: string,
+	error: string,
 };
 
 /**  `BulkMoveSchema`. */
@@ -1864,6 +2241,29 @@ export type BulkMutation = {
 	success: boolean,
 	count: number,
 	error?: string | null,
+};
+
+/**  `BulkResponse`. */
+export type BulkResponse = {
+	success: boolean,
+	processedCount: number,
+	errors: BulkItemError[],
+};
+
+/**
+ *  `handleBulkSnooze`'s input. Desktop checks it by hand, not with a schema, and answers a
+ *  missing field with `success: false`.
+ */
+export type BulkSnoozeInput = {
+	itemIds?: string[] | null,
+	snoozeUntil?: string | null,
+	reason?: string | null,
+};
+
+/**  `BulkTagSchema`. */
+export type BulkTagInput = {
+	itemIds: string[],
+	tags: string[],
 };
 
 /**  `CalendarProjectionBinding`. */
@@ -2184,6 +2584,11 @@ export type CalendarUpdateEventInput = {
 	color?: CalendarEventColor | null,
 };
 
+/**  `CanvasCanUploadAssetResponse`. */
+export type CanvasCanUploadAssetResponse = {
+	canUpload: boolean,
+};
+
 /**  `CanvasCreateSchema`. */
 export type CanvasCreateInput = {
 	title?: string | null,
@@ -2248,6 +2653,11 @@ export type CanvasFolderView = {
 	updatedAt: number,
 };
 
+/**  `CanvasGetAssetResponse`. */
+export type CanvasGetAssetResponse = {
+	ref: string | null,
+};
+
 /**  `CanvasLibraryListResponse`. */
 export type CanvasLibraryListResponse = {
 	libraryItems: Value[],
@@ -2263,8 +2673,18 @@ export type CanvasLibrarySaveResponse = {
 	changed: number,
 };
 
+/**  `CanvasListAssetsResponse`. */
+export type CanvasListAssetsResponse = {
+	assets: MemryAssetDescriptor[],
+};
+
 export type CanvasListResponse = {
 	canvases: CanvasSummaryView[],
+};
+
+/**  The `{ ok }` of `canvas:live-opened` and `canvas:live-closed`. */
+export type CanvasLiveAck = {
+	ok: boolean,
 };
 
 /**  `CanvasSummary`. */
@@ -2316,6 +2736,14 @@ export type CanvasUpdatedEvent = {
 	canvas: CanvasSummaryView,
 };
 
+/**  `canvas:upload-asset`'s input; the bytes come as Electron's `number[]`. */
+export type CanvasUploadAssetInput = {
+	canvasId: string,
+	fileId: string,
+	mimeType: string,
+	data: number[],
+};
+
 /**
  *  `Canvas`: the summary and the scene without the file's sidecar. `unreadable` when the
  *  document links outside the vault; its scene is then empty and never saved over.
@@ -2336,6 +2764,47 @@ export type CaptionRect = {
 	y: number | null,
 	width: number | null,
 	height: number | null,
+};
+
+/**  `CaptureLinkSchema`. */
+export type CaptureLinkInput = {
+	url: string,
+	tags?: string[] | null,
+	force?: boolean | null,
+	source?: string | null,
+};
+
+/**  Desktop's `CapturePattern`: `timeHeatmap[hour][day]`, Monday = 0. */
+export type CapturePatternView = {
+	timeHeatmap: number[][],
+	typeDistribution: InboxTypeShare[],
+	topDomains: InboxDomainCount[],
+	topTags: InboxTagCount[],
+};
+
+/**  `CaptureResponse`. */
+export type CaptureResponse = {
+	success: boolean,
+	item: InboxItemView | null,
+	error?: string | null,
+	duplicate?: boolean | null,
+	existingItem?: DuplicateMatchView | null,
+};
+
+/**  `CaptureTextSchema`. */
+export type CaptureTextInput = {
+	content: string,
+	title?: string | null,
+	tags?: string[] | null,
+	force?: boolean | null,
+	source?: string | null,
+};
+
+/**  `CaptureUrlResult`. */
+export type CaptureUrlResult = {
+	success: boolean,
+	noteId?: string | null,
+	error?: string | null,
 };
 
 /**  A category's slot after a drag. */
@@ -2390,6 +2859,66 @@ export type ContextMenuItem = {
 	accelerator?: string | null,
 	disabled?: boolean | null,
 	type?: ItemKind | null,
+};
+
+export type ConversationView = {
+	id: string,
+	vaultId: string,
+	title: string,
+	backend: string,
+	backendModel: string | null,
+	trustList: string[],
+	pinned: boolean,
+	createdAt: number,
+	updatedAt: number,
+};
+
+/**  `convertToEvent`'s `input`. */
+export type ConvertEventInput = {
+	startAt: string,
+	endAt?: string | null,
+	isAllDay?: boolean | null,
+	location?: string | null,
+};
+
+/**  `convertToEvent`'s answer: `eventId` is `null` on a refusal. */
+export type ConvertEventResponse = {
+	success: boolean,
+	eventId: string | null,
+	error?: string | null,
+};
+
+/**  `convertToNote`'s `options`. */
+export type ConvertNoteOptions = {
+	plainChecklists?: boolean | null,
+};
+
+/**  `convertToReminder`'s `input`. */
+export type ConvertReminderInput = {
+	remindAt: string,
+	plainChecklists?: boolean | null,
+};
+
+/**  `convertToReminder`'s answer: `noteId` is `null` on a refusal. */
+export type ConvertReminderResponse = {
+	success: boolean,
+	noteId: string | null,
+	error?: string | null,
+};
+
+/**  `convertToTask`'s `input`. */
+export type ConvertTaskInput = {
+	projectId?: string | null,
+	dueDate?: string | null,
+	dueTime?: string | null,
+	priority?: number | null,
+};
+
+/**  `convertToTask`'s answer: `taskId` is `null` on a refusal. */
+export type ConvertTaskResponse = {
+	success: boolean,
+	taskId: string | null,
+	error?: string | null,
 };
 
 /**  `ConvertToSubtaskSchema`. */
@@ -2539,6 +3068,9 @@ export type DeletedAttachment = {
 	referencedBy: string[],
 };
 
+/**  `destination.type`. */
+export type DestinationKind = "folder" | "note" | "new-note";
+
 export type DeviceListView = {
 	devices: DeviceView[],
 	email: string | null,
@@ -2636,6 +3168,13 @@ export type DiscoveredCalendarView = {
 	color: string | null,
 };
 
+/**  `DuplicateMatch`. */
+export type DuplicateMatchView = {
+	id: string,
+	title: string,
+	createdAt: string,
+};
+
 /**  The types `notes:ensure-property-definition` creates. */
 export type EnsuredType = "status" | "select" | "multiselect";
 
@@ -2683,6 +3222,11 @@ export type ExportResult = {
 	code?: ExportFailure | null,
 	/**  Localized, for the failure toast. */
 	error?: string | null,
+};
+
+export type FailedItem = {
+	item: string,
+	error: string,
 };
 
 export type FailureDetail = {
@@ -2764,6 +3308,37 @@ export type FieldType = "text" | "number" | "checkbox" | "date" | "url" | "statu
 /**  A redacted field: the schema allows a string, a number or a boolean. */
 export type FieldValue = boolean | number | null | string;
 
+/**  `FileItemSchema.destination`. */
+export type FileDestination = {
+	type: DestinationKind,
+	path?: string | null,
+	noteId?: string | null,
+	noteIds?: string[] | null,
+	noteTitle?: string | null,
+	/**
+	 *  The notes a `note` destination links into, in order; `noteIds` and `noteId` are the
+	 *  shapes before it, still accepted.
+	 */
+	targets?: FilingTarget[] | null,
+};
+
+/**  `FileItemSchema`. */
+export type FileItemInput = {
+	itemId: string,
+	destination: FileDestination,
+	tags?: string[] | null,
+	imageMode?: ImageMode | null,
+	plainChecklists?: boolean | null,
+};
+
+/**  `FileResponse`: `filedTo` is `null` on a refusal. */
+export type FileResponse = {
+	success: boolean,
+	filedTo: string | null,
+	noteId?: string | null,
+	error?: string | null,
+};
+
 export type FileType = "markdown" | "pdf" | "image" | "audio" | "video";
 
 /**  `FileMetadata`: a note whose file is not markdown. */
@@ -2781,6 +3356,41 @@ export type FileView = {
 	transcription: string | null,
 	transcriptionStatus: TranscriptionStatus | null,
 };
+
+/**  Desktop's `FilingHistoryEntry`. */
+export type FilingHistoryEntryView = {
+	id: string,
+	itemId: string,
+	itemType: string,
+	itemTitle: string,
+	filedTo: string,
+	filedAction: string,
+	filedAt: string,
+	tags: string[],
+};
+
+/**  `GetFilingHistorySchema`. */
+export type FilingHistoryInput = {
+	/**  1..=100, default 20. */
+	limit?: number | null,
+};
+
+/**  `FilingHistoryResponse`. */
+export type FilingHistoryResponse = {
+	entries: FilingHistoryEntryView[],
+};
+
+/**  `FilingSuggestion`. */
+export type FilingSuggestionView = {
+	destination: SuggestionDestination,
+	confidence: number | null,
+	reason: string,
+	suggestedTags: string[],
+	suggestedNote?: SuggestedNoteView | null,
+};
+
+/**  `FilingTargetSchema`: a note, or one staged by title in the picker. */
+export type FilingTarget = { kind: "note"; noteId: string } | { kind: "new"; title: string };
 
 /**  A relation target no object matches: accepting creates a note with this title and tag. */
 export type FillCreate = {
@@ -3131,11 +3741,19 @@ export type IcsSubscribeInput = {
 	title?: string | null,
 };
 
+/**  `imageMode`. */
+export type ImageMode = "embed" | "link";
+
 /**  `ImpactQuery`. */
 export type ImpactQuery = { kind: "remove-field"; tag: string; name: string } | { kind: "rename-field"; name: string } | { kind: "delete-tag"; tag: string } | { kind: "set-extends"; tag: string; parent: string | null } | { kind: "become-objects"; tag: string };
 
 /**  `ImpactResult`. */
 export type ImpactView = { kind: "remove-field"; filled: number; empty: number } | { kind: "rename-field"; notes: number; tasks: number; tags: string[] } | { kind: "delete-tag"; notes: number; tasks: number; values: number; fields: number; templateName: string | null } | { kind: "set-extends"; notes: number; gained: string[]; lost: string[] } | { kind: "become-objects"; notes: number };
+
+/**  `ImportCancelSchema`. */
+export type ImportCancelInput = {
+	importId: string,
+};
 
 /**  `{ canceled, filePaths }` of `notes:show-import-dialog`. */
 export type ImportDialogResult = {
@@ -3159,11 +3777,99 @@ export type ImportFilesResult = {
 	importedFiles: ImportedFileInfo[],
 };
 
+/**  `ImportFilesToProjectResult`. */
+export type ImportFilesToProjectResult = {
+	success: boolean,
+	linked: string[],
+	failed: ProjectImportFailure[],
+};
+
+/**
+ *  `ImportMessage`: a code the renderer translates, the English text it shows otherwise, and
+ *  the values the translation interpolates (strings or numbers, in insertion order).
+ */
+export type ImportMessage = {
+	code?: string | null,
+	message: string,
+	params?: { [key in string]: Value } | null,
+};
+
+export type ImportPhase = "scanning" | "importing" | "done";
+
+/**  `ImportPickFilesSchema`. */
+export type ImportPickFilesInput = {
+	label: string,
+	extensions: string[],
+	allowMultiple?: boolean | null,
+	/**  A folder instead of files; the import reads what is below it. */
+	directory?: boolean | null,
+	defaultPath?: string | null,
+	message?: string | null,
+};
+
+/**  `ImportPickFilesResult`. */
+export type ImportPickFilesResult = {
+	canceled: boolean,
+	filePaths: string[],
+};
+
+export type ImportPreview = {
+	groups: PreviewGroup[],
+};
+
+/**
+ *  `ImportProgressEvent`: the whole state of a run, sent on every change. Only the last one,
+ *  `done`, carries the summary.
+ */
+export type ImportProgress = {
+	importId: string,
+	phase: ImportPhase,
+	status: ImportText,
+	imported: number,
+	attachments: number,
+	skipped: number,
+	failed: number,
+	completed: number,
+	total: number,
+	done: boolean,
+	summary?: ImportSummary | null,
+};
+
+/**
+ *  `ImportProgressEvent`: the whole state of a run, keyed by `importId`, sent to every window
+ *  on each change the runner lets through; the last one is `done` and carries the summary.
+ */
+export type ImportProgressEvent = ImportProgress;
+
 /**
  *  The Readwise run started, moved on, ended or failed (`import:readwise:status-changed`): the
  *  page reads the status again.
  */
 export type ImportReadwiseStatusChangedEvent = null;
+
+/**  `ImportStartSchema`. */
+export type ImportStartInput = {
+	importId: string,
+	importerId: string,
+	sourcePaths: string[],
+	options?: { [key in string]: Value } | null,
+};
+
+/**  `ImportSummaryResult`. */
+export type ImportSummary = {
+	imported: number,
+	attachments: number,
+	skipped: number,
+	failed: FailedItem[],
+	/**  Absent when nothing was skipped with a reason. */
+	skippedReasons?: SkippedGroup[] | null,
+};
+
+/**
+ *  `string | ImportMessage` (`ImportPreviewMessage`): a status line, warning or skip reason.
+ *  Plain text renders verbatim; payloads of older builds carry it.
+ */
+export type ImportText = string | ImportMessage;
 
 /**  `ImportedFileInfo`. */
 export type ImportedFileInfo = {
@@ -3174,12 +3880,206 @@ export type ImportedFileInfo = {
 	fileType: FileType,
 };
 
+/**  `{ success, error? }`, the answer of every edit but `inbox:update`. */
+export type InboxActionResponse = {
+	success: boolean,
+	error?: string | null,
+};
+
+/**  `InboxAgeDistribution`. */
+export type InboxAgeDistribution = {
+	fresh: number,
+	aging: number,
+	stale: number,
+};
+
+/**  `InboxArchivedEvent`: capture `id` was archived (`inbox:archived`). */
+export type InboxArchivedEvent = {
+	id: string,
+};
+
+/**  A capture was written (`inbox:captured`): the item as the inbox list shows it. */
+export type InboxCapturedEvent = {
+	item: InboxListItemView,
+};
+
+/**  `{ domain, count }`. */
+export type InboxDomainCount = {
+	domain: string,
+	count: number,
+};
+
+/**  A capture was filed (`inbox:filed`): where to and how (`folder`, `note`). */
+export type InboxFiledEvent = {
+	id: string,
+	filedTo: string,
+	filedAction: string,
+};
+
+/**
+ *  The capture fields a job or an edit wrote (`Partial<InboxItem>`). A field the write did not
+ *  touch is absent; Electron sent `processingError: null` and `thumbnailPath: null` on a job's
+ *  success. A field an edit cleared (unarchive, undo file) is `null`.
+ */
+export type InboxItemChanges = {
+	processingStatus?: string | null,
+	processingError?: string | null,
+	thumbnailPath?: string | null,
+	content?: string | null,
+	title?: string | null,
+	modifiedAt?: string | null,
+	viewedAt?: string | null,
+	archivedAt?: string | null,
+	filedAt?: string | null,
+	filedTo?: string | null,
+	filedAction?: string | null,
+	/**  The tags a bulk tag edit asked for, as sent. */
+	tags?: string[] | null,
+	/**  A voice memo's transcript and its status, as a transcription run wrote them. */
+	transcription?: string | null,
+	transcriptionStatus?: string | null,
+};
+
+/**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
+export type InboxItemView = {
+	id: string,
+	type: string,
+	title: string,
+	content: string | null,
+	createdAt: string,
+	modifiedAt: string,
+	filedAt: string | null,
+	filedTo: string | null,
+	filedAction: string | null,
+	snoozedUntil: string | null,
+	snoozeReason: string | null,
+	viewedAt: string | null,
+	archivedAt: string | null,
+	processingStatus: string,
+	/**
+	 *  The core keeps no processing error on the row; a job's error reaches the renderer as
+	 *  `InboxProcessingErrorEvent`.
+	 */
+	processingError: string | null,
+	metadata: Value | null,
+	attachmentPath: string | null,
+	attachmentUrl: string | null,
+	thumbnailPath: string | null,
+	thumbnailUrl: string | null,
+	transcription: string | null,
+	transcriptionStatus: string | null,
+	sourceUrl: string | null,
+	sourceTitle: string | null,
+	captureSource: string | null,
+	tags: string[],
+	isStale: boolean,
+};
+
+/**  `InboxJobListSchema`. */
+export type InboxJobListInput = {
+	itemIds?: string[] | null,
+	statuses?: string[] | null,
+};
+
+/**  Desktop's `InboxJob`. Dates are ISO 8601 in UTC. */
+export type InboxJobView = {
+	id: string,
+	itemId: string,
+	type: string,
+	status: string,
+	runAt: string,
+	attempts: number,
+	maxAttempts: number,
+	/**  The core keeps no job payload or result: always `null`. */
+	payload: Value | null,
+	result: Value | null,
+	lastError: string | null,
+	startedAt: string | null,
+	completedAt: string | null,
+	createdAt: string,
+	updatedAt: string,
+};
+
+/**  `InboxJobsResponse`. */
+export type InboxJobsResponse = {
+	jobs: InboxJobView[],
+};
+
+/**  The link preview `inbox:metadata-complete` carries. */
+export type InboxLinkPreview = {
+	title: string | null,
+	description: string | null,
+	image: string | null,
+	thumbnailPath: string | null,
+};
+
+/**  `InboxListSchema`; an absent field takes desktop's default. */
+export type InboxListInput = {
+	type?: string | null,
+	includeSnoozed?: boolean | null,
+	/**  `created` (default), `modified` or `title`. */
+	sortBy?: string | null,
+	/**  `desc` (default) or `asc`. */
+	sortOrder?: string | null,
+	/**  1..=200, default 50. */
+	limit?: number | null,
+	offset?: number | null,
+};
+
+/**  Desktop's `InboxItemListItem`: the optional fields are absent when the row has none. */
+export type InboxListItemView = {
+	id: string,
+	type: string,
+	title: string,
+	content: string | null,
+	createdAt: string,
+	thumbnailUrl: string | null,
+	sourceUrl: string | null,
+	tags: string[],
+	isStale: boolean,
+	processingStatus: string,
+	duration?: number | null,
+	excerpt?: string | null,
+	pageCount?: number | null,
+	transcription: string | null,
+	transcriptionStatus: string | null,
+	snoozedUntil?: string | null,
+	snoozeReason?: string | null,
+	viewedAt?: string | null,
+	captureSource: string | null,
+	/**  A reminder's `ReminderMetadata`; absent for every other type. */
+	metadata?: Value | null,
+};
+
+/**  `InboxListResponse`. */
+export type InboxListResponse = {
+	items: InboxListItemView[],
+	total: number,
+	hasMore: boolean,
+};
+
+/**  `InboxMetadataCompleteEvent`: the link preview of capture `id` is stored. */
+export type InboxMetadataCompleteEvent = {
+	id: string,
+	metadata: InboxLinkPreview,
+};
+
 /**
  *  Open an inbox item (`inbox-open-item-event`): `memry://open?item=<id>` and, with Step 27
  *  (#3544), a clicked inbox notification.
  */
 export type InboxOpenItemEvent = {
 	itemId: string,
+};
+
+/**
+ *  `InboxProcessingErrorEvent`: a job's last attempt failed. `operation` is one of
+ *  `transcription`, `metadata`, `pdf` and `ocr`; the runner sends `metadata`.
+ */
+export type InboxProcessingErrorEvent = {
+	id: string,
+	operation: string,
+	error: string,
 };
 
 /**  `InboxResultMetadata`. `itemType` is the stored text; the renderer narrows it. */
@@ -3216,6 +4116,76 @@ export type InboxReviewTestResult = {
 export type InboxSnoozeDueEvent = {
 	count: number,
 	items: SnoozeDueItem[],
+};
+
+/**  `InboxSnoozedEvent`: capture `id` was snoozed until `snoozeUntil` (`inbox:snoozed`). */
+export type InboxSnoozedEvent = {
+	id: string,
+	snoozeUntil: string,
+};
+
+/**  Desktop's `InboxStats`. */
+export type InboxStatsView = {
+	totalItems: number,
+	itemsByType: { [key in string]: number },
+	staleCount: number,
+	snoozedCount: number,
+	processedToday: number,
+	capturedToday: number,
+	/**  Minutes. */
+	avgTimeToProcess: number,
+	capturedThisWeek: number,
+	processedThisWeek: number,
+	captureProcessRatio: number | null,
+	ageDistribution: InboxAgeDistribution,
+	oldestItemDays: number,
+	currentStreak: number,
+};
+
+/**  `{ success }`. */
+export type InboxSuccess = {
+	success: boolean,
+};
+
+/**  `SuggestionsResponse`. */
+export type InboxSuggestionsResponse = {
+	suggestions: FilingSuggestionView[],
+};
+
+/**  `{ tag, count }`. */
+export type InboxTagCount = {
+	tag: string,
+	count: number,
+};
+
+/**
+ *  `InboxTranscriptionCompleteEvent`: memo `id` was transcribed to `transcription`
+ *  (`inbox:transcription-complete`, `transcription.ts:362-365`).
+ */
+export type InboxTranscriptionCompleteEvent = {
+	id: string,
+	transcription: string,
+};
+
+/**  One `typeDistribution` entry; `trend` is always `stable`, as desktop answers. */
+export type InboxTypeShare = {
+	type: string,
+	count: number,
+	percentage: number,
+	trend: string,
+};
+
+/**  `InboxUpdateSchema`. */
+export type InboxUpdateInput = {
+	id: string,
+	title?: string | null,
+	content?: string | null,
+};
+
+/**  `InboxUpdatedEvent`: a job wrote these fields of capture `id`. */
+export type InboxUpdatedEvent = {
+	id: string,
+	changes: InboxItemChanges,
 };
 
 export type InheritedFieldsView = {
@@ -3521,6 +4491,16 @@ export type LevelWords = {
  */
 export type LinkPollView = { status: "waiting" } | { status: "rateLimited" } | { status: "linked"; vaults: string[] | null };
 
+/**  The answer of `inbox:preview-link`: a field the page did not give is absent. */
+export type LinkPreviewView = {
+	title: string,
+	domain: string,
+	favicon?: string | null,
+	image?: string | null,
+	description?: string | null,
+	siteName?: string | null,
+};
+
 /**  `WikiLinkResolution`, and `WikiLinkTargetResolution` with `heading`. */
 export type LinkResolutionView = {
 	id: string,
@@ -3585,6 +4565,14 @@ export type LinkingQrView = {
 	expiresAt: number,
 };
 
+/**  `ListArchivedSchema`. */
+export type ListArchivedInput = {
+	search?: string | null,
+	/**  1..=200, default 50. */
+	limit?: number | null,
+	offset?: number | null,
+};
+
 /**
  *  `ListWithPropertiesRequestSchema`: 500 rows from the first when a field is absent.
  *  `properties` is accepted and unused, as in Electron: every property is listed.
@@ -3605,6 +4593,11 @@ export type ListView = {
 	complete?: boolean | null,
 };
 
+export type LoadedConversation = {
+	conversation: ConversationView | null,
+	messages: MessageView[],
+};
+
 /**  The UI language changed (`locale:changed`). */
 export type LocaleChangedEvent = {
 	locale: string,
@@ -3614,6 +4607,17 @@ export type LogLevel = "error" | "warn" | "info" | "verbose" | "debug";
 
 /**  `MatchType`. */
 export type MatchType = "exact" | "prefix" | "fuzzy";
+
+/**  `MemryAssetDescriptor`: one image a canvas shows, as the sidecar carries it. */
+export type MemryAssetDescriptor = {
+	fileId: string,
+	attachmentId: string,
+	contentHash: string,
+	chunkHashes: string[],
+	mimeType: string,
+	sizeBytes: number,
+	filename: string,
+};
 
 /**
  *  A native menu item that the renderer runs as a command was clicked. `command` is the
@@ -3638,6 +4642,19 @@ export type MergeTagView = {
 	retryFinishes: boolean,
 };
 
+export type MessageView = {
+	id: string,
+	conversationId: string,
+	role: string,
+	/**  `MessageContentSchema`: `{ role, data }`. */
+	content: Value,
+	toolCallId: string | null,
+	attachments: Value,
+	status: string,
+	createdAt: number,
+	updatedAt: number,
+};
+
 export type Metrics = {
 	durationMs?: number | null,
 	itemCount?: number | null,
@@ -3647,6 +4664,28 @@ export type Metrics = {
 	retryCount?: number | null,
 	activeSeconds?: number | null,
 	value?: number | null,
+};
+
+/**  `idle` on a launch that migrates nothing. */
+export type MigrationState = "idle" | "running" | "failed" | "done";
+
+export type MigrationStatus = {
+	/**  Grows with every change, so the page drops an answer older than an update it was sent. */
+	seq: number,
+	state: MigrationState,
+	/**  0 to 100. */
+	percent: number,
+	title: string,
+	/**  The phase line while running. */
+	phase: string | null,
+	body: string,
+	note: string | null,
+	/**  The failing check, as Step 37e2's `RunError::check` names it. */
+	check: string | null,
+	/**  The line that names `check` to the user. */
+	checkLine: string | null,
+	/**  The error message, in English like the log. */
+	details: string | null,
 };
 
 /**
@@ -4230,6 +5269,11 @@ export type PortalsUsageChangedEvent = {
 	noteIds: string[],
 };
 
+/**  `PrepareSandboxResponse` (`packages/contracts/src/vault-api.ts:172`). */
+export type PrepareSandboxResponse = {
+	path: string,
+};
+
 /**  `PRESET_KEYS`. */
 export type PresetKey = "person" | "company" | "meeting" | "book";
 
@@ -4256,6 +5300,22 @@ export type PresetOfferView = {
 /**  `PresetOffer.state`. */
 export type PresetState = "add" | "add-fields" | "added";
 
+/**  `ImportPreviewGroup.counts[]`. */
+export type PreviewCount = {
+	labelKey: string,
+	value: number,
+};
+
+/**  `ImportPreviewGroup`: what one file or project would import. */
+export type PreviewGroup = {
+	label: string,
+	counts: PreviewCount[],
+	sampleTitles?: string[] | null,
+	warnings?: ImportText[] | null,
+	/**  Set when the group could not be read; the other groups still preview. */
+	error?: ImportText | null,
+};
+
 /**  `ChangePreviewKindSchema` (`ipc-agent.ts:618`): the picture the approval card draws. */
 export type PreviewKind = "none" | "fields" | "body" | "loss";
 
@@ -4263,6 +5323,12 @@ export type PreviewKind = "none" | "fields" | "body" | "loss";
 export type PreviewTagView = {
 	name: string,
 	color: string,
+};
+
+/**  `ProjectCaptureUrlSchema`. */
+export type ProjectCaptureUrlInput = {
+	projectId: string,
+	url: string,
 };
 
 /**  `ProjectContents['counts']`. */
@@ -4297,6 +5363,22 @@ export type ProjectCreatedEvent = {
 /**  A project was deleted with its tasks (`tasks:project-deleted`). */
 export type ProjectDeletedEvent = {
 	id: string,
+};
+
+/**
+ *  One entry of `ImportFilesToProjectResult.failed`: `path` is empty for a file the copy never
+ *  placed.
+ */
+export type ProjectImportFailure = {
+	path: string,
+	error: string,
+};
+
+/**  `ProjectImportFilesSchema`. */
+export type ProjectImportFilesInput = {
+	projectId: string,
+	sourcePaths: string[],
+	plainChecklists?: boolean | null,
 };
 
 /**  `ProjectLinkItemSchema`; `itemType` is `note`, `calendar_event` or `file`. */
@@ -4574,6 +5656,17 @@ export type ReadwiseCategoriesInput = {
 	tweets: boolean | null,
 	podcasts: boolean | null,
 	supplementals: boolean | null,
+};
+
+/**  `ReadwiseDeletedBook`: a row of the Deleted books list. */
+export type ReadwiseDeletedBook = {
+	/**  `None` for a Reader document that has no v2 book: restore it by `reader_document_id`. */
+	readwiseBookId: number | null,
+	readerDocumentId: string | null,
+	title: string,
+	/**  ISO time the link row went to `note-deleted`. */
+	deletedAt: string,
+	highlightCount: number,
 };
 
 /**  `ReadwiseFolderLayout`. */
@@ -5028,6 +6121,79 @@ export type SandboxInfo = {
 	exists: boolean,
 };
 
+/**  `SavedFilterCreateSchema`. */
+export type SavedFilterCreateInput = {
+	name: string,
+	config: Value,
+	expression?: Value | null,
+};
+
+/**  A saved filter was made (`saved-filters:created`). */
+export type SavedFilterCreatedEvent = {
+	savedFilter: SavedFilterView,
+};
+
+/**  A saved filter was deleted (`saved-filters:deleted`). */
+export type SavedFilterDeletedEvent = {
+	id: string,
+};
+
+/**  `SavedFilterListResponse`. */
+export type SavedFilterListView = {
+	savedFilters: SavedFilterView[],
+};
+
+/**  The envelope of a create or update: `{ success, savedFilter, error? }`. */
+export type SavedFilterMutation = {
+	success: boolean,
+	savedFilter: SavedFilterView | null,
+	error?: string | null,
+};
+
+/**  `SavedFilterReorderSchema`. */
+export type SavedFilterReorderInput = {
+	ids: string[],
+	positions: number[],
+};
+
+/**  The envelope of a delete or reorder: `{ success, error? }`. */
+export type SavedFilterResult = {
+	success: boolean,
+	error?: string | null,
+};
+
+/**
+ *  `SavedFilterUpdateSchema`. A JSON `null` `expression` clears the advanced rules; an absent
+ *  one leaves them alone.
+ */
+export type SavedFilterUpdateInput = {
+	id: string,
+	name?: string | null,
+	config?: Value | null,
+	starred?: boolean | null,
+	expression?: Value | null,
+	position?: number | null,
+};
+
+/**  A saved filter's name, config, star, rules or position changed (`saved-filters:updated`). */
+export type SavedFilterUpdatedEvent = {
+	id: string,
+	savedFilter: SavedFilterView,
+};
+
+/**
+ *  `SavedFilter`. `config` and `expression` are the stored JSON, verbatim; `createdAt` is empty
+ *  for a filter that carries none.
+ */
+export type SavedFilterView = {
+	id: string,
+	name: string,
+	config: Value,
+	expression: Value | null,
+	position: number,
+	createdAt: string,
+};
+
 /**
  *  A scope's saved views. With none saved, `views` is `None` and the renderer shows its
  *  `DEFAULT_VIEW`, given `fieldColumns` (the fields of a tag with fields) as its middle
@@ -5151,6 +6317,25 @@ export type SelectVaultResponse = {
 	errorCode?: string | null,
 };
 
+/**  `SendTurnRequestSchema`. */
+export type SendTurnRequest = {
+	conversationId: string,
+	sourceWindowId: string,
+	text: string,
+	attachments: AttachmentInput[],
+	backendOptions?: AgentBackendOptions | null,
+	permissions?: AgentTurnPermissions | null,
+};
+
+/**  `SendTurnResponseSchema`. */
+export type SendTurnResponse = {
+	ok: boolean,
+	error?: string | null,
+	turnId?: string | null,
+	/**  `turn_in_flight` when another turn holds the conversation. */
+	reason?: string | null,
+};
+
 /**  Why the session ended (`SessionExpiredReason`); sync reports only a refused refresh. */
 export type SessionExpiredReason = "refresh_rejected";
 
@@ -5217,6 +6402,12 @@ export type SimilarNotesResponse = {
 /**  `NoteSizeClass`. */
 export type SizeClass = "note" | "large-file";
 
+/**  `ImportSkippedGroup`: skipped items of one reason. */
+export type SkippedGroup = {
+	reason: ImportText,
+	count: number,
+};
+
 export type SkippedKind = "code" | "table" | "image" | "callout" | "embed" | "other";
 
 /**
@@ -5239,6 +6430,30 @@ export type SnoozeDueItem = {
 	pageCount?: number | null,
 	transcription: string | null,
 	transcriptionStatus: string | null,
+};
+
+/**
+ *  `SnoozeInput`. Desktop checks it by hand, not with `SnoozeSchema`: a missing or empty
+ *  `itemId` or `snoozeUntil` answers `success: false`.
+ */
+export type SnoozeInput = {
+	itemId?: string | null,
+	snoozeUntil?: string | null,
+	reason?: string | null,
+};
+
+/**  `SnoozedItem`: a row of `getSnoozedItems`. Dates are ISO 8601 in UTC. */
+export type SnoozedItemView = {
+	id: string,
+	type: string,
+	title: string,
+	content: string | null,
+	createdAt: string,
+	snoozedUntil: string,
+	snoozeReason: string | null,
+	thumbnailUrl: string | null,
+	sourceUrl: string | null,
+	tags: string[],
 };
 
 export type SortOrder = "asc" | "desc";
@@ -5413,6 +6628,45 @@ export type StreakView = {
 	lastEntryDate: string | null,
 };
 
+/**
+ *  The per-token and turn-scoped events, for the windows that show the conversation only
+ *  (`AgentEventSchema`'s deltas and tool calls). They carry text, arguments and results.
+ */
+export type StreamEvent = { kind: "assistant_text_delta"; conversationId: string; messageId: string; text: string } | { kind: "assistant_reasoning_delta"; conversationId: string; messageId: string; text: string } | { kind: "tool_call_started"; conversationId: string; toolCallId: string; name: string; args: Value } | { kind: "tool_call_completed"; conversationId: string; toolCallId: string; result: Value } | { kind: "tool_call_failed"; conversationId: string; toolCallId: string; error: AgentEventError };
+
+/**  `SuggestedNote`. */
+export type SuggestedNoteView = {
+	id: string,
+	title: string,
+	snippet: string,
+	emoji: string | null,
+};
+
+/**  `FilingSuggestion.destination`: a folder carries `path`, a note `noteId` and `noteTitle`. */
+export type SuggestionDestination = {
+	/**  `folder`, `note`, or the action a filing-history pattern recorded. */
+	type: string,
+	path?: string | null,
+	noteId?: string | null,
+	noteTitle?: string | null,
+};
+
+/**  `sync:attachment-materialized`: a download of the note's attachment landed. */
+export type SyncAttachmentMaterializedEvent = {
+	noteId: string,
+};
+
+/**
+ *  `sync:attachment-upload-failed`: an attachment of the note failed to download, or will not
+ *  upload. `errorCategory` is sent only for a file over the plan's limit (`file_too_large`).
+ */
+export type SyncAttachmentUploadFailedEvent = {
+	noteId: string,
+	diskPath: string,
+	error: string,
+	errorCategory?: SyncErrorCategory,
+};
+
 /**  `sync:certificate-pin-failed`: the sync host's certificate matches none of its pins. */
 export type SyncCertificatePinFailedEvent = {
 	hostname: string,
@@ -5565,6 +6819,14 @@ export type SyncStatusValue = "idle" | "syncing" | "offline" | "error" | "local_
 
 /**  The open vault's binding changed (`sync:vault-binding-changed`). */
 export type SyncVaultBindingChangedEvent = VaultBindingState;
+
+/**
+ *  The master key cannot decrypt the account's data: the user must restore it with the recovery
+ *  phrase (`sync:vault-recovery-needed`, `VaultRecoveryNeededEvent`).
+ */
+export type SyncVaultRecoveryNeededEvent = {
+	reason: VaultRecoveryReason,
+};
 
 /**  One record of a [`SyncItemSyncedEvent`]. */
 export type SyncedItem = {
@@ -6114,6 +7376,20 @@ export type ToolCall = {
 	args: Value,
 };
 
+/**
+ *  `inbox:track-suggestion`'s input, the renderer's object the preload spreads into Electron's
+ *  positional arguments; the tag lists default to empty there too.
+ */
+export type TrackSuggestionInput = {
+	itemId: string,
+	itemType: string,
+	suggestedTo: string,
+	actualTo: string,
+	confidence: number | null,
+	suggestedTags?: string[] | null,
+	actualTags?: string[] | null,
+};
+
 /**  `TranscriptionResult`. */
 export type TranscriptionResult = {
 	success: boolean,
@@ -6129,6 +7405,9 @@ export type TriggerSyncResult = {
 	reason?: SyncNowBlockedReason | null,
 	error?: string | null,
 };
+
+/**  How a turn ended. */
+export type TurnOutcome = "completed" | "cancelled" | "error";
 
 /**  `UndoTagTemplateResponse.status`. */
 export type UndoStatus = "restored" | "stale";
@@ -6248,6 +7527,13 @@ export type UpdateSyncedSettingResult = {
 export type UpdaterStateChangedEvent = AppUpdateState;
 
 export type UpdaterStatus = "unavailable" | "idle" | "checking" | "available" | "downloading" | "downloaded" | "installing" | "up-to-date" | "error";
+
+/**  `CanvasUploadAssetResponse`. */
+export type UploadedAsset = {
+	ref: string,
+	descriptor: MemryAssetDescriptor,
+	deduped: boolean,
+};
 
 /**  `kind: 'url'` of `CalendarProviderConnectionSchema`. */
 export type UrlConnectionInput = {
@@ -6470,9 +7756,14 @@ export type VaultMergeTarget = {
  *    again. Electron would have crossed each into a note; here they stay days until the user
  *    renames them back or turns them into notes (`journal::cross`). `path` is the file's,
  *    absolute.
+ *  - `electronNotImported`: the vault's core is the empty one an earlier build created over
+ *    Electron's data on a machine with nothing to import it from (#6138), so no file is a note.
+ *    Its action re-imports the vault from its folder
+ *    (`electron_import::orchestrator::reimport`), unless `createdHere`: the core holds rows
+ *    the user made or queued there, which a re-import would hide, so it offers none.
  *  - `more` says a list notice had more items than [`LISTED`].
  */
-export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean };
+export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
 
 /**  The open vault's notices, as a window reads them. */
 export type VaultNoticeList = {
@@ -6489,6 +7780,9 @@ export type VaultNoticeList = {
  *  reads `vault_notices_list`.
  */
 export type VaultNoticesChangedEvent = null;
+
+/**  `VaultRecoveryNeededEvent['reason']` (`packages/contracts/src/ipc-events.ts:250`). */
+export type VaultRecoveryReason = "vault-key-mismatch" | "master-key-missing";
 
 export type VaultStatus = {
 	isOpen: boolean,

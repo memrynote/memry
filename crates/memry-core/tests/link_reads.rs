@@ -517,6 +517,7 @@ fn a_renames_sources_are_its_resolved_rows_and_unresolved_ones_under_an_old_name
         title: title.to_owned(),
         folder: folder.map(str::to_owned),
         markdown: true,
+        file_stem: None,
     };
     let sources = |from: &LinkNames| link_reads::rewrite_sources(&index, "n1", from).unwrap();
     keyed_link(&index, "resolved", Some("n1"), "Anything");
