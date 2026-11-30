@@ -64,26 +64,6 @@
       "factor": 1.25,
       "machine": "reference-mac",
       "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:676 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
-    },
-    {
-      "id": "query-tasks-all-view",
-      "producer": "vault_queries",
-      "metric": "tasks: all view",
-      "unit": "ms",
-      "baseline": 0.74,
-      "factor": 1.25,
-      "machine": "reference-mac",
-      "source": "Electron tasks p50, apps/docs/src/architecture/local-storage.md:676 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
-    },
-    {
-      "id": "query-inbox-list",
-      "producer": "vault_queries",
-      "metric": "inbox: list",
-      "unit": "ms",
-      "baseline": 0.18,
-      "factor": 1.25,
-      "machine": "reference-mac",
-      "source": "Electron inbox p50, apps/docs/src/architecture/local-storage.md:676 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
     }
   ]
 }

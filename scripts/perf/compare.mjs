@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // The performance budget gate (Step 41, #3558): applies `perf/budgets.json` to the outputs of the
-// Step 40 producers and exits 1 when a budgeted metric is over its limit or absent.
+// Step 40 producers and exits 1 when a budget of the machine cannot be checked or is missed: a
+// metric over its limit, absent, missing from a run, or a producer with no reader or no input.
 //
-// Inputs (pass the ones you ran):
+// Inputs (each producer a budget of the machine names must be passed):
 //   --launch <file>   the report `pnpm bench:launch` writes (`.perf/launch-bench-<time>.json`);
-//                     the value is the metric's `summary` median, and every run must be tier 3.
+//                     the value is the median over `runs`, every run must be tier 3 and have it.
 //   --queries <file>  the stdout of `pnpm bench:queries` (`vault_queries`); the value is the p50.
 // `--machine` names where the producers ran; only that machine's budgets apply.
 
@@ -12,6 +13,8 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+
+import { METRICS, median } from '../launch-bench.mjs'
 
 const BUDGETS_PATH = fileURLToPath(new URL('../../perf/budgets.json', import.meta.url))
 const USAGE =
@@ -22,17 +25,28 @@ const PACKAGED_TIER = 'packaged'
 const QUERY_TABLE_TITLE = 'vault_queries:'
 const QUERY_ROW_PATTERN = /^(.+?)\s+(\d+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)$/
 
+// A reader maps each metric to its value, or to a string saying why the value is absent.
 function readLaunch(file) {
   const report = JSON.parse(readFileSync(file, 'utf8'))
-  if (!Array.isArray(report.runs) || report.runs.length === 0 || !Array.isArray(report.summary)) {
-    throw new Error(`${file} is not a launch-bench report (no runs or summary)`)
+  if (!Array.isArray(report.runs) || report.runs.length === 0) {
+    throw new Error(`${file} is not a launch-bench report (no runs)`)
   }
   const notPackaged = report.runs.filter((run) => run.tier !== PACKAGED_TIER)
   if (notPackaged.length > 0) {
     const runs = notPackaged.map((run) => `run ${run.run} is ${run.tier}`).join(', ')
     throw new Error(`${file}: ${runs}; launch budgets apply to a packaged (tier 3) build`)
   }
-  return new Map(report.summary.map((row) => [row.key, row.median]))
+  // Not the report's `summary`: its median skips a run without the metric (`median` drops nulls).
+  return new Map(
+    METRICS.map(({ key, read }) => {
+      const samples = report.runs.map(read)
+      const missing = samples.filter((value) => !Number.isFinite(value)).length
+      return [
+        key,
+        missing === 0 ? median(samples) : `missing from ${missing} of ${samples.length} runs in`
+      ]
+    })
+  )
 }
 
 function readQueries(file) {
@@ -53,7 +67,10 @@ function readQueries(file) {
   return values
 }
 
-const READERS = { 'launch-bench': readLaunch, vault_queries: readQueries }
+const PRODUCERS = {
+  'launch-bench': { option: 'launch', read: readLaunch },
+  vault_queries: { option: 'queries', read: readQueries }
+}
 
 // Rounded so a float product (0.18 * 1.25 = 0.22499999999999998) does not fail an equal value.
 export function limitOf(budget) {
@@ -64,19 +81,25 @@ function format(value) {
   return String(Number(value.toFixed(3)))
 }
 
-/** One row per budget of `machine`: `pass`, `fail`, `absent`, or `not run` (no input given). */
+/**
+ * One row per budget of `machine`: `pass`, or a failure: `fail`, `absent`, `no reader` (unknown
+ * producer) or `not run` (its input not passed).
+ */
 function evaluate(budgets, machine, outputs) {
   return budgets
     .filter((budget) => budget.machine === machine)
     .map((budget) => {
       const limit = limitOf(budget)
+      if (!Object.hasOwn(PRODUCERS, budget.producer)) {
+        return { budget, limit, value: null, result: 'no reader' }
+      }
       const values = outputs[budget.producer]
       if (values === undefined) {
         return { budget, limit, value: null, result: 'not run' }
       }
       const value = values.get(budget.metric)
       if (!Number.isFinite(value)) {
-        return { budget, limit, value: null, result: 'absent' }
+        return { budget, limit, value: null, result: 'absent', reason: value }
       }
       return { budget, limit, value, result: value <= limit ? 'pass' : 'fail' }
     })
@@ -96,15 +119,32 @@ function table(rows) {
   return lines.join('\n')
 }
 
-function misses(rows, inputs) {
-  return rows
-    .filter((row) => row.result === 'fail' || row.result === 'absent')
-    .map(({ budget, limit, value, result }) => {
-      const budgetText = `${limit} ${budget.unit} (${budget.id})`
-      return result === 'absent'
-        ? `${budget.metric} (${budget.producer}) is absent from ${inputs[budget.producer]}; its budget is ${budgetText}`
-        : `${budget.metric} (${budget.producer}) is ${format(value)} ${budget.unit}, over its budget of ${budgetText}`
-    })
+function miss({ budget, limit, value, result, reason }, inputs) {
+  const name = `${budget.metric} (${budget.producer})`
+  const budgetText = `${limit} ${budget.unit} (${budget.id})`
+  if (result === 'fail') {
+    return `${name} is ${format(value)} ${budget.unit}, over its budget of ${budgetText}`
+  }
+  if (result === 'absent') {
+    return `${name} is ${reason ?? 'absent from'} ${inputs[budget.producer]}; its budget is ${budgetText}`
+  }
+  if (result === 'no reader') {
+    return `${name} cannot be checked: compare.mjs has no reader for producer "${budget.producer}"; its budget is ${budgetText}`
+  }
+  return `${name} was not checked: no --${PRODUCERS[budget.producer].option} input was passed; its budget is ${budgetText}`
+}
+
+/** The gate over `budgets` for `machine`, given input files keyed by producer. */
+export function check(budgets, machine, inputs) {
+  const outputs = {}
+  for (const [producer, file] of Object.entries(inputs)) {
+    if (file !== undefined) {
+      outputs[producer] = PRODUCERS[producer].read(path.resolve(file))
+    }
+  }
+  const rows = evaluate(budgets, machine, outputs)
+  const failures = rows.filter((row) => row.result !== 'pass').map((row) => miss(row, inputs))
+  return { table: table(rows), failures }
 }
 
 function main(argv) {
@@ -116,7 +156,9 @@ function main(argv) {
       queries: { type: 'string' }
     }
   })
-  const inputs = { 'launch-bench': values.launch, vault_queries: values.queries }
+  const inputs = Object.fromEntries(
+    Object.entries(PRODUCERS).map(([producer, { option }]) => [producer, values[option]])
+  )
   if (values.machine === undefined || Object.values(inputs).every((file) => file === undefined)) {
     throw new Error(USAGE)
   }
@@ -125,15 +167,8 @@ function main(argv) {
     throw new Error(`perf/budgets.json has no budget for machine "${values.machine}"`)
   }
 
-  const outputs = {}
-  for (const [producer, file] of Object.entries(inputs)) {
-    if (file !== undefined) {
-      outputs[producer] = READERS[producer](path.resolve(file))
-    }
-  }
-  const rows = evaluate(budgets, values.machine, outputs)
-  console.log(table(rows))
-  const failures = misses(rows, inputs)
+  const { table: report, failures } = check(budgets, values.machine, inputs)
+  console.log(report)
   for (const failure of failures) {
     console.error(`perf gate: ${failure}`)
   }

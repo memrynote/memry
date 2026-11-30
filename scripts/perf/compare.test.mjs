@@ -7,7 +7,7 @@ import { after, describe, it } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 import { summarize } from '../launch-bench.mjs'
-import { limitOf } from './compare.mjs'
+import { check, limitOf } from './compare.mjs'
 
 const COMPARE = fileURLToPath(new URL('./compare.mjs', import.meta.url))
 const BUDGETS = fileURLToPath(new URL('../../perf/budgets.json', import.meta.url))
@@ -66,13 +66,13 @@ describe('perf budget gate', () => {
     const queries = queriesOutput('fast', FAST_QUERIES)
     const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
     assert.equal(result.status, 0, result.stderr)
-    assert.equal(result.stdout.match(/\| pass \|$/gm)?.length, 9, result.stdout)
+    assert.equal(result.stdout.match(/\| pass \|$/gm)?.length, 7, result.stdout)
   })
 
   it('fails naming the metric, its value and its budget', () => {
     const slow = { ...FAST_RUN, renderer: { noteReadableMs: 1600 } }
     const launch = launchReport('slow', [slow, slow, FAST_RUN])
-    const queries = queriesOutput('slow', { ...FAST_QUERIES, 'inbox: list': 0.3 })
+    const queries = queriesOutput('slow', { ...FAST_QUERIES, 'search: two words': 11 })
     const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
     assert.equal(result.status, 1)
     assert.match(
@@ -81,22 +81,66 @@ describe('perf budget gate', () => {
     )
     assert.match(
       result.stderr,
-      /inbox: list \(vault_queries\) is 0\.3 ms, over its budget of 0\.225 ms/
+      /search: two words \(vault_queries\) is 11 ms, over its budget of 10\.9375 ms/
     )
   })
 
   it('fails when a budgeted metric is absent from the output', () => {
     const noMark = { ...FAST_RUN, renderer: { noteReadableMs: null } }
     const launch = launchReport('no-mark', [noMark, noMark])
-    const { 'tasks: all view': _dropped, ...withoutTasks } = FAST_QUERIES
-    const queries = queriesOutput('no-tasks', withoutTasks)
+    const { 'search: two words': _dropped, ...withoutTwoWords } = FAST_QUERIES
+    const queries = queriesOutput('no-two-words', withoutTwoWords)
     const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
     assert.equal(result.status, 1)
     assert.match(
       result.stderr,
-      /renderer_note_readable_ms \(launch-bench\) is absent from .*no-mark\.json/
+      /renderer_note_readable_ms \(launch-bench\) is missing from 2 of 2 runs in .*no-mark\.json/
     )
-    assert.match(result.stderr, /tasks: all view \(vault_queries\) is absent from .*no-tasks\.txt/)
+    assert.match(
+      result.stderr,
+      /search: two words \(vault_queries\) is absent from .*no-two-words\.txt/
+    )
+  })
+
+  it('fails a launch metric that one run lacks, whatever the other runs measured', () => {
+    const noMark = { ...FAST_RUN, renderer: { noteReadableMs: null } }
+    const launch = launchReport('one-mark', [FAST_RUN, noMark, noMark, noMark, noMark])
+    const queries = queriesOutput('one-mark', FAST_QUERIES)
+    const result = gate('--machine', 'reference-mac', '--launch', launch, '--queries', queries)
+    assert.equal(result.status, 1, result.stdout)
+    assert.match(
+      result.stderr,
+      /renderer_note_readable_ms \(launch-bench\) is missing from 4 of 5 runs in .*one-mark\.json/
+    )
+  })
+
+  it('fails every budget whose input was not passed', () => {
+    const queries = queriesOutput('queries-only', FAST_QUERIES)
+    const result = gate('--machine', 'reference-mac', '--queries', queries)
+    assert.equal(result.status, 1, result.stdout)
+    assert.equal(result.stderr.match(/was not checked: no --launch input was passed/g)?.length, 5)
+    assert.match(
+      result.stderr,
+      /renderer_note_readable_ms \(launch-bench\) was not checked: no --launch input was passed; its budget is 1500 ms \(cold-start-note-readable\)/
+    )
+  })
+
+  it('fails a budget whose producer the gate has no reader for', () => {
+    const { budgets } = JSON.parse(readFileSync(BUDGETS, 'utf8'))
+    const renamed = budgets.map((budget) =>
+      budget.producer === 'vault_queries' ? { ...budget, producer: 'vault-queries' } : budget
+    )
+    const launch = launchReport('renamed-producer', [FAST_RUN])
+    const queries = queriesOutput('renamed-producer', FAST_QUERIES)
+    const { failures } = check(renamed, 'reference-mac', {
+      'launch-bench': launch,
+      vault_queries: queries
+    })
+    assert.equal(failures.length, 2, failures.join('\n'))
+    assert.match(
+      failures[0],
+      /^search: one word \(vault-queries\) cannot be checked: compare\.mjs has no reader for producer "vault-queries"/
+    )
   })
 
   it('refuses a launch report with a run that is not a packaged build', () => {
@@ -126,9 +170,7 @@ describe('perf budget gate', () => {
       'launch-vault-open-ready': 500,
       'launch-renderer-loaded': 700,
       'query-search-one-word': 10.9375,
-      'query-search-two-words': 10.9375,
-      'query-tasks-all-view': 0.925,
-      'query-inbox-list': 0.225
+      'query-search-two-words': 10.9375
     })
   })
 })
