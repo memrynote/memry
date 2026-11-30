@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
+use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::chat::{
     AgentBackendId, BackendEvent, BackendEvents, BackendRun, ChatBackend, ChatBackends,
     StreamTargets,
@@ -22,7 +23,7 @@ use memry_desktop::agent::runtime::{
 use memry_desktop::agent::store::gate::EntitlementGate;
 use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::session::at_rest_key::AtRestKeys;
-use memry_desktop::session::{OpenSource, Session};
+use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_tauri::commands::agent_chat::*;
 use memry_tauri::events::{
     AgentConversationUpdatedEvent, AgentConversationsChangedEvent, AgentMessageUpsertedEvent,
@@ -33,7 +34,7 @@ use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
 use tauri::test::{INVOKE_KEY, MockRuntime, get_ipc_response};
 use tauri::webview::InvokeRequest;
-use tauri::{Listener, Manager};
+use tauri::{AppHandle, Listener, Manager};
 use tauri_specta::{ErrorHandlingMode, Event, collect_commands};
 use tokio::sync::{broadcast, watch};
 
@@ -67,6 +68,8 @@ struct Fake {
     runs: Mutex<Vec<BackendRun>>,
     /// The open vault's tool registry.
     registry: Mutex<Option<Arc<ToolRegistry>>>,
+    /// What each [`Script::Write`] call answered.
+    results: Arc<Mutex<Vec<Value>>>,
 }
 
 #[async_trait]
@@ -86,8 +89,11 @@ impl ChatBackend for Fake {
                     .unwrap()
                     .clone()
                     .expect("an open vault");
+                let results = Arc::clone(&self.results);
                 Box::pin(futures_util::stream::once(async move {
                     let result = registry.call(tool, args.as_object().cloned(), &ctx).await;
+                    let answer = serde_json::to_value(&result).unwrap();
+                    results.lock().unwrap().push(answer);
                     delta(if result.is_error == Some(true) {
                         "refused"
                     } else {
@@ -124,7 +130,7 @@ pub(crate) struct Chat {
     fake: Arc<Fake>,
     notices: Log,
     streams: Log,
-    cards: Arc<Mutex<Vec<AgentEvent>>>,
+    pub(crate) cards: Arc<Mutex<Vec<AgentEvent>>>,
     writes: Arc<Writes>,
 }
 
@@ -135,6 +141,22 @@ fn chat() -> Chat {
 /// [`chat`] whose turns run on the backends `backends` builds, when it builds them, instead of
 /// the fake model.
 pub(crate) fn chat_with(
+    backends: impl FnOnce(&Arc<AgentService>, &Session) -> Option<Arc<dyn ChatBackends>>,
+) -> Chat {
+    chat_on(None, backends)
+}
+
+/// The tools of the open vault's agent, built from the app, the vault and the device store.
+pub(crate) type Tools = Box<
+    dyn Fn(&AppHandle<MockRuntime>, &OpenVault, Arc<dyn SecureStore>) -> Arc<dyn VaultToolHost>
+        + Send
+        + Sync,
+>;
+
+/// [`chat_with`] whose agent calls the tools `tools` builds, when given, instead of recording
+/// each write in [`Writes`].
+pub(crate) fn chat_on(
+    tools: Option<Tools>,
     backends: impl FnOnce(&Arc<AgentService>, &Session) -> Option<Arc<dyn ChatBackends>>,
 ) -> Chat {
     let commands = tauri_specta::Builder::<MockRuntime>::new()
@@ -160,6 +182,7 @@ pub(crate) fn chat_with(
     let writes = Arc::new(Writes::default());
     let (agent_fake, agent_cards, agent_writes) =
         (Arc::clone(&fake), Arc::clone(&cards), Arc::clone(&writes));
+    let (tools_app, tools_store) = (app.clone(), mocked.store.clone());
     let service = AgentService::new(Arc::new(move |open| {
         let store = AgentStore::open(
             StoreParts {
@@ -181,7 +204,11 @@ pub(crate) fn chat_with(
             },
             track: Arc::new(|_| {}),
         });
-        let registry = Arc::new(ToolRegistry::new(agent_writes.clone()));
+        let tool_host: Arc<dyn VaultToolHost> = match &tools {
+            Some(tools) => tools(&tools_app, open, tools_store.clone()),
+            None => agent_writes.clone(),
+        };
+        let registry = Arc::new(ToolRegistry::new(tool_host));
         *agent_fake.registry.lock().unwrap() = Some(Arc::clone(&registry));
         Some(VaultAgent::new(open.vault_id.clone(), registry, Arc::new(host)).with_store(store))
     }));
@@ -293,7 +320,7 @@ impl Chat {
     }
 
     /// The id of the first approval card raised.
-    fn card(&self) -> String {
+    pub(crate) fn card(&self) -> String {
         let card = |chat: &Self| {
             chat.cards
                 .lock()
@@ -316,7 +343,7 @@ impl Chat {
         agent.gate().pending_approval(card).is_some()
     }
 
-    fn approve(&self, conversation: &str, card: &str) {
+    pub(crate) fn approve(&self, conversation: &str, card: &str) {
         let answer = self.invoke(
             "agent_approve_tool",
             json!({
@@ -346,6 +373,11 @@ impl Chat {
             InvokeResponseBody::Json(json) => serde_json::from_str(&json).unwrap(),
             InvokeResponseBody::Raw(_) => panic!("channel data came as raw bytes"),
         })
+    }
+
+    /// What each [`Script::Write`] call answered, oldest first.
+    pub(crate) fn results(&self) -> Vec<Value> {
+        self.fake.results.lock().unwrap().clone()
     }
 
     pub(crate) fn messages(&self, conversation: &str) -> Vec<Value> {

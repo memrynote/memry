@@ -16,6 +16,8 @@ mod agent_backends;
 mod agent_chat;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
+#[path = "agent_tools.rs"]
+mod agent_tools;
 #[path = "ai_inline.rs"]
 mod ai_inline;
 #[path = "ai_structured.rs"]
