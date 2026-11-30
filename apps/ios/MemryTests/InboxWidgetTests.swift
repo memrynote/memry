@@ -91,6 +91,27 @@ struct InboxWidgetTests {
         }
     }
 
+    /// A quiet Inbox writes the same bytes every pass. The app writes at t0
+    /// and again six days later with nothing changed; an hour past t0 + 7 days
+    /// the widget still shows the page.
+    @Test("an Inbox unchanged for a week is not stale while the app keeps writing it")
+    func quietInboxStaysFresh() throws {
+        let group = try TemporaryGroup()
+        func snapshot(at date: Date) -> InboxSnapshot {
+            var file = schemaOneSnapshot
+            file.writtenAt = date
+            return file
+        }
+        try group.store.write(snapshot(at: written))
+        try group.store.write(snapshot(at: written.addingTimeInterval(6 * 86_400)))
+
+        let entry = InboxTimeline.entry(
+            .all, file: group.store.read(InboxSnapshot.self), meta: meta(),
+            at: written.addingTimeInterval(7 * 86_400 + 3_600)
+        )
+        #expect(page(entry)?.waiting == 2, "the widget went stale: \(entry.state)")
+    }
+
     @Test("no meta, another vault's file, an unknown schema or no file draw Open Memry; Inbox off draws module off")
     func states() {
         func state(_ file: SnapshotRead<InboxSnapshot>, _ meta: SnapshotRead<WidgetMeta>) -> WidgetState<InboxPage> {
