@@ -52,7 +52,7 @@ struct TasksWidgetView: View {
         if !page.showContent || page.list.openCount == 0 {
             Spacer(minLength: 0)
             if page.list.openCount == 0 {
-                Text(TasksCopy.allCaughtUp)
+                Text(page.noOpenTitle)
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
                     .layoutPriority(2)
@@ -168,7 +168,7 @@ private struct TasksRectangularView: View {
                 Text(TasksWidgetCopy.openCount(page.list.openCount)).font(Tokens.Typography.caption.font)
             }
             if page.list.openCount == 0 {
-                Text(TasksCopy.allCaughtUp).font(Tokens.Typography.caption.font)
+                Text(page.noOpenTitle).font(Tokens.Typography.caption.font)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

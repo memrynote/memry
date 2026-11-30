@@ -9,12 +9,17 @@ struct WidgetMetaExporter: WidgetSnapshotExporter {
     /// Every kind follows the module switches and the accent.
     let kinds = [WidgetKind.quickActions, WidgetKind.quickAction, WidgetKind.tasks, WidgetKind.taskProgress]
 
-    func build(_ context: WidgetExportContext) throws -> WidgetMeta {
-        let settings = try context.vault.settings(store: context.secureStore)
-        let accent = try settings.get(path: SyncedPath.accent)
-        let weekStart = try settings.get(path: "calendar.weekStartDay")
+    func build(_ context: WidgetExportContext) async throws -> WidgetMeta {
+        let (vaultId, accent, weekStart) = try await context.executor.run {
+            let settings = try context.vault.settings(store: context.secureStore)
+            return (
+                context.vault.id(),
+                try settings.get(path: SyncedPath.accent),
+                try settings.get(path: "calendar.weekStartDay")
+            )
+        }
         return WidgetMeta(
-            vaultId: context.vault.id(),
+            vaultId: vaultId,
             writtenAt: context.now,
             features: context.device.features,
             calendarWeekStartsOn: CalendarStore.weekStartsOn(setting: weekStart),

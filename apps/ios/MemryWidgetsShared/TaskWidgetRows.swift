@@ -2,7 +2,8 @@ import SwiftUI
 import WidgetKit
 
 // #4923. The row, section header and footer every list widget reuses. The
-// title is vault text: `privacySensitive()`, so a locked device redacts it.
+// title is vault text: `privacySensitive()`, so a locked device redacts it,
+// and VoiceOver does not read it there either.
 // Colours come from `Tokens.Task`, and each pairs with text (DESIGN.md).
 
 /// One task: a circle in its priority's colour, the title on one line and the
@@ -14,6 +15,7 @@ struct TaskWidgetRow: View {
     var stacksDue = false
     /// On the Lock Screen the title takes the system's style, not the app's.
     var isAccessory = false
+    @Environment(\.redactionReasons) private var redactions
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
@@ -33,8 +35,14 @@ struct TaskWidgetRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(row.title ?? "")
+        .accessibilityLabel(Self.accessibilityTitle(row, redactions: redactions))
         .accessibilityValue(dueDescription)
+    }
+
+    /// The title as VoiceOver reads it: nothing where a locked device
+    /// redacts it, because a label is not redacted with the view it names.
+    static func accessibilityTitle(_ row: TasksSnapshot.Row, redactions: RedactionReasons) -> String {
+        redactions.contains(.privacy) ? "" : row.title ?? ""
     }
 
     /// The due label as VoiceOver reads it, or nothing.
@@ -122,7 +130,8 @@ struct TaskWidgetProgressFooter: View {
 }
 
 /// The open rows of a page that fit: the most rows whose height fits, never
-/// smaller text. On Today and Next 7 the leading overdue rows get their header.
+/// smaller text. On Today and Next 7 the leading overdue rows get the Overdue
+/// header and the rows after them the list's, as the page's sections do.
 struct TaskWidgetRowStack: View {
     let page: TasksPage
     let limit: Int
@@ -131,6 +140,7 @@ struct TaskWidgetRowStack: View {
     /// Medium and up: the Overdue header, and each row a link to its task.
     /// Small has one link for the whole tile.
     var isInteractive = true
+    @Environment(\.redactionReasons) private var redactions
 
     var body: some View {
         ViewThatFits(in: .vertical) {
@@ -155,9 +165,14 @@ struct TaskWidgetRowStack: View {
 
     private func columnView(_ rows: [(id: String, row: TasksSnapshot.Row)], offset: Int) -> some View {
         VStack(alignment: .leading, spacing: spacing) {
+            // A later column that opens mid-section keeps a header's height,
+            // so its rows sit level with the first column's.
+            if isInteractive, offset > 0, page.list.overdue > 0, header(before: offset) == nil {
+                TaskWidgetSectionHeader(title: TasksCopy.overdueGroup).hidden().accessibilityHidden(true)
+            }
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
-                if isInteractive, offset + index == 0, page.list.overdue > 0 {
-                    TaskWidgetSectionHeader(title: TasksCopy.overdueGroup, color: Tokens.Task.dueOverdue.color)
+                if isInteractive, let header = header(before: offset + index) {
+                    TaskWidgetSectionHeader(title: header.title, color: header.color)
                 }
                 if isInteractive {
                     Link(destination: AppLink(destination: .task(id: item.id), vaultId: page.vaultId).url) {
@@ -166,7 +181,7 @@ struct TaskWidgetRowStack: View {
                     // The link is the element, so VoiceOver and SpringBoard
                     // read the row as a link.
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(item.row.title ?? "")
+                    .accessibilityLabel(TaskWidgetRow.accessibilityTitle(item.row, redactions: redactions))
                     .accessibilityValue(TaskWidgetRow(row: item.row, page: page).dueDescription)
                     .accessibilityAddTraits(.isLink)
                 } else {
@@ -174,5 +189,16 @@ struct TaskWidgetRowStack: View {
                 }
             }
         }
+    }
+
+    /// The header over row `index`: Overdue over the leading overdue rows and
+    /// the list's title over the first row after them (the page's
+    /// `flatSections`); none without overdue rows.
+    private func header(before index: Int) -> (title: String, color: Color)? {
+        let overdue = page.list.overdue
+        guard overdue > 0 else { return nil }
+        if index == 0 { return (TasksCopy.overdueGroup, Tokens.Task.dueOverdue.color) }
+        if index == overdue { return (page.key.title, Tokens.Text.secondary.color) }
+        return nil
     }
 }

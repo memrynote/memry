@@ -52,6 +52,9 @@ struct TasksPage: Equatable {
     /// No task in the list, open or done.
     var isEmpty: Bool { list.openCount == 0 && list.doneCount == 0 }
 
+    /// What the list says with no open task left but some done.
+    var noOpenTitle: String { key == .today ? TasksCopy.allCaughtUp : key.emptyTitle }
+
     /// The open rows the file holds, in order.
     var openRows: [(id: String, row: TasksSnapshot.Row)] {
         list.rows.compactMap { id in tasks[id].map { (id, $0) } }
@@ -136,18 +139,22 @@ enum TasksTimeline {
         return TasksEntry(date: date, key: key, state: state)
     }
 
-    /// Each local midnight after `now` whose day the file covers, then the
-    /// first one it does not, where the widget turns stale.
+    /// The start of each local day after `now` that the file covers, then of
+    /// the first one it does not, where the widget turns stale. Each start is
+    /// found from noon of `now`'s day, never from the previous start, so a
+    /// daylight-saving change that skips midnight (the day starts at 01:00)
+    /// moves that day's start alone.
     static func midnights(after now: Date, days: [TasksSnapshot.Day], zone: TimeZone) -> [Date] {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         let covered = Set(days.map(\.date))
+        let noon = calendar.startOfDay(for: now).addingTimeInterval(12 * 3600)
         var result: [Date] = []
-        var next = calendar.startOfDay(for: now)
-        while let midnight = calendar.date(byAdding: .day, value: 1, to: next) {
-            result.append(midnight)
-            next = midnight
-            if !covered.contains(TaskDates.key(midnight, zone: zone)) { break }
+        for offset in 1 ... days.count + 1 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: noon) else { break }
+            let start = calendar.startOfDay(for: day)
+            result.append(start)
+            if !covered.contains(TaskDates.key(start, zone: zone)) { break }
         }
         return result
     }

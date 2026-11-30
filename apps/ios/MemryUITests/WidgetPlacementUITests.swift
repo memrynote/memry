@@ -106,7 +106,7 @@ final class WidgetPlacementUITests: XCTestCase {
     }
 
     /// #4923. The medium Tasks tile lists the seeded Today in the app's order
-    /// under its Overdue header; its header opens Today, a row its task and
+    /// under its Overdue and Today headers; its header opens Today, a row its task and
     /// "+" the composer.
     func testTasksMedium() {
         board.clearHomeScreen()
@@ -137,7 +137,8 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
 
         board.showFirstPage()
-        tapLink(tile, labelPrefix: "Fixture urgent call")
+        // The last row the tile shows: under the Today header when it fits.
+        tapLink(tile, labelPrefix: tileRows.last ?? "Fixture overdue report")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the row did not open the app")
         XCTAssertTrue(app.descendants(matching: .any)["tasks.detail.meta"].waitForExistence(timeout: 30))
         attachScreen("tasks-medium-task")

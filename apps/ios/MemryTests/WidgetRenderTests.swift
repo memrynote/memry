@@ -69,6 +69,11 @@ final class WidgetRenderTests: XCTestCase {
             Pages.Render("today", Pages.entry(.content(Pages.page())), families),
             Pages.Render("tomorrow", Pages.entry(.content(Pages.page(.tomorrow, open: 3)), key: .tomorrow), [medium]),
             Pages.Render("caught-up", Pages.entry(.content(Pages.page(open: 0))), [small, medium, lock[0]]),
+            Pages.Render(
+                "tomorrow-done",
+                Pages.entry(.content(Pages.page(.tomorrow, open: 0)), key: .tomorrow),
+                [medium, lock[0]]
+            ),
             Pages.Render("empty", Pages.entry(.content(Pages.page(open: 0, done: 0))), [small, medium] + lock),
             Pages.Render("hidden", Pages.entry(.content(Pages.page(showContent: false))), families),
             Pages.Render(

@@ -3,7 +3,8 @@ import MemryCore
 import WidgetKit
 
 // #4922. The app half of the widget snapshot: one writer per opened vault runs
-// every exporter off the main actor, writes through `WidgetSnapshotStore` and
+// every exporter off the main actor, each core call its own turn on the core
+// queue so a screen's calls interleave, writes through `WidgetSnapshotStore` and
 // reloads the widget kinds that read a file that changed. The snapshot is
 // written for the extension only; the app never reads it to decide anything.
 
@@ -29,12 +30,14 @@ struct WidgetDeviceSettings: Equatable, Sendable {
 }
 
 /// What an exporter builds its file from. Each exporter makes its own core
-/// handles from the vault, so it never depends on a screen's store.
+/// handles from the vault, so it never depends on a screen's store, and runs
+/// every core call through `executor`, one call per `run`.
 struct WidgetExportContext: Sendable {
     let vault: Vault
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    let executor: CoreExecutor
 }
 
 /// Builds one snapshot file.
@@ -42,18 +45,31 @@ protocol WidgetSnapshotExporter: Sendable {
     associatedtype File: WidgetSnapshotFile
     /// The widget kinds that read the file.
     var kinds: [String] { get }
-    func build(_ context: WidgetExportContext) throws -> File
+    func build(_ context: WidgetExportContext) async throws -> File
 }
 
 extension WidgetSnapshotExporter {
-    /// Builds and writes the file. Returns the kinds to reload: none when the
-    /// file did not change or could not be written.
-    func export(_ context: WidgetExportContext, to files: WidgetSnapshotStore, generation: UInt64) -> [String] {
+    /// Builds and writes the file off the main actor. Returns the kinds to
+    /// reload: none when the file did not change.
+    ///
+    /// A build that fails with the content switch off removes the file: the
+    /// one an earlier write left may hold titles the switch now hides.
+    @concurrent
+    func export(_ context: WidgetExportContext, to files: WidgetSnapshotStore, generation: UInt64) async -> [String] {
         do {
-            return try files.write(build(context), generation: generation) ? kinds : []
+            let file = try await build(context)
+            return try files.write(file, generation: generation) ? kinds : []
         } catch {
             Log.storage.error("a widget snapshot file was not written", .code(ErrorMapping.userFacing(error).code))
-            return []
+            guard !context.device.showContent else { return [] }
+            do {
+                return try files.remove(File.self, generation: generation) ? kinds : []
+            } catch {
+                Log.storage.fault(
+                    "a widget snapshot file survived the content switch", .code(ErrorMapping.userFacing(error).code)
+                )
+                return []
+            }
         }
     }
 }
@@ -157,19 +173,14 @@ final class WidgetSnapshotWriter {
     private func runOnce() async {
         guard files.generation == generation else { return }
         if let prepare { await prepare() }
-        let context = WidgetExportContext(vault: vault, secureStore: secureStore, device: device(), now: now())
-        let exporters = exporters
-        let files = files
-        let generation = generation
-        let changed: [String]
-        do {
-            changed = try await executor.run {
-                exporters.flatMap { $0.export(context, to: files, generation: generation) }
-            }
-        } catch {
-            return
+        let context = WidgetExportContext(
+            vault: vault, secureStore: secureStore, device: device(), now: now(), executor: executor
+        )
+        var changed: Set<String> = []
+        for exporter in exporters {
+            changed.formUnion(await exporter.export(context, to: files, generation: generation))
         }
-        for kind in Set(changed).sorted() { reload(kind) }
+        for kind in changed.sorted() { reload(kind) }
     }
 }
 

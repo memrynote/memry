@@ -27,6 +27,34 @@ private func seed(_ vault: TasksTestVault) throws -> [String: String] {
     return ids
 }
 
+/// The seeded titles and project name: none may reach the app group with the
+/// content switch off.
+private let secrets = ["Overdue report", "Urgent call", "Plan trip", "Book flight", "Widget Work", "Done today"]
+
+/// A locked keychain: every core handle made from it fails to open.
+private final class LockedKeychain: SecureStore, Sendable {
+    func get(key: SecureStoreKey) throws -> Data? { throw SecureStoreError.Locked }
+    func set(key: SecureStoreKey, value: Data) throws { throw SecureStoreError.Locked }
+    func delete(key: SecureStoreKey) throws { throw SecureStoreError.Locked }
+    func clear() throws { throw SecureStoreError.Locked }
+}
+
+@MainActor
+private func writer(
+    _ vault: TasksTestVault, group: TemporaryGroup, keychain: any SecureStore = TaskTestKeychain(), showContent: Bool
+) -> WidgetSnapshotWriter {
+    WidgetSnapshotWriter(
+        vault: vault.vault,
+        secureStore: keychain,
+        exporters: WidgetSnapshotWriter.exporters,
+        files: group.store,
+        executor: CoreExecutor(label: "tasks-widget-exporter-tests"),
+        device: { WidgetDeviceSettings(features: .allOn, showContent: showContent) },
+        reload: { _ in },
+        now: { TasksTestVault.referenceNow }
+    )
+}
+
 private func context(
     _ vault: TasksTestVault, now: Date, features: WidgetMeta.Features = .allOn, showContent: Bool = true
 ) -> WidgetExportContext {
@@ -34,7 +62,8 @@ private func context(
         vault: vault.vault,
         secureStore: TaskTestKeychain(),
         device: WidgetDeviceSettings(features: features, showContent: showContent),
-        now: now
+        now: now,
+        executor: CoreExecutor(label: "tasks-widget-exporter-tests")
     )
 }
 
@@ -57,7 +86,7 @@ struct TasksWidgetExporterTests {
         let ids = try seed(vault)
         let id = { (key: String) in ids[key] ?? "missing \(key)" }
         let now = TasksTestVault.referenceNow
-        let file = try TasksWidgetExporter().build(context(vault, now: now))
+        let file = try await TasksWidgetExporter().build(context(vault, now: now))
 
         #expect(file.days.count == 7)
         #expect(file.days.map(\.date).first == "2026-01-14")
@@ -108,15 +137,18 @@ struct TasksWidgetExporterTests {
     func completedTodayCounts() async throws {
         let vault = try TasksTestVault()
         defer { try? FileManager.default.removeItem(at: vault.directory) }
-        // The core stamps a completion with the wall clock, so this test runs on
-        // the real day.
-        let now = Date()
+        // The core stamps `completedAt` with its own wall clock, so the test's
+        // now is that stamp: the day the core counts the completion on, even
+        // when the test runs across midnight.
+        let created = Date()
         let work = try vault.project("Widget Work")
-        _ = try vault.task("Still open", project: work, due: TaskDates.key(now))
-        let done = try vault.task("Done now", project: work, due: TaskDates.key(now))
-        _ = try vault.tasks.complete(id: done, localNow: TaskDates.localInstant(now))
+        _ = try vault.task("Still open", project: work, due: TaskDates.key(created))
+        let done = try vault.task("Done now", project: work, due: TaskDates.key(created))
+        _ = try vault.tasks.complete(id: done, localNow: TaskDates.localInstant(created))
+        let stamp = try #require(try vault.tasks.all().first { $0.id == done }?.completedAt)
+        let now = try Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
 
-        let file = try TasksWidgetExporter().build(context(vault, now: now))
+        let file = try await TasksWidgetExporter().build(context(vault, now: now))
         vault.store.clock = { now }
         await vault.store.load()
         await vault.store.update { $0.tab = .today }
@@ -135,21 +167,10 @@ struct TasksWidgetExporterTests {
         let vault = try TasksTestVault()
         defer { try? FileManager.default.removeItem(at: vault.directory) }
         _ = try seed(vault)
-        let secrets = ["Overdue report", "Urgent call", "Plan trip", "Book flight", "Widget Work", "Done today"]
 
         for showContent in [true, false] {
             let group = try TemporaryGroup()
-            let writer = WidgetSnapshotWriter(
-                vault: vault.vault,
-                secureStore: TaskTestKeychain(),
-                exporters: WidgetSnapshotWriter.exporters,
-                files: group.store,
-                executor: CoreExecutor(label: "tasks-widget-exporter-tests"),
-                device: { WidgetDeviceSettings(features: .allOn, showContent: showContent) },
-                reload: { _ in },
-                now: { TasksTestVault.referenceNow }
-            )
-            await writer.write()
+            await writer(vault, group: group, showContent: showContent).write()
 
             let file = try #require(group.store.read(TasksSnapshot.self).value)
             #expect(file.list(.today, on: "2026-01-14")?.openCount == 5)
@@ -164,14 +185,34 @@ struct TasksWidgetExporterTests {
         }
     }
 
+    @Test("a failed write after the content switch goes off leaves no title or path in the app group")
+    func failedWriteAfterContentOffLeavesNoTitle() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        _ = try seed(vault)
+        let group = try TemporaryGroup()
+        await writer(vault, group: group, showContent: true).write()
+        #expect(try group.allBytes().range(of: Data("Overdue report".utf8)) != nil)
+
+        // The switch goes off, and the next export cannot read the vault.
+        await writer(vault, group: group, keychain: LockedKeychain(), showContent: false).write()
+
+        let bytes = try group.allBytes()
+        for secret in secrets {
+            #expect(bytes.range(of: Data(secret.utf8)) == nil, "\(secret) survived the content switch")
+        }
+    }
+
     @Test("with Tasks off the file holds no list and no task")
-    func tasksOffWritesNoList() throws {
+    func tasksOffWritesNoList() async throws {
         let vault = try TasksTestVault()
         defer { try? FileManager.default.removeItem(at: vault.directory) }
         _ = try seed(vault)
         let off = WidgetMeta.Features(inbox: true, journal: true, tasks: false, calendar: true)
 
-        let file = try TasksWidgetExporter().build(context(vault, now: TasksTestVault.referenceNow, features: off))
+        let file = try await TasksWidgetExporter().build(
+            context(vault, now: TasksTestVault.referenceNow, features: off)
+        )
 
         #expect(file.days.isEmpty)
         #expect(file.lists.isEmpty)

@@ -15,47 +15,64 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
     /// The page's week start (`TasksStore.weekStartsOn`).
     static let weekStartsOn: UInt32 = 1
 
-    func build(_ context: WidgetExportContext) throws -> TasksSnapshot {
-        var file = TasksSnapshot(
-            vaultId: context.vault.id(), writtenAt: context.now, days: [], lists: [:], tasks: [:]
-        )
+    func build(_ context: WidgetExportContext) async throws -> TasksSnapshot {
+        let executor = context.executor
+        let vaultId = try await executor.run { context.vault.id() }
+        var file = TasksSnapshot(vaultId: vaultId, writtenAt: context.now, days: [], lists: [:], tasks: [:])
         // With Tasks off the file holds no list: the widget draws module-off.
         guard context.device.features.tasks else { return file }
-        let core = try context.vault.tasks(store: context.secureStore)
-        let all = try core.all()
-        let table = TaskTable(
-            tasks: all,
-            projects: try core.projects(includeArchived: true),
-            showContent: context.device.showContent
-        )
-        var referenced: Set<String> = []
-        func list(_ tab: TasksTab, now: Date) throws -> TasksSnapshot.List {
-            let result = try core.view(query: TaskViewQuery(
+        let core = try await executor.run { try context.vault.tasks(store: context.secureStore) }
+        // One core call per turn on the core queue: 22 views of a large vault
+        // take seconds, and a screen's calls wait for no more than one.
+        func view(_ tab: TasksTab, now: Date) async throws -> TaskViewResult {
+            let query = TaskViewQuery(
                 tab: tab.rawValue,
                 projectId: nil,
                 filtersJson: nil,
                 sortJson: nil,
                 now: TaskDates.localInstant(now),
                 weekStartsOn: Self.weekStartsOn
-            ))
-            let list = table.list(result, tab: tab, today: TaskDates.key(now))
-            referenced.formUnion(list.rows)
-            referenced.formUnion(list.done)
-            return list
+            )
+            return try await executor.run { try core.view(query: query) }
         }
         let calendar = Calendar.current
         let midnight = calendar.startOfDay(for: context.now)
+        var days: [(date: Date, results: [TaskListKey: TaskViewResult])] = []
         for offset in 0 ..< TasksSnapshot.dayCount {
             let day = offset == 0
                 ? context.now
                 : calendar.date(byAdding: .day, value: offset, to: midnight) ?? midnight
-            var lists: [String: TasksSnapshot.List] = [:]
+            var results: [TaskListKey: TaskViewResult] = [:]
             for key in TaskListKey.allCases where key.isDaily {
-                lists[key.rawValue] = try list(TasksTab(key), now: day)
+                results[key] = try await view(TasksTab(key), now: day)
             }
-            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day), lists: lists))
+            days.append((day, results))
         }
-        file.lists[TaskListKey.all.rawValue] = try list(.all, now: context.now)
+        let all = try await view(.all, now: context.now)
+        // The table is read after the views, so every task a view names is in it
+        // unless it was deleted in between, which drops its row.
+        let table = try await executor.run {
+            TaskTable(
+                tasks: try core.all(),
+                projects: try core.projects(includeArchived: true),
+                showContent: context.device.showContent
+            )
+        }
+        var referenced: Set<String> = []
+        func list(_ result: TaskViewResult, _ tab: TasksTab, on date: Date) -> TasksSnapshot.List {
+            let list = table.list(result, tab: tab, today: TaskDates.key(date))
+            referenced.formUnion(list.rows)
+            referenced.formUnion(list.done)
+            return list
+        }
+        for day in days {
+            var lists: [String: TasksSnapshot.List] = [:]
+            for (key, result) in day.results {
+                lists[key.rawValue] = list(result, TasksTab(key), on: day.date)
+            }
+            file.days.append(TasksSnapshot.Day(date: TaskDates.key(day.date), lists: lists))
+        }
+        file.lists[TaskListKey.all.rawValue] = list(all, .all, on: context.now)
         for id in referenced {
             file.tasks[id] = table.row(id)
         }
@@ -64,7 +81,7 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
 }
 
 /// The task table one export reads, and the page's row facts over it.
-private struct TaskTable {
+private struct TaskTable: Sendable {
     let tasks: [TaskItem]
     let items: [String: TaskItem]
     let projects: [String: ProjectItem]

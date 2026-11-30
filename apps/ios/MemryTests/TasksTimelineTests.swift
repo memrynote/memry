@@ -84,6 +84,26 @@ struct TasksTimelineTests {
         }
     }
 
+    @Test("a daylight-saving change that skips midnight moves only that day's rollover")
+    func daylightSavingSkipsMidnight() throws {
+        // Chile springs forward at 00:00 on Sunday 2026-09-06: that day starts at 01:00.
+        let santiago = try #require(TimeZone(identifier: "America/Santiago"))
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = santiago
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 9, day: 3, hour: 12)))
+        let days = (3 ... 9).map { TasksSnapshot.Day(date: String(format: "2026-09-%02d", $0), lists: [:]) }
+
+        let midnights = TasksTimeline.midnights(after: now, days: days, zone: santiago)
+
+        #expect(midnights.map { TaskDates.key($0, zone: santiago) } == (4 ... 10).map {
+            String(format: "2026-09-%02d", $0)
+        })
+        for midnight in midnights {
+            #expect(midnight == calendar.startOfDay(for: midnight), "\(midnight) is not its day's start")
+        }
+        #expect(midnights.map { calendar.component(.hour, from: $0) } == [0, 0, 1, 0, 0, 0, 0])
+    }
+
     @Test("a Tomorrow widget shows each day's Tomorrow list")
     func tomorrowList() {
         let timeline = TasksTimeline.timeline(.tomorrow, file: .found(file()), meta: meta(), now: noon, zone: zone)
