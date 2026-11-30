@@ -40,6 +40,7 @@ use crate::markdown::shared::html_comments::{
     decode_html_comment_tokens, encode_html_comment_token, mask_html_comments,
 };
 use crate::markdown::shared::inline_colors::{apply_inline_color_tokens, mask_inline_color_spans};
+use crate::markdown::shared::markdown_code::LegacyReading;
 use crate::markdown::shared::markdown_fences::FenceTracker;
 
 /// Everything `markdownToBlocks` reads besides the markdown.
@@ -197,7 +198,13 @@ impl BodyParser<'_> {
         // HTML comments come off before anything splits the note into lines, so a
         // multi-line comment holding blank lines or a fence stays one comment.
         let masked = if self.html_comments {
-            mask_html_comments(markdown, self.lossless_blocks)
+            mask_html_comments(
+                markdown,
+                LegacyReading {
+                    tables: !self.lossless_blocks,
+                    html: false,
+                },
+            )
         } else {
             markdown.to_owned()
         };

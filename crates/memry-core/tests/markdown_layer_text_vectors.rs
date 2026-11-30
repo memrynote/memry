@@ -141,7 +141,7 @@ fn replace_markdown_comments(args: &[Json]) -> Result<Json, String> {
         &mut *replace,
         open,
         unclosed,
-        false,
+        Default::default(),
     )))
 }
 
@@ -189,10 +189,10 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
             to_json(&html_comments::split_html_comment_tokens(s(0)?))?
         }
         "htmlComments.maskHtmlComments" => {
-            Json::String(html_comments::mask_html_comments(s(0)?, true))
+            Json::String(html_comments::mask_html_comments(s(0)?, Default::default()))
         }
         "htmlComments.maskDecodeSplit" => {
-            let masked = html_comments::mask_html_comments(s(0)?, true);
+            let masked = html_comments::mask_html_comments(s(0)?, Default::default());
             json!({
                 "masked": masked,
                 "decoded": html_comments::decode_html_comment_tokens(&masked),
@@ -277,7 +277,9 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
         }
 
         "markdownCode.blankMarkdownCode" => Json::String(markdown_code::blank_markdown_code(s(0)?)),
-        "markdownCode.maskMarkdownCode" => Json::String(markdown_code::mask_markdown_code(s(0)?)),
+        "markdownCode.maskMarkdownCode" => {
+            Json::String(markdown_code::mask_markdown_code(s(0)?, Default::default()))
+        }
         "markdownCode.stripMarkdownComments" => {
             Json::String(markdown_code::strip_markdown_comments(s(0)?))
         }
@@ -321,10 +323,11 @@ fn dispatch(name: &str, args: &[Json]) -> Result<Json, String> {
         "cellCodeSpans.maskCellCodeSpans" => to_json(&cell_code_spans::mask_cell_code_spans(
             s(0)?,
             args.get(1).and_then(Json::as_bool).unwrap_or(false),
+            Default::default(),
         ))?,
         "cellCodeSpans.maskRestore" => {
             let pipes = args.get(1).and_then(Json::as_bool).unwrap_or(false);
-            let masked = cell_code_spans::mask_cell_code_spans(s(0)?, pipes);
+            let masked = cell_code_spans::mask_cell_code_spans(s(0)?, pipes, Default::default());
             let restored =
                 cell_code_spans::restore_cell_code_spans(&masked.markdown, &masked.chars);
             json!({"masked": masked, "restored": restored})

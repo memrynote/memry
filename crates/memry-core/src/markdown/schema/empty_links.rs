@@ -58,7 +58,9 @@ pub fn mask_empty_links(markdown: &str) -> String {
     if !(0..text.len()).any(|at| empty_label_opener(&text, at).is_some()) {
         return markdown.to_owned();
     }
-    let code: Vec<u16> = mask_markdown_code(markdown).encode_utf16().collect();
+    let code: Vec<u16> = mask_markdown_code(markdown, Default::default())
+        .encode_utf16()
+        .collect();
     let partners = paren_partners(&text);
     let slice = |from: usize, to: usize| String::from_utf16_lossy(&text[from..to]);
     let mut out = String::new();

@@ -35,6 +35,7 @@ use crate::markdown::shared::html_comments::{
     HtmlCommentPart, decode_html_comment_tokens, has_html_comment_token, mask_html_comments,
     split_html_comment_tokens,
 };
+use crate::markdown::shared::markdown_code::LegacyReading;
 
 /// The spellings each mask replaced, by placeholder index.
 struct Masks {
@@ -356,7 +357,13 @@ pub fn parse_markdown_to_blocks_repaired(
     lossless_blocks: bool,
 ) -> Result<Vec<Json>, ParseError> {
     let comments_masked = if html_comments {
-        mask_html_comments(markdown, lossless_blocks)
+        mask_html_comments(
+            markdown,
+            LegacyReading {
+                tables: !lossless_blocks,
+                html: false,
+            },
+        )
     } else {
         markdown.to_string()
     };
@@ -372,7 +379,14 @@ pub fn parse_markdown_to_blocks_repaired(
     let hard = mask_hard_breaks(&source);
     let dest = mask_link_destinations(&hard.markdown);
     let tokens = mask_inline_tokens(&dest.markdown);
-    let cells = mask_cell_code_spans(&tokens.markdown, lossless_blocks);
+    let cells = mask_cell_code_spans(
+        &tokens.markdown,
+        lossless_blocks,
+        LegacyReading {
+            tables: !lossless_blocks,
+            html: false,
+        },
+    );
     // A row wider than its table's header keeps its extra cells, and an empty
     // list item or heading stays one.
     let masked = if lossless_blocks {
