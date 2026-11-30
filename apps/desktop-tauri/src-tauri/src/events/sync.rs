@@ -2,12 +2,18 @@
 //! a listener reads anything bigger through its command.
 
 use memry_desktop::sync::error_category::SyncErrorCategory;
-use memry_desktop::sync::events::{InitialSyncPhase as Phase, ItemOperation, SyncEvent};
+use memry_desktop::sync::events::{
+    InitialSyncPhase as Phase, ItemOperation, PulledItem, SyncEvent,
+};
 use memry_desktop::sync::status::SyncStatus;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
-use super::{InboxItemChanges, InboxUpdatedEvent, TaskActivityCreatedEvent, broadcast};
+use super::{
+    InboxArchivedEvent, InboxCapturedEvent, InboxItemChanges, InboxUpdatedEvent,
+    TaskActivityCreatedEvent, broadcast,
+};
+use crate::commands::inbox::opened;
 
 /// Sends the typed event of one supervisor event.
 pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
@@ -31,18 +37,7 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                         .collect(),
                 },
             );
-            // `inbox-handler.ts:97`: a pulled edit of a capture tells an open inbox to refetch it.
-            for item in items {
-                if item.item_type == "inbox" && item.operation == ItemOperation::Update {
-                    broadcast(
-                        app,
-                        InboxUpdatedEvent {
-                            id: item.item_id.clone(),
-                            changes: InboxItemChanges::default(),
-                        },
-                    );
-                }
-            }
+            broadcast_inbox(app, items);
         }
         SyncEvent::TaskActivityCreated(task_ids) => {
             for task_id in task_ids {
@@ -140,6 +135,42 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 error_category: *category,
             },
         ),
+    }
+}
+
+/// Each pulled capture tells an open inbox, one event per record in the page's order, as
+/// `inbox-handler.ts` does from its apply: a new capture is `inbox:captured` with the item as the
+/// list shows it (:131), an edit `inbox:updated` (:97), a delete `inbox:archived` (:152).
+fn broadcast_inbox<R: Runtime>(app: &AppHandle<R>, items: &[PulledItem]) {
+    let mut inbox = None;
+    for item in items.iter().filter(|item| item.item_type == "inbox") {
+        let id = item.item_id.clone();
+        match item.operation {
+            ItemOperation::Create => {
+                let found = match inbox.get_or_insert_with(|| opened(app)) {
+                    Ok(inbox) => inbox.list_item(id).map_err(|error| error.to_string()),
+                    Err(error) => Err(error.to_string()),
+                };
+                match found {
+                    Ok(Some(item)) => broadcast(app, InboxCapturedEvent { item }),
+                    // Deleted again since its page committed: that delete is told as archived.
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!(
+                        scope = "Inbox",
+                        %error,
+                        "a pulled capture landed but its event was not sent"
+                    ),
+                }
+            }
+            ItemOperation::Update => broadcast(
+                app,
+                InboxUpdatedEvent {
+                    id,
+                    changes: InboxItemChanges::default(),
+                },
+            ),
+            ItemOperation::Delete => broadcast(app, InboxArchivedEvent { id }),
+        }
     }
 }
 
