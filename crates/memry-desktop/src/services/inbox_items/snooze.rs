@@ -113,7 +113,7 @@ impl InboxItems {
                 self.reindex(&id);
                 Written {
                     response: answer(Some(self.shape().item(record)), None),
-                    wrote: Some(Wrote::Unsnoozed),
+                    wrote: Some(Wrote::Unsnoozed { id }),
                 }
             }
             Err(error) => {
