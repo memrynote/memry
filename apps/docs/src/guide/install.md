@@ -20,11 +20,11 @@ All files are also attached to each release on [GitHub](https://github.com/memry
 
 ## System requirements
 
-| Platform | Requirement                                                                                                                |
-| -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| macOS    | macOS 13 (Ventura) or later, on Apple Silicon or Intel                                                                     |
-| Windows  | Windows 10 version 1809 or later, on x64 or ARM64. The installer adds the Microsoft Edge WebView2 runtime if it is missing |
-| Linux    | x86-64 with glibc 2.35 or later and WebKitGTK 4.1, such as Ubuntu 22.04 or later                                           |
+| Platform | Requirement                                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS    | macOS 13 (Ventura) or later, on Apple Silicon or Intel                                                                                     |
+| Windows  | Windows 10 version 1809 or later, on x64 or ARM64. memrynote installs the Microsoft Edge WebView2 runtime at first launch if it is missing |
+| Linux    | x86-64 with glibc 2.35 or later and WebKitGTK 4.1, such as Ubuntu 22.04 or later                                                           |
 
 The download page's **Windows** button gets the x64 installer, which Windows 11 on ARM also
 runs under emulation. Use the **Windows ARM64** link for the native build. An x64 install on an
@@ -135,7 +135,10 @@ MemryNote open until it's done." A progress bar and a status line follow the ste
 
 When every check passes, the window says "Your data is ready" and "Opening MemryNote…". The app
 then opens and shows "Your data moved to this version", with the path of the Electron version's
-data. A later launch does not move anything again.
+data. A later launch does not move anything again, except a vault the move could not read, such
+as one on a drive that was not connected. That vault moves the first time you open it, so connect
+its drive before you open it. A vault that shares its sync history with another vault is not
+moved at all (see [Where the Electron version's data stays](#where-the-electron-version-s-data-stays)).
 
 If a step fails, the window says "Your data wasn't moved" and "Nothing was lost. The previous
 MemryNote app and its data are unchanged." Below that, "Failed check: {check}" names the check,
@@ -166,9 +169,13 @@ current app only, and reach the Electron version through sync. The backup is in 
 - In each vault, the Electron databases `.memry/data.db` and `.memry/index.db`, with their
   `-wal` and `-shm` files. The current app keeps its databases in `.memry/core/` instead.
 
-To remove the profile folder, first open each of your vaults once in the current app. Then quit memrynote and delete the Electron
-profile folder. After that, the Electron version starts without your settings and sign-in. Leave
-the Electron database files in each vault in place, because the current app still reads them.
+Keep the profile folder. A vault the move could not read, such as one on a drive that was not
+connected, moves the first time you open it, and that move reads the profile folder. Without the
+folder, the vault does not open in the current app. A vault that shares its sync history with
+another vault is never moved: opening it in the current app shows a message that says to keep
+using the previous MemryNote app for it, and that app needs its profile folder. The current app
+does not show when every vault has moved, so do not delete the profile folder. Leave the Electron
+database files in each vault in place too, because the current app still reads them.
 
 macOS 12 stays on the last Electron release, because the current app needs macOS 13. On macOS 12
 the Electron version finds no newer update, and Homebrew keeps the version you have.
