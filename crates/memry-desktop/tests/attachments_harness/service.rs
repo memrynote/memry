@@ -50,7 +50,7 @@ pub(super) struct Network {
 }
 
 impl Network {
-    fn set_online(&self, online: bool) {
+    pub(super) fn set_online(&self, online: bool) {
         self.offline.store(!online, Ordering::SeqCst);
         let observers = self.observers.lock().unwrap().clone();
         for observer in observers {

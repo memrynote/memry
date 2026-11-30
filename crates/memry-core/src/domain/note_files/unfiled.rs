@@ -100,13 +100,15 @@ pub struct UnfiledFile {
     /// `notes.file_type`: `pdf`, `image`, `audio`, `video`, or a type a newer build wrote.
     pub file_type: String,
     pub mime_type: Option<String>,
+    /// The attachment that holds the note's own file, which the download writes.
+    pub attachment_id: Option<String>,
 }
 
 /// The file note `id` when it is live and no row names it. `None` for a markdown note, a
 /// deleted one, and an id a live journal day holds ([`UNFILED`]'s invariant).
 pub fn unfiled_file(conn: &Connection, id: &str) -> Result<Option<UnfiledFile>, StorageError> {
     conn.query_row(
-        "SELECT title, folder_path, file_type, mime_type FROM notes n
+        "SELECT title, folder_path, file_type, mime_type, attachment_id FROM notes n
           WHERE id = ?1 AND deleted_at IS NULL AND file_type != 'markdown'
             AND NOT EXISTS (SELECT 1 FROM note_files f WHERE f.note_id = n.id)
             AND NOT EXISTS (SELECT 1 FROM journal_entries d
@@ -118,6 +120,7 @@ pub fn unfiled_file(conn: &Connection, id: &str) -> Result<Option<UnfiledFile>, 
                 folder_path: row.get(1)?,
                 file_type: row.get(2)?,
                 mime_type: row.get(3)?,
+                attachment_id: row.get(4)?,
             })
         },
     )

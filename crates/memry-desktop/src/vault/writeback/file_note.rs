@@ -9,17 +9,27 @@
 //!   of its MIME type, else its type's ([`extension_for`]).
 //! - **No byte is written here.** The attachment download writes the file, and its landing never
 //!   writes over a file it did not see (`sync::attachments::own_file`).
+//! - **The download is owed before the row is put** (`download_failures::owe`, due now). The
+//!   pull's own request finds no file when the row comes later (the open walk had not ended), and
+//!   the download re-drive asks for it once the row names the file, after a restart too. A quit
+//!   before the row keeps the pull mark, whose next pass names it and owes it again.
+//! - **Not in the attachment store.** A file note there is one an older Windows build made of an
+//!   attachment file (#5607); Electron declines its record (`note-handler.ts:250-260`), and it
+//!   gets no row and no copy of its file here.
 //! - **Who asks.** The write-back pass the pull schedules, and the attachment sync right before
 //!   it asks for the note's own file ([`Pass::place_file_note`]), which the pull tells before the
 //!   pass runs. Under the rows' lane, and not before the open walk ends: a file on disk may be
 //!   the note's and have no row yet.
 
+use memry_core::sync::attachments::store::download_failures;
+
 use super::{Keep, Outcome, Pass};
 use crate::notes::create::free_path;
 use crate::notes::error::NotesError;
-use crate::vault::consumer::rows::{Lane, RowStat};
+use crate::vault::consumer::rows::{Lane, RowStat, now_ms};
 use crate::vault::consumer::{Applied, ChangeSource};
 use crate::vault::file_types::{FileType, extension_for};
+use crate::vault::layout::ATTACHMENTS_DIR;
 
 const SCOPE: &str = "vault_writeback";
 
@@ -70,6 +80,16 @@ impl Pass {
             .folder_path
             .as_deref()
             .filter(|folder| !folder.is_empty());
+        // `isInAttachmentStore` of the record's folder.
+        let in_store = folder
+            .map(|folder| folder.replace('\\', "/"))
+            .is_some_and(|folder| {
+                folder == ATTACHMENTS_DIR || folder.starts_with(&format!("{ATTACHMENTS_DIR}/"))
+            });
+        if in_store {
+            self.forget_pulled(note_id);
+            return Outcome::Kept(Keep::NoRow);
+        }
         let rel = match free_path(lane, root, root, &unfiled.title, extension, folder) {
             Ok(rel) => rel,
             Err(error) => {
@@ -80,6 +100,14 @@ impl Pass {
                 };
             }
         };
+        if let Some(attachment_id) = unfiled.attachment_id {
+            let owed = self.vault.db_handle().call_blocking(move |conn| {
+                download_failures::owe(conn, note_id, &attachment_id, now_ms())
+            });
+            if let Err(error) = owed {
+                return Outcome::Failed(format!("the file note's download: {error}"));
+            }
+        }
         let stat = RowStat {
             file_type,
             size: 0,

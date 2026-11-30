@@ -7,6 +7,8 @@
 //! | --------------------------------------------------------- | -------------------------------- |
 //! | a PDF note created on A lands on a fresh B                | `note-handler.ts:734-791`        |
 //! | an outside file at the name stays, the note is numbered   | `generateUniquePathSync`         |
+//! | a note pulled during the open walk lands once its row does | `note-handler.ts:734-791`        |
+//! | a file note in the attachment store gets no row, no file  | `note-handler.ts:250-260` #5607  |
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,17 +37,20 @@ use serde_json::json;
 use super::harness_server::NoPins;
 use super::replace::{NOTE, edit, online, upload};
 use super::service::Network;
-use super::vault_env::{Env, env};
+use super::vault_env::{Creates, Env, creates, env};
 use super::{Device, MASTER_KEY, MIB, Server, VAULT_ID, content};
 
 const FOLDER: &str = "Scans";
 const FILE: &str = "Scans/Scan.pdf";
+/// A file note an older Windows build made of an attachment file (#5607).
+const STRAY: &str = "pdf-stray";
 
 /// Device B: an empty vault opened through the tier, synced by a driver with attachment sync,
 /// wired as `account::vault_sync` wires it.
 struct Fresh {
     env: Env,
     driver: Arc<dyn SyncPasses>,
+    network: Arc<Network>,
 }
 
 impl Fresh {
@@ -64,6 +69,34 @@ impl Fresh {
         }
         env.open();
         env.after_reconcile();
+        Self::wired(server, env, store).await
+    }
+
+    /// B with its open walk parked inside the offer of `held.md`, the rows' lane held
+    /// ([`Creates::hold`]): a pull lands before the walk ends.
+    async fn mid_walk(server: &Server) -> (Self, Arc<Creates>) {
+        let made = Mutex::new(None);
+        let mut env = env(|store| {
+            let held = creates(store);
+            held.hold();
+            *made.lock().unwrap() = Some(held.clone());
+            Some(held as Arc<dyn NoteIdentity>)
+        });
+        let held = made.into_inner().unwrap().unwrap();
+        env.write("held.md", "held\n");
+        env.open();
+        for _ in 0..600 {
+            if held.offered.lock().unwrap().iter().any(|p| p == "held.md") {
+                let store = held.store.clone();
+                return (Self::wired(server, env, store).await, held);
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the walk never offered held.md");
+    }
+
+    /// The opened B synced by a driver with attachment sync.
+    async fn wired(server: &Server, env: Env, store: Arc<dyn SecureStore>) -> Self {
         let core = env.core();
         core.bind_server_vault(VAULT_ID).unwrap();
         let session = session(server, 1, &store);
@@ -86,7 +119,7 @@ impl Fresh {
             core,
             session,
             Arc::clone(&store),
-            network,
+            network.clone(),
             Vec::new(),
             Arc::new(|| (true, true)),
             AtRestKeys::new(store),
@@ -94,7 +127,11 @@ impl Fresh {
         .with_attachments(attachments)
         .with_observer(Arc::new(disk));
         let driver = backend.open(Vec::new()).await.unwrap();
-        Self { env, driver }
+        Self {
+            env,
+            driver,
+            network,
+        }
     }
 
     async fn pass(&self) {
@@ -156,14 +193,25 @@ fn session(server: &Server, at: usize, store: &Arc<dyn SecureStore>) -> Arc<Auth
 /// A makes `NOTE` a PDF note in `FOLDER` whose file holds `bytes`, as Electron pushes one, and
 /// pushes it. Returns the file's attachment id.
 async fn a_creates_a_pdf_note(a: &Device, bytes: &[u8]) -> String {
+    a_creates(a, NOTE, "Scan", FOLDER, bytes).await
+}
+
+/// A makes `note` a PDF note titled `title` in `folder` whose file holds `bytes`, and pushes it.
+async fn a_creates(
+    a: &Device,
+    note: &'static str,
+    title: &'static str,
+    folder: &'static str,
+    bytes: &[u8],
+) -> String {
     let online_a = online(a).await;
-    let id = upload(a, "upload/scan.pdf", bytes).await;
+    let id = upload(a, &format!("upload/{note}.pdf"), bytes).await;
     let clock = a.clock_id.clone();
     a.db.call(move |conn| {
         let note = notes::NewNote {
-            id: NOTE,
-            title: "Scan",
-            folder_path: Some(FOLDER),
+            id: note,
+            title,
+            folder_path: Some(folder),
             content: "",
             tags: &[],
             properties: None,
@@ -178,7 +226,7 @@ async fn a_creates_a_pdf_note(a: &Device, bytes: &[u8]) -> String {
         ("mimeType", json!("application/pdf")),
         ("attachmentId", json!(id)),
     ];
-    edit(a, NOTE, file).await;
+    edit(a, note, file).await;
     online_a.pass().await;
     id
 }
@@ -197,6 +245,16 @@ fn row_and_record(b: &Fresh) -> (Option<(String, String)>, Option<String>) {
         .read_blocking(|conn| files::path_of(conn, NOTE, &attachment_of(conn)))
         .unwrap();
     (row, record)
+}
+
+/// Whether the pull committed `NOTE`.
+fn pulled(conn: &rusqlite::Connection) -> bool {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM notes WHERE id = ?1)",
+        rusqlite::params![NOTE],
+        |row| row.get(0),
+    )
+    .unwrap()
 }
 
 fn attachment_of(conn: &rusqlite::Connection) -> String {
@@ -256,4 +314,96 @@ async fn an_outside_file_at_the_name_stays_and_the_note_is_numbered() {
         row_and_record(&b).0.map(|row| row.0).as_deref(),
         Some(numbered)
     );
+}
+
+/// A PDF note pulled while B's open walk still runs lands once the walk gives it its row: the
+/// pull could not name its file yet, so the download it owes waits in the download re-drive,
+/// which survives a restart. Red without the fix: the row the walk adds asks for nothing, and
+/// no re-drive ever finds the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pdf_note_pulled_during_the_open_walk_lands_once_its_row_does() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let bytes = content(MIB, 94);
+    a_creates_a_pdf_note(&a, &bytes).await;
+
+    let (b, held) = Fresh::mid_walk(&server).await;
+    // The walk lets go once the pull committed the note and its file was asked for.
+    let core = b.core();
+    let release = std::thread::spawn(move || {
+        while !core
+            .db_handle()
+            .read_blocking(|conn| Ok(pulled(conn)))
+            .unwrap()
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        held.release();
+    });
+    b.pass().await;
+    release.join().unwrap();
+
+    let mut named = false;
+    for _ in 0..600 {
+        named = b.core().note_files().by_id(NOTE).unwrap().is_some();
+        if named {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(named, "the walk's end gave the note its row");
+    // The download re-drive's next round, as a reconnect runs it.
+    b.network.set_online(false);
+    b.network.set_online(true);
+    b.until_holds(FILE, &bytes).await;
+    assert_eq!(row_and_record(&b).1.as_deref(), Some(FILE));
+}
+
+/// A PDF note in the attachment store is one an older Windows build made of an attachment file
+/// (#5607). B keeps no row for it and writes no copy of its file there; the note pulled with it
+/// lands as usual. Red without the decline: the stray gets a row and a second file inside
+/// `attachments/`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_note_in_the_attachment_store_gets_no_row_and_no_file() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let bytes = content(MIB, 95);
+    a_creates(
+        &a,
+        STRAY,
+        "Pasted",
+        "attachments/owner-1",
+        &content(4096, 96),
+    )
+    .await;
+    a_creates_a_pdf_note(&a, &bytes).await;
+
+    let b = Fresh::new(&server, &[]).await;
+    b.pass().await;
+
+    b.until_holds(FILE, &bytes).await;
+    assert!(b.env.tier.flush(Duration::from_secs(25)));
+    assert!(b.core().note_files().by_id(STRAY).unwrap().is_none());
+    assert_eq!(
+        files_under(&b.env.vault.join("attachments")),
+        Vec::<String>::new(),
+        "no file was written into the attachment store"
+    );
+}
+
+/// Every file under `dir`, recursively; none when it does not exist.
+fn files_under(dir: &Path) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut files = Vec::new();
+    for entry in entries.map(Result::unwrap) {
+        if entry.file_type().unwrap().is_dir() {
+            files.extend(files_under(&entry.path()));
+        } else {
+            files.push(entry.path().display().to_string());
+        }
+    }
+    files
 }

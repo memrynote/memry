@@ -728,12 +728,13 @@ fn unfiled_file_reads_a_live_file_note_no_row_names() {
     let files = vault.note_files();
     exec(
         &vault,
-        "INSERT INTO notes (id, title, folder_path, file_type, mime_type, deleted_at) VALUES
-           ('f-pulled', 'Scan', 'Scans', 'pdf', 'application/pdf', NULL),
-           ('f-filed', 'Filed', NULL, 'image', 'image/png', NULL),
-           ('f-deleted', 'Gone', NULL, 'pdf', NULL, 5),
-           ('f-day', 'Day', NULL, 'image', NULL, NULL),
-           ('n-markdown', 'Plan', NULL, 'markdown', NULL, NULL);
+        "INSERT INTO notes (id, title, folder_path, file_type, mime_type, attachment_id,
+                            deleted_at) VALUES
+           ('f-pulled', 'Scan', 'Scans', 'pdf', 'application/pdf', 'att-scan', NULL),
+           ('f-filed', 'Filed', NULL, 'image', 'image/png', NULL, NULL),
+           ('f-deleted', 'Gone', NULL, 'pdf', NULL, NULL, 5),
+           ('f-day', 'Day', NULL, 'image', NULL, NULL, NULL),
+           ('n-markdown', 'Plan', NULL, 'markdown', NULL, NULL, NULL);
          INSERT INTO journal_entries (id, date, deleted_at) VALUES ('f-day', '2026-11-05', NULL);",
     );
     files.upsert_stat(stat("f-filed", "Filed.png")).unwrap();
@@ -746,6 +747,7 @@ fn unfiled_file_reads_a_live_file_note_no_row_names() {
             folder_path: Some("Scans".into()),
             file_type: "pdf".into(),
             mime_type: Some("application/pdf".into()),
+            attachment_id: Some("att-scan".into()),
         }
     );
     for id in ["f-filed", "f-deleted", "f-day", "n-markdown", "never"] {
