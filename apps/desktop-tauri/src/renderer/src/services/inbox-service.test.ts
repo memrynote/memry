@@ -23,7 +23,22 @@ const commands = vi.hoisted(() => ({
   inboxSetStaleThreshold: vi.fn(),
   inboxListArchived: vi.fn(),
   inboxGetFilingHistory: vi.fn(),
-  inboxGetJobs: vi.fn()
+  inboxGetJobs: vi.fn(),
+  inboxCaptureText: vi.fn(),
+  inboxGet: vi.fn(),
+  inboxList: vi.fn(),
+  inboxUpdate: vi.fn(),
+  inboxArchive: vi.fn(),
+  inboxUnarchive: vi.fn(),
+  inboxDeletePermanent: vi.fn(),
+  inboxUndoFile: vi.fn(),
+  inboxUndoArchive: vi.fn(),
+  inboxMarkViewed: vi.fn(),
+  inboxAddTag: vi.fn(),
+  inboxRemoveTag: vi.fn(),
+  inboxGetTags: vi.fn(),
+  inboxFile: vi.fn(),
+  inboxFileAllStale: vi.fn()
 }))
 const events = vi.hoisted(() => ({
   inboxUpdatedEvent: { listen: vi.fn() },
@@ -173,15 +188,12 @@ describe('inbox-service', () => {
     expect(api.inbox.retryTranscription).not.toHaveBeenCalled()
   })
 
-  it('exposes inbox RPC methods directly from window.api.inbox', () => {
-    expect(inboxService.captureText).toBe(api.inbox.captureText)
-    expect(inboxService.file).toBe(api.inbox.file)
+  it('exposes the names with no Rust command directly from window.api.inbox', () => {
+    expect(inboxService.captureImage).toBe(api.inbox.captureImage)
+    expect(inboxService.linkToNote).toBe(api.inbox.linkToNote)
   })
 
-  it('forwards capture and file operations', async () => {
-    await inboxService.captureText({ content: 'Hello' })
-    expect(api.inbox.captureText).toHaveBeenCalledWith({ content: 'Hello' })
-
+  it('forwards an image capture to window.api.inbox', async () => {
     const imageData = new ArrayBuffer(8)
     await inboxService.captureImage({ data: imageData, filename: 'img.png', mimeType: 'image/png' })
     expect(api.inbox.captureImage).toHaveBeenCalledWith({
@@ -189,15 +201,249 @@ describe('inbox-service', () => {
       filename: 'img.png',
       mimeType: 'image/png'
     })
+  })
 
-    await inboxService.file({
-      itemId: 'item-1',
-      destination: { type: 'folder', path: 'projects' }
+  it('captures text over inbox_capture_text and answers the item with dates', async () => {
+    const noteView = { ...linkView, id: 'note-1', type: 'note', content: 'Hello' }
+    commands.inboxCaptureText.mockResolvedValueOnce({
+      success: true,
+      item: noteView,
+      error: null,
+      duplicate: null,
+      existingItem: null
     })
-    expect(api.inbox.file).toHaveBeenCalledWith({
-      itemId: 'item-1',
-      destination: { type: 'folder', path: 'projects' }
+
+    const result = await inboxService.captureText({ content: 'Hello', source: 'inline' })
+
+    expect(commands.inboxCaptureText).toHaveBeenCalledWith({ content: 'Hello', source: 'inline' })
+    expect(api.inbox.captureText).not.toHaveBeenCalled()
+    expect(result).toEqual({
+      success: true,
+      item: {
+        id: 'note-1',
+        type: 'note',
+        title: 'example.com',
+        content: 'Hello',
+        createdAt: new Date('2026-05-12T12:00:00.000Z'),
+        modifiedAt: new Date('2026-05-12T12:00:00.000Z'),
+        filedAt: null,
+        filedTo: null,
+        filedAction: null,
+        snoozedUntil: null,
+        snoozeReason: null,
+        viewedAt: null,
+        processingStatus: 'pending',
+        processingError: null,
+        metadata: null,
+        attachmentPath: null,
+        attachmentUrl: null,
+        thumbnailPath: null,
+        thumbnailUrl: null,
+        transcription: null,
+        transcriptionStatus: null,
+        sourceUrl: 'https://example.com/a',
+        sourceTitle: null,
+        captureSource: 'quick-capture',
+        tags: ['read'],
+        isStale: false
+      }
     })
+  })
+
+  it('answers a duplicate text capture with the existing item and no error', async () => {
+    const existingItem = { id: 'note-0', title: 'Hello', createdAt: '2026-05-01T08:00:00.000Z' }
+    commands.inboxCaptureText.mockResolvedValueOnce({
+      success: false,
+      item: null,
+      error: null,
+      duplicate: true,
+      existingItem
+    })
+
+    await expect(inboxService.captureText({ content: 'Hello' })).resolves.toEqual({
+      success: false,
+      item: null,
+      duplicate: true,
+      existingItem
+    })
+  })
+
+  it('lists inbox captures over inbox_list as Electron list items with dates', async () => {
+    commands.inboxList.mockResolvedValue({
+      items: [
+        {
+          id: 'link-1',
+          type: 'link',
+          title: 'example.com',
+          content: null,
+          createdAt: '2026-05-12T12:00:00.000Z',
+          thumbnailUrl: null,
+          sourceUrl: 'https://example.com/a',
+          tags: ['read'],
+          isStale: false,
+          processingStatus: 'pending',
+          transcription: null,
+          transcriptionStatus: null,
+          captureSource: 'quick-capture'
+        }
+      ],
+      total: 3,
+      hasMore: true
+    })
+
+    await expect(
+      inboxService.list({ sortBy: 'created', sortOrder: 'desc', offset: 0, limit: 1 })
+    ).resolves.toEqual({
+      items: [
+        {
+          id: 'link-1',
+          type: 'link',
+          title: 'example.com',
+          content: null,
+          createdAt: new Date('2026-05-12T12:00:00.000Z'),
+          thumbnailUrl: null,
+          sourceUrl: 'https://example.com/a',
+          tags: ['read'],
+          isStale: false,
+          processingStatus: 'pending',
+          transcription: null,
+          transcriptionStatus: null,
+          captureSource: 'quick-capture'
+        }
+      ],
+      total: 3,
+      hasMore: true
+    })
+    expect(commands.inboxList).toHaveBeenCalledWith({
+      sortBy: 'created',
+      sortOrder: 'desc',
+      offset: 0,
+      limit: 1
+    })
+
+    await inboxService.list()
+    expect(commands.inboxList).toHaveBeenLastCalledWith({})
+    expect(api.inbox.list).not.toHaveBeenCalled()
+  })
+
+  it('gets one capture over inbox_get with dates, or null', async () => {
+    commands.inboxGet.mockResolvedValueOnce({
+      ...linkView,
+      filedAt: '2026-05-13T08:00:00.000Z',
+      filedTo: 'projects',
+      filedAction: 'folder'
+    })
+    commands.inboxGet.mockResolvedValueOnce(null)
+
+    const item = await inboxService.get('link-1')
+    expect(item?.filedAt).toEqual(new Date('2026-05-13T08:00:00.000Z'))
+    expect(item?.filedAction).toBe('folder')
+    expect(item?.modifiedAt).toEqual(new Date('2026-05-12T12:00:00.000Z'))
+    await expect(inboxService.get('missing')).resolves.toBeNull()
+    expect(commands.inboxGet).toHaveBeenCalledWith('link-1')
+    expect(api.inbox.get).not.toHaveBeenCalled()
+  })
+
+  it('updates over inbox_update and answers a refusal without an item', async () => {
+    commands.inboxUpdate.mockResolvedValueOnce({
+      success: true,
+      item: { ...linkView, title: 'Renamed' }
+    })
+    commands.inboxUpdate.mockResolvedValueOnce({
+      success: false,
+      item: null,
+      error: 'Item not found'
+    })
+
+    const updated = await inboxService.update({ id: 'link-1', title: 'Renamed' })
+    expect(updated.item?.title).toBe('Renamed')
+    expect(updated.item?.createdAt).toEqual(new Date('2026-05-12T12:00:00.000Z'))
+    expect(updated).not.toHaveProperty('error')
+    await expect(inboxService.update({ id: 'gone', content: 'x' })).resolves.toEqual({
+      success: false,
+      item: null,
+      error: 'Item not found'
+    })
+    expect(commands.inboxUpdate).toHaveBeenCalledWith({ id: 'link-1', title: 'Renamed' })
+    expect(api.inbox.update).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['archive', 'inboxArchive'],
+    ['unarchive', 'inboxUnarchive'],
+    ['deletePermanent', 'inboxDeletePermanent'],
+    ['undoFile', 'inboxUndoFile'],
+    ['undoArchive', 'inboxUndoArchive'],
+    ['markViewed', 'inboxMarkViewed']
+  ] as const)('sends %s over %s with Electron { success, error? }', async (name, command) => {
+    commands[command].mockResolvedValueOnce({ success: true, error: null })
+    commands[command].mockResolvedValueOnce({ success: false, error: 'Item not found' })
+
+    await expect(inboxService[name]('item-1')).resolves.toEqual({ success: true })
+    await expect(inboxService[name]('gone')).resolves.toEqual({
+      success: false,
+      error: 'Item not found'
+    })
+    expect(commands[command]).toHaveBeenCalledWith('item-1')
+    expect(api.inbox[name]).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['addTag', 'inboxAddTag'],
+    ['removeTag', 'inboxRemoveTag']
+  ] as const)('sends %s over %s with Electron { success, error? }', async (name, command) => {
+    commands[command].mockResolvedValueOnce({ success: true, error: null })
+
+    await expect(inboxService[name]('item-1', 'read')).resolves.toEqual({ success: true })
+    expect(commands[command]).toHaveBeenCalledWith('item-1', 'read')
+    expect(api.inbox[name]).not.toHaveBeenCalled()
+  })
+
+  it('reads tag counts over inbox_get_tags', async () => {
+    commands.inboxGetTags.mockResolvedValueOnce([{ tag: 'read', count: 2 }])
+
+    await expect(inboxService.getTags()).resolves.toEqual([{ tag: 'read', count: 2 }])
+    expect(api.inbox.getTags).not.toHaveBeenCalled()
+  })
+
+  it("files over inbox_file in Electron's FileResponse shape", async () => {
+    commands.inboxFile.mockResolvedValueOnce({ success: true, filedTo: 'projects', error: null })
+    commands.inboxFile.mockResolvedValueOnce({
+      success: true,
+      filedTo: 'Roadmap.md',
+      noteId: 'n-1'
+    })
+    commands.inboxFile.mockResolvedValueOnce({
+      success: false,
+      filedTo: null,
+      error: 'Item not found'
+    })
+    const input = { itemId: 'item-1', destination: { type: 'folder' as const, path: 'projects' } }
+
+    await expect(inboxService.file(input)).resolves.toEqual({
+      success: true,
+      filedTo: 'projects'
+    })
+    await expect(inboxService.file(input)).resolves.toEqual({
+      success: true,
+      filedTo: 'Roadmap.md',
+      noteId: 'n-1'
+    })
+    await expect(inboxService.file(input)).resolves.toEqual({
+      success: false,
+      filedTo: null,
+      error: 'Item not found'
+    })
+    expect(commands.inboxFile).toHaveBeenCalledWith(input)
+    expect(api.inbox.file).not.toHaveBeenCalled()
+  })
+
+  it('files every stale capture over inbox_file_all_stale', async () => {
+    const answer = { success: true, processedCount: 2, errors: [] }
+    commands.inboxFileAllStale.mockResolvedValueOnce(answer)
+
+    await expect(inboxService.fileAllStale()).resolves.toEqual(answer)
+    expect(api.inbox.fileAllStale).not.toHaveBeenCalled()
   })
 
   it('snoozes and unsnoozes over the generated commands with Electron answers', async () => {

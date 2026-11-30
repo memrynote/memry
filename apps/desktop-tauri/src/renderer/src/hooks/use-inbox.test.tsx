@@ -188,9 +188,39 @@ describe('useInboxItem', () => {
   )
 
   it('should load a single inbox item', async () => {
-    const mockItem = createMockInboxItem({ id: 'item-1', title: 'Test Item' })
+    // `inbox_get` answers the command's view (ISO dates); the hook gets Electron's `InboxItem`.
+    const view = {
+      id: 'item-1',
+      type: 'note',
+      title: 'Test Item',
+      content: 'Test content',
+      createdAt: '2026-05-12T12:00:00.000Z',
+      modifiedAt: '2026-05-12T13:00:00.000Z',
+      filedAt: null,
+      filedTo: null,
+      filedAction: null,
+      snoozedUntil: null,
+      snoozeReason: null,
+      viewedAt: null,
+      archivedAt: null,
+      processingStatus: 'complete',
+      processingError: null,
+      metadata: null,
+      attachmentPath: null,
+      attachmentUrl: null,
+      thumbnailPath: null,
+      thumbnailUrl: null,
+      transcription: null,
+      transcriptionStatus: null,
+      sourceUrl: null,
+      sourceTitle: null,
+      captureSource: 'quick-capture',
+      tags: [],
+      isStale: false
+    }
+    const { archivedAt: _archivedAt, ...fields } = view
 
-    ;(window.api.inbox.get as ReturnType<typeof vi.fn>).mockResolvedValue(mockItem)
+    ;(window.api.inbox.get as ReturnType<typeof vi.fn>).mockResolvedValue(view)
 
     const { result } = renderHook(() => useInboxItem('item-1'), { wrapper })
 
@@ -198,7 +228,11 @@ describe('useInboxItem', () => {
       expect(result.current.isLoading).toBe(false)
     })
 
-    expect(result.current.item).toEqual(mockItem)
+    expect(result.current.item).toEqual({
+      ...fields,
+      createdAt: new Date('2026-05-12T12:00:00.000Z'),
+      modifiedAt: new Date('2026-05-12T13:00:00.000Z')
+    })
     expect(window.api.inbox.get).toHaveBeenCalledWith('item-1')
   })
 

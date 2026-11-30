@@ -149,7 +149,8 @@ vi.mock('../src/generated/bindings', () => {
   const listedTasks = async (result: Promise<unknown>) =>
     ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
   // `window.api.inbox` keeps the Electron names; component tests still set the bulk, snooze,
-  // filing-suggestion and query calls (the query calls answer in the command view shapes).
+  // filing-suggestion, query, capture and edit calls (the query calls answer in the command view
+  // shapes).
   const inbox = () =>
     window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
@@ -176,6 +177,21 @@ vi.mock('../src/generated/bindings', () => {
       inboxListArchived: (input: unknown) => inbox().listArchived(input),
       inboxGetFilingHistory: (input: unknown) => inbox().getFilingHistory(input),
       inboxGetJobs: (input: unknown) => inbox().getJobs(input),
+      inboxCaptureText: (input: unknown) => inbox().captureText(input),
+      inboxGet: (id: string) => inbox().get(id),
+      inboxList: (input: unknown) => inbox().list(input),
+      inboxUpdate: (input: unknown) => inbox().update(input),
+      inboxArchive: (id: string) => inbox().archive(id),
+      inboxUnarchive: (id: string) => inbox().unarchive(id),
+      inboxDeletePermanent: (id: string) => inbox().deletePermanent(id),
+      inboxUndoFile: (id: string) => inbox().undoFile(id),
+      inboxUndoArchive: (id: string) => inbox().undoArchive(id),
+      inboxMarkViewed: (itemId: string) => inbox().markViewed(itemId),
+      inboxAddTag: (itemId: string, tag: string) => inbox().addTag(itemId, tag),
+      inboxRemoveTag: (itemId: string, tag: string) => inbox().removeTag(itemId, tag),
+      inboxGetTags: () => inbox().getTags(),
+      inboxFile: (input: unknown) => inbox().file(input),
+      inboxFileAllStale: () => inbox().fileAllStale(),
       tasksCreate: (input: unknown) => tasks().create(input),
       tasksGet: (id: string) => tasks().get(id),
       tasksUpdate: (input: unknown) => tasks().update(input),
