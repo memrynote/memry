@@ -32,6 +32,8 @@ pub struct Bound {
     /// The remote event ids the bindings hold.
     pub handled: Vec<String>,
     pub changed: usize,
+    /// The Memry events a remote delete removed.
+    pub events: Vec<String>,
 }
 
 pub(super) fn queued(conn: &Connection, target: &Target) -> Result<bool, StorageError> {
@@ -63,6 +65,7 @@ pub fn apply(
         whole: false,
         handled: Vec::new(),
         changed: 0,
+        events: Vec::new(),
     };
     for (target, binding) in bindings::for_object(conn, calendar_url, &object.href)? {
         bound.handled.push(binding.remote_event_id.clone());
@@ -98,7 +101,9 @@ pub fn apply(
                 if !inside {
                     continue;
                 }
-                super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)?;
+                if super::apply_remote_delete(conn, &target, &binding.id, device_id, now_ms)? {
+                    bound.events.push(target.source_id.clone());
+                }
             }
         }
         bound.changed += 1;

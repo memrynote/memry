@@ -18,7 +18,8 @@ impl Applier {
     /// ([`Settled::theirs`]).
     pub(in crate::vault::consumer) fn settle_crossings(&self) -> BTreeSet<String> {
         let Settled { crossed, theirs } = self.identity.settle_crossings(&self.ctx());
-        if let Ok(mut lane) = self.rows.lane_of(self.session) {
+        let lane = (self.rows).lane_owed(self.session, "the crossed files", &|| self.stopped());
+        if let Ok(mut lane) = lane {
             for crossed in crossed {
                 self.recreate(&mut lane, &crossed.note_id, &crossed.path, &crossed.path);
             }
@@ -32,7 +33,8 @@ impl Applier {
         if !self.identity.follow_held(&self.ctx()) {
             return;
         }
-        if let Ok(lane) = self.rows.lane_of(self.session) {
+        let lane = (self.rows).lane_owed(self.session, "the followed journal", &|| self.stopped());
+        if let Ok(lane) = lane {
             lane.publish(Applied::JournalFollowed);
         }
     }

@@ -130,6 +130,24 @@ impl PathIndex {
         }
     }
 
+    /// Every note's path.
+    pub fn paths(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.by_key
+            .values()
+            .flatten()
+            .map(|holder| (holder.note_id.as_str(), holder.path.as_str()))
+    }
+
+    /// The path `note_id` holds.
+    pub fn path_of(&self, note_id: &str) -> Option<&str> {
+        let key = self.by_note.get(note_id)?;
+        self.by_key
+            .get(key)?
+            .iter()
+            .find(|holder| holder.note_id == note_id)
+            .map(|holder| holder.path.as_str())
+    }
+
     /// Number of notes in the index.
     pub fn len(&self) -> usize {
         self.by_note.len()

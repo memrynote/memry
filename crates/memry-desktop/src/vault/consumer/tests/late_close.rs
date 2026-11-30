@@ -251,7 +251,7 @@ fn a_consumer_that_outlives_its_vault_writes_nothing_into_the_next_vaults_rows()
         Vault::open_with(core.to_string_lossy().into_owned(), OpenOptions::default()).unwrap(),
     );
     f.rows.close_session(f.applier.session);
-    f.rows.open(next.clone()).unwrap();
+    f.rows.open(&core, next.clone()).unwrap();
     f.write("a.md", "written as the vault closed\n");
     assert_eq!(f.added("a.md"), Step::Done);
     assert!(
