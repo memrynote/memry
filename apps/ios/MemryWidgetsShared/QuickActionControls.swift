@@ -1,5 +1,6 @@
 import AppIntents
 import Foundation
+import os
 
 // #4937. Controls for Control Center, the Lock Screen and the Action button.
 // iOS stores each placed control's kind, its intent's type name, the intent's
@@ -51,8 +52,14 @@ struct OpenQuickActionIntent: AppIntent {
     static let isDiscoverable = false
     static let supportedModes: IntentModes = .foreground
 
-    /// Set by the app at launch. The extension never runs `perform()`.
-    @MainActor static var openURL: (URL) -> Void = { _ in }
+    /// Set by the app at launch. The extension never runs `perform()`, so the
+    /// default only runs when the app forgot to wire it: it logs and, in Debug,
+    /// asserts, because a silent no-op leaves a control tap that does nothing.
+    @MainActor static var openURL: (URL) -> Void = { url in
+        Logger(subsystem: "com.memrynote.app.widgets", category: "controls")
+            .fault("openURL not wired, dropped \(url.absoluteString, privacy: .public)")
+        assertionFailure("OpenQuickActionIntent.openURL was not set before perform()")
+    }
 
     @Parameter(title: "Action", optionsProvider: QuickActionOptions())
     var action: String?

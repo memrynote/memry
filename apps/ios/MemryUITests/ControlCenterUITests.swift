@@ -22,6 +22,9 @@ final class ControlCenterUITests: XCTestCase {
 
     override func setUp() async throws {
         continueAfterFailure = false
+        #if !targetEnvironment(simulator)
+        throw XCTSkip("Places controls: run on a tagged simulator, not a device.")
+        #endif
         let shared = ["iPhone 17", "iPhone 17 Pro", "iPad Air 13-inch (M4)", "iPad mini (A17 Pro)"]
         let name = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] ?? ""
         if shared.contains(name) { throw XCTSkip("Places controls: run on a tagged simulator, not \(name).") }

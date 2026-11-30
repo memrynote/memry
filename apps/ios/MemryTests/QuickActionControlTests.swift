@@ -21,8 +21,9 @@ struct QuickActionControlTests {
             "memry.control.search"
         ])
         #expect(String(describing: OpenQuickActionIntent.self) == "OpenQuickActionIntent")
-        let parameters = Mirror(reflecting: OpenQuickActionIntent(action: .search)).children.compactMap(\.label)
-        #expect(parameters == ["_action"])
+        let children = Array(Mirror(reflecting: OpenQuickActionIntent(action: .search)).children)
+        #expect(children.compactMap(\.label) == ["_action"])
+        #expect(children.first?.value is IntentParameter<String?>)
     }
 
     @Test("each control's intent opens the URL its quick action defined")
