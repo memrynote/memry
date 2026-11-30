@@ -330,6 +330,7 @@ struct NoteReadView: View {
         }
         .restoresScroll(scrollKey)
         .environment(\.appLifecycle, editorModel.notifications)
+        .modifier(NotePageDrop(session: editorModel.session))
         .modifier(NoteHeadingScroll(heading: model.route.heading, blocks: model.blocks, jump: $outlineJump))
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         // A cover runs under the navigation bar; the edge blur would smear it.
@@ -389,7 +390,7 @@ struct NoteReadView: View {
             )
         )
         .modifier(NotePageSync(actions: actions, metadata: metadataModel, reminders: reminders))
-        .modifier(NotePageLoad(model: model, source: editorModel.source))
+        .modifier(NotePageLoad(model: model, source: editorModel.source, editor: editorModel))
         .modifier(NoteInspector(rail: NoteInspectorRail(
             model: model, metadataModel: metadataModel, backlinks: backlinks, open: openRoute
         ) { outlineJump = $0 }))

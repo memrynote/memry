@@ -8,7 +8,10 @@
  * one that reaches a desktop layer it does not reproduce.
  */
 
+import { MARKDOWN_SEED_HTML_CASES } from './markdown-seed-cases-html'
+import { MARKDOWN_SEED_LEAK_CASES } from './markdown-seed-cases-leaks'
 import { MARKDOWN_SEED_MASK_CASES } from './markdown-seed-cases-masks'
+import { MARKDOWN_SEED_MENTION_CASES } from './markdown-seed-cases-mentions'
 import { MARKDOWN_SEED_MORE_CASES } from './markdown-seed-cases-more'
 
 export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string; pins: string }> =
@@ -288,6 +291,11 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       name: 'hard break: a lazy line after a list item joins it',
       markdown: '- a  \nb\n- [ ] c\\\nd\n\n1. e  \nf  \ng\n\n- h\ni  \nj',
       pins: 'a hard break in a list item keeps the lazy line after it in the item (BBF-99); a soft break does not'
+    },
+    {
+      name: 'hard break: spelled inside a code span across lines',
+      markdown: '- a\nv ```a\nword\\\nc\n  ```\n\n`b  \nc` and `d\\\ne`\n\n- f\nx `g\nh  \ni\nj`',
+      pins: "a code span reads a line end as a space and keeps the backslash or spaces before it as its text, so no hard break is read there, and no list item's lazy line is joined into a span a line above opened"
     },
     {
       name: 'hard break: a soft break inside list-item link text',
@@ -617,5 +625,8 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       pins: 'a second paragraph holding a code span of one space'
     },
     ...MARKDOWN_SEED_MORE_CASES,
-    ...MARKDOWN_SEED_MASK_CASES
+    ...MARKDOWN_SEED_MASK_CASES,
+    ...MARKDOWN_SEED_MENTION_CASES,
+    ...MARKDOWN_SEED_HTML_CASES,
+    ...MARKDOWN_SEED_LEAK_CASES
   ]

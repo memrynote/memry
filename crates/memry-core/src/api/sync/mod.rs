@@ -84,6 +84,7 @@ use crate::sync::pack_bootstrap::PackBootstrap;
 use crate::sync::pull::PullLoop;
 use crate::sync::socket_run::TerminalLatch;
 
+mod attachment_failure;
 mod attachment_fetch;
 mod attachments_io;
 mod drain;
@@ -94,8 +95,9 @@ pub(crate) use pass::pass_gate;
 mod realtime;
 pub(crate) mod snapshot_fallback;
 
-pub use attachment_fetch::AttachmentRedriveSummary;
+pub use attachment_failure::AttachmentFailureReason;
 pub(crate) use attachment_fetch::NotFoundMemory;
+pub use attachment_fetch::{AttachmentRedriveFailure, AttachmentRedriveSummary};
 pub use drain::BodyDrainSummary;
 pub use inbox_attachments::{InboxAttachmentSyncSummary, InboxFileAttachment};
 pub use note_uploads::{AttachmentRefusal, QueuedAttachmentNews, QueuedUploadSummary};

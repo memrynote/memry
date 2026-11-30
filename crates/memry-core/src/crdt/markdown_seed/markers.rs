@@ -10,11 +10,11 @@ use crate::domain::journal_rules::js_trim;
 use super::block_starts::{Above, opens_block};
 use super::blocks::parse_chunk;
 use super::claims::{Claim, callout_at, math_at, quote_at};
-use super::comment_nodes::{has_token, source_lines};
+use super::comment_nodes::source_lines;
 use super::comments::encode;
 use super::media::{marker_line, unreadable_file_marker, with_marker_images};
 use super::prepare::fence_line;
-use super::{SeedBlock, SeedFallback, SeedKind, Unsupported};
+use super::{SeedBlock, SeedFallback, Unsupported};
 
 pub(super) fn parse_content(
     text: &str,
@@ -145,20 +145,12 @@ fn claim_at(
         return Ok(Some(claim));
     }
     if let Some(claim) = math_at(lines, index, at_block_start) {
-        // Desktop keeps the masked word in the formula, a random one.
-        if matches!(&claim.0.kind, SeedKind::Math { latex } if has_token(latex)) {
-            return Err((Unsupported("comment in a math block"), claim.1));
-        }
         return Ok(Some(claim));
     }
     if at_block_start && let Some(claim) = quote_at(lines, index).map_err(|e| (e, run_end()))? {
         return Ok(Some(claim));
     }
     match marker_line(lines[index]) {
-        // The marker's props would hold desktop's masked word.
-        Ok(Some(_)) if has_token(lines[index]) => {
-            Err((Unsupported("comment in a marker line"), index + 1))
-        }
         Ok(found) => Ok(found.map(|block| (block, index + 1))),
         Err(unsupported) => Err((unsupported, index + 1)),
     }
@@ -174,12 +166,19 @@ impl FenceTracker {
     /// Whether `line` is inside a fence, its opening and closing lines
     /// included.
     pub(super) fn consume(&mut self, line: &str) -> bool {
+        self.consume_ticked(line, false)
+    }
+
+    /// [`Self::consume`], where `ticked_info` opens a backtick fence whose
+    /// info string holds a backtick, as BlockNote's parser does where it
+    /// starts a block (`createFenceTracker`'s `tickedInfo`).
+    pub(super) fn consume_ticked(&mut self, line: &str, ticked_info: bool) -> bool {
         let Some((fence_char, length, rest)) = fence_line(line) else {
             return self.open.is_some();
         };
         match self.open {
             None => {
-                if fence_char == '`' && rest.contains('`') {
+                if fence_char == '`' && rest.contains('`') && !ticked_info {
                     return false;
                 }
                 self.open = Some((fence_char, length));

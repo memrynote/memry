@@ -55,7 +55,7 @@ struct AuthRootView: View {
                 // is on screen: the way out under everything, the revoked
                 // screen instead of everything.
                 AccountShell(state: model.state, account: startup.account) {
-                    if let vaults {
+                    if let vaults = Self.shownVaults(vaults, in: model.state) {
                         VaultListView(model: vaults)
                     } else if let setup {
                         AccountSetupView(
@@ -149,6 +149,17 @@ struct AuthRootView: View {
         }
     }
 
+    /// The signed-in vault list, only while the session is registered.
+    ///
+    /// `route(for:)` drops `vaults` in an `onChange`, one render after a
+    /// sign-out publishes its state. In that render `AccountShell` swaps its
+    /// branch, which rebuilt the vault shell: every store reopened against the
+    /// keychain the sign-out had just emptied (`auth.malformedToken`) and the
+    /// account screen called the server with no session.
+    static func shownVaults(_ vaults: VaultSelectionViewModel?, in state: AuthState) -> VaultSelectionViewModel? {
+        state == .registered ? vaults : nil
+    }
+
     /// Which of the three screens this state means.
     ///
     /// Models are held rather than re-minted, because both of them own work in
@@ -158,6 +169,10 @@ struct AuthRootView: View {
     /// signed into — and an unlock completing.
     private func route(for state: AuthState) {
         guard state == .registered else {
+            // "Sign in again" on an expired session signs out first. The
+            // sign-in form is what the user asked for, not the welcome pages
+            // or a local vault.
+            if state == .sessionExpired { wantsSignIn = true }
             unlock = nil
             link = nil
             vaults = nil

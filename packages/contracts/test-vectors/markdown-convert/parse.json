@@ -4,7 +4,7 @@
     "oracle": "apps/desktop/scripts/markdown-oracle (Electron converter run in place; gray-matter 4.0.3, js-yaml 3.15.1)",
     "note": "BlockNote markdown parse (markdownToHtml then HTMLToBlocks) as canonical block JSON, without the memry layers. memryLayerNoop says whether blocknote-converter.ts markdownToBlocks returns the same blocks; where it is false, the memry layers of a later stage change the result.",
     "yamlJsonEncoding": "Numbers that JSON cannot carry are {\"$num\": \"NaN\"|\"Infinity\"|\"-Infinity\"|\"-0\"}, a Date is {\"$date\": ISO}, a Buffer is {\"$bin\": base64}, a map with a \"$\"-prefixed key is wrapped as {\"$map\": {...}}. Key order is Object.keys order.",
-    "caseCount": 1005
+    "caseCount": 1023
   },
   "cases": [
     {
@@ -5477,7 +5477,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -5524,7 +5524,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -5685,7 +5685,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -5710,7 +5710,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -5735,7 +5735,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -5766,7 +5766,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -5797,7 +5797,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -5844,7 +5844,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -6100,7 +6100,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -6125,7 +6125,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -6292,7 +6292,7 @@
               "children": []
             }
           ],
-          "memryLayerNoop": true
+          "memryLayerNoop": false
         }
       }
     },
@@ -11334,6 +11334,92 @@
                 {
                   "styles": {},
                   "text": "((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) and ((date:eyJhbmNob3JJZCI6ImIyIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-date-token-in-bold",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "Due **((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))** ok."
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Due ",
+                  "type": "text"
+                },
+                {
+                  "styles": {
+                    "bold": true
+                  },
+                  "text": "((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))",
+                  "type": "text"
+                },
+                {
+                  "styles": {},
+                  "text": " ok.",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-date-token-in-inline-code",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "Due `((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))` ok."
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Due ",
+                  "type": "text"
+                },
+                {
+                  "styles": {
+                    "code": true
+                  },
+                  "text": "((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))",
+                  "type": "text"
+                },
+                {
+                  "styles": {},
+                  "text": " ok.",
                   "type": "text"
                 }
               ],
@@ -28214,6 +28300,501 @@
                 ],
                 "type": "tableContent"
               },
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-empty-label-link-across-lines",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "[](u\nv)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-empty-label-link-across-lines-with-a-title",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "[](u\nv \"t\")"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-empty-label-link-across-lines-in-a-line-of-te",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "a [](u\nv) b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "a  b",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-empty-label-link-across-lines-in-a-quote",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "> [](u\n> v)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "quote",
+              "props": {
+                "backgroundColor": "default",
+                "textColor": "default"
+              },
+              "content": [],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-empty-label-link-in-a-link-address",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "[b]([](u\nv))"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "content": [
+                    {
+                      "styles": {},
+                      "text": "b",
+                      "type": "text"
+                    }
+                  ],
+                  "href": "[](u",
+                  "type": "link"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-empty-label-link-in-an-image-address",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "![a]([](u\nv))"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "image",
+              "props": {
+                "backgroundColor": "default",
+                "caption": "",
+                "name": "a",
+                "showPreview": true,
+                "textAlignment": "left",
+                "url": "[](u"
+              },
+              "content": null,
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-link-address-cut-inside-a-parenthesis",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "[b](x(y\nz) w)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "content": [
+                    {
+                      "styles": {},
+                      "text": "b",
+                      "type": "text"
+                    }
+                  ],
+                  "href": "x(y",
+                  "type": "link"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-image-address-cut-inside-a-parenthesis",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "![i](x(y z) w)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "image",
+              "props": {
+                "backgroundColor": "default",
+                "caption": "",
+                "name": "i",
+                "showPreview": true,
+                "textAlignment": "left",
+                "url": "x(y"
+              },
+              "content": null,
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-link-address-with-a-blank-and-balanced-parent",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "[b](x(y z) w)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "content": [
+                    {
+                      "styles": {},
+                      "text": "b",
+                      "type": "text"
+                    }
+                  ],
+                  "href": "x(y",
+                  "type": "link"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": false
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-code-span-across-lines-holding-an-unwritable-",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "`[b](x(y\nz) w)`"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {
+                    "code": true
+                  },
+                  "text": "[b](x(y z) w)",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-code-language-with-a-backtick",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "~~~`` x\nc\n~~~"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "`` x"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "c",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-code-language-with-a-backtick-in-a-backtick-f",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "```  `` x\nc\n```"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "`` x"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "c",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-code-language-with-backticks-a-code-line-of-t",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "~~~~``` x\n~~~\n~~~~"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "``` x"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "~~~",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-code-language-with-a-backtick-and-tildes-befo",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "~~~ ~~~`x`\nc\n~~~"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "~~~`x`"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "c",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-code-language-holding-a-comment-that-closes-o",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "```%% a`\n`%%\nc\n```"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "%% a`"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "`%%\nc",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-code-language-with-a-backtick-under-a-list-it",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "- a\n\n<!-- memry:block-nesting-level=1 -->\n\n~~~`b`\nc\n~~~\n\n<!-- memry:block-nesting-level=0 -->"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "a",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "`b`"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "c",
+                  "type": "text"
+                }
+              ],
               "children": []
             }
           ],

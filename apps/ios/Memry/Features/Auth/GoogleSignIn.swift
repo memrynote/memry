@@ -50,6 +50,19 @@ protocol GoogleWebAuthenticator: Sendable {
 /// The production authenticator.
 @MainActor
 final class SystemWebAuthenticator: NSObject, GoogleWebAuthenticator {
+    typealias SessionFactory = @MainActor (
+        URL, String, @escaping ASWebAuthenticationSession.CompletionHandler
+    ) -> ASWebAuthenticationSession
+
+    /// `makeSession` in the app. A test hands in a session whose `start()` it
+    /// scripts, because the real one needs a window and a user.
+    private let sessionFactory: SessionFactory
+
+    init(makeSession: @escaping SessionFactory = SystemWebAuthenticator.makeSession) {
+        sessionFactory = makeSession
+        super.init()
+    }
+
     /// Held for the sheet's lifetime. `ASWebAuthenticationSession` is
     /// cancelled when it deallocates, so a session that is only a local in
     /// `authenticate` closes itself the instant the function suspends.
@@ -75,18 +88,28 @@ final class SystemWebAuthenticator: NSObject, GoogleWebAuthenticator {
 
     func authenticate(url: URL, callbackURLScheme: String) async throws -> URL {
         try await withCheckedThrowingContinuation { continuation in
-            let session = Self.makeSession(url: url, callbackURLScheme: callbackURLScheme) { callback, error in
+            // A refused `start()` and the completion handler are not
+            // exclusive: the system can call the handler inside `start()` and
+            // then return false, or call it when the refused session is
+            // released. Resuming twice traps (TestFlight build 1012), so the
+            // first answer wins and the rest are dropped.
+            var pending: CheckedContinuation<URL, any Error>? = continuation
+            func finish(_ result: Result<URL, any Error>) {
+                pending?.resume(with: result)
+                pending = nil
+            }
+            let session = sessionFactory(url, callbackURLScheme) { callback, error in
                 if let callback {
-                    continuation.resume(returning: callback)
+                    finish(.success(callback))
                 } else {
-                    continuation.resume(throwing: error ?? GoogleSignInFailure.callbackUnreadable)
+                    finish(.failure(error ?? GoogleSignInFailure.callbackUnreadable))
                 }
             }
             session.presentationContextProvider = self
             self.session = session
             guard session.start() else {
                 self.session = nil
-                continuation.resume(throwing: GoogleSignInFailure.browserUnavailable)
+                finish(.failure(GoogleSignInFailure.browserUnavailable))
                 return
             }
         }

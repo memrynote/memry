@@ -244,3 +244,19 @@ pub fn proven_gone(
         .cloned()
         .collect())
 }
+
+/// The owner the attachment-wide re-drive (`api::sync::attachment_failure`, iOS) records
+/// under: it asks for an attachment once, whatever references it, so the schedule is the
+/// attachment's. No note, canvas or home page has this id, so [`proven_gone`] never reads
+/// these rows.
+pub const EVERY_OWNER: &str = "*";
+
+/// Forgets every failure of `attachment_id`, under any owner: its bytes are on this device.
+pub fn clear_attachment(conn: &Connection, attachment_id: &str) -> Result<(), StorageError> {
+    conn.execute(
+        "DELETE FROM attachment_download_failures WHERE attachment_id = ?1",
+        params![attachment_id],
+    )
+    .map(|_| ())
+    .map_err(failed)
+}

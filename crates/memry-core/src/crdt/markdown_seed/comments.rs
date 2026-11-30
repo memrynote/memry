@@ -17,7 +17,10 @@ use std::sync::LazyLock;
 
 use crate::domain::journal_rules::js_trim;
 
-use super::backtick_runs::BacktickRuns;
+use super::backtick_runs::{
+    BacktickRuns, is_escaped, next_tick as next_unescaped_tick, opens_fence_line,
+};
+use super::block_starts::ends_block;
 use super::comment_closes::{Later, LaterCloses};
 use super::markers::FenceTracker;
 use super::mask_word::mask_word;
@@ -94,6 +97,8 @@ struct Pending {
     source: String,
     close: Option<Close>,
     html_block: bool,
+    /// The parser's text of the line before the comment, which it reads as one word.
+    seen: String,
 }
 
 /// `maskHtmlComments` for the `%%` form: each closed comment outside code
@@ -112,11 +117,16 @@ pub(super) fn mask(markdown: &str) -> Masked {
     let mut pending: Option<Pending> = None;
     let mut later_closes = LaterCloses::new(&lines);
     let (mut block_start, mut indented_code, mut container) = (true, false, false);
+    // The line above as the parser reads it, when it closed a comment that
+    // crossed lines.
+    let mut seen_above: Option<String> = None;
     for (index, full) in lines.iter().enumerate() {
         let mut line: &str = full;
         let mut result = String::new();
         let mut closes_comment = false;
         let mut html_block = false;
+        let mut seen = String::new();
+        let above = seen_above.take();
 
         if let Some(open) = pending.as_mut() {
             if open.close.map(|close| close.line) != Some(index) {
@@ -135,10 +145,20 @@ pub(super) fn mask(markdown: &str) -> Masked {
             let source = format!("{}\n{}", open.source, &line[..end]);
             result = format!("{}{}", open.prefix, comment(&source, &mut multiline_html));
             html_block = open.html_block;
+            seen = format!("{}x", open.seen);
             pending = None;
             line = &line[end..];
             closes_comment = true;
-        } else if fence.consume(without_cr(line)) {
+        } else if fence.consume_ticked(
+            without_cr(line),
+            opens_ticked_fence_under(
+                &lines,
+                index,
+                above
+                    .as_deref()
+                    .or_else(|| index.checked_sub(1).map(|above| lines[above])),
+            ),
+        ) {
             out.push(line.to_owned());
             block_start = true;
             indented_code = false;
@@ -166,7 +186,7 @@ pub(super) fn mask(markdown: &str) -> Masked {
         let mut next_open = [Next::default(), Next::default()];
         let mut i = 0;
         while i < line.len() {
-            let tick = next_tick.at(i, || line[i..].find('`').map(|at| at + i));
+            let tick = next_tick.at(i, || next_unescaped_tick(line, i));
             let opened = next_comment_open(line, i, &mut next_open);
             if tick.is_none() && opened.is_none() {
                 break;
@@ -214,18 +234,18 @@ pub(super) fn mask(markdown: &str) -> Masked {
                         _ => None,
                     },
                     html_block,
+                    seen: format!("{seen}{}", &line[..at]),
                 });
                 break;
             }
 
             let tick = tick.unwrap_or(0);
-            let run_end = tick + line[tick..].bytes().take_while(|b| *b == b'`').count();
-            let Some(close_at) = ticks.closing(run_end, run_end - tick) else {
+            let Some((_, end)) = ticks.span_at(tick, !opens_fence_line(line, tick)) else {
+                let run_end = ticks.end_of(tick);
                 result.push_str(&line[i..run_end]);
                 i = run_end;
                 continue;
             };
-            let end = close_at + (run_end - tick);
             result.push_str(&line[i..end]);
             i = end;
         }
@@ -241,11 +261,49 @@ pub(super) fn mask(markdown: &str) -> Masked {
         }
         result.push_str(&line[i..]);
         out.push(result);
+        if closes_comment {
+            seen_above = Some(format!("{seen}{line}"));
+        }
     }
     Masked {
         text: out.join("\n"),
         multiline_html,
     }
+}
+
+/// `line` with each closed `<!--` comment outside a code span as its token.
+///
+/// Only a `<summary>` line gets this. Desktop masks every comment before it
+/// reads a line, so the comment in a summary that is no toggle is a node there
+/// whatever `<` surrounds it, and the seed, which keeps a `<!--` comment as
+/// written anywhere a `<` would send its block to the fallback, hides the
+/// line's `<` instead ([`super::toggles`]) and so has to build the node here.
+pub(super) fn encode_html_comments(line: &str) -> String {
+    let ticks = BacktickRuns::of_bytes(line);
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    while i < line.len() {
+        if line[i..].starts_with('`') && !is_escaped(line, i) {
+            let end = ticks
+                .span_at(i, !opens_fence_line(line, i))
+                .map_or_else(|| ticks.end_of(i), |(_, end)| end);
+            out.push_str(&line[i..end]);
+            i = end;
+        } else if let Some(close) = line[i..]
+            .starts_with("<!--")
+            .then(|| line[i + 4..].find("-->"))
+            .flatten()
+        {
+            let end = i + 4 + close + 3;
+            out.push_str(&encode(&line[i..end]));
+            i = end;
+        } else {
+            let width = line[i..].chars().next().map_or(1, char::len_utf8);
+            out.push_str(&line[i..i + width]);
+            i += width;
+        }
+    }
+    out
 }
 
 /// A whole comment's replacement. `<!--` stays as written.
@@ -280,11 +338,10 @@ fn ends_cell(line: &str, ticks: &BacktickRuns, from: usize, limit: usize) -> boo
         if bytes[i] == b'\\' {
             i += 1;
         } else if bytes[i] == b'`' {
-            let run_end = i + bytes[i..].iter().take_while(|b| **b == b'`').count();
-            i = match ticks.closing(run_end, run_end - i) {
-                Some(close) => close + (run_end - i),
-                None => run_end,
-            } - 1;
+            i = ticks
+                .span_at(i, !opens_fence_line(line, i))
+                .map_or_else(|| ticks.end_of(i), |(_, end)| end)
+                - 1;
         } else if bytes[i..].starts_with(b"[[") {
             depth += 1;
             i += 1;
@@ -297,6 +354,35 @@ fn ends_cell(line: &str, ticks: &BacktickRuns, from: usize, limit: usize) -> boo
         i += 1;
     }
     false
+}
+
+/// `opensTickedFence`: whether the parser opens a backtick fence on
+/// `lines[index]` even when its info string holds a backtick, which CommonMark
+/// does not: flush left, where a paragraph stops for it, or up to three spaces
+/// in where a block starts. Its info string ends with the line, and the lines
+/// after it are code to its closer. The comment walk and the search for a
+/// comment's close both ask here.
+///
+/// A block starts on the first line, and after a blank line or a line that
+/// ends a block ([`ends_block`]), read as written.
+pub(super) fn opens_ticked_fence(lines: &[&str], index: usize) -> bool {
+    opens_ticked_fence_under(lines, index, index.checked_sub(1).map(|above| lines[above]))
+}
+
+/// [`opens_ticked_fence`] under `above`, the line above as the parser reads
+/// it: the walk passes it when that line closes a comment that crossed lines,
+/// which the parser reads as one word on the comment's opening line.
+fn opens_ticked_fence_under(lines: &[&str], index: usize, above: Option<&str>) -> bool {
+    let Some(above) = above else {
+        return true;
+    };
+    let line = lines[index];
+    let spaces = line.len() - line.trim_start_matches(' ').len();
+    line.starts_with('`')
+        || js_trim(above).is_empty()
+        || ((1..=3).contains(&spaces)
+            && line[spaces..].starts_with('`')
+            && ends_block(lines, index, above))
 }
 
 /// The fence pattern cannot match past a CRLF note's trailing `\r`.

@@ -34,6 +34,7 @@ pub mod compact;
 pub mod editor_resident;
 pub mod epoch;
 pub mod errors;
+pub mod inline_tokens;
 pub mod lifecycle;
 pub mod markdown_seed;
 pub mod node_shapes;

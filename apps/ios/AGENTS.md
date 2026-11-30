@@ -29,6 +29,7 @@ xcodebuild test -project apps/ios/Memry.xcodeproj -scheme Memry -testPlan Unit \
 - Signing is Xcode automatic signing, authorised by the App Store Connect API key in the repo secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, and `ASC_KEY_P8`. Nothing in the repo holds a certificate or a profile.
 - Each run's cloud signing mints an `Apple Development: Created via API` certificate, and the run's last step (`scripts/revoke-ci-dev-certs.mjs`) revokes them. At Apple's certificate limit the Archive fails with `Choose a certificate to revoke`: run that script by hand with the key's env vars.
 - The build number is `1000 + run number`. A build uploaded by hand from Xcode needs a number below 1000.
+- Each run keeps the archive's dSYMs as the `Memry-<build>-dSYMs` artifact for 90 days. App Store Connect offers no download of them. To symbolicate a MetricKit frame (`metrickit frame 0 Memry <uuid> 0x2b3c4d` in the diagnostic log, `at Memry+0x2b3c4d` in `app_crashed`), check that `dwarfdump --uuid Memry.app.dSYM` prints the frame's UUID, then run `atos -arch arm64 -o Memry.app.dSYM/Contents/Resources/DWARF/Memry -l 0x100000000 0x1002b3c4d` (the load address plus the offset). Rust core frames sit in `Memry` and resolve to function names without lines, since the release profile strips their debug info.
 - A change the iOS app depends on in the sync server reaches TestFlight users only after a production sync-server deploy.
 
 ## Tests

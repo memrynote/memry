@@ -1,4 +1,4 @@
-//! Data migration 0039, `readwise`, and the store over its tables (`domain::readwise`), on a
+//! Data migration 0040, `readwise`, and the store over its tables (`domain::readwise`), on a
 //! real SQLite database.
 
 use super::*;
@@ -40,7 +40,7 @@ fn upsert(db: &Db, book: Option<i64>, document: Option<&str>, note: &str) -> rea
 #[test]
 fn the_readwise_migration_keeps_rows_reruns_and_leaves_the_file_readable() {
     let db = Db::open_in_memory().expect("open");
-    let before = 38; // `readwise`, version 39
+    let before = 39; // `readwise`, version 40
     db.call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..before]))
         .expect("a database as the last build left it");
     db.call_blocking(|conn| {
@@ -53,7 +53,7 @@ fn the_readwise_migration_keeps_rows_reruns_and_leaves_the_file_readable() {
     assert_eq!(
         db.call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..=before]))
             .unwrap(),
-        39
+        40
     );
     upsert(&db, Some(1), None, "n1");
     // A crash between the commit and the `user_version` write runs the SQL again.

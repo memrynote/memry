@@ -496,7 +496,8 @@ above all a token whose successor was already used. A used successor means two
 holders, so reuse after it is theft, and the server ends the device's session.
 
 **A client that retries a refresh naively locks itself out.** This is why the
-client side treats a 401 on refresh as terminal after three attempts (§2.10).
+client side treats a 401 on refresh as terminal after three attempts, or at
+once on the server's verdict on the token (§2.10).
 
 ## 2.10 Client-side token lifecycle
 
@@ -522,13 +523,34 @@ failure forces a new sign-in that the session never needed.
 **A 401 on refresh is never retried inline** and the rejection latches: the
 window blocks all refresh traffic without touching the network, and after three
 rejections the latch is permanent and the user must sign in again
-(`apps/desktop/src/main/sync/token-manager.ts:20-35`, `:128-160`). The reason is
+(`apps/desktop/src/main/sync/token-manager.ts:20-35`, `:135-173`). The reason is
 on record: roughly fifteen demand-driven callers each re-entered the refresh
 path once the access token was permanently expired, producing 58 server requests
 in 47 minutes from one install.
 
+**A refresh answered `401 AUTH_TOKEN_EXPIRED` or `401 AUTH_INVALID_TOKEN`
+latches permanently at once.** These are the server's two verdicts on the
+refresh token, and no later attempt can undo either. `AUTH_TOKEN_EXPIRED` means
+the token's own `exp` has passed (`apps/sync-server/src/routes/auth.ts:945-947`).
+`AUTH_INVALID_TOKEN` means the token does not verify
+(`apps/sync-server/src/routes/auth.ts:948`), or the server holds no live row for
+it, in which case it revoked every token of the device before answering (§2.9,
+`apps/sync-server/src/services/auth.ts:247-254`). A rotation whose answer was
+lost is answered `200` inside the grace window, not `401`. The backoff windows
+exist to give a 401 that carries neither code room to clear, and on a phone they
+restart with every launch, so spending them on a verdict kept the user on
+"slow down" and never asked for a sign-in
+(`apps/desktop/src/main/sync/token-manager.ts:142-148`,
+`crates/memry-core/src/protocol/auth.rs:417-427`).
+
+**A permanent latch ends the session the user sees.** Most refreshes run inside
+an ordinary request (§2.10.1), so the latch, not the call that tripped it, is
+what the session state reads: once it is permanent the client reports the
+session expired and asks for a sign-in (`crates/memry-core/src/api/auth.rs:120-127`,
+`apps/desktop/src/main/sync/token-manager.ts:151-159`).
+
 **Refresh MUST be single-flighted across concurrent callers**
-(`apps/desktop/src/main/sync/token-manager.ts:227-243`). A conforming client that
+(`apps/desktop/src/main/sync/token-manager.ts:241-257`). A conforming client that
 does not single-flight reproduces the storm above.
 
 ### 2.10.1 What an ordinary authenticated request does on a 401
@@ -553,7 +575,7 @@ and one replay of the original request:
   a refresh that failed without a `401` fails it with that failure, because
   neither ends the session
   (`crates/memry-core/src/protocol/http.rs:342-345`,
-  `crates/memry-core/src/protocol/auth.rs:490-493`).
+  `crates/memry-core/src/protocol/auth.rs:506-511`).
 
 A `401` never enters the §0.6.1 ladder, in either direction: it is not
 retryable there, and the replay here is not an attempt there.

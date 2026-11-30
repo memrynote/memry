@@ -4,7 +4,7 @@
     "oracle": "apps/desktop/scripts/markdown-oracle (Electron converter run in place; gray-matter 4.0.3, js-yaml 3.15.1)",
     "note": "BlockNote 0.54.2 markdownToHtml (the hand-written parser that replaced remark): markdown in, HTML string out, byte for byte. Sources: a hand-written grammar covering every branch, the 275 markdown-roundtrip cases and the 288 expanded fuzz cases.",
     "yamlJsonEncoding": "Numbers that JSON cannot carry are {\"$num\": \"NaN\"|\"Infinity\"|\"-Infinity\"|\"-0\"}, a Date is {\"$date\": ISO}, a Buffer is {\"$bin\": base64}, a map with a \"$\"-prefixed key is wrapped as {\"$map\": {...}}. Key order is Object.keys order.",
-    "caseCount": 1005
+    "caseCount": 1023
   },
   "cases": [
     {
@@ -3217,6 +3217,28 @@
       "expected": {
         "status": "ok",
         "output": "<p>((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) and ((date:eyJhbmNob3JJZCI6ImIyIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-date-token-in-bold",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "Due **((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))** ok."
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>Due <strong>((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))</strong> ok.</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-date-token-in-inline-code",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "Due `((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))` ok."
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>Due <code>((date:eyJhbmNob3JJZCI6ImExIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJyZWxhdGl2ZSIsInJlbWluZCI6Im5vbmUiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0))</code> ok.</p>"
       }
     },
     {
@@ -7507,6 +7529,182 @@
       "expected": {
         "status": "ok",
         "output": "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td><a href=\"u\"></a></td></tr></tbody></table>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-across-lines",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "[](u\nv)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><a href=\"u\"></a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-across-lines-with-a-title",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "[](u\nv \"t\")"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><a href=\"u\"></a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-across-lines-in-a-line-of-te",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "a [](u\nv) b"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p>a <a href=\"u\"></a> b</p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-across-lines-in-a-quote",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "> [](u\n> v)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<blockquote><p><a href=\"u\"></a></p></blockquote>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-in-a-link-address",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "[b]([](u\nv))"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><a href=\"[](u\">b</a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-empty-label-link-in-an-image-address",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "![a]([](u\nv))"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><img src=\"[](u\" alt=\"a\"></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-link-address-cut-inside-a-parenthesis",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "[b](x(y\nz) w)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><a href=\"x(y\">b</a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-image-address-cut-inside-a-parenthesis",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "![i](x(y z) w)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><img src=\"x(y\" alt=\"i\"></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-link-address-with-a-blank-and-balanced-parent",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "[b](x(y z) w)"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><a href=\"x(y\">b</a></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-span-across-lines-holding-an-unwritable-",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "`[b](x(y\nz) w)`"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<p><code>[b](x(y z) w)</code></p>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-language-with-a-backtick",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "~~~`` x\nc\n~~~"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<pre><code data-language=\"`` x\">c</code></pre>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-language-with-a-backtick-in-a-backtick-f",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "```  `` x\nc\n```"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<pre><code data-language=\"`` x\">c</code></pre>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-language-with-backticks-a-code-line-of-t",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "~~~~``` x\n~~~\n~~~~"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<pre><code data-language=\"``` x\">~~~</code></pre>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-language-with-a-backtick-and-tildes-befo",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "~~~ ~~~`x`\nc\n~~~"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<pre><code data-language=\"~~~`x`\">c</code></pre>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-language-holding-a-comment-that-closes-o",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "```%% a`\n`%%\nc\n```"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<pre><code data-language=\"%% a`\">`%%\nc</code></pre>"
+      }
+    },
+    {
+      "id": "md-html/md-to-html/rt-code-language-with-a-backtick-under-a-list-it",
+      "op": "md-to-html",
+      "input": {
+        "markdown": "- a\n\n<!-- memry:block-nesting-level=1 -->\n\n~~~`b`\nc\n~~~\n\n<!-- memry:block-nesting-level=0 -->"
+      },
+      "expected": {
+        "status": "ok",
+        "output": "<ul><li><p>a</p></li></ul><!-- memry:block-nesting-level=1 --><pre><code data-language=\"`b`\">c</code></pre><!-- memry:block-nesting-level=0 -->"
       }
     },
     {

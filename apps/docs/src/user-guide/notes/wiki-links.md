@@ -426,7 +426,9 @@ the note's outgoing links and on the graph.
 
 Neither comment appears in a PDF or HTML export, and the links inside them are left out as
 well. Comment syntax written inside inline code or a code block is text, so it stays in the
-export as code, unless a comment opened earlier on the same line (see below).
+export as code, unless a comment opened earlier on the same line (see below). The editor
+reads it the same way: comment syntax in inline code that runs onto the next line, such as
+`` `%% a `` followed by `` b %%` `` on the line below, shows as code, not as a comment marker.
 
 Both forms are kept when you edit the note in memrynote and when memrynote rewrites the file,
 byte for byte. A comment inside bold, italic or strikethrough text, such as
