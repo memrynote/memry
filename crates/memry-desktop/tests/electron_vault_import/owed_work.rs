@@ -347,6 +347,41 @@ fn an_owed_merge_of_the_live_holder_with_a_blank_day_is_carried() {
     assert_eq!(owed[0].foreign_id, "f");
 }
 
+/// A live holder whose day file reads but whose frontmatter does not parse: Electron's
+/// `readDay` gives null, so `holdsTextNow` (`journal-day-merge.ts:704-705`) keeps the merge
+/// owed and its text stays in that file. Carried, the core's drain would forget the merge, so
+/// the vault is refused, naming the file to fix.
+#[test]
+fn an_owed_merge_of_the_live_holder_with_unparseable_frontmatter_is_refused() {
+    let vault = Vault::new();
+    seed_markdown(&vault, "f", "journal/2026-02-01.md", Some("2026-02-01"));
+    std::fs::create_dir_all(vault.root.join("journal")).unwrap();
+    std::fs::write(
+        vault.root.join("journal/2026-02-01.md"),
+        "---\ntags: [\n---\nMy day",
+    )
+    .unwrap();
+    let (key, value) = owed_day(
+        "f",
+        json!({"foreignId": "f", "date": "2026-02-01", "clock": {"dev-A": 2}, "deleted": true}),
+    );
+    seed_key(&vault, &key, &value, DEBT_AT_S);
+    let error = match stage_vault_import(vault.input()) {
+        Err(error) => error,
+        Ok(_) => panic!("the import was not refused"),
+    };
+    assert!(
+        matches!(&error, ImportError::UnreadableJournalDay { day_files } if day_files == &["journal/2026-02-01.md"]),
+        "{error:?}"
+    );
+    assert!(
+        error.to_string().contains("journal/2026-02-01.md"),
+        "{error}"
+    );
+    assert_eq!(written_by_import(&vault), Vec::<String>::new());
+    assert!(!vault.staging().exists());
+}
+
 /// `noteCoverForPush`: a note whose cover this device held and whose file has none pushes
 /// `cover: null`. The `note_metadata` importer reads the marker into that payload.
 #[test]

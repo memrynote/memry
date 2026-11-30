@@ -227,7 +227,7 @@ fn journal_payload(
     unread: &mut u64,
 ) -> Result<Map<String, Value>, ImportError> {
     let fields = match crate::journal::day_path(vault, date) {
-        Ok(rel) => journal_fields(vault, &note.id, &rel, date, note.create),
+        Ok(rel) => journal_fields(vault, &note.id, &rel, date, note.create).ok(),
         Err(error) => {
             tracing::warn!(note_id = %note.id, %error, "electron import: a day has no file path");
             None
