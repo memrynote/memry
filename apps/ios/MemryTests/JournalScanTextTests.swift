@@ -222,6 +222,21 @@ extension KeyWindowSuites {
             try await expectEntryKept(day, text.map { [$0] } ?? [])
         }
 
+        /// VERIFY-6134 probe U: what the user typed in the scan's line while
+        /// the camera never answered, as after Don't Allow, stays when the
+        /// caret leaves: the typing lands before the line is read back.
+        @Test(.timeLimit(.minutes(1)), arguments: ["hello", nil] as [String?])
+        func typing_in_the_scan_line_survives_a_scan_with_no_preview(text: String?) async throws {
+            let day = try await open(text)
+            defer { day.window.isHidden = true }
+            let view = try await scan(day)
+
+            view.insertText("me")
+            #expect(view.resignFirstResponder())
+
+            try await expectEntryKept(day, (text.map { [$0] } ?? []) + ["me"])
+        }
+
         /// VERIFY-6134 probe P: a peer's text that sync put in the scan's
         /// line, before the page re-read it, stays when the scan ends with
         /// no preview.

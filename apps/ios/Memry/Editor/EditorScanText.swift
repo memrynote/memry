@@ -131,7 +131,10 @@ extension EditorSession {
 
     /// A Scan Text asked of `field` ended with no preview: the camera never
     /// opened or read nothing. The empty line made for it goes again.
+    /// What was typed in it lands first, so the core read sees it and the
+    /// line stays (VERIFY-6134 probe U).
     func cameraRequestDropped(in field: BlockField) {
+        if field.dirty { commit(field) }
         removeEmptyLine(takeScanLine(field.blockId))
     }
 
