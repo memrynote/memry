@@ -45,7 +45,9 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             view: view, orders: TaskListOrders(defaults: defaults, vaultId: file.vaultId), table: table
         )
         let live = projects.filter { $0.archivedAt == nil }
-        file.projects = live.map { TasksSnapshot.Project(id: $0.id, name: showContent ? $0.name : nil, color: $0.color) }
+        file.projects = live.map {
+            TasksSnapshot.Project(id: $0.id, name: showContent ? $0.name : nil, color: $0.color)
+        }
         file.filters = savedFilters.map { TasksSnapshot.Filter(id: $0.id, name: showContent ? $0.name : nil) }
         let calendar = Calendar.current
         let midnight = calendar.startOfDay(for: context.now)
@@ -219,7 +221,7 @@ private extension TasksSnapshot.List {
             overdue: min(overdue, rows.count),
             headers: headers,
             openCount: open.count,
-            done: Array(done.prefix(TasksSnapshot.rowLimit)),
+            done: Array(done.prefix(TasksSnapshot.rowLimit - rows.count)),
             doneCount: done.count,
             total: open.count + done.count
         )
@@ -229,11 +231,12 @@ private extension TasksSnapshot.List {
 private extension TasksSnapshot.List {
     /// #4924. A project hub's list: its top-level rows, no section header.
     init(open: [String], done: [String]) {
+        let rows = Array(open.prefix(TasksSnapshot.rowLimit))
         self.init(
-            rows: Array(open.prefix(TasksSnapshot.rowLimit)),
+            rows: rows,
             overdue: 0,
             openCount: open.count,
-            done: Array(done.prefix(TasksSnapshot.rowLimit)),
+            done: Array(done.prefix(TasksSnapshot.rowLimit - rows.count)),
             doneCount: done.count,
             total: open.count + done.count
         )

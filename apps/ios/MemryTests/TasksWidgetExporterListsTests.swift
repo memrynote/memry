@@ -119,6 +119,8 @@ struct TasksWidgetExporterListsTests {
         let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault))
         await vault.store.load()
         await vault.store.openSavedFilterLink(seeded.filter)
+        // Done starts collapsed and lists no rows until the user opens it.
+        vault.store.toggleGroup("done")
 
         let page = vault.store.listSections().filter { $0.kind == .done }.flatMap(\.rows).map(\.id)
         #expect(page == [seeded.id("doneCall")], "\"Done today\" is done but neither urgent nor a call")

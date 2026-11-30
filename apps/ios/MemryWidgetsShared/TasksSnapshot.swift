@@ -76,7 +76,8 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
         /// The page's section headers over `rows`, top to bottom.
         var headers: [Header] = []
         var openCount: Int
-        /// Done task ids, at most `rowLimit`.
+        /// Done task ids, at most `rowLimit - rows.count`: a widget draws the
+        /// done rows after the open ones and never more than `rowLimit` in all.
         var done: [String]
         var doneCount: Int
         /// Open and done rows, as Today's progress counts them.

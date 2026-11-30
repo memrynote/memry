@@ -249,6 +249,8 @@ fn json_or(text: Option<&str>) -> Value {
 /// queries.
 struct PageTasks {
     records: Vec<TaskRecord>,
+    /// Index into `records` by task id.
+    by_id: HashMap<String, usize>,
     /// Each record as the views read it, in `records` order.
     view_tasks: Vec<ViewTask>,
     /// Each record as the filters read it, in `records` order.
@@ -273,6 +275,11 @@ impl PageTasks {
     fn load(conn: &Connection) -> Result<Self, StorageError> {
         let records = task_records::all(conn)?;
         Ok(Self {
+            by_id: records
+                .iter()
+                .enumerate()
+                .map(|(index, task)| (task.id.clone(), index))
+                .collect(),
             view_tasks: records.iter().map(TaskRecord::view_task).collect(),
             filter_tasks: records.iter().map(TaskRecord::filter_task).collect(),
             records,
@@ -317,6 +324,7 @@ impl PageTasks {
         let now = parse_now(&query.now)?;
         let PageTasks {
             records,
+            by_id,
             view_tasks,
             projects,
             notes,
@@ -340,10 +348,7 @@ impl PageTasks {
         let scope = query.project_id.as_deref();
         let shared = self.shared(archived_scope, scope, now);
         let base = &shared.base;
-        let by_id: HashMap<&str, &TaskRecord> = records
-            .iter()
-            .map(|task| (task.id.as_str(), task))
-            .collect();
+        let record = |id: &str| by_id.get(id).map(|&index| &records[index]);
         let filtered: Vec<&task_filter::FilterTask> = task_filter::apply_filters_and_sort(
             base,
             &filters,
@@ -364,7 +369,7 @@ impl PageTasks {
             Some(window) => {
                 let in_order: Vec<ViewTask> = filtered
                     .iter()
-                    .filter_map(|task| by_id.get(task.id.as_str()))
+                    .filter_map(|task| record(&task.id))
                     .map(|task| task.view_task())
                     .collect();
                 task_views::in_due_window(&in_order, window, now)
@@ -414,7 +419,11 @@ impl PageTasks {
                 _ => task_views::completed_all(&scoped_views),
             }
         };
-        let matching = self.matching(&filters, &sort, scope, now, query.week_starts_on);
+        let matching = if done.is_empty() {
+            None
+        } else {
+            self.matching(&filters, &sort, scope, now, query.week_starts_on)
+        };
         let done_ids: Vec<String> = done
             .into_iter()
             .filter(|task| matching.as_ref().is_none_or(|ids| ids.contains(&task.id)))
@@ -425,7 +434,7 @@ impl PageTasks {
             .iter()
             .chain(&done_ids)
             .filter(|id| seen.insert(id.as_str()))
-            .filter_map(|id| by_id.get(id.as_str()))
+            .filter_map(|id| record(id))
             .map(|task| task.view_task())
             .collect();
         let tree = TaskTree::build(&board);
