@@ -10,7 +10,7 @@ import XCTest
 @MainActor
 final class ControlCenterUITests: XCTestCase {
     private let app = XCUIApplication()
-    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+    private let board = WidgetBoard()
 
     private let controls: [(kind: String, destination: [String])] = [
         ("memry.control.new-task", ["tasks.composer"]),
@@ -32,10 +32,10 @@ final class ControlCenterUITests: XCTestCase {
 
     func testEachControlOpensItsDestinationFromATerminatedApp() throws {
         try launchToVault()
-        try addControls()
+        board.addControls(controls.map(\.kind)) { attach($0) }
         for (kind, destination) in controls {
             app.terminate()
-            tapControl(kind)
+            board.tapControl(kind)
             XCTAssertTrue(app.wait(for: .runningForeground, timeout: 20), "\(kind) did not open the app")
             XCTAssertTrue(waitForAny(destination, timeout: 25), "\(kind) did not open \(destination)")
             attach("control-\(kind)")
@@ -44,12 +44,12 @@ final class ControlCenterUITests: XCTestCase {
 
     func testJournalTodayControlShowsPageOffWithJournalOff() throws {
         try launchToVault()
-        try addControls()
+        board.addControls(controls.map(\.kind)) { attach($0) }
         try setJournalFeature(enabled: false)
         addTeardownBlock { @MainActor [self] in try? setJournalFeature(enabled: true) }
 
         app.terminate()
-        tapControl("memry.control.journal-today")
+        board.tapControl("memry.control.journal-today")
         let done = app.buttons["handoff.missing.done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 25), "page-off sheet did not appear")
         attach("control-journal-today-page-off")
@@ -70,54 +70,6 @@ private extension ControlCenterUITests {
             sleep(1)
         }
         XCTFail("Vault shell did not open")
-    }
-
-    func openControlCenter() {
-        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.005))
-        let middle = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.6))
-        top.press(forDuration: 0.1, thenDragTo: middle)
-        XCTAssertTrue(springboard.otherElements["cc-root-folder-view"].waitForExistence(timeout: 10))
-    }
-
-    func closeControlCenter() {
-        XCUIDevice.shared.press(.home)
-        _ = springboard.otherElements["cc-root-folder-view"].waitForNonExistence(timeout: 5)
-    }
-
-    /// The route: Control Center, "Add Controls", then "Add a Control" and
-    /// the control's tile in the gallery, once per control not yet placed.
-    func addControls() throws {
-        XCUIDevice.shared.press(.home)
-        openControlCenter()
-        let missing = controls.map(\.kind).filter { !springboard.buttons[$0].exists }
-        guard !missing.isEmpty else {
-            attach("control-center")
-            return closeControlCenter()
-        }
-        springboard.buttons["Add Controls"].firstMatch.tap()
-        for (index, kind) in missing.enumerated() {
-            let add = springboard.buttons["Add a Control"].firstMatch
-            XCTAssertTrue(add.waitForExistence(timeout: 10))
-            add.tap()
-            let tile = springboard.buttons[kind].firstMatch
-            XCTAssertTrue(tile.waitForExistence(timeout: 10), "\(kind) is not in the controls gallery")
-            if index == 0 { attach("controls-gallery") }
-            if !tile.isHittable { springboard.swipeUp() }
-            tile.tap()
-            XCTAssertTrue(add.waitForExistence(timeout: 10))
-        }
-        // A tap on the background leaves edit mode.
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
-        XCTAssertTrue(springboard.buttons[controls[0].kind].waitForExistence(timeout: 10))
-        attach("control-center")
-        closeControlCenter()
-    }
-
-    func tapControl(_ kind: String) {
-        openControlCenter()
-        let control = springboard.buttons[kind].firstMatch
-        XCTAssertTrue(control.waitForExistence(timeout: 10), "\(kind) is not in Control Center")
-        control.tap()
     }
 
     func waitForAny(_ identifiers: [String], timeout: TimeInterval) -> Bool {
