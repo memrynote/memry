@@ -29,6 +29,13 @@ describe('maskRawHtmlForExport', () => {
     )
   })
 
+  it('leaves the < of an autolink to the parser and hides an escaped one', () => {
+    expect(maskRawHtmlForExport('a <https://e.com> <me@x.y> \\\\<https://e.com>').markdown).toBe(
+      'a <https://e.com> <me@x.y> \\\\<https://e.com>'
+    )
+    expect(maskRawHtmlForExport('\\<https://e.com> x').markdown).not.toContain('<')
+  })
+
   it('reads a summary outside a toggle as text', () => {
     expect(through('<summary>T</summary>')).toBe('&lt;summary&gt;T&lt;/summary&gt;')
   })
