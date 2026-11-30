@@ -28,6 +28,10 @@ struct CalendarSnapshot: WidgetSnapshotFile, Equatable {
         /// first of them. Absent in a file of a build before it, whose
         /// `items` were all the day's.
         var count: Int?
+        /// Where `items` stop holding all the day's items: the start of the
+        /// first one past them. Absent when `items` hold them all, and in a
+        /// file of a build before it.
+        var coveredUntil: Date?
     }
 
     /// One item a day refers to.
@@ -79,6 +83,13 @@ extension CalendarSnapshot.Item {
     func hasEnded(at date: Date) -> Bool {
         guard !isAllDay else { return false }
         return date >= (endAt ?? startAt)
+    }
+
+    /// Whether the item, listed on the day starting at `dayStart`, is a stay
+    /// begun on an earlier day that lasts over a day, such as a hotel; a
+    /// flight overnight lasts a day at most and is not.
+    func isStay(on dayStart: Date) -> Bool {
+        startAt < dayStart && (endAt ?? startAt).timeIntervalSince(startAt) > 86400
     }
 
     /// Whether the item runs at `date`: a timed item between its start and

@@ -57,4 +57,15 @@ struct CalendarEventKitDuplicateTests {
         #expect(CalendarEventKitStore.mirrorsSynced(title: "Family", account: "kaan@fastmail.com", synced: synced))
         #expect(!CalendarEventKitStore.mirrorsSynced(title: "Family", account: "iCloud", synced: synced))
     }
+
+    /// An account EventKit names "" matches no account, even one whose row
+    /// has no title or user name.
+    @Test("an iPhone calendar of an unnamed account stays on")
+    func unnamedAccount() {
+        let synced = [source("", kind: "account", account: "acc-1", metadata: #"{"username":""}"#),
+                      source("Work", account: "acc-1")]
+
+        #expect(!CalendarEventKitStore.mirrorsSynced(title: "Work", account: "", synced: synced))
+        #expect(CalendarEventKitStore.mirrorsSynced(title: "Work", account: "acc-1", synced: synced))
+    }
 }

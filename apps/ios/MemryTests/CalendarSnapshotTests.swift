@@ -10,7 +10,8 @@ private let schemaOneSnapshot = CalendarSnapshot(
     writtenAt: Date(timeIntervalSince1970: 1_800_000_000),
     days: [
         CalendarSnapshot.Day(
-            date: "2027-01-15", items: ["all", "e1"], startAt: Date(timeIntervalSince1970: 1_800_000_000), count: 3
+            date: "2027-01-15", items: ["all", "e1"], startAt: Date(timeIntervalSince1970: 1_800_000_000), count: 3,
+            coveredUntil: Date(timeIntervalSince1970: 1_800_007_200)
         ),
         CalendarSnapshot.Day(
             date: "2027-01-16", items: [], startAt: Date(timeIntervalSince1970: 1_800_086_400), count: 0
@@ -35,7 +36,8 @@ struct CalendarSnapshotTests {
     @Test("calendar.json schema 1 keeps its key names, and a newer file with extra fields still reads")
     func schemaOne() throws {
         let group = try TemporaryGroup()
-        let schemaOne = ##"{"days":[{"count":3,"date":"2027-01-15","items":["all","e1"],"##
+        let schemaOne = ##"{"days":[{"count":3,"coveredUntil":"2027-01-15T10:00:00Z","date":"2027-01-15","##
+            + ##""items":["all","e1"],"##
             + ##""startAt":"2027-01-15T08:00:00Z"},{"count":0,"date":"2027-01-16","items":[],"##
             + ##""startAt":"2027-01-16T08:00:00Z"}],"##
             + ##""items":{"all":{"color":"#ff0000","endAt":"2027-01-16T08:00:00Z","isAllDay":true,"kind":"event","##
@@ -57,10 +59,10 @@ struct CalendarSnapshotTests {
         #expect(read.value == schemaOneSnapshot)
     }
 
-    /// Builds before each day carried its start and count wrote neither:
-    /// their files still read, the widget then cutting days in its own time
-    /// zone and counting the items listed.
-    @Test("a schema 1 file without day starts or counts still reads")
+    /// Builds before each day carried its start, count and coveredUntil
+    /// wrote none: their files still read, the widget then cutting days in
+    /// its own time zone and counting the items listed.
+    @Test("a schema 1 file without day starts, counts or coveredUntil still reads")
     func withoutDayStarts() throws {
         let old = ##"{"days":[{"date":"2027-01-15","items":["e1"]}],"items":{"e1":{"isAllDay":false,"##
             + ##""kind":"reminder","startAt":"2027-01-15T09:00:00Z"}},"schema":1,"vaultId":"vault-1","##
@@ -68,7 +70,8 @@ struct CalendarSnapshotTests {
         let read: SnapshotRead<CalendarSnapshot> = WidgetSnapshotStore.decode(Data(old.utf8))
         let file = try #require(read.value)
         #expect(file.days == [CalendarSnapshot.Day(date: "2027-01-15", items: ["e1"])])
-        #expect(file.days.first?.startAt == nil && file.days.first?.count == nil)
+        let day = try #require(file.days.first)
+        #expect(day.startAt == nil && day.count == nil && day.coveredUntil == nil)
         let page = UpNextPage(file: file, at: Date(timeIntervalSince1970: 1_800_000_000), today: "2027-01-15",
                               showContent: true, zone: .gmt)
         #expect(page.next?.id == "e1" && page.days.first?.count == 1)

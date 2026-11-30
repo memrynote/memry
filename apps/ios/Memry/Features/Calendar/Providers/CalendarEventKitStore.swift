@@ -153,9 +153,11 @@ final class CalendarEventKitStore {
     /// off. EventKit names the account only by `EKSource.title`, the name
     /// iOS Settings shows; it must be the Google account's email, or the
     /// CalDAV account's name or user name. A calendar whose account reads
-    /// otherwise stays on: a copy shown twice beats one hidden.
+    /// otherwise, or has no name, stays on: a copy shown twice beats one
+    /// hidden.
     nonisolated static func mirrorsSynced(title: String, account: String, synced: [CalendarSourceRecord]) -> Bool {
         let title = title.lowercased(), account = account.lowercased()
+        guard !account.isEmpty else { return false }
         return synced.contains { source in
             ["google", "caldav"].contains(source.provider) && source.kind == "calendar" && source.isSelected
                 && source.title.lowercased() == title
@@ -177,7 +179,7 @@ final class CalendarEventKitStore {
                 .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
             if let username = metadata?["username"] as? String { names.insert(username.lowercased()) }
         }
-        return names
+        return names.subtracting([""])
     }
 
     nonisolated private static func itemId(_ event: EKEvent) -> String {

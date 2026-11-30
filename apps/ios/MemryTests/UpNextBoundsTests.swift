@@ -31,6 +31,26 @@ private func page(_ entry: UpNextEntry?) -> UpNextPage? {
     if case let .content(page)? = entry?.state { page } else { nil }
 }
 
+private func isStale(_ entry: UpNextEntry?) -> Bool {
+    if case .stale? = entry?.state { true } else { false }
+}
+
+/// A week from the 14th whose 14th lists `today`, counts four items and
+/// lists them all only until 17:00; the 15th lists a 09:00 meeting.
+private func leftOut(_ today: [String: CalendarSnapshot.Item]) -> CalendarSnapshot {
+    CalendarSnapshot(
+        vaultId: "vault-1", writtenAt: at(14, 8),
+        days: (14 ... 20).map { day in
+            CalendarSnapshot.Day(
+                date: String(format: "2026-01-%02d", day),
+                items: day == 14 ? today.keys.sorted() : day == 15 ? ["meeting"] : [], startAt: at(day, 0),
+                count: day == 14 ? 4 : nil, coveredUntil: day == 14 ? at(14, 17) : nil
+            )
+        },
+        items: today.merging(["meeting": timed(at(15, 9), at(15, 10))]) { $1 }
+    )
+}
+
 @Suite("Up Next timeline bounds")
 struct UpNextBoundsTests {
     /// Written in Istanbul, read in New York after the flight: until the app
@@ -84,6 +104,40 @@ struct UpNextBoundsTests {
         #expect(page(timeline.entries.last { $0.date <= at(15, 0) })?.today == "2026-01-15")
         // After midnight the five minutes hold again.
         #expect(dates.contains(at(15, 0, 5)))
+    }
+
+    /// The 14th lists two of its four items and holds them all until 17:00:
+    /// from then the two left out may run or be over, so the count and Next
+    /// are unknown and the widget draws stale, as past the file's last day.
+    /// The stale entry is never moved off 17:00 by the five minutes.
+    @Test("a day that left items out turns the widget stale where it stops listing them")
+    func leftOutItems() throws {
+        let file = leftOut(["a": timed(at(14, 13), at(14, 16, 58)), "b": timed(at(14, 16, 30), at(14, 18))])
+        let timeline = UpNextTimeline.timeline(file: .found(file), meta: meta, now: at(14, 12), zone: newYork)
+        let dates = timeline.entries.map(\.date)
+
+        let before = try #require(page(timeline.entries.last { $0.date < at(14, 17) }))
+        #expect(before.next?.id == "b" && before.restOfTodayCount == 2)
+        #expect(dates.contains(at(14, 16, 58)) && dates.last == at(14, 17))
+        #expect(isStale(timeline.entries.last))
+        for date in [at(14, 17), at(14, 20), at(14, 23, 50), at(15, 9)] {
+            #expect(isStale(UpNextTimeline.entry(file: .found(file), meta: meta, at: date, zone: newYork)))
+        }
+    }
+
+    /// The 14th's items it lists end at 16:00, the first it left out starts
+    /// at 17:00 or later: from 16:00 the next item is one it left out, so
+    /// the widget draws stale rather than tomorrow's meeting or nothing.
+    @Test("a day that left items out turns the widget stale once the items it lists are over")
+    func leftOutAfterListedEnd() throws {
+        let file = leftOut(["a": timed(at(14, 13), at(14, 14)), "b": timed(at(14, 15), at(14, 16))])
+        let entry = { (date: Date) in UpNextTimeline.entry(file: .found(file), meta: meta, at: date, zone: newYork) }
+
+        let before = try #require(page(entry(at(14, 15, 30))))
+        #expect(before.next?.id == "b" && before.restOfTodayCount == 2)
+        #expect(isStale(entry(at(14, 16))) && isStale(entry(at(14, 16, 30))))
+        let timeline = UpNextTimeline.timeline(file: .found(file), meta: meta, now: at(14, 12), zone: newYork)
+        #expect(timeline.entries.last?.date == at(14, 16) && isStale(timeline.entries.last))
     }
 
     /// 400 events a day: one entry keeps the rows a family can draw and the

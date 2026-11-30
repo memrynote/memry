@@ -12,8 +12,9 @@ import MemryCore
 // reaches the app group, never its description (R12), and no title with the
 // content switch off; nor then a note property's projection id, which holds
 // the property's name. Each day keeps the first `idLimit` of its items not
-// over at the write, and counts them all: that bounds the file and every
-// widget entry built from it.
+// over at the write, counts them all and notes where the first it drops
+// starts: that bounds the file and every widget entry built from it, and the
+// widget draws stale where the kept ones no longer tell the day.
 
 struct CalendarWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.upNext]
@@ -60,7 +61,7 @@ struct CalendarWidgetExporter: WidgetSnapshotExporter {
             }
             file.days.append(CalendarSnapshot.Day(
                 date: day, items: agenda.compactMap { ids[$0.projectionId] }, startAt: CalendarDates.start(of: day),
-                count: left.count
+                count: left.count, coveredUntil: left.dropFirst(Self.idLimit).map(\.startDate).min()
             ))
         }
         return file

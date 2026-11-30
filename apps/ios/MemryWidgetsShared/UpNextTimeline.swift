@@ -5,7 +5,8 @@ import WidgetKit
 // each end of an item in `calendar.json` (and half an hour before each start,
 // where relevance rises), held at least five minutes apart, and one at the
 // start of each day of the file, never moved; then a stale entry where its
-// last day ends. The days are the ones the app cut, in the time zone it
+// last day ends, or sooner where a day that left items out stops telling
+// what comes next (`staleAt`). The days are the ones the app cut, in the time zone it
 // wrote in, so a change of zone before the app writes again moves no item to
 // another day. A pure function of the snapshot, the date and the time zone,
 // so a test pins all three. The kind is stored by iOS for every placed widget
@@ -97,10 +98,7 @@ struct UpNextPage: Equatable {
         let earliest = { (rows: [UpNextRow]) in rows.min { $0.item.startAt < $1.item.startAt } }
         let allDay = rows.first { $0.item.isAllDay }
         guard let todayStart else { return allDay ?? earliest(timed) }
-        let isStay = { (row: UpNextRow) in
-            let item = row.item
-            return item.startAt < todayStart && (item.endAt ?? item.startAt).timeIntervalSince(item.startAt) > 86400
-        }
+        let isStay = { (row: UpNextRow) in row.item.isStay(on: todayStart) }
         return earliest(timed.filter { !isStay($0) }) ?? allDay ?? earliest(timed.filter(isStay))
     }
 
@@ -163,14 +161,14 @@ enum UpNextTimeline {
         guard case .content = first.state, let snapshot = file.value else {
             return Timeline(entries: [first], policy: .never)
         }
-        let midnights = dayBounds(snapshot, zone: zone).filter { $0 > now }
+        let midnights = fixedDates(snapshot, zone: zone).filter { $0 > now }
         let dates = spaced(boundaries(snapshot, after: now, zone: zone), keeping: midnights, after: now)
         let later = dates.prefix(entryLimit - 1).map { entry(file: file, meta: meta, at: $0, zone: zone) }
         return Timeline(entries: [first] + later, policy: dates.count > entryLimit - 1 ? .atEnd : .never)
     }
 
     /// The entry for `date`: the agenda of the file's day that holds `date`,
-    /// from `date` on. Stale before or past the file's days.
+    /// from `date` on. Stale before the file's days and from `staleAt` on.
     static func entry(
         file: SnapshotRead<CalendarSnapshot>,
         meta: SnapshotRead<WidgetMeta>,
@@ -202,9 +200,9 @@ enum UpNextTimeline {
     }
 
     /// Every date after `now` where an entry may draw something else, sorted,
-    /// ending where the file's last day ends.
+    /// ending at `staleAt`.
     static func boundaries(_ file: CalendarSnapshot, after now: Date, zone: TimeZone) -> [Date] {
-        let midnights = dayBounds(file, zone: zone).filter { $0 > now }
+        let midnights = fixedDates(file, zone: zone).filter { $0 > now }
         guard let staleAt = midnights.last else { return [] }
         var dates = Set(midnights)
         for item in file.items.values where !item.isAllDay {
@@ -234,12 +232,40 @@ enum UpNextTimeline {
         return result
     }
 
-    /// The file's day that holds `date`, nil before or past its days.
+    /// The file's day that holds `date`, nil before its days and from
+    /// `staleAt` on.
     static func day(holding date: Date, in file: CalendarSnapshot, zone: TimeZone) -> String? {
         let bounds = dayBounds(file, zone: zone)
-        guard let index = file.days.indices.last(where: { $0 < bounds.count && bounds[$0] <= date }),
+        guard let staleAt = staleAt(file, zone: zone), date < staleAt,
+              let index = file.days.indices.last(where: { $0 < bounds.count && bounds[$0] <= date }),
               index + 1 < bounds.count, date < bounds[index + 1] else { return nil }
         return file.days[index].date
+    }
+
+    /// Where the file stops telling the agenda: where its last day ends, or
+    /// sooner on a day that left items out. Such a day lists every item
+    /// starting before its `coveredUntil`; from there one left out may run
+    /// or be over, and once the timed items it lists are over the next is
+    /// one left out, so neither the count nor Next is known. Nil when the
+    /// days do not read.
+    static func staleAt(_ file: CalendarSnapshot, zone: TimeZone) -> Date? {
+        let bounds = dayBounds(file, zone: zone)
+        guard let end = bounds.last else { return nil }
+        return zip(file.days, bounds).reduce(end) { staleAt, pair in
+            let (day, start) = pair
+            guard let coveredUntil = day.coveredUntil else { return staleAt }
+            let listedEnd = day.items.compactMap { file.items[$0] }
+                .filter { !$0.isAllDay && !$0.isStay(on: start) }
+                .map { $0.endAt ?? $0.startAt }.max() ?? start
+            return min(staleAt, coveredUntil, listedEnd)
+        }
+    }
+
+    /// The dates no entry moves off: where each day starts before `staleAt`,
+    /// then `staleAt`.
+    static func fixedDates(_ file: CalendarSnapshot, zone: TimeZone) -> [Date] {
+        guard let staleAt = staleAt(file, zone: zone) else { return [] }
+        return dayBounds(file, zone: zone).filter { $0 < staleAt } + [staleAt]
     }
 
     /// Where each of the file's days starts, then where its last day ends.

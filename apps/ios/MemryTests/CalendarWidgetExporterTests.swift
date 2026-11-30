@@ -2,6 +2,7 @@ import EventKit
 import Foundation
 import MemryCore
 import Testing
+import WidgetKit
 
 @testable import Memry
 
@@ -134,6 +135,22 @@ private struct CalendarTestVault {
         return result
     }
 
+    /// What the widget draws from `file` at `hour` hours into today.
+    func state(_ file: CalendarSnapshot, hour: Double) -> WidgetState<UpNextPage> {
+        let meta = WidgetMeta(vaultId: vaultId, writtenAt: noon, features: .allOn, calendarWeekStartsOn: 1,
+                              accentHex: "#000000", showContent: true)
+        let date = CalendarDates.start(of: today).addingTimeInterval(hour * 3600)
+        return UpNextTimeline.entry(file: .found(file), meta: .found(meta), at: date).state
+    }
+
+    func page(_ file: CalendarSnapshot, hour: Double) -> UpNextPage? {
+        if case let .content(page) = state(file, hour: hour) { page } else { nil }
+    }
+
+    func isStale(_ file: CalendarSnapshot, hour: Double) -> Bool {
+        if case .stale = state(file, hour: hour) { true } else { false }
+    }
+
     func setState(_ change: (inout CalendarViewState) -> Void) {
         var state = CalendarViewState.load(vaultId: vaultId)
         change(&state)
@@ -167,6 +184,7 @@ struct CalendarWidgetExporterTests {
         let offsite = try #require(file.items.values.first { $0.title == "Widget offsite" })
         #expect(offsite.isAllDay && offsite.kind == "event")
         #expect(file.days.map(\.startAt) == file.days.map { CalendarDates.start(of: $0.date) })
+        #expect(file.days.allSatisfy { $0.coveredUntil == nil })
     }
 
     /// The day view lists an event running past midnight first.
@@ -195,6 +213,8 @@ struct CalendarWidgetExporterTests {
         try group.store.write(file)
 
         #expect(file.days.allSatisfy { $0.items.count == CalendarWidgetExporter.idLimit })
+        let tomorrow = CalendarDates.start(of: CalendarDates.addDays(vault.today, 1))
+        #expect(file.days.dropFirst().first?.coveredUntil == tomorrow.addingTimeInterval(100 * 180))
         #expect(titles(file, CalendarDates.addDays(vault.today, 1)).first == "Crowd 0")
         #expect(file.days.map(\.count) == [160] + Array(repeating: 400, count: 6))
         let bytes = try Data(contentsOf: group.folder.appendingPathComponent(CalendarSnapshot.fileName)).count
@@ -215,6 +235,53 @@ struct CalendarWidgetExporterTests {
         #expect(page.next?.day == vault.today)
         #expect(page.next?.item.title == "Crowd 240")
         #expect(page.restOfTodayCount == 159)
+    }
+
+    /// Written at noon, today lists Crowd 240 to 339, the last over at
+    /// 16:59, and leaves out 60 more from 17:00. Until 16:59 the widget
+    /// names the next item and counts all that are left; from then the next
+    /// is one the file left out, so it draws stale, never "No events" or
+    /// tomorrow's first item.
+    @Test("later on a crowded day the widget turns stale where the file stops listing the day")
+    func crowdedDayLater() throws {
+        let vault = try CalendarTestVault()
+        defer { vault.cleanUp() }
+        try vault.crowdedFeed(count: 400)
+        let start = CalendarDates.start(of: vault.today)
+
+        let file = try vault.export()
+
+        #expect(file.day(vault.today)?.coveredUntil == start.addingTimeInterval(340 * 180))
+        let afternoon = try #require(vault.page(file, hour: 15))
+        #expect(afternoon.next?.item.title == "Crowd 300" && afternoon.restOfTodayCount == 99)
+        let lastListed = try #require(vault.page(file, hour: 16.95))
+        #expect(lastListed.next?.item.title == "Crowd 339" && lastListed.next?.day == vault.today)
+        #expect(lastListed.restOfTodayCount == 60)
+        for hour in [16 + 59.5 / 60, 17, 20, 23 + 50.0 / 60] {
+            #expect(vault.isStale(file, hour: hour), "\(hour) h")
+        }
+        let meta = WidgetMeta(vaultId: vault.vaultId, writtenAt: vault.noon, features: .allOn,
+                              calendarWeekStartsOn: 1, accentHex: "#000000", showContent: true)
+        let timeline = UpNextTimeline.timeline(file: .found(file), meta: .found(meta), now: vault.noon)
+        #expect(timeline.entries.last?.date == start.addingTimeInterval(339 * 180 + 120))
+    }
+
+    /// Late events after a crowded afternoon are left out with it: the
+    /// widget counts them until it draws stale, and never calls the evening
+    /// empty.
+    @Test("late events after a crowded afternoon are counted, and the evening draws stale")
+    func crowdedDayLateEvents() throws {
+        let vault = try CalendarTestVault()
+        defer { vault.cleanUp() }
+        try vault.crowdedFeed(count: 400)
+        try vault.event("Late dinner", day: 0, hour: 20.5)
+        try vault.event("Last call", day: 0, hour: 23.75, minutes: 10)
+
+        let file = try vault.export()
+
+        #expect(!titles(file, vault.today).contains("Late dinner") && file.day(vault.today)?.count == 162)
+        #expect(vault.page(file, hour: 16.95)?.restOfTodayCount == 62)
+        #expect(vault.isStale(file, hour: 20) && vault.isStale(file, hour: 23.77))
     }
 
     @Test("a calendar the user hides in the Calendar leaves the file; the view state is never written")
