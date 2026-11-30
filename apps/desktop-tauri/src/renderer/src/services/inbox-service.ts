@@ -41,6 +41,7 @@ import {
   commands,
   events,
   type CaptureResponse as CaptureResponseView,
+  type FileResponse as FileResponseView,
   type FilingSuggestionView,
   type InboxCapturedEvent,
   type InboxMetadataCompleteEvent,
@@ -54,6 +55,7 @@ import { invokeBinary } from '../lib/ipc-binary'
 import {
   toActionResponse,
   toCaptureResponse,
+  toInboxItem,
   toLinkPreview,
   toSnoozedItem
 } from './inbox-capture-view'
@@ -145,6 +147,15 @@ function withError<T extends { error?: string | null }>({
 }
 
 /**
+ * Electron's `FileResponse`: absent `noteId` and `error` stay absent. The command has no
+ * `fellBackToLink` (an image filed as a link after an embed was asked), so it is never set.
+ */
+function toFileResponse(view: FileResponseView): FileResponse {
+  const { noteId, ...answer } = withError(view)
+  return noteId ? { ...answer, noteId } : answer
+}
+
+/**
  * The names that run over Rust commands. Transcription (Step 24, #3541): dictation and a voice
  * memo capture send the recording as a raw body, a retry resolves once the memo is transcribed
  * again. Bulk file,
@@ -155,19 +166,41 @@ function withError<T extends { error?: string | null }>({
  * (Step 27): Electron's `{ success, <target>Id, error? }`. Filing suggestions and their feedback
  * (Step 27): Electron's answers, neither rejecting. Stats, patterns, stale threshold, archived
  * list, filing history and jobs (Step 27, #6100): Electron's `inbox-query-handlers.ts` answers,
- * dates as `Date`, each optional input sent as `options ?? {}`. Every other name still reaches
- * `window.api.inbox`.
+ * dates as `Date`, each optional input sent as `options ?? {}`. Text capture, get, list, update,
+ * archive, tags, viewed, filing and the undo calls (Step 27, #3541): Electron's
+ * `inbox-crud-handlers.ts`, `inbox-query-handlers.ts` and `inbox-handlers.ts` answers. Only
+ * `captureImage` and `linkToNote`, which have no Rust command, still reach `window.api.inbox`.
  */
 const ported = {
+  captureText: async (input: CaptureTextInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxCaptureText(input)),
+  get: async (id: string): Promise<InboxItem | null> => {
+    const view = await commands.inboxGet(id)
+    return view ? toInboxItem(view) : null
+  },
+  list: async (options?: InboxListInput): Promise<InboxListResponse> =>
+    toListResponse(await commands.inboxList(options ?? {})),
+  update: async (input: InboxUpdateInput): Promise<CaptureResponse> =>
+    toCaptureResponse(await commands.inboxUpdate(input)),
+  archive: async (id: string) => toActionResponse(await commands.inboxArchive(id)),
+  unarchive: async (id: string) => toActionResponse(await commands.inboxUnarchive(id)),
+  deletePermanent: async (id: string) => toActionResponse(await commands.inboxDeletePermanent(id)),
+  undoFile: async (id: string) => toActionResponse(await commands.inboxUndoFile(id)),
+  undoArchive: async (id: string) => toActionResponse(await commands.inboxUndoArchive(id)),
+  markViewed: async (itemId: string) => toActionResponse(await commands.inboxMarkViewed(itemId)),
+  addTag: async (itemId: string, tag: string) =>
+    toActionResponse(await commands.inboxAddTag(itemId, tag)),
+  removeTag: async (itemId: string, tag: string) =>
+    toActionResponse(await commands.inboxRemoveTag(itemId, tag)),
+  getTags: (): Promise<Array<{ tag: string; count: number }>> => commands.inboxGetTags(),
+  file: async (input: FileItemInput): Promise<FileResponse> =>
+    toFileResponse(await commands.inboxFile(input)),
+  fileAllStale: (): Promise<BulkResponse> => commands.inboxFileAllStale(),
   convertToNote: async (
     itemId: string,
     options?: Parameters<InboxClientAPI['convertToNote']>[1]
-  ): Promise<FileResponse> => {
-    const { noteId, ...answer } = withError(
-      await commands.inboxConvertToNote(itemId, options ?? null)
-    )
-    return noteId ? { ...answer, noteId } : answer
-  },
+  ): Promise<FileResponse> =>
+    toFileResponse(await commands.inboxConvertToNote(itemId, options ?? null)),
   convertToTask: async (itemId: string, input?: Parameters<InboxClientAPI['convertToTask']>[1]) =>
     withError(await commands.inboxConvertToTask(itemId, input ?? null)),
   convertToEvent: async (itemId: string, input: Parameters<InboxClientAPI['convertToEvent']>[1]) =>
