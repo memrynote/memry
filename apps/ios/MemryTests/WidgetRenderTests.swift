@@ -111,6 +111,32 @@ final class WidgetRenderTests: XCTestCase {
         }
     }
 
+    /// #4925. Up Next in every family and state.
+    func testUpNext() throws {
+        typealias Pages = UpNextRenderPages
+        let families = TasksWidgetRenderPages.families(try WidgetCanvas.current())
+        let lock: [WidgetFamily] = [.accessoryRectangular, .accessoryInline]
+        let renders: [Pages.Render] = [
+            Pages.Render("content", Pages.entry(.content(Pages.page())), families),
+            Pages.Render("today-empty", Pages.entry(.content(Pages.page(todayLeft: false))), families),
+            Pages.Render("all-day", Pages.entry(.content(Pages.allDayNext())), [.systemSmall, .systemMedium] + lock),
+            Pages.Render(
+                "empty", Pages.entry(.content(Pages.empty())), [.systemSmall, .systemMedium, .systemLarge] + lock
+            ),
+            Pages.Render("hidden", Pages.entry(.content(Pages.page(showContent: false))), families),
+            Pages.Render("no-snapshot", Pages.entry(.noSnapshot), [.systemMedium] + lock),
+            Pages.Render("stale", Pages.entry(.stale), [.systemMedium, .accessoryRectangular]),
+            Pages.Render("module-off", Pages.entry(.moduleOff(.calendar)), [.systemMedium, .accessoryRectangular]),
+            Pages.Render("sample", Pages.entry(.content(.sample(now: Pages.now))), [.systemSmall, .systemMedium])
+        ]
+        for render in renders {
+            for family in render.families {
+                let view = UpNextWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.upNext, family: family, state: render.state)
+            }
+        }
+    }
+
     /// #4930. The Inbox widget in every family and state.
     func testInbox() throws {
         for render in InboxWidgetRenderPages.renders {

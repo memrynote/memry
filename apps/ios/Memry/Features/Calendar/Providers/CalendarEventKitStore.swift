@@ -7,7 +7,8 @@ import Observation
 // device only, read-only, never synced — desktop's device-local
 // `apple-eventkit` provider. Enablement and the per-calendar switches are
 // device-local (UserDefaults); the duplicate guard starts a calendar off when
-// the same calendar is already connected through Google or CalDAV.
+// the same calendar of the same account is already shown through Google or
+// CalDAV.
 
 @MainActor
 @Observable
@@ -30,8 +31,8 @@ final class CalendarEventKitStore {
     private(set) var events: [String: CalendarExternalEventRecord] = [:]
     private let store = EKEventStore()
     private let defaults: UserDefaults
-    private static let enabledKey = "calendar.eventkit.enabled"
-    private static let calendarsKey = "calendar.eventkit.calendars"
+    nonisolated private static let enabledKey = "calendar.eventkit.enabled"
+    nonisolated private static let calendarsKey = "calendar.eventkit.calendars"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -79,17 +80,16 @@ final class CalendarEventKitStore {
     /// connected through a synced provider (they start off).
     func reloadCalendars(synced: [CalendarSourceRecord]) {
         guard access == .allowed else { calendars = []; return }
-        let saved = defaults.dictionary(forKey: Self.calendarsKey) as? [String: Bool] ?? [:]
-        let syncedTitles = Set(synced.filter { $0.provider == "google" || $0.provider == "caldav" }.map { $0.title.lowercased() })
+        let saved = Self.savedSwitches(defaults)
         calendars = store.calendars(for: .event).map { calendar in
-            let duplicate = syncedTitles.contains(calendar.title.lowercased())
+            let isDuplicate = Self.mirrorsSynced(calendar, synced: synced)
             return LocalCalendar(
                 id: calendar.calendarIdentifier,
                 title: calendar.title,
                 colorHex: calendar.cgColor.flatMap(Self.hex),
                 source: calendar.source.title,
-                isOn: saved[calendar.calendarIdentifier] ?? !duplicate,
-                isDuplicate: duplicate
+                isOn: saved[calendar.calendarIdentifier] ?? !isDuplicate,
+                isDuplicate: isDuplicate
             )
         }
     }
@@ -101,38 +101,112 @@ final class CalendarEventKitStore {
         if let index = calendars.firstIndex(where: { $0.id == id }) { calendars[index].isOn = on }
     }
 
-    /// The window's events from the enabled calendars, as projection items.
-    func items(from: Date, to: Date, zone: String) -> [CalendarItem] {
+    /// The window's events from the calendars switched on, as projection
+    /// items. `synced` names the duplicates that start off.
+    func items(from: Date, to: Date, zone: String, synced: [CalendarSourceRecord]) -> [CalendarItem] {
         guard access == .allowed, isEnabled else { return [] }
-        let enabled = store.calendars(for: .event).filter { calendar in
-            calendars.first { $0.id == calendar.calendarIdentifier }?.isOn ?? true
-        }
+        let enabled = Self.shown(store.calendars(for: .event), defaults: defaults, synced: synced)
         guard !enabled.isEmpty else { return [] }
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
         return store.events(matching: predicate).map { event in
-            let id = "eventkit:\(event.calendarItemIdentifier):\(Int(event.startDate.timeIntervalSince1970))"
+            let id = Self.itemId(event)
             events[id] = record(event, id: id)
-            let color = event.calendar.cgColor.flatMap(Self.hex)
-            return CalendarItem(
-                projectionId: "external_event:\(id)",
-                sourceType: "external_event",
-                sourceId: id,
-                title: event.title ?? "",
-                descriptionPreview: event.notes.map { String($0.prefix(280)) },
-                startAt: CalendarDates.iso(event.startDate),
-                endAt: CalendarDates.iso(event.endDate),
-                isAllDay: event.isAllDay,
-                timezone: event.timeZone?.identifier ?? zone,
-                visualType: "external_event",
-                editability: CalendarEditability(canMove: false, canResize: false, canEditText: false, canDelete: false),
-                source: CalendarItemSource(
-                    provider: "apple-eventkit", calendarSourceId: "eventkit:\(event.calendar.calendarIdentifier)",
-                    title: event.calendar.title, color: color, kind: "calendar", isMemryManaged: false
-                ),
-                binding: nil, snoozeOffsetMinutes: nil, color: nil, displayColor: color,
-                noteId: nil, anchorId: nil, isTriggered: nil
-            )
+            return Self.item(event, id: id, zone: zone)
         }
+    }
+
+    /// The window's events for the widget snapshot, read off the main actor
+    /// with the same switches as the Calendar page.
+    nonisolated static func savedItems(
+        from: Date, to: Date, zone: String, synced: [CalendarSourceRecord], defaults: UserDefaults = .standard
+    ) -> [CalendarItem] {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, defaults.bool(forKey: enabledKey)
+        else { return [] }
+        let store = EKEventStore()
+        let enabled = shown(store.calendars(for: .event), defaults: defaults, synced: synced)
+        guard !enabled.isEmpty else { return [] }
+        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
+        return store.events(matching: predicate).map { item($0, id: itemId($0), zone: zone) }
+    }
+
+    /// The one rule for which of this iPhone's calendars show, on the page
+    /// and in the widget: the switch this device saved, else on unless it
+    /// duplicates a synced calendar. It reads the saved switches, never
+    /// `calendars`, which only the provider screen loads.
+    nonisolated private static func shown(
+        _ calendars: [EKCalendar], defaults: UserDefaults, synced: [CalendarSourceRecord]
+    ) -> [EKCalendar] {
+        let saved = savedSwitches(defaults)
+        return calendars.filter { saved[$0.calendarIdentifier] ?? !mirrorsSynced($0, synced: synced) }
+    }
+
+    nonisolated private static func savedSwitches(_ defaults: UserDefaults) -> [String: Bool] {
+        defaults.dictionary(forKey: calendarsKey) as? [String: Bool] ?? [:]
+    }
+
+    nonisolated private static func mirrorsSynced(_ calendar: EKCalendar, synced: [CalendarSourceRecord]) -> Bool {
+        mirrorsSynced(title: calendar.title, account: calendar.source.title, synced: synced)
+    }
+
+    /// Whether a calendar of this iPhone, by its title and its account's
+    /// name, is a Google or CalDAV calendar the user shows: it then starts
+    /// off. EventKit names the account only by `EKSource.title`, the name
+    /// iOS Settings shows; it must be the Google account's email, or the
+    /// CalDAV account's name or user name. A calendar whose account reads
+    /// otherwise, or has no name, stays on: a copy shown twice beats one
+    /// hidden.
+    nonisolated static func mirrorsSynced(title: String, account: String, synced: [CalendarSourceRecord]) -> Bool {
+        let title = title.lowercased(), account = account.lowercased()
+        guard !account.isEmpty else { return false }
+        return synced.contains { source in
+            ["google", "caldav"].contains(source.provider) && source.kind == "calendar" && source.isSelected
+                && source.title.lowercased() == title
+                && accountNames(source, synced: synced).contains(account)
+        }
+    }
+
+    /// The names a synced calendar's account goes by, lowercased: its id
+    /// (a Google account's email), and its account row's title and user name.
+    nonisolated private static func accountNames(
+        _ calendar: CalendarSourceRecord, synced: [CalendarSourceRecord]
+    ) -> Set<String> {
+        guard let accountId = calendar.accountId else { return [] }
+        var names: Set = [accountId.lowercased()]
+        for account in synced where account.kind == "account" && account.provider == calendar.provider
+            && account.accountId == accountId {
+            names.insert(account.title.lowercased())
+            let metadata = account.metadataJson
+                .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            if let username = metadata?["username"] as? String { names.insert(username.lowercased()) }
+        }
+        return names.subtracting([""])
+    }
+
+    nonisolated private static func itemId(_ event: EKEvent) -> String {
+        "eventkit:\(event.calendarItemIdentifier):\(Int(event.startDate.timeIntervalSince1970))"
+    }
+
+    nonisolated private static func item(_ event: EKEvent, id: String, zone: String) -> CalendarItem {
+        let color = event.calendar.cgColor.flatMap(hex)
+        return CalendarItem(
+            projectionId: "external_event:\(id)",
+            sourceType: "external_event",
+            sourceId: id,
+            title: event.title ?? "",
+            descriptionPreview: event.notes.map { String($0.prefix(280)) },
+            startAt: CalendarDates.iso(event.startDate),
+            endAt: CalendarDates.iso(event.endDate),
+            isAllDay: event.isAllDay,
+            timezone: event.timeZone?.identifier ?? zone,
+            visualType: "external_event",
+            editability: CalendarEditability(canMove: false, canResize: false, canEditText: false, canDelete: false),
+            source: CalendarItemSource(
+                provider: "apple-eventkit", calendarSourceId: "eventkit:\(event.calendar.calendarIdentifier)",
+                title: event.calendar.title, color: color, kind: "calendar", isMemryManaged: false
+            ),
+            binding: nil, snoozeOffsetMinutes: nil, color: nil, displayColor: color,
+            noteId: nil, anchorId: nil, isTriggered: nil
+        )
     }
 
     func record(_ id: String) -> CalendarExternalEventRecord? { events[id] }
@@ -152,7 +226,7 @@ final class CalendarEventKitStore {
         )
     }
 
-    private static func hex(_ color: CGColor) -> String? {
+    nonisolated private static func hex(_ color: CGColor) -> String? {
         guard let rgb = color.converted(to: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil),
               let parts = rgb.components, parts.count >= 3 else { return nil }
         return String(format: "#%02x%02x%02x", Int(parts[0] * 255), Int(parts[1] * 255), Int(parts[2] * 255))

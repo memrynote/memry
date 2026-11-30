@@ -241,6 +241,56 @@ final class WidgetPlacementUITests: XCTestCase {
         attachScreen("tasks-large-placed")
     }
 
+    /// #4925. The large Up Next tile lists the seeded events of today that
+    /// have not ended and those of tomorrow, in the day view's order (all-day
+    /// first); a row opens the Calendar on its day with the event open.
+    func testUpNextLarge() {
+        board.clearHomeScreen()
+        let tile = board.add("Up Next", family: "Large")
+        assertSize(board.content(of: tile).size, "large")
+        let rows = board.texts(in: tile).filter { $0.hasPrefix("Fixture ") }.map(Self.title)
+        XCTAssertEqual(rows, Self.upNextFixture(now: Date()), "the tile's rows are not the seeded agenda")
+        XCTAssertTrue(board.texts(in: tile).contains("Tomorrow"), "no Tomorrow header")
+        attachScreen("up-next-large-placed")
+
+        tapLink(tile, labelPrefix: "Fixture dentist")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the row did not open the app")
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        let day = app.descendants(matching: .any)["calendar.day.\(Self.dayKey(tomorrow))"]
+        XCTAssertTrue(day.waitForExistence(timeout: 30), "the row did not open tomorrow's day")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["calendar.sheet.event"].waitForExistence(timeout: 30),
+            "the row did not open its event"
+        )
+        let title = app.descendants(matching: .any)["calendar.sheet.title"]
+        XCTAssertEqual(title.value as? String, "Fixture dentist")
+        attachScreen("up-next-large-event")
+        app.terminate()
+    }
+
+    /// The fixture's events (`WidgetFixture.events`) the widget lists at
+    /// `now`: today's that have not ended, then tomorrow's, all-day first.
+    private static func upNextFixture(now: Date) -> [String] {
+        let midnight = Calendar.current.startOfDay(for: now)
+        // Each title with the hour it ends at; nil for all day.
+        let today: [(String, Double?)] = [
+            ("Fixture offsite", nil), ("Fixture standup", 9.5), ("Fixture design review", 16),
+            ("Fixture late call", 23.5)
+        ]
+        let left = today.filter { _, end in
+            guard let end else { return true }
+            return midnight.addingTimeInterval(end * 3600) > now
+        }
+        return left.map(\.0) + ["Fixture holiday", "Fixture dentist"]
+    }
+
+    private static func dayKey(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
     private static func title(_ label: String) -> String {
         label.components(separatedBy: ", ").first ?? label
     }
