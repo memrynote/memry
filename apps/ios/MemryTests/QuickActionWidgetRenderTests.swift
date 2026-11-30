@@ -5,8 +5,8 @@ import WidgetKit
 
 @testable import Memry
 
-// #4920. Draws the quick action widgets at iPhone 17 sizes in light, dark and
-// accented rendering. Outside WidgetKit, `containerBackground` and the content
+// #4920. Draws the quick action widgets at iPhone 17 sizes in light, dark,
+// accented and vibrant rendering, and at the largest text size. Outside WidgetKit, `containerBackground` and the content
 // margins do nothing, so the frame below adds the canvas and the 16 pt margin
 // itself. Set `MEMRY_WIDGET_RENDER_DIR` (as `TEST_RUNNER_MEMRY_WIDGET_RENDER_DIR`
 // on `xcodebuild`) to keep the PNGs. Step 03 (#4921) replaces this with the
@@ -16,10 +16,18 @@ import WidgetKit
 @Suite("Quick action widget renders")
 struct QuickActionWidgetRenderTests {
     private enum Variant: String, CaseIterable {
-        case light, dark, accented
+        case light, dark, accented, vibrant, largestText
 
-        var scheme: ColorScheme { self == .light ? .light : .dark }
-        var mode: WidgetRenderingMode { self == .accented ? .accented : .fullColor }
+        var scheme: ColorScheme { self == .light || self == .largestText ? .light : .dark }
+        var textSize: DynamicTypeSize { self == .largestText ? .accessibility5 : .large }
+
+        var mode: WidgetRenderingMode {
+            switch self {
+            case .accented: .accented
+            case .vibrant: .vibrant
+            case .light, .dark, .largestText: .fullColor
+            }
+        }
     }
 
     private struct HomeFamily {
@@ -65,6 +73,7 @@ struct QuickActionWidgetRenderTests {
             .clipShape(RoundedRectangle(cornerRadius: isCircle ? size.width / 2 : 22))
             .environment(\.colorScheme, variant.scheme)
             .environment(\.widgetRenderingMode, variant.mode)
+            .dynamicTypeSize(variant.textSize)
         let renderer = ImageRenderer(content: framed)
         renderer.scale = 3
         let image = try #require(renderer.uiImage)

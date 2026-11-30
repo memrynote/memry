@@ -74,12 +74,12 @@ struct QuickActionWidgetTests {
             .newTask: CommandCopy.newTask,
             .newNote: CommandCopy.newNote,
             .capture: QuickCaptureCopy.commandTitle,
-            .journalToday: "Today's Journal",
             .search: CommandCopy.search,
             .inbox: InboxCopy.title
         ]
-        for action in QuickAction.allCases {
-            #expect(action.title == appNames[action])
+        // `journalToday` is widget-owned copy: the app has no name for it.
+        for (action, name) in appNames {
+            #expect(action.title == name)
         }
         let items = try await QuickActionOptions().results().sections.flatMap(\.items)
         #expect(items.map(\.value) == QuickAction.allCases.map(\.rawValue))

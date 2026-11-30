@@ -42,8 +42,9 @@ enum QuickAction: String, CaseIterable, Sendable {
 }
 
 /// The app's names for these actions: `CommandCopy`, `QuickCaptureCopy` and
-/// `InboxCopy`, which the extension cannot compile. `QuickActionTests` holds
-/// them equal.
+/// `InboxCopy`, which the extension cannot compile. `QuickActionWidgetTests`
+/// holds them equal. The app has no name for `journalToday`, so the widget
+/// owns that copy.
 enum QuickActionCopy {
     static let newTask = "New Task"
     static let newNote = "New Note"

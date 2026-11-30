@@ -14,6 +14,7 @@ struct QuickActionsView: View {
 
     var body: some View {
         content
+            .dynamicTypeSize(...QuickActionSymbol.largestTextSize)
             .containerBackground(for: .widget) { Tokens.Canvas.background.color }
     }
 
@@ -71,6 +72,7 @@ struct QuickActionCircularView: View {
             AccessoryWidgetBackground()
             QuickActionSymbol(action: action)
         }
+        .dynamicTypeSize(...QuickActionSymbol.largestTextSize)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(action.title)
         .widgetURL(action.link.url)
@@ -79,6 +81,10 @@ struct QuickActionCircularView: View {
 }
 
 private struct QuickActionSymbol: View {
+    /// Past this size a medium tile's title truncates to its first letters and
+    /// the symbols outgrow the small tiles and the Lock Screen circle.
+    static let largestTextSize = DynamicTypeSize.xxxLarge
+
     let action: QuickAction
 
     var body: some View {
