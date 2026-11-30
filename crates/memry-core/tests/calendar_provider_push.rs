@@ -313,6 +313,7 @@ fn a_foreign_object_mirrors_and_leaves_when_the_server_drops_it() {
             )
         })
         .expect("pull")
+        .changed
     };
     assert_eq!(
         apply(
