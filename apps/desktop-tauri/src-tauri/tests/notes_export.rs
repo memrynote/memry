@@ -165,6 +165,33 @@ fn a_custom_icon_exports_with_no_device_key() {
     );
 }
 
+/// Raw HTML the editor shows as text is exported as that text, and a tag it handles loses its
+/// handler and script address (#6160, main's `maskRawHtmlForExport`). The body is the one
+/// Electron's `markdownToHtml` writes for the same note.
+#[test]
+fn raw_html_in_a_note_is_exported_as_text() {
+    let f = opened();
+    let note = f
+        .mocked
+        .invoke(
+            "notes_create",
+            json!({ "input": { "title": "Pasted", "content": "Pasted: <img src=x onerror=alert(1)> and <script>alert(2)</script>\n\n<iframe src=\"https://evil.example\"></iframe>\n\n[x](javascript:alert(3)) <kbd>k</kbd>" } }),
+        )
+        .unwrap();
+    let target = f.out.path().join("Pasted.html");
+
+    let result = f.export(json!({ "noteId": note["id"] }), &target);
+
+    assert_eq!(result["success"], json!(true), "{result}");
+    let html = fs::read_to_string(&target).unwrap();
+    assert!(
+        html.contains(
+            "<p>Pasted: <img src=\"x\"> and &lt;script&gt;alert(2)&lt;/script&gt;</p>\n<p>&lt;iframe src=&quot;https://evil.example&quot;&gt;&lt;/iframe&gt;</p>\n<p><a>x</a> &lt;kbd&gt;k&lt;/kbd&gt;</p>\n"
+        ),
+        "{html}"
+    );
+}
+
 #[test]
 fn a_missing_note_resolves_not_found_and_writes_nothing() {
     let f = opened();

@@ -32,12 +32,12 @@ fn is_unquoted(c: char) -> bool {
     !is_blank(Some(c)) && !"\"'=<>`".contains(c)
 }
 
-pub(super) struct Tag {
-    pub(super) name: String,
-    pub(super) closing: bool,
-    pub(super) self_closing: bool,
+pub(crate) struct Tag {
+    pub(crate) name: String,
+    pub(crate) closing: bool,
+    pub(crate) self_closing: bool,
     /// Lowercased names with their values, quotes off.
-    pub(super) attrs: Vec<(String, String)>,
+    pub(crate) attrs: Vec<(String, String)>,
 }
 
 pub(super) struct Construct {
@@ -46,13 +46,13 @@ pub(super) struct Construct {
 }
 
 /// One line as characters, with each character's UTF-16 offset.
-pub(super) struct Line<'a> {
+pub(crate) struct Line<'a> {
     pub(super) c: &'a [char],
     units: Vec<usize>,
 }
 
 impl<'a> Line<'a> {
-    pub(super) fn new(c: &'a [char]) -> Self {
+    pub(crate) fn new(c: &'a [char]) -> Self {
         let mut units = Vec::with_capacity(c.len() + 1);
         let mut at = 0;
         for ch in c {
@@ -82,20 +82,20 @@ impl<'a> Line<'a> {
 /// The next place a needle starts, from a position that only moves forward:
 /// the last hit stands until the position passes it, and a miss stands for
 /// good, so a line of unfinished `<?` costs one search, not one per `<`.
-pub(super) struct Finder {
+pub(crate) struct Finder {
     needle: &'static [char],
     found: Option<Option<usize>>,
 }
 
 impl Finder {
-    fn new(needle: &'static [char]) -> Self {
+    pub(crate) fn new(needle: &'static [char]) -> Self {
         Self {
             needle,
             found: None,
         }
     }
 
-    fn next(&mut self, c: &[char], from: usize) -> Option<usize> {
+    pub(crate) fn next(&mut self, c: &[char], from: usize) -> Option<usize> {
         match self.found {
             Some(None) => return None,
             Some(Some(at)) if at >= from => return Some(at),
@@ -215,6 +215,15 @@ fn read_tag(line: &Line, at: usize, limit: usize) -> Option<Construct> {
             p = q;
         }
     }
+}
+
+/// `readHtmlTag`: the tag that starts at the `<` at `at`, read as the editor
+/// reads one, and where it ends. The [`BOUND`] the scan puts on a tag is off:
+/// HTML export has to read a long attribute whole.
+#[cfg(feature = "markdown")]
+pub(crate) fn read_html_tag(text: &Line, at: usize) -> Option<(usize, Tag)> {
+    let read = read_tag(text, at, text.c.len())?;
+    Some((read.end, read.tag?))
 }
 
 /// The construct `tryInlineHtml` reads at the `<` at `at`, on this line only.
