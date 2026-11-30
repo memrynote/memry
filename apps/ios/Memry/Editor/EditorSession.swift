@@ -47,9 +47,9 @@ final class EditorSession {
     /// Opens an attachment picker; `nil` hides the paperclip menu and the
     /// catalog's media rows.
     var attach: ((EditorAttachmentSource) -> Void)?
-    /// Where Scan text's result goes: the caret and the block's text as the
-    /// sheet opened, which has left the block by the time the text comes back.
-    @ObservationIgnored var scanTextTarget: ScanTextTarget?
+    /// The block that starts the system's Scan Text as it takes the caret:
+    /// a new note's or a day's, opened by a Scan text entry point.
+    @ObservationIgnored var scanOnFocus: String?
     /// Uploads files dropped on a block, each into a block after it (#4357),
     /// through the pickers' path. `nil` where `attach` is: no drop is taken.
     @ObservationIgnored var attachDropped: (([NSItemProvider], _ after: String) -> Void)?
@@ -595,6 +595,10 @@ final class EditorSession {
         if let field {
             focusMemory.forget()
             self.field = field
+            if scanOnFocus == field.blockId {
+                scanOnFocus = nil
+                startCameraScan(in: field)
+            }
             placeToolbar()
             placePendingDrop(in: field)
             // With the keys already up, as after Return in the title, the
@@ -1446,13 +1450,16 @@ final class EditorSession {
     /// Opens an attachment picker once the open block's typing is written.
     /// That write ends in a page reload, which would tear down a picker
     /// already on screen.
+    /// Scan text is the system's camera input in the caret's block, which
+    /// needs the keys back from a panel (`startCameraScan`).
     func openAttachment(_ source: EditorAttachmentSource) {
-        guard let attach else { return }
         if source == .scanText {
-            scanTextTarget = field.map(scanTarget(committing:))
-        } else if let field {
-            commit(field)
+            if panel != .none { show(.none) }
+            if let field { startCameraScan(in: field) }
+            return
         }
+        guard let attach else { return }
+        if let field { commit(field) }
         enqueue { attach(source) }
     }
 

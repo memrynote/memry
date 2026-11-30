@@ -1,11 +1,11 @@
 import MemryCore
 import SwiftUI
 
-// Lens step 06 (#5979). The paperclip's and the catalog's Scan document and
-// Scan text, on every page `NotePageContent` draws: notes and journal days.
-// Scan document opens Lens with this page as its destination, saved through
-// the live editor (`LensSavePipeline.live`). Scan text puts its text in at
-// the caret the sheet opened from (`EditorSession.insertScannedText`).
+// Lens step 06 (#5979). The paperclip's and the catalog's Scan document, on
+// every page `NotePageContent` draws: notes and journal days. It opens Lens
+// with this page as its destination, saved through the live editor
+// (`LensSavePipeline.live`). Scan text is the system's camera input in the
+// caret's block (`EditorSession.startCameraScan`, #6120).
 
 struct EditorScanSources: ViewModifier {
     @Binding var source: EditorAttachmentSource?
@@ -18,9 +18,6 @@ struct EditorScanSources: ViewModifier {
     let open: ((NoteRoute) -> Void)?
 
     @State private var lens: LensCaptureSource?
-    @State private var scanningText = false
-    /// Scan text's "Choose photo for OCR": Lens opens once the sheet is gone.
-    @State private var photoForText = false
     /// A Lens save that went somewhere other than this page.
     @State private var receipt: LensReceipt?
 
@@ -37,16 +34,9 @@ struct EditorScanSources: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onChange(of: source) { _, picked in
-                switch picked {
-                case .scan:
-                    source = nil
-                    lens = .documentScan
-                case .scanText:
-                    source = nil
-                    scanningText = true
-                default:
-                    break
-                }
+                guard picked == .scan else { return }
+                source = nil
+                lens = .documentScan
             }
             .fullScreenCover(item: $lens) { initial in
                 LensFlowSheet(
@@ -61,21 +51,6 @@ struct EditorScanSources: ViewModifier {
                     if saved.destination.kind != .currentNote { receipt = saved }
                 }
             }
-            .sheet(isPresented: $scanningText, onDismiss: {
-                if photoForText {
-                    photoForText = false
-                    lens = .photoLibrary
-                }
-            }, content: {
-                LiveTextScannerSheet(
-                    onChoosePhotoForOCR: { photoForText = true },
-                    onCancel: { session.scanTextTarget = nil },
-                    onComplete: { scanned in
-                        session.insertScannedText(scanned.paragraphs, at: session.scanTextTarget)
-                        session.scanTextTarget = nil
-                    }
-                )
-            })
             .safeAreaInset(edge: .top) {
                 if let receipt {
                     CaptureToast(receipt: receipt.captureReceipt) { view(receipt) }

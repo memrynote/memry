@@ -309,8 +309,9 @@ final class BlockTextView: UITextView {
             inputDelegate?.selectionWillChange(self)
             inputDelegate?.textWillChange(self)
             attributedText = before.text
-            let location = min(before.selection.location, textStorage.length)
-            selectedRange = NSRange(location: location, length: min(before.selection.length, textStorage.length - location))
+            let length = textStorage.length
+            let location = min(before.selection.location, length)
+            selectedRange = NSRange(location: location, length: min(before.selection.length, length - location))
             inputDelegate?.textDidChange(self)
             inputDelegate?.selectionDidChange(self)
         }

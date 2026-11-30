@@ -72,12 +72,12 @@ struct EditorScanIntegrationTests {
         fix.session.blocks = { read }
     }
 
-    /// Scan text opened from the caret, the way the toolbar opens it.
+    /// Where a Scan text started at the caret puts its text, taken as the
+    /// camera opens (`BlockTextView.beginCameraScan`).
     private func openScanText(_ fix: Fixture) async throws -> ScanTextTarget {
-        fix.session.attach = { _ in }
-        fix.session.openAttachment(.scanText)
+        let target = fix.session.scanTarget(committing: fix.field)
         await settle(fix.session)
-        return try #require(fix.session.scanTextTarget)
+        return target
     }
 
     /// `p1`'s row redrawn from the core, as a sync pass redraws a row.
@@ -101,12 +101,7 @@ struct EditorScanIntegrationTests {
 
     @Test func one_paragraph_goes_in_at_the_caret_as_one_undo_step() async throws {
         let fix = try await fixture("see  later", caret: 4)
-        var opened: EditorAttachmentSource?
-        fix.session.attach = { opened = $0 }
-        fix.session.openAttachment(.scanText)
-        await settle(fix.session)
-        #expect(opened == .scanText)
-        let target = try #require(fix.session.scanTextTarget)
+        let target = try await openScanText(fix)
         #expect(target == ScanTextTarget(blockId: "p1", selection: NSRange(location: 4, length: 0), text: "see  later"))
 
         fix.session.insertScannedText(["Total 12.50"], at: target)

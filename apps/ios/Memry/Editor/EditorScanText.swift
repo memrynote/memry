@@ -26,6 +26,27 @@ struct ScanTextTarget: Equatable {
 }
 
 extension EditorSession {
+    /// The focused block can start the system's Scan Text: the device reads
+    /// text with its camera, camera access is not off, and the caret holds
+    /// no selection, the one place UIKit offers it (`CameraTextCapture`).
+    var scansText: Bool {
+        guard focusedBlockId != nil, !hasSelection, let field else { return false }
+        return CameraTextCapture.isAvailable(for: field.textView)
+    }
+
+    /// Starts the system's Scan Text in `field` on the next turn, once a
+    /// panel closed by the same tap has given the keys back. The scan's
+    /// text reaches the note only through its Insert
+    /// (`BlockTextView.cameraScanEnded`).
+    func startCameraScan(in field: BlockField) {
+        DispatchQueue.main.async { [weak field] in
+            guard let view = field?.textView, view.isFirstResponder, CameraTextCapture.isAvailable(for: view) else {
+                return Log.capture.info("scan text did not start: no caret that takes it")
+            }
+            view.captureTextFromCamera(nil)
+        }
+    }
+
     /// `field`'s typing written, then its selection and text, both after
     /// that write: the commit can draw a typed `[[link]]` as a one-character
     /// chip, which moves every offset after it.
