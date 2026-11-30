@@ -3,12 +3,14 @@
 
 use serde_json::{Map, Value as Json, json};
 
+use super::parse::token_matches;
 use super::{
     CLOSE_TOKEN, cell_inline_content, is_safe_color_value, is_table_content, open_token,
     with_cell_content,
 };
 use crate::markdown::shared::block_colors::js_value::{is_record, prop};
 use crate::markdown::shared::block_copy::clone_without;
+use crate::markdown::shared::hard_breaks::is_backslash_escaped;
 
 /// Underline is its OWN nested span, never merged into the color span: an old
 /// client rejects a whole span whose style holds a decl it does not know.
@@ -277,16 +279,29 @@ pub fn extract_inline_color_runs(blocks: &[Json]) -> (Vec<Json>, Vec<(String, St
     (blocks, wrapper.replacements.entries)
 }
 
-/// Replaces each token in `markdown` with its span tag, in map order.
+/// `markdown` with each token spelled as the tag it stands for. A backslash
+/// before a token is the text's own; before the tag that stands in its place an
+/// odd run of backslashes is an escape, which the reader takes the tag to be
+/// text for, so the run's last backslash is doubled: `C:\` ends a coloured run
+/// as `C:\\</span>`.
 pub fn restore_inline_color_tokens(markdown: &str, replacements: &[(String, String)]) -> String {
-    let mut out = markdown.to_owned();
-    for (token, html) in replacements {
-        out = if token.is_empty() {
-            // `split('').join(html)` goes between characters only.
-            out.chars().map(String::from).collect::<Vec<_>>().join(html)
-        } else {
-            out.replace(token.as_str(), html)
-        };
+    if replacements.is_empty() {
+        return markdown.to_owned();
     }
+    let mut out = String::with_capacity(markdown.len());
+    let mut last = 0;
+    for (start, end, _) in token_matches(markdown) {
+        let token = &markdown[start..end];
+        let Some((_, html)) = replacements.iter().find(|(known, _)| known == token) else {
+            continue;
+        };
+        out.push_str(&markdown[last..start]);
+        if is_backslash_escaped(markdown, start) {
+            out.push('\\');
+        }
+        out.push_str(html);
+        last = end;
+    }
+    out.push_str(&markdown[last..]);
     out
 }

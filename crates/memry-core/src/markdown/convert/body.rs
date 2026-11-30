@@ -209,9 +209,13 @@ impl BodyParser<'_> {
             markdown.to_owned()
         };
         let with_embeds = self.resolve_embeds(&masked, note_path);
-        let colored = mask_inline_color_spans(&separate_block_images(&with_embeds));
+        let colored = mask_inline_color_spans(
+            &separate_block_images(&with_embeds),
+            LegacyReading::default(),
+        );
         let blocks = self.parse_masked_markdown(&colored.text, false)?;
-        let mut blocks = apply_inline_color_tokens(&blocks, &colored.spans);
+        let mut blocks =
+            apply_inline_color_tokens(&blocks, &colored.spans, LegacyReading::default());
         blocks.iter_mut().for_each(with_comment_bytes);
         Ok(blocks)
     }

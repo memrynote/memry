@@ -23,6 +23,18 @@ pub struct MaskedHardBreaks {
 }
 
 /// `[^\S\n]`: whitespace other than a newline.
+/// `isBackslashEscaped`: whether an odd run of backslashes stands before the
+/// byte at `at`, so `\<br>` is the text `<br>` and `\\<br>` a backslash and a break.
+pub fn is_backslash_escaped(text: &str, at: usize) -> bool {
+    text.as_bytes()[..at]
+        .iter()
+        .rev()
+        .take_while(|b| **b == b'\\')
+        .count()
+        % 2
+        == 1
+}
+
 fn is_blank(c: char) -> bool {
     c != '\n' && is_js_whitespace(c)
 }

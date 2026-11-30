@@ -195,9 +195,9 @@ fn from_markdown(name: &str, markdown: &str) -> Option<Outcome> {
             })
         }),
         "inlineColors.pipelineFromMarkdown" => (|| {
-            let masked = mask_inline_color_spans(markdown);
+            let masked = mask_inline_color_spans(markdown, Default::default());
             let parsed = parse_markdown(&masked.text)?;
-            let blocks = apply_inline_color_tokens(&parsed, &masked.spans);
+            let blocks = apply_inline_color_tokens(&parsed, &masked.spans, Default::default());
             let (wrapped, replacements) = extract_inline_color_runs(&blocks);
             Ok(json!({
                 "masked": masked_json(&masked.text, &masked.spans),
@@ -323,12 +323,13 @@ fn dispatch(name: &str, args: &[Json]) -> Option<Outcome> {
             text(0).map(|md| json!(restore_inline_color_tokens(md, &map_pairs(&list(args, 1)))))
         }
         "inlineColors.maskInlineColorSpans" => text(0).map(|md| {
-            let masked = mask_inline_color_spans(md);
+            let masked = mask_inline_color_spans(md, Default::default());
             masked_json(&masked.text, &masked.spans)
         }),
         "inlineColors.applyInlineColorTokens" => Ok(blocks_json(apply_inline_color_tokens(
             &list(args, 0),
             &spans_of(&value(args, 1)),
+            Default::default(),
         ))),
         "inlineColors.stripInlineStyleSpanTags" => {
             text(0).map(|md| json!(strip_inline_style_span_tags(md)))
