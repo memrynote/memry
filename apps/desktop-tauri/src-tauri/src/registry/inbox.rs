@@ -41,6 +41,8 @@ macro_rules! inbox {
             crate::commands::inbox_snooze::inbox_get_snoozed::<Wry>,
             crate::commands::inbox_snooze::inbox_snooze::<Wry>,
             crate::commands::inbox_snooze::inbox_unsnooze::<Wry>,
+            crate::commands::inbox_suggest::inbox_get_suggestions::<Wry>,
+            crate::commands::inbox_suggest::inbox_track_suggestion::<Wry>,
             crate::commands::settings::settings_send_test_inbox_review_notification,
         ] $($chain)*)
     };

@@ -14,7 +14,9 @@ const commands = vi.hoisted(() => ({
   inboxPreviewLink: vi.fn(),
   inboxRetryMetadata: vi.fn(),
   inboxCapturePdf: vi.fn(),
-  inboxCaptureClip: vi.fn()
+  inboxCaptureClip: vi.fn(),
+  inboxGetSuggestions: vi.fn(),
+  inboxTrackSuggestion: vi.fn()
 }))
 const events = vi.hoisted(() => ({
   inboxUpdatedEvent: { listen: vi.fn() },
@@ -410,6 +412,69 @@ describe('inbox-service', () => {
 
     commands.inboxBulkArchive.mockRejectedValueOnce(new Error('vault locked'))
     await expect(inboxService.bulkArchive({ itemIds: ['item-2'] })).rejects.toThrow('vault locked')
+  })
+
+  it("answers filing suggestions in Electron's FilingSuggestion shape", async () => {
+    commands.inboxGetSuggestions.mockResolvedValueOnce({
+      suggestions: [
+        {
+          destination: { type: 'folder', path: 'Projects' },
+          confidence: 0.8,
+          reason: 'Folder name matches "Projects"',
+          suggestedTags: []
+        },
+        {
+          destination: { type: 'linked', path: 'Elsewhere' },
+          confidence: 0.6,
+          reason: 'an action no build writes',
+          suggestedTags: []
+        },
+        {
+          destination: { type: 'note', noteId: 'n1', noteTitle: 'roadmap' },
+          confidence: 1,
+          reason: 'Similar content (100% match)',
+          suggestedTags: [],
+          suggestedNote: { id: 'n1', title: 'roadmap', snippet: 'Roadmap', emoji: null }
+        }
+      ]
+    })
+
+    await expect(inboxService.getSuggestions('item-1')).resolves.toEqual({
+      suggestions: [
+        {
+          destination: { type: 'folder', path: 'Projects' },
+          confidence: 0.8,
+          reason: 'Folder name matches "Projects"',
+          suggestedTags: []
+        },
+        {
+          destination: { type: 'note', noteId: 'n1', noteTitle: 'roadmap' },
+          confidence: 1,
+          reason: 'Similar content (100% match)',
+          suggestedTags: [],
+          suggestedNote: { id: 'n1', title: 'roadmap', snippet: 'Roadmap', emoji: null }
+        }
+      ]
+    })
+    expect(commands.inboxGetSuggestions).toHaveBeenCalledWith('item-1')
+    expect(api.inbox.getSuggestions).not.toHaveBeenCalled()
+  })
+
+  it('sends suggestion feedback over inbox_track_suggestion', async () => {
+    commands.inboxTrackSuggestion.mockResolvedValueOnce({ success: true })
+    const input = {
+      itemId: 'item-1',
+      itemType: 'note',
+      suggestedTo: 'Projects',
+      actualTo: 'Archive',
+      confidence: 0.8,
+      suggestedTags: [],
+      actualTags: ['work']
+    }
+
+    await expect(inboxService.trackSuggestion(input)).resolves.toEqual({ success: true })
+    expect(commands.inboxTrackSuggestion).toHaveBeenCalledWith(input)
+    expect(api.inbox.trackSuggestion).not.toHaveBeenCalled()
   })
 
   it('rejects a bulk call when its command rejects', async () => {
