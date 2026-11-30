@@ -3,12 +3,15 @@
 //! where the parser could read it as markup, judged on the block as the
 //! writer spells it, so text that holds none keeps its bytes. A line break in
 //! a table cell or a heading, at a block's edge, or in a run of three or more
-//! is written `<br>`.
+//! is written `<br>`. A tag the editor does not handle, spelled whole on one
+//! line, is written as it is, and nothing inside it pairs with a mark outside
+//! it; a tag the editor handles is written with its `<` escaped (`\<b>x\</b>`).
 //!
 //! Offsets count chars. The TypeScript counts UTF-16 units, but every test
 //! here reads one ASCII char or JavaScript's ASCII `\w`, so the two agree.
 
 mod block_opener;
+mod cut_tags;
 
 use std::collections::HashSet;
 
@@ -19,8 +22,10 @@ use super::callout_types::CalloutTypes;
 use super::emphasis_runs::split_newline_runs;
 use super::emphasis_spell::spells_runs_with_underscores;
 use super::link_code_spans::code_span_ranges;
+use crate::crdt::markdown_seed::raw_html::spelled_tags;
 use crate::markdown::convert::ConvertError;
 use block_opener::block_opener;
+use cut_tags::unmark_cut_tags;
 
 /// The characters the parser's `tryBackslashEscape` accepts after a backslash.
 const ESCAPABLE: &str = "\\`*_{}[]()#+-.!~|>";
@@ -57,6 +62,10 @@ struct Spelling {
     delimiters: HashSet<usize>,
     /// The closing ones, and each link's `](href)`.
     closers: HashSet<usize>,
+    /// The offsets inside a tag spelled whole, which are written as they are.
+    verbatim: HashSet<usize>,
+    /// The offsets of the `<` of a tag the editor handles, which is written `\<`.
+    tag_starts: HashSet<usize>,
 }
 
 struct Place {
@@ -112,13 +121,26 @@ impl Spelling {
                 let italic = if style_on(item, "italic") { "*" } else { "" };
                 let strike = if style_on(item, "strike") { "~~" } else { "" };
                 self.delimit(&format!("{bold}{italic}{strike}"), false);
+                let segment_text = text;
                 let text: Vec<char> = text.chars().collect();
                 self.segments.push(Segment {
                     at: self.spelling.len(),
                     text: text.clone(),
                     in_link,
                 });
-                self.spelling.extend(text);
+                // A tag is no markup to the characters around it: it stands as nodes do.
+                let mut last = 0;
+                for span in spelled_tags(&segment_text) {
+                    self.spelling.extend(&text[last..span.start]);
+                    let from = self.spelling.len();
+                    self.spelling.extend((span.start..span.end).map(|_| NODE));
+                    self.verbatim.extend(from..self.spelling.len());
+                    if span.escaped {
+                        self.tag_starts.insert(from);
+                    }
+                    last = span.end;
+                }
+                self.spelling.extend(&text[last..]);
                 self.delimit(&format!("{strike}{italic}{bold}"), true);
             } else if let Some(content) = link_content(item) {
                 self.spelling.push('[');
@@ -300,8 +322,12 @@ fn is_markup(
     let spelling = &block.spelling;
     let next = spelling.get(at + 1).copied();
     match spelling[at] {
-        // A backslash before a newline, or one ending the block, is a break.
-        '\\' => next.is_none_or(|n| n == '\n' || ESCAPABLE.contains(n)),
+        // A backslash before a newline, or one ending the block, is a break;
+        // the reader takes one before an escaped tag as its escape.
+        '\\' => {
+            next.is_none_or(|n| n == '\n' || ESCAPABLE.contains(n))
+                || block.tag_starts.contains(&(at + 1))
+        }
         '`' => place.cell || bounds.first_tick != Some(at) || bounds.last_tick != Some(at),
         '*' | '_' => bounds.pairs(spelling, at),
         '~' => (at > 0 && spelling[at - 1] == '~') || next == Some('~'),
@@ -361,6 +387,11 @@ impl Escaper<'_> {
                 && (self.place.one_line || (self.place.line_block && self.breaks.contains(&at)));
             if tag {
                 out.push_str("<br>");
+            } else if self.block.tag_starts.contains(&at) {
+                out.push('\\');
+                out.push(c);
+            } else if self.block.verbatim.contains(&at) {
+                out.push(c);
             } else if !keep.contains(&at)
                 && (forced.contains(&at)
                     || is_markup(self.block, &self.bounds, at, segment, &self.place))
@@ -454,7 +485,7 @@ pub fn escape_markdown_text(
     if block_type.is_some_and(|t| LITERAL_BLOCKS.contains(&t)) {
         return Ok(list.to_vec());
     }
-    let items = code_breaks_apart(list);
+    let items = unmark_cut_tags(code_breaks_apart(list));
     let cell = block_type.is_none();
     let place = Place {
         line_block: block_type.is_some_and(|t| LINE_BLOCKS.contains(&t)),
@@ -498,7 +529,8 @@ pub fn escape_markdown_text(
     }
     for segment in &block.segments {
         let underscores = segment.text.iter().enumerate().filter(|(_, c)| **c == '_');
-        forced.extend(underscores.map(|(i, _)| segment.at + i));
+        let bare = underscores.filter(|(i, _)| !block.verbatim.contains(&(segment.at + i)));
+        forced.extend(bare.map(|(i, _)| segment.at + i));
     }
     Ok(escape(&forced))
 }

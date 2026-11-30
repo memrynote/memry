@@ -317,7 +317,7 @@ pub(super) fn fallback(line: &str) -> Option<&'static str> {
 
 /// The tags `text` spells whole, which the writer must leave as they are, and
 /// the `<` of each one the editor handles, which it escapes.
-pub(super) fn spelled_tags(text: &str) -> Vec<Span> {
+pub(crate) fn spelled_tags(text: &str) -> Vec<Span> {
     scan(text, false)
         .into_iter()
         .filter(|span| span.end - span.start > 1 || span.escaped)
