@@ -124,6 +124,9 @@ struct AuthRootView: View {
                     .onboardingCompleted, surface: .onboarding, action: "returning", result: .success
                 )
             })
+            #if DEBUG
+            .onAppear { WidgetFixture.chooseLocalVault() }
+            #endif
         case .choice:
             StartChoiceView(
                 onLocal: {
@@ -137,6 +140,9 @@ struct AuthRootView: View {
                     )
                 }
             )
+            #if DEBUG
+            .onAppear { WidgetFixture.chooseLocalVault() }
+            #endif
         case let .signIn(canGoBack):
             // Back only while signed out: there is nothing to return to when
             // a session expired into this screen.

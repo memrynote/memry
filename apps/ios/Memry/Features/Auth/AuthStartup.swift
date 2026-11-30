@@ -126,13 +126,19 @@ final class AuthStartup {
         self.keyMaterial = keyMaterial
         self.transportConfiguration = transportConfiguration
         self.keychainItems = keychainItems
-        vaultHandles = SharedVaultOpener(
-            inner: IdentityEnsuringOpener(
-                inner: CoreVaultOpener(files: vaultFiles, executor: .shared),
-                secureStore: Keychain(emitter: emitter, items: keychainItems),
-                executor: .shared
-            )
+        let secureStore = Keychain(emitter: emitter, items: keychainItems)
+        var inner: any VaultOpening = IdentityEnsuringOpener(
+            inner: CoreVaultOpener(files: vaultFiles, executor: .shared), secureStore: secureStore, executor: .shared
         )
+        #if DEBUG
+        // `-MEMRY_WIDGET_FIXTURE YES` (#4921): the widget proofs' seeded vault.
+        // Invariant: it wraps the local opener UNDER #6108's SharedVaultOpener,
+        // never outside it; WidgetPlacementUITests.setUp fails without the seed.
+        if WidgetFixture.isRequested {
+            inner = WidgetFixtureOpener(inner: inner, secureStore: secureStore, executor: .shared)
+        }
+        #endif
+        vaultHandles = SharedVaultOpener(inner: inner)
     }
 
     /// The unlock screen for a device the core reports as registered.

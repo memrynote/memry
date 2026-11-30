@@ -1,0 +1,32 @@
+{
+  "configurations": [
+    {
+      "id": "9C8E2B1A-4921-4A6B-9D1E-6F3A2B7C4921",
+      "name": "Default",
+      "options": {}
+    }
+  ],
+  "defaultOptions": {
+    "targetForVariableExpansion": {
+      "containerPath": "container:Memry.xcodeproj",
+      "identifier": "F0000001",
+      "name": "Memry"
+    },
+    "testTimeoutsEnabled": true,
+    "defaultTestExecutionTimeAllowance": 900,
+    "maximumTestExecutionTimeAllowance": 1800
+  },
+  "testTargets": [
+    {
+      "selectedTests": [
+        "WidgetPlacementUITests"
+      ],
+      "target": {
+        "containerPath": "container:Memry.xcodeproj",
+        "identifier": "F0000003",
+        "name": "MemryUITests"
+      }
+    }
+  ],
+  "version": 1
+}
