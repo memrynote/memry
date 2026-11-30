@@ -9,6 +9,9 @@ use crate::markdown::bn::export::export_blocks_html;
 use crate::markdown::bn::html_to_md::clean_html_to_markdown;
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::html_comment::write_html_comment_tokens;
+use crate::markdown::shared::code_fence_language::{
+    hide_backtick_languages, spell_backtick_languages,
+};
 use crate::markdown::shared::empty_lines::normalize_serialized_markdown;
 use crate::markdown::shared::inline_colors::{
     extract_inline_color_runs, restore_inline_color_tokens,
@@ -29,6 +32,7 @@ pub fn serialize_blocks(
     callout_types: &CalloutTypes,
 ) -> Result<String, ConvertError> {
     let mut marked = blocks.to_vec();
+    let languages = hide_backtick_languages(&mut marked);
     with_plain_checkbox_markers(&mut marked);
     let (wrapped, replacements) = extract_inline_color_runs(&marked);
     let markdown = write_html_comment_tokens(&wrapped, callout_types, |tokened| {
@@ -36,7 +40,7 @@ pub fn serialize_blocks(
         Ok(clean_html_to_markdown(&html))
     })?;
     Ok(restore_inline_color_tokens(
-        &normalize_serialized_markdown(&markdown),
+        &spell_backtick_languages(&normalize_serialized_markdown(&markdown), &languages),
         &replacements,
     ))
 }
