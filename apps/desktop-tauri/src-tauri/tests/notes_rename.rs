@@ -398,6 +398,63 @@ fn a_folder_move_follows_the_links_to_a_numbered_note_in_it() {
     assert_eq!(opens(&f, "Box/alpha 1"), Some(numbered));
 }
 
+/// `Work/What now.md` titled `What now?` (`?` is no file character), linked by its file and by
+/// its title: (the note's id).
+fn sanitized_title(f: &Fixture) -> String {
+    let id = f.create("What now?", "Work");
+    assert!(f.vault.join("Work/What now.md").exists());
+    f.create_with("linker", "", "See [[Work/What now]] and [[What now?]].");
+    linked(f, &id);
+    id
+}
+
+#[test]
+fn moving_a_note_whose_title_is_no_file_name_follows_its_file_path_links() {
+    let f = opened();
+    let id = sanitized_title(&f);
+
+    assert_eq!(f.move_to(&id, "Shelf"), Ok("Shelf/What now.md".into()));
+
+    // Electron's `noteLinkStem` of both paths; the title link names no new title.
+    assert_eq!(
+        fs::read_to_string(f.vault.join("linker.md")).unwrap(),
+        "See [[Shelf/What now]] and [[What now?]].\n"
+    );
+    assert_eq!(opens(&f, "Shelf/What now"), Some(id));
+}
+
+#[test]
+fn renaming_a_note_whose_title_is_no_file_name_follows_its_file_path_links() {
+    let f = opened();
+    let id = sanitized_title(&f);
+
+    assert_eq!(
+        f.rename(&id, "Later?"),
+        Ok(("Work/Later.md".into(), "Later?".into()))
+    );
+
+    assert_eq!(
+        fs::read_to_string(f.vault.join("linker.md")).unwrap(),
+        "See [[Work/Later]] and [[Later?]].\n"
+    );
+    assert_eq!(opens(&f, "Work/Later"), Some(id));
+}
+
+#[test]
+fn a_folder_move_follows_the_file_path_links_of_a_note_whose_title_is_no_file_name() {
+    let f = opened();
+    let id = sanitized_title(&f);
+
+    let call = notes_rename_folder(f.app.handle().clone(), "Work".into(), "Box".into());
+    tauri::async_runtime::block_on(call).unwrap();
+
+    assert_eq!(
+        fs::read_to_string(f.vault.join("linker.md")).unwrap(),
+        "See [[Box/What now]] and [[What now?]].\n"
+    );
+    assert_eq!(opens(&f, "Box/What now"), Some(id));
+}
+
 #[test]
 fn a_rename_answers_the_note_and_sends_notes_renamed_with_the_new_title() {
     let f = opened();
