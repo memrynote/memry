@@ -74,6 +74,12 @@ function buildFixtureRepo() {
   git('merge', '-q', '--no-ff', '--no-edit', 'main')
   shas.merge = git('rev-parse', 'HEAD')
   shas.beforeMerge = git('rev-parse', 'HEAD^1')
+
+  git('switch', '-q', 'main')
+  git('rm', '-q', '-r', 'apps/desktop-tauri')
+  git('commit', '-q', '-m', 'chore: main has no Tauri renderer')
+  shas.noTauri = git('rev-parse', 'HEAD')
+  git('switch', '-q', 'feat')
   return { repo, shas }
 }
 
@@ -115,6 +121,15 @@ describe('list-renderer-ports', () => {
       .slice(2)
       .map((row) => row.split(' | ').at(-1))
     assert.deepEqual(statuses, ['ported |', 'missing |', 'needs-review |'])
+  })
+
+  it('rejects an --against tree without the Tauri renderer', () => {
+    const { repo, shas } = fixture
+    const result = run(repo, shas.merge, '--against', shas.noTauri)
+
+    assert.equal(result.status, 1)
+    assert.equal(result.stdout, '')
+    assert.match(result.stderr, /has no apps\/desktop-tauri\/src\/renderer/)
   })
 
   it('rejects a single sha that is not a merge', () => {

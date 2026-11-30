@@ -60,6 +60,14 @@ function listRendererPorts(spec, against) {
     .split('\n')
     .filter(Boolean)
 
+  try {
+    git(['cat-file', '-e', `${against}:${TAURI_RENDERER}`], { stdio: 'ignore' })
+  } catch {
+    throw new Error(
+      `--against ${against} has no ${TAURI_RENDERER}; pass a feat/tauri-v2 ref, such as the sync merge sha`
+    )
+  }
+
   const indexDir = mkdtempSync(join(tmpdir(), 'renderer-ports-'))
   const env = { ...process.env, GIT_INDEX_FILE: join(indexDir, 'index') }
   try {
