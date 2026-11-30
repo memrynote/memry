@@ -3,6 +3,7 @@
 
 pub mod account_sync;
 pub mod agent;
+pub mod agent_tools;
 pub mod billing;
 pub mod capture;
 pub mod clipboard;
