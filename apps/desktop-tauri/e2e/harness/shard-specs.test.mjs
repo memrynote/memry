@@ -26,7 +26,7 @@ test('selectShardedSpecs partitions every single-device spec exactly once and ex
         Array.from({ length: count }, (_, i) => `test('t${i}', () => {})`).join('\n')
       )
     }
-    write('a/heavy.e2e.ts', 10)
+    write('c/heavy.e2e.ts', 10)
     write('a/med1.e2e.ts', 6)
     write('a/med2.e2e.ts', 6)
     write('b/light1.e2e.ts', 2)
@@ -37,16 +37,20 @@ test('selectShardedSpecs partitions every single-device spec exactly once and ex
     const s2 = selectShardedSpecs(dir, '2/2')
     const combined = [...s1, ...s2].toSorted()
     assert.deepEqual(combined, [
-      './specs/a/heavy.e2e.ts',
       './specs/a/med1.e2e.ts',
       './specs/a/med2.e2e.ts',
       './specs/b/light1.e2e.ts',
+      './specs/b/light2.e2e.ts',
+      './specs/c/heavy.e2e.ts'
+    ])
+    // Heavy (10) goes to shard 1; both med (6+6=12) go to shard 2; light (2) goes to shard 1 (12); light (2) to shard 1 (14).
+    // Each shard lists its heaviest spec first, so WDIO starts it first.
+    assert.deepEqual(s1, [
+      './specs/c/heavy.e2e.ts',
+      './specs/b/light1.e2e.ts',
       './specs/b/light2.e2e.ts'
     ])
-    // Heavy (10) goes to shard 1; both med (6+6=12) go to shard 2; light (2) goes to shard 1 (12); light (2) to shard 1 (14)
-    assert.equal(s1.includes('./specs/a/heavy.e2e.ts'), true)
-    assert.equal(s2.includes('./specs/a/med1.e2e.ts'), true)
-    assert.equal(s2.includes('./specs/a/med2.e2e.ts'), true)
+    assert.deepEqual(s2, ['./specs/a/med1.e2e.ts', './specs/a/med2.e2e.ts'])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
