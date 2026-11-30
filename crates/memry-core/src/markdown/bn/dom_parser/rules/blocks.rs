@@ -257,7 +257,49 @@ pub fn parse_inline_image_alt(raw: &str) -> (String, f64) {
 
 /// `image`, with memry's `withImageWidthInAlt`: `name|300` is name `name`,
 /// width 300 unless the element carries a real width.
+/// `withNoteRelativeImageSource`: an image keeps a note-relative address as
+/// the author wrote it. The `src` property resolves a relative ref against the
+/// page's base URL, and writing that back to disk is how a vault stops being
+/// portable between machines.
+fn with_note_relative_source(dom: &Dom, id: NodeId, mut props: Props) -> Props {
+    let image = if tag_is(dom, id, "IMG") {
+        Some(id)
+    } else {
+        dom.query_selector(id, &Selector::new("img"))
+    };
+    let Some(source) = image.and_then(|image| dom.attr(image, "src")).map(js_trim) else {
+        return props;
+    };
+    if source.is_empty() || has_scheme(source) {
+        return props;
+    }
+    props.retain(|(n, _)| *n != "url");
+    props.push(("url", Any::from(source)));
+    props
+}
+
+/// `^[a-z][a-z0-9+.-]*:`, case-insensitive.
+fn has_scheme(source: &str) -> bool {
+    let mut chars = source.chars();
+    if !chars.next().is_some_and(|c| c.is_ascii_alphabetic()) {
+        return false;
+    }
+    for c in chars {
+        if c == ':' {
+            return true;
+        }
+        if !(c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-')) {
+            return false;
+        }
+    }
+    false
+}
+
 pub fn image(dom: &Dom, id: NodeId) -> Option<Props> {
+    image_with_width(dom, id).map(|props| with_note_relative_source(dom, id, props))
+}
+
+fn image_with_width(dom: &Dom, id: NodeId) -> Option<Props> {
     let mut props = media(dom, id, Media::Image)?;
     let Some(Any::String(name)) = props
         .iter()

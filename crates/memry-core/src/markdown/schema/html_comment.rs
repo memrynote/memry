@@ -5,9 +5,10 @@
 
 use serde_json::{Map, Value as Json};
 
-use super::emphasis_runs::{
-    Span, list_link_break_tokens, restore_emphasis_runs, tokenize_emphasis_runs,
-};
+use super::callout_types::CalloutTypes;
+use super::emphasis_runs::{Span, list_link_break_tokens, tokenize_emphasis_runs};
+use super::emphasis_spell::restore_emphasis_runs;
+use super::markdown_escapes::escape_markdown_text;
 use crate::markdown::convert::ConvertError;
 use crate::markdown::shared::block_copy::clone_without;
 use crate::markdown::shared::html_comments::encode_html_comment_token;
@@ -119,36 +120,77 @@ fn comments_in_marks(items: &[Json]) -> Vec<Json> {
     out
 }
 
-fn inline(
-    items: &[Json],
-    block_type: Option<&str>,
-    marks: &mut Vec<Span>,
-) -> Result<Vec<Json>, ConvertError> {
-    let items = if matches!(
-        block_type,
-        Some("bulletListItem" | "numberedListItem" | "checkListItem")
-    ) {
-        list_link_break_tokens(items.to_vec(), marks)
-    } else {
-        items.to_vec()
+/// `angledImageUrl`: an image address with a space, in angle brackets, since
+/// the parser ends the address at the space. An empty address with alt text
+/// is `<>` too, since the writer drops an image without one.
+fn angled_image_url(block: &mut Json) {
+    if block.get("type").and_then(Json::as_str) != Some("image") {
+        return;
+    }
+    let Some(props) = block.get_mut("props").and_then(Json::as_object_mut) else {
+        return;
     };
-    tokenize_emphasis_runs(comments_in_marks(&items), marks)
+    let Some(url) = props.get("url").and_then(Json::as_str) else {
+        return;
+    };
+    let named = props.get("name").is_some_and(|name| match name {
+        Json::Null | Json::Bool(false) => false,
+        Json::String(s) => !s.is_empty(),
+        Json::Number(n) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
+        _ => true,
+    });
+    if url
+        .chars()
+        .any(crate::markdown::frontmatter::js::is_js_whitespace)
+        || (url.is_empty() && named)
+    {
+        let angled = format!("<{url}>");
+        props.insert("url".into(), Json::String(angled));
+    }
+}
+
+struct Inline<'a> {
+    marks: Vec<Span>,
+    callout_types: &'a CalloutTypes,
+}
+
+impl Inline<'_> {
+    fn items(
+        &mut self,
+        items: &[Json],
+        block_type: Option<&str>,
+    ) -> Result<Vec<Json>, ConvertError> {
+        let escaped = escape_markdown_text(items, block_type, self.callout_types)?;
+        let items = if matches!(
+            block_type,
+            Some("bulletListItem" | "numberedListItem" | "checkListItem")
+        ) {
+            list_link_break_tokens(escaped, &mut self.marks)
+        } else {
+            escaped
+        };
+        tokenize_emphasis_runs(
+            comments_in_marks(&items),
+            &mut self.marks,
+            block_type.is_none(),
+        )
+    }
 }
 
 /// A cell is a bare inline array in the legacy shape and `{ content }` in BlockNote 0.47+.
-fn map_cell(cell: &Json, marks: &mut Vec<Span>) -> Result<Json, ConvertError> {
+fn map_cell(cell: &Json, inline: &mut Inline) -> Result<Json, ConvertError> {
     if let Some(items) = cell.as_array() {
-        return Ok(Json::Array(inline(items, None, marks)?));
+        return Ok(Json::Array(inline.items(items, None)?));
     }
     let Some(content) = cell.get("content").and_then(Json::as_array) else {
         return Ok(cell.clone());
     };
     let mut next = cell.clone();
-    next["content"] = Json::Array(inline(content, None, marks)?);
+    next["content"] = Json::Array(inline.items(content, None)?);
     Ok(next)
 }
 
-fn map_inline(blocks: &[Json], marks: &mut Vec<Span>) -> Result<Vec<Json>, ConvertError> {
+fn map_inline(blocks: &[Json], inline: &mut Inline) -> Result<Vec<Json>, ConvertError> {
     blocks
         .iter()
         .map(|block| {
@@ -156,7 +198,7 @@ fn map_inline(blocks: &[Json], marks: &mut Vec<Span>) -> Result<Vec<Json>, Conve
             let block_type = block.get("type").and_then(Json::as_str);
             let mut content = None;
             if let Some(items) = block.get("content").and_then(Json::as_array) {
-                content = Some(Json::Array(inline(items, block_type, marks)?));
+                content = Some(Json::Array(inline.items(items, block_type)?));
             } else if block
                 .get("content")
                 .and_then(|c| c.get("type"))
@@ -176,7 +218,7 @@ fn map_inline(blocks: &[Json], marks: &mut Vec<Span>) -> Result<Vec<Json>, Conve
                             .and_then(Json::as_array)
                             .into_iter()
                             .flatten()
-                            .map(|c| map_cell(c, marks))
+                            .map(|c| map_cell(c, inline))
                             .collect::<Result<Vec<Json>, _>>()?;
                         row["cells"] = Json::Array(cells);
                         Ok(row)
@@ -187,7 +229,7 @@ fn map_inline(blocks: &[Json], marks: &mut Vec<Span>) -> Result<Vec<Json>, Conve
                 content = Some(table);
             }
             let children = match block.get("children").and_then(Json::as_array) {
-                Some(children) => Some(Json::Array(map_inline(children, marks)?)),
+                Some(children) => Some(Json::Array(map_inline(children, inline)?)),
                 None => None,
             };
             if let Some(map) = next.as_object_mut() {
@@ -197,19 +239,27 @@ fn map_inline(blocks: &[Json], marks: &mut Vec<Span>) -> Result<Vec<Json>, Conve
                     }
                 }
             }
+            if block.get("props").is_some() {
+                angled_image_url(&mut next);
+            }
             Ok(next)
         })
         .collect()
 }
 
 /// Serializes `blocks` with every comment written as its token, inside the
-/// marks it sat in, and each run of emphasis written as one span.
+/// marks it sat in, each run of emphasis written as one span, and text that
+/// would read back as markup escaped (`escapeMarkdownText`).
 pub fn write_html_comment_tokens(
     blocks: &[Json],
+    callout_types: &CalloutTypes,
     serialize: impl FnOnce(&[Json]) -> Result<String, ConvertError>,
 ) -> Result<String, ConvertError> {
-    let mut marks: Vec<Span> = Vec::new();
-    let marked = map_inline(blocks, &mut marks)?;
+    let mut inline = Inline {
+        marks: Vec::new(),
+        callout_types,
+    };
+    let marked = map_inline(blocks, &mut inline)?;
     let out = serialize(&marked)?;
-    Ok(restore_emphasis_runs(&out, &marks))
+    Ok(restore_emphasis_runs(&out, &inline.marks))
 }

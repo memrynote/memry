@@ -22,18 +22,18 @@ pub fn scan_all(markdown: &str, custom: &CalloutTypes) -> Result<Value, String> 
     let mut markers = Vec::new();
     for i in 0..lines.len() {
         let at_start = i == 0 || js_trim(&lines[i - 1]).is_empty();
-        if let Some(run) = read_callout_run(&lines, i, at_start, custom) {
+        if let Some(run) = read_callout_run(&lines, i, at_start, custom, true) {
             let resolved = resolve_callout_run(&run, custom, &mut |m| stub.parse(m), &mut |b| {
                 stub.serialize(b)
             })?;
             callouts.push(json!({"i": i, "run": run, "resolved": resolved}));
         }
-        if let Some(run) = read_structured_quote_run(&lines, i) {
+        if let Some(run) = read_structured_quote_run(&lines, i, true, false) {
             let resolved =
                 resolve_quote_run(&run, &mut |m| stub.parse(m), &mut |b| stub.serialize(b))?;
             quotes.push(json!({"i": i, "run": run, "resolved": resolved}));
         }
-        if let Some(run) = read_math_run(&lines, i, at_start) {
+        if let Some(run) = read_math_run(&lines, i, at_start, true) {
             math.push(json!({"i": i, "run": run}));
         }
         let trimmed = js_trim(&lines[i]);

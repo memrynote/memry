@@ -348,9 +348,9 @@ pub enum Gate {
 /// `decideToolGate` without `pendingDecision`, which Electron's gate always passes as null.
 pub fn decide_tool_gate(input: &GateInput<'_>) -> Gate {
     let preview_kind = preview_kind_for_call(input.tool, input.args);
-    // Tauri-only (#5143): a delete through the desktop API asks even in auto-accept mode.
-    let desktop_delete = input.tool == "vault_desktop_write" && preview_kind == PreviewKind::Loss;
-    if input.mode == ToolApprovalMode::AlwaysAccept && !desktop_delete {
+    // Tauri-only (#5143, #3545): a delete asks even in auto-accept mode, whether a dedicated
+    // delete tool or a desktop API operation. Electron auto-accepts every call.
+    if input.mode == ToolApprovalMode::AlwaysAccept && preview_kind != PreviewKind::Loss {
         return Gate::AutoApprove;
     }
     if catalog().get(input.tool).map(|spec| spec.class) == Some(ToolClass::Read) {

@@ -14,6 +14,7 @@ fn names(title: &str, folder: Option<&str>) -> LinkNames {
         title: title.to_owned(),
         folder: folder.map(str::to_owned),
         markdown: true,
+        file_stem: None,
     }
 }
 

@@ -65,6 +65,10 @@ pub struct LinkNames {
     /// Only a markdown note has a path stem a link spells: an attachment's
     /// extension is not projected, so its path form cannot be rebuilt.
     pub markdown: bool,
+    /// The stem of the note's file, where a path link spells that instead of the folder and
+    /// title: a file named other than its title, such as `Shelf/alpha 1.md` titled `alpha`
+    /// beside the `alpha` the folder holds, whose folder and title name that other note (#6074).
+    pub file_stem: Option<String>,
 }
 
 impl LinkNames {
@@ -81,6 +85,7 @@ impl LinkNames {
                         .get::<_, Option<String>>(1)?
                         .filter(|folder| !folder.is_empty()),
                     markdown: row.get::<_, String>(2)? == "markdown",
+                    file_stem: None,
                 })
             },
         )
@@ -91,10 +96,11 @@ impl LinkNames {
     /// Desktop's `noteLinkStem`: the vault-relative path without `.md`, or
     /// empty when the note has no path form to follow.
     pub(crate) fn path_stem(&self) -> String {
-        match (&self.folder, self.markdown) {
-            (_, false) => String::new(),
-            (Some(folder), true) => format!("{folder}/{}", self.title),
-            (None, true) => self.title.clone(),
+        match (&self.folder, self.markdown, &self.file_stem) {
+            (_, false, _) => String::new(),
+            (_, true, Some(stem)) => stem.clone(),
+            (Some(folder), true, None) => format!("{folder}/{}", self.title),
+            (None, true, None) => self.title.clone(),
         }
     }
 }
@@ -482,6 +488,7 @@ mod tests {
             title: title.to_owned(),
             folder: folder.map(str::to_owned),
             markdown: true,
+            file_stem: None,
         };
         let (from, to) = (names(from), names(to));
         Rule {

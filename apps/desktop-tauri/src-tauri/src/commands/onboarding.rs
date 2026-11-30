@@ -8,8 +8,10 @@ use tauri::{AppHandle, Manager, Wry};
 
 use super::blocking;
 use super::error::{CommandError, ErrorKind};
+use super::notes_import::grants;
 
-/// `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults.
+/// `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults,
+/// which an import run may then read (`onboarding::detect_and_grant`).
 #[tauri::command]
 #[specta::specta]
 pub async fn onboarding_detect_sources(
@@ -17,8 +19,9 @@ pub async fn onboarding_detect_sources(
 ) -> Result<OnboardingSources, CommandError> {
     let app_data = os_app_data(&app)?;
     let app_roots = os_app_roots(&app)?;
+    let grants = grants(&app)?;
     blocking("onboarding_detect_sources", move || {
-        Ok(onboarding::detect_sources(&app_data, &app_roots))
+        Ok(onboarding::detect_and_grant(&app_data, &app_roots, &grants))
     })
     .await
 }

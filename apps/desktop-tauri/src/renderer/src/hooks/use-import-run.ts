@@ -24,7 +24,7 @@ export interface UseImportRun {
     importerId: string,
     sourcePaths: string[],
     options?: Record<string, unknown>
-  ) => Promise<void>
+  ) => Promise<boolean>
   cancel: () => void
   reset: () => void
 }
@@ -88,7 +88,7 @@ export function useImportRun(): UseImportRun {
       importerId: string,
       sourcePaths: string[],
       options?: Record<string, unknown>
-    ): Promise<void> => {
+    ): Promise<boolean> => {
       const id = crypto.randomUUID()
       activeIdRef.current = id
       setImportId(id)
@@ -112,10 +112,15 @@ export function useImportRun(): UseImportRun {
           sourcePaths,
           options
         })
-        if (result.success) setSummary(result.summary)
-        else setError(result.error ?? importFailed())
+        if (result.success) {
+          setSummary(result.summary)
+          return true
+        }
+        setError(result.error ?? importFailed())
+        return false
       } catch (err) {
         setError(err instanceof Error ? err.message : importFailed())
+        return false
       } finally {
         setIsRunning(false)
         unsubscribeRef.current?.()

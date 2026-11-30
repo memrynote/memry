@@ -43,7 +43,11 @@
 //!
 //! Divergences from Electron, stated: a path link names a note's folder and title, as Tauri
 //! resolves it (`wiki_target`), where Electron used the file's path (they differ only for a
-//! file named other than its title); `[[Folder/Old.md]]` follows too (the core's rule). Not
+//! file named other than its title), save for a file whose name is not the one its title makes
+//! (`Shelf/alpha 1.md` titled `alpha`, or a frontmatter title), whose links spell the file
+//! before and after, as Electron's do
+//! ([`LinkNames::file_stem`](memry_core::domain::notes::link_rewrite::LinkNames), #6074);
+//! `[[Folder/Old.md]]` follows too (the core's rule). Not
 //! here: the journal page's own event for a rewritten day (Step 13m), and the lock check
 //! (Step 14).
 

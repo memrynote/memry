@@ -13,7 +13,7 @@ use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 use memry_core::domain::app_settings::AppSettings;
 
-use super::activity::report_unread;
+use super::activity::{log_watch, report_unread};
 use super::body::{Body, Emptied, Write};
 use super::identity::{Adoption, Candidate, IdentityCtx, NoteIdentity, Removal, Rename};
 use super::rows::{Lane, RowOwner, RowSession, RowStat};
@@ -34,10 +34,11 @@ mod owed_record;
 mod read;
 mod watched;
 
+use locked::outside_file;
 use read::Unread;
 use watched::{log_watch, refresh_read_back};
 
-const SCOPE: &str = "vault_consumer";
+pub(super) const SCOPE: &str = "vault_consumer";
 
 /// What the run loop does after a fact.
 #[derive(Debug, PartialEq, Eq)]
@@ -92,7 +93,8 @@ impl Applier {
             Ok(lane) => lane,
             Err(step) => return step,
         };
-        match event {
+        let outside = outside_file(&event);
+        let step = match event {
             VaultEvent::Added {
                 path,
                 file_type,
@@ -117,7 +119,7 @@ impl Applier {
                 new_path,
                 ..
             } => self.renamed(&mut lane, &note_id, &old_path, &new_path),
-            VaultEvent::AttachmentFound { path } => self.protected(&path),
+            VaultEvent::AttachmentFound { .. } => Step::Done,
             other => {
                 log_watch(&other);
                 self.report(&other);
@@ -127,7 +129,11 @@ impl Applier {
                 lane.publish(Applied::Vault(other));
                 Step::Done
             }
+        };
+        if let Some(path) = outside {
+            self.protected(&path);
         }
+        step
     }
 
     pub(super) fn ctx(&self) -> IdentityCtx<'_> {

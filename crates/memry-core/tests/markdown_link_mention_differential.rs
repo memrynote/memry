@@ -168,6 +168,7 @@ fn rust_blocks(markdown: &str) -> Json {
         embeds: &NoEmbeds,
         serializer: &BlockNoteSerializer,
         html_comments: true,
+        lossless_blocks: true,
     };
     match prepare_fragment_seed(&env, markdown, None, None) {
         Ok(seed) => canonical_blocks(&seed.blocks),

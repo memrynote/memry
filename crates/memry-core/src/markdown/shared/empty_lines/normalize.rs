@@ -30,30 +30,6 @@ fn utf16_len(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
-/// `TABLE_ROW_START`: `^[ \t]*\|`.
-fn is_table_row_start(line: &str) -> bool {
-    line.trim_start_matches([' ', '\t']).starts_with('|')
-}
-
-/// Put a table row that a line break split back onto one line: the backslash
-/// break becomes a space.
-fn join_broken_table_rows(lines: &[&str]) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for line in lines {
-        if let Some(previous) = out.last_mut()
-            && previous.ends_with('\\')
-            && is_table_row_start(previous)
-        {
-            previous.pop();
-            previous.push(' ');
-            previous.push_str(line);
-            continue;
-        }
-        out.push((*line).to_owned());
-    }
-    out
-}
-
 static LIST_ITEM_PREFIX: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+").expect("static pattern"));
 
@@ -133,21 +109,31 @@ fn replace_backslash_break_runs(text: &str) -> String {
     out
 }
 
-/// `line.replace(/^([ \t]*)[*+](\s)/, '$1-$2')`.
+/// `^([ \t]*(?:-(?: \[[ xX]\])?|\d{1,9}[.)])| {0,3}#{1,6})[ \t]+$`: an empty
+/// item or heading, which keeps no space after its marker.
+static EMPTY_MARKER_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^([ \t]*(?:-(?: \[[ xX]\])?|[0-9]{1,9}[.)])| {0,3}#{1,6})[ \t]+$")
+        .expect("static pattern")
+});
+
+/// `line.replace(/^([ \t]*)[*+](\s|$)/, '$1-$2')`, then [`EMPTY_MARKER_LINE`]
+/// with `'$1'`.
 fn dash_bullet(line: &str) -> String {
     let rest = line.trim_start_matches([' ', '\t']);
     let indent = line.len() - rest.len();
     let mut chars = rest.chars();
-    if matches!(chars.next(), Some('*' | '+')) && chars.next().is_some_and(is_js_whitespace) {
-        return format!("{}-{}", &line[..indent], &rest[1..]);
-    }
-    line.to_owned()
+    let dashed =
+        if matches!(chars.next(), Some('*' | '+')) && chars.next().is_none_or(is_js_whitespace) {
+            format!("{}-{}", &line[..indent], &rest[1..])
+        } else {
+            line.to_owned()
+        };
+    EMPTY_MARKER_LINE.replace(&dashed, "$1").into_owned()
 }
 
 fn normalize_prose_markdown(text: &str) -> String {
-    let split: Vec<&str> = text.split('\n').collect();
-    let joined = join_broken_table_rows(&split);
-    let indented = indent_list_item_breaks(&joined).join("\n");
+    let split: Vec<String> = text.split('\n').map(str::to_owned).collect();
+    let indented = indent_list_item_breaks(&split).join("\n");
     let replaced = replace_backslash_break_runs(&indented);
     let lines: Vec<&str> = replaced.split('\n').collect();
 

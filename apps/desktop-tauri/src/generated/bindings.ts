@@ -320,9 +320,16 @@ export const commands = {
 	 */
 	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
 	/**
+	 *  `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
+	 *  next, with the picks before it not read yet. A cancel grants nothing. `message` is the
+	 *  panel's message on macOS and shown nowhere else, as Electron's `showOpenDialog` does.
+	 */
+	importPickFiles: (input: ImportPickFilesInput) => __TAURI_INVOKE<ImportPickFilesResult>("import_pick_files", { input }),
+	/**
 	 *  `import:start`: runs the import and answers its summary. A run that failed as a whole (an
 	 *  unknown importer, a folder that could not be listed) rejects with its message, as
-	 *  Electron's envelope carried it.
+	 *  Electron's envelope carried it. A path the import picker did not return refuses the call with
+	 *  `import_path_refused`, and nothing is read.
 	 */
 	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
@@ -695,7 +702,10 @@ export const commands = {
 	ocrLanguagesRetry: () => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_retry"),
 	/**  Stores the chosen languages (English is always added) and starts converging on them. */
 	ocrLanguagesSet: (languages: OcrLanguage[]) => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_set", { languages }),
-	/**  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults. */
+	/**
+	 *  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults,
+	 *  which an import run may then read (`onboarding::detect_and_grant`).
+	 */
 	onboardingDetectSources: () => __TAURI_INVOKE<OnboardingSources>("onboarding_detect_sources"),
 	/**  `onboarding:is-memry-vault`: whether a folder the user picked already has `.memry`. */
 	onboardingIsMemryVault: (path: string) => __TAURI_INVOKE<boolean>("onboarding_is_memry_vault", { path }),
@@ -3675,6 +3685,23 @@ export type ImportMessage = {
 };
 
 export type ImportPhase = "scanning" | "importing" | "done";
+
+/**  `ImportPickFilesSchema`. */
+export type ImportPickFilesInput = {
+	label: string,
+	extensions: string[],
+	allowMultiple?: boolean | null,
+	/**  A folder instead of files; the import reads what is below it. */
+	directory?: boolean | null,
+	defaultPath?: string | null,
+	message?: string | null,
+};
+
+/**  `ImportPickFilesResult`. */
+export type ImportPickFilesResult = {
+	canceled: boolean,
+	filePaths: string[],
+};
 
 export type ImportPreview = {
 	groups: PreviewGroup[],

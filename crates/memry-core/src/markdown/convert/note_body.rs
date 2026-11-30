@@ -16,6 +16,7 @@ use super::writing::{EncodedWritingRanges, insert_writing_sentinels, writing_fro
 use super::writing_roots::{
     WritingAlternative, read_writing_alternatives, read_writing_ghosts, read_writing_overflow,
 };
+use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::shared::critic_markup::units::{slice_units, to_units};
 use crate::markdown::shared::critic_markup::{
     CriticMarkupKind, CriticMarkupMark, parse_critic_markup, resolve_mark_range,
@@ -58,6 +59,7 @@ pub enum WritingRanged {
 pub fn doc_to_markdown_with_writing_ranges<T: ReadTxn>(
     txn: &T,
     fragment: &str,
+    callout_types: &CalloutTypes,
     critic_marks: &dyn Fn(&str) -> Vec<CriticMarkupMark>,
 ) -> WritingRanged {
     let alternatives = read_writing_alternatives(txn);
@@ -74,7 +76,7 @@ pub fn doc_to_markdown_with_writing_ranges<T: ReadTxn>(
             &ghosts,
         ));
     };
-    let Some(text) = serialize_canonical(txn, fragment, Some(&mut prepare)) else {
+    let Some(text) = serialize_canonical(txn, fragment, callout_types, Some(&mut prepare)) else {
         return WritingRanged::Failed;
     };
     match encoded {
@@ -108,7 +110,7 @@ pub fn serialize_note_body<T: ReadTxn>(
         })
     };
     let overflow = read_writing_overflow(txn);
-    match doc_to_markdown_with_writing_ranges(txn, fragment, &placed) {
+    match doc_to_markdown_with_writing_ranges(txn, fragment, env.callout_types, &placed) {
         WritingRanged::Failed => return None,
         WritingRanged::Body { .. } if refused.get() => return None,
         WritingRanged::Body {

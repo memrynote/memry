@@ -22,7 +22,7 @@ fn opened() -> (Env, String, String) {
     (e, locked, free)
 }
 
-fn write(e: &Env, rel: &str) {
+pub(crate) fn write(e: &Env, rel: &str) {
     let path = e.vault.join(rel);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, b"bytes").unwrap();
@@ -52,9 +52,31 @@ fn a_locked_attachment_replaced_outside_is_read_only_again() {
     reopen(&mut e);
     assert!(read_only(&e, &photo), "the open protects it");
 
-    // A tool that replaces the file: a new one written beside it, renamed over it.
-    let staged = e.vault.parent().unwrap().join("photo.tmp");
-    let target = e.vault.join(&photo);
+    replace_outside(&e, &photo);
+
+    until("the replaced file is read-only", || read_only(&e, &photo));
+}
+
+/// A folder moved in whole reports itself, not its files.
+#[test]
+fn the_files_of_a_locked_notes_attachments_folder_moved_in_are_read_only() {
+    let (e, locked, _) = opened();
+    let outside = e.vault.parent().unwrap().join("staging");
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(outside.join("scan.pdf"), b"bytes").unwrap();
+    fs::create_dir_all(e.vault.join("attachments")).unwrap();
+
+    fs::rename(&outside, e.vault.join(format!("attachments/{locked}"))).unwrap();
+
+    let scan = format!("attachments/{locked}/scan.pdf");
+    until("the moved-in file is read-only", || read_only(&e, &scan));
+}
+
+/// A tool that replaces the read-only file at `rel`: a new one written beside it, renamed over
+/// it.
+pub(crate) fn replace_outside(e: &Env, rel: &str) {
+    let staged = e.vault.parent().unwrap().join("replaced.tmp");
+    let target = e.vault.join(rel);
     fs::write(&staged, b"replaced").unwrap();
     assert!(!fs::metadata(&staged).unwrap().permissions().readonly());
 
@@ -78,21 +100,4 @@ fn a_locked_attachment_replaced_outside_is_read_only_again() {
         fs::rename(&staged, &target).is_ok()
     });
     assert_eq!(fs::read(&target).unwrap(), b"replaced");
-
-    until("the replaced file is read-only", || read_only(&e, &photo));
-}
-
-/// A folder moved in whole reports itself, not its files.
-#[test]
-fn the_files_of_a_locked_notes_attachments_folder_moved_in_are_read_only() {
-    let (e, locked, _) = opened();
-    let outside = e.vault.parent().unwrap().join("staging");
-    fs::create_dir_all(&outside).unwrap();
-    fs::write(outside.join("scan.pdf"), b"bytes").unwrap();
-    fs::create_dir_all(e.vault.join("attachments")).unwrap();
-
-    fs::rename(&outside, e.vault.join(format!("attachments/{locked}"))).unwrap();
-
-    let scan = format!("attachments/{locked}/scan.pdf");
-    until("the moved-in file is read-only", || read_only(&e, &scan));
 }

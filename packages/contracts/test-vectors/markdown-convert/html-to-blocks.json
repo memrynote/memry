@@ -5719,7 +5719,7 @@
               "name": "",
               "showPreview": true,
               "textAlignment": "left",
-              "url": " ./a b.png "
+              "url": "./a b.png"
             },
             "content": null,
             "children": []
@@ -7019,7 +7019,7 @@
               "name": "",
               "showPreview": true,
               "textAlignment": "left",
-              "url": "http://a.com/x"
+              "url": "ht\ttp://a.\ncom/x"
             },
             "content": null,
             "children": []
@@ -7119,7 +7119,7 @@
               "name": "",
               "showPreview": true,
               "textAlignment": "left",
-              "url": "about:blank#top"
+              "url": "#top"
             },
             "content": null,
             "children": []
@@ -7419,7 +7419,7 @@
               "name": "",
               "showPreview": true,
               "textAlignment": "left",
-              "url": "http://a.com/x"
+              "url": "\u0001 http://a.com/x"
             },
             "content": null,
             "children": []

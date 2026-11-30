@@ -144,8 +144,20 @@ pub fn parse_markdown_with_nesting_markers(
     parse: &mut dyn FnMut(&str) -> Vec<Value>,
 ) -> Vec<Value> {
     let mut blocks = Vec::new();
-    for chunk in split_markdown_by_block_nesting_markers(markdown) {
-        blocks.push(nesting_marker_block(chunk.level));
+    // Text before the first marker stays at the level the run is at (#2365).
+    let first_line = markdown
+        .trim_start_matches(crate::markdown::frontmatter::js::is_js_whitespace)
+        .split('\n')
+        .next()
+        .unwrap_or("");
+    let leads_with_marker = MARKER_LINE.is_match(first_line);
+    for (index, chunk) in split_markdown_by_block_nesting_markers(markdown)
+        .into_iter()
+        .enumerate()
+    {
+        if index > 0 || leads_with_marker {
+            blocks.push(nesting_marker_block(chunk.level));
+        }
         if !chunk.text.is_empty() {
             blocks.extend(parse(&chunk.text));
         }

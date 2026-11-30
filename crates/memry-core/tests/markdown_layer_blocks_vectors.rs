@@ -17,7 +17,7 @@ mod stubs;
 
 use std::collections::BTreeMap;
 
-use support::vector_compare::{Failures, json_equal};
+use support::vector_compare::{Failures, json_equal, mask_word_in, mask_word_out};
 use support::vector_file;
 
 #[test]
@@ -30,13 +30,14 @@ fn layer_blocks_vectors() {
         let id = case["id"].as_str().expect("id");
         assert_eq!(case["op"], "fn", "{id}");
         let name = case["input"]["fn"].as_str().expect("fn");
-        let args = case["input"]["args"].as_array().expect("args");
+        let args = mask_word_in(&case["input"]["args"]);
+        let args = args.as_array().expect("args");
         *per_group
             .entry(id.split('/').next().unwrap_or("").to_owned())
             .or_default() += 1;
         *functions.entry(name.to_owned()).or_default() += 1;
 
-        let actual = dispatch::run(name, args);
+        let actual = dispatch::run(name, args).map(|value| mask_word_out(&value));
         let expected = &case["expected"];
         let outcome = match (expected["status"].as_str(), actual) {
             (_, Err(e)) if e.starts_with("no Rust dispatch") => Err(e),

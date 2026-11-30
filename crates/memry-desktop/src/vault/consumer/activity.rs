@@ -3,7 +3,7 @@
 //! vault does not open, and one it could not read. What the open walk found goes into its
 //! [`ScanActivity`], which the walk records as `recordScanActivity` does once it ended.
 
-use super::apply::{Applier, Step};
+use super::apply::{Applier, SCOPE, Step};
 use super::rows::Lane;
 use crate::vault::activity::{
     ActivityInput, ActivityKind, ActivitySource, ScanActivity, UNREADABLE_REPORT_MS, failure_key,
@@ -122,5 +122,21 @@ impl Applier {
 pub(super) fn report_unread(scan: Option<&mut ScanActivity>, path: &str, failure: Option<String>) {
     if let (Some(scan), Some(message)) = (scan, failure) {
         scan.fail(path, "read-failed", Some(message));
+    }
+}
+
+pub(super) fn log_watch(event: &VaultEvent) {
+    match event {
+        VaultEvent::WatchFailed { limit, .. } => {
+            tracing::warn!(scope = SCOPE, limit, "the vault watcher failed");
+        }
+        VaultEvent::Unreachable | VaultEvent::Reachable => {
+            tracing::warn!(
+                scope = SCOPE,
+                kind = event.kind(),
+                "vault reachability changed"
+            );
+        }
+        other => tracing::debug!(scope = SCOPE, kind = other.kind()),
     }
 }

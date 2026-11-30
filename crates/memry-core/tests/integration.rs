@@ -137,6 +137,8 @@ mod calendar_external_relation;
 mod calendar_feed_untrusted;
 #[path = "calendar_feeds.rs"]
 mod calendar_feeds;
+#[path = "calendar_google_incremental.rs"]
+mod calendar_google_incremental;
 #[path = "calendar_google_memry.rs"]
 mod calendar_google_memry;
 #[path = "calendar_google_pull.rs"]
@@ -441,6 +443,8 @@ mod markdown_atomic;
 mod markdown_bn_parse_vectors;
 #[path = "markdown_class_vectors.rs"]
 mod markdown_class_vectors;
+#[path = "markdown_custom_callout_write.rs"]
+mod markdown_custom_callout_write;
 #[path = "markdown_depth.rs"]
 mod markdown_depth;
 #[path = "markdown_depth_untrusted.rs"]
@@ -473,6 +477,8 @@ mod markdown_memry_parse_vectors;
 mod markdown_pm_vectors;
 #[path = "markdown_seed_corpus_vectors.rs"]
 mod markdown_seed_corpus_vectors;
+#[path = "markdown_seed_limits.rs"]
+mod markdown_seed_limits;
 #[path = "markdown_seed_vectors.rs"]
 mod markdown_seed_vectors;
 #[path = "markdown_serialize_vectors.rs"]

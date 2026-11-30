@@ -5,8 +5,8 @@
 use serde_json::{Map, Value as Json, json};
 
 use super::{
-    CLOSE_TOKEN, cell_inline_content, is_safe_color_value, is_table_content, open_token,
-    with_cell_content,
+    CLOSE_TOKEN, OPEN_PREFIX, cell_inline_content, is_safe_color_value, is_table_content,
+    open_token, with_cell_content,
 };
 use crate::markdown::frontmatter::js::js_trim;
 use crate::markdown::shared::block_colors::js_value::{
@@ -109,7 +109,7 @@ fn mask_segment(segment: &str, spans: &mut Vec<MaskedColorSpan>) -> String {
         last = end;
     }
     masked.push_str(&segment[last..]);
-    masked.replace(SPAN_CLOSE, CLOSE_TOKEN)
+    masked.replace(SPAN_CLOSE, &CLOSE_TOKEN)
 }
 
 /// The inline code spans `` /(`+)[^`]*?\1/g `` finds, as byte ranges. A run of
@@ -237,21 +237,21 @@ enum Token<'t> {
     Close,
 }
 
-/// The `/MEMRYICO(\d+):|:MEMRYICC;/g` matches: `(start, end, token)`.
+/// The `/MEMRYICO<word>(\d+):|:MEMRYICC<word>;/g` matches: `(start, end, token)`.
 fn token_matches(text: &str) -> Vec<(usize, usize, Token<'_>)> {
     let mut found = Vec::new();
     let mut at = 0;
     while at < text.len() {
         let rest = &text[at..];
-        if let Some(after) = rest.strip_prefix("MEMRYICO") {
+        if let Some(after) = rest.strip_prefix(OPEN_PREFIX.as_str()) {
             let digits = after.bytes().take_while(u8::is_ascii_digit).count();
             if digits > 0 && after[digits..].starts_with(':') {
-                let end = at + "MEMRYICO".len() + digits + 1;
+                let end = at + OPEN_PREFIX.len() + digits + 1;
                 found.push((at, end, Token::Open(&after[..digits])));
                 at = end;
                 continue;
             }
-        } else if rest.starts_with(CLOSE_TOKEN) {
+        } else if rest.starts_with(CLOSE_TOKEN.as_str()) {
             let end = at + CLOSE_TOKEN.len();
             found.push((at, end, Token::Close));
             at = end;
@@ -474,7 +474,10 @@ mod tests {
     #[test]
     fn a_span_masks_and_unmasks() {
         let masked = mask_inline_color_spans(r#"a <span style="color:red">b</span> c"#);
-        assert_eq!(masked.text, "a MEMRYICO0:b:MEMRYICC; c");
+        assert_eq!(
+            masked.text,
+            format!("a {}0:b{} c", *OPEN_PREFIX, *CLOSE_TOKEN)
+        );
         let blocks = vec![json!({"type": "paragraph", "content": [
             {"type": "text", "text": masked.text, "styles": {}}
         ]})];

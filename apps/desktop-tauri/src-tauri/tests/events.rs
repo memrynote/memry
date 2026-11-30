@@ -5,10 +5,10 @@ use memry_desktop::sync::events::{ItemOperation, PulledItem, SyncEvent};
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten};
 use memry_tauri::commands::tasks::announce;
 use memry_tauri::events::{
-    NoteLinksChangedEvent, NoteTagsChangedEvent, PortalsUsageChangedEvent, ProjectCreatedEvent,
-    ProjectDeletedEvent, ProjectUpdatedEvent, SyncItemSyncedEvent, TaskActivityCreatedEvent,
-    TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent, TaskMovedEvent, TaskUpdatedEvent,
-    announce_links, broadcast, broadcast_sync_event, send_to,
+    InboxUpdatedEvent, NoteLinksChangedEvent, NoteTagsChangedEvent, PortalsUsageChangedEvent,
+    ProjectCreatedEvent, ProjectDeletedEvent, ProjectUpdatedEvent, SyncItemSyncedEvent,
+    TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent,
+    TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast, broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
 use tauri::test::mock_app;
@@ -154,6 +154,51 @@ fn hear(
         });
     }
     heard
+}
+
+#[test]
+fn a_pulled_inbox_update_tells_the_renderer_inbox_updated_and_a_page_without_one_tells_none() {
+    let app = mock_app();
+    let heard = hear(&app, &[InboxUpdatedEvent::NAME]);
+    let item = |item_type: &str, item_id: &str, operation| PulledItem {
+        item_type: item_type.into(),
+        item_id: item_id.into(),
+        operation,
+    };
+
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::Pulled(vec![
+            item("task", "t1", ItemOperation::Update),
+            item("inbox", "i2", ItemOperation::Create),
+            item("inbox", "i3", ItemOperation::Delete),
+        ]),
+    );
+    assert!(heard.lock().expect("lock").is_empty());
+
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::Pulled(vec![
+            item("inbox", "i1", ItemOperation::Update),
+            item("task", "t1", ItemOperation::Update),
+            item("inbox", "i4", ItemOperation::Update),
+        ]),
+    );
+
+    let heard = heard.lock().expect("lock");
+    assert_eq!(
+        *heard,
+        [
+            (
+                InboxUpdatedEvent::NAME,
+                serde_json::json!({ "id": "i1", "changes": {} })
+            ),
+            (
+                InboxUpdatedEvent::NAME,
+                serde_json::json!({ "id": "i4", "changes": {} })
+            ),
+        ]
+    );
 }
 
 #[test]

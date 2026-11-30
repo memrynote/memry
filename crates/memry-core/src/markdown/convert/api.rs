@@ -81,6 +81,7 @@ impl Converter {
                 embeds,
                 serializer: &BlockNoteSerializer,
                 html_comments: true,
+                lossless_blocks: true,
             };
             prepare_fragment_seed(&env, markdown, note_path, writing).ok()
         })
@@ -174,7 +175,7 @@ impl Converter {
     /// `yDocToCanonicalMarkdown`: house style, nothing of the source kept.
     pub fn doc_to_canonical_markdown(&self, doc: &Document, fragment: &str) -> Option<String> {
         guard(|| {
-            doc.read(|txn| canonical::serialize_canonical(txn, fragment, None))
+            doc.read(|txn| canonical::serialize_canonical(txn, fragment, &self.callout_types, None))
                 .ok()
                 .flatten()
         })
