@@ -165,17 +165,16 @@ fn preview_stored(ctx: &Ctx<'_>, item_id: &str) -> bool {
 }
 
 /// The failure half: retried after a delay while attempts remain; the last one marks the
-/// capture failed with the URL-derived title it already has.
+/// capture failed with only the failure's metadata and the URL-derived title.
 fn failed(ctx: &Ctx<'_>, job: &InboxJob, url: &str, error: &str) {
     let item_id = job.item_id.as_str();
     if job.attempts < job.max_attempts || preview_stored(ctx, item_id) {
         ctx.fail(job, error);
         return;
     }
-    let patch = json!({ "url": url, "fetchStatus": "failed", "error": error });
     match ctx
         .inbox
-        .complete_link(item_id.to_owned(), None, None, patch.to_string())
+        .fail_link(item_id.to_owned(), url.to_owned(), error.to_owned())
     {
         Ok(_) => ctx.wrote(
             item_id,

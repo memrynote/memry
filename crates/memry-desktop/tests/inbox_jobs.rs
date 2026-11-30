@@ -70,17 +70,18 @@ async fn start() -> Server {
     let seen = Arc::new(Mutex::new(Vec::new()));
     let slow_calls = Arc::new(AtomicUsize::new(0));
     let flaky_calls = Arc::new(AtomicUsize::new(0));
+    let worsening_calls = Arc::new(AtomicUsize::new(0));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let base = format!("http://news.example.com:{}", addr.port());
     let record = seen.clone();
     let app = axum::Router::new().fallback(move |uri: Uri| {
         let (record, base) = (record.clone(), base.clone());
-        let (slow_calls, flaky_calls) = (slow_calls.clone(), flaky_calls.clone());
+        let calls = [&slow_calls, &flaky_calls, &worsening_calls].map(|c| c.clone());
         async move {
             let path = uri.path().to_owned();
             record.lock().unwrap().push(path.clone());
-            route(&path, &base, &slow_calls, &flaky_calls).await
+            route(&path, &base, &calls).await
         }
     });
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -90,8 +91,7 @@ async fn start() -> Server {
 async fn route(
     path: &str,
     base: &str,
-    slow_calls: &AtomicUsize,
-    flaky_calls: &AtomicUsize,
+    [slow_calls, flaky_calls, worsening_calls]: &[Arc<AtomicUsize>; 3],
 ) -> Response {
     let html = |hero: &str| ([("content-type", "text/html")], page(base, hero)).into_response();
     match path {
@@ -105,6 +105,11 @@ async fn route(
             StatusCode::INTERNAL_SERVER_ERROR.into_response()
         }
         "/flaky" => html(&format!("{base}/hero.png")),
+        // A 500 for a job's two attempts, a 503 for the retry's.
+        "/worsening" if worsening_calls.fetch_add(1, Ordering::SeqCst) < 2 => {
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+        "/worsening" => StatusCode::SERVICE_UNAVAILABLE.into_response(),
         "/slow" => {
             if slow_calls.fetch_add(1, Ordering::SeqCst) == 0 {
                 tokio::time::sleep(Duration::from_secs(600)).await;
@@ -212,7 +217,7 @@ pub(crate) fn metadata(item: &InboxItemRecord) -> Value {
     serde_json::from_str(item.metadata_json.as_deref().expect("metadata")).expect("json")
 }
 
-fn pushed(open: &OpenVault, id: &str) -> Value {
+pub(crate) fn pushed(open: &OpenVault, id: &str) -> Value {
     let id = id.to_owned();
     let raw = open
         .vault
