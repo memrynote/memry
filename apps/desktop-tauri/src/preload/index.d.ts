@@ -921,10 +921,6 @@ export interface GraphClientAPI {
 
 // Quick Capture types
 export interface QuickCaptureClientAPI {
-  /** Close the quick capture window */
-  close(): void
-  /** Get current clipboard text content */
-  getClipboard(): Promise<string>
   /** Resize the quick capture window height */
   resize(height: number): void
   /** Open the main settings modal to a section */
