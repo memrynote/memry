@@ -22,6 +22,7 @@ use crate::markdown::schema::parse_repair::{Masks, repair_blocks, trim_block_emp
 use crate::markdown::schema::raw_html::mask_raw_html;
 use crate::markdown::schema::table_width::widen_tables;
 use crate::markdown::schema::token_masking::mask_inline_tokens;
+use crate::markdown::schema::unwritable_links::escape_unwritable_links;
 use crate::markdown::shared::empty_lines::{
     escape_wiki_link_pipes_in_table_rows, fence_indented_code_blocks,
 };
@@ -79,7 +80,12 @@ pub fn parse_markdown_to_blocks_repaired(
     // A link with no label travels as a comment's token, and `<details>`
     // markup in a quote stays text, before a break masks its line's end.
     let source = if lossless_blocks {
-        escape_prefixed_details_markup(&mask_empty_links(&wiki_escaped, legacy))
+        let unwritable_escaped = if legacy.html {
+            wiki_escaped
+        } else {
+            escape_unwritable_links(&wiki_escaped)
+        };
+        escape_prefixed_details_markup(&mask_empty_links(&unwritable_escaped, legacy))
     } else {
         wiki_escaped
     };
