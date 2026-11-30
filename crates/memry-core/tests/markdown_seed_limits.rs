@@ -1,9 +1,10 @@
 //! Pasted or seeded markdown is untrusted: a pathological text must plan in
 //! bounded time and stack, never hang the main thread or abort the process.
-//! Each case is sized so that a quadratic or exponential pass takes seconds
-//! in a debug build, where the linear one stays far under the bound.
+//! A `*_plan_in_linear_time` case asserts that doubling the input at most
+//! about doubles the planning time, so a quadratic pass fails it on any
+//! machine, loaded or not.
 
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use memry_core::crdt::markdown_seed::{SeedPlan, plan};
@@ -44,6 +45,43 @@ fn within(label: &str, markdown: String, limit: Duration) -> SeedPlan {
 
 const BOUND: Duration = Duration::from_millis(200);
 
+/// Planning runs per size; the fastest of each counts, which drops the time a
+/// loaded runner stole from a run.
+const RUNS: usize = 5;
+
+/// One timing at a time: the tests of this file run in parallel, and a sibling
+/// planning beside a run slows it by more than the 1.5x margin below.
+static TIMING: Mutex<()> = Mutex::new(());
+
+/// Plans `input(size)` and `input(2 * size)` `RUNS` times each, interleaved, and
+/// asserts the fastest plan of the doubled input took under 3x the fastest of
+/// the single one: a linear pass takes ~2x, a quadratic one ~4x. A ratio of
+/// two times on one machine holds on a loaded runner, where an absolute bound
+/// does not. Returns the plan of the single input.
+fn plans_in_linear_time(label: &str, size: usize, input: impl Fn(usize) -> String) -> SeedPlan {
+    let (single, double) = (input(size), input(2 * size));
+    let (bytes, doubled_bytes) = (single.len(), double.len());
+    let (mut fastest_single, mut fastest_double) = (Duration::MAX, Duration::MAX);
+    let mut single_plan = None;
+    // A failed sibling poisons the lock; the guard holds no state to distrust.
+    let _alone = TIMING.lock().unwrap_or_else(|poison| poison.into_inner());
+    for _ in 0..RUNS {
+        let (plan, elapsed) = planned(single.clone());
+        fastest_single = fastest_single.min(elapsed);
+        single_plan = Some(plan);
+        fastest_double = fastest_double.min(planned(double.clone()).1);
+    }
+    eprintln!(
+        "{label}: {bytes} bytes in {fastest_single:?}, {doubled_bytes} bytes in {fastest_double:?}"
+    );
+    assert!(
+        fastest_double < fastest_single * 3,
+        "{label}: {doubled_bytes} bytes took {fastest_double:?}, 3x or more the \
+         {fastest_single:?} of {bytes} bytes: planning is not linear"
+    );
+    single_plan.expect("RUNS > 0")
+}
+
 #[test]
 fn a_comment_marker_before_a_long_quote_chain_plans_fast() {
     within(
@@ -55,95 +93,107 @@ fn a_comment_marker_before_a_long_quote_chain_plans_fast() {
 
 #[test]
 fn a_long_table_plans_in_linear_time() {
-    let rows = "| 1 | 2 |\n".repeat(3000);
-    let plan = within("table rows", format!("| a | b |\n|---|---|\n{rows}"), BOUND);
+    let plan = plans_in_linear_time("table rows", 3000, |rows| {
+        format!("| a | b |\n|---|---|\n{}", "| 1 | 2 |\n".repeat(rows))
+    });
     assert_eq!(plan.blocks.len(), 1);
 }
 
 #[test]
 fn a_long_run_of_indented_lines_plans_in_linear_time() {
     for (label, head) in [("paragraph", "x\n"), ("list item", "- a\n")] {
-        let plan = within(label, format!("{head}{}", "  y\n".repeat(3000)), BOUND);
+        let plan = plans_in_linear_time(label, 3000, |lines| {
+            format!("{head}{}", "  y\n".repeat(lines))
+        });
         assert_eq!(plan.blocks.len(), 1, "{label}");
     }
-    let breaks = format!("a{}", " \\\n".repeat(3000));
-    within("trailing backslashes", breaks, BOUND);
+    plans_in_linear_time("trailing backslashes", 3000, |lines| {
+        format!("a{}", " \\\n".repeat(lines))
+    });
 }
 
 /// Backtick runs of length 1, 2, 3, ...: no run has a partner of its length,
-/// so each scans to the end of the text for one.
-fn unmatched_runs(count: usize) -> String {
-    (1..=count)
+/// so each scans to the end of the text for one. `bytes` sizes the text: runs
+/// up to length n take about n²/2 bytes.
+fn unmatched_runs(bytes: usize) -> String {
+    (1..=(2 * bytes).isqrt())
         .map(|n| format!("{} a ", "`".repeat(n)))
         .collect()
 }
 
+/// Bytes of [`unmatched_runs`] in runs of up to 250 backticks.
+const UNMATCHED_RUNS: usize = 250 * 250 / 2;
+
 #[test]
 fn unmatched_backtick_runs_in_a_paragraph_plan_in_linear_time() {
-    within("runs in a paragraph", unmatched_runs(250), BOUND);
+    plans_in_linear_time("runs in a paragraph", UNMATCHED_RUNS, unmatched_runs);
 }
 
 #[test]
 fn unmatched_backtick_runs_on_a_pipe_line_plan_in_linear_time() {
-    within(
-        "runs on a pipe line",
-        format!("a | {}", unmatched_runs(250)),
-        BOUND,
-    );
+    plans_in_linear_time("runs on a pipe line", UNMATCHED_RUNS, |bytes| {
+        format!("a | {}", unmatched_runs(bytes))
+    });
 }
 
 #[test]
 fn unmatched_backtick_runs_in_a_table_cell_plan_in_linear_time() {
-    let table = format!("| h |\n|---|\n| {} |", unmatched_runs(250));
-    let plan = within("runs in a table cell", table, BOUND);
+    let plan = plans_in_linear_time("runs in a table cell", UNMATCHED_RUNS, |bytes| {
+        format!("| h |\n|---|\n| {} |", unmatched_runs(bytes))
+    });
     assert_eq!(plan.blocks.len(), 1);
 }
 
 #[test]
 fn unmatched_backtick_runs_beside_a_comment_plan_in_linear_time() {
-    let text = format!("%% x %% {}", unmatched_runs(250));
-    within("runs beside a comment", text, BOUND);
+    plans_in_linear_time("runs beside a comment", UNMATCHED_RUNS, |bytes| {
+        format!("%% x %% {}", unmatched_runs(bytes))
+    });
 }
 
 #[test]
 fn one_long_backtick_run_plans_in_linear_time() {
-    within("one run", format!("a{}", "`".repeat(8000)), BOUND);
+    plans_in_linear_time("one run", 8000, |n| format!("a{}", "`".repeat(n)));
 }
 
 #[test]
 fn adjacent_html_comments_on_one_line_plan_in_linear_time() {
-    within("html comments", "<!-- a -->".repeat(4000), BOUND);
-    within("html comments, spaced", "<!-- a --> ".repeat(4000), BOUND);
+    plans_in_linear_time("html comments", 4000, |n| "<!-- a -->".repeat(n));
+    plans_in_linear_time("html comments, spaced", 4000, |n| "<!-- a --> ".repeat(n));
 }
 
 #[test]
 fn adjacent_percent_comments_beside_code_spans_plan_in_linear_time() {
-    within("%% comments", "%% a %%".repeat(8000), BOUND);
-    within("%% comments, code spans", "`a`%% a %%".repeat(4000), BOUND);
+    plans_in_linear_time("%% comments", 8000, |n| "%% a %%".repeat(n));
+    plans_in_linear_time("%% comments, code spans", 4000, |n| "`a`%% a %%".repeat(n));
 }
 
 #[test]
 fn many_comments_in_a_table_row_plan_in_linear_time() {
-    let row = format!("| {} |", "<!-- a --> ".repeat(4000));
-    within("comments in a table row", row, BOUND);
+    plans_in_linear_time("comments in a table row", 4000, |n| {
+        format!("| {} |", "<!-- a --> ".repeat(n))
+    });
 }
 
 #[test]
 fn many_unclosed_html_comments_before_a_fence_plan_in_linear_time() {
-    let text = format!("{}```\n", "x <!--\n".repeat(4000));
-    within("unclosed comments, then a fence", text, BOUND);
+    plans_in_linear_time("unclosed comments, then a fence", 4000, |n| {
+        format!("{}```\n", "x <!--\n".repeat(n))
+    });
 }
 
 #[test]
 fn a_list_item_of_many_hard_breaks_plans_in_linear_time() {
-    let text = format!("- a  \n{}", "b  \n".repeat(2000));
-    within("hard breaks in a list item", text, BOUND);
+    plans_in_linear_time("hard breaks in a list item", 2000, |n| {
+        format!("- a  \n{}", "b  \n".repeat(n))
+    });
 }
 
 #[test]
 fn a_list_item_whose_link_text_spans_many_lines_plans_in_linear_time() {
-    let text = format!("- [a\n{}c](u)", "b\n".repeat(2000));
-    within("link text over many lines", text, BOUND);
+    plans_in_linear_time("link text over many lines", 2000, |n| {
+        format!("- [a\n{}c](u)", "b\n".repeat(n))
+    });
 }
 
 /// A recursive pass over nested input must stop at a depth the stack holds.
