@@ -130,7 +130,7 @@ impl Spelling {
                 });
                 // A tag is no markup to the characters around it: it stands as nodes do.
                 let mut last = 0;
-                for span in spelled_tags(&segment_text) {
+                for span in spelled_tags(segment_text) {
                     self.spelling.extend(&text[last..span.start]);
                     let from = self.spelling.len();
                     self.spelling.extend((span.start..span.end).map(|_| NODE));

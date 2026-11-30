@@ -63,7 +63,7 @@ fn unmark_group(group: Vec<Json>) -> Vec<Json> {
                     let joined = format!(
                         "{}{}",
                         text_str(last).unwrap_or(""),
-                        &piece["text"].as_str().unwrap_or("")
+                        piece["text"].as_str().unwrap_or("")
                     );
                     last["text"] = Json::String(joined);
                 }
