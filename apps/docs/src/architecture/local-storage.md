@@ -252,7 +252,7 @@ Drizzle schemas live in `packages/db-schema`. Tables of note:
 The Tauri app uses none of these tables. Its schema is the core's, migrated from
 `crates/memry-core/src/storage/migrations/data/` and `index/`. The note tables are listed in
 [Which note a file is](/architecture/notes-and-folders#which-note-a-file-is), and `note_stats`
-(index migration `0003`) holds the counts and snippet Electron kept in `note_cache`.
+(index migration `0005`) holds the counts and snippet Electron kept in `note_cache`.
 
 ### Graph Queries
 
@@ -312,7 +312,11 @@ files and nothing here syncs. Two kinds of file are read: a filed PDF or image (
   its job; renaming an attachment is a new `source` and is read again. A `failed` job, or a `done`
   job with `unreadable` rows, runs again when another app version opens the vault or a day after
   it last ran. Its `unreadable` rows go first and the job reads every page it has no row for, so a
-  gap before a good page is read again and the text it already read stays. A `done` job with
+  gap before a good page is read again and the text it already read stays. Three adjacent
+  `unreadable` pages fail a PDF's job. A page the job skips because it already has a row breaks
+  the run, so on a retry unreadable pages split by readable ones never add up to three, and the
+  job goes on to the pages the first run never reached (#6084). iOS's `AttachmentOCRPass` counts
+  the same way. A `done` job with
   `ocr` rows whose `ocr_languages` lacks a language OCR now reads with runs again too. It keeps
   its rows and reads its `ocr` pages again, so search keeps the old text until each page is
   replaced. A page whose new read fails keeps its old text, and the job fails with its old

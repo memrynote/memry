@@ -17,7 +17,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use memry_core::domain::file_text::{ExtractedTextMethod, JobOutcome, TextSource};
+use memry_core::domain::file_text::{
+    ExtractedTextMethod, FileTextJobStatus, FileTextOwner, TextSource,
+};
 use memry_core::domain::image_embeddings::ImageEmbeddingState;
 use memry_desktop::embedding::download::{Abort, HUB_HOST};
 use memry_desktop::embedding::image_projector::{self, ImageEmbeddingProjector};
@@ -156,10 +158,7 @@ fn lane_over(loader: Arc<dyn ModelLoader>, model: Arc<Model>, timing: Timing) ->
 }
 
 fn of(note_id: &str, source: &str) -> TextSource {
-    TextSource {
-        note_id: note_id.to_owned(),
-        source: source.to_owned(),
-    }
+    TextSource::new(FileTextOwner::note(note_id), source)
 }
 
 impl Lane {
@@ -183,7 +182,12 @@ impl Lane {
     fn job(&self, source: TextSource, signature: &str, pages: Option<u32>, texts: &[(u32, &str)]) {
         let search = self.e.session.current().expect("open").search;
         search
-            .reset_file_text(source.clone(), signature.into(), "1.0.0".into())
+            .reset_file_text(
+                source.owner.clone(),
+                source.source.clone(),
+                signature.into(),
+                "1.0.0".into(),
+            )
             .unwrap();
         if let Some(pages) = pages {
             search
@@ -192,8 +196,9 @@ impl Lane {
         }
         for (part, text) in texts {
             search
-                .save_extracted_part(
-                    source.clone(),
+                .save_extracted_text_part(
+                    source.owner.clone(),
+                    source.source.clone(),
                     *part,
                     ExtractedTextMethod::Ocr,
                     (*text).into(),
@@ -205,7 +210,14 @@ impl Lane {
     fn finish(&self, source: TextSource) {
         let search = self.e.session.current().expect("open").search;
         search
-            .finish_file_text(source, JobOutcome::Done, None)
+            .finish_file_text_job(
+                source.owner,
+                source.source,
+                FileTextJobStatus::Done,
+                None,
+                None,
+                None,
+            )
             .unwrap();
     }
 

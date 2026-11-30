@@ -32,6 +32,9 @@ struct ProjectHubView: View {
         Group {
             if let project = store.project(projectId) {
                 content(project)
+            } else if (store.result == nil && store.failure == nil) || store.isLoading {
+                ProgressView(TasksCopy.loading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ContentUnavailableView(Copy.projectNotFound, systemImage: "folder.badge.questionmark")
                     .accessibilityIdentifier("tasks.projectHub.notFound")

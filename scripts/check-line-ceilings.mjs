@@ -30,6 +30,8 @@ const RULES = [
   { dir: 'crates/memrynote-cli/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'crates/xtask/src', extension: '.rs', max: 600, recursive: true },
   { dir: 'apps/ios/Memry/Features', extension: '.swift', max: 400, recursive: true },
+  { dir: 'apps/ios/MemryWidgets', extension: '.swift', max: 400, recursive: true },
+  { dir: 'apps/ios/MemryWidgetsShared', extension: '.swift', max: 400, recursive: true },
   { dir: 'packages/contracts/scripts', extension: '.ts', max: 300, recursive: false }
 ]
 

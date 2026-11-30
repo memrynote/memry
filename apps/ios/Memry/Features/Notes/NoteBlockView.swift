@@ -110,17 +110,6 @@ struct NoteBlockView: View {
         )
     }
 
-    /// `textColor` on the block itself. `nil` for `default`, for an absent
-    /// prop, and for a name this build does not know — all three mean "draw
-    /// it in the ordinary ink", and none of them mean "guess".
-    private var blockInk: Color? {
-        value("textColor").flatMap { Tokens.Content.ink(named: $0) }?.color
-    }
-
-    private var blockFill: Color? {
-        value("backgroundColor").flatMap { Tokens.Content.fill(named: $0) }?.color
-    }
-
     @ViewBuilder
     private var content: some View {
         if let editing, let field = editableField(editing) {
@@ -157,7 +146,9 @@ struct NoteBlockView: View {
         default: Tokens.Typography.body
         }
         var ink = blockInkName.flatMap { Tokens.Content.ink(named: $0) }.map { UIColor($0.color) }
-        if block.kind == "quote", ink == nil { ink = UIColor(Tokens.Text.secondary.color) }
+        if block.kind == "quote" || (block.kind == "checkListItem" && flag("canceled")), ink == nil {
+            ink = UIColor(Tokens.Text.secondary.color)
+        }
         return EditableBlockView(
             block: block, session: editing.session, role: role, alignment: textViewAlignment, ink: ink
         )
@@ -171,10 +162,11 @@ struct NoteBlockView: View {
         case "bulletListItem", "numberedListItem":
             EditableMarkerRow(marker: marker ?? bullet) { field.baselineAligned }
         case "checkListItem":
-            EditableCheckRow(isChecked: flag("checked"), toggle: block.id.map { id in
-                { Task { await editing?.session.model?.setProp(id, "checked", flag("checked") ? "false" : "true"); await editing?.session.didChange() } }
-            }) { field.baselineAligned }
-                .modifier(ChecklistTaskMenu(blockId: block.id))
+            EditableCheckRow(
+                isChecked: flag("checked"), isCanceled: flag("canceled"),
+                toggle: block.id.map { id in { editing?.session.toggleChecklistBox(id) } }
+            ) { field.baselineAligned }
+                .modifier(ChecklistTaskMenu(blockId: block.id, isCanceled: flag("canceled"), session: editing?.session))
         case "toggleListItem":
             EditableToggleRow(isOpen: isOpen, toggle: toggle) { field.baselineAligned }
         case "quote":
@@ -211,17 +203,17 @@ struct NoteBlockView: View {
         case "bulletListItem", "numberedListItem":
             ListItemRow(marker: marker ?? bullet, text: inline, alignment: alignment)
         case "checkListItem":
-            // TP054: convert into a task, and nest under a task line.
-            CheckItemRow(isChecked: flag("checked"), text: inline)
-                .modifier(ChecklistTaskMenu(blockId: block.id))
+            CheckItemRow(isChecked: flag("checked"), isCanceled: flag("canceled"), text: inline)
+                .modifier(ChecklistTaskMenu(blockId: block.id, isCanceled: flag("canceled"), session: editing?.session))
         case "taskBlock":
-            // A task block is `content: none`: its words are the `title`
-            // prop. The task itself adds what desktop's row shows beside
-            // them; a task this vault does not hold draws from the props.
             TaskBlockRow(
                 title: value("title") ?? "",
                 isChecked: flag("checked"),
-                card: value("taskId").flatMap { taskCards[$0] }
+                card: value("taskId").flatMap { taskCards[$0] },
+                moveToJournal: block.id.flatMap { id in
+                    editing?.session.canMoveBlockToJournal(id) == true
+                        ? { editing?.session.requestMoveToJournal(id) } : nil
+                }
             )
         case "quote":
             QuoteRow(text: inline)
@@ -283,6 +275,7 @@ struct NoteBlockView: View {
                 size: value("size"),
                 mimeType: value("mimeType"),
                 caption: value("caption"),
+                blockId: block.id,
                 resolve: attachment,
                 remove: removeAttachment
             )
@@ -321,6 +314,8 @@ struct NoteBlockView: View {
                 name: value("name"),
                 caption: value("caption"),
                 previewWidth: value("previewWidth").flatMap(Double.init),
+                // Text goes below a picture block, not an inline one.
+                blockId: block.kind == "image" ? block.id : nil,
                 resolve: attachment,
                 remove: removeAttachment
             )
@@ -361,14 +356,6 @@ struct NoteBlockView: View {
                     .multilineTextAlignment(alignment)
             }
         }
-    }
-
-    /// A view block this build draws as rows. It stays out of the text editor
-    /// so its fence is never rewritten here; one it cannot answer is edited as
-    /// the code it shows.
-    private var isAnsweredView: Bool {
-        block.kind == "codeBlock" && (value("language") == ViewBlockFence.language
-            && ViewBlockFence(text: plainText) != .code || value("language") == PortalFence.language)
     }
 
     /// The block's runs as one attributed string, marks applied. A trailing

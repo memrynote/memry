@@ -10,23 +10,26 @@
 //! | a file whose text is gone loses its vectors                | `embedFileText`, :363-366            |
 //! | a body at the size cap embeds 16 windows of body alone     | `withAttachmentText`, :128-133       |
 
-use memry_core::domain::file_text::{ExtractedTextMethod, TextSource};
+use memry_core::domain::file_text::{ExtractedTextMethod, FileTextOwner, TextSource};
 use memry_desktop::session::projection::{ProjectionEvent, feed};
 
 use crate::embedding_lane::{ALPHA, Lane, lane};
 
 fn source(note_id: &str, source: &str) -> TextSource {
-    TextSource {
-        note_id: note_id.to_owned(),
-        source: source.to_owned(),
-    }
+    TextSource::new(FileTextOwner::note(note_id), source)
 }
 
 /// Part 1 of `of` read as `text`, as the file text runner saves it.
 fn read(l: &Lane, of: TextSource, text: &str) {
     let open = l.e.session.current().expect("open");
     open.search
-        .save_extracted_part(of, 1, ExtractedTextMethod::PdfText, text.to_owned())
+        .save_extracted_text_part(
+            of.owner.clone(),
+            of.source.clone(),
+            1,
+            ExtractedTextMethod::PdfText,
+            text.to_owned(),
+        )
         .unwrap();
 }
 
@@ -113,7 +116,9 @@ fn a_file_whose_text_is_gone_loses_its_vectors() {
     l.embedded(&id);
 
     let open = l.e.session.current().expect("open");
-    open.search.delete_text_source(source(&id, "")).unwrap();
+    open.search
+        .delete_file_text_source(FileTextOwner::note(id.as_str()), String::new())
+        .unwrap();
     extracted(&l, &id);
     l.until("no vectors", |l| {
         l.state(&id).is_none() && l.head(&id).is_none()

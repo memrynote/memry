@@ -247,6 +247,13 @@
                     "t": "bool",
                     "v": false
                   }
+                },
+                {
+                  "name": "canceled",
+                  "default": {
+                    "t": "bool",
+                    "v": false
+                  }
                 }
               ],
               "derived": {

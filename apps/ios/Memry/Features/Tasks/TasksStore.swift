@@ -65,7 +65,9 @@ final class TasksStore {
 
     var state: TasksViewState {
         didSet {
-            if state != oldValue { persist() }
+            guard state != oldValue else { return }
+            persist()
+            if state.sort != oldValue.sort || state.filters != oldValue.filters { requestWidgetWrite() }
         }
     }
 
@@ -94,12 +96,16 @@ final class TasksStore {
     private let filler: (any VaultFilling)?
     /// Retries missing attachment downloads after each pass (#3261).
     let attachments: AttachmentRedriver?
-    private let defaults: UserDefaults
+    /// Where the page keeps its view state and manual orders.
+    let defaults: UserDefaults
     private let stateKey: String
     /// The shell's clock, injectable for tests.
     var clock: @Sendable () -> Date = { Date() }
     /// Calendar `weekStartDay`: 0 Sunday, 1 Monday (desktop's default).
     var weekStartsOn: UInt32 = 1
+    /// Asks the open vault's widget writer for a write: the Tasks widget
+    /// draws the page's sort, filters and manual order.
+    var requestWidgetWrite: @MainActor () -> Void = { WidgetSnapshotWriter.current?.request() }
 
     init(
         core: any TasksProtocol,
@@ -114,9 +120,8 @@ final class TasksStore {
         attachments = filler.map { AttachmentRedriver(filler: $0) }
         self.defaults = defaults
         self.vaultId = vaultId
-        stateKey = "tasks-view-state.\(vaultId)"
-        if let data = defaults.data(forKey: stateKey),
-           let saved = try? JSONDecoder().decode(TasksViewState.self, from: data) {
+        stateKey = TasksViewState.key(vaultId: vaultId)
+        if let saved = TasksViewState.saved(vaultId: vaultId, defaults: defaults) {
             state = saved
             restoredState = true
         } else {
@@ -176,14 +181,7 @@ final class TasksStore {
     /// Asks the core for the current tab/scope/filter/sort.
     func query() async throws {
         let core = core
-        let query = TaskViewQuery(
-            tab: state.tab.rawValue,
-            projectId: state.projectId,
-            filtersJson: state.filters.json,
-            sortJson: state.sort.json,
-            now: localNow(),
-            weekStartsOn: weekStartsOn
-        )
+        let query = TaskListRules.query(state, now: localNow(), weekStartsOn: weekStartsOn)
         result = try await executor.run { try core.view(query: query) }
     }
 
@@ -364,37 +362,5 @@ final class TasksStore {
         if let data = try? JSONEncoder().encode(state) {
             defaults.set(data, forKey: stateKey)
         }
-    }
-}
-
-/// Local calendar conversions every task screen shares.
-enum TaskDates {
-    private static func formatter(_ format: String) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = format
-        return formatter
-    }
-
-    static func localInstant(_ date: Date) -> String {
-        formatter("yyyy-MM-dd'T'HH:mm:ss").string(from: date)
-    }
-
-    static func key(_ date: Date) -> String {
-        formatter("yyyy-MM-dd").string(from: date)
-    }
-
-    /// A stored `YYYY-MM-DD` (or a timestamp's day) as a local date.
-    static func date(_ key: String) -> Date? {
-        formatter("yyyy-MM-dd").date(from: String(key.prefix(10)))
-    }
-
-    /// An instant as desktop writes one (`toISOString`).
-    static func iso(_ date: Date) -> String {
-        date.formatted(
-            Date.ISO8601FormatStyle(includingFractionalSeconds: true, timeZone: TimeZone(secondsFromGMT: 0) ?? .gmt)
-        )
     }
 }

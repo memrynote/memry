@@ -27,19 +27,22 @@ enum DeepLinkTelemetry {
         Telemetry.shared.track(.deepLinkOpened, surface: .app, action: "opened", dimension: (.target, target(url)))
     }
 
+    private static let hostTargets: Set<String> = [
+        "calendar", "task", "project", "note", "notes", "journal",
+        "inbox", "tasks", "search", "capture", "new", "open", "pair", "oauth"
+    ]
+
     static func target(_ url: URL) -> String {
-        switch url.host()?.lowercased() {
-        case "calendar": "calendar"
-        case "open": "open"
-        case "pair": "pair"
-        case "oauth": "oauth"
-        case "billing":
-            switch url.path() {
-            case "/start": "billing_start"
-            case "/complete": "billing_complete"
-            default: "billing"
+        if let host = url.host()?.lowercased() {
+            if hostTargets.contains(host) { return host }
+            if host == "billing" {
+                switch url.path() {
+                case "/start": return "billing_start"
+                case "/complete": return "billing_complete"
+                default: return "billing"
+                }
             }
-        default: url.path().hasPrefix("/oauth") ? "oauth" : "unknown"
         }
+        return url.path().hasPrefix("/oauth") ? "oauth" : "unknown"
     }
 }

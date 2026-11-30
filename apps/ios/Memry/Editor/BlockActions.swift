@@ -164,6 +164,8 @@ struct BlockActionTarget {
 
     var canTurnInto: Bool { Self.textKinds.contains(block.kind) }
     var canColour: Bool { Self.colourKinds.contains(block.kind) }
+    var isChecklistItem: Bool { block.kind == "checkListItem" }
+    var isCanceled: Bool { block.props.contains { $0.name == "canceled" && $0.value == "true" } }
 
     func prop(_ name: String) -> String {
         block.props.first { $0.name == name }?.value ?? "default"
@@ -230,6 +232,20 @@ struct BlockActionRunner {
         apply(.nest(blockId: blockId, indent: indent))
     }
 
+    var canMoveToJournal: Bool {
+        target.blockId.map { session.canMoveBlockToJournal($0) } ?? false
+    }
+
+    func toggleCanceled() {
+        guard let blockId = target.blockId, target.isChecklistItem else { return }
+        session.toggleChecklistCanceled(blockId)
+    }
+
+    func moveToJournal() {
+        guard let blockId = target.blockId, canMoveToJournal else { return }
+        session.requestMoveToJournal(blockId)
+    }
+
     func duplicate() {
         guard let blockId = target.blockId else { return }
         let step = EditorUndoStep.duplicate(blockId: blockId, newBlockId: UUID().uuidString.lowercased())
@@ -292,6 +308,27 @@ struct BlockActionMenuItems: View {
         if target.canColour {
             BlockColourMenu(runner: runner, title: "Text colour", prop: "textColor", symbol: "character")
             BlockColourMenu(runner: runner, title: "Background colour", prop: "backgroundColor", symbol: "paintbrush")
+        }
+        if target.isChecklistItem || runner.canMoveToJournal {
+            Section {
+                if target.isChecklistItem {
+                    Button {
+                        runner.toggleCanceled()
+                    } label: {
+                        Label(
+                            target.isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem,
+                            systemImage: target.isCanceled ? "arrow.uturn.backward.circle" : "xmark.circle"
+                        )
+                    }
+                }
+                if runner.canMoveToJournal {
+                    Button {
+                        runner.moveToJournal()
+                    } label: {
+                        Label(TasksCopy.moveToJournalDay, systemImage: "calendar")
+                    }
+                }
+            }
         }
         Section {
             Button {
@@ -375,12 +412,24 @@ private struct BlockActionAccessibility: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .accessibilityAction(named: "Indent") { runner.nest(true) }
-            .accessibilityAction(named: "Outdent") { runner.nest(false) }
-            .accessibilityAction(named: "Move up") { runner.moveUp() }
-            .accessibilityAction(named: "Move down") { runner.moveDown() }
-            .accessibilityAction(named: "Duplicate") { runner.duplicate() }
-            .accessibilityAction(named: "Delete block") { runner.delete() }
+            .accessibilityActions {
+                if runner.target.isChecklistItem {
+                    Button(
+                        runner.target.isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem
+                    ) {
+                        runner.toggleCanceled()
+                    }
+                }
+                if runner.canMoveToJournal {
+                    Button(TasksCopy.moveToJournalDay) { runner.moveToJournal() }
+                }
+                Button("Indent") { runner.nest(true) }
+                Button("Outdent") { runner.nest(false) }
+                Button("Move up") { runner.moveUp() }
+                Button("Move down") { runner.moveDown() }
+                Button("Duplicate") { runner.duplicate() }
+                Button("Delete block") { runner.delete() }
+            }
     }
 }
 

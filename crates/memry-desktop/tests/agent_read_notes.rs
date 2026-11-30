@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use memry_core::crdt::body_edit::BlockEdit;
-use memry_core::domain::file_text::{ExtractedTextMethod, OWN_FILE, TextSource};
+use memry_core::domain::file_text::{ExtractedTextMethod, FileTextOwner, OWN_FILE, TextSource};
 use memry_core::domain::journal_ops::reads::DayHeld;
 use memry_core::domain::note_files::NoteFileStat;
 use memry_core::domain::search::LinkChanges;
@@ -297,12 +297,15 @@ impl App {
 
     fn save_text(&self, note_id: &str, source: &str, part: u32, text: &str) {
         let open = self.e.session.current().unwrap();
-        let of = TextSource {
-            note_id: note_id.to_owned(),
-            source: source.to_owned(),
-        };
+        let of = TextSource::new(FileTextOwner::note(note_id), source);
         open.search
-            .save_extracted_part(of, part, ExtractedTextMethod::PdfText, text.to_owned())
+            .save_extracted_text_part(
+                of.owner.clone(),
+                of.source.clone(),
+                part,
+                ExtractedTextMethod::PdfText,
+                text.to_owned(),
+            )
             .unwrap();
     }
 }

@@ -38,7 +38,7 @@ import Testing
 /// Not a fake: every method below does the real thing. This is the "working
 /// substitution" shape — it behaves correctly, so a test that passes with it
 /// in place is testing the wiring rather than the stub.
-private final class RecordingFileAttributes: FileAttributes, @unchecked Sendable {
+final class RecordingFileAttributes: FileAttributes, @unchecked Sendable {
     private let real = SystemFileAttributes()
     private let asked = Mutex<[String]>([])
 

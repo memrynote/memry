@@ -21,6 +21,18 @@ enum FormatEditMenu {
         ("code", "Code", "chevron.left.forwardslash.chevron.right"),
     ]
 
+    /// The caret's menu: the system's, with `scanText` added unless the
+    /// system already offers it under AutoFill. `nil` keeps the system's.
+    static func caretMenu(suggested: [UIMenuElement], scanText: UIAction?) -> UIMenu? {
+        guard let scanText, !suggested.contains(where: offersAutoFill) else { return nil }
+        return UIMenu(children: suggested + [scanText])
+    }
+
+    private static func offersAutoFill(_ element: UIMenuElement) -> Bool {
+        guard let menu = element as? UIMenu else { return false }
+        return menu.identifier == .autoFill || menu.children.contains(where: offersAutoFill)
+    }
+
     static func menu(session: EditorSession, field: BlockField) -> UIMenu {
         let active = session.selectionMarks
         var children: [UIMenuElement] = marks.map { mark in

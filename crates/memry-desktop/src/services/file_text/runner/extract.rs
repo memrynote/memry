@@ -8,7 +8,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 use memry_core::domain::file_text::{
-    ExtractedTextMethod, FileTextJob, JobOutcome, normalize_extracted_text,
+    ExtractedTextMethod, FileTextJob, FileTextJobStatus, normalize_extracted_text,
 };
 
 use super::{
@@ -84,28 +84,42 @@ impl Job<'_> {
 
     /// `finish(status, error)`: a job that kept old OCR text fails with its old languages.
     fn end(&self, failed: bool, error: Option<String>) -> Result<(), String> {
-        let (outcome, languages) = if self.kept_old_text.get() {
+        let (status, error, languages) = if self.kept_old_text.get() {
             let error = error.unwrap_or_else(|| {
                 "OCR text could not be read again with the new languages".into()
             });
             (
-                JobOutcome::Failed(Some(error)),
+                FileTextJobStatus::Failed,
+                Some(error),
                 self.read_with.map(str::to_owned),
             )
         } else if failed {
-            (JobOutcome::Failed(error), Some(self.languages.clone()))
+            (
+                FileTextJobStatus::Failed,
+                error,
+                Some(self.languages.clone()),
+            )
         } else if self.ocr_missing.get() {
             (
-                JobOutcome::Failed(Some(OCR_UNAVAILABLE.into())),
+                FileTextJobStatus::Failed,
+                Some(OCR_UNAVAILABLE.into()),
                 Some(self.languages.clone()),
             )
         } else {
-            (JobOutcome::Done, Some(self.languages.clone()))
+            (FileTextJobStatus::Done, None, Some(self.languages.clone()))
         };
+        // No page count: `finish` keeps the one `set_page_count` recorded.
         self.runner
             .deps
             .search
-            .finish_file_text(self.file.of.clone(), outcome, languages)
+            .finish_file_text_job(
+                self.file.of.owner.clone(),
+                self.file.of.source.clone(),
+                status,
+                None,
+                error,
+                languages,
+            )
             .map_err(text)
     }
 
@@ -146,7 +160,13 @@ impl FileTextRunner {
     fn save_part(&self, file: &TextFile, part: u32, result: &PageText) -> Result<(), String> {
         self.deps
             .search
-            .save_extracted_part(file.of.clone(), part, result.method, result.text.clone())
+            .save_extracted_text_part(
+                file.of.owner.clone(),
+                file.of.source.clone(),
+                part,
+                result.method,
+                result.text.clone(),
+            )
             .map_err(text)
     }
 
@@ -186,14 +206,14 @@ impl FileTextRunner {
             return work.fail("File not found".into());
         };
         if current.signature != signature {
-            self.lock().changed.insert(file.of.note_id.clone());
+            self.lock().changed.insert(file.of.owner.id().to_owned());
             // Still being written, most likely: let the copy settle before reading.
             self.sleep(FILE_SETTLE);
             return Ok(());
         }
         tracing::debug!(
             scope = "FileText",
-            note_id = file.of.note_id,
+            note_id = file.of.owner.id(),
             attachment = !file.of.source.is_empty(),
             kind = ?file.kind,
             "Reading text"
@@ -220,7 +240,7 @@ impl FileTextRunner {
                 self.set_page_count(file, 1)?;
                 work.save(1, &result)?;
                 work.finish_part(&result)?;
-                self.text_changed(&file.of.note_id);
+                self.text_changed(file.of.owner.id());
                 Ok(())
             }
             TextKind::Pdf => self.extract_pdf(&work, signature, &path),
@@ -235,21 +255,21 @@ impl FileTextRunner {
             work.fail(format!(
                 "Too large to read ({size} bytes, limit {HTML_TEXT_MAX_BYTES})"
             ))?;
-            self.text_changed(&file.of.note_id);
+            self.text_changed(file.of.owner.id());
             return Ok(());
         }
         let text = match self.read_html(file) {
             None => return Ok(()),
             Some(Ok(text)) => text,
             Some(Err(error)) => {
-                tracing::warn!(scope = "FileText", note_id = file.of.note_id, %error, "Could not read an HTML file's text");
+                tracing::warn!(scope = "FileText", note_id = file.of.owner.id(), %error, "Could not read an HTML file's text");
                 if !self.owns(file, signature)? {
                     return Ok(());
                 }
                 self.set_page_count(file, 1)?;
                 self.save_part(file, 1, &PageText::unreadable())?;
                 work.fail(error)?;
-                self.text_changed(&file.of.note_id);
+                self.text_changed(file.of.owner.id());
                 return Ok(());
             }
         };
@@ -260,7 +280,7 @@ impl FileTextRunner {
         self.set_page_count(file, 1)?;
         self.save_part(file, 1, &result)?;
         work.finish_part(&result)?;
-        self.text_changed(&file.of.note_id);
+        self.text_changed(file.of.owner.id());
         Ok(())
     }
 
@@ -309,7 +329,7 @@ impl FileTextRunner {
                 if self.stopped() || !self.owns(file, signature)? {
                     return Ok(());
                 }
-                tracing::warn!(scope = "FileText", note_id = file.of.note_id, %error, "Could not open PDF for text extraction");
+                tracing::warn!(scope = "FileText", note_id = file.of.owner.id(), %error, "Could not open PDF for text extraction");
                 return work.fail(error);
             }
         };
@@ -385,15 +405,15 @@ impl FileTextRunner {
             };
             if failures_in_a_row >= MAX_CONSECUTIVE_FAILURES {
                 work.fail(format!("Pages up to {page} could not be read"))?;
-                self.text_changed(&file.of.note_id);
+                self.text_changed(file.of.owner.id());
                 return Ok(());
             }
             if is_flush_point(page) {
-                self.text_changed(&file.of.note_id);
+                self.text_changed(file.of.owner.id());
             }
         }
         work.end(false, None)?;
-        self.text_changed(&file.of.note_id);
+        self.text_changed(file.of.owner.id());
         Ok(())
     }
 

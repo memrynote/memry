@@ -117,6 +117,7 @@ function refuseUnreproduced(name: string, markdown: string): void {
     ['column region', /^(?:---|===)\s*(?:start-multi-column|multi-column-start)|^:{3,}.*column/im],
     ['task block', /\{task:/],
     ['plain checkbox', /\{check\}/],
+    ['canceled checkbox', /\{canceled\}/],
     ['line terminator', /[\u2028\u2029]/]
   ]
   // A comment in a `<summary>` line is reproduced: its `<` are hidden, so the

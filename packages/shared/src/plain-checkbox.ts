@@ -24,6 +24,7 @@
  */
 
 export const PLAIN_CHECKBOX_MARKER = '{check}'
+export const CANCELED_CHECKBOX_MARKER = '{canceled}'
 
 interface PlainCheckboxInline {
   type?: string
@@ -48,31 +49,65 @@ function isPlainText(item: unknown): item is PlainCheckboxInline & { text: strin
 }
 
 /**
- * The block's inline content without a trailing marker, or null when the last
- * run does not end with one. Only the last run is read: the marker is written
- * as its own unstyled run, and a marker the user typed inside bold or a link is
- * their text, not ours.
+ * Strips any trailing `{check}` / `{canceled}` markers from the last plain text
+ * run, in either order, or returns null when neither marker is present. Only
+ * the last run is read: markers are written as unstyled runs, and a marker the
+ * user typed inside bold or a link is their text, not ours.
  */
-function stripMarker(content: unknown): unknown[] | null {
+function stripMarkers(
+  content: unknown
+): { content: unknown[]; plain: boolean; canceled: boolean } | null {
   if (!Array.isArray(content) || content.length === 0) return null
   const last = content[content.length - 1]
   if (!isPlainText(last)) return null
-  const trimmed = last.text.trimEnd()
-  if (!trimmed.endsWith(PLAIN_CHECKBOX_MARKER)) return null
 
-  const before = trimmed.slice(0, -PLAIN_CHECKBOX_MARKER.length).trimEnd()
+  let rest = last.text.trimEnd()
+  let plain = false
+  let canceled = false
+
+  while (true) {
+    if (!canceled && rest.endsWith(CANCELED_CHECKBOX_MARKER)) {
+      canceled = true
+      rest = rest.slice(0, -CANCELED_CHECKBOX_MARKER.length).trimEnd()
+      continue
+    }
+    if (!plain && rest.endsWith(PLAIN_CHECKBOX_MARKER)) {
+      plain = true
+      rest = rest.slice(0, -PLAIN_CHECKBOX_MARKER.length).trimEnd()
+      continue
+    }
+    break
+  }
+
+  if (!plain && !canceled) return null
+
   const head = content.slice(0, -1)
-  return before ? [...head, { ...last, text: before }] : head
+  const stripped = rest ? [...head, { ...last, text: rest }] : head
+  return { content: stripped, plain, canceled }
 }
 
-/** True when a plain checkbox's line text ends with the marker. */
+/** True when a plain checkbox's line text ends with `{check}` (optionally followed by `{canceled}`). */
 export function hasPlainCheckboxMarker(text: string): boolean {
-  return text.trimEnd().endsWith(PLAIN_CHECKBOX_MARKER)
+  const trimmed = text.trimEnd()
+  const withoutCanceled = trimmed.endsWith(CANCELED_CHECKBOX_MARKER)
+    ? trimmed.slice(0, -CANCELED_CHECKBOX_MARKER.length).trimEnd()
+    : trimmed
+  return withoutCanceled.endsWith(PLAIN_CHECKBOX_MARKER)
+}
+
+/** True when a checkbox's line text ends with `{canceled}` (optionally followed by `{check}`). */
+export function hasCanceledCheckboxMarker(text: string): boolean {
+  const trimmed = text.trimEnd()
+  const withoutPlain = trimmed.endsWith(PLAIN_CHECKBOX_MARKER)
+    ? trimmed.slice(0, -PLAIN_CHECKBOX_MARKER.length).trimEnd()
+    : trimmed
+  return withoutPlain.endsWith(CANCELED_CHECKBOX_MARKER)
 }
 
 /**
- * Parse side: every `checkListItem` whose line ends with the marker loses the
- * marker from its text and gains `plain: true`. Walks every depth.
+ * Parse side: every `checkListItem` whose line ends with `{check}` and/or
+ * `{canceled}` loses the markers from its text and gains `plain: true` and/or
+ * `canceled: true`. Walks every depth.
  */
 export function normalizePlainCheckboxes<T extends PlainCheckboxTreeBlock<T>>(
   blocks: T[]
@@ -84,9 +119,17 @@ export function normalizePlainCheckboxes<T extends PlainCheckboxTreeBlock<T>>(
     const next = list.map((block) => {
       let out = block
       if (block.type === 'checkListItem') {
-        const content = stripMarker(block.content)
-        if (content) {
-          out = { ...out, content, props: { ...block.props, plain: true } }
+        const stripped = stripMarkers(block.content)
+        if (stripped) {
+          out = {
+            ...out,
+            content: stripped.content,
+            props: {
+              ...block.props,
+              ...(stripped.plain ? { plain: true } : {}),
+              ...(stripped.canceled ? { canceled: true } : {})
+            }
+          }
         }
       }
       if (block.children?.length) {
@@ -106,17 +149,26 @@ export function normalizePlainCheckboxes<T extends PlainCheckboxTreeBlock<T>>(
 }
 
 /**
- * Serialize side: a copy of `blocks` where every plain `checkListItem` carries
- * the marker as a last, unstyled run, so the line is written
- * `- [ ] Passport {check}`. Blocks without one come back as they were.
+ * Serialize side: a copy of `blocks` where every plain and/or canceled
+ * `checkListItem` carries its trailing markers as a last, unstyled run
+ * (`- [ ] Passport {check}`, `- [ ] Old errand {canceled}`, or
+ * `- [ ] Passport {check} {canceled}`). Blocks without either come back as they
+ * were.
  */
 export function withPlainCheckboxMarkers<T extends PlainCheckboxTreeBlock<T>>(blocks: T[]): T[] {
   let changed = false
   const next = blocks.map((block) => {
     let out = block
-    if (block.type === 'checkListItem' && block.props?.plain === true) {
+    if (
+      block.type === 'checkListItem' &&
+      (block.props?.plain === true || block.props?.canceled === true)
+    ) {
       const content = Array.isArray(block.content) ? block.content : []
-      const marker = content.length > 0 ? ` ${PLAIN_CHECKBOX_MARKER}` : PLAIN_CHECKBOX_MARKER
+      const tokens: string[] = []
+      if (block.props?.plain === true) tokens.push(PLAIN_CHECKBOX_MARKER)
+      if (block.props?.canceled === true) tokens.push(CANCELED_CHECKBOX_MARKER)
+      const suffix = tokens.join(' ')
+      const marker = content.length > 0 ? ` ${suffix}` : suffix
       out = { ...out, content: [...content, { type: 'text', text: marker, styles: {} }] }
     }
     if (block.children?.length) {

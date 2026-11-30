@@ -137,6 +137,8 @@ enum SettingsCopy {
     static let editorWidthFull = "Full width"
     static let privacy = "Privacy"
     static let usageMetrics = "Share Anonymous Usage Metrics"
+    static let widgetContent = "Show Content in Widgets"
+    static let widgetContentFooter = "When off, widgets show counts only and Memry keeps no titles outside your vault."
     static let handoff = "Handoff between devices"
     static let privacyFooter = "This \(ThisDevice.noun). Off stops this \(ThisDevice.noun) offering the open note, day or task to your other devices; it still opens what they hand off. Handoff shares which item is open, never its text. Metrics never include note content, titles or tags."
 

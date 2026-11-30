@@ -32,7 +32,7 @@ pub struct AttachmentText {
 pub fn count_parts(conn: &Connection, of: &TextSource) -> Result<u32, StorageError> {
     conn.query_row(
         "SELECT COUNT(*) FROM extracted_text WHERE note_id = ?1 AND source = ?2",
-        params![of.note_id, of.source],
+        params![of.owner.storage_key(), of.source],
         |row| row.get(0),
     )
     .map_err(failed)

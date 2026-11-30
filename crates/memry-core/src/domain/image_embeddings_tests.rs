@@ -3,7 +3,8 @@
 
 use super::*;
 use crate::domain::file_text::{
-    ExtractedTextMethod, JobOutcome, TextSource, finish, reset_file, save_part, set_page_count,
+    ExtractedTextMethod, FileTextJobStatus, FileTextOwner, TextSource, finish, reset_file,
+    save_part, set_page_count,
 };
 use crate::storage::test_support::temp_dir;
 use crate::storage::vec::{EMBEDDING_DIMENSION, vector};
@@ -39,10 +40,7 @@ fn classify(name: &str) -> Option<ImageFile> {
 }
 
 fn of(note_id: &str, source: &str) -> TextSource {
-    TextSource {
-        note_id: note_id.to_owned(),
-        source: source.to_owned(),
-    }
+    TextSource::new(FileTextOwner::note(note_id), source)
 }
 
 impl Dbs {
@@ -74,7 +72,7 @@ impl Dbs {
                     save_part(conn, &source, part, ExtractedTextMethod::Ocr, &text)?;
                 }
                 if !pending {
-                    finish(conn, &source, &JobOutcome::Done, None, 0)?;
+                    finish(conn, &source, FileTextJobStatus::Done, None, None, None, 0)?;
                 }
                 Ok(())
             })

@@ -80,6 +80,12 @@ struct GeneralScreen: View {
                 SettingsFooter(SettingsCopy.privacyFooter)
             }
             Section {
+                SettingsToggleRow(title: SettingsCopy.widgetContent, isOn: $local.widgetContent,
+                                  identifier: "settings.general.widgetContent")
+            } footer: {
+                SettingsFooter(SettingsCopy.widgetContentFooter)
+            }
+            Section {
                 SettingsLinkRow(title: FeedbackCopy.title, symbol: "bubble.left", route: .feedback)
             } footer: {
                 SettingsFooter(FeedbackCopy.generalFooter)

@@ -393,19 +393,26 @@ struct EditorToolbarFocusTests {
 @MainActor
 struct InsertGridTests {
     @Test func theGridListsTheSlashMenusRowsInItsOrder() {
-        let grid = BlockCatalog.sections(attach: true, inline: true).flatMap(\.rows).map(\.id)
-        let slash = SlashMenu.suggestions(query: "", attach: true).map(\.id)
+        let grid = BlockCatalog.sections(attach: true, scanText: true, inline: true).flatMap(\.rows).map(\.id)
+        let slash = SlashMenu.suggestions(query: "", attach: true, scanText: true).map(\.id)
         let expected = [
             "paragraph", "heading", "heading_2", "heading_3", "bullet_list", "numbered_list",
             "check_list", "toggle_list", "quote", "callout", "code_block", "divider",
             "two_columns", "three_columns", "heading_4", "heading_5", "heading_6", "toggle_heading", "toggle_heading_2", "toggle_heading_3",
             "link_to_note", "date", "remind", "table", "math", "diagram", "whiteboard", "drawing", "view", "bookmark", "youtube",
-            "image", "video", "audio", "file",
+            "image", "video", "audio", "file", "scan_document", "scan_text"
         ]
         #expect(grid == expected)
         #expect(slash == expected.map { "slash:\($0)" })
-        #expect(BlockCatalog.sections(attach: true, inline: true).map(\.section.title) == ["Basic", "Headings", "Insert", "Media"])
-        #expect(BlockCatalog.sections(attach: false, inline: true).map(\.section.title) == ["Basic", "Headings", "Insert"])
+        let titles = { (attach: Bool) in
+            BlockCatalog.sections(attach: attach, scanText: attach, inline: true).map(\.section.title)
+        }
+        #expect(titles(true) == ["Basic", "Headings", "Insert", "Media"])
+        #expect(titles(false) == ["Basic", "Headings", "Insert"])
+        // No camera Scan Text (the Simulator, camera access off): its row goes, the picker's stay.
+        #expect(BlockCatalog.rows(attach: true, scanText: false).map(\.id).suffix(2) == ["file", "scan_document"])
+        let media = BlockCatalog.rows(attach: false, scanText: true).filter { $0.section == .media }
+        #expect(media.map(\.id) == ["scan_text"])
     }
 
     @Test func aCodeBlockGridOffersBlocksButNoInlineRows() {
@@ -462,7 +469,7 @@ struct InsertGridTests {
     }
 
     @Test func mediaWordsFindTheMediaRows() {
-        let rows = BlockCatalog.rows(attach: true)
+        let rows = BlockCatalog.rows(attach: true, scanText: true)
         #expect(BlockCatalog.filter(rows, query: "mp3").map(\.id) == ["audio"])
         #expect(BlockCatalog.filter(rows, query: "attachment").map(\.id) == ["file"])
         #expect(BlockCatalog.filter(rows, query: "vid").map(\.id) == ["video", "divider", "youtube"])
@@ -602,9 +609,10 @@ struct InsertGridTests {
     }
 
     @Test func slashDrawSketchAndWhiteboardOfferTheDrawing() {
-        #expect(SlashMenu.suggestions(query: "draw", attach: false).map(\.id).prefix(2) == ["slash:drawing", "slash:whiteboard"])
-        #expect(SlashMenu.suggestions(query: "sketch", attach: false).map(\.id).first == "slash:drawing")
-        #expect(SlashMenu.suggestions(query: "whiteboard", attach: false).map(\.id).prefix(2) == ["slash:whiteboard", "slash:drawing"])
+        let ids = { (query: String) in SlashMenu.suggestions(query: query, attach: false, scanText: false).map(\.id) }
+        #expect(ids("draw").prefix(2) == ["slash:drawing", "slash:whiteboard"])
+        #expect(ids("sketch").first == "slash:drawing")
+        #expect(ids("whiteboard").prefix(2) == ["slash:whiteboard", "slash:drawing"])
     }
 
     @Test func aWhiteboardWhoseCanvasFailsAddsNothingAndSaysSo() async throws {

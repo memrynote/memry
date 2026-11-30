@@ -8,14 +8,10 @@ import Foundation
 // a state produced. A feature screen adds its own strings in an extension of
 // ``TasksCopy`` in its own file, so no two screens edit this one.
 
-enum TasksCopy {
+extension TasksCopy {
     // MARK: Tabs (`page.tabs.*`)
 
     static let tabsLabel = "Task views"
-    static let tabAll = "All"
-    static let tabToday = "Today"
-    static let tabTomorrow = "Tomorrow"
-    static let tabNext7 = "Next 7 days"
     static let tabArchived = "Archived"
 
     static func tabTitle(_ tab: TasksTab) -> String {

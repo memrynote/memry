@@ -34,6 +34,7 @@ extension NoteReadViewModel {
         await Task {
             do {
                 _ = try await filler.fetchAttachment(attachmentId: file.attachmentId, reachable: .wifi)
+                NotificationCenter.default.post(name: AttachmentOCRIndexer.attachmentLanded, object: nil)
                 fileFetch = .idle
             } catch {
                 let mapped = ErrorMapping.userFacing(error)

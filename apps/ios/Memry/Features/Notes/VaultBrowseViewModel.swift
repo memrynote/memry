@@ -178,6 +178,9 @@ final class VaultBrowseViewModel {
         do {
             folders = try await reader.folders()
             notes = try await reader.list()
+        } catch is CancellationError {
+            hasLoaded = false
+            return
         } catch {
             let mapped = ErrorMapping.userFacing(error)
             Log.storage.error("this vault's folders and notes could not be read", .code(mapped.code))

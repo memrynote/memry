@@ -41,14 +41,19 @@ struct NotePageContent<EmptyBody: View>: View {
     /// A tap in the space under the body puts the caret at its end. `nil`
     /// leaves no such space (a read-only page, the journal day).
     var tapBelowBody: (() -> Void)?
+    /// The journal day's `YYYY-MM-DD` when shown inside `JournalDayPage`; `nil` on notes.
+    var currentJournalDate: String?
 
     /// The keyboard toolbar's paperclip source being shown (N214's upload path).
     @State private var attaching: EditorAttachmentSource?
+    /// The attachments' Extract text and Copy text (Lens, #5979).
+    @State private var textExtraction = AttachmentTextExtraction()
     /// The body's tags as last seen. `nil` until the note is first drawn:
     /// opening a note seeds it and writes nothing (desktop's #1454).
     @State private var inlineTags: (noteId: String, tags: [String])?
     @Environment(\.requestVaultSync) private var requestVaultSync
     @Environment(\.whiteboards) private var whiteboards
+    @Environment(\.journalStore) private var journalStore
     /// The note inspector shows the properties, review and backlinks, so the
     /// page leaves them out (#4347).
     @Environment(\.noteInspectorShown) private var inspectorShown
@@ -108,6 +113,7 @@ struct NotePageContent<EmptyBody: View>: View {
         session.tags = model.vaultTagNames
         session.tagColors = model.tagColors
         session.blocks = { model.blocks }
+        session.storedBlocks = { [reader = model.reader, id = model.route.id] in try await reader.blocks(id: id) }
         session.openTag = openTag
         session.openWikiTarget = openTarget
         session.openWikiTargetToSide = openTargetToSide
@@ -120,6 +126,21 @@ struct NotePageContent<EmptyBody: View>: View {
             { taskId, target in await relink(taskId, noteId, target) }
         }
         session.convertTypedChecklist = taskBridge.convertTyped
+        if let journalStore {
+            session.appendToJournalDay = { snapshot, targetDate in
+                try await journalStore.appendBlockSnapshot(snapshot, toDate: targetDate)
+            }
+            if currentJournalDate != nil {
+                session.onMovedToJournalDay = { targetDate in
+                    journalStore.toast = JournalCopy.movedToDay(targetDate)
+                }
+            } else {
+                session.onMovedToJournalDay = nil
+            }
+        } else {
+            session.appendToJournalDay = nil
+            session.onMovedToJournalDay = nil
+        }
         // Assigned only when it appears or goes, so drawing does not keep
         // invalidating the toolbar that observes it.
         if (session.attach == nil) == composer.canUpload {
@@ -174,7 +195,26 @@ struct NotePageContent<EmptyBody: View>: View {
             .environment(\.portalHostNote, detail.summary.id)
             .environment(\.attachmentDownloads, model)
             .modifier(EditorAttachmentSources(source: $attaching, composer: composer, session: editorModel.session))
-            .modifier(MoveBlockPresenter(session: editorModel.session, notes: model.vaultNotes, currentNoteId: detail.summary.id))
+            .modifier(EditorScanSources(
+                source: $attaching,
+                composer: composer,
+                editorModel: editorModel,
+                filler: model.filler,
+                notes: model.vaultNotes,
+                title: detail.summary.title,
+                open: open
+            ))
+            .environment(\.attachmentTextExtraction, textExtraction)
+            .onChange(of: editorModel.canEdit, initial: true) { _, canEdit in
+                textExtraction.session = canEdit ? editorModel.session : nil
+            }
+            .modifier(MoveBlockPresenter(
+                session: editorModel.session,
+                notes: model.vaultNotes,
+                currentNoteId: detail.summary.id,
+                currentJournalDate: currentJournalDate,
+                today: journalStore?.clock.today ?? JournalDates.key(Date())
+            ))
             .sheet(item: Binding(
                 get: { editorModel.session.dateEdit },
                 set: { if $0 == nil { editorModel.session.cancelDateEdit() } }

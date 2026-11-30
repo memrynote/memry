@@ -54,6 +54,7 @@ struct InboxDetailView: View {
                 .safeAreaInset(edge: .bottom) { bottomBar(item) }
             } else if loaded {
                 ContentUnavailableView(InboxCopy.itemGone, systemImage: "tray", description: Text(InboxCopy.itemGoneDetail))
+                    .accessibilityIdentifier("inbox.detail.missing")
             } else {
                 ProgressView()
             }

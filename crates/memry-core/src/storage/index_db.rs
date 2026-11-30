@@ -10,9 +10,12 @@
 //!   build created it and an older one opened it;
 //! - an in-place migration fails with a defect of its own (a SQL error or a
 //!   constraint), which would otherwise fail every launch;
-//! - the file's counter is past main's 0003 and it lacks the `fts_inbox` that
-//!   0003 creates, as a file feat/tauri-v2 numbered before #4438 left at 3..6
-//!   does; every inbox pass would fail on it.
+//! - the file's counter is past one of main's migrations an earlier
+//!   feat/tauri-v2 numbering gave its own number, and it lacks the table that
+//!   migration creates ([`MAIN_TABLES`]): a file numbered before #4438 left at
+//!   3..6 has no `fts_inbox`, and one numbered before #6112 left at 4..9 has no
+//!   `extracted_text` (that numbering created it at 10). Every inbox pass, or
+//!   every file text read, would fail on it, and the index is derived.
 //!
 //! A **lower** `user_version` is none of them. It migrates in place through the
 //! hand-written, additive [`INDEX_MIGRATIONS`], each with its `user_version`
@@ -43,8 +46,12 @@ use crate::storage::guard::{self, is_damage};
 use crate::storage::migrations::{self, INDEX_MIGRATIONS};
 use crate::storage::quarantine;
 
-/// The index migration that creates `fts_inbox` (main's 0003).
-const FTS_INBOX: u32 = 3;
+/// main's index migrations an earlier feat/tauri-v2 numbering gave its own
+/// number, each by its version and a table only it creates: 0003 `fts_inbox`
+/// (#4438) and 0004 `extracted_text` (#6112). A file whose counter is at or past
+/// one of them and lacks its table came from that numbering and is rebuilt. No
+/// migration drops either table.
+pub(super) const MAIN_TABLES: [(u32, &str); 2] = [(3, "fts_inbox"), (4, "extracted_text")];
 
 /// Quarantined copies kept per kind. One: the index is derived, and a pile of
 /// multi-hundred-megabyte copies is a disk hazard.
@@ -192,11 +199,13 @@ fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
                 ),
             }));
         }
-        if found >= FTS_INBOX && !has_fts_inbox(conn)? {
-            return Ok(Some(Rebuild {
-                label: "old",
-                reason: format!("fts_inbox is missing at user_version {found}"),
-            }));
+        for (version, table) in MAIN_TABLES {
+            if found >= version && !has_table(conn, table)? {
+                return Ok(Some(Rebuild {
+                    label: "old",
+                    reason: format!("{table} is missing at user_version {found}"),
+                }));
+            }
         }
         if found < expected
             && let Err(failure) = migrations::run_atomic(conn, INDEX_MIGRATIONS)
@@ -228,10 +237,10 @@ fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
     })
 }
 
-fn has_fts_inbox(conn: &rusqlite::Connection) -> Result<bool, StorageError> {
+fn has_table(conn: &rusqlite::Connection, table: &str) -> Result<bool, StorageError> {
     conn.query_row(
-        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = 'fts_inbox')",
-        [],
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = ?1)",
+        [table],
         |row| row.get(0),
     )
     .map_err(|err| StorageError::Failed {

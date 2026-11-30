@@ -8,7 +8,6 @@
 //
 
 import SwiftUI
-import VisionKit
 
 /// The toolbar's items. `pinned` stay in view at the row's leading edge;
 /// `scrolling(for:)` is the rest, in the order the scrolling row draws them.
@@ -167,7 +166,7 @@ private struct EditorMainRow: View {
             ToolbarText(text: "#", label: "Add a tag") { session.startTrigger("#") }
         case .attach:
             if session.attach != nil {
-                AttachmentMenu(attach: session.openAttachment)
+                AttachmentMenu(attach: session.openAttachment, scansText: session.scansText)
             }
         case .turnInto:
             TurnIntoButton(session: session)
@@ -255,10 +254,23 @@ private struct BlockMoreMenu: View {
         let runner = session.focusedRunner
         Menu {
             if let runner {
+                if runner.target.isChecklistItem {
+                    Button(
+                        runner.target.isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem,
+                        systemImage: runner.target.isCanceled ? "arrow.uturn.backward.circle" : "xmark.circle"
+                    ) {
+                        runner.toggleCanceled()
+                    }
+                }
                 Button("Duplicate", systemImage: "plus.square.on.square") { runner.duplicate() }
                 if session.canMoveToNote {
                     Button("Move to\u{2026}", systemImage: "arrow.right.doc.on.clipboard") {
                         session.requestMoveToNote()
+                    }
+                }
+                if session.canMoveToJournal {
+                    Button(TasksCopy.moveToJournalDay, systemImage: "calendar") {
+                        session.requestMoveToJournal()
                     }
                 }
                 Button("Copy text", systemImage: "doc.on.doc") { session.copyFocusedText() }
@@ -285,6 +297,9 @@ private struct BlockMoreMenu: View {
 /// The paperclip: where an attachment comes from.
 private struct AttachmentMenu: View {
     let attach: (EditorAttachmentSource) -> Void
+    /// The system's Scan Text can start at the caret: no camera, or camera
+    /// access off, hides it rather than offering a camera that never opens.
+    let scansText: Bool
 
     var body: some View {
         Menu {
@@ -293,8 +308,13 @@ private struct AttachmentMenu: View {
                 Button("Camera", systemImage: "camera") { attach(.camera) }
             }
             Button("Files", systemImage: "folder") { attach(.files) }
-            if VNDocumentCameraViewController.isSupported {
+            // Scan document is offered without a camera too: Lens falls back to
+            // recognizing text in a chosen photo.
+            Section {
                 Button("Scan document", systemImage: "doc.viewfinder") { attach(.scan) }
+                if scansText {
+                    Button("Scan text", systemImage: "text.viewfinder") { attach(.scanText) }
+                }
             }
         } label: {
             Image(systemName: "paperclip")

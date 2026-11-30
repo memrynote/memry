@@ -98,17 +98,21 @@ struct SignOutService: Sendable {
     private let executor: CoreExecutor
     /// The ⌘N requests and the keys typed after them not yet in the vault.
     private let newNotes: @MainActor @Sendable () -> NotesLinks
+    /// The widget snapshot, titles of this account's vault included.
+    private let widgets: WidgetSnapshotStore
 
     init(
         session: any AuthSessionProtocol,
         content: any VaultContentRemoval,
         executor: CoreExecutor = .shared,
-        newNotes: @escaping @MainActor @Sendable () -> NotesLinks = { .shared }
+        newNotes: @escaping @MainActor @Sendable () -> NotesLinks = { .shared },
+        widgets: WidgetSnapshotStore = .shared
     ) {
         self.session = session
         self.content = content
         self.executor = executor
         self.newNotes = newNotes
+        self.widgets = widgets
     }
 
     /// FR-025. The user signed out.
@@ -159,6 +163,10 @@ struct SignOutService: Sendable {
     /// state has moved, so a failure here is a fact about the phone's disk and not a
     /// reason to tell the user their sign-out did not happen.
     private func wipe(_ reason: LocalWipeReason, leaving state: AuthState, keysSurvived: Bool = false) async -> LocalWipe {
+        // First, so no snapshot write that started before the sign-out lands
+        // after it. All of it goes, even when the local vault survives: that
+        // vault writes its own snapshot when it next opens.
+        WidgetSnapshots.clear(widgets)
         // Where the user was names the account's vaults and notes by id.
         LaunchSnapshot.shared.clear()
         // Plaintext keys of this account's notes, and a ⌘N that would make a

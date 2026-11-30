@@ -34,10 +34,16 @@ struct LensDestinationPicker: View {
             Text(LensCopy.destinationHeading)
                 .font(Tokens.Typography.label.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Tokens.Space.small) {
-                    ForEach(kinds) { chip(for: $0) }
+            // The selected chip can start past the trailing edge (Inbox from
+            // Quick Capture on iPhone), so the row scrolls it into view.
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Tokens.Space.small) {
+                        ForEach(kinds) { chip(for: $0).id($0) }
+                    }
                 }
+                .onAppear { proxy.scrollTo(destination.kind) }
+                .onChange(of: destination.kind) { _, kind in proxy.scrollTo(kind) }
             }
             subControls
         }

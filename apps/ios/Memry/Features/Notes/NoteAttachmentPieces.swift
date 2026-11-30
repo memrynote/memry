@@ -117,12 +117,18 @@ struct LocalImage: View {
 
     var body: some View {
         if let image = UIImage(contentsOfFile: path.path(percentEncoded: false)) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .frame(maxWidth: maxWidth.map { CGFloat($0) } ?? .infinity)
-                .clipShape(.rect(cornerRadius: Tokens.Radius.card))
-                .accessibilityLabel(label)
+            Group {
+                if LiveTextImage.isSupported {
+                    LiveTextImage(image: image, label: label)
+                } else {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .accessibilityLabel(label)
+                }
+            }
+            .frame(maxWidth: maxWidth.map { CGFloat($0) } ?? .infinity)
+            .clipShape(.rect(cornerRadius: Tokens.Radius.card))
         } else {
             // The row says the bytes are here and they would not decode: a
             // truncated write, or a format this platform does not read. Said

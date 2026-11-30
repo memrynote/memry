@@ -51,7 +51,9 @@ struct AuthRouteTests {
         // The `return` is load-bearing: without it the pass falls through to
         // the unlock and vault branches while the server is still being asked
         // whether this account has any key material at all.
-        #expect(source.contains("if setup == nil { setup = startup.accountSetupModel(for: state) }\n            return"))
+        #expect(source.contains(
+            "if setup == nil { setup = startup.accountSetupModel(for: state) }\n            return"
+        ))
     }
 
     @Test(
@@ -82,7 +84,7 @@ struct AuthRouteTests {
     func vaultsLeaveWithTheSession() {
         let vaults = VaultSelectionViewModel(
             registry: Unused(),
-            opener: Unused(),
+            opener: SharedVaultOpener(inner: Unused()),
             snapshot: LaunchSnapshot(defaults: UserDefaults(suiteName: "auth-route-\(UUID().uuidString)")!)
         )
         #expect(AuthRootView.shownVaults(vaults, in: .registered) === vaults)
