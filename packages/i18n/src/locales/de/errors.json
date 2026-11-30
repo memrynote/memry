@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "Die Journal-Änderung konnte nicht vorbereitet werden. Es wurde kein Journaltag verschoben, und deine gespeicherte Einstellung bleibt erhalten. Versuche es erneut.",
     "settingsUnreadable": "Ordner können nicht verschoben werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
     "settingsUnreadableDelete": "Ordner können nicht gelöscht werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
-    "settingsUnreadableJournalDay": "Journaltage können nicht erstellt werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut."
+    "settingsUnreadableJournalDay": "Journaltage können nicht erstellt werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
+    "electronNotImported": "Dieser Tresor enthält Daten aus der vorherigen MemryNote-App, die noch nicht übernommen wurden, daher kann er hier nicht geöffnet werden. Starte MemryNote auf dem Computer, auf dem du die vorherige App verwendet hast, damit es den Tresor übernimmt. Kopiere oder synchronisiere den Ordner dann hierher und öffne ihn erneut. Wenn dieser Tresor mit deinem Konto synchronisiert wird, kannst du stattdessen „Aus Memrynote Sync öffnen“ wählen."
   },
   "note": {
     "notFound": "Diese Notiz konnte nicht gefunden werden. Möglicherweise wurde sie gelöscht.",

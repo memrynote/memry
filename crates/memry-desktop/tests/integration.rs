@@ -299,6 +299,8 @@ mod importer_vectors;
 mod inbox_jobs;
 #[path = "inbox_jobs_retry.rs"]
 mod inbox_jobs_retry;
+#[path = "inbox_jobs_voice.rs"]
+mod inbox_jobs_voice;
 #[path = "inbox_link_editor.rs"]
 mod inbox_link_editor;
 #[path = "inbox_review.rs"]
@@ -413,6 +415,8 @@ mod notes_apply_template;
 mod notes_create_template;
 #[path = "notes_folder_delete.rs"]
 mod notes_folder_delete;
+#[path = "notes_folder_delete_case_twins.rs"]
+mod notes_folder_delete_case_twins;
 #[path = "notes_folder_move.rs"]
 mod notes_folder_move;
 #[path = "notes_folder_move_spelling.rs"]

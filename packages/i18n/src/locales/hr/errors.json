@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "Promjenu dnevnika nije bilo moguće pripremiti, pa nijedan dan dnevnika nije premješten i spremljena postavka ostaje. Pokušajte ponovno.",
     "settingsUnreadable": "Mape se ne mogu premjestiti dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno.",
     "settingsUnreadableDelete": "Mape se ne mogu izbrisati dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno.",
-    "settingsUnreadableJournalDay": "Dani dnevnika ne mogu se stvoriti dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno."
+    "settingsUnreadableJournalDay": "Dani dnevnika ne mogu se stvoriti dok se datoteka postavki trezora (.memry/config.json) ne može pročitati. Popravite tu datoteku pa pokušajte ponovno.",
+    "electronNotImported": "Ovaj trezor sadrži podatke iz prethodne aplikacije MemryNote koji još nisu premješteni pa se ovdje ne može otvoriti. Pokrenite MemryNote na računalu na kojem ste koristili prethodnu aplikaciju kako bi premjestio trezor, a zatim kopirajte ili sinkronizirajte tu mapu ovamo i ponovno je otvorite. Ako se ovaj trezor sinkronizira s vašim računom, umjesto toga možete odabrati Otvori iz usluge Memrynote Sync."
   },
   "note": {
     "notFound": "Ova bilješka nije pronađena. Možda je izbrisana.",

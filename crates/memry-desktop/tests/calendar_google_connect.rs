@@ -7,7 +7,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use memry_core::api::calendar_provider_sync::CalendarGoogleCalendar;
 use memry_core::api::calendar_records::CalendarSourceRecord;
+use memry_desktop::calendar::views::{
+    CalendarSourceKind, CalendarSourceSyncStatus, CalendarSourceView,
+};
 use memry_desktop::calendar_providers::google::errors::GoogleError;
 use memry_desktop::calendar_providers::google::oauth::OpenBrowser;
 use memry_desktop::calendar_providers::google_accounts::{GoogleAccountError, GoogleAccounts};
@@ -328,4 +332,99 @@ async fn a_closed_vault_keeps_the_token_another_vault_connected() {
     assert!(matches!(error, GoogleAccountError::Closed), "{error:?}");
     assert_eq!(rig.fake.secret("refresh-token").as_deref(), Some("ref-1"));
     assert!(rig.fake.seen("/revoke").is_empty(), "the grant stays");
+}
+
+const OTHER: &str = "other@example.com";
+
+/// The rows another device's connect of `OTHER` synced here. No token of it is on this device.
+async fn other_devices_account(open: &OpenVault) {
+    let calendar = open.vault.calendar(with_device_key()).unwrap();
+    let primary = CalendarGoogleCalendar {
+        id: OTHER.into(),
+        title: "Other".into(),
+        timezone: Some("UTC".into()),
+        color: None,
+        is_primary: true,
+    };
+    tokio::task::spawn_blocking(move || {
+        calendar.google_connect(OTHER.into(), None, primary, Vec::new(), "UTC".into())
+    })
+    .await
+    .unwrap()
+    .unwrap();
+}
+
+/// The Google calendars as this device lists them (`calendar:list-sources`).
+async fn listed(rig: &Rig, open: &OpenVault) -> Vec<CalendarSourceView> {
+    let mut views: Vec<CalendarSourceView> = google_sources(open)
+        .into_iter()
+        .filter_map(CalendarSourceView::from_core)
+        .filter(|s| s.kind == CalendarSourceKind::Calendar)
+        .collect();
+    rig.accounts.flag_without_local_auth(open, &mut views).await;
+    views
+}
+
+fn titled<'a>(views: &'a [CalendarSourceView], title: &str) -> &'a CalendarSourceView {
+    views.iter().find(|s| s.title == title).unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_calendar_of_an_account_connected_on_another_device_reads_error_here_only() {
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+    other_devices_account(&open).await;
+    let synced = google_sources(&open);
+    use memry_desktop::seams::secure_store::GenericSecrets;
+
+    let views = listed(&rig, &open).await;
+    let other = titled(&views, "Other");
+    assert_eq!(other.sync_status, CalendarSourceSyncStatus::Error);
+    assert_eq!(
+        other.last_error.as_deref(),
+        Some("Google Calendar is not connected for account other@example.com")
+    );
+    for title in ["Mine", "Work"] {
+        let own = titled(&views, title);
+        assert_ne!(own.sync_status, CalendarSourceSyncStatus::Error, "{title}");
+        assert_eq!(own.last_error, None, "{title}");
+    }
+    // Nothing is written: the synced rows the other devices read keep their own status.
+    assert_eq!(google_sources(&open), synced);
+
+    // Connecting the account on this device clears it.
+    rig.fake
+        .secrets
+        .set_secret(SERVICE, &format!("refresh-token-{OTHER}"), b"o-ref")
+        .unwrap();
+    let views = listed(&rig, &open).await;
+    let other = titled(&views, "Other");
+    let row = synced.iter().find(|s| s.title == "Other").unwrap();
+    assert_eq!(
+        serde_json::to_value(other.sync_status).unwrap(),
+        json!(row.sync_status)
+    );
+    assert_eq!(other.last_error, None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_no_google_account_connected_here_the_calendars_keep_their_status() {
+    // Electron's pass runs only while a Google account here has a token
+    // (`hasGoogleCalendarConnection`), so nothing marks the other calendars.
+    let rig = Rig::new(Ok(two_calendars())).await;
+    let open = rig.open("vault").await;
+    rig.connect(&open).await.unwrap();
+    other_devices_account(&open).await;
+    use memry_desktop::seams::secure_store::GenericSecrets;
+    rig.fake
+        .secrets
+        .delete_secret(SERVICE, &format!("refresh-token-{EMAIL}"))
+        .unwrap();
+    let views = listed(&rig, &open).await;
+    assert!(
+        views
+            .iter()
+            .all(|s| s.sync_status != CalendarSourceSyncStatus::Error && s.last_error.is_none())
+    );
 }

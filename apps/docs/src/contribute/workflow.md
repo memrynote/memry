@@ -75,13 +75,13 @@ pnpm docs:build
 GitHub Actions run lint, typecheck, and test suites. For faster local feedback before pushing, run focused checks for the area you touched:
 
 ```bash
-pnpm typecheck:node     # main process
-pnpm typecheck:web      # renderer
+pnpm --filter @memry/desktop typecheck:node   # main process
+pnpm --filter @memry/desktop typecheck:web    # renderer
 pnpm --filter @memry/desktop typecheck:test   # test files (see Testing)
 pnpm --filter @memry/desktop test
 ```
 
-These skip the flaky `ipc:check` pre-hook and the pre-existing `sync-telemetry.ts` typecheck error.
+These skip the flaky `ipc:check` pre-hook.
 
 ## Shipping
 

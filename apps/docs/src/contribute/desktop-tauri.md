@@ -1,10 +1,10 @@
-# Desktop on Tauri
+# Desktop app (Tauri)
 
-The desktop app is moving from Electron to Tauri v2 over the Rust core. The new app lives in `apps/desktop-tauri`. This page shows how to run it, build it and add a command.
+This page is for the Tauri app in `apps/desktop-tauri`: a Tauri v2 shell over the Rust crates in `crates/`. It shows how to run it, build it and add a command. The Electron app in `apps/desktop` is the app users run until the cutover (#3517, `docs/adr/0001-desktop-on-tauri-v2.md`), and its commands keep their names: `pnpm dev` and `pnpm build` start and build the Electron app, and every command on this page names the Tauri app. [Testing](/contribute/testing) labels the checks of each app.
 
 ## Prerequisites
 
-- Node 24 and pnpm (see the root `package.json`).
+- Node 24 (`.nvmrc`) and the pnpm version in the root `package.json` (`packageManager`).
 - The Rust toolchain pinned in `crates/rust-toolchain.toml`. Entering `crates/` installs it with rustup.
 - macOS: Xcode command line tools.
 - Windows: the Visual Studio C++ build tools and WebView2, which Windows 11 includes.
@@ -30,7 +30,7 @@ The backend is ported one domain at a time. A call no domain step has ported yet
 pnpm build:tauri
 ```
 
-This builds a debug binary without a bundle at `crates/target/debug/` (`MemryNote` on macOS, `Memrynote.exe` on Windows, `memrynote` on Linux: the platform overlays set `mainBinaryName`). CI builds it on macOS (arm64 and x64), Windows (x64 and arm64) and Linux x64, launches it and uploads it.
+This builds a debug binary without a bundle at `crates/target/debug/` (`MemryNote` on macOS, `Memrynote.exe` on Windows, `memrynote` on Linux: the platform overlays set `mainBinaryName`). The `Build` jobs of `desktop-tauri-ci.yml` build it for macOS (arm64 and x64), Windows (x64 and arm64) and Linux (x64 and arm64), launch it with `apps/desktop-tauri/scripts/smoke-launch.mjs` (every platform but `linux-arm64`) and upload it as `memry-tauri-debug-<platform>`. A pull request builds `linux-x64`, plus `windows-x64` and `macos-arm64` when the diff can break them. The `full-ci` label, the merge queue and the scheduled run of `feat/tauri-v2` add other platforms, as `.github/actions/ci-tier/tauri-builds.jq` decides. A release build is a different command, described in Dev tools of `apps/desktop-tauri/AGENTS.md` and in [Releasing](/contribute/releasing).
 
 ## Logs
 
@@ -56,6 +56,8 @@ A command is a Rust function that the renderer calls with a generated, typed fun
 Raw bytes use the helpers in `src/binary.rs` and `lib/ipc-binary.ts` instead.
 
 ## Vaults and storage
+
+[Local Storage](/architecture/local-storage) explains the two databases and the vault folder. This section covers what a contributor to the Tauri app calls.
 
 The app opens a vault through one owner, `memry_desktop::session::Session`. The registry of known vaults is `memry-config.json` in the app data directory, the same file shape Electron wrote, so the migration copies it as it is.
 
@@ -83,7 +85,7 @@ The e2e specs are in `apps/desktop-tauri/e2e/specs/notes/`. Run one with `pnpm -
 
 ## Two renderers
 
-Until the cutover deletes the Electron app, `apps/desktop-tauri/src/renderer` is a copy of `apps/desktop/src/renderer`. A critical renderer fix lands in both in the same PR. The rest of the rules are in `apps/desktop-tauri/AGENTS.md`.
+The Electron app still ships, so both apps keep a renderer: `apps/desktop-tauri/src/renderer` started as a copy of `apps/desktop/src/renderer` and has diverged since: hundreds of files differ, among them the settings pages that call Tauri commands. A fix for a critical renderer bug lands in both in the same PR, and the PR body names both paths. `diff -r apps/desktop/src/renderer apps/desktop-tauri/src/renderer` shows the differences. The cutover deletes the Electron copy.
 
 ## Native strings
 
@@ -103,7 +105,7 @@ The Tauri process speaks the `errors`, `menu`, `system` and `notes` namespaces o
 
 **Logs and reports.** `main.log` rotates at 5 MiB over five files. The `ShipLayer` tracing layer redacts warn and error records, keeps the last 200 lines or five minutes for incident reports, and ships batches to `/telemetry/logs` (never from a development build or while telemetry is off). `diagnostics_preview_report` and `diagnostics_send_report` build and post the user-approved incident report, `feedback_submit` posts feedback, and `log_write` takes renderer records into the same pipeline.
 
-**Renderer wiring.** `lib/ported-api.ts` puts the Step 09 domains on `window.api` (`settings`, `locale`, `telemetry`, `feedback`, `diagnostics`, `onSettingsChanged`, `onSettingsOpenRequested`, `onLocaleChanged`), each over its Rust commands in `services/settings-service.ts` and `services/app-services.ts`, so callers keep the Electron names and shapes. `onSettingsChanged` turns the wire event `{ key, fields }` back into `{ key, value }` by reading the written fields; sidebar fields arrive as `sidebar.<field>` and the callout types as `editor.calloutTypes`, the keys those listeners filter on. A rejected write resolves as `{ success: false, error }`, as the Electron handlers did. The AI, calendar-provider, voice-model, terminal-command and global-shortcut functions stay on the not-ported shim until Steps 22, 29, 24, 35 and 11 port them. `lib/logger.ts` also forwards every record to `log_write`. The e2e specs `specs/settings/settings-persistence.e2e.ts` and `diagnostics-report.e2e.ts` run against a local HTTP stub in place of the sync server.
+**Renderer wiring.** `lib/ported-api.ts` puts the Step 09 domains on `window.api` (`settings`, `locale`, `telemetry`, `feedback`, `diagnostics`, `onSettingsChanged`, `onSettingsOpenRequested`, `onLocaleChanged`), each over its Rust commands in `services/settings-service.ts` and `services/app-services.ts`, so callers keep the Electron names and shapes. `onSettingsChanged` turns the wire event `{ key, fields }` back into `{ key, value }` by reading the written fields; sidebar fields arrive as `sidebar.<field>` and the callout types as `editor.calloutTypes`, the keys those listeners filter on. A rejected write resolves as `{ success: false, error }`, as the Electron handlers did. The AI, calendar-provider, voice-model and global-shortcut functions are on `settingsService` too, and the Settings command-line section calls the terminal-command commands directly. `lib/logger.ts` also forwards every record to `log_write`. The e2e specs `specs/settings/settings-persistence.e2e.ts` and `diagnostics-report.e2e.ts` run against a local HTTP stub in place of the sync server.
 
 ## Windows
 

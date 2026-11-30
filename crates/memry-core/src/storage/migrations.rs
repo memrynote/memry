@@ -368,6 +368,11 @@ pub const INDEX_MIGRATIONS: &[Migration] = &[
         name: "canvas_refs",
         sql: include_str!("migrations/index/0012_canvas_refs.sql"),
     },
+    Migration {
+        version: 13,
+        name: "embed_links",
+        sql: include_str!("migrations/index/0013_embed_links.sql"),
+    },
 ];
 
 /// `vectors.db`: the semantic-search cache. Unlike `index.db` it migrates

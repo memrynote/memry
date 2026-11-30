@@ -63,6 +63,32 @@ pub fn record_downloaded(
     transaction.commit().map_err(failed)
 }
 
+/// Whether a download of `attachment_id` may land on the own file of note
+/// `owner_id`, asked right before its bytes appear there
+/// (`assertOwnAttachmentLands`, `note-attachment-metadata.ts:231-239`): not
+/// when a newer record named another attachment while it downloaded (#5580),
+/// so older bytes never land where the row names newer ones, and not when the
+/// note's row is gone (REVIEW-5662), so a deleted note's file never comes
+/// back. A row that names no attachment takes it, as Electron's does.
+pub fn own_file_lands(
+    conn: &Connection,
+    owner_id: &str,
+    attachment_id: &str,
+) -> Result<bool, StorageError> {
+    let named = conn
+        .query_row(
+            "SELECT attachment_id FROM notes WHERE id = ?1 AND deleted_at IS NULL",
+            params![owner_id],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    Ok(match named {
+        None => false,
+        Some(named) => named.is_none_or(|named| named.is_empty() || named == attachment_id),
+    })
+}
+
 fn note_is_live(conn: &Connection, note_id: &str) -> Result<bool, StorageError> {
     conn.query_row(
         "SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL",

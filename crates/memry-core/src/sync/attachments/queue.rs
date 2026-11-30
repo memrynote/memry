@@ -89,6 +89,16 @@ pub struct DownloadRequest {
     pub size_hint: Option<u64>,
     /// The owner's `modifiedAt`; newer first.
     pub recency_hint: Option<i64>,
+    /// What a `Path` target held when the download was decided; its landing
+    /// keeps the file when it holds anything else.
+    pub seen: Option<SeenFile>,
+}
+
+/// A file's bytes, as a download's decision saw them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeenFile {
+    Absent,
+    Bytes { len: u64, sha256: [u8; 32] },
 }
 
 impl DownloadRequest {

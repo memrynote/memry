@@ -16,7 +16,7 @@ import type {
   Value
 } from '../../../generated/bindings'
 
-const ITEM_TYPES: readonly InboxItemType[] = [
+export const ITEM_TYPES: readonly InboxItemType[] = [
   'link',
   'note',
   'image',
@@ -27,8 +27,13 @@ const ITEM_TYPES: readonly InboxItemType[] = [
   'social',
   'reminder'
 ]
-const STATUSES: readonly InboxProcessingStatus[] = ['pending', 'processing', 'complete', 'failed']
-const FILING_ACTIONS: readonly InboxFilingAction[] = [
+export const STATUSES: readonly InboxProcessingStatus[] = [
+  'pending',
+  'processing',
+  'complete',
+  'failed'
+]
+export const FILING_ACTIONS: readonly InboxFilingAction[] = [
   'folder',
   'note',
   'linked',
@@ -36,7 +41,7 @@ const FILING_ACTIONS: readonly InboxFilingAction[] = [
   'event',
   'reminder'
 ]
-const SOURCES: readonly CaptureSource[] = [
+export const SOURCES: readonly CaptureSource[] = [
   'quick-capture',
   'inline',
   'browser-extension',
@@ -44,15 +49,15 @@ const SOURCES: readonly CaptureSource[] = [
   'reminder'
 ]
 
-function oneOf<T extends string>(values: readonly T[], value: string | null): T | null {
+export function oneOf<T extends string>(values: readonly T[], value: string | null): T | null {
   return values.find((known) => known === value) ?? null
 }
 
-function isRecord(value: Value | null): value is { [key in string]: Value } {
+export function isRecord(value: Value | null): value is { [key in string]: Value } {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-const date = (iso: string | null): Date | null => (iso === null ? null : new Date(iso))
+export const date = (iso: string | null): Date | null => (iso === null ? null : new Date(iso))
 
 /** A capture as `toInboxItem` answered it over Electron's IPC: dates as `Date`. */
 export function toInboxItem(view: InboxItemView): InboxItem {

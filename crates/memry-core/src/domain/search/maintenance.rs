@@ -328,8 +328,12 @@ fn index_links(
     body_tags::write(data, id, &body_tags::extract(&blocks))?;
     #[cfg(feature = "markdown")]
     super::block_refs::write(index, id, &blocks)?;
+    #[cfg(feature = "markdown")]
+    let embeds = super::embed_links::targets(data, id, &blocks)?;
+    #[cfg(not(feature = "markdown"))]
+    let embeds = Vec::new();
 
-    super::links::write(names, index, id, &blocks)
+    super::links::write(names, index, id, &blocks, embeds)
 }
 
 /// Re-indexes one task; the caller deleted its old rows. A task has no body

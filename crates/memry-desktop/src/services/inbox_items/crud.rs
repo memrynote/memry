@@ -65,11 +65,11 @@ pub enum Wrote {
     /// `inbox:archived`.
     Archived { id: String },
     /// A tombstone: a push and no event (`syncInboxDelete`).
-    Deleted,
+    Deleted { id: String },
     /// `inbox:snoozed` with the instant as the caller sent it.
     Snoozed { id: String, snooze_until: String },
     /// A cleared snooze: a push and no event, as `unsnoozeItem` sends none.
-    Unsnoozed,
+    Unsnoozed { id: String },
     /// `inbox:updated` with `changes: { tags }`: device-local, so no push.
     Tagged { id: String, tags: Vec<String> },
     /// `inbox:filed`: the capture is filed into a new note, whose `inbox` header tag also
@@ -82,9 +82,18 @@ pub enum Wrote {
 }
 
 impl Wrote {
-    /// Whether the write queued an outbox row the shell should push now.
-    pub fn syncs(&self) -> bool {
-        !matches!(self, Self::Tagged { .. })
+    /// The capture whose write queued an outbox row the shell should push now
+    /// (`syncInboxUpdate` / `syncInboxDelete`); `None` for a device-local write.
+    pub fn synced(&self) -> Option<&str> {
+        match self {
+            Self::Tagged { .. } => None,
+            Self::Updated { id, .. }
+            | Self::Archived { id }
+            | Self::Deleted { id }
+            | Self::Snoozed { id, .. }
+            | Self::Unsnoozed { id }
+            | Self::Filed { id, .. } => Some(id),
+        }
     }
 }
 
@@ -319,7 +328,7 @@ impl InboxItems {
                 drop_journal(&self.vault, &id);
                 Written {
                     response: InboxActionResponse::ok(),
-                    wrote: Some(Wrote::Deleted),
+                    wrote: Some(Wrote::Deleted { id }),
                 }
             }
             Err(error) => {

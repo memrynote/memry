@@ -8,7 +8,7 @@ memrynote sync is **end-to-end encrypted**. The server stores ciphertext and nev
 
 - Mirror your vault across multiple devices
 - Recover after a device loss (with your recovery phrase)
-- Persist a backup off-device that you control via passphrase
+- Keep an encrypted copy off your device that only your devices and your recovery phrase can decrypt
 
 Sync is **opt-in** and requires a paid sync plan. If you never sign in, nothing leaves your
 device. If you sign in without an active paid plan, the app stays fully local — signing in on a
@@ -172,7 +172,7 @@ Before any data leaves your device, it's encrypted with:
 
 - **XChaCha20-Poly1305** for content
 - **Ed25519** signatures over metadata + content hash
-- **Argon2id** key derivation from your passphrase
+- **Argon2id** key derivation from your recovery phrase
 
 The server stores the ciphertext, signatures, and metadata — but cannot decrypt anything. See [Cryptography](/architecture/cryptography) for the details.
 

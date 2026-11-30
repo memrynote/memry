@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "Perubahan jurnal tidak dapat disediakan, jadi tiada hari jurnal dialihkan dan tetapan tersimpan anda dikekalkan. Cuba lagi.",
     "settingsUnreadable": "Folder tidak boleh dialihkan selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
     "settingsUnreadableDelete": "Folder tidak boleh dipadamkan selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
-    "settingsUnreadableJournalDay": "Hari jurnal tidak boleh dicipta selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi."
+    "settingsUnreadableJournalDay": "Hari jurnal tidak boleh dicipta selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
+    "electronNotImported": "Peti besi ini mengandungi data daripada apl MemryNote sebelumnya yang belum dialihkan, jadi ia tidak boleh dibuka di sini. Mulakan MemryNote pada komputer tempat anda menggunakan apl sebelumnya supaya ia mengalihkan peti besi, kemudian salin atau segerakkan folder itu ke sini dan buka semula. Jika peti besi ini disegerakkan dengan akaun anda, anda boleh memilih Buka daripada Memrynote Sync."
   },
   "note": {
     "notFound": "Nota ini tidak ditemui. Ia mungkin telah dipadamkan.",

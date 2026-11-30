@@ -148,8 +148,9 @@ vi.mock('../src/generated/bindings', () => {
     window.api.tasks as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   const listedTasks = async (result: Promise<unknown>) =>
     ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
-  // `window.api.inbox` keeps the Electron names; component tests still set the bulk, snooze and
-  // filing-suggestion calls.
+  // `window.api.inbox` keeps the Electron names; component tests still set the bulk, snooze,
+  // filing-suggestion, query, capture and edit calls (the query calls answer in the command view
+  // shapes).
   const inbox = () =>
     window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
@@ -169,6 +170,28 @@ vi.mock('../src/generated/bindings', () => {
       inboxCaptureClip: (input: unknown) => inbox().captureClip(input),
       inboxGetSuggestions: (itemId: string) => inbox().getSuggestions(itemId),
       inboxTrackSuggestion: (input: unknown) => inbox().trackSuggestion(input),
+      inboxGetStats: () => inbox().getStats(),
+      inboxGetPatterns: () => inbox().getPatterns(),
+      inboxGetStaleThreshold: () => inbox().getStaleThreshold(),
+      inboxSetStaleThreshold: (days: number) => inbox().setStaleThreshold(days),
+      inboxListArchived: (input: unknown) => inbox().listArchived(input),
+      inboxGetFilingHistory: (input: unknown) => inbox().getFilingHistory(input),
+      inboxGetJobs: (input: unknown) => inbox().getJobs(input),
+      inboxCaptureText: (input: unknown) => inbox().captureText(input),
+      inboxGet: (id: string) => inbox().get(id),
+      inboxList: (input: unknown) => inbox().list(input),
+      inboxUpdate: (input: unknown) => inbox().update(input),
+      inboxArchive: (id: string) => inbox().archive(id),
+      inboxUnarchive: (id: string) => inbox().unarchive(id),
+      inboxDeletePermanent: (id: string) => inbox().deletePermanent(id),
+      inboxUndoFile: (id: string) => inbox().undoFile(id),
+      inboxUndoArchive: (id: string) => inbox().undoArchive(id),
+      inboxMarkViewed: (itemId: string) => inbox().markViewed(itemId),
+      inboxAddTag: (itemId: string, tag: string) => inbox().addTag(itemId, tag),
+      inboxRemoveTag: (itemId: string, tag: string) => inbox().removeTag(itemId, tag),
+      inboxGetTags: () => inbox().getTags(),
+      inboxFile: (input: unknown) => inbox().file(input),
+      inboxFileAllStale: () => inbox().fileAllStale(),
       tasksCreate: (input: unknown) => tasks().create(input),
       tasksGet: (id: string) => tasks().get(id),
       tasksUpdate: (input: unknown) => tasks().update(input),
@@ -439,6 +462,13 @@ vi.mock('../src/generated/bindings', () => {
         if (result?.success === false) throw new Error(result.error ?? '')
         return null
       },
+      notesCheckFolderDelete: async (path: string) => {
+        const result = (await notes().checkFolderDelete?.(path)) as
+          | { success?: boolean; error?: string }
+          | undefined
+        if (result?.success === false) throw new Error(result.error ?? '')
+        return null
+      },
       notesDeleteFolder: async (path: string) => {
         const result = (await notes().deleteFolder(path)) as
           | { success?: boolean; error?: string }
@@ -628,6 +658,7 @@ vi.mock('../src/generated/bindings', () => {
       inboxUpdatedEvent: event(() => api().onInboxUpdated),
       inboxCapturedEvent: event(() => api().onInboxCaptured),
       inboxMetadataCompleteEvent: event(() => api().onInboxMetadataComplete),
+      inboxTranscriptionCompleteEvent: event(() => api().onInboxTranscriptionComplete),
       inboxProcessingErrorEvent: event(() => api().onInboxProcessingError),
       journalEntryCreatedEvent: event(() => api().onJournalEntryCreated),
       journalEntryUpdatedEvent: event(() => api().onJournalEntryUpdated),
@@ -936,7 +967,9 @@ const createMockApi = () => ({
     retryMetadata: vi.fn().mockResolvedValue({ success: true }),
     getStats: vi.fn().mockResolvedValue({ totalItems: 0 }),
     getJobs: vi.fn().mockResolvedValue({ jobs: [] }),
-    getPatterns: vi.fn().mockResolvedValue({}),
+    getPatterns: vi
+      .fn()
+      .mockResolvedValue({ timeHeatmap: [], typeDistribution: [], topDomains: [], topTags: [] }),
     getStaleThreshold: vi.fn().mockResolvedValue(7),
     setStaleThreshold: vi.fn().mockResolvedValue({ success: true }),
     listArchived: vi.fn().mockResolvedValue({ items: [], total: 0, hasMore: false }),
