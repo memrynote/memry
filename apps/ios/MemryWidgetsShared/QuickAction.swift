@@ -29,6 +29,23 @@ enum QuickAction: String, CaseIterable, Sendable {
         }
     }
 
+    /// The module whose switch gates this action, as the app's link guard
+    /// decides it (`VaultAppLinkRouting.availabilityMissing`). A capture with
+    /// no kind and a new note are never gated by a module switch.
+    var module: WidgetModule? {
+        switch self {
+        case .newTask: .tasks
+        case .journalToday: .journal
+        case .inbox: .inbox
+        case .newNote, .capture, .search: nil
+        }
+    }
+
+    /// Whether `features` turns this action's module off.
+    func isOff(in features: WidgetMeta.Features) -> Bool {
+        module.map { !features.isOn($0) } ?? false
+    }
+
     var link: AppLink {
         switch self {
         case .newTask: AppLink(destination: .newTask)

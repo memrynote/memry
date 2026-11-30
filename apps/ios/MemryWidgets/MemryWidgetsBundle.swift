@@ -36,7 +36,7 @@ struct QuickActionWidget: Widget {
             intent: QuickActionConfigurationIntent.self,
             provider: QuickActionProvider()
         ) { entry in
-            QuickActionCircularView(action: entry.action)
+            QuickActionCircularView(action: entry.action, features: entry.features)
         }
         .configurationDisplayName(QuickActionCopy.quickActionName)
         .description(QuickActionCopy.quickActionDescription)
@@ -49,7 +49,7 @@ private struct QuickActionsEntryView: View {
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
-        QuickActionsView(family: family, actions: entry.actions)
+        QuickActionsView(family: family, actions: entry.actions, features: entry.features)
     }
 }
 
@@ -59,14 +59,14 @@ struct QuickActionsProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: QuickActionsConfigurationIntent, in context: Context) async -> QuickActionsEntry {
-        QuickActionsEntry(date: .now, actions: configuration.actions)
+        QuickActionTimeline.quickActionsEntry(configuration, meta: WidgetMeta.loadForTimeline(), now: .now)
     }
 
     func timeline(
         for configuration: QuickActionsConfigurationIntent,
         in context: Context
     ) async -> Timeline<QuickActionsEntry> {
-        QuickActionTimeline.quickActions(configuration, now: .now)
+        QuickActionTimeline.quickActions(configuration, meta: WidgetMeta.loadForTimeline(), now: .now)
     }
 }
 
@@ -76,13 +76,13 @@ struct QuickActionProvider: AppIntentTimelineProvider {
     }
 
     func snapshot(for configuration: QuickActionConfigurationIntent, in context: Context) async -> QuickActionEntry {
-        QuickActionEntry(date: .now, action: configuration.quickAction)
+        QuickActionTimeline.quickActionEntry(configuration, meta: WidgetMeta.loadForTimeline(), now: .now)
     }
 
     func timeline(
         for configuration: QuickActionConfigurationIntent,
         in context: Context
     ) async -> Timeline<QuickActionEntry> {
-        QuickActionTimeline.quickAction(configuration, now: .now)
+        QuickActionTimeline.quickAction(configuration, meta: WidgetMeta.loadForTimeline(), now: .now)
     }
 }

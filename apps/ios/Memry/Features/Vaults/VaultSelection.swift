@@ -367,6 +367,9 @@ final class VaultSelectionViewModel {
         }
     }
 
+    /// The widget snapshot ``chooseAgain()`` clears.
+    @ObservationIgnored var widgetSnapshots = WidgetSnapshotStore.shared
+
     /// Back to the list, from an opened vault or from a failed open.
     ///
     /// The previous handle is dropped, which closes its database. Nothing is
@@ -378,9 +381,11 @@ final class VaultSelectionViewModel {
     /// mechanism this build does not have.
     func chooseAgain() async {
         // Leaving a vault, or one that failed to open, forgets it; a retry
-        // after an unreadable registry keeps it.
+        // after an unreadable registry keeps it. Widgets stop showing it.
         switch phase {
-        case .opened, .failedToOpen: snapshot.vaultClosed()
+        case .opened, .failedToOpen:
+            snapshot.vaultClosed()
+            WidgetSnapshots.clear(widgetSnapshots)
         default: break
         }
         vault = nil

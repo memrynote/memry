@@ -177,6 +177,34 @@ struct VaultSelectionTests {
         #expect(opener.openedVaultIds == ["a"])
     }
 
+    @Test("switching vaults removes the widget snapshot")
+    func switchingClearsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let vaults = [summary("a", "Work"), summary("b", "Personal")]
+        let selection = model(.success(vaults))
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        await selection.open(vaults[0])
+        try group.store.write(sampleMeta(vaultId: "a"))
+
+        await selection.chooseAgain()
+
+        #expect(!FileManager.default.fileExists(atPath: group.folder.path))
+    }
+
+    @Test("a retry after an unreadable registry keeps the widget snapshot")
+    func aRetryKeepsTheWidgetSnapshot() async throws {
+        let group = try TemporaryGroup()
+        let selection = model(.failure(RegistryUnreachable()))
+        selection.widgetSnapshots = group.store
+        await selection.load()
+        try group.store.write(sampleMeta())
+
+        await selection.chooseAgain()
+
+        #expect(group.store.read(WidgetMeta.self).value == sampleMeta())
+    }
+
     @Test("the vault open last time reopens without asking, and switching forgets it")
     func theLastVaultReopensUntilSwitched() async {
         let snapshot = isolatedSnapshot()

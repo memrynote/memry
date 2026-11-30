@@ -127,6 +127,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				App/AppLink.swift,
+				Design/MemryMark.swift,
 				Design/Tokens.swift,
 			);
 			target = F0000006 /* MemryWidgets */;
