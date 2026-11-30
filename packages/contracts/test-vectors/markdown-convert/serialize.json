@@ -14108,7 +14108,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "````` x\nc\n```\n"
+          "markdown": "~~~`` x\nc\n~~~\n"
         }
       }
     },
@@ -14121,7 +14121,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "````` x\nc\n```\n"
+          "markdown": "~~~`` x\nc\n~~~\n"
         }
       }
     },
@@ -14134,7 +14134,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "`````` x\n~~~\n```\n"
+          "markdown": "~~~~``` x\n~~~\n~~~~\n"
         }
       }
     },
@@ -14147,7 +14147,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "```~~~`x`\nc\n```\n"
+          "markdown": "~~~ ~~~`x`\nc\n~~~\n"
         }
       }
     },
@@ -14160,7 +14160,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "```%% a`\n`%%\nc\n```\n"
+          "markdown": "~~~%% a`\n`%%\nc\n~~~\n"
         }
       }
     },
@@ -14173,7 +14173,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "markdown": "- a\n\n````b`\nc\n```\n"
+          "markdown": "- a\n\n~~~`b`\nc\n~~~\n"
         }
       }
     },
