@@ -15,6 +15,7 @@ struct MemryWidgetsBundle: WidgetBundle {
         UpNextWidget()
         MonthWidget()
         InboxWidget()
+        NotesWidget()
         MemryControls().body
     }
 }

@@ -65,7 +65,8 @@ extension WidgetSnapshotWriter {
         WidgetMetaExporter(),
         TasksWidgetExporter(),
         CalendarWidgetExporter(),
-        InboxWidgetExporter()
+        InboxWidgetExporter(),
+        NotesWidgetExporter()
     ]
 }
 

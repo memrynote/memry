@@ -35,6 +35,9 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    /// #4928. The sources the placed Notes widgets are set to: the folder
+    /// and tag lists are exported for these alone.
+    var noteSources: Set<NoteSource> = []
 }
 
 /// Builds one snapshot file.
@@ -94,6 +97,7 @@ final class WidgetSnapshotWriter {
     private let device: @MainActor () -> WidgetDeviceSettings
     private let reload: @MainActor (String) -> Void
     private let now: @Sendable () -> Date
+    private let placedNoteSources: @Sendable () async -> Set<NoteSource>
     private let sleep: @Sendable (Duration) async throws -> Void
 
     private var run: Task<Void, Never>?
@@ -113,6 +117,7 @@ final class WidgetSnapshotWriter {
         device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
         reload: @escaping @MainActor (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) },
         now: @escaping @Sendable () -> Date = { Date() },
+        placedNoteSources: @escaping @Sendable () async -> Set<NoteSource> = { await WidgetPlacements.noteSources() },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.vault = vault
@@ -124,6 +129,7 @@ final class WidgetSnapshotWriter {
         self.device = device
         self.reload = reload
         self.now = now
+        self.placedNoteSources = placedNoteSources
         self.sleep = sleep
     }
 
@@ -172,7 +178,9 @@ final class WidgetSnapshotWriter {
     private func runOnce() async {
         guard files.generation == generation else { return }
         if let prepare { await prepare() }
-        let context = WidgetExportContext(vault: vault, secureStore: secureStore, device: device(), now: now())
+        let context = WidgetExportContext(
+            vault: vault, secureStore: secureStore, device: device(), now: now(), noteSources: await placedNoteSources()
+        )
         let exporters = exporters
         let files = files
         let generation = generation

@@ -37,7 +37,15 @@
 // Resizing a window (Split View, Stage Manager) is out of reach of XCUITest
 // and stays a manual check.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { constants } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -365,8 +373,14 @@ try {
   }
   const source = path.join(root, 'apps/ios', target, `${values.class}.swift`)
   if (!existsSync(source)) fail(`no ${values.class}.swift in ${target}`)
-  const declared = [...readFileSync(source, 'utf8').matchAll(/^\s*func (test\w+)\(/gm)].map(
-    (match) => match[1]
+  // The class's own file and every file of the target that extends it.
+  const folder = path.dirname(source)
+  const extensions = readdirSync(folder)
+    .filter((name) => name.endsWith('.swift') && name !== path.basename(source))
+    .map((name) => readFileSync(path.join(folder, name), 'utf8'))
+    .filter((text) => text.includes(`extension ${values.class} {`))
+  const declared = [readFileSync(source, 'utf8'), ...extensions].flatMap((text) =>
+    [...text.matchAll(/^\s*func (test\w+)\(/gm)].map((match) => match[1])
   )
   tests = values.test.length
     ? values.test.map((name) => `${target}/${values.class}/${name}`)
