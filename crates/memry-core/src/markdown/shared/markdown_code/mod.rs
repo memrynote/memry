@@ -6,7 +6,7 @@ use crate::markdown::shared::empty_lines::is_table_row_line;
 use crate::markdown::shared::markdown_fences::FenceTracker;
 
 mod block_lines;
-mod ticked_fence;
+pub(crate) mod ticked_fence;
 mod ticks;
 
 use block_lines::{is_container_start, is_html_block_comment};

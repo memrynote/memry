@@ -168,7 +168,7 @@ pub fn with_link_destination(href: &str, address: &str) -> String {
     }
 }
 
-fn kept_whole(raw: &str) -> bool {
+pub fn kept_whole(raw: &str) -> bool {
     raw == js_trim(raw)
         && raw.chars().any(is_js_whitespace)
         && !raw.contains(['\n', '`'])

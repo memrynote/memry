@@ -3,6 +3,8 @@
 pub mod blocks;
 pub mod callout_types;
 pub mod cell_code_spans;
+pub mod code_mask;
+pub mod code_spans;
 pub mod columns;
 pub mod date_mention_normalize;
 pub mod emphasis_edges;

@@ -44,7 +44,7 @@ fn is_heading(line: &str) -> bool {
 }
 
 /// `\s{0,3}([-*_])\s*(?:\1\s*){2,}$` at the line's start: a thematic break.
-fn is_thematic_break(line: &str) -> bool {
+pub(crate) fn is_thematic_break(line: &str) -> bool {
     let mut chars = line.chars().peekable();
     let mut lead = 0;
     while chars.peek().copied().is_some_and(is_js_whitespace) {

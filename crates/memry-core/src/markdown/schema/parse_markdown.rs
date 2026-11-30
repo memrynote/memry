@@ -79,7 +79,7 @@ pub fn parse_markdown_to_blocks_repaired(
     // A link with no label travels as a comment's token, and `<details>`
     // markup in a quote stays text, before a break masks its line's end.
     let source = if lossless_blocks {
-        escape_prefixed_details_markup(&mask_empty_links(&wiki_escaped))
+        escape_prefixed_details_markup(&mask_empty_links(&wiki_escaped, legacy))
     } else {
         wiki_escaped
     };
