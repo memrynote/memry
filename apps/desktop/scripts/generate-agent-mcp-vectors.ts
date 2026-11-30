@@ -11,7 +11,9 @@
  * - desktop-ops.json: every desktop API operation with its tool, parameters and the JSON Schema
  *   of its argument array (`describeDesktopOperation`); and `checks`, each zod check the JSON
  *   Schema prints without its custom message or cannot print (`.refine`, `z.custom`,
- *   `z.instanceof`), located by a JSON Pointer into that schema.
+ *   `z.instanceof`), located by a JSON Pointer into that schema; and `summary`, the sentence
+ *   `vault_desktop_describe` replies with (`agent-desktop-api-summaries.ts`), last so the
+ *   fields before it keep their order.
  * - examples.json: the calls of agent-api-examples.json and deterministic invalid variants of
  *   each, with Electron's verdict: for a tool, whether its handler ran, zod's issues and the
  *   SDK's error text; for an operation, the VALIDATION error `assertDesktopApiArgs` throws.
@@ -339,7 +341,8 @@ function desktopOpsFile(): JsonObject {
         call: description.call,
         params: toJson(description.params),
         argsSchema: toJson(argsSchema),
-        checks: operationChecks(operation, description.args_schema)
+        checks: operationChecks(operation, description.args_schema),
+        summary: description.summary
       }
     })
   }
