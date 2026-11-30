@@ -138,7 +138,7 @@ final class AuthStartup {
             inner = WidgetFixtureOpener(inner: inner, secureStore: secureStore, executor: .shared)
         }
         #endif
-        vaultHandles = SharedVaultOpener(inner: inner)
+        vaultHandles = SharedVaultOpener(inner: inner, files: vaultFiles)
     }
 
     /// The unlock screen for a device the core reports as registered.

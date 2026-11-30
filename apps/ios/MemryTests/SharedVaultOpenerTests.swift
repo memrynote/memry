@@ -108,7 +108,7 @@ struct OpenerFixture {
             executor: executor
         )
         counting = CountingOpener(chain, held: held)
-        shared = SharedVaultOpener(inner: counting)
+        shared = SharedVaultOpener(inner: counting, files: files)
         // swiftlint:disable:next force_unwrapping
         defaults = UserDefaults(suiteName: suite)!
         snapshot = LaunchSnapshot(defaults: defaults)

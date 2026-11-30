@@ -1,7 +1,6 @@
 import Foundation
 import MemryCore
 import Observation
-import UIKit
 
 // T155. Choosing which vault this phone opens (FR-021, data-model §C.2).
 //
@@ -27,12 +26,6 @@ import UIKit
 // **No vault id reaches a log** (Constitution II). `Log`'s surface is a
 // `StaticString` plus a closed `LogDetail`, so there is nowhere to put one, and
 // a count is the only thing worth saying anyway.
-
-extension Notification.Name {
-    /// A vault's sync pass got through, so the server answered. The vault
-    /// screen re-reads the registry when it is showing an offline notice.
-    static let vaultSyncPassSucceeded = Notification.Name("memry.vaultSyncPassSucceeded")
-}
 
 @MainActor
 @Observable
@@ -297,24 +290,6 @@ final class VaultSelectionViewModel {
         }
     }
 
-    /// Re-reads the registry while the notice is up, on the triggers that say
-    /// the server may answer now: the foreground, a network path change, a
-    /// sync pass that got through. Runs until its task is cancelled.
-    func watchRegistryTriggers(_ center: NotificationCenter = .default) async {
-        let triggers = [
-            UIApplication.didBecomeActiveNotification,
-            PathReachability.attachmentPathChanged,
-            Notification.Name.vaultSyncPassSucceeded
-        ]
-        await withDiscardingTaskGroup { group in
-            for name in triggers {
-                group.addTask {
-                    for await _ in center.notifications(named: name) { await self.registryReachable() }
-                }
-            }
-        }
-    }
-
     /// Hides the notice. An export still copying stops; its partial copy goes,
     /// the vault's own files never do.
     func dismissRemovedVaultNotice() {
@@ -356,6 +331,9 @@ final class VaultSelectionViewModel {
             // After the new lease, so a re-pick of the same vault keeps its handle.
             if let lease { opener.release(lease) }
             lease = opened.lease
+            // A joined open skips `CoreVaultOpener`, which points the pictures
+            // at the vault it opens; the shell's vault is the one shown.
+            if let images = opener.imagesDirectory(summary.id) { AttachmentPaths.imagesDirectory = images }
             phase = .opened(summary)
             Log.storage.notice("a vault was opened")
             Telemetry.shared.track(.vaultOpened, surface: .vault, action: "opened", source: source, result: .success)
@@ -387,6 +365,12 @@ final class VaultSelectionViewModel {
         dropVault()
         registryNotice = nil
         await load()
+    }
+
+    /// A model dropped without ``chooseAgain()`` (sign-in replaces the free
+    /// path's) still gives its vault back.
+    isolated deinit {
+        if let lease { opener.release(lease) }
     }
 
     /// Drops the handle and the shell's lease; the database closes once

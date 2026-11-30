@@ -190,11 +190,22 @@ final class SharedVaultOpener {
     }
 
     private let inner: any VaultOpening
+    private let files: VaultFiles?
     private var entries: [String: Entry] = [:]
     private var lastToken: UInt64 = 0
 
-    init(inner: any VaultOpening) {
+    /// - Parameter files: where the vaults live, for ``imagesDirectory(_:)``.
+    ///   `nil` for a test opener that writes no directories.
+    init(inner: any VaultOpening, files: VaultFiles? = nil) {
         self.inner = inner
+        self.files = files
+    }
+
+    /// The vault's pictures folder, for the shell to show after any open,
+    /// a joined one included. `nil` with no `files`; an id that opened has
+    /// already passed `vaultDirectory`, so the lookup cannot fail.
+    func imagesDirectory(_ vaultId: String) -> URL? {
+        try? files?.vaultDirectory(vaultId).appendingPathComponent(VaultFiles.imagesDirectoryName, isDirectory: true)
     }
 
     /// Whether a handle for the vault is held or being opened.

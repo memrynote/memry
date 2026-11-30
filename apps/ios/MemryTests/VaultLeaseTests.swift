@@ -135,6 +135,47 @@ struct VaultLeaseTests {
         #expect(!fixture.shared.holds(fixture.id))
     }
 
+    /// The vault whose pictures `NoteAttachmentViews` reads now.
+    private var picturesVault: String? {
+        AttachmentPaths.imagesDirectory?.deletingLastPathComponent().lastPathComponent
+    }
+
+    @Test("re-picking a vault a background pass holds points the pictures back at it")
+    func aJoinedOpenPointsThePicturesAtItsVault() async throws {
+        let fixture = OpenerFixture()
+        fixture.snapshot.vaultOpened(fixture.summary)
+        let model = shell(fixture, mint: TallyMint(), rows: [fixture.summary, other])
+        let background = try #require(await fixture.background(mint: nil).open(state: .registered))
+        await model.load()
+
+        await model.open(other, source: "switch")
+        #expect(picturesVault == other.id)
+        await model.open(fixture.summary, source: "switch")
+
+        #expect(model.vault === background.vault)
+        #expect(picturesVault == fixture.id)
+    }
+
+    @Test("a vault model dropped without Switch vault gives its vault back")
+    func aDroppedModelReleasesItsVault() async throws {
+        let fixture = OpenerFixture()
+        fixture.snapshot.vaultOpened(fixture.summary)
+        var local: VaultSelectionViewModel? = shell(fixture, mint: TallyMint(), rows: [fixture.summary, other])
+        await local?.load()
+        #expect(fixture.shared.holds(fixture.id))
+
+        // Sign-in replaces the free path's model (`AuthRootView.route`).
+        local = nil
+        let account = shell(fixture, mint: TallyMint(), rows: [fixture.summary, other])
+        await account.load()
+        await account.chooseAgain()
+        #expect(!fixture.shared.holds(fixture.id))
+
+        await account.open(other, source: "select")
+        await account.open(fixture.summary, source: "select")
+        #expect(picturesVault == fixture.id)
+    }
+
     @Test("an expiry during the headless open starts no pass and lets the vault go")
     func expiryDuringTheHeadlessOpenStartsNoPass() async {
         let fixture = OpenerFixture()
