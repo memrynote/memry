@@ -14,6 +14,7 @@ import { detectPlatformFromUrl, extractHandleFromUrl } from './social-card-utils
 import { createLogger } from '@/lib/logger'
 import { useAISettingsContext } from '@/contexts/ai-settings-context'
 import { inboxService } from '@/services/inbox-service'
+import { quickCaptureService } from '@/services/quick-capture-service'
 import {
   ensureVoiceRecordingReady,
   getVoiceRecordingSettingsTarget
@@ -172,7 +173,7 @@ export function QuickCapture(): React.JSX.Element {
       }
 
       try {
-        const clipboardText = await window.api.quickCapture.getClipboard()
+        const clipboardText = await quickCaptureService.getClipboard()
         if (
           clipboardText?.trim() &&
           !clipboardText.includes('Error:') &&
@@ -522,7 +523,7 @@ export function QuickCapture(): React.JSX.Element {
 
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') window.api.quickCapture.close()
+      if (e.key === 'Escape') quickCaptureService.close()
     }
     window.addEventListener('keydown', handler)
     window.addEventListener('quick-capture:file-selected', handleFileSelected)
@@ -583,7 +584,7 @@ export function QuickCapture(): React.JSX.Element {
       )}
 
       {captureState === 'success' ? (
-        <CaptureSuccess onAutoClose={() => window.api.quickCapture.close()} />
+        <CaptureSuccess onAutoClose={quickCaptureService.close} />
       ) : captureState === 'capturing' && !value.trim() && hasAttachment ? (
         <div className="flex items-center gap-2.5 px-4 py-3.5">
           <Loader2 className="size-4 animate-spin text-accent-orange" />
@@ -602,7 +603,7 @@ export function QuickCapture(): React.JSX.Element {
                 setDuplicateMatch(null)
                 handleSubmit(true)
               }}
-              onClose={() => window.api.quickCapture.close()}
+              onClose={quickCaptureService.close}
             />
           ) : (
             <div
