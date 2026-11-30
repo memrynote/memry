@@ -44,7 +44,7 @@ use super::{Device, MIB, REL, Server, VAULT_ID, content, routes};
 
 /// A network the test switches; the drivers hear each change. Online at first.
 #[derive(Default)]
-struct Network {
+pub(super) struct Network {
     offline: AtomicBool,
     observers: Mutex<Vec<Arc<dyn ReachabilityObserver>>>,
 }

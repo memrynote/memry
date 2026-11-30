@@ -94,6 +94,10 @@ pub enum TransferError {
     /// for the next attempt.
     #[error("errors:attachment.diskFull")]
     DiskFull(#[source] io::Error),
+    /// `SupersededDownloadError`: the download's destination no longer wants
+    /// these bytes, so they were discarded before they landed.
+    #[error("the note no longer names this attachment")]
+    Superseded,
 }
 
 impl From<StreamError> for TransferError {
