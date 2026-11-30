@@ -85,7 +85,7 @@ struct WidgetSnapshotStoreTests {
         #expect(String(bytes: written, encoding: .utf8) == schemaOne)
         let object = try #require(try JSONSerialization.jsonObject(with: written) as? [String: Any])
         #expect(Set(object.keys) == [
-            "schema", "vaultId", "writtenAt", "features", "calendarWeekStartsOn", "accentHex", "showContent",
+            "schema", "vaultId", "writtenAt", "features", "calendarWeekStartsOn", "accentHex", "showContent"
         ])
         let features = try #require(object["features"] as? [String: Any])
         #expect(Set(features.keys) == ["inbox", "journal", "tasks", "calendar"])

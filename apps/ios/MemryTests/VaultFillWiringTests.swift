@@ -214,7 +214,7 @@ final class VaultFillWiringTests {
         NoRequestURLProtocol.reset()
         let model = VaultSelectionViewModel(
             registry: OneVault(id: vaultId),
-            opener: opener,
+            opener: SharedVaultOpener(inner: opener),
             mint: try CoreVaultFillerMint(session: session(), executor: executor),
             snapshot: LaunchSnapshot(
                 defaults: try #require(UserDefaults(suiteName: "fill-wiring-\(UUID().uuidString)"))

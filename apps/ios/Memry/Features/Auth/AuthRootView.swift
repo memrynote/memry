@@ -7,7 +7,9 @@ import SwiftUI
 // file reached its 400-line ceiling.
 
 struct AuthRootView: View {
-    @State private var startup: AuthStartup
+    /// The process's one root (`AppComposition`), which a background entry
+    /// may have started before this view existed.
+    let startup: AuthStartup
     @State private var unlock: RecoveryPhraseViewModel?
     @State private var link: DeviceLinkingViewModel?
     @State private var vaults: VaultSelectionViewModel?
@@ -35,10 +37,6 @@ struct AuthRootView: View {
     @State private var wantsSignIn = false
     /// The local vault's browse model, held so a re-render does not reopen it.
     @State private var localVaults: VaultSelectionViewModel?
-
-    init(emitter: CoreEventEmitter) {
-        _startup = State(initialValue: AuthStartup(emitter: emitter))
-    }
 
     var body: some View {
         Group {
@@ -122,7 +120,9 @@ struct AuthRootView: View {
             WelcomeView(onFinish: { welcomeSeen = true }, onSignIn: {
                 welcomeSeen = true
                 wantsSignIn = true
-                Telemetry.shared.track(.onboardingCompleted, surface: .onboarding, action: "returning", result: .success)
+                Telemetry.shared.track(
+                    .onboardingCompleted, surface: .onboarding, action: "returning", result: .success
+                )
             })
             #if DEBUG
             .onAppear { WidgetFixture.chooseLocalVault() }
@@ -135,7 +135,9 @@ struct AuthRootView: View {
                 },
                 onSync: {
                     wantsSignIn = true
-                    Telemetry.shared.track(.onboardingCompleted, surface: .onboarding, action: "returning", result: .success)
+                    Telemetry.shared.track(
+                        .onboardingCompleted, surface: .onboarding, action: "returning", result: .success
+                    )
                 }
             )
             #if DEBUG

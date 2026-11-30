@@ -72,7 +72,7 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
 /// `AuthStartup` an emitter, so no other call site *can* reach `consume()`.
 struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @State private var shell = ShellState()
+    private let shell = AppComposition.shared.shell
     private let pathChanged = NotificationCenter.default
         .publisher(for: PathReachability.attachmentPathChanged)
         .receive(on: DispatchQueue.main)
@@ -80,13 +80,14 @@ struct RootView: View {
     var body: some View {
         // T147. The scaffold is gone, and so is the `--spike-s3` branch that
         // stood beside it: this is the first build in which the app actually
-        // reaches the core. `AuthRootView` owns the composition — the
+        // reaches the core. `AppComposition` owns the composition — the
         // executor, the real `Keychain` and the real `URLSessionTransport`
-        // behind one `AuthSession` — over the emitter handed down from here.
+        // behind one `AuthSession` — once per process (#4934), and
+        // `AuthRootView` reads it.
         //
         // The router that puts unlock, vaults and notes after sign-in is still
         // phase C1's.
-        AuthRootView(emitter: shell.emitter)
+        AuthRootView(startup: AppComposition.shared.startup)
             // Above the content rather than over it: a notice that covered the
             // unlock screen would hide the thing it is asking the user to
             // come back to.
