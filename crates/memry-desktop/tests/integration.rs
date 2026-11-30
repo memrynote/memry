@@ -415,6 +415,8 @@ mod notes_apply_template;
 mod notes_create_template;
 #[path = "notes_folder_delete.rs"]
 mod notes_folder_delete;
+#[path = "notes_folder_delete_case_twins.rs"]
+mod notes_folder_delete_case_twins;
 #[path = "notes_folder_move.rs"]
 mod notes_folder_move;
 #[path = "notes_folder_move_spelling.rs"]
