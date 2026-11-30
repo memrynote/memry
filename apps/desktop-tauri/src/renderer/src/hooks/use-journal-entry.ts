@@ -28,14 +28,10 @@ import {
   onJournalEventsDropped
 } from '@/services/journal-service'
 import { subscribeToEvents } from '@/services/tauri-event'
-import { getTemplate, type Template } from '@/services/templates-service'
+import { getTemplate } from '@/services/templates-service'
 import { addDays, formatDateToISO, parseISODate } from '@/lib/journal-utils'
 import { resolveJournalTemplateId } from '@/lib/journal-template-resolution'
-import { resolveRandomLines } from '@/lib/journal-random-line'
-import {
-  applyJournalTemplate as applyTemplateTokens,
-  type AppliedJournalTemplate
-} from '@memry/domain-notes/journal'
+import { journalTemplateSeed } from '@/lib/journal-template-seed'
 import {
   journalKeys,
   ENTRY_STALE_TIME,
@@ -45,7 +41,6 @@ import {
 } from './journal-query-keys'
 import { mergeInlineTagEdits, type InlineTagEdit } from './use-inline-tag-edits'
 import { getI18n } from 'react-i18next'
-import { notesService } from '@/services/notes-service'
 
 const log = createLogger('Hook:JournalEntry')
 
@@ -114,29 +109,6 @@ function hasLeftVault(lifecycle: VaultWorkspaceLifecycle | null, vaultScope: str
   if (pending && pending.path !== vaultScope) return true
   const openPath = getCachedVaultStatus()?.path ?? null
   return openPath !== null && openPath !== vaultScope
-}
-
-/**
- * Seed text for a day from its template. The token substitution is
- * `@memry/domain-notes/journal`'s, shared with the iOS core through vectors;
- * only the locale formatting (`Intl`) happens here.
- */
-function applyJournalTemplate(template: Template, date: string): AppliedJournalTemplate {
-  const locale = getI18n().language || 'en-US'
-  const dateObj = parseISODate(date)
-  return applyTemplateTokens(template, date, {
-    longDate: new Intl.DateTimeFormat(locale, {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    }).format(dateObj),
-    time: new Intl.DateTimeFormat(locale, {
-      hour: 'numeric',
-      minute: '2-digit'
-    }).format(new Date()),
-    dayOfWeek: new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(dateObj)
-  })
 }
 
 export interface UseJournalEntryResult {
@@ -468,14 +440,9 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         if (!template) return
         if (cancelled || currentDateRef.current !== date) return
 
-        const content = await resolveRandomLines(template.content, async (title) => {
-          const target = await notesService.resolveByTitle(title)
-          if (!target) return null
-          return (await notesService.get(target.id))?.content ?? null
-        })
+        const applied = await journalTemplateSeed(template, date)
         if (cancelled || currentDateRef.current !== date) return
 
-        const applied = applyJournalTemplate({ ...template, content }, date)
         const createdEntry = await journalService
           .createEntry({
             date,
@@ -838,15 +805,19 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     }
   }, [date, lifecycle, vaultScope])
 
-  // External update subscriptions
+  // External update subscriptions. No editor holds a day other than the open
+  // one, so its cached entry (the adjacent-day prefetch included) takes main's
+  // write as is: "Move to journal day" writes tomorrow while today is open.
   useEffect(() => {
     const onCreated = (event: JournalEntryCreatedEvent): void => {
-      if (event.date === currentDateRef.current) {
-        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-      }
+      queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
     }
 
     const onUpdated = (event: JournalEntryUpdatedEvent): void => {
+      if (event.date !== currentDateRef.current) {
+        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+        return
+      }
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- journal event payload carries an optional source tag outside the declared event type
       const isExternal = (event as { source?: string }).source === 'external'
 
@@ -882,7 +853,10 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     }
 
     const onDeleted = (event: JournalEntryDeletedEvent): void => {
-      if (event.date !== currentDateRef.current) return
+      if (event.date !== currentDateRef.current) {
+        queryClient.setQueryData(journalKeys.entry(event.date), null)
+        return
+      }
       // Typing not saved yet is newer than the delete: a Turn into notes that deleted the day
       // after its flush (`use-vault-notices`), or a delete from another device. Its save makes
       // the day again with the editor's text rather than drop it. A delete this page asked for

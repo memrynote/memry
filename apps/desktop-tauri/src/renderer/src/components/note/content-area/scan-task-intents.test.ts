@@ -590,4 +590,23 @@ describe('analyzeTaskIntents', () => {
       expect(result.draftTaskBlock).toEqual({ blockId: 'd1', title: 'Call Ana' })
     })
   })
+
+  describe('canceled checkboxes', () => {
+    it('never offers a canceled checkbox for conversion', () => {
+      const canceled = {
+        ...cl('c1', 'Old errand'),
+        props: { canceled: true }
+      }
+      const emptyCanceled = {
+        ...cl('c2', ''),
+        props: { canceled: true }
+      }
+
+      const result = analyzeTaskIntents([canceled, emptyCanceled], new Set())
+
+      expect(result.standaloneCandidate).toBeNull()
+      expect(result.subtaskCandidate).toBeNull()
+      expect(result.emptyCheckbox).toBeNull()
+    })
+  })
 })
