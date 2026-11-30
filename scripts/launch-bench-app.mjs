@@ -33,7 +33,12 @@ export async function quit(app) {
     app.child.kill('SIGTERM')
   }
   const timedOut = Symbol('timeout')
-  const outcome = await Promise.race([app.exited, delay(QUIT_DEADLINE_MS).then(() => timedOut)])
+  // Cleared once the app exits, so a pending deadline never keeps the bench process alive.
+  const deadline = new AbortController()
+  const outcome = await Promise.race([
+    app.exited,
+    delay(QUIT_DEADLINE_MS, timedOut, { signal: deadline.signal })
+  ]).finally(() => deadline.abort())
   if (outcome !== timedOut) {
     return null
   }
