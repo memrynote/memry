@@ -55,6 +55,7 @@ struct TasksWidgetView: View {
                 Text(TasksCopy.allCaughtUp)
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
+                    .layoutPriority(2)
             }
             if isToday {
                 TaskWidgetProgressFooter(

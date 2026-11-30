@@ -114,7 +114,7 @@ struct TaskWidgetProgressFooter: View {
             Text(TasksCopy.todayProgress(done: done, total: total))
                 .font(Tokens.Typography.caption.font)
                 .foregroundStyle(Tokens.Text.secondary.color)
-                .lineLimit(1)
+                .lineLimit(isStacked ? 2 : 1)
                 .layoutPriority(1)
         }
         .accessibilityElement(children: .combine)
