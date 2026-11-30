@@ -259,9 +259,19 @@ final class BlockTextView: UITextView {
     /// what Insert kept.
     private(set) var cameraScanning = false
     /// Scan Text was asked for and the camera has shown nothing yet. The
-    /// block edits as usual until the first preview starts the scan; the
-    /// camera's end or the caret leaving drops the request.
+    /// block edits as usual until the first preview starts the scan. The
+    /// caret leaving, the keys coming back or marked text without camera
+    /// access drop the request (`dropCameraRequest`): an input method's
+    /// composition after it is typing, never a preview (VERIFY-6134).
     private var cameraAsked = false
+    /// Camera access is granted. No preview can come without it.
+    var cameraAuthorized: () -> Bool = { SystemCaptureAuthorization().status() == .authorized }
+    /// The request ended with no preview.
+    var cameraRequestDropped: (() -> Void)?
+    /// The keyboard observers of a pending request, and whether the keys hid
+    /// since it was made.
+    private var keysWatch: [NSObjectProtocol] = []
+    private var keysHid = false
     /// Before the scan: the typing it commits goes as its own undo step.
     var cameraScanStarts: (() -> Void)?
     /// The scan ended, its preview gone: the text Insert kept, empty for none.
@@ -279,7 +289,38 @@ final class BlockTextView: UITextView {
 
     /// The scan asked for without the camera, which the Simulator has none of.
     func beginCameraScan() {
-        if !cameraScanning { cameraAsked = true }
+        guard !cameraScanning, !cameraAsked else { return }
+        cameraAsked = true
+        // UIKit's camera ends as the keys hide (`_keyboardAboutToHide:`), so
+        // keys showing again after that end a request it never answered.
+        keysWatch = [UIResponder.keyboardWillHideNotification, UIResponder.keyboardWillShowNotification].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let showing = note.name == UIResponder.keyboardWillShowNotification
+                MainActor.assumeIsolated { self?.keysMoved(showing: showing) }
+            }
+        }
+    }
+
+    private func keysMoved(showing: Bool) {
+        if !showing {
+            keysHid = true
+        } else if keysHid {
+            dropCameraRequest()
+        }
+    }
+
+    /// The request is over: the camera's first preview came, or none will.
+    private func endCameraRequest() {
+        cameraAsked = false
+        keysHid = false
+        keysWatch.forEach(NotificationCenter.default.removeObserver)
+        keysWatch = []
+    }
+
+    private func dropCameraRequest() {
+        guard cameraAsked else { return }
+        endCameraRequest()
+        cameraRequestDropped?()
     }
 
     override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
@@ -296,14 +337,15 @@ final class BlockTextView: UITextView {
     /// before the preview changes it.
     private func cameraPreviewArrives() {
         guard cameraAsked else { return }
-        cameraAsked = false
+        guard cameraAuthorized() else { return dropCameraRequest() }
+        endCameraRequest()
         cameraScanStarts?()
         beforeScan = (NSAttributedString(attributedString: attributedText ?? NSAttributedString()), selectedRange)
         cameraScanning = true
     }
 
     override func unmarkText() {
-        cameraAsked = false
+        if cameraAsked { endCameraRequest() }
         guard cameraScanning, !droppingPreview else { return super.unmarkText() }
         endCameraScan(keeping: markedTextRange.flatMap { text(in: $0) } ?? "")
     }
@@ -317,7 +359,7 @@ final class BlockTextView: UITextView {
 
     /// Ahead of UIKit's own resign, which keeps marked text as typed.
     override func resignFirstResponder() -> Bool {
-        cameraAsked = false
+        dropCameraRequest()
         if cameraScanning { endCameraScan(keeping: "") }
         return super.resignFirstResponder()
     }
@@ -496,6 +538,10 @@ final class BlockField: NSObject, UITextViewDelegate, UIGestureRecognizerDelegat
         }
         textView.cameraScanEnded = { [weak self] kept in
             self?.cameraScanEnded(keeping: kept)
+        }
+        textView.cameraRequestDropped = { [weak self] in
+            guard let self else { return }
+            self.session?.cameraRequestDropped(in: self)
         }
         let undo = textView.editorUndo
         undo.typing = { [weak textView] in textView?.typingUndo }

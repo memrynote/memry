@@ -32,9 +32,6 @@ final class JournalDayPageModel {
     /// The first line's Return made a block that has yet to take the caret:
     /// the field stays, hidden and holding the caret, until it does.
     private(set) var handingOff = false
-    /// Each Scan text asked of an empty day: its first line's field takes
-    /// the caret and starts the camera (`JournalDayFirstLine`).
-    private(set) var firstLineScans = 0
     private var seedChecked = false
     /// The page's first read, which the neighbour prefetch and the shown
     /// day's refresh share. Not either caller's task, so the shown day asks
@@ -146,10 +143,11 @@ final class JournalDayPageModel {
     /// `editDay`, which creates the day (D2). The block editor takes over
     /// once the re-read draws the new block. A line written after it goes
     /// at the end. `carrying` hands the new block the keys typed after the
-    /// line's Return, as it takes the caret (#4705).
+    /// line's Return, as it takes the caret (#4705). `id` is the new block's.
     @discardableResult
-    func writeFirstLine(_ text: String, carrying draft: JournalFirstLineDraft? = nil) async -> Bool {
-        let id = UUID().uuidString.lowercased()
+    func writeFirstLine(
+        _ text: String, carrying draft: JournalFirstLineDraft? = nil, id: String = UUID().uuidString.lowercased()
+    ) async -> Bool {
         let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: text, newBlockId: id)
         do {
             _ = try await bridge.edit(noteId: read.route.id, edit)
@@ -177,12 +175,40 @@ final class JournalDayPageModel {
     /// Scan text into this day (#6120): the caret goes to the body's end,
     /// in a new empty line unless the last one is empty, and the system's
     /// camera input starts there. A line made for it goes again when the
-    /// scan puts nothing in it (`EditorSession.scanLine`). An empty day
-    /// scans into its first line's field instead (`firstLineScans`), so the
-    /// day is made only by the text Insert keeps.
+    /// scan puts nothing in it (`EditorSession.scanLine`). The camera runs
+    /// only in a block, so an empty day gets its entry with that line, and
+    /// loses both when the scan ends without Insert (VERIFY-6134): never in
+    /// the first line's field, which would take the preview as typing.
     func scanText() async {
-        if read.blocks.isEmpty { return firstLineScans += 1 }
-        await editor.focusBody(in: read.blocks, atEnd: true, scanning: true)
+        guard read.blocks.isEmpty else {
+            await editor.focusBody(in: read.blocks, atEnd: true, scanning: true)
+            return await read.reload()
+        }
+        let id = UUID().uuidString.lowercased()
+        let session = editor.session
+        session.scanOnFocus = id
+        session.scanLine = id
+        session.scanLineRemoved = { [weak self] in await self?.deleteDayMadeForScan() }
+        // Asked before the line exists, so its row takes the caret as it is
+        // first drawn, by whichever re-read draws it.
+        session.focus(id)
+        guard await writeFirstLine("", id: id) else {
+            session.scanOnFocus = nil
+            session.scanLine = nil
+            return
+        }
+    }
+
+    /// The entry `scanText` made for an empty day, deleted once its line
+    /// went again: the day has nothing else, so it ends with no entry, as
+    /// before the scan.
+    private func deleteDayMadeForScan() async {
+        let store = bridge.store
+        guard let day = store.cachedDay(date), day.tags.isEmpty, day.aliases.isEmpty, day.properties.isEmpty,
+              (try? await bridge.blocks(id: read.route.id))?.isEmpty == true
+        else { return }
+        let date = date
+        await store.perform(date: date) { try $0.deleteDay(date: date) }
         await read.reload()
     }
 }

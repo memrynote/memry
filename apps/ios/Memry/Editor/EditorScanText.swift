@@ -79,8 +79,7 @@ extension EditorSession {
         let lines = paragraphs
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        let made = scanLine == target?.blockId ? scanLine : nil
-        scanLine = nil
+        let made = takeScanLine(target?.blockId)
         guard !lines.isEmpty else { return removeEmptyLine(made) }
         // Typing before the scan is its own step: undo takes back the scan only.
         if let row = target.flatMap({ drawnRow($0.blockId) }) { commit(row) }
@@ -123,17 +122,32 @@ extension EditorSession {
         }
     }
 
-    /// Deletes `blockId` while it is still an empty paragraph, as no step of
+    /// A Scan Text asked of `field` ended with no preview: the camera never
+    /// opened or read nothing. The empty line made for it goes again.
+    func cameraRequestDropped(in field: BlockField) {
+        removeEmptyLine(takeScanLine(field.blockId))
+    }
+
+    /// `scanLine` when it is `blockId`, with what goes after it. Spent
+    /// either way.
+    private func takeScanLine(_ blockId: String?) -> (id: String, removed: (@MainActor () async -> Void)?)? {
+        let line = scanLine.flatMap { $0 == blockId ? ($0, scanLineRemoved) : nil }
+        scanLine = nil
+        return line
+    }
+
+    /// Deletes the line while it is still an empty paragraph, as no step of
     /// the history: it was made for a scan that put nothing in it.
-    private func removeEmptyLine(_ blockId: String?) {
-        guard let blockId else { return }
+    private func removeEmptyLine(_ line: (id: String, removed: (@MainActor () async -> Void)?)?) {
+        guard let line else { return }
         enqueue { [weak self] in
-            guard let self, let model = self.model, self.drawnRow(blockId)?.dirty != true,
-                  let block = self.blocks().first(where: { $0.id == blockId }),
+            guard let self, let model = self.model, self.drawnRow(line.id)?.dirty != true,
+                  let block = self.blocks().first(where: { $0.id == line.id }),
                   block.kind == "paragraph", block.inline.allSatisfy(\.text.isEmpty)
             else { return }
-            await model.delete(blockId)
+            await model.delete(line.id)
             await self.didChange()
+            await line.removed?()
         }
     }
 

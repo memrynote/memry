@@ -1,94 +1,203 @@
 //
 //  JournalScanTextTests.swift
-//  #6120, REVIEW-6134: Scan text into a journal day writes the day only
-//  through Insert. A Cancel leaves the day as it was: no entry made for an
-//  empty day, no empty line left at the end of one with text.
+//  #6120, REVIEW-6134, VERIFY-6134: Scan text into a journal day, on a real
+//  day page in a window. The camera runs only in a block
+//  (`BlockTextView`), an empty day's too, and the day is written only
+//  through Insert. A scan that ends any other way leaves the day as it
+//  was: no entry made for an empty day, no empty line left at the end of
+//  one with text.
 //
 
 import Foundation
 import MemryCore
+import SwiftUI
 import Testing
 import UIKit
 
 @testable import Memry
 
-@MainActor
-@Suite("Journal Scan text", .serialized)
-struct JournalScanTextTests {
-    private func page(_ vault: JournalTestVault) -> JournalDayPageModel {
-        let context = JournalVaultContext(
-            reader: CoreNotesReader(vault: vault.vault, executor: CoreExecutor()),
-            filler: nil, writer: nil, editor: nil, metadataWriter: nil, search: nil, noteTasks: nil
-        )
-        vault.store.context = context
-        let page = JournalDayPageModel(store: vault.store, date: JournalTestVault.today, context: context)
-        page.editor.session.model = page.editor
-        page.editor.session.reload = { await page.read.reload() }
-        page.editor.session.blocks = { page.read.blocks }
-        return page
-    }
-
-    private func body(_ page: JournalDayPageModel) async throws -> [String] {
-        let blocks = try await page.bridge.blocks(id: page.read.route.id) ?? []
-        return blocks.map { $0.inline.map(\.text).joined() }
-    }
-
-    /// Every queued write landed, including ones a write queued.
-    private func settle(_ session: EditorSession) async {
-        var last: Task<Void, Never>?
-        while let tail = session.tail, tail != last {
-            last = tail
-            await tail.value
+extension KeyWindowSuites {
+    @MainActor
+    @Suite("Journal Scan text", .serialized)
+    struct JournalScanTextTests {
+        private struct Day {
+            let vault: JournalTestVault
+            let page: JournalDayPageModel
+            let window: UIWindow
+            @MainActor var session: EditorSession { page.editor.session }
         }
-    }
 
-    @Test func scan_text_on_an_empty_day_makes_no_entry() async throws {
-        let vault = try JournalTestVault()
-        let page = page(vault)
-        await page.load()
+        /// Today's page in a window, its body holding `text` when given.
+        private func open(_ text: String? = nil) async throws -> Day {
+            let vault = try JournalTestVault()
+            let context = JournalVaultContext(
+                reader: CoreNotesReader(vault: vault.vault, executor: CoreExecutor()),
+                filler: nil, writer: nil, editor: nil, metadataWriter: nil, search: nil, noteTasks: nil
+            )
+            vault.store.context = context
+            await vault.store.loadDay(JournalTestVault.today)
+            let page = JournalDayPageModel(store: vault.store, date: JournalTestVault.today, context: context)
+            await page.load()
+            if let text { #expect(await page.writeFirstLine(text)) }
+            let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: JournalDayPage(
+                store: vault.store, date: JournalTestVault.today, model: page, isShown: true, open: { _ in },
+                titleCollapsed: .constant(false), fog: .constant(nil)
+            ))
+            window.makeKeyAndVisible()
+            // The page drawn and its first reads done, as when its menu is tapped.
+            await until { !views(UITextView.self, in: window).isEmpty }
+            return Day(vault: vault, page: page, window: window)
+        }
 
-        await page.scanText()
+        private func views<T: UIView>(_ type: T.Type, in window: UIWindow) -> [T] {
+            func all(_ view: UIView) -> [T] { ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+            return window.rootViewController?.view.map(all) ?? []
+        }
 
-        #expect(page.firstLineScans == 1, "the first line's field takes the scan")
-        #expect(vault.store.cachedDay(JournalTestVault.today) == nil)
-        #expect(try await body(page).isEmpty)
-    }
+        private func until(_ condition: () -> Bool) async {
+            for _ in 0 ..< 300 where !condition() {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
 
-    @Test(arguments: [true, false])
-    func scan_text_on_a_day_with_text_adds_only_what_insert_keeps(inserting: Bool) async throws {
-        let vault = try JournalTestVault()
-        let page = page(vault)
-        await page.load()
-        #expect(await page.writeFirstLine("hello"))
+        /// Scan text from the day's menu: the block that takes the caret,
+        /// with the camera asked of it as UIKit's `captureTextFromCamera`
+        /// asks (the Simulator has no camera).
+        private func scan(_ day: Day) async throws -> BlockTextView {
+            await day.page.scanText()
+            await until { views(BlockTextView.self, in: day.window).contains { $0.isFirstResponder } }
+            let block = try #require(
+                views(BlockTextView.self, in: day.window).first { $0.isFirstResponder },
+                "no block took the caret for the scan"
+            )
+            #expect(
+                !views(UITextView.self, in: day.window).contains { !($0 is BlockTextView) },
+                "the empty day's first line field is drawn"
+            )
+            block.cameraAuthorized = { true }
+            block.beginCameraScan()
+            return block
+        }
 
-        await page.scanText()
-        let session = page.editor.session
-        let lineId = try #require(session.scanOnFocus)
-        let line = try #require(page.read.blocks.first { $0.id == lineId })
-        #expect(try await body(page) == ["hello", ""], "the camera opens in a new line")
+        private func preview(_ view: BlockTextView, _ text: String) {
+            view.setMarkedText(text, selectedRange: NSRange(location: (text as NSString).length, length: 0))
+        }
 
-        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
-        let field = BlockField(block: line, session: session, style: style, alignment: .natural)
-        field.render()
-        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene)
-        defer { window.isHidden = true }
-        window.frame = CGRect(x: 0, y: 0, width: 400, height: 200)
-        window.rootViewController = UIViewController()
-        field.textView.delegate = field
-        field.textView.frame = CGRect(x: 0, y: 40, width: 400, height: 60)
-        window.rootViewController?.view.addSubview(field.textView)
-        window.makeKeyAndVisible()
-        #expect(field.textView.becomeFirstResponder())
+        /// Cancel: UIKit empties the preview, then ends the scan.
+        private func cancel(_ view: BlockTextView) {
+            view.setMarkedText("", selectedRange: NSRange())
+            view.unmarkText()
+        }
 
-        // The Simulator has no camera: the scan starts as UIKit's would.
-        field.textView.beginCameraScan()
-        field.textView.setMarkedText("Total", selectedRange: NSRange(location: 5, length: 0))
-        if !inserting { field.textView.setMarkedText("", selectedRange: NSRange()) }
-        field.textView.unmarkText()
-        await settle(session)
+        private func blocks(_ day: Day) async -> [Block] {
+            (try? await day.page.bridge.blocks(id: day.page.read.route.id)) ?? []
+        }
 
-        #expect(try await body(page) == (inserting ? ["hello", "Total"] : ["hello"]))
-        #expect(session.history.undoable.count == (inserting ? 1 : 0))
+        private func stored(_ day: Day) async -> [String] {
+            await blocks(day).map { $0.inline.map(\.text).joined() }
+        }
+
+        private func expectStored(_ day: Day, _ body: [String]) async {
+            for _ in 0 ..< 300 where await stored(day) != body {
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+            #expect(await stored(day) == body)
+        }
+
+        /// The day has no entry: none read, and none marked on the rail.
+        private func expectNoEntry(_ day: Day) async {
+            await until { day.vault.store.cachedDay(JournalTestVault.today) == nil }
+            #expect(day.vault.store.cachedDay(JournalTestVault.today) == nil, "the scan left an entry")
+            let month = await day.vault.store.loadMonth(year: 2099, month: 6)
+            #expect(month?.days.first { $0.date == JournalTestVault.today }?.hasEntry == false)
+            #expect(await stored(day).isEmpty)
+        }
+
+        enum Ending: String, CaseIterable {
+            /// UIKit's Cancel, its preview emptied first.
+            case cancel
+            /// The caret leaves the block (B1): UIKit's own resign keeps
+            /// marked text, so the block ends the scan first.
+            case resign
+            /// The app resigns, then goes to the background (B4); UIKit
+            /// cancels the camera after.
+            case background
+        }
+
+        /// VERIFY-6134 B1, B2, B4: an empty day's preview is never written,
+        /// a newline in it included, and a scan that ends without Insert
+        /// leaves the day without an entry.
+        @Test(.timeLimit(.minutes(1)), arguments: Ending.allCases)
+        func an_empty_day_scans_in_a_block_and_keeps_no_entry_without_insert(ending: Ending) async throws {
+            let day = try await open()
+            defer { day.window.isHidden = true }
+            let view = try await scan(day)
+            #expect(await stored(day) == [""], "the camera opens in the day's one empty line")
+
+            preview(view, "Total\nmilk")
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(await stored(day) == [""], "the preview reached the day")
+            switch ending {
+            case .cancel:
+                cancel(view)
+            case .resign:
+                #expect(view.resignFirstResponder())
+            case .background:
+                NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+                NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+                try await Task.sleep(for: .milliseconds(100))
+                #expect(await stored(day) == [""], "leaving the app wrote the preview")
+                cancel(view)
+            }
+
+            await expectNoEntry(day)
+        }
+
+        /// VERIFY-6134 B3: several lines on an empty day are literal
+        /// paragraphs, one undo step, as in any block.
+        @Test(.timeLimit(.minutes(1)))
+        func insert_on_an_empty_day_writes_literal_paragraphs_as_one_undo_step() async throws {
+            let day = try await open()
+            defer { day.window.isHidden = true }
+            let view = try await scan(day)
+
+            preview(view, "Total\n- milk\n# head")
+            view.unmarkText()
+
+            await expectStored(day, ["Total", "- milk", "# head"])
+            #expect(await blocks(day).map(\.kind) == ["paragraph", "paragraph", "paragraph"])
+            #expect(day.session.history.undoable.count == 1)
+            #expect(day.vault.store.cachedDay(JournalTestVault.today) != nil)
+        }
+
+        /// VERIFY-6134 C: a request the camera never answered, ended by the
+        /// caret leaving, takes back the line made for it.
+        @Test(.timeLimit(.minutes(1)), arguments: ["hello", nil] as [String?])
+        func a_scan_that_ends_with_no_preview_leaves_the_day_as_it_was(text: String?) async throws {
+            let day = try await open(text)
+            defer { day.window.isHidden = true }
+            let view = try await scan(day)
+            #expect(await stored(day) == (text.map { [$0, ""] } ?? [""]))
+
+            #expect(view.resignFirstResponder())
+
+            if let text { await expectStored(day, [text]) } else { await expectNoEntry(day) }
+        }
+
+        @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+        func scan_text_on_a_day_with_text_adds_only_what_insert_keeps(inserting: Bool) async throws {
+            let day = try await open("hello")
+            defer { day.window.isHidden = true }
+            let view = try await scan(day)
+            #expect(await stored(day) == ["hello", ""], "the camera opens in a new line")
+
+            preview(view, "Total")
+            if inserting { view.unmarkText() } else { cancel(view) }
+
+            await expectStored(day, inserting ? ["hello", "Total"] : ["hello"])
+            #expect(day.session.history.undoable.count == (inserting ? 1 : 0))
+        }
     }
 }

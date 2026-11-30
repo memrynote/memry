@@ -45,10 +45,12 @@ struct CameraTextCaptureTests {
         #expect(!CameraTextCapture.isAvailable, "every Scan text entry point hides on the Simulator")
     }
 
-    // MARK: Starting in a SwiftUI field (Quick Capture, the Inbox, a day's first line)
+    // MARK: Starting in a SwiftUI field (Quick Capture, the Inbox)
 
     private final class Started {
         var views: [UIView] = []
+        /// Each look for the caret's field, the first for the one before the tap.
+        var looks = 0
     }
 
     private func window(_ count: Int) throws -> (UIWindow, [UITextView]) {
@@ -77,10 +79,22 @@ struct CameraTextCaptureTests {
 
         let start = Task {
             await CameraTextCapture.startInFirstResponder(
-                wasFocused: false, window: { window }, checker: checker, start: { started.views.append($0) }
+                wasFocused: false,
+                window: {
+                    started.looks += 1
+                    return window
+                },
+                checker: checker,
+                start: { started.views.append($0) }
             )
         }
-        try await Task.sleep(for: .milliseconds(120))
+        // VERIFY-6134: it looked twice while the field that held the caret
+        // still held it, so only the guard kept the scan from starting there.
+        for _ in 0 ..< 100 where started.looks < 3 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(started.looks >= 3)
+        #expect(fields[0].isFirstResponder)
         #expect(started.views.isEmpty)
         #expect(fields[1].becomeFirstResponder())
         await start.value

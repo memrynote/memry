@@ -52,8 +52,14 @@ final class EditorSession {
     /// the next block that takes the caret, whichever it is.
     @ObservationIgnored var scanOnFocus: String?
     /// The empty line `focusBody` made for that scan, taken back out when
-    /// the scan puts nothing in it (`insertScannedText`).
-    @ObservationIgnored var scanLine: String?
+    /// the scan puts nothing in it (`insertScannedText`,
+    /// `cameraRequestDropped`).
+    @ObservationIgnored var scanLine: String? {
+        didSet { if scanLine != oldValue { scanLineRemoved = nil } }
+    }
+    /// Runs once `scanLine` is taken back out: a journal day made for the
+    /// scan goes with it (`JournalDayPageModel.scanText`).
+    @ObservationIgnored var scanLineRemoved: (@MainActor () async -> Void)?
     /// Uploads files dropped on a block, each into a block after it (#4357),
     /// through the pickers' path. `nil` where `attach` is: no drop is taken.
     @ObservationIgnored var attachDropped: (([NSItemProvider], _ after: String) -> Void)?

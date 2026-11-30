@@ -62,6 +62,8 @@ struct EditorCameraScanTests {
         window.rootViewController?.view.addSubview(field.textView)
         window.makeKeyAndVisible()
         #expect(field.textView.becomeFirstResponder())
+        // Camera access granted, as a preview needs; the Simulator's is not.
+        field.textView.cameraAuthorized = { true }
         field.textView.selectedRange = NSRange(location: caret ?? (text as NSString).length, length: 0)
         let read = try #require(try await reader.blocks(id: noteId))
         session.blocks = { read }
@@ -323,8 +325,46 @@ struct EditorCameraScanTests {
         #expect(try await texts(fix) == ["see mo"])
     }
 
-    // MARK: Starting it
+    enum Unanswered: String, CaseIterable {
+        /// Don't Allow on the camera's permission prompt: no preview can come.
+        case notAuthorized
+        /// The camera closed with nothing read and the keys came back.
+        case keysCameBack
+    }
 
+    /// VERIFY-6134 A: a Scan Text the camera never answered leaves the
+    /// block's next input method composition typing as usual, written as
+    /// typed, in one undo step.
+    @Test(arguments: Unanswered.allCases)
+    func a_composition_after_an_unanswered_scan_is_typing(unanswered: Unanswered) async throws {
+        let fix = try await fixture("see ")
+        defer { fix.window.isHidden = true }
+        fix.view.beginCameraScan()
+        switch unanswered {
+        case .notAuthorized:
+            fix.view.cameraAuthorized = { false }
+        case .keysCameBack:
+            NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
+            NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
+        }
+
+        fix.view.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
+        fix.view.insertText("你")
+        #expect(!fix.view.cameraScanning)
+        fix.view.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0))
+        fix.view.unmarkText()
+        #expect(fix.view.resignFirstResponder())
+        await settle(fix.session)
+
+        #expect(try await texts(fix) == ["see 你か"])
+        #expect(fix.view.markedTextRange == nil)
+        #expect(fix.session.history.undoable.count == 1, "the typing is one step, no Scan text step")
+    }
+}
+
+// MARK: Starting it
+
+extension EditorCameraScanTests {
     /// The paperclip's, the `+` grid's and the slash menu's Scan text: no
     /// picker, no sheet; the Simulator, with no camera input, starts nothing.
     @Test func scan_text_opens_no_picker_and_writes_nothing_without_a_camera() async throws {
