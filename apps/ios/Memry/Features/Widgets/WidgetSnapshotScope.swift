@@ -6,14 +6,16 @@ import SwiftUI
 // opens, when the scene leaves the foreground, after a sync pass settles,
 // when a module switch, the content switch or the accent changes, and when
 // the day or the time zone changes. The vault's widget action host (#4932)
-// lives beside the writer and applies the outbox before each write and when
-// the scene becomes active.
+// lives beside the writer: it opens once the vault's first sync is done, then
+// applies the outbox before each write and when the scene becomes active.
 
 private struct WidgetSnapshotScope: ViewModifier {
     let vault: Vault
     let secureStore: (any SecureStore)?
+    let filler: (any VaultFilling)?
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.firstSyncPending) private var firstSyncPending
     @State private var writer: WidgetSnapshotWriter?
     @State private var host: WidgetActionHost?
     @State private var local = LocalSettings.shared
@@ -23,9 +25,7 @@ private struct WidgetSnapshotScope: ViewModifier {
         content
             .task(id: vault.id()) { await attach() }
             .onChange(of: scenePhase) { old, new in
-                if new == .active, let host, let writer {
-                    Task { if await host.drain() > 0 { writer.request() } }
-                }
+                if new == .active, let host { Task { await host.apply() } }
                 guard old == .active, new != .active, let writer else { return }
                 // The write finishes even when the app is suspended next.
                 let end = ExchangeHold.application(named: "widget-snapshot").begin()
@@ -33,6 +33,9 @@ private struct WidgetSnapshotScope: ViewModifier {
                     await writer.write()
                     end()
                 }
+            }
+            .onChange(of: firstSyncPending) { _, pending in
+                if !pending, let host { Task { await host.open() } }
             }
             .onChange(of: local.enabledFeatures) { writer?.request() }
             .onChange(of: local.widgetContent) { writer?.request() }
@@ -69,10 +72,12 @@ private struct WidgetSnapshotScope: ViewModifier {
     /// A vault whose tasks will not open applies nothing; its actions wait.
     private func attachHost(to writer: WidgetSnapshotWriter, secureStore: any SecureStore) {
         do {
-            let host = try WidgetActionHost(vaultId: vault.id(), tasks: vault.tasks(store: secureStore))
+            let host = try WidgetActionHost(vaultId: vault.id(), tasks: vault.tasks(store: secureStore), filler: filler)
             self.host = host
             WidgetActionHost.current = host
+            host.requestWrite = { [weak writer] in writer?.request() }
             writer.prepare = { await host.drain() }
+            if !firstSyncPending { Task { await host.open() } }
         } catch {
             Log.storage.error("the widget outbox has no host", .code(ErrorMapping.userFacing(error).code))
         }
@@ -91,7 +96,7 @@ extension WidgetSnapshotWriter {
 }
 
 extension View {
-    func widgetSnapshots(vault: Vault, secureStore: (any SecureStore)?) -> some View {
-        modifier(WidgetSnapshotScope(vault: vault, secureStore: secureStore))
+    func widgetSnapshots(vault: Vault, secureStore: (any SecureStore)?, filler: (any VaultFilling)?) -> some View {
+        modifier(WidgetSnapshotScope(vault: vault, secureStore: secureStore, filler: filler))
     }
 }

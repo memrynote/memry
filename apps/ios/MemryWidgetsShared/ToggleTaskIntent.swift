@@ -44,7 +44,8 @@ struct ToggleTaskIntent: AppIntent {
             createdAt: now,
             kind: done ? .completeTask : .reopenTask,
             taskId: taskId,
-            localNow: TaskDates.localInstant(now)
+            localNow: TaskDates.localInstant(now),
+            order: .current()
         )
         await Self.toggle(action, files: .shared, host: Self.host)
         return .result()

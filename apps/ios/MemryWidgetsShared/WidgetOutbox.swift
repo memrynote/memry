@@ -9,7 +9,8 @@ import os
 // One file per action, `<id>.json`, written the way snapshot files are: whole
 // files only, at the vault's protection class, out of backups. The fields are
 // a shipped format: an action this build writes replays on every later build.
-// A field is added optional-with-default; any other change bumps `schema`.
+// A field is added optional-with-default (`order`); any other change bumps
+// `schema`.
 // `WidgetSnapshotStore.clear()` removes the outbox with the folder.
 
 /// One widget tap.
@@ -36,9 +37,31 @@ struct WidgetAction: Codable, Equatable, Sendable {
     /// The local wall clock of the tap, `YYYY-MM-DDTHH:MM:SS`, as the core's
     /// `complete(id:localNow:)` takes it.
     var localNow: String
+    /// Orders taps within one boot whatever the wall clock does. Absent from
+    /// files written before it, and when the boot session cannot be read.
+    var order: Order?
+
+    /// A boot session and a clock that only moves forward within it.
+    struct Order: Codable, Equatable, Sendable {
+        /// `kern.bootsessionuuid`: new on every boot.
+        var boot: String
+        /// `mach_continuous_time()`, which counts through sleep.
+        var tick: UInt64
+
+        /// Now, or nil when the boot session cannot be read.
+        static func current() -> Order? {
+            var size = 0
+            guard sysctlbyname("kern.bootsessionuuid", nil, &size, nil, 0) == 0, size > 1 else { return nil }
+            var bytes = [UInt8](repeating: 0, count: size)
+            guard sysctlbyname("kern.bootsessionuuid", &bytes, &size, nil, 0) == 0 else { return nil }
+            guard let boot = String(bytes: bytes.prefix { $0 != 0 }, encoding: .utf8), !boot.isEmpty else { return nil }
+            return Order(boot: boot, tick: mach_continuous_time())
+        }
+    }
 
     init(
-        id: String = UUID().uuidString, vaultId: String, createdAt: Date, kind: Kind, taskId: String, localNow: String
+        id: String = UUID().uuidString, vaultId: String, createdAt: Date, kind: Kind, taskId: String,
+        localNow: String, order: Order? = nil
     ) {
         self.id = id
         self.vaultId = vaultId
@@ -46,12 +69,17 @@ struct WidgetAction: Codable, Equatable, Sendable {
         self.kind = kind
         self.taskId = taskId
         self.localNow = localNow
+        self.order = order
     }
 }
 
 /// `<group>/widgets/outbox/`. The extension appends; the app reads and removes.
 struct WidgetOutbox: Sendable {
     static let folderName = "outbox"
+
+    /// An action older than this is dropped unapplied: the user has long
+    /// seen the widget redraw from the vault.
+    static let maxAge: TimeInterval = 7 * 24 * 3600
 
     /// `<group>/widgets/outbox`, or nil without a container.
     let folder: URL?
@@ -69,9 +97,10 @@ struct WidgetOutbox: Sendable {
     }
 
     /// Every action this build reads, oldest first. A file it cannot read (a
-    /// newer schema or kind, a damaged file, a device not unlocked since it
-    /// started) stays where it is and is left out.
-    func pending() -> [WidgetAction] {
+    /// device not unlocked since it started) stays where it is and is left
+    /// out. One it reads but cannot decode (a newer schema or kind, a damaged
+    /// file) stays until it is `maxAge` old by its file date, then goes.
+    func pending(now: Date = Date()) -> [WidgetAction] {
         guard let folder,
               let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
         var actions: [WidgetAction] = []
@@ -82,12 +111,41 @@ struct WidgetOutbox: Sendable {
                 continue
             }
             guard let action = Self.decode(data) else {
-                Self.log.error("an outbox action is not one this build reads")
+                Self.expireUndecodable(url, now: now)
                 continue
             }
             actions.append(action)
         }
-        return actions.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        return Self.ordered(actions)
+    }
+
+    /// Oldest first by `createdAt`. The actions of one boot then take those
+    /// same places in their `order.tick` order, so a wall clock stepped back
+    /// between two taps does not swap them.
+    static func ordered(_ actions: [WidgetAction]) -> [WidgetAction] {
+        var sorted = actions.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
+        let slots = Dictionary(grouping: sorted.indices.filter { sorted[$0].order != nil }) { sorted[$0].order?.boot }
+        for places in slots.values {
+            let inBoot = places.map { sorted[$0] }.sorted {
+                ($0.order?.tick ?? 0, $0.id) < ($1.order?.tick ?? 0, $1.id)
+            }
+            for (place, action) in zip(places, inBoot) { sorted[place] = action }
+        }
+        return sorted
+    }
+
+    private static func expireUndecodable(_ url: URL, now: Date) {
+        let written = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        guard let written, now.timeIntervalSince(written) > maxAge else {
+            log.error("an outbox action is not one this build reads")
+            return
+        }
+        do {
+            try FileManager.default.removeItem(at: url)
+            log.error("an outbox action this build never read expired")
+        } catch {
+            log.fault("an expired outbox action stayed")
+        }
     }
 
     /// Removes the action's file; nothing when there is none.

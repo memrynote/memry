@@ -70,6 +70,67 @@ struct WidgetOutboxTests {
         let older = golden.replacingOccurrences(of: ".250Z", with: "Z")
             .replacingOccurrences(of: #""id":"A1","#, with: #""id":"A1","later":true,"#)
         #expect(WidgetOutbox.decode(Data(older.utf8))?.createdAt == Date(timeIntervalSince1970: 1_800_000_000))
+        #expect(WidgetOutbox.decode(Data(older.utf8))?.order == nil)
+
+        var ordered = action
+        ordered.id = "A2"
+        ordered.order = WidgetAction.Order(boot: "B-1", tick: 42)
+        try WidgetOutbox(group.store).append(ordered)
+        let withOrder = golden.replacingOccurrences(of: #""id":"A1","#, with: #""id":"A2","#)
+            .replacingOccurrences(
+                of: #""localNow":"2027-01-15T08:00:00","#,
+                with: ##""localNow":"2027-01-15T08:00:00","order":{"boot":"B-1","tick":42},"##
+            )
+        let writtenOrder = try Data(contentsOf: group.folder.appendingPathComponent("outbox/A2.json"))
+        #expect(String(bytes: writtenOrder, encoding: .utf8) == withOrder)
+        #expect(WidgetOutbox.decode(Data(withOrder.utf8)) == ordered)
+    }
+
+    @Test("within one boot taps keep their tick order when the wall clock steps back; across boots createdAt orders")
+    func monotonicOrder() throws {
+        func tapped(_ id: String, at seconds: TimeInterval, _ order: WidgetAction.Order?) -> WidgetAction {
+            WidgetAction(
+                id: id, vaultId: "vault-1", createdAt: tappedAt.addingTimeInterval(seconds), kind: .completeTask,
+                taskId: "t1", localNow: "2027-01-15T08:00:00", order: order
+            )
+        }
+        // Boot A: the clock stepped back 60 s between the first and second tap.
+        let first = tapped("a1", at: 0, .init(boot: "A", tick: 100))
+        let second = tapped("a2", at: -60, .init(boot: "A", tick: 200))
+        // Boot B, a day later, and a file from before the field.
+        let rebooted = tapped("b1", at: 86400, .init(boot: "B", tick: 5))
+        let legacy = tapped("c1", at: 30, nil)
+
+        let ordered = WidgetOutbox.ordered([rebooted, legacy, second, first])
+
+        // By createdAt: a2, a1, c1, b1. Boot A's two places take tick order.
+        #expect(ordered.map(\.id) == ["a1", "a2", "c1", "b1"])
+
+        let now = try #require(WidgetAction.Order.current())
+        let later = try #require(WidgetAction.Order.current())
+        #expect(now.boot == later.boot)
+        #expect(now.tick <= later.tick)
+    }
+
+    @Test("a file this build cannot decode goes once it is seven days old, and not before")
+    func undecodableExpires() throws {
+        let group = try TemporaryGroup()
+        let outbox = WidgetOutbox(group.store)
+        try outbox.append(tap("t1", done: true))
+        let folder = group.folder.appendingPathComponent(WidgetOutbox.folderName)
+        let fresh = folder.appendingPathComponent("fresh.json")
+        let old = folder.appendingPathComponent("old.json")
+        try Data("{not json".utf8).write(to: fresh)
+        try Data(#"{"schema":2}"#.utf8).write(to: old)
+        let now = Date()
+        try FileManager.default.setAttributes(
+            [.modificationDate: now.addingTimeInterval(-8 * 24 * 3600)], ofItemAtPath: old.path
+        )
+
+        #expect(outbox.pending(now: now).map(\.taskId) == ["t1"])
+
+        #expect(FileManager.default.fileExists(atPath: fresh.path))
+        #expect(!FileManager.default.fileExists(atPath: old.path))
     }
 
     @Test("pending lists actions oldest first, leaves unreadable files alone, and remove deletes one")

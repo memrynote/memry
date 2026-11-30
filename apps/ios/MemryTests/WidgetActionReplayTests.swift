@@ -7,7 +7,8 @@ import Testing
 // #4932. Replaying widget actions on a real vault through the real core: the
 // write is the Tasks page's own, an action applied twice completes once, a
 // task gone or changed since the tap gets a defined answer, and the host
-// applies the outbox in order, for the open vault only, keeping what failed.
+// applies each task's last tap after the vault's first pull, for the open
+// vault only, keeping what failed and sending what it wrote.
 
 private let localNow = "2026-01-14T09:00:00"
 
@@ -19,9 +20,15 @@ private func action(
     localNow: String = localNow
 ) -> WidgetAction {
     WidgetAction(
-        vaultId: vaultId, createdAt: TasksTestVault.referenceNow.addingTimeInterval(seconds), kind: kind,
+        vaultId: vaultId, createdAt: tapClock().addingTimeInterval(seconds), kind: kind,
         taskId: taskId, localNow: localNow
     )
+}
+
+/// Now, in whole milliseconds as an outbox file keeps it. The core stamps
+/// `modifiedAt` and `completedAt` from the system clock, so taps are real time.
+private func tapClock() -> Date {
+    Date(timeIntervalSince1970: (Date().timeIntervalSince1970 * 1000).rounded(.down) / 1000)
 }
 
 private let daily = RepeatRule(
@@ -29,14 +36,41 @@ private let daily = RepeatRule(
     dayOfWeekForMonth: nil, endType: "never", endDate: nil, endCount: nil, completedCount: 0, createdAt: nil
 )
 
+/// A sync pass that runs `pull` (what other devices changed) and counts.
+private final class ScriptedPasses: VaultFilling, @unchecked Sendable {
+    private(set) var passes = 0
+    private let pull: () throws -> Void
+
+    init(pull: @escaping () throws -> Void = {}) {
+        self.pull = pull
+    }
+
+    func syncNow() async throws -> SyncPassSummary {
+        passes += 1
+        try pull()
+        return SyncPassSummary(pulled: 0, deleted: 0, bodies: 0, pushed: 0, rejected: 0, pending: 0)
+    }
+
+    func isFirstSyncComplete() async throws -> Bool { true }
+    func firstSync(
+        progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
+    ) async throws -> FirstSyncSummary { .none }
+    func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
+        BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
+    }
+}
+
 @MainActor
-private func host(_ vault: TasksTestVault, _ group: TemporaryGroup) -> WidgetActionHost {
+private func host(
+    _ vault: TasksTestVault, _ group: TemporaryGroup, filler: (any VaultFilling)? = nil
+) -> WidgetActionHost {
     WidgetActionHost(
         vaultId: "vault-test",
         tasks: vault.tasks,
+        filler: filler,
         outbox: WidgetOutbox(group.store),
         executor: CoreExecutor(label: "widget-action-replay-tests"),
-        now: { TasksTestVault.referenceNow.addingTimeInterval(60) }
+        now: { Date().addingTimeInterval(60) }
     )
 }
 
@@ -92,6 +126,40 @@ struct WidgetActionReplayTests {
         #expect(try vault.tasks.get(id: id)?.isDone == false)
     }
 
+    @Test("P1: a task completed and reopened since a complete tap is dropped and stays open")
+    func changedSinceCompleteTap() throws {
+        let vault = try TasksTestVault()
+        let id = try vault.task("Call", project: vault.project())
+        let tap = action(.completeTask, id, at: -1)
+        _ = try vault.tasks.complete(id: id, localNow: localNow)
+        _ = try vault.tasks.uncomplete(id: id)
+
+        let outcome = try WidgetActionReplay.replay(tap, on: vault.tasks)
+
+        #expect(outcome == .dropped(.changedSinceTap))
+        #expect(try vault.tasks.get(id: id)?.isDone == false)
+    }
+
+    @Test("a task completed since a reopen tap is dropped and stays done; an older completion reopens")
+    func changedSinceReopenTap() throws {
+        let vault = try TasksTestVault()
+        let project = try vault.project()
+        let later = try vault.task("Call", project: project)
+        let earlier = try vault.task("Draft", project: project)
+        _ = try vault.tasks.complete(id: earlier, localNow: localNow)
+        let reopenLater = action(.reopenTask, later, at: -1)
+        let reopenEarlier = action(.reopenTask, earlier)
+        _ = try vault.tasks.complete(id: later, localNow: localNow)
+        _ = try vault.tasks.setTitle(id: earlier, title: "Draft v2")
+
+        #expect(try WidgetActionReplay.replay(reopenLater, on: vault.tasks) == .dropped(.changedSinceTap))
+        #expect(try vault.tasks.get(id: later)?.isDone == true)
+        guard case .applied = try WidgetActionReplay.replay(reopenEarlier, on: vault.tasks) else {
+            Issue.record("an edit after the tap is not a completion after it")
+            return
+        }
+    }
+
     @Test("a task deleted since the tap is dropped and stays deleted")
     func deleted() throws {
         let vault = try TasksTestVault()
@@ -117,7 +185,7 @@ struct WidgetActionReplayTests {
         #expect(try vault.tasks.get(id: child)?.isDone == false)
     }
 
-    @Test("the host applies check, uncheck, check in order and empties the outbox")
+    @Test("check, uncheck, check applies the last tap once and empties the outbox")
     func hostOrder() async throws {
         let vault = try TasksTestVault()
         let id = try vault.task("Call", project: vault.project())
@@ -127,11 +195,89 @@ struct WidgetActionReplayTests {
         try outbox.append(action(.reopenTask, id, at: 0.1))
         try outbox.append(action(.completeTask, id, at: 0.2))
 
-        let changed = await host(vault, group).drain()
+        let drained = await host(vault, group).open()
 
-        #expect(changed == 3)
+        #expect(drained == .init(applied: 1, removed: 3))
         #expect(try vault.tasks.get(id: id)?.isDone == true)
         #expect(outbox.pending().isEmpty)
+    }
+
+    @Test("check then uncheck leaves the task open and writes nothing")
+    func checkUncheck() async throws {
+        let vault = try TasksTestVault()
+        let id = try vault.task("Call", project: vault.project())
+        let group = try TemporaryGroup()
+        let outbox = WidgetOutbox(group.store)
+        try outbox.append(action(.completeTask, id, at: 0))
+        try outbox.append(action(.reopenTask, id, at: 0.1))
+        let modifiedAt = try vault.tasks.get(id: id)?.modifiedAt
+
+        let drained = await host(vault, group).open()
+
+        #expect(drained == .init(applied: 0, removed: 2))
+        #expect(try vault.tasks.get(id: id)?.modifiedAt == modifiedAt)
+        #expect(outbox.pending().isEmpty)
+    }
+
+    @Test("nothing applies before the first pull; then a change the pull brought drops the tap")
+    func drainAfterFirstPull() async throws {
+        let vault = try TasksTestVault()
+        let id = try vault.task("Call", project: vault.project())
+        let group = try TemporaryGroup()
+        let outbox = WidgetOutbox(group.store)
+        try outbox.append(action(.completeTask, id, at: -1))
+        // Another device completed and reopened the task after the tap.
+        let passes = ScriptedPasses {
+            _ = try vault.tasks.complete(id: id, localNow: localNow)
+            _ = try vault.tasks.uncomplete(id: id)
+        }
+        let host = host(vault, group, filler: passes)
+
+        let early = await host.drain()
+        #expect(early == .init())
+        #expect(outbox.pending().count == 1)
+
+        let drained = await host.open()
+
+        #expect(passes.passes == 1)
+        #expect(drained == .init(applied: 0, removed: 1))
+        #expect(try vault.tasks.get(id: id)?.isDone == false)
+        #expect(outbox.pending().isEmpty)
+    }
+
+    @Test("a drain that only dropped an action still asks for a snapshot write")
+    func droppedRequestsWrite() async throws {
+        let vault = try TasksTestVault()
+        let id = try vault.task("Call", project: vault.project())
+        let group = try TemporaryGroup()
+        let host = host(vault, group)
+        var writes = 0
+        host.requestWrite = { writes += 1 }
+        await host.open()
+        #expect(writes == 0)
+        _ = try vault.tasks.delete(id: id, promoteSubtasks: false)
+        try WidgetOutbox(group.store).append(action(.completeTask, id))
+
+        let drained = await host.apply()
+
+        #expect(drained == .init(applied: 0, removed: 1))
+        #expect(writes == 1)
+    }
+
+    @Test("an applied action is sent by the host's own sync pass, with no Tasks screen")
+    func appliedIsPushed() async throws {
+        let vault = try TasksTestVault()
+        let id = try vault.task("Call", project: vault.project())
+        let group = try TemporaryGroup()
+        try WidgetOutbox(group.store).append(action(.completeTask, id))
+        let passes = ScriptedPasses()
+        let host = host(vault, group, filler: passes)
+
+        let drained = await host.open()
+        await host.pushing?.value
+
+        #expect(drained.applied == 1)
+        #expect(passes.passes == 2)
     }
 
     @Test("an action applied before the app stopped is dropped on the next run, not applied again")
@@ -144,14 +290,14 @@ struct WidgetActionReplayTests {
         _ = try WidgetActionReplay.replay(tap, on: vault.tasks)
         let completedAt = try vault.tasks.get(id: id)?.completedAt
 
-        let changed = await host(vault, group).drain()
+        let drained = await host(vault, group).open()
 
-        #expect(changed == 0)
+        #expect(drained == .init(applied: 0, removed: 1))
         #expect(try vault.tasks.get(id: id)?.completedAt == completedAt)
         #expect(WidgetOutbox(group.store).pending().isEmpty)
     }
 
-    @Test("a failing core call keeps its action and holds that task's later ones; other tasks still apply")
+    @Test("a failing core call keeps every action of its task; other tasks still apply")
     func failureKeepsAction() async throws {
         let vault = try TasksTestVault()
         let project = try vault.project()
@@ -159,19 +305,19 @@ struct WidgetActionReplayTests {
         let other = try vault.task("Draft", project: project)
         let group = try TemporaryGroup()
         let outbox = WidgetOutbox(group.store)
+        let earlier = action(.reopenTask, broken, at: 0)
+        try outbox.append(earlier)
         // The core refuses a malformed local clock.
-        let failing = action(.completeTask, broken, at: 0, localNow: "not a time")
+        let failing = action(.completeTask, broken, at: 1, localNow: "not a time")
         try outbox.append(failing)
-        let later = action(.reopenTask, broken, at: 1)
-        try outbox.append(later)
         try outbox.append(action(.completeTask, other, at: 2))
 
-        let changed = await host(vault, group).drain()
+        let drained = await host(vault, group).open()
 
-        #expect(changed == 1)
+        #expect(drained == .init(applied: 1, removed: 1))
         #expect(try vault.tasks.get(id: other)?.isDone == true)
         #expect(try vault.tasks.get(id: broken)?.isDone == false)
-        #expect(outbox.pending().map(\.id) == [failing.id, later.id])
+        #expect(outbox.pending().map(\.id) == [earlier.id, failing.id])
     }
 
     @Test("the host leaves another vault's actions alone and drops one older than seven days")
@@ -186,11 +332,11 @@ struct WidgetActionReplayTests {
         try outbox.append(foreign)
         try outbox.append(action(.completeTask, old, at: -8 * 24 * 3600))
 
-        let changed = await host(vault, group).drain()
+        let drained = await host(vault, group).open()
 
-        #expect(changed == 0)
+        #expect(drained == .init(applied: 0, removed: 1))
         #expect(try vault.tasks.get(id: mine)?.isDone == false)
         #expect(try vault.tasks.get(id: old)?.isDone == false)
-        #expect(outbox.pending() == [foreign])
+        #expect(outbox.pending().map(\.id) == [foreign.id])
     }
 }

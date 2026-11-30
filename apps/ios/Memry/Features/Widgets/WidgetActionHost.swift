@@ -2,10 +2,13 @@ import Foundation
 import MemryCore
 
 // #4932. Applies the open vault's widget outbox: one host per opened vault,
-// made beside the snapshot writer. It runs when the vault opens and before
-// every snapshot write (the writer's `prepare`, so a file written from the
-// vault never undoes an action the widget already draws), when the scene
-// becomes active, and when `ToggleTaskIntent.perform()` runs in the app.
+// made beside the snapshot writer. It applies nothing until `open()` has run
+// the vault's first sync pass, so a tap is checked against what other devices
+// changed since. Then it runs before every snapshot write (the writer's
+// `prepare`, so a file written from the vault never undoes an action the
+// widget already draws), when the scene becomes active, and when
+// `ToggleTaskIntent.perform()` runs in the app. It owns the sync pass that
+// sends what it applied, so it works with no Tasks screen built.
 
 @MainActor
 final class WidgetActionHost {
@@ -13,58 +16,99 @@ final class WidgetActionHost {
     static weak var current: WidgetActionHost?
 
     /// Posted after a run changed the vault; the object is the vault id. The
-    /// vault's `TasksStore` refreshes and schedules a sync pass.
+    /// vault's `TasksStore` re-reads.
     static let applied = Notification.Name("WidgetActionHost.applied")
 
-    /// An action older than this is dropped: the user has long seen the
-    /// widget redraw from the vault.
-    static let maxAge: TimeInterval = 7 * 24 * 3600
+    /// What one drain did: actions written to the vault, and action files
+    /// removed (applied, dropped, superseded or expired). Any removal changes
+    /// what the next snapshot draws.
+    struct Drained: Equatable {
+        var applied = 0
+        var removed = 0
+    }
 
     let vaultId: String
+    /// Asks the snapshot writer for a write; set by the vault's scope.
+    var requestWrite: (@MainActor () -> Void)?
+    /// The pass that sends what the last drain applied, for tests to await.
+    private(set) var pushing: Task<Void, Never>?
+
     private let tasks: any TasksProtocol
+    private let filler: (any VaultFilling)?
     private let outbox: WidgetOutbox
     private let executor: CoreExecutor
     private let now: @Sendable () -> Date
 
-    private var run: Task<Int, Never>?
+    private var opening = false
+    private var pulled = false
+    private var run: Task<Drained, Never>?
     private var requested = false
-    /// Actions applied whose file could not be removed: never applied again
+    /// Actions settled whose file could not be removed: never applied again
     /// by this process.
-    private var applied: Set<String> = []
+    private var settled: Set<String> = []
 
     init(
         vaultId: String,
         tasks: any TasksProtocol,
+        filler: (any VaultFilling)? = nil,
         outbox: WidgetOutbox = WidgetOutbox(),
         executor: CoreExecutor = .shared,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.vaultId = vaultId
         self.tasks = tasks
+        self.filler = filler
         self.outbox = outbox
         self.executor = executor
         self.now = now
     }
 
-    /// The intent's hook: applies the outbox and, when the vault changed,
-    /// rewrites the snapshot.
+    /// The intent's hook.
     static func applyPending() async {
-        guard let host = current, await host.drain() > 0 else { return }
-        WidgetSnapshotWriter.current?.request()
+        await current?.apply()
     }
 
-    /// Applies every pending action of this vault, oldest first, and returns
-    /// how many wrote to the vault. Calls made while a run is going share it
-    /// and one further run.
+    /// The vault opened and its first sync is not running: one sync pass,
+    /// then the outbox. A pass that fails (offline) still lets the outbox
+    /// apply against what this device has. Runs once per host.
     @discardableResult
-    func drain() async -> Int {
+    func open() async -> Drained {
+        guard !opening else { return Drained() }
+        opening = true
+        if let filler {
+            do {
+                _ = try await filler.syncNow()
+            } catch {
+                Log.sync.error("the pass before the widget outbox failed", .code(ErrorMapping.userFacing(error).code))
+            }
+        }
+        pulled = true
+        return await apply()
+    }
+
+    /// Drains, and asks for a snapshot write when a file went.
+    @discardableResult
+    func apply() async -> Drained {
+        let drained = await drain()
+        if drained.removed > 0 { requestWrite?() }
+        return drained
+    }
+
+    /// Applies every pending action of this vault, and nothing before
+    /// `open()` pulled. Calls made while a run is going share it and one
+    /// further run.
+    @discardableResult
+    func drain() async -> Drained {
+        guard pulled else { return Drained() }
         requested = true
         if let run { return await run.value }
         let task = Task {
-            var total = 0
+            var total = Drained()
             while requested {
                 requested = false
-                total += await runOnce()
+                let once = await runOnce()
+                total.applied += once.applied
+                total.removed += once.removed
             }
             run = nil
             return total
@@ -73,52 +117,82 @@ final class WidgetActionHost {
         return await task.value
     }
 
-    private func runOnce() async -> Int {
-        var changed = 0
-        // A task whose action failed keeps its later actions too, so check,
-        // uncheck, check never lands out of order.
-        var held: Set<String> = []
-        for action in outbox.pending() where action.vaultId == vaultId {
-            if applied.contains(action.id) {
-                remove(action)
-                continue
-            }
-            if now().timeIntervalSince(action.createdAt) > Self.maxAge {
+    /// A task's pending actions collapse to its last tap, the state the
+    /// widget drew last; the earlier ones are superseded. A failed core call
+    /// keeps every action of its task for the next run.
+    private func runOnce() async -> Drained {
+        var drained = Drained()
+        var live: [WidgetAction] = []
+        for action in outbox.pending(now: now()) where action.vaultId == vaultId {
+            if settled.contains(action.id) {
+                drained.removed += remove([action])
+            } else if now().timeIntervalSince(action.createdAt) > WidgetOutbox.maxAge {
                 Log.storage.error("a widget action expired unapplied")
-                remove(action)
-                continue
+                drained.removed += remove([action])
+            } else {
+                live.append(action)
             }
-            guard !held.contains(action.taskId) else { continue }
+        }
+        let last = Dictionary(live.map { ($0.taskId, $0.id) }, uniquingKeysWith: { _, later in later })
+        for action in live where last[action.taskId] == action.id {
             let tasks = tasks
             do {
-                switch try await executor.run({ try WidgetActionReplay.replay(action, on: tasks) }) {
-                case let .applied(change):
+                let outcome = try await executor.run { try WidgetActionReplay.replay(action, on: tasks) }
+                if case let .applied(change) = outcome {
                     TasksTelemetry.track(change)
-                    changed += 1
-                case .dropped(.openSubtasks):
-                    Log.storage.info("a widget completion was dropped: the task has open subtasks")
-                case .dropped:
-                    break
+                    drained.applied += 1
+                } else if case let .dropped(reason) = outcome {
+                    Self.logDrop(reason)
                 }
             } catch {
                 Log.storage.error("a widget action was not applied", .code(ErrorMapping.userFacing(error).code))
-                held.insert(action.taskId)
                 continue
             }
-            if !remove(action) { applied.insert(action.id) }
+            drained.removed += remove(live.filter { $0.taskId == action.taskId })
         }
-        if changed > 0 { NotificationCenter.default.post(name: Self.applied, object: vaultId) }
-        return changed
+        if drained.applied > 0 {
+            NotificationCenter.default.post(name: Self.applied, object: vaultId)
+            push()
+        }
+        return drained
     }
 
-    @discardableResult
-    private func remove(_ action: WidgetAction) -> Bool {
-        do {
-            try outbox.remove(action.id)
-            return true
-        } catch {
-            Log.storage.fault("an applied widget action stayed", .code(ErrorMapping.userFacing(error).code))
-            return false
+    /// Sends the applied writes now rather than at the next pass. The core
+    /// runs one pass per vault at a time, so these queue behind any other.
+    private func push() {
+        guard let filler else { return }
+        let previous = pushing
+        pushing = Task {
+            await previous?.value
+            do {
+                _ = try await filler.syncNow()
+            } catch {
+                Log.sync.error("the pass after a widget action failed", .code(ErrorMapping.userFacing(error).code))
+            }
         }
+    }
+
+    private static func logDrop(_ reason: WidgetActionReplay.Drop) {
+        switch reason {
+        case .missing: Log.storage.info("a widget action was dropped: the task is gone")
+        case .alreadyThere: Log.storage.info("a widget action was dropped: the task is already in that state")
+        case .changedSinceTap: Log.storage.info("a widget action was dropped: the task changed since the tap")
+        case .openSubtasks: Log.storage.info("a widget completion was dropped: the task has open subtasks")
+        }
+    }
+
+    /// Removes the actions' files; returns how many went.
+    private func remove(_ actions: [WidgetAction]) -> Int {
+        var removed = 0
+        for action in actions {
+            do {
+                try outbox.remove(action.id)
+                removed += 1
+            } catch {
+                settled.insert(action.id)
+                Log.storage.fault("a settled widget action stayed", .code(ErrorMapping.userFacing(error).code))
+            }
+        }
+        return removed
     }
 }

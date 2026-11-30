@@ -9,7 +9,8 @@ import MemryCore
 //
 // The state the action asks for is checked against the vault first, so an
 // action applied twice (the app stopped between the write and the removal of
-// its file) changes nothing the second time.
+// its file) changes nothing the second time. A task changed since the tap
+// keeps that change.
 
 enum WidgetActionReplay {
     /// Why an action was dropped without a write.
@@ -18,6 +19,11 @@ enum WidgetActionReplay {
         case missing
         /// The task is already in the state the action asks for.
         case alreadyThere
+        /// The task changed after the tap: completed again since a reopen
+        /// tap, or edited since a complete tap. The later change was made on
+        /// purpose, here or on another device, and a widget tap up to a week
+        /// old must not undo it.
+        case changedSinceTap
         /// The task gained an open subtask after the tap. The app asks what
         /// to do with subtasks and a widget cannot, so nothing is completed;
         /// the next snapshot draws the task open again.
@@ -36,13 +42,30 @@ enum WidgetActionReplay {
         switch action.kind {
         case .completeTask:
             guard !task.isDone else { return .dropped(.alreadyThere) }
+            if isAfter(task.modifiedAt, action.createdAt) { return .dropped(.changedSinceTap) }
             if try hasOpenSubtasks(task.id, tasks) { return .dropped(.openSubtasks) }
             return try .applied(tasks.complete(id: task.id, localNow: action.localNow).change)
         case .reopenTask:
             guard task.isDone else { return .dropped(.alreadyThere) }
+            // Only a completion after the tap counts: the tap reopened the
+            // completion the widget drew, and an edit since keeps it done.
+            if isAfter(task.completedAt, action.createdAt) { return .dropped(.changedSinceTap) }
             return try .applied(tasks.uncomplete(id: task.id))
         }
     }
+
+    /// Whether the core's stamp (UTC ISO 8601, as `iso(now_ms)` and desktop's
+    /// `toISOString()` write it) is later than the tap. A stamp that does not
+    /// parse counts as later: dropping a tap loses nothing the vault holds,
+    /// and applying it could undo a change.
+    private static func isAfter(_ stamp: String?, _ tap: Date) -> Bool {
+        guard let stamp else { return false }
+        guard let date = (try? Date(stamp, strategy: milliseconds)) ?? (try? Date(stamp, strategy: .iso8601))
+        else { return true }
+        return date > tap
+    }
+
+    private static let milliseconds = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     private static func hasOpenSubtasks(_ id: String, _ tasks: any TasksProtocol) throws -> Bool {
         guard let entry = try tasks.tree().first(where: { $0.id == id }) else { return false }
