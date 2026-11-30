@@ -8,10 +8,14 @@ import XCTest
 // read and a failed read. The clock is the test's.
 
 @MainActor
-private final class FakeActivityCenter: EventActivityCenter {
+final class FakeActivityCenter: EventActivityCenter {
     var live: [EventActivityRecord] = []
     var requests: [EventActivityRequest] = []
     var ended: [String] = []
+    var handOffs: [EventActivityHandOff] = []
+    var updates: [EventActivityUpdate] = []
+    /// In the background ActivityKit refuses every request.
+    var refusesRequests = false
     private var count = 0
 
     func activities() -> [EventActivityRecord] { live }
@@ -21,10 +25,30 @@ private final class FakeActivityCenter: EventActivityCenter {
         live.removeAll { ids.contains($0.id) }
     }
 
+    func handOff(_ handOff: EventActivityHandOff) async {
+        handOffs.append(handOff)
+        replace(handOff.id, state: handOff.state, phase: .ended)
+    }
+
+    func update(_ update: EventActivityUpdate) async {
+        updates.append(update)
+        replace(update.id, state: update.state, phase: nil)
+    }
+
+    private func replace(_ id: String, state: EventActivityAttributes.ContentState, phase: EventActivityRecord.Phase?) {
+        live = live.map { record in
+            guard record.id == id else { return record }
+            let event = EventActivityEvent(attributes: record.event.attributes, state: state)
+            return EventActivityRecord(id: id, event: event, phase: phase ?? record.phase)
+        }
+    }
+
     func request(_ request: EventActivityRequest, now: Date) throws {
+        if refusesRequests { throw CocoaError(.featureUnsupported) }
         count += 1
         requests.append(request)
-        live.append(EventActivityRecord(id: "a\(count)", event: request.event, isPending: request.start > now))
+        let phase: EventActivityRecord.Phase = request.start > now ? .pending : .shown
+        live.append(EventActivityRecord(id: "a\(count)", event: request.event, phase: phase))
     }
 }
 
@@ -80,7 +104,7 @@ final class EventActivityReconcilerTests: XCTestCase {
         )
     }
 
-    private func reconciler() -> EventActivityReconciler {
+    private func reconciler(mayRequest: Bool = true) -> EventActivityReconciler {
         let clock = clock!
         let vault = vault!
         return EventActivityReconciler(
@@ -93,7 +117,8 @@ final class EventActivityReconcilerTests: XCTestCase {
                 )
             },
             now: { clock.now },
-            files: files
+            files: files,
+            mayRequest: mayRequest
         )
     }
 
@@ -118,7 +143,7 @@ final class EventActivityReconcilerTests: XCTestCase {
         await reconciler.request().value
         let request = EventActivityRequest(event: event("a", 6), start: start.addingTimeInterval(60))
         XCTAssertEqual(center.requests, [request])
-        XCTAssertEqual(center.live.map(\.isPending), [true])
+        XCTAssertEqual(center.live.map(\.phase), [.pending])
     }
 
     func testMovingTheEventReplacesItAndDeletingItEndsIt() async {
@@ -188,5 +213,61 @@ final class EventActivityReconcilerTests: XCTestCase {
         await reconciler.request(replacePending: true).value
         XCTAssertEqual(center.ended, ["a1"])
         XCTAssertEqual(center.requests.last?.start, start.addingTimeInterval(30 * 60))
+    }
+
+    // MARK: REVIEW-6183
+
+    /// Back to back: the running event's activity gives way at the next
+    /// event's lead time, and the next event's activity starts then.
+    func testBackToBackEventsHandOverAtTheNextLeadTime() async {
+        vault.events = [event("a", -20), event("b", 10)]
+        center.live = [EventActivityRecord(id: "x", event: event("a", -20), phase: .shown)]
+        await reconciler().request().value
+        let lead = start.addingTimeInterval(5 * 60)
+        XCTAssertEqual(center.requests, [EventActivityRequest(event: event("b", 10), start: lead)])
+        XCTAssertEqual(center.handOffs, [EventActivityHandOff(id: "x", state: event("a", -20).state, date: lead)])
+        XCTAssertEqual(center.ended, [])
+        // A later run before the lead time keeps both as they are.
+        clock.now = start.addingTimeInterval(2 * 60)
+        await reconciler().request().value
+        XCTAssertEqual(center.requests.count, 1)
+        XCTAssertEqual(center.ended, [])
+    }
+
+    /// The headless background pass ends and updates, and requests nothing.
+    func testABackgroundRunEndsAndUpdatesButRequestsNothing() async {
+        center.live = [
+            EventActivityRecord(id: "x", event: event("gone", 30), phase: .pending),
+            EventActivityRecord(id: "y", event: event("a", -10, title: "Salary talk"), phase: .shown)
+        ]
+        vault.events = [event("a", -10, title: UpNextCopy.event), event("b", 60)]
+        await reconciler(mayRequest: false).request().value
+        XCTAssertEqual(center.ended, ["x"])
+        XCTAssertEqual(center.requests, [])
+        XCTAssertEqual(center.live.map(\.event.state.title), [UpNextCopy.event])
+    }
+
+    /// The content switch turned off during the event: its activity goes on,
+    /// titled "Event".
+    func testContentOffDuringTheEventKeepsItsActivityAsEvent() async {
+        center.live = [EventActivityRecord(id: "x", event: event("a", -10, title: "Salary talk"), phase: .shown)]
+        vault.events = [event("a", -10, title: UpNextCopy.event)]
+        await reconciler().request().value
+        XCTAssertEqual(center.live.map(\.id), ["x"])
+        XCTAssertEqual(center.live.map(\.event.state.title), [UpNextCopy.event])
+        XCTAssertEqual(center.live.map(\.phase), [.shown], "with no next activity the running one stays")
+        XCTAssertEqual(center.handOffs, [])
+    }
+
+    /// A sync pass in the background moves the event whose activity shows.
+    /// ActivityKit refuses a request there: the activity is updated in place.
+    func testAnEventMovedInTheBackgroundKeepsItsActivity() async {
+        settings.lead = 15 * 60
+        center.refusesRequests = true
+        center.live = [EventActivityRecord(id: "x", event: event("a", 10), phase: .shown)]
+        vault.events = [event("a", 12)]
+        await reconciler().request().value
+        XCTAssertEqual(center.live.map(\.id), ["x"])
+        XCTAssertEqual(center.live.map(\.event), [event("a", 12)])
     }
 }

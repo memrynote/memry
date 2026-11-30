@@ -9,8 +9,14 @@ import Foundation
 // (`UpNextPage.first`) over those that start later today.
 //
 // One activity at a time. While an event runs, the activity it already has
-// stays until the event ends, so its bar fills; the next event's activity is
-// requested at the first reconcile after that.
+// stays, so its bar fills, until the next event's lead time: then that
+// activity ends and the next event's starts. The app is usually not running
+// then, so the running event's activity is ended at once with the system
+// removing it at that time (`handOff`), and the next one is scheduled for it.
+// A changed event's activity is updated in place, which ActivityKit allows in
+// the background too. A pending activity whose start, lead or title changed is
+// requested again: the system starts it at the date, and alerts with the
+// title, it was requested with.
 
 /// Today's events an activity may show.
 struct EventActivityToday: Equatable, Sendable {
@@ -22,12 +28,22 @@ struct EventActivityToday: Equatable, Sendable {
     static let none = EventActivityToday(running: [], next: nil)
 }
 
-/// An activity of ours that is pending, active or stale.
+/// An activity of ours that is pending, active or stale, or ended and still
+/// on the Lock Screen until the system removes it.
 struct EventActivityRecord: Equatable, Sendable {
+    enum Phase: Equatable, Sendable {
+        /// Scheduled and not started yet.
+        case pending
+        /// Active or stale.
+        case shown
+        /// Handed over to the next event's activity: ended, and removed by
+        /// the system at that activity's start. It takes no update.
+        case ended
+    }
+
     let id: String
     let event: EventActivityEvent
-    /// Scheduled and not started yet.
-    let isPending: Bool
+    let phase: Phase
 }
 
 /// What this device decides for the activity.
@@ -51,11 +67,27 @@ struct EventActivityRequest: Equatable, Sendable {
     let start: Date
 }
 
+/// New content for an activity that stays.
+struct EventActivityUpdate: Equatable, Sendable {
+    let id: String
+    let state: EventActivityAttributes.ContentState
+}
+
+/// The running event's activity, ended now with `state` and removed by the
+/// system at `date`, the next event's lead time.
+struct EventActivityHandOff: Equatable, Sendable {
+    let id: String
+    let state: EventActivityAttributes.ContentState
+    let date: Date
+}
+
 /// The reconcile's answer.
 struct EventActivityPlan: Equatable, Sendable {
-    /// Activities to end at once.
+    /// Activities to end and remove at once.
     var end: [String]
     var request: EventActivityRequest?
+    var update: EventActivityUpdate?
+    var handOff: EventActivityHandOff?
 }
 
 enum EventActivityRules {
@@ -91,19 +123,54 @@ enum EventActivityRules {
         activities: [EventActivityRecord],
         replacePending: Bool = false
     ) -> EventActivityPlan {
-        let endAll = EventActivityPlan(end: activities.map(\.id), request: nil)
+        let endAll = EventActivityPlan(end: activities.map(\.id))
         guard settings.isActive else { return endAll }
-        // A running event keeps the activity it has.
-        let running = activities.first { record in today.running.contains { record.event.matches($0) } }
-        guard let candidate = running?.event ?? today.next else { return endAll }
-        let keep = running ?? activities.first {
-            $0.event.matches(candidate) && !(replacePending && $0.isPending)
+        let leadStart = { (event: EventActivityEvent) in event.state.startAt.addingTimeInterval(-settings.lead) }
+        // The next event's lead time while it is still ahead.
+        let handOffAt = today.next.map(leadStart).flatMap { $0 > now ? $0 : nil }
+        var plan = EventActivityPlan(end: [])
+        var kept: Set<String> = []
+        // A running event keeps the activity it has until the next event's
+        // lead time.
+        let running = today.running.lazy.compactMap { event in
+            activities.first { $0.phase != .pending && $0.event.attributes == event.attributes }.map { (event, $0) }
+        }.first
+        if let (event, record) = running, today.next == nil || handOffAt != nil {
+            switch record.phase {
+            case .ended:
+                // Already handed over; a changed one leaves now.
+                if record.event.matches(event) { kept.insert(record.id) }
+            case .shown, .pending:
+                kept.insert(record.id)
+                if let handOffAt {
+                    plan.handOff = EventActivityHandOff(id: record.id, state: event.state, date: handOffAt)
+                } else if !record.event.matches(event) {
+                    plan.update = EventActivityUpdate(id: record.id, state: event.state)
+                }
+            }
         }
-        let request = keep == nil
-            ? EventActivityRequest(
-                event: candidate, start: max(now, candidate.state.startAt.addingTimeInterval(-settings.lead))
-            )
-            : nil
-        return EventActivityPlan(end: activities.filter { $0.id != keep?.id }.map(\.id), request: request)
+        if let next = today.next {
+            let start = max(now, leadStart(next))
+            let own = activities.first { $0.phase != .ended && $0.event.attributes == next.attributes }
+            // A pending activity's start and alert are fixed when it is
+            // requested: a new lead, start or title requests it again.
+            let fixed = { (own: EventActivityRecord) in
+                !replacePending && sameStart(own.event, next) && own.event.state.title == next.state.title
+            }
+            if let own, own.phase == .shown || fixed(own) {
+                kept.insert(own.id)
+                if !own.event.matches(next) { plan.update = EventActivityUpdate(id: own.id, state: next.state) }
+            } else {
+                plan.request = EventActivityRequest(event: next, start: start)
+            }
+        }
+        plan.end = activities.filter { !kept.contains($0.id) }.map(\.id)
+        return plan
+    }
+
+    /// Times match to the second: ActivityKit stores the state encoded, and
+    /// a date may come back a fraction off.
+    private static func sameStart(_ one: EventActivityEvent, _ other: EventActivityEvent) -> Bool {
+        abs(one.state.startAt.timeIntervalSince(other.state.startAt)) < 1
     }
 }

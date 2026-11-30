@@ -65,7 +65,8 @@ struct CalendarSettingsScreen: View {
             } footer: {
                 Text(CalendarCopy.showNotesFooter)
             }
-            CalendarLiveActivitySection()
+            // iPad has no Live Activities.
+            if !ThisDevice.isPad { CalendarLiveActivitySection() }
             Section {
                 ForEach(datePropertyNames, id: \.self) { name in
                     Toggle(name, isOn: Binding(

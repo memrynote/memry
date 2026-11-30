@@ -1,3 +1,4 @@
+import Foundation
 import MemryCore
 import Synchronization
 import Testing
@@ -99,5 +100,30 @@ struct CalendarColdRefreshTests {
         open.finish()
         await work.value
         #expect(task.completions == [false])
+    }
+
+    /// An event deleted on another device while its activity is pending: the
+    /// headless pass ends the activity, and requests none.
+    @Test(.timeLimit(.minutes(1)))
+    func aColdLaunchEndsTheActivityOfAnEventNoLongerInTheVault() async {
+        let fixture = OpenerFixture()
+        fixture.snapshot.vaultOpened(fixture.summary)
+        let background = fixture.background(mint: FixedMint(made: PassFiller()))
+        let center = FakeActivityCenter()
+        let gone = EventActivityEvent(
+            attributes: EventActivityAttributes(vaultId: fixture.summary.id, eventId: "gone"),
+            state: .init(
+                title: "Gone", startAt: Date().addingTimeInterval(3600), endAt: Date().addingTimeInterval(5400),
+                colorHex: nil
+            )
+        )
+        center.live = [EventActivityRecord(id: "x", event: gone, phase: .pending)]
+        let allOn = EventActivitySettings(isOn: true, lead: 15 * 60, allowed: true, calendarOn: true)
+
+        await CalendarBackgroundRefresh(activities: center, activitySettings: { allOn })
+            .run(FakeTaskRun()) { await background.open(state: .registered) }.value
+
+        #expect(center.live.isEmpty)
+        #expect(center.requests.isEmpty)
     }
 }

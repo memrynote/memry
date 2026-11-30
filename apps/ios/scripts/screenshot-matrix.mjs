@@ -60,7 +60,7 @@ const classes = {
   EventActivityRenderTests: {
     plan: 'Unit',
     pattern:
-      /^event-activity-(?:lock-screen|compact|minimal|expanded)-[a-z0-9]+(?:-[a-z0-9]+)*-(?:light|dark|largest-type|luminance-reduced)$/,
+      /^event-activity-(?:lock-screen|compact|minimal|expanded)-[a-z0-9]+(?:-[a-z0-9]+)*-(?:light|dark|largest-type|luminance-reduced|privacy|rtl)$/,
     widget: true
   },
   WidgetPlacementUITests: {

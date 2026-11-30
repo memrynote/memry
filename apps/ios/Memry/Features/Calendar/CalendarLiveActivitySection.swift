@@ -4,7 +4,8 @@ import SwiftUI
 // #4938. Calendar settings' Live Activity rows: the switch, off by default,
 // and while it is on the lead time. Both are this device's
 // (`LocalSettings`). When iOS does not allow Memry's Live Activities the
-// switch is disabled and one line says why.
+// switch is disabled and one line says why. iPad has no Live Activities:
+// Calendar settings leave the section out there.
 
 struct CalendarLiveActivitySection: View {
     @State private var local = LocalSettings.shared

@@ -11,7 +11,9 @@ import XCTest
 // The simulator does not capture the Dynamic Island, so its regions are drawn
 // here on the island's black, at the sizes the HIG gives for iPhone 17.
 // The countdown and the bar read the clock as they draw; the fixtures are set
-// around the time of the run and nothing asserts a time.
+// around the time of the run and nothing asserts a time. `privacy` is a locked
+// device (the title redacts); `rtl` is the light or dark look laid out right
+// to left.
 
 @MainActor
 final class EventActivityRenderTests: XCTestCase {
@@ -39,17 +41,17 @@ final class EventActivityRenderTests: XCTestCase {
         ]
     }
 
-    private let variants: [WidgetRenderVariant] = [.light, .dark, .luminanceReduced, .largestType]
+    private let variants: [WidgetRenderVariant] = [.light, .dark, .luminanceReduced, .largestType, .privacy]
 
     func testLockScreen() throws {
         for item in cases {
             let (name, state, isStale) = (item.name, item.state, item.isStale)
-            for variant in variants {
+            for (variant, rtl) in variants.map({ ($0, false) }) + [(.light, true)] {
                 let view = EventActivityLockScreenView(state: state, isStale: isStale)
                     .frame(width: 370)
                     .background(variant.scheme == .dark ? Color(white: 0.12) : Color(white: 0.94))
                     .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                try render(view, region: "lock-screen", state: name, variant: variant)
+                try render(view, region: "lock-screen", state: name, variant: variant, rtl: rtl)
             }
         }
     }
@@ -77,18 +79,23 @@ final class EventActivityRenderTests: XCTestCase {
     }
 
     private func island(_ view: some View, region: String, state: String, shape: some Shape) throws {
-        for variant in [WidgetRenderVariant.dark, .largestType] {
+        let looks: [(WidgetRenderVariant, Bool)] = [
+            (.dark, false), (.largestType, false), (.privacy, false), (.dark, true)
+        ]
+        for (variant, rtl) in looks {
             let framed = view.background(Color.black).clipShape(shape)
-            try render(framed, region: region, state: state, variant: variant, scheme: .dark)
+            try render(framed, region: region, state: state, variant: variant, rtl: rtl, scheme: .dark)
         }
     }
 
     private func render(
         _ view: some View, region: String, state: String, variant: WidgetRenderVariant,
-        scheme: ColorScheme? = nil
+        rtl: Bool = false, scheme: ColorScheme? = nil
     ) throws {
         let framed = view
             .fixedSize(horizontal: false, vertical: true)
+            .environment(\.redactionReasons, variant.redactionReasons)
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
             .environment(\.colorScheme, scheme ?? variant.scheme)
             .environment(\.isLuminanceReduced, variant == .luminanceReduced)
             .dynamicTypeSize(variant == .largestType ? .accessibility5 : .large)
@@ -96,7 +103,7 @@ final class EventActivityRenderTests: XCTestCase {
         renderer.scale = 3
         let image = try XCTUnwrap(renderer.uiImage, "\(region) \(state) \(variant) did not render")
         let attachment = XCTAttachment(data: try XCTUnwrap(image.pngData()), uniformTypeIdentifier: "public.png")
-        attachment.name = ["event-activity", region, state, variant.rawValue].joined(separator: "-")
+        attachment.name = ["event-activity", region, state, rtl ? "rtl" : variant.rawValue].joined(separator: "-")
         attachment.lifetime = .keepAlways
         add(attachment)
     }

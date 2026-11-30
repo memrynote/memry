@@ -18,6 +18,18 @@ final class CalendarBackgroundRefresh {
     /// The open vault's calendar; nil until a vault opens this launch.
     weak var store: CalendarStore?
 
+    /// #4938. The Live Activity seams of the headless pass.
+    private let activities: any EventActivityCenter
+    private let activitySettings: @MainActor () -> EventActivitySettings
+
+    init(
+        activities: any EventActivityCenter = SystemEventActivities(),
+        activitySettings: @escaping @MainActor () -> EventActivitySettings = { .current() }
+    ) {
+        self.activities = activities
+        self.activitySettings = activitySettings
+    }
+
     /// Before launch finishes (`BGTaskScheduler` rejects later registrations).
     nonisolated static func register() {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { task in
@@ -58,13 +70,26 @@ final class CalendarBackgroundRefresh {
     ) -> Task<Void, Never> {
         schedule()
         let shown = store
+        let activities = activities
+        let activitySettings = activitySettings
         return Self.drive(task) {
-            if let shown { return await Self.pass(shown) }
+            if let shown {
+                await Self.pass(shown)
+                // #4938: an activity whose event is over leaves the Lock
+                // Screen; the vault scope's reconciler handles the rest.
+                return await EventActivities.endEnded(at: Date())
+            }
             guard let opened = await background() else { return }
             defer { opened.end() }
             // An expiry during the open already completed the task.
             guard !Task.isCancelled, let store = Self.headless(opened) else { return }
             await Self.pass(store)
+            // #4938: no vault scope runs here. Activities of events that
+            // ended, changed or went away elsewhere are ended or updated.
+            let read = EventActivityReconciler.read(vault: opened.vault, secureStore: opened.secureStore)
+            await EventActivityReconciler(
+                read: read, center: activities, settings: activitySettings, mayRequest: false
+            ).request().value
         }
     }
 
@@ -72,8 +97,6 @@ final class CalendarBackgroundRefresh {
         Log.sync.info("a background calendar refresh started")
         await store.sync(forceProviders: false)
         _ = await store.refreshFeeds()
-        // #4938: an activity whose event is over leaves the Lock Screen.
-        await EventActivities.endEnded(at: Date())
     }
 
     /// The calendar `VaultCalendarScope` builds, over a vault opened with no

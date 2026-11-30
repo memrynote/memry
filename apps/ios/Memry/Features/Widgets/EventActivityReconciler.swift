@@ -14,21 +14,28 @@ protocol EventActivityCenter {
     /// Ours that are pending, active or stale.
     func activities() -> [EventActivityRecord]
     func end(_ ids: [String]) async
+    /// Ends it now with `state`; the system removes it at `date`.
+    func handOff(_ handOff: EventActivityHandOff) async
+    func update(_ update: EventActivityUpdate) async
     func request(_ request: EventActivityRequest, now: Date) throws
 }
 
 struct SystemEventActivities: EventActivityCenter {
     func activities() -> [EventActivityRecord] {
         Activity<EventActivityAttributes>.activities.compactMap { activity in
-            switch activity.activityState {
-            case .pending, .active, .stale:
+            let phase: EventActivityRecord.Phase? = switch activity.activityState {
+            case .pending: .pending
+            case .active, .stale: .shown
+            case .ended: .ended
+            case .dismissed: nil
+            @unknown default: nil
+            }
+            return phase.map { phase in
                 EventActivityRecord(
                     id: activity.id,
                     event: EventActivityEvent(attributes: activity.attributes, state: activity.content.state),
-                    isPending: activity.activityState == .pending
+                    phase: phase
                 )
-            case .ended, .dismissed: nil
-            @unknown default: nil
             }
         }
     }
@@ -36,6 +43,19 @@ struct SystemEventActivities: EventActivityCenter {
     func end(_ ids: [String]) async {
         for activity in Activity<EventActivityAttributes>.activities where ids.contains(activity.id) {
             await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    func handOff(_ handOff: EventActivityHandOff) async {
+        for activity in Activity<EventActivityAttributes>.activities where activity.id == handOff.id {
+            let content = ActivityContent(state: handOff.state, staleDate: handOff.state.endAt)
+            await activity.end(content, dismissalPolicy: .after(handOff.date))
+        }
+    }
+
+    func update(_ update: EventActivityUpdate) async {
+        for activity in Activity<EventActivityAttributes>.activities where activity.id == update.id {
+            await activity.update(ActivityContent(state: update.state, staleDate: update.state.endAt))
         }
     }
 
@@ -103,6 +123,9 @@ final class EventActivityReconciler {
     /// revocation, vault switch) already ended every activity, and the run
     /// requests none.
     private let files: WidgetSnapshotStore
+    /// A background run may end and update activities, never request one:
+    /// ActivityKit refuses it outside the foreground.
+    private let mayRequest: Bool
 
     private var run: Task<Void, Never>?
     private var requested = false
@@ -115,8 +138,10 @@ final class EventActivityReconciler {
         settings: @escaping @MainActor () -> EventActivitySettings = { .current() },
         device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
         now: @escaping @Sendable () -> Date = { Date() },
-        files: WidgetSnapshotStore = .shared
+        files: WidgetSnapshotStore = .shared,
+        mayRequest: Bool = true
     ) {
+        self.mayRequest = mayRequest
         self.read = read
         self.center = center
         self.settings = settings
@@ -179,17 +204,35 @@ final class EventActivityReconciler {
                 )
             }
         }
-        guard !isRetired, files.generation == generation else { return }
+        let current = { !self.isRetired && self.files.generation == generation }
+        guard current() else { return }
         let plan = EventActivityRules.plan(
             now: now, settings: settings, today: today, activities: center.activities(), replacePending: replacePending
         )
+        await perform(plan, now: now, current: current)
+    }
+
+    /// `current`: no clear and no retire since the run began.
+    private func perform(_ plan: EventActivityPlan, now: Date, current: () -> Bool) async {
         if !plan.end.isEmpty { await center.end(plan.end) }
-        guard let request = plan.request, !isRetired, files.generation == generation else { return }
-        do {
-            try center.request(request, now: now)
-        } catch {
-            // In the background, or at the system's limit of activities.
-            Log.interface.notice("a live activity was not requested", .code(ErrorMapping.userFacing(error).code))
+        guard current() else { return }
+        if let update = plan.update { await center.update(update) }
+        var next = plan.request == nil
+        if mayRequest, let request = plan.request, current() {
+            do {
+                try center.request(request, now: now)
+                next = true
+            } catch {
+                // In the background, or at the system's limit of activities.
+                Log.interface.notice("a live activity was not requested", .code(ErrorMapping.userFacing(error).code))
+            }
+        }
+        guard let handOff = plan.handOff, current() else { return }
+        // Without the next event's activity the running one stays.
+        if next {
+            await center.handOff(handOff)
+        } else {
+            await center.update(EventActivityUpdate(id: handOff.id, state: handOff.state))
         }
     }
 }
