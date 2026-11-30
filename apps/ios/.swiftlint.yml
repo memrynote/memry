@@ -6,6 +6,8 @@ included:
   - MemryTests
   - MemryConformanceTests
   - MemryUITests
+  - MemryWidgets
+  - MemryWidgetsShared
 
 excluded:
   - Memry/Generated

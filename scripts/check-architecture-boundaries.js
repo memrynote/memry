@@ -515,6 +515,13 @@ async function checkNonNodeReachability(blockingViolations) {
 // second network path the core cannot see, cannot retry and cannot kill-switch.
 const iosAppRoot = path.resolve(repoRoot, 'apps/ios/Memry')
 const iosTransportSeamRoot = path.resolve(iosAppRoot, 'Seams')
+// The widget extension and the code it shares with the app (#4920) have no
+// network path at all: no folder there is a seam.
+const iosSwiftRoots = [
+  iosAppRoot,
+  path.resolve(repoRoot, 'apps/ios/MemryWidgets'),
+  path.resolve(repoRoot, 'apps/ios/MemryWidgetsShared')
+]
 // Matched as whole identifiers, longest first. A plain substring match is wrong
 // in one specific and recurring way: the ONE permitted implementation of the
 // Transport seam is a type whose own name begins with `URLSession`, so every
@@ -614,7 +621,8 @@ async function collectSwiftFiles(root, out = []) {
 async function findIosTransportViolations() {
   assertIosNetworkMatcher()
   const violations = []
-  for (const filePath of await collectSwiftFiles(iosAppRoot)) {
+  const files = (await Promise.all(iosSwiftRoots.map((root) => collectSwiftFiles(root)))).flat()
+  for (const filePath of files) {
     if (filePath.startsWith(`${iosTransportSeamRoot}${path.sep}`)) continue
 
     const lines = (await fs.readFile(filePath, 'utf8')).split('\n')

@@ -12,6 +12,7 @@
 		B1000005 /* test-vectors in Resources */ = {isa = PBXBuildFile; fileRef = A0000040 /* test-vectors */; };
 		B1000009 /* MemryShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A0000014 /* MemryShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B1000011 /* MemryCore in Frameworks */ = {isa = PBXBuildFile; productRef = B1000010 /* MemryCore */; };
+		B1000012 /* MemryWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A0000015 /* MemryWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -43,6 +44,13 @@
 			remoteGlobalIDString = F0000005;
 			remoteInfo = MemryShare;
 		};
+		B8D3F09F30631FE60094AA8B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 12000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F0000006;
+			remoteInfo = MemryWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -53,6 +61,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				B1000009 /* MemryShare.appex in Embed Foundation Extensions */,
+				B1000012 /* MemryWidgets.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -65,6 +74,7 @@
 		A0000012 /* MemryUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MemryUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A0000013 /* MemryConformanceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = MemryConformanceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A0000014 /* MemryShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemryShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A0000015 /* MemryWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = MemryWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		A0000020 /* MemryCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = MemryCore; path = ../../packages/swift/MemryCore; sourceTree = SOURCE_ROOT; };
 		A0000030 /* .swiftlint.yml */ = {isa = PBXFileReference; lastKnownFileType = text.yaml; path = .swiftlint.yml; sourceTree = "<group>"; };
 		A0000040 /* test-vectors */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "test-vectors"; path = "../../packages/contracts/test-vectors"; sourceTree = SOURCE_ROOT; };
@@ -106,6 +116,21 @@
 			);
 			target = F0000005 /* MemryShare */;
 		};
+		C1000005 /* Exceptions for "MemryWidgets" folder in "MemryWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = F0000006 /* MemryWidgets */;
+		};
+		C1000006 /* Exceptions for "Memry" folder in "MemryWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				App/AppLink.swift,
+				Design/Tokens.swift,
+			);
+			target = F0000006 /* MemryWidgets */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -114,6 +139,7 @@
 			exceptions = (
 				C1000001 /* Exceptions for "Memry" folder in "Memry" target */,
 				C1000004 /* Exceptions for "Memry" folder in "MemryShare" target */,
+				C1000006 /* Exceptions for "Memry" folder in "MemryWidgets" target */,
 			);
 			path = Memry;
 			sourceTree = "<group>";
@@ -145,6 +171,19 @@
 				C1000002 /* Exceptions for "MemryShare" folder in "MemryShare" target */,
 			);
 			path = MemryShare;
+			sourceTree = "<group>";
+		};
+		C0000007 /* MemryWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				C1000005 /* Exceptions for "MemryWidgets" folder in "MemryWidgets" target */,
+			);
+			path = MemryWidgets;
+			sourceTree = "<group>";
+		};
+		C0000008 /* MemryWidgetsShared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = MemryWidgetsShared;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -188,6 +227,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D0000006 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -200,6 +246,8 @@
 				C0000003 /* MemryUITests */,
 				C0000005 /* MemryConformanceTests */,
 				C0000006 /* MemryShare */,
+				C0000007 /* MemryWidgets */,
+				C0000008 /* MemryWidgetsShared */,
 				C0000004 /* TestPlans */,
 				E0000001 /* Packages */,
 				E0000002 /* Products */,
@@ -223,6 +271,7 @@
 				A0000012 /* MemryUITests.xctest */,
 				A0000013 /* MemryConformanceTests.xctest */,
 				A0000014 /* MemryShare.appex */,
+				A0000015 /* MemryWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -243,9 +292,11 @@
 			);
 			dependencies = (
 				11000004 /* PBXTargetDependency */,
+				11000005 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				C0000001 /* Memry */,
+				C0000008 /* MemryWidgetsShared */,
 			);
 			name = Memry;
 			packageProductDependencies = (
@@ -348,6 +399,29 @@
 			productReference = A0000014 /* MemryShare.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		F0000006 /* MemryWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 10000006 /* Build configuration list for PBXNativeTarget "MemryWidgets" */;
+			buildPhases = (
+				D1000006 /* Sources */,
+				D0000006 /* Frameworks */,
+				D2000006 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C0000007 /* MemryWidgets */,
+				C0000008 /* MemryWidgetsShared */,
+			);
+			name = MemryWidgets;
+			packageProductDependencies = (
+			);
+			productName = MemryWidgets;
+			productReference = A0000015 /* MemryWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -369,6 +443,9 @@
 					};
 					F0000005 = {
 						CreatedOnToolsVersion = 26.0;
+					};
+					F0000006 = {
+						CreatedOnToolsVersion = 27.2;
 					};
 				};
 			};
@@ -394,6 +471,7 @@
 				F0000003 /* MemryUITests */,
 				F0000004 /* MemryConformanceTests */,
 				F0000005 /* MemryShare */,
+				F0000006 /* MemryWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -429,6 +507,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		D2000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D2000006 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -473,6 +558,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D1000006 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -495,6 +587,11 @@
 			isa = PBXTargetDependency;
 			target = F0000005 /* MemryShare */;
 			targetProxy = B8D3F09E30631FE60094AA8B /* PBXContainerItemProxy */;
+		};
+		11000005 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F0000006 /* MemryWidgets */;
+			targetProxy = B8D3F09F30631FE60094AA8B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -726,6 +823,52 @@
 			};
 			name = Release;
 		};
+		14000061 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MemryWidgets/MemryWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = TV343Q4W8A;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MemryWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.memrynote.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		14000062 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = MemryWidgets/MemryWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = TV343Q4W8A;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = MemryWidgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.memrynote.app.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -779,6 +922,15 @@
 			buildConfigurations = (
 				14000051 /* Debug */,
 				14000052 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		10000006 /* Build configuration list for PBXNativeTarget "MemryWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				14000061 /* Debug */,
+				14000062 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
