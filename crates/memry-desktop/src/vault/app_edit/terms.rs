@@ -2,6 +2,7 @@
 //! from `app_edit`, whose module comment says how each precondition reads and keeps the file.
 
 use super::OwnFiles;
+use crate::vault::embeds::Relocated;
 
 /// What an edit may replace (see the module comment).
 #[derive(Debug, Clone, Copy)]
@@ -10,6 +11,9 @@ pub enum Precondition<'a> {
     Held,
     /// [`Precondition::Held`], for a document built while its file was at this path.
     HeldAt(&'a str),
+    /// [`Precondition::Held`], for a document that may have been built before a file it embeds
+    /// moved.
+    HeldOver(Relocated<'a>),
     /// [`Self::Held`], and a body the edit changes kept as a version first: the edit writes over
     /// the user's text.
     Replace,
