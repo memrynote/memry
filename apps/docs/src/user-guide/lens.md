@@ -97,7 +97,7 @@ Scan text uses iOS's own camera text input. It reads printed or handwritten text
 
 Nothing is saved until you tap **Insert**. When you close the camera, switch apps, or move the cursor while the camera is open, the page stays as it was.
 
-In a note or a journal day, the text goes in at the cursor. Each line becomes its own paragraph, as plain text: a line that starts with `-` or `#` is not turned into a list or a heading. One undo removes all of it, and anything you typed before the scan stays.
+In a note or a journal day, one line goes in at the cursor. Several lines start at the cursor in an empty line, and go after the line when it holds text. Each line becomes its own paragraph, as plain text: a line that starts with `-` or `#` is not turned into a list or a heading. One undo removes all of it, and anything you typed before the scan stays.
 
 The Notes **+** menu and <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> make a new note and open the camera in it. A journal day's **…** menu opens the camera at the end of that day. In Quick Capture and the Inbox composer, the text goes into the field, unsent, so you can edit it first. The Inbox composer joins the lines into one.
 
