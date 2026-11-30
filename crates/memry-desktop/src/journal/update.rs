@@ -460,6 +460,9 @@ fn kept_reason(kept: &Kept) -> &'static str {
         }
         Kept::BodyAhead => "the day holds an edit its file does not have yet; try again",
         Kept::BodyNotPulled => "the day's text has not arrived from sync",
+        Kept::AppWriting => {
+            "MemryNote has not finished writing this day; open MemryNote, then run this command again"
+        }
         Kept::NotRepresentable => "the file would not hold all of the day",
         Kept::FrontmatterUnreadable | Kept::FrontmatterBroken => {
             "the day's frontmatter does not parse"

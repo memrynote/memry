@@ -9,8 +9,10 @@
 //!   beside this process could not see an unlocked one, and two rows could name one file.
 //! - **Text goes to files only** (`BodySink::File`): no note document is fed and no row takes a
 //!   file's hash, so the running app's consumer, or the next open's walk, takes each file for
-//!   an outside edit, feeds it and keeps the body it replaces. An edit of a note whose row has
-//!   no hash is refused (`Kept::NotRead`): its file would never be fed.
+//!   an outside edit, feeds it and keeps the body it replaces. A row with no hash (a note this
+//!   process created) is filled from its file only while its document is empty, so an edit
+//!   under it goes to the file while the document is empty and is refused once it has a body
+//!   or is owed one (`Kept::AppWriting`).
 //! - **The open settles what a crash left**: the app moves a cut-short step left are finished
 //!   under the lane, as the app's open finishes them.
 //!

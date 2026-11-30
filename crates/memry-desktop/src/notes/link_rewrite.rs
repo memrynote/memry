@@ -186,6 +186,7 @@ impl NotesService {
             | Kept::NotMarkdown
             | Kept::NoFile
             | Kept::NotRead
+            | Kept::AppWriting
             | Kept::FileChanged
             | Kept::BodyAhead
             | Kept::FileAhead

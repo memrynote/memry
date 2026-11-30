@@ -12,12 +12,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use memry_core::seams::secure_store::SecureStore;
+use memry_desktop::notes::agent_update::BodyMerge;
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::local_only;
 use memry_desktop::notes::service::NotesService;
-use memry_desktop::notes::update::NoteUpdateInput;
+use memry_desktop::notes::update::{HeaderTagEditInput, NoteUpdateInput};
 use memry_desktop::session::{
     HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, open_headless,
     open_headless_writer_with_trash,
@@ -107,6 +108,39 @@ fn child_process() {
                 .update(&w.open, set_body(kept, "second body\n"))
                 .unwrap();
             println!("\nIDS {}", a.id);
+        }
+        // A create, then every edit of the note it made, with the app closed.
+        ["created"] => {
+            let made = w
+                .notes
+                .create(&w.open, note("Fresh", "fresh body\n"))
+                .unwrap();
+            w.notes
+                .update(&w.open, set_body(&made.id, "updated body\n"))
+                .unwrap();
+            let status = [("status".to_owned(), serde_json::json!("done"))];
+            w.notes
+                .merge_properties(&w.open, &made.id, status.into_iter().collect())
+                .unwrap();
+            let tags = HeaderTagEditInput {
+                add: Some(vec!["cli".into()]),
+                ..HeaderTagEditInput::default()
+            };
+            let tagged = NoteUpdateInput {
+                id: made.id.clone(),
+                header_tags: Some(tags),
+                ..NoteUpdateInput::default()
+            };
+            w.notes.update(&w.open, tagged).unwrap();
+            w.notes
+                .update_by_agent(
+                    &w.open,
+                    &made.id,
+                    BodyMerge::Append,
+                    "appended line\n".into(),
+                )
+                .unwrap();
+            println!("\nIDS {}", made.id);
         }
         // A create cut off before its file is written, or once it is.
         ["kill", at] => {
@@ -294,25 +328,80 @@ fn a_cli_create_killed_before_its_file_leaves_no_second_note() {
     assert!(!e.vault.join(&rows[0].1).exists());
 }
 
-/// An edit of a note whose row has no hash would never reach the note, since the app fills only
-/// an empty body from its file: it is refused and the file left as it was.
+/// With the app closed, a note the command line created takes every later edit of it, as
+/// Electron's command line does (`apps/cli/src/app-core/notes.ts:353`): its document is empty,
+/// so the file is all of it. The next open fills the document from the file once.
 #[test]
-fn an_edit_of_a_note_the_app_has_not_read_is_refused() {
-    let dir = tempfile::tempdir().unwrap();
-    let w = writer(dir.path());
-    let made = w
-        .notes
-        .create(&w.open, note("Fresh", "fresh body\n"))
+fn with_the_app_closed_the_cli_edits_a_note_it_created_and_the_app_takes_it_once() {
+    let mut e = opened();
+    e.close();
+    let before = document_rows(&e.vault);
+
+    let out = run_child(&e.vault, "created");
+
+    let id = ids(&out).remove(0);
+    assert_eq!(document_rows(&e.vault), before, "no document update");
+    e.open();
+    e.after_reconcile();
+    let file = e.read(&path_of(&e, &id));
+    for edit in ["updated body", "status: done", "cli", "appended line"] {
+        assert!(file.contains(edit), "{edit} in {file:?}");
+    }
+    assert!(!file.contains("fresh body"), "{file:?}");
+    assert_eq!(e.body(&id), "updated body\nappended line");
+    assert_eq!(e.rows().len(), 1, "one note: {:?}", e.rows());
+}
+
+/// A note whose row has no hash while its document holds a body its file lacks (an app edit
+/// the write-back has not written) is refused, its file left as it was: the app fills only an
+/// empty document from a file, so the edit would never reach the note.
+#[test]
+fn an_edit_of_a_note_whose_document_holds_a_body_is_refused() {
+    let mut e = opened();
+    let open = e.session.current().unwrap();
+    let id = app_notes(&e)
+        .create(&open, note("Kept", "app body\n"))
+        .unwrap()
+        .id;
+    let path = path_of(&e, &id);
+    drop(open);
+    e.close();
+    let file = e.vault.join(&path);
+    let older = std::fs::read_to_string(&file)
+        .unwrap()
+        .replace("app body", "file body");
+    std::fs::write(&file, &older).unwrap();
+    rusqlite::Connection::open(e.vault.join(".memry/core/data.db"))
+        .unwrap()
+        .execute(
+            "UPDATE note_files SET content_hash = NULL WHERE note_id = ?1",
+            [&id],
+        )
         .unwrap();
-    let before = std::fs::read(dir.path().join(&made.path)).unwrap();
+    let w = writer(&e.vault);
 
-    let refused = w.notes.update(&w.open, set_body(&made.id, "other\n"));
+    let updated = w.notes.update(&w.open, set_body(&id, "other\n"));
+    let appended = w
+        .notes
+        .update_by_agent(&w.open, &id, BodyMerge::Append, "more\n".into())
+        .map(drop);
 
-    assert!(
-        matches!(refused, Err(NotesError::EditKept(Kept::NotRead))),
-        "{refused:?}"
-    );
-    assert_eq!(std::fs::read(dir.path().join(&made.path)).unwrap(), before);
+    for refused in [updated.map(drop), appended] {
+        let Err(error) = refused else {
+            panic!("the edit was made");
+        };
+        assert!(
+            matches!(error, NotesError::EditKept(Kept::AppWriting)),
+            "{error:?}"
+        );
+        assert!(
+            error
+                .to_string()
+                .contains("open MemryNote, then run this command again"),
+            "{error}"
+        );
+    }
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), older);
 }
 
 /// A vault whose rows cannot be locked (a volume without file locks) is never written: the app

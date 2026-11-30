@@ -269,10 +269,14 @@ impl AppEdit {
         // The command line's edit (`BodySink::File`) leaves the row as it is, so the app's
         // consumer takes the file it writes for an outside edit: fed, the body it replaces kept
         // as a version, its frontmatter read into the record. A row with no hash is never
-        // replaced from its file, so an edit under it would never reach the note.
+        // replaced from its file: its file only fills an empty document. So an edit under it
+        // is refused when the document has a body, or is owed one from sync, and goes to the
+        // file otherwise (a note the command line created), which the app's walk then fills
+        // the document from.
         let to_file = self.sink == BodySink::File;
-        if to_file && row.content_hash.is_none() {
-            return Ok(Edited::Kept(Kept::NotRead));
+        let unread = row.content_hash.is_none();
+        if to_file && unread && self.document_has_body(note_id)? {
+            return Ok(Edited::Kept(Kept::AppWriting));
         }
         let mut outside = false;
         // How far the document had come when `Held` compared it; the feed refuses one past it.
@@ -282,8 +286,14 @@ impl AppEdit {
             _ => None,
         };
         let own = match precondition {
+            // The command line's edit of a note with an empty document: the file is all of it.
+            Precondition::Held | Precondition::HeldAt(_) | Precondition::Replace
+                if to_file && unread =>
+            {
+                None
+            }
             Precondition::Held | Precondition::HeldAt(_) | Precondition::Replace => {
-                if row.content_hash.is_none() {
+                if unread {
                     return Ok(Edited::Kept(Kept::NotRead));
                 }
                 if !row_names_file {
@@ -501,6 +511,13 @@ impl AppEdit {
             return Ok(Some(Kept::Locked));
         }
         Ok(self.vault.excluded().covers(path).then_some(Kept::Excluded))
+    }
+
+    /// Whether the note's document may hold a body its file lacks: it has an update or a
+    /// snapshot, or its server body is still to be pulled.
+    fn document_has_body(&self, note_id: &str) -> Result<bool, AppEditError> {
+        let files = self.vault.note_files();
+        Ok(files.has_document(note_id)? || files.server_body_owed(note_id)?)
     }
 
     /// The record takes what an outside edit not fed yet, the file `file` that replaced the

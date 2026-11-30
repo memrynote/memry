@@ -56,6 +56,10 @@ pub enum Kept {
     NoFile,
     /// The row has no hash, so the document is not known to hold the file.
     NotRead,
+    /// The command line's edit (`BodySink::File`) of a note whose row has no hash and whose
+    /// document has a body, or is owed one: only the app can bring the file and the body
+    /// together.
+    AppWriting,
     /// The file differs from its row's hash (an outside edit not fed yet), or changed while the
     /// write ran.
     FileChanged,
