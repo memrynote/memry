@@ -16,7 +16,14 @@ const commands = vi.hoisted(() => ({
   inboxCapturePdf: vi.fn(),
   inboxCaptureClip: vi.fn(),
   inboxGetSuggestions: vi.fn(),
-  inboxTrackSuggestion: vi.fn()
+  inboxTrackSuggestion: vi.fn(),
+  inboxGetStats: vi.fn(),
+  inboxGetPatterns: vi.fn(),
+  inboxGetStaleThreshold: vi.fn(),
+  inboxSetStaleThreshold: vi.fn(),
+  inboxListArchived: vi.fn(),
+  inboxGetFilingHistory: vi.fn(),
+  inboxGetJobs: vi.fn()
 }))
 const events = vi.hoisted(() => ({
   inboxUpdatedEvent: { listen: vi.fn() },
@@ -91,9 +98,13 @@ describe('inbox-service', () => {
     api.inbox.bulkFile = vi.fn().mockResolvedValue({ success: true, results: [] })
     api.inbox.bulkArchive = vi.fn().mockResolvedValue({ success: true, results: [] })
     api.inbox.bulkTag = vi.fn().mockResolvedValue({ success: true, results: [] })
-    api.inbox.getStats = vi.fn().mockResolvedValue({ total: 0 })
-    api.inbox.getPatterns = vi.fn().mockResolvedValue({})
-    api.inbox.setStaleThreshold = vi.fn().mockResolvedValue({ success: true })
+    api.inbox.getStats = vi.fn()
+    api.inbox.getPatterns = vi.fn()
+    api.inbox.getStaleThreshold = vi.fn()
+    api.inbox.setStaleThreshold = vi.fn()
+    api.inbox.listArchived = vi.fn()
+    api.inbox.getFilingHistory = vi.fn()
+    api.inbox.getJobs = vi.fn()
 
     api.onInboxCaptured = vi.fn().mockReturnValue(() => {})
     api.onInboxUpdated = vi.fn().mockReturnValue(() => {})
@@ -165,8 +176,6 @@ describe('inbox-service', () => {
   it('exposes inbox RPC methods directly from window.api.inbox', () => {
     expect(inboxService.captureText).toBe(api.inbox.captureText)
     expect(inboxService.file).toBe(api.inbox.file)
-    expect(inboxService.getStats).toBe(api.inbox.getStats)
-    expect(inboxService.setStaleThreshold).toBe(api.inbox.setStaleThreshold)
   })
 
   it('forwards capture and file operations', async () => {
@@ -506,15 +515,232 @@ describe('inbox-service', () => {
     ).rejects.toThrow('vault locked')
   })
 
-  it('forwards stats operations', async () => {
-    await inboxService.getStats()
-    expect(api.inbox.getStats).toHaveBeenCalled()
+  it("answers stats over inbox_get_stats in Electron's InboxStats shape", async () => {
+    const stats = {
+      totalItems: 3,
+      itemsByType: { link: 2, note: 1, image: 0, voice: 0, clip: 0, pdf: 0, social: 0 },
+      staleCount: 1,
+      snoozedCount: 1,
+      processedToday: 2,
+      capturedToday: 3,
+      avgTimeToProcess: 42,
+      capturedThisWeek: 7,
+      processedThisWeek: 2,
+      captureProcessRatio: 3.5,
+      ageDistribution: { fresh: 1, aging: 1, stale: 1 },
+      oldestItemDays: 9,
+      currentStreak: 4
+    }
+    commands.inboxGetStats.mockResolvedValueOnce(stats)
 
-    await inboxService.getPatterns()
-    expect(api.inbox.getPatterns).toHaveBeenCalled()
+    await expect(inboxService.getStats()).resolves.toEqual(stats)
+    expect(commands.inboxGetStats).toHaveBeenCalledWith()
+    expect(api.inbox.getStats).not.toHaveBeenCalled()
+  })
 
-    await inboxService.setStaleThreshold(14)
-    expect(api.inbox.setStaleThreshold).toHaveBeenCalledWith(14)
+  it("answers capture patterns over inbox_get_patterns in Electron's CapturePattern shape", async () => {
+    const pattern = {
+      timeHeatmap: Array.from({ length: 24 }, (_, hour) => [hour, 0, 0, 0, 0, 0, 0]),
+      typeDistribution: [{ type: 'link', count: 3, percentage: 75, trend: 'stable' }],
+      topDomains: [{ domain: 'example.com', count: 2 }],
+      topTags: [{ tag: 'read', count: 1 }]
+    }
+    commands.inboxGetPatterns.mockResolvedValueOnce(pattern)
+
+    await expect(inboxService.getPatterns()).resolves.toEqual(pattern)
+    expect(commands.inboxGetPatterns).toHaveBeenCalledWith()
+    expect(api.inbox.getPatterns).not.toHaveBeenCalled()
+  })
+
+  it('reads and writes the stale threshold over its generated commands', async () => {
+    commands.inboxGetStaleThreshold.mockResolvedValueOnce(14)
+    commands.inboxSetStaleThreshold.mockResolvedValueOnce({ success: true })
+
+    await expect(inboxService.getStaleThreshold()).resolves.toBe(14)
+    await expect(inboxService.setStaleThreshold(30)).resolves.toEqual({ success: true })
+    expect(commands.inboxGetStaleThreshold).toHaveBeenCalledWith()
+    expect(commands.inboxSetStaleThreshold).toHaveBeenCalledWith(30)
+    expect(api.inbox.getStaleThreshold).not.toHaveBeenCalled()
+    expect(api.inbox.setStaleThreshold).not.toHaveBeenCalled()
+  })
+
+  it('lists archived captures over inbox_list_archived as Electron list items with dates', async () => {
+    commands.inboxListArchived.mockResolvedValue({
+      items: [
+        {
+          id: 'voice-1',
+          type: 'voice',
+          title: 'Memo',
+          content: null,
+          createdAt: '2026-05-01T08:00:00.000Z',
+          thumbnailUrl: null,
+          sourceUrl: null,
+          tags: ['call'],
+          isStale: true,
+          processingStatus: 'complete',
+          duration: 12,
+          transcription: 'Call the bank.',
+          transcriptionStatus: 'complete',
+          viewedAt: '2026-05-02T09:00:00.000Z',
+          captureSource: 'quick-capture'
+        },
+        {
+          id: 'rem-1',
+          type: 'reminder',
+          title: 'Review',
+          content: null,
+          createdAt: '2026-05-03T08:00:00.000Z',
+          thumbnailUrl: null,
+          sourceUrl: null,
+          tags: [],
+          isStale: false,
+          processingStatus: 'complete',
+          transcription: null,
+          transcriptionStatus: null,
+          snoozedUntil: '2026-05-04T08:00:00.000Z',
+          snoozeReason: 'later',
+          captureSource: null,
+          metadata: { reminderId: 'r-1', targetType: 'note', targetId: 'n-1' }
+        }
+      ],
+      total: 7,
+      hasMore: true
+    })
+
+    await expect(
+      inboxService.listArchived({ search: 'memo', limit: 2, offset: 0 })
+    ).resolves.toEqual({
+      items: [
+        {
+          id: 'voice-1',
+          type: 'voice',
+          title: 'Memo',
+          content: null,
+          createdAt: new Date('2026-05-01T08:00:00.000Z'),
+          thumbnailUrl: null,
+          sourceUrl: null,
+          tags: ['call'],
+          isStale: true,
+          processingStatus: 'complete',
+          duration: 12,
+          transcription: 'Call the bank.',
+          transcriptionStatus: 'complete',
+          viewedAt: new Date('2026-05-02T09:00:00.000Z'),
+          captureSource: 'quick-capture'
+        },
+        {
+          id: 'rem-1',
+          type: 'reminder',
+          title: 'Review',
+          content: null,
+          createdAt: new Date('2026-05-03T08:00:00.000Z'),
+          thumbnailUrl: null,
+          sourceUrl: null,
+          tags: [],
+          isStale: false,
+          processingStatus: 'complete',
+          transcription: null,
+          transcriptionStatus: null,
+          snoozedUntil: new Date('2026-05-04T08:00:00.000Z'),
+          snoozeReason: 'later',
+          captureSource: null,
+          metadata: { reminderId: 'r-1', targetType: 'note', targetId: 'n-1' }
+        }
+      ],
+      total: 7,
+      hasMore: true
+    })
+    expect(commands.inboxListArchived).toHaveBeenCalledWith({ search: 'memo', limit: 2, offset: 0 })
+
+    await inboxService.listArchived()
+    expect(commands.inboxListArchived).toHaveBeenLastCalledWith({})
+    expect(api.inbox.listArchived).not.toHaveBeenCalled()
+  })
+
+  it('answers filing history over inbox_get_filing_history with filedAt as a Date', async () => {
+    commands.inboxGetFilingHistory.mockResolvedValue({
+      entries: [
+        {
+          id: 'item-1',
+          itemId: 'item-1',
+          itemType: 'link',
+          itemTitle: 'Example',
+          filedTo: 'projects',
+          filedAction: 'folder',
+          filedAt: '2026-05-05T10:00:00.000Z',
+          tags: ['read']
+        }
+      ]
+    })
+
+    await expect(inboxService.getFilingHistory({ limit: 5 })).resolves.toEqual({
+      entries: [
+        {
+          id: 'item-1',
+          itemId: 'item-1',
+          itemType: 'link',
+          itemTitle: 'Example',
+          filedTo: 'projects',
+          filedAction: 'folder',
+          filedAt: new Date('2026-05-05T10:00:00.000Z'),
+          tags: ['read']
+        }
+      ]
+    })
+    expect(commands.inboxGetFilingHistory).toHaveBeenCalledWith({ limit: 5 })
+
+    await inboxService.getFilingHistory()
+    expect(commands.inboxGetFilingHistory).toHaveBeenLastCalledWith({})
+    expect(api.inbox.getFilingHistory).not.toHaveBeenCalled()
+  })
+
+  it("answers jobs over inbox_get_jobs in Electron's InboxJob shape with dates", async () => {
+    commands.inboxGetJobs.mockResolvedValue({
+      jobs: [
+        {
+          id: 'job-1',
+          itemId: 'item-1',
+          type: 'metadata-scrape',
+          status: 'running',
+          runAt: '2026-05-05T10:00:00.000Z',
+          attempts: 1,
+          maxAttempts: 3,
+          payload: null,
+          result: null,
+          lastError: null,
+          startedAt: '2026-05-05T10:00:01.000Z',
+          completedAt: null,
+          createdAt: '2026-05-05T09:59:00.000Z',
+          updatedAt: '2026-05-05T10:00:01.000Z'
+        }
+      ]
+    })
+
+    await expect(inboxService.getJobs({ itemIds: ['item-1'] })).resolves.toEqual({
+      jobs: [
+        {
+          id: 'job-1',
+          itemId: 'item-1',
+          type: 'metadata-scrape',
+          status: 'running',
+          runAt: new Date('2026-05-05T10:00:00.000Z'),
+          attempts: 1,
+          maxAttempts: 3,
+          payload: null,
+          result: null,
+          lastError: null,
+          startedAt: new Date('2026-05-05T10:00:01.000Z'),
+          completedAt: null,
+          createdAt: new Date('2026-05-05T09:59:00.000Z'),
+          updatedAt: new Date('2026-05-05T10:00:01.000Z')
+        }
+      ]
+    })
+    expect(commands.inboxGetJobs).toHaveBeenCalledWith({ itemIds: ['item-1'] })
+
+    await inboxService.getJobs()
+    expect(commands.inboxGetJobs).toHaveBeenLastCalledWith({})
+    expect(api.inbox.getJobs).not.toHaveBeenCalled()
   })
 
   it('registers inbox event subscriptions', () => {

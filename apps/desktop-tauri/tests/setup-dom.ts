@@ -148,8 +148,8 @@ vi.mock('../src/generated/bindings', () => {
     window.api.tasks as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   const listedTasks = async (result: Promise<unknown>) =>
     ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
-  // `window.api.inbox` keeps the Electron names; component tests still set the bulk, snooze and
-  // filing-suggestion calls.
+  // `window.api.inbox` keeps the Electron names; component tests still set the bulk, snooze,
+  // filing-suggestion and query calls (the query calls answer in the command view shapes).
   const inbox = () =>
     window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
@@ -169,6 +169,13 @@ vi.mock('../src/generated/bindings', () => {
       inboxCaptureClip: (input: unknown) => inbox().captureClip(input),
       inboxGetSuggestions: (itemId: string) => inbox().getSuggestions(itemId),
       inboxTrackSuggestion: (input: unknown) => inbox().trackSuggestion(input),
+      inboxGetStats: () => inbox().getStats(),
+      inboxGetPatterns: () => inbox().getPatterns(),
+      inboxGetStaleThreshold: () => inbox().getStaleThreshold(),
+      inboxSetStaleThreshold: (days: number) => inbox().setStaleThreshold(days),
+      inboxListArchived: (input: unknown) => inbox().listArchived(input),
+      inboxGetFilingHistory: (input: unknown) => inbox().getFilingHistory(input),
+      inboxGetJobs: (input: unknown) => inbox().getJobs(input),
       tasksCreate: (input: unknown) => tasks().create(input),
       tasksGet: (id: string) => tasks().get(id),
       tasksUpdate: (input: unknown) => tasks().update(input),
@@ -937,7 +944,9 @@ const createMockApi = () => ({
     retryMetadata: vi.fn().mockResolvedValue({ success: true }),
     getStats: vi.fn().mockResolvedValue({ totalItems: 0 }),
     getJobs: vi.fn().mockResolvedValue({ jobs: [] }),
-    getPatterns: vi.fn().mockResolvedValue({}),
+    getPatterns: vi
+      .fn()
+      .mockResolvedValue({ timeHeatmap: [], typeDistribution: [], topDomains: [], topTags: [] }),
     getStaleThreshold: vi.fn().mockResolvedValue(7),
     setStaleThreshold: vi.fn().mockResolvedValue({ success: true }),
     listArchived: vi.fn().mockResolvedValue({ items: [], total: 0, hasMore: false }),

@@ -57,6 +57,7 @@ import {
   toLinkPreview,
   toSnoozedItem
 } from './inbox-capture-view'
+import { toFilingHistory, toJobs, toListResponse, toPattern, toStats } from './inbox-query-view'
 import { subscribeToEvent } from './tauri-event'
 import { createWindowApiForwarder } from './window-api-forwarder'
 
@@ -152,7 +153,9 @@ function withError<T extends { error?: string | null }>({
  * Electron's "Not implemented yet" stub. Snooze, unsnooze and the snoozed list (Step 27): Electron's
  * `{ success, item?, error? }` and `SnoozedItem` rows. Convert to note, task, event and reminder
  * (Step 27): Electron's `{ success, <target>Id, error? }`. Filing suggestions and their feedback
- * (Step 27): Electron's answers, neither rejecting. Every other name still reaches
+ * (Step 27): Electron's answers, neither rejecting. Stats, patterns, stale threshold, archived
+ * list, filing history and jobs (Step 27, #6100): Electron's `inbox-query-handlers.ts` answers,
+ * dates as `Date`, each optional input sent as `options ?? {}`. Every other name still reaches
  * `window.api.inbox`.
  */
 const ported = {
@@ -210,7 +213,18 @@ const ported = {
   retryTranscription: async (itemId: string): Promise<{ success: boolean; error?: string }> => {
     const { success, error } = await commands.inboxRetryTranscription(itemId)
     return error ? { success, error } : { success }
-  }
+  },
+  getStats: async (): Promise<InboxStats> => toStats(await commands.inboxGetStats()),
+  getPatterns: async (): Promise<CapturePattern> => toPattern(await commands.inboxGetPatterns()),
+  getStaleThreshold: (): Promise<number> => commands.inboxGetStaleThreshold(),
+  setStaleThreshold: (days: number): Promise<{ success: boolean }> =>
+    commands.inboxSetStaleThreshold(days),
+  listArchived: async (options?: ListArchivedInput): Promise<InboxListResponse> =>
+    toListResponse(await commands.inboxListArchived(options ?? {})),
+  getFilingHistory: async (options?: GetFilingHistoryInput): Promise<InboxFilingHistoryResponse> =>
+    toFilingHistory(await commands.inboxGetFilingHistory(options ?? {})),
+  getJobs: async (options?: GetJobsInput): Promise<JobsResponse> =>
+    toJobs(await commands.inboxGetJobs(options ?? {}))
 }
 
 export const inboxService: InboxClientAPI = createWindowApiForwarder<
