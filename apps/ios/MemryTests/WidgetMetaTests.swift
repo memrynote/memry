@@ -136,6 +136,16 @@ struct WidgetMetaTests {
         #expect(reloads.kinds == WidgetMetaExporter().kinds.sorted())
     }
 
+    /// Every data widget reads meta.json first, so a meta write (module or
+    /// content switch) reloads every kind any exporter serves.
+    @Test("a meta write reloads every registered widget kind")
+    func metaKindsCoverEveryExporter() {
+        let meta = Set(WidgetMetaExporter().kinds)
+        for exporter in WidgetSnapshotWriter.exporters {
+            #expect(Set(exporter.kinds).isSubset(of: meta), "\(type(of: exporter)) kinds missing from meta")
+        }
+    }
+
     @Test("the device settings mirror LocalSettings, the content switch on by default")
     func deviceSettings() throws {
         let defaults = try #require(UserDefaults(suiteName: "widget-device-\(UUID().uuidString)"))
