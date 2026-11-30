@@ -94,6 +94,27 @@ struct UpNextTimelineTests {
         #expect(timeline.entries[0].relevance?.score == 1)
         let after = try #require(entry(timeline, at: at(14, 14)).flatMap(page))
         #expect(after.next?.id == "flight")
+        let overnight = try #require(page(UpNextTimeline.entry(file: read, meta: meta, at: at(15, 1), zone: zone)))
+        #expect(overnight.next?.id == "flight")
+    }
+
+    /// A hotel stay from the 14th to the 17th is listed on each day it covers.
+    @Test("a stay that began on an earlier day is next only once nothing else is left today")
+    func multiDayStay() throws {
+        let read = file(
+            ["hotel": timed(at(14, 15), at(17, 11)), "standup": timed(at(15, 13), at(15, 14))],
+            days: ["2026-01-14": ["hotel"], "2026-01-15": ["hotel", "standup"], "2026-01-16": ["hotel"]]
+        )
+        func next(at date: Date) -> String? {
+            page(UpNextTimeline.entry(file: read, meta: meta, at: date, zone: zone))?.next?.id
+        }
+
+        #expect(next(at: at(14, 9)) == "hotel")
+        let morning = try #require(page(UpNextTimeline.entry(file: read, meta: meta, at: at(15, 9), zone: zone)))
+        #expect(morning.next?.id == "standup")
+        #expect(morning.restOfToday.map(\.id) == ["hotel"])
+        #expect(next(at: at(15, 14)) == "hotel")
+        #expect(next(at: at(16, 9)) == "hotel")
     }
 
     @Test("two boundaries closer than five minutes are held five minutes apart")

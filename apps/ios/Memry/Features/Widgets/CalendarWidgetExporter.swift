@@ -11,8 +11,9 @@ import MemryCore
 // events are as fresh as the app's last sync pass. Only an item's title
 // reaches the app group, never its description (R12), and no title with the
 // content switch off; nor then a note property's projection id, which holds
-// the property's name. Each day keeps its first `idLimit` items, which bounds
-// the file and every widget entry built from it.
+// the property's name. Each day keeps the first `idLimit` of its items not
+// over at the write, and counts them all: that bounds the file and every
+// widget entry built from it.
 
 struct CalendarWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.upNext]
@@ -47,7 +48,10 @@ struct CalendarWidgetExporter: WidgetSnapshotExporter {
         var ids: [String: String] = [:]
         for offset in 0 ..< CalendarSnapshot.dayCount {
             let day = CalendarDates.addDays(today, offset)
-            let agenda = JournalDayScheduleItems.on(day, in: visible).prefix(Self.idLimit)
+            let left = JournalDayScheduleItems.on(day, in: visible).filter {
+                !CalendarSnapshot.Item($0, showContent: false).hasEnded(at: context.now)
+            }
+            let agenda = left.prefix(Self.idLimit)
             for item in agenda where ids[item.projectionId] == nil {
                 let id = showContent || !item.projectionId.hasPrefix("note:")
                     ? item.projectionId : "\(CalendarSnapshot.standInPrefix)\(ids.count)"
@@ -55,7 +59,8 @@ struct CalendarWidgetExporter: WidgetSnapshotExporter {
                 file.items[id] = CalendarSnapshot.Item(item, showContent: showContent)
             }
             file.days.append(CalendarSnapshot.Day(
-                date: day, items: agenda.compactMap { ids[$0.projectionId] }, startAt: CalendarDates.start(of: day)
+                date: day, items: agenda.compactMap { ids[$0.projectionId] }, startAt: CalendarDates.start(of: day),
+                count: left.count
             ))
         }
         return file

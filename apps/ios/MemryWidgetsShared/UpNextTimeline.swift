@@ -45,8 +45,8 @@ struct UpNextPage: Equatable {
     /// today's first `rowLimit`, and `rowLimit` between the later days.
     let days: [UpNextDay]
     /// The first item not over: today's timed item that starts first, else
-    /// today's all-day ones, then the later days in order. Nil when no day
-    /// holds one.
+    /// today's all-day ones, else a stay begun on an earlier day; then the
+    /// later days in order. Nil when no day holds one.
     let next: UpNextRow?
     let vaultId: String
     /// "Show Content in Widgets": off draws "Event" for every title, even
@@ -56,35 +56,52 @@ struct UpNextPage: Equatable {
     /// Most rows any family draws from one column of days.
     static let rowLimit = 12
 
-    init(file: CalendarSnapshot, at date: Date, today: String, showContent: Bool) {
+    /// `zone` cuts the days of a file that holds no day starts.
+    init(file: CalendarSnapshot, at date: Date, today: String, showContent: Bool, zone: TimeZone = .current) {
         now = date
         self.today = today
         vaultId = file.vaultId
         self.showContent = showContent
         let start = file.days.firstIndex { $0.date == today } ?? file.days.endIndex
+        let bounds = UpNextTimeline.dayBounds(file, zone: zone)
+        let todayStart = start < bounds.count ? bounds[start] : nil
         let all = file.days[start...].map { day in
-            (date: day.date, rows: day.items.compactMap { id -> UpNextRow? in
+            let rows = day.items.compactMap { id -> UpNextRow? in
                 guard var item = file.items[id], !item.hasEnded(at: date) else { return nil }
                 if !showContent { item.title = nil }
                 return UpNextRow(id: id, day: day.date, item: item)
-            })
+            }
+            // Items past the ones the file lists are later ones, not over.
+            return (date: day.date, rows: rows, count: rows.count + max(0, (day.count ?? 0) - day.items.count))
         }
-        next = all.lazy.compactMap { Self.first($0.rows, isToday: $0.date == today) }.first
+        next = all.lazy.compactMap {
+            Self.first($0.rows, todayStart: $0.date == today ? todayStart ?? .distantPast : nil)
+        }.first
         var later = Self.rowLimit
         days = all.map { day in
             let kept = day.date == today ? Self.rowLimit : min(later, day.rows.count)
             if day.date != today { later -= kept }
-            return UpNextDay(date: day.date, rows: Array(day.rows.prefix(kept)), count: day.rows.count)
+            return UpNextDay(date: day.date, rows: Array(day.rows.prefix(kept)), count: day.count)
         }
     }
 
-    /// A day's first item. The day lists an item running past midnight
-    /// first, so today's is the timed one that starts first, else an all-day
-    /// one; a later day's is its first all-day item, else its first timed.
-    private static func first(_ rows: [UpNextRow], isToday: Bool) -> UpNextRow? {
-        let timed = rows.filter { !$0.item.isAllDay }.min { $0.item.startAt < $1.item.startAt }
-        if isToday { return timed ?? rows.first }
-        return rows.first(where: { $0.item.isAllDay }) ?? timed
+    /// A day's first item; `todayStart` is where today starts, nil on a
+    /// later day. The day lists an item running past midnight first, so
+    /// today's is the timed one that starts first, else an all-day one. A
+    /// timed item begun on an earlier day that lasts over a day, a hotel
+    /// stay, comes only after those; one that lasts a day at most, a flight
+    /// overnight, does not. A later day's is its first all-day item, else
+    /// its first timed.
+    private static func first(_ rows: [UpNextRow], todayStart: Date?) -> UpNextRow? {
+        let timed = rows.filter { !$0.item.isAllDay }
+        let earliest = { (rows: [UpNextRow]) in rows.min { $0.item.startAt < $1.item.startAt } }
+        let allDay = rows.first { $0.item.isAllDay }
+        guard let todayStart else { return allDay ?? earliest(timed) }
+        let isStay = { (row: UpNextRow) in
+            let item = row.item
+            return item.startAt < todayStart && (item.endAt ?? item.startAt).timeIntervalSince(item.startAt) > 86400
+        }
+        return earliest(timed.filter { !isStay($0) }) ?? allDay ?? earliest(timed.filter(isStay))
     }
 
     /// Today's items not over, `next` among them when it is today's.
@@ -175,7 +192,7 @@ enum UpNextTimeline {
         case let .content(file):
             state = .content(UpNextPage(
                 file: file, at: date, today: today ?? TaskDates.key(date, zone: zone),
-                showContent: meta.value?.showContent ?? false
+                showContent: meta.value?.showContent ?? false, zone: zone
             ))
         case .empty, .noSnapshot: state = .noSnapshot
         case .stale: state = .stale

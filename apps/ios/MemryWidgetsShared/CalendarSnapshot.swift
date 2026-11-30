@@ -24,6 +24,10 @@ struct CalendarSnapshot: WidgetSnapshotFile, Equatable {
         /// The day's first instant where the app cut it. Absent in a file of
         /// a build before it.
         var startAt: Date?
+        /// How many items the day had not over at the write, `items` the
+        /// first of them. Absent in a file of a build before it, whose
+        /// `items` were all the day's.
+        var count: Int?
     }
 
     /// One item a day refers to.

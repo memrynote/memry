@@ -63,7 +63,7 @@ private struct CalendarTestVault {
     }
 
     func seed() throws {
-        try event("Widget standup", day: 0, hour: 9, minutes: 30)
+        try event("Widget standup", day: 0, hour: 13, minutes: 30)
         try event("Widget review", day: 0, hour: 15)
         try event("Widget offsite", day: 0, hour: 0, allDay: true)
         try event("Widget dentist", day: 1, hour: 11, minutes: 45)
@@ -195,9 +195,26 @@ struct CalendarWidgetExporterTests {
         try group.store.write(file)
 
         #expect(file.days.allSatisfy { $0.items.count == CalendarWidgetExporter.idLimit })
-        #expect(titles(file, vault.today).first == "Crowd 0")
+        #expect(titles(file, CalendarDates.addDays(vault.today, 1)).first == "Crowd 0")
+        #expect(file.days.map(\.count) == [160] + Array(repeating: 400, count: 6))
         let bytes = try Data(contentsOf: group.folder.appendingPathComponent(CalendarSnapshot.fileName)).count
         #expect(bytes < 256 * 1024, "calendar.json is \(bytes) bytes")
+    }
+
+    /// At noon 240 of today's 400 items, three minutes apart, are over: the
+    /// file keeps the first hundred of those left and counts all of them.
+    @Test("on a crowded day the widget names today's next item and counts all that are left")
+    func crowdedDayAtNoon() throws {
+        let vault = try CalendarTestVault()
+        defer { vault.cleanUp() }
+        try vault.crowdedFeed(count: 400)
+
+        let file = try vault.export()
+        let page = UpNextPage(file: file, at: vault.noon, today: vault.today, showContent: true)
+
+        #expect(page.next?.day == vault.today)
+        #expect(page.next?.item.title == "Crowd 240")
+        #expect(page.restOfTodayCount == 159)
     }
 
     @Test("a calendar the user hides in the Calendar leaves the file; the view state is never written")

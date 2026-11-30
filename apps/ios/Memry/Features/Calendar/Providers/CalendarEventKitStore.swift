@@ -7,7 +7,8 @@ import Observation
 // device only, read-only, never synced — desktop's device-local
 // `apple-eventkit` provider. Enablement and the per-calendar switches are
 // device-local (UserDefaults); the duplicate guard starts a calendar off when
-// the same calendar is already connected through Google or CalDAV.
+// the same calendar of the same account is already shown through Google or
+// CalDAV.
 
 @MainActor
 @Observable
@@ -80,15 +81,15 @@ final class CalendarEventKitStore {
     func reloadCalendars(synced: [CalendarSourceRecord]) {
         guard access == .allowed else { calendars = []; return }
         let saved = Self.savedSwitches(defaults)
-        let syncedTitles = Self.syncedTitles(synced)
         calendars = store.calendars(for: .event).map { calendar in
-            LocalCalendar(
+            let isDuplicate = Self.mirrorsSynced(calendar, synced: synced)
+            return LocalCalendar(
                 id: calendar.calendarIdentifier,
                 title: calendar.title,
                 colorHex: calendar.cgColor.flatMap(Self.hex),
                 source: calendar.source.title,
-                isOn: Self.isOn(calendar, saved: saved, syncedTitles: syncedTitles),
-                isDuplicate: syncedTitles.contains(calendar.title.lowercased())
+                isOn: saved[calendar.calendarIdentifier] ?? !isDuplicate,
+                isDuplicate: isDuplicate
             )
         }
     }
@@ -136,24 +137,47 @@ final class CalendarEventKitStore {
         _ calendars: [EKCalendar], defaults: UserDefaults, synced: [CalendarSourceRecord]
     ) -> [EKCalendar] {
         let saved = savedSwitches(defaults)
-        let syncedTitles = syncedTitles(synced)
-        return calendars.filter { isOn($0, saved: saved, syncedTitles: syncedTitles) }
-    }
-
-    nonisolated private static func isOn(
-        _ calendar: EKCalendar, saved: [String: Bool], syncedTitles: Set<String>
-    ) -> Bool {
-        saved[calendar.calendarIdentifier] ?? !syncedTitles.contains(calendar.title.lowercased())
+        return calendars.filter { saved[$0.calendarIdentifier] ?? !mirrorsSynced($0, synced: synced) }
     }
 
     nonisolated private static func savedSwitches(_ defaults: UserDefaults) -> [String: Bool] {
         defaults.dictionary(forKey: calendarsKey) as? [String: Bool] ?? [:]
     }
 
-    /// The titles of calendars connected through Google or CalDAV: a
-    /// calendar of this iPhone with one of them starts off.
-    nonisolated private static func syncedTitles(_ synced: [CalendarSourceRecord]) -> Set<String> {
-        Set(synced.filter { $0.provider == "google" || $0.provider == "caldav" }.map { $0.title.lowercased() })
+    nonisolated private static func mirrorsSynced(_ calendar: EKCalendar, synced: [CalendarSourceRecord]) -> Bool {
+        mirrorsSynced(title: calendar.title, account: calendar.source.title, synced: synced)
+    }
+
+    /// Whether a calendar of this iPhone, by its title and its account's
+    /// name, is a Google or CalDAV calendar the user shows: it then starts
+    /// off. EventKit names the account only by `EKSource.title`, the name
+    /// iOS Settings shows; it must be the Google account's email, or the
+    /// CalDAV account's name or user name. A calendar whose account reads
+    /// otherwise stays on: a copy shown twice beats one hidden.
+    nonisolated static func mirrorsSynced(title: String, account: String, synced: [CalendarSourceRecord]) -> Bool {
+        let title = title.lowercased(), account = account.lowercased()
+        return synced.contains { source in
+            ["google", "caldav"].contains(source.provider) && source.kind == "calendar" && source.isSelected
+                && source.title.lowercased() == title
+                && accountNames(source, synced: synced).contains(account)
+        }
+    }
+
+    /// The names a synced calendar's account goes by, lowercased: its id
+    /// (a Google account's email), and its account row's title and user name.
+    nonisolated private static func accountNames(
+        _ calendar: CalendarSourceRecord, synced: [CalendarSourceRecord]
+    ) -> Set<String> {
+        guard let accountId = calendar.accountId else { return [] }
+        var names: Set = [accountId.lowercased()]
+        for account in synced where account.kind == "account" && account.provider == calendar.provider
+            && account.accountId == accountId {
+            names.insert(account.title.lowercased())
+            let metadata = account.metadataJson
+                .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            if let username = metadata?["username"] as? String { names.insert(username.lowercased()) }
+        }
+        return names
     }
 
     nonisolated private static func itemId(_ event: EKEvent) -> String {
