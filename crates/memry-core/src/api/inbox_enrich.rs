@@ -85,6 +85,16 @@ impl Inbox {
             write::complete_link_preview(conn, &id, &preview, device, now)
         })
     }
+
+    /// The desktop metadata job's last failure for `url` (`write::fail_link`).
+    pub fn fail_link(
+        &self,
+        id: String,
+        url: String,
+        error: String,
+    ) -> Result<InboxItemRecord, StorageError> {
+        self.item(move |conn, device, now| write::fail_link(conn, &id, &url, &error, device, now))
+    }
 }
 
 /// Desktop's transcription writes (`apps/desktop/src/main/inbox/transcription.ts`), which keep
