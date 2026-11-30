@@ -78,7 +78,7 @@ struct TasksSnapshotTests {
         let empty = ##"{"done":[],"doneCount":0,"headers":[],"openCount":1,"overdue":0,"rows":["t1"],"total":1}"##
         let golden = ##"{"days":[{"date":"2027-01-15","lists":{"filter:f1":"## + empty + ##"}}],"##
             + ##""filters":[{"id":"f1","name":"Urgent"}],"lists":{"project:p":"## + empty + ##"},"##
-            + ##""projects":[{"color":"#ff0000","icon":"star","id":"p","name":"Home"},{"id":"q"}],"##
+            + ##""projects":[{"color":"#ff0000","id":"p","name":"Home"},{"id":"q"}],"##
             + ##""schema":1,"tasks":{},"vaultId":"vault-1","##
             + ##""writtenAt":"2027-01-15T08:00:00Z"}"##
         var snapshot = TasksSnapshot(
@@ -89,8 +89,8 @@ struct TasksSnapshotTests {
             tasks: [:]
         )
         snapshot.projects = [
-            TasksSnapshot.Project(id: "p", name: "Home", color: "#ff0000", icon: "star"),
-            TasksSnapshot.Project(id: "q", name: nil, color: nil, icon: nil)
+            TasksSnapshot.Project(id: "p", name: "Home", color: "#ff0000"),
+            TasksSnapshot.Project(id: "q", name: nil, color: nil)
         ]
         snapshot.filters = [TasksSnapshot.Filter(id: "f1", name: "Urgent")]
         let group = try TemporaryGroup()

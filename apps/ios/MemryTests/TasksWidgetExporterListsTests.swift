@@ -6,8 +6,9 @@ import Testing
 
 // #4924. The Tasks exporter's project and saved-filter lists through a real
 // vault and the real core: a project's list is its hub's rows, a filter's
-// list is the page's All with that filter applied on each day, and an
-// archived project leaves the file until it is restored.
+// list is the page's All with that filter applied on each day, its done rows
+// are the completed tasks the filter picks, and an archived project leaves the
+// file until it is restored.
 
 private struct Seeded {
     let work: String
@@ -34,6 +35,10 @@ private func seed(_ vault: TasksTestVault) throws -> Seeded {
     let done = try vault.task("Done today", project: work, due: "2026-01-14")
     _ = try vault.tasks.complete(id: done, localNow: "2026-01-14T09:00:00")
     ids["done"] = done
+    // Urgent with "call" in its title: done, and picked by the filter.
+    let doneCall = try vault.task("Done call back", project: home, due: "2026-01-14", priority: 4)
+    _ = try vault.tasks.complete(id: doneCall, localNow: "2026-01-14T09:00:00")
+    ids["doneCall"] = doneCall
     // The config's filters and its rules beside it: urgent tasks whose title
     // holds "call".
     var filters = TaskFilterSpec()
@@ -104,6 +109,52 @@ struct TasksWidgetExporterListsTests {
         // Urgent (the config) and "call" in the title (the rules), titles descending (the sort).
         #expect(list.rows == [seeded.id("call"), seeded.id("homeCall")])
         #expect(file.list(.filter(id: seeded.filter), on: "2026-01-20") != nil, "every day holds the filter")
+    }
+
+    @Test("a saved filter's done rows are the completed tasks it picks, on the page and in the widget")
+    func filterDoneRowsMatchTheFilter() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let seeded = try seed(vault)
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault))
+        await vault.store.load()
+        await vault.store.openSavedFilterLink(seeded.filter)
+
+        let page = vault.store.listSections().filter { $0.kind == .done }.flatMap(\.rows).map(\.id)
+        #expect(page == [seeded.id("doneCall")], "\"Done today\" is done but neither urgent nor a call")
+        let list = try #require(file.list(.filter(id: seeded.filter), on: "2026-01-14"))
+        #expect(list.done == page)
+        #expect(list.doneCount == 1)
+    }
+
+    @Test("with showCompleted the widget's headers are the page's section titles, Completed last")
+    func completedHeaderIsThePage() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let seeded = try seed(vault)
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault))
+        await vault.store.load()
+        #expect(vault.store.showsCompleted)
+
+        for selection in [TaskListSelection.tab(.all), .filter(id: seeded.filter)] {
+            if case .filter = selection {
+                await vault.store.openSavedFilterLink(seeded.filter)
+            } else {
+                await vault.store.update { $0.tab = .all }
+            }
+            let entry = TasksTimeline.entry(
+                selection, showCompleted: true, file: .found(file),
+                meta: .found(sampleMeta(vaultId: file.vaultId)), at: TasksTestVault.referenceNow
+            )
+            guard case let .content(page) = entry.state else {
+                Issue.record("\(selection.id) draws no list")
+                continue
+            }
+            let widget = page.rows.indices.compactMap { page.header(before: $0)?.title }
+            let titles = vault.store.listSections().compactMap(\.title)
+            #expect(widget == titles, "\(selection.id)")
+            #expect(widget.last == TasksCopy.completedGroup, "\(selection.id)")
+        }
     }
 
     @Test("an archived project leaves the file, and restoring it brings its list back")

@@ -198,6 +198,23 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
     }
 
+    /// #4924. The `showCompleted` switch, a Bool parameter, resolves on this
+    /// OS: flipped on, the "Fixture Home" tile adds its done task under the
+    /// page's Completed header.
+    func testTasksShowCompleted() {
+        board.clearHomeScreen()
+        let tile = board.add("Tasks", family: "Large")
+        board.edit(tile, parameter: "List", to: "Fixture Home")
+        XCTAssertTrue(waitForText(tile, "Fixture tomorrow errand"), "the tile does not list Fixture Home")
+        XCTAssertFalse(board.texts(in: tile).contains("Completed"), "Completed shows before the switch")
+        attachScreen("tasks-large-completed-off")
+
+        board.toggle(tile, parameter: "Show Completed")
+        XCTAssertTrue(waitForText(tile, "Fixture done today"), "no done row: \(board.texts(in: tile))")
+        XCTAssertTrue(board.texts(in: tile).contains("Completed"), "no Completed header: \(board.texts(in: tile))")
+        attachScreen("tasks-large-completed-on")
+    }
+
     /// Whether the tile draws a label starting with `prefix` within 30 s.
     private func waitForText(_ tile: XCUIElement, _ prefix: String) -> Bool {
         tile.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch

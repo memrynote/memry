@@ -117,7 +117,6 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
         /// Absent with the content switch off.
         var name: String?
         var color: String?
-        var icon: String?
     }
 
     /// #4924. A saved filter a widget can list.

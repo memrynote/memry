@@ -43,7 +43,7 @@ struct TasksPage: Equatable {
     let showContent: Bool
     /// #4924. The project or saved filter listed, nil for a tab.
     var scope: TaskListScope?
-    /// #4924. The done rows follow the open ones under "Done".
+    /// #4924. The done rows follow the open ones under "Completed".
     var showCompleted = false
 
     /// The header's title: the tab's, or the project's or filter's name.
@@ -68,12 +68,13 @@ struct TasksPage: Equatable {
     }
 
     /// The section header over row `index` of `rows`, if any: the page's
-    /// headers over the open rows, then "Done" over the first done row.
+    /// headers over the open rows, then the page's Completed header over the
+    /// first done row.
     func header(before index: Int) -> TasksSnapshot.Header? {
         let open = openRows.count
         if index < open { return list.headers.first { $0.row == index } }
         guard index == open, showCompleted, !list.done.isEmpty else { return nil }
-        return TasksSnapshot.Header(row: index, title: TasksCopy.doneGroup, isOverdue: false, isContent: false)
+        return TasksSnapshot.Header(row: index, title: TasksCopy.completedGroup, isOverdue: false, isContent: false)
     }
 }
 

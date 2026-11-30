@@ -38,7 +38,7 @@ private func file(projects: [TasksSnapshot.Project]? = nil, filters: [TasksSnaps
         lists: ["all": list(["t1", "t2"]), "project:work": list(["t2"], done: ["t3"])],
         tasks: ["t1": row("Today only"), "t2": row("Work task"), "t3": row("Work done", done: true)]
     )
-    file.projects = projects ?? [TasksSnapshot.Project(id: "work", name: "Work", color: "#ff0000", icon: nil)]
+    file.projects = projects ?? [TasksSnapshot.Project(id: "work", name: "Work", color: "#ff0000")]
     file.filters = filters ?? [TasksSnapshot.Filter(id: "urgent", name: "Urgent")]
     return file
 }
@@ -97,7 +97,7 @@ struct TasksWidgetListsTests {
         #expect(sections[2].items == [TaskListOptions.Item(id: "filter:urgent", title: "Urgent")])
 
         let hidden = TaskListOptions.sections(file(
-            projects: [TasksSnapshot.Project(id: "work", name: nil, color: nil, icon: nil)],
+            projects: [TasksSnapshot.Project(id: "work", name: nil, color: nil)],
             filters: [TasksSnapshot.Filter(id: "urgent", name: nil)]
         ))
         #expect(hidden[1].items.map(\.title) == [TasksWidgetCopy.projectFallback])
@@ -158,13 +158,13 @@ struct TasksWidgetListsTests {
         #expect(page(entry("today", file: .found(older))) != nil, "a tab list still draws")
     }
 
-    @Test("showCompleted adds the done rows after the open ones under Done")
+    @Test("showCompleted adds the done rows after the open ones under the page's Completed header")
     func showCompleted() throws {
         let off = try #require(page(entry("project:work", file: .found(file()))))
         #expect(off.rows.map(\.id) == ["t2"])
         let shown = try #require(page(entry("project:work", file: .found(file()), showCompleted: true)))
         #expect(shown.rows.map(\.id) == ["t2", "t3"])
-        #expect(shown.header(before: 1)?.title == TasksCopy.doneGroup)
+        #expect(shown.header(before: 1)?.title == TasksCopy.completedGroup)
         #expect(shown.header(before: 0) == nil)
         #expect(off.header(before: 1) == nil)
         #expect(TaskWidgetRow(row: row("Work done", done: true), page: shown).dueDescription == TasksCopy.doneGroup)

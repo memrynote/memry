@@ -119,6 +119,20 @@ struct WidgetBoard {
         tap(springboard.buttons[parameter], "the \(parameter) row")
     }
 
+    /// Flips the tile's `parameter` switch in its edit sheet and commits the
+    /// edit by tapping above the sheet.
+    func toggle(_ tile: XCUIElement, parameter: String) {
+        press(tile)
+        tap(springboard.buttons["com.apple.springboardhome.application-shortcut-item.configure-widget"], "Edit Widget")
+        let toggle = springboard.switches[parameter].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 15), "the edit sheet has no \(parameter) switch")
+        let before = toggle.value as? String
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+        XCTAssertNotEqual(toggle.value as? String, before, "the \(parameter) switch did not flip")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap()
+        _ = toggle.waitForNonExistence(timeout: 10)
+    }
+
     /// Taps a point of the tile's drawn area, in its own unit coordinates.
     func tap(_ tile: XCUIElement, at point: CGVector) {
         let area = content(of: tile)
