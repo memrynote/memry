@@ -30,15 +30,11 @@ struct LensEntryPointsTests {
     }
 
     @Test func quick_capture_scans_follow_the_picked_chip_and_return_to_capture() {
-        let document = LensEntry.quickCapture(.document, kind: .journal, today: today)
+        let document = LensEntry.quickCapture(kind: .journal, today: today)
         #expect(document.kind == .document(LensLaunchRequest(
             initialSource: .documentScan, defaultDestination: .journal(date: today)
         )))
         #expect(document.returnsToCapture)
-
-        let text = LensEntry.quickCapture(.text, kind: .note, today: today)
-        #expect(text.kind == .text(.captureDraft(.note)))
-        #expect(text.returnsToCapture)
     }
 
     @Test func the_scan_document_command_falls_back_to_a_new_note_without_inbox() {
@@ -48,49 +44,6 @@ struct LensEntryPointsTests {
         #expect(LensEntry.scanDocumentCommand(inboxOn: false).kind == .document(LensLaunchRequest(
             initialSource: .documentScan, defaultDestination: .newNote(title: "", folderPath: nil)
         )))
-        #expect(LensEntry.scanTextCommand().kind == .text(.captureDraft(nil)))
-        #expect(LensEntry.scanTextCommand() != LensEntry.scanTextCommand(), "each ⇧⌘T is a fresh request")
-    }
-
-    // MARK: Quick Capture draft (data loss)
-
-    @Test func scanned_text_is_added_below_the_typed_draft_and_saves_with_it() async throws {
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("memry-lens-entry-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let vault = try Vault.open(vaultId: "vault-lens-entry-test", directory: directory.path)
-        let keychain = TaskTestKeychain()
-        let capture = QuickCapture(vault: vault, secureStore: keychain, tasks: nil, inbox: nil, browse: nil)
-        let draft = capture.homeDraft
-        draft.text = "typed before scanning"
-
-        draft.appendScanned("  \n", kind: .note)
-        #expect(draft.text == "typed before scanning", "an empty scan changes nothing")
-        #expect(draft.kind == nil)
-
-        draft.appendScanned("Receipt total 42\nPaid", kind: .journal)
-        #expect(draft.text == "typed before scanning\nReceipt total 42\nPaid")
-        #expect(draft.kind == .journal)
-
-        let receipt = await draft.save(as: .journal) { await capture.capture($0, as: $1) }
-        #expect(receipt?.kind == .journal)
-        #expect(draft.text.isEmpty, "only a save that lands clears the draft")
-        let entry = try #require(try vault.journal(store: keychain).entryId(date: capture.today))
-        #expect(!entry.isEmpty)
-    }
-
-    @Test func a_scan_into_an_empty_draft_does_not_start_with_a_blank_line() {
-        let draft = CaptureDraft()
-        draft.text = "  "
-        draft.appendScanned("Line one", kind: nil)
-        #expect(draft.text == "Line one")
-        #expect(draft.kind == nil, "no kind keeps the chip the user picked")
-    }
-
-    @Test func a_failed_direct_save_falls_back_to_the_matching_chip() {
-        #expect(LensDestination.newNote(title: "", folderPath: nil).captureKind == .note)
-        #expect(LensDestination.journal(date: today).captureKind == .journal)
-        #expect(LensDestination.inbox.captureKind == .inbox)
     }
 
     // MARK: Commands
@@ -181,9 +134,6 @@ struct LensEntryPointsTests {
         #expect(LensTelemetry.pageCountBucket(1) == "1")
         #expect(LensTelemetry.pageCountBucket(5) == "2_5")
         #expect(LensTelemetry.pageCountBucket(6) == "6_plus")
-        let live = LensTelemetry.ocrCompleted(source: "live_text", pageCount: nil, outcome: .canceled, surface: .inbox)
-        #expect(live.dimensions == nil)
-        #expect(live.result == .canceled)
     }
 
     @Test func ocr_outcome_reflects_whether_recognition_ran() {
