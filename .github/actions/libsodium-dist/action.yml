@@ -64,8 +64,9 @@ runs:
         work=$(mktemp -d)
         trap 'rm -rf "$work"' EXIT
         fetch() {
-          curl --fail --silent --show-error --location --retry 6 --retry-all-errors --retry-delay 5 \
-            --retry-max-time 600 --connect-timeout 30 --max-time 300 --output "$2" "$1"
+          curl --fail --silent --show-error --proto =https --proto-redir =https --location \
+            --retry 6 --retry-all-errors --retry-delay 5 --retry-max-time 600 \
+            --connect-timeout 30 --max-time 300 --output "$2" "$1"
         }
         crate="libsodium-sys-stable-$VERSION"
         cd "$work"
