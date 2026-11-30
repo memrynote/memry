@@ -20,7 +20,7 @@ use super::zod::{
     resolve_ref,
 };
 
-pub(super) const DESKTOP_OPS_JSON: &str =
+pub(crate) const DESKTOP_OPS_JSON: &str =
     include_str!("../../../../../packages/contracts/test-vectors/agent-mcp/desktop-ops.json");
 
 const EXPECTED_MAX_CHARS: usize = 400;

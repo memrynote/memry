@@ -27,7 +27,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a note by id: its markdown content, frontmatter, tags and metadata."
     },
     {
       "operation": "notes.getByPath",
@@ -50,7 +51,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a note by its vault-relative file path."
     },
     {
       "operation": "notes.getFile",
@@ -73,7 +75,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a filed file (PDF, image, audio, video) by id: its path and metadata."
     },
     {
       "operation": "notes.resolveByTitle",
@@ -96,7 +99,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Find the note with this exact title; null when none matches."
     },
     {
       "operation": "notes.resolveWikiTarget",
@@ -119,7 +123,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Resolve the target of a [[wiki link]] the way the editor does, including #heading targets."
     },
     {
       "operation": "notes.previewByTitle",
@@ -142,7 +147,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "A short preview (title, snippet, metadata) of the note with this title."
     },
     {
       "operation": "notes.list",
@@ -234,7 +240,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "List notes, filtered by folder or tags, sorted and paged."
     },
     {
       "operation": "notes.getTags",
@@ -247,7 +254,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every tag used on notes, with how many notes carry it."
     },
     {
       "operation": "notes.getLinks",
@@ -270,7 +278,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The outgoing links and backlinks of a note."
     },
     {
       "operation": "notes.getFolders",
@@ -283,7 +292,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every note folder path in the vault."
     },
     {
       "operation": "notes.exists",
@@ -306,7 +316,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Whether a note with this title or path exists."
     },
     {
       "operation": "notes.getPropertyDefinitions",
@@ -319,7 +330,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every property definition: name, type, options and colors."
     },
     {
       "operation": "notes.listAttachments",
@@ -342,7 +354,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The files stored in a note’s attachments folder."
     },
     {
       "operation": "notes.getFolderConfig",
@@ -365,7 +378,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "A folder’s settings, such as its icon and default template."
     },
     {
       "operation": "notes.getFolderTemplate",
@@ -388,7 +402,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The template a new note in this folder starts from, if any."
     },
     {
       "operation": "notes.getVersions",
@@ -411,7 +426,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The saved versions (snapshots) of a note, newest first."
     },
     {
       "operation": "notes.getVersion",
@@ -434,7 +450,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "One saved version of a note, with its content."
     },
     {
       "operation": "notes.getPositions",
@@ -457,7 +474,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The manual sort order of the notes in one folder."
     },
     {
       "operation": "notes.getAllPositions",
@@ -470,7 +488,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The manual sort order of notes in every folder."
     },
     {
       "operation": "notes.getLocalOnlyCount",
@@ -483,7 +502,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "How many notes are kept on this device only and never synced."
     },
     {
       "operation": "notes.getCalendarPropertyNames",
@@ -496,7 +516,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The date properties shown on the calendar."
     },
     {
       "operation": "tasks.get",
@@ -519,7 +540,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a task by id."
     },
     {
       "operation": "tasks.list",
@@ -639,7 +661,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "List tasks, filtered by project, status, due date or completion, sorted and paged."
     },
     {
       "operation": "tasks.getSubtasks",
@@ -662,7 +685,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The subtasks of a task."
     },
     {
       "operation": "tasks.getProject",
@@ -685,7 +709,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a project by id, with its statuses."
     },
     {
       "operation": "tasks.listProjects",
@@ -698,7 +723,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every project with its task counts."
     },
     {
       "operation": "tasks.listStatuses",
@@ -721,7 +747,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The statuses of a project, in board order."
     },
     {
       "operation": "tasks.getTags",
@@ -734,7 +761,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every tag used on tasks, with how many tasks carry it."
     },
     {
       "operation": "tasks.getStats",
@@ -747,7 +775,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Task counts: total, completed, overdue, due today and this week."
     },
     {
       "operation": "tasks.getToday",
@@ -760,7 +789,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Tasks due today, plus overdue ones."
     },
     {
       "operation": "tasks.getUpcoming",
@@ -803,7 +833,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Tasks due in the next number of days (7 by default), grouped by day."
     },
     {
       "operation": "tasks.getOverdue",
@@ -816,7 +847,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Open tasks whose due date has passed."
     },
     {
       "operation": "tasks.getLinkedTasks",
@@ -839,7 +871,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Tasks linked to a note."
     },
     {
       "operation": "tasks.listProjectLinks",
@@ -862,7 +895,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The raw link rows of a project’s hub, including pin state."
     },
     {
       "operation": "tasks.listProjectContents",
@@ -885,7 +919,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The notes, files and events a project holds."
     },
     {
       "operation": "tasks.listForItem",
@@ -920,7 +955,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "The projects a note, file or calendar event belongs to."
     },
     {
       "operation": "inbox.get",
@@ -943,7 +979,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read an inbox item by id."
     },
     {
       "operation": "inbox.list",
@@ -1032,7 +1069,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "List inbox items, filtered by type and paged."
     },
     {
       "operation": "inbox.previewLink",
@@ -1055,7 +1093,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Fetch a URL’s title, description and image without capturing it."
     },
     {
       "operation": "inbox.getSuggestions",
@@ -1078,7 +1117,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Where to file an inbox item: suggested folders and notes with confidence."
     },
     {
       "operation": "inbox.getTags",
@@ -1091,7 +1131,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every tag used on inbox items, with counts."
     },
     {
       "operation": "inbox.getSnoozed",
@@ -1104,7 +1145,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Inbox items that are snoozed, with when they come back."
     },
     {
       "operation": "inbox.getStats",
@@ -1117,7 +1159,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Inbox counts: items, items by type, and items captured and filed today."
     },
     {
       "operation": "inbox.getJobs",
@@ -1180,7 +1223,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Background jobs on inbox items, such as transcription and metadata fetches."
     },
     {
       "operation": "inbox.getPatterns",
@@ -1193,7 +1237,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Capture patterns over time: heatmap, by-type breakdown and peak hours."
     },
     {
       "operation": "inbox.getStaleThreshold",
@@ -1206,7 +1251,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "After how many days an unfiled inbox item counts as stale."
     },
     {
       "operation": "inbox.listArchived",
@@ -1264,7 +1310,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Archived inbox items, searchable and paged."
     },
     {
       "operation": "inbox.getFilingHistory",
@@ -1313,7 +1360,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Recently filed inbox items and where each went."
     },
     {
       "operation": "journal.getEntry",
@@ -1344,7 +1392,8 @@
           "format": "regex",
           "message": "Date must be YYYY-MM-DD"
         }
-      ]
+      ],
+      "summary": "Read the journal entry for a date (YYYY-MM-DD); null when there is none."
     },
     {
       "operation": "journal.getHeatmap",
@@ -1369,7 +1418,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Per-day writing activity for a year, for the journal heatmap."
     },
     {
       "operation": "journal.getMonthEntries",
@@ -1403,7 +1453,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "The journal entries of one month, with previews."
     },
     {
       "operation": "journal.getYearStats",
@@ -1428,7 +1479,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Per-month journal statistics for a year."
     },
     {
       "operation": "journal.getDayContext",
@@ -1459,7 +1511,8 @@
           "format": "regex",
           "message": "Date must be YYYY-MM-DD"
         }
-      ]
+      ],
+      "summary": "What else happened on a date: tasks due and calendar events."
     },
     {
       "operation": "journal.getAllTags",
@@ -1472,7 +1525,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every tag used in journal entries, with counts."
     },
     {
       "operation": "journal.getStreak",
@@ -1485,7 +1539,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The current and longest daily journaling streak."
     },
     {
       "operation": "properties.get",
@@ -1515,7 +1570,8 @@
           "check": "min_length",
           "message": "Entity ID is required"
         }
-      ]
+      ],
+      "summary": "The properties (frontmatter fields) of a note or journal entry."
     },
     {
       "operation": "templates.list",
@@ -1528,7 +1584,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every note template."
     },
     {
       "operation": "templates.get",
@@ -1551,7 +1608,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a template by id, with its content and properties."
     },
     {
       "operation": "savedFilters.list",
@@ -1564,7 +1622,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every saved task filter."
     },
     {
       "operation": "bookmarks.get",
@@ -1587,7 +1646,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a bookmark by id."
     },
     {
       "operation": "bookmarks.list",
@@ -1661,7 +1721,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "List bookmarks, optionally of one item type."
     },
     {
       "operation": "bookmarks.isBookmarked",
@@ -1698,7 +1759,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Whether an item is bookmarked."
     },
     {
       "operation": "bookmarks.listByType",
@@ -1721,7 +1783,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The bookmarks of one item type."
     },
     {
       "operation": "bookmarks.getByItem",
@@ -1758,7 +1821,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The bookmark of an item, or null."
     },
     {
       "operation": "tags.getNotesByTag",
@@ -1812,7 +1876,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The notes that carry a tag, pinned notes first."
     },
     {
       "operation": "tags.getAllWithCounts",
@@ -1825,7 +1890,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every tag with its color, icon, category and note count."
     },
     {
       "operation": "tags.listCategories",
@@ -1838,7 +1904,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every tag category with its sort order and tag count."
     },
     {
       "operation": "folderView.getConfig",
@@ -1861,7 +1928,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "A folder view’s saved configuration."
     },
     {
       "operation": "folderView.getViews",
@@ -1927,7 +1995,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The saved views of a folder or tag scope."
     },
     {
       "operation": "folderView.listWithProperties",
@@ -2027,7 +2096,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The notes in a folder or tag scope with the values of the properties asked for."
     },
     {
       "operation": "folderView.getAvailableProperties",
@@ -2093,7 +2163,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The properties used by notes in a folder or tag scope."
     },
     {
       "operation": "folderView.getFolderSuggestions",
@@ -2116,7 +2187,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Folders a note would fit in, best first."
     },
     {
       "operation": "folderView.folderExists",
@@ -2139,7 +2211,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Whether a folder exists."
     },
     {
       "operation": "reminders.get",
@@ -2162,7 +2235,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a reminder by id."
     },
     {
       "operation": "reminders.list",
@@ -2265,7 +2339,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "List reminders, filtered by target or status."
     },
     {
       "operation": "reminders.getUpcoming",
@@ -2298,7 +2373,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Reminders due in the next number of days (7 by default)."
     },
     {
       "operation": "reminders.getDue",
@@ -2311,7 +2387,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Reminders that are due now."
     },
     {
       "operation": "reminders.getForTarget",
@@ -2355,7 +2432,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The reminders set on a note, journal entry or highlight."
     },
     {
       "operation": "reminders.countPending",
@@ -2368,7 +2446,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "How many reminders are still pending."
     },
     {
       "operation": "calendar.getEvent",
@@ -2391,7 +2470,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a calendar event by id."
     },
     {
       "operation": "calendar.listEvents",
@@ -2445,7 +2525,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "List memrynote calendar events."
     },
     {
       "operation": "calendar.getRange",
@@ -2541,7 +2622,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Calendar items (events, tasks, reminders) between two times, or on one YYYY-MM-DD day."
     },
     {
       "operation": "settings.get",
@@ -2564,7 +2646,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read one stored setting by key; null when it is not set."
     },
     {
       "operation": "settings.getJournalSettings",
@@ -2577,7 +2660,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Journal settings: templates and which panels show."
     },
     {
       "operation": "settings.getAISettings",
@@ -2590,7 +2674,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Whether AI features are on."
     },
     {
       "operation": "settings.getVoiceTranscriptionSettings",
@@ -2603,7 +2688,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Voice transcription settings: provider and model."
     },
     {
       "operation": "settings.getVoiceModelStatus",
@@ -2616,7 +2702,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Whether the local voice model is downloaded and ready."
     },
     {
       "operation": "settings.getVoiceRecordingReadiness",
@@ -2629,7 +2716,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Whether voice recording can start now, and why not."
     },
     {
       "operation": "settings.getVoiceTranscriptionOpenAIKeyStatus",
@@ -2642,7 +2730,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Whether an OpenAI key for transcription is stored. The key itself is never returned."
     },
     {
       "operation": "settings.getAIModelStatus",
@@ -2655,7 +2744,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The state of the local embedding model."
     },
     {
       "operation": "settings.getTabSettings",
@@ -2668,7 +2758,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Tab settings."
     },
     {
       "operation": "settings.getNoteEditorSettings",
@@ -2681,7 +2772,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Note editor toolbar settings."
     },
     {
       "operation": "settings.getGeneralSettings",
@@ -2694,7 +2786,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "General settings: theme, fonts, language and startup."
     },
     {
       "operation": "settings.getEditorSettings",
@@ -2707,7 +2800,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Editor settings: width, spell check, checklists and more."
     },
     {
       "operation": "settings.getTaskSettings",
@@ -2720,7 +2814,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Task settings: default project, sort order and week start."
     },
     {
       "operation": "settings.getKeyboardSettings",
@@ -2733,7 +2828,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Keyboard shortcut overrides."
     },
     {
       "operation": "settings.getSyncSettings",
@@ -2746,7 +2842,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Sync settings."
     },
     {
       "operation": "settings.getBackupSettings",
@@ -2759,7 +2856,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Backup settings."
     },
     {
       "operation": "settings.getGraphSettings",
@@ -2772,7 +2870,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Graph view settings."
     },
     {
       "operation": "settings.getCalendarSettings",
@@ -2785,7 +2884,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Calendar settings."
     },
     {
       "operation": "settings.getFeaturesSettings",
@@ -2798,7 +2898,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Which surfaces are on: home, inbox, journal, tasks, calendar, graph and spatial canvas."
     },
     {
       "operation": "settings.getInboxSettings",
@@ -2811,7 +2912,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Inbox settings, such as the daily review reminder."
     },
     {
       "operation": "search.query",
@@ -2935,7 +3037,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Full-text search across notes, tasks, journal entries and inbox items."
     },
     {
       "operation": "search.quick",
@@ -2991,7 +3094,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "The fast search behind the command palette: a few hits per type."
     },
     {
       "operation": "search.getStats",
@@ -3004,7 +3108,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Search index statistics."
     },
     {
       "operation": "search.getReasons",
@@ -3017,7 +3122,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Recently opened search results and why they were opened."
     },
     {
       "operation": "search.getAllTags",
@@ -3030,7 +3136,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every tag known to search, with counts."
     },
     {
       "operation": "graph.getData",
@@ -3043,7 +3150,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The whole link graph: nodes and edges."
     },
     {
       "operation": "graph.getLocal",
@@ -3082,7 +3190,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The link graph around one note, to a depth."
     },
     {
       "operation": "homePages.list",
@@ -3095,7 +3204,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every home page."
     },
     {
       "operation": "homePages.get",
@@ -3118,7 +3228,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Read a home page by id."
     },
     {
       "operation": "vault.getAll",
@@ -3131,7 +3242,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The vaults known on this device and which one is open."
     },
     {
       "operation": "vault.getStatus",
@@ -3144,7 +3256,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The open vault’s state: path, indexing progress and errors."
     },
     {
       "operation": "vault.getConfig",
@@ -3157,7 +3270,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The open vault’s configuration."
     },
     {
       "operation": "vault.listAccount",
@@ -3170,7 +3284,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The vaults of the signed-in account on the sync server."
     },
     {
       "operation": "canvas.list",
@@ -3183,7 +3298,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Every canvas."
     },
     {
       "operation": "canvas.getAsset",
@@ -3215,7 +3331,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "One image file attached to a canvas."
     },
     {
       "operation": "canvas.listAssets",
@@ -3239,7 +3356,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "The image files attached to a canvas."
     },
     {
       "operation": "canvas.libraryList",
@@ -3252,7 +3370,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "The shapes saved in the canvas library."
     },
     {
       "operation": "notes.create",
@@ -3325,7 +3444,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create a note from markdown, in a folder, with tags and properties."
     },
     {
       "operation": "notes.update",
@@ -3442,7 +3562,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a note’s title, content, tags, properties or emoji."
     },
     {
       "operation": "notes.rename",
@@ -3474,7 +3595,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Rename a note."
     },
     {
       "operation": "notes.move",
@@ -3504,7 +3626,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Move a note to another folder."
     },
     {
       "operation": "notes.delete",
@@ -3527,7 +3650,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a note."
     },
     {
       "operation": "notes.createFolder",
@@ -3550,7 +3674,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create a note folder."
     },
     {
       "operation": "notes.renameFolder",
@@ -3580,7 +3705,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Rename or move a note folder and everything in it."
     },
     {
       "operation": "notes.deleteFolder",
@@ -3603,7 +3729,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a note folder and everything in it."
     },
     {
       "operation": "notes.createPropertyDefinition",
@@ -3676,7 +3803,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Define a property: its name, type and options."
     },
     {
       "operation": "notes.updatePropertyDefinition",
@@ -3748,7 +3876,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a property definition’s type, options or color."
     },
     {
       "operation": "notes.ensurePropertyDefinition",
@@ -3784,7 +3913,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Define a status, select or multiselect property if it does not exist yet."
     },
     {
       "operation": "notes.addPropertyOption",
@@ -3830,7 +3960,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Add an option to a select or multiselect property."
     },
     {
       "operation": "notes.addStatusOption",
@@ -3888,7 +4019,8 @@
         "minItems": 3,
         "maxItems": 3
       },
-      "checks": []
+      "checks": [],
+      "summary": "Add an option to one category of a status property."
     },
     {
       "operation": "notes.removePropertyOption",
@@ -3920,7 +4052,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Remove an option from a property."
     },
     {
       "operation": "notes.renamePropertyOption",
@@ -3960,7 +4093,8 @@
         "minItems": 3,
         "maxItems": 3
       },
-      "checks": []
+      "checks": [],
+      "summary": "Rename a property option, in every note that uses it."
     },
     {
       "operation": "notes.updateOptionColor",
@@ -4000,7 +4134,8 @@
         "minItems": 3,
         "maxItems": 3
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change the color of a property option."
     },
     {
       "operation": "notes.deletePropertyDefinition",
@@ -4024,7 +4159,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a property definition."
     },
     {
       "operation": "notes.uploadAttachment",
@@ -4066,7 +4202,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Attach a file to a note. JSON cannot carry the file, so this fails for agents."
     },
     {
       "operation": "notes.deleteAttachment",
@@ -4096,7 +4233,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a file from a note’s attachments folder."
     },
     {
       "operation": "notes.setFolderConfig",
@@ -4146,7 +4284,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a folder’s settings, such as its icon and default template."
     },
     {
       "operation": "notes.restoreVersion",
@@ -4169,7 +4308,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Restore a note to a saved version."
     },
     {
       "operation": "notes.deleteVersion",
@@ -4192,7 +4332,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a saved version of a note."
     },
     {
       "operation": "notes.reorder",
@@ -4225,7 +4366,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set the manual order of the notes in a folder."
     },
     {
       "operation": "notes.importFiles",
@@ -4305,7 +4447,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Copy files from paths on this device into the vault as notes or files."
     },
     {
       "operation": "notes.setLocalOnly",
@@ -4335,7 +4478,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Keep a note on this device only, or let it sync again."
     },
     {
       "operation": "notes.setCalendarPropertyVisibility",
@@ -4366,7 +4510,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Show or hide a date property on the calendar."
     },
     {
       "operation": "notes.applyTemplate",
@@ -4414,7 +4559,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Apply a template to an existing note."
     },
     {
       "operation": "notes.exportPdf",
@@ -4468,7 +4614,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Export a note to a PDF file at outputPath; without outputPath the user picks the file."
     },
     {
       "operation": "notes.exportHtml",
@@ -4522,7 +4669,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Export a note to an HTML file at outputPath; without outputPath the user picks the file."
     },
     {
       "operation": "tasks.create",
@@ -4857,7 +5005,8 @@
           "check": "custom",
           "message": "At most 50 keys"
         }
-      ]
+      ],
+      "summary": "Create a task in a project."
     },
     {
       "operation": "tasks.update",
@@ -5177,7 +5326,8 @@
           "check": "custom",
           "message": "At most 50 keys"
         }
-      ]
+      ],
+      "summary": "Change a task’s fields."
     },
     {
       "operation": "tasks.delete",
@@ -5200,7 +5350,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a task."
     },
     {
       "operation": "tasks.complete",
@@ -5240,7 +5391,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Mark a task done."
     },
     {
       "operation": "tasks.uncomplete",
@@ -5263,7 +5415,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Mark a done task open again."
     },
     {
       "operation": "tasks.archive",
@@ -5286,7 +5439,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Archive a task."
     },
     {
       "operation": "tasks.unarchive",
@@ -5309,7 +5463,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Bring an archived task back."
     },
     {
       "operation": "tasks.move",
@@ -5370,7 +5525,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Move a task to another project, status or parent, at a position."
     },
     {
       "operation": "tasks.reorder",
@@ -5408,7 +5564,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set the positions of tasks."
     },
     {
       "operation": "tasks.duplicate",
@@ -5431,7 +5588,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Copy a task."
     },
     {
       "operation": "tasks.convertToSubtask",
@@ -5461,7 +5619,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Make a task a subtask of another task."
     },
     {
       "operation": "tasks.convertToTask",
@@ -5484,7 +5643,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Make a subtask a top-level task."
     },
     {
       "operation": "tasks.createProject",
@@ -5582,7 +5742,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create a project, with its statuses."
     },
     {
       "operation": "tasks.updateProject",
@@ -5685,7 +5846,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a project’s name, description, color, icon or statuses."
     },
     {
       "operation": "tasks.deleteProject",
@@ -5708,7 +5870,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a project and its tasks."
     },
     {
       "operation": "tasks.archiveProject",
@@ -5731,7 +5894,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Archive a project."
     },
     {
       "operation": "tasks.reorderProjects",
@@ -5769,7 +5933,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set the order of projects."
     },
     {
       "operation": "tasks.linkProjectItem",
@@ -5814,7 +5979,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Link a note, file or calendar event to a project."
     },
     {
       "operation": "tasks.unlinkProjectItem",
@@ -5859,7 +6025,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Unlink a note, file or calendar event from a project."
     },
     {
       "operation": "tasks.setProjectLinkPinned",
@@ -5899,7 +6066,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Pin or unpin a linked item in a project’s hub."
     },
     {
       "operation": "tasks.setProjectHomeNote",
@@ -5942,7 +6110,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set or clear (null) a project’s home note."
     },
     {
       "operation": "tasks.captureUrlToProject",
@@ -5978,7 +6147,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Save a web page as a bookmark note linked to a project."
     },
     {
       "operation": "tasks.importFilesToProject",
@@ -6021,7 +6191,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Import files from this device into the vault, linked to a project."
     },
     {
       "operation": "tasks.createStatus",
@@ -6068,7 +6239,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Add a status to a project."
     },
     {
       "operation": "tasks.updateStatus",
@@ -6121,7 +6293,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a status’s name, color, position or done state."
     },
     {
       "operation": "tasks.deleteStatus",
@@ -6144,7 +6317,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a status."
     },
     {
       "operation": "tasks.reorderStatuses",
@@ -6182,7 +6356,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set the order of a project’s statuses."
     },
     {
       "operation": "tasks.bulkComplete",
@@ -6208,7 +6383,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Mark several tasks done."
     },
     {
       "operation": "tasks.bulkDelete",
@@ -6234,7 +6410,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete several tasks."
     },
     {
       "operation": "tasks.bulkMove",
@@ -6267,7 +6444,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Move several tasks to a project."
     },
     {
       "operation": "tasks.bulkArchive",
@@ -6293,7 +6471,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Archive several tasks."
     },
     {
       "operation": "inbox.captureText",
@@ -6353,7 +6532,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Capture a text note into the inbox."
     },
     {
       "operation": "inbox.captureLink",
@@ -6407,7 +6587,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Capture a link into the inbox; its title and preview are fetched."
     },
     {
       "operation": "inbox.captureImage",
@@ -6493,7 +6674,8 @@
           "check": "custom",
           "message": "Must be binary data (Buffer, Uint8Array, ArrayBuffer, or serialized buffer)"
         }
-      ]
+      ],
+      "summary": "Capture an image, audio, video or PDF file into the inbox. Over JSON, data is the bytes as an object of byte values: { \"0\": 137, \"1\": 80, ... }."
     },
     {
       "operation": "inbox.captureVoice",
@@ -6575,7 +6757,8 @@
           "check": "custom",
           "message": "Must be binary data (Buffer, Uint8Array, ArrayBuffer, or serialized buffer)"
         }
-      ]
+      ],
+      "summary": "Capture a voice memo into the inbox. Over JSON, data is the bytes as an object of byte values: { \"0\": 26, \"1\": 69, ... }."
     },
     {
       "operation": "inbox.captureClip",
@@ -6641,7 +6824,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Web clips are not built yet: this replies { success: false, error: \"Not implemented yet\" }."
     },
     {
       "operation": "inbox.capturePdf",
@@ -6695,7 +6879,8 @@
           "check": "instanceof",
           "expected": "Buffer"
         }
-      ]
+      ],
+      "summary": "Capture a PDF into the inbox. data must be a Buffer, which JSON cannot carry, so this fails for agents; use inbox.captureImage with mimeType application/pdf."
     },
     {
       "operation": "inbox.update",
@@ -6736,7 +6921,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change an inbox item’s title or content."
     },
     {
       "operation": "inbox.archive",
@@ -6759,7 +6945,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Archive an inbox item."
     },
     {
       "operation": "inbox.file",
@@ -6888,7 +7075,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "File an inbox item into a folder or note."
     },
     {
       "operation": "inbox.trackSuggestion",
@@ -6948,7 +7136,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Record whether a filing suggestion was taken, to improve later ones."
     },
     {
       "operation": "inbox.convertToNote",
@@ -7000,7 +7189,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Turn an inbox item into a note."
     },
     {
       "operation": "inbox.convertToTask",
@@ -7081,7 +7271,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Turn an inbox item into a task."
     },
     {
       "operation": "inbox.convertToEvent",
@@ -7143,7 +7334,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Turn an inbox item into a calendar event."
     },
     {
       "operation": "inbox.convertToReminder",
@@ -7186,7 +7378,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Turn an inbox item into a reminder."
     },
     {
       "operation": "inbox.linkToNote",
@@ -7290,7 +7483,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Append an inbox item to a note and file it there."
     },
     {
       "operation": "inbox.addTag",
@@ -7320,7 +7514,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Add a tag to an inbox item."
     },
     {
       "operation": "inbox.removeTag",
@@ -7350,7 +7545,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Remove a tag from an inbox item."
     },
     {
       "operation": "inbox.snooze",
@@ -7390,7 +7586,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Hide an inbox item until a time."
     },
     {
       "operation": "inbox.unsnooze",
@@ -7413,7 +7610,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Bring a snoozed inbox item back now."
     },
     {
       "operation": "inbox.markViewed",
@@ -7436,7 +7634,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Mark an inbox item as viewed."
     },
     {
       "operation": "inbox.bulkFile",
@@ -7509,7 +7708,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "File several inbox items into one place."
     },
     {
       "operation": "inbox.bulkArchive",
@@ -7546,7 +7746,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Archive several inbox items."
     },
     {
       "operation": "inbox.bulkTag",
@@ -7593,7 +7794,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Add tags to several inbox items."
     },
     {
       "operation": "inbox.bulkSnooze",
@@ -7635,7 +7837,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Snooze several inbox items until a time."
     },
     {
       "operation": "inbox.fileAllStale",
@@ -7648,7 +7851,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "File every stale inbox item into the Unsorted folder."
     },
     {
       "operation": "inbox.retryTranscription",
@@ -7671,7 +7875,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Run transcription of a voice memo again."
     },
     {
       "operation": "inbox.retryMetadata",
@@ -7694,7 +7899,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Fetch a link’s title and preview again."
     },
     {
       "operation": "inbox.setStaleThreshold",
@@ -7717,7 +7923,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set after how many days an unfiled inbox item counts as stale."
     },
     {
       "operation": "inbox.unarchive",
@@ -7740,7 +7947,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Bring an archived inbox item back."
     },
     {
       "operation": "inbox.deletePermanent",
@@ -7763,7 +7971,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete an archived inbox item for good."
     },
     {
       "operation": "inbox.undoFile",
@@ -7786,7 +7995,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Undo filing an inbox item."
     },
     {
       "operation": "inbox.undoArchive",
@@ -7809,7 +8019,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Undo archiving an inbox item."
     },
     {
       "operation": "journal.createEntry",
@@ -7867,7 +8078,8 @@
           "format": "regex",
           "message": "Date must be YYYY-MM-DD"
         }
-      ]
+      ],
+      "summary": "Create the journal entry for a date."
     },
     {
       "operation": "journal.updateEntry",
@@ -7941,7 +8153,8 @@
           "format": "regex",
           "message": "Date must be YYYY-MM-DD"
         }
-      ]
+      ],
+      "summary": "Change the content, tags or properties of a journal entry."
     },
     {
       "operation": "journal.deleteEntry",
@@ -7972,7 +8185,8 @@
           "format": "regex",
           "message": "Date must be YYYY-MM-DD"
         }
-      ]
+      ],
+      "summary": "Delete the journal entry for a date."
     },
     {
       "operation": "properties.set",
@@ -8013,7 +8227,8 @@
           "check": "min_length",
           "message": "Entity ID is required"
         }
-      ]
+      ],
+      "summary": "Replace the whole property record of a note or journal entry; a property left out is deleted."
     },
     {
       "operation": "properties.rename",
@@ -8069,7 +8284,8 @@
           "check": "min_length",
           "message": "New property name is required"
         }
-      ]
+      ],
+      "summary": "Rename a property on one note or journal entry."
     },
     {
       "operation": "templates.create",
@@ -8167,7 +8383,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create a note template."
     },
     {
       "operation": "templates.update",
@@ -8266,7 +8483,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a template."
     },
     {
       "operation": "templates.delete",
@@ -8289,7 +8507,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a template."
     },
     {
       "operation": "templates.duplicate",
@@ -8322,7 +8541,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Copy a template under a new name."
     },
     {
       "operation": "savedFilters.create",
@@ -8878,7 +9098,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Save a task filter."
     },
     {
       "operation": "savedFilters.update",
@@ -9444,7 +9665,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a saved task filter."
     },
     {
       "operation": "savedFilters.delete",
@@ -9467,7 +9689,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a saved task filter."
     },
     {
       "operation": "savedFilters.reorder",
@@ -9505,7 +9728,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set the order of saved task filters."
     },
     {
       "operation": "bookmarks.create",
@@ -9542,7 +9766,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Bookmark an item."
     },
     {
       "operation": "bookmarks.delete",
@@ -9565,7 +9790,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a bookmark."
     },
     {
       "operation": "bookmarks.toggle",
@@ -9602,7 +9828,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Bookmark an item, or remove its bookmark when it has one."
     },
     {
       "operation": "bookmarks.reorder",
@@ -9629,7 +9856,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set the order of bookmarks."
     },
     {
       "operation": "bookmarks.bulkDelete",
@@ -9657,7 +9885,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete several bookmarks."
     },
     {
       "operation": "bookmarks.bulkCreate",
@@ -9697,7 +9926,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Bookmark several items."
     },
     {
       "operation": "tags.pinNoteToTag",
@@ -9735,7 +9965,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Pin a note to the top of a tag’s note list."
     },
     {
       "operation": "tags.unpinNoteFromTag",
@@ -9773,7 +10004,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Unpin a note from a tag."
     },
     {
       "operation": "tags.renameTag",
@@ -9817,7 +10049,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Rename a tag everywhere it is used."
     },
     {
       "operation": "tags.updateTagColor",
@@ -9855,7 +10088,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a tag’s color."
     },
     {
       "operation": "tags.deleteTag",
@@ -9878,7 +10112,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Remove a tag from every note that carries it."
     },
     {
       "operation": "tags.removeTagFromNote",
@@ -9916,7 +10151,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Remove a tag from one note."
     },
     {
       "operation": "tags.mergeTag",
@@ -9954,7 +10190,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Merge one tag into another; notes with the first get the second."
     },
     {
       "operation": "tags.updateTagIcon",
@@ -9999,7 +10236,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a tag’s icon."
     },
     {
       "operation": "tags.createCategory",
@@ -10031,7 +10269,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create a tag category."
     },
     {
       "operation": "tags.renameCategory",
@@ -10067,7 +10306,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Rename a tag category."
     },
     {
       "operation": "tags.deleteCategory",
@@ -10099,7 +10339,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a tag category; its tags become uncategorized."
     },
     {
       "operation": "tags.reorder",
@@ -10174,7 +10415,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Move tags into categories and order tags and categories; the only way to categorize a tag."
     },
     {
       "operation": "folderView.setConfig",
@@ -10456,7 +10698,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Save a folder view’s configuration."
     },
     {
       "operation": "folderView.setView",
@@ -10874,7 +11117,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create or change a saved view of a folder or tag scope."
     },
     {
       "operation": "folderView.deleteView",
@@ -10947,7 +11191,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a saved view."
     },
     {
       "operation": "reminders.create",
@@ -11154,7 +11399,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set a reminder on a note, journal entry or highlight."
     },
     {
       "operation": "reminders.update",
@@ -11214,7 +11460,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a reminder’s time, title or note."
     },
     {
       "operation": "reminders.delete",
@@ -11237,7 +11484,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a reminder."
     },
     {
       "operation": "reminders.dismiss",
@@ -11260,7 +11508,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Dismiss a reminder that fired."
     },
     {
       "operation": "reminders.snooze",
@@ -11299,7 +11548,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Snooze a reminder until a time."
     },
     {
       "operation": "reminders.bulkDismiss",
@@ -11336,7 +11586,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Dismiss several reminders."
     },
     {
       "operation": "calendar.createEvent",
@@ -11479,7 +11730,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create a memrynote calendar event."
     },
     {
       "operation": "calendar.updateEvent",
@@ -11623,7 +11875,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a memrynote calendar event."
     },
     {
       "operation": "calendar.deleteEvent",
@@ -11646,7 +11899,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a memrynote calendar event."
     },
     {
       "operation": "settings.set",
@@ -11676,7 +11930,8 @@
         "minItems": 2,
         "maxItems": 2
       },
-      "checks": []
+      "checks": [],
+      "summary": "Store one setting by key, as a string."
     },
     {
       "operation": "settings.setJournalSettings",
@@ -11746,7 +12001,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change journal settings."
     },
     {
       "operation": "settings.setAISettings",
@@ -11775,7 +12031,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Turn AI features on or off."
     },
     {
       "operation": "settings.setVoiceTranscriptionSettings",
@@ -11923,7 +12180,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change voice transcription settings."
     },
     {
       "operation": "settings.setTabSettings",
@@ -11960,7 +12218,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change tab settings."
     },
     {
       "operation": "settings.setNoteEditorSettings",
@@ -11993,7 +12252,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change the note editor toolbar mode."
     },
     {
       "operation": "settings.setGeneralSettings",
@@ -12202,7 +12462,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change general settings; any subset of them."
     },
     {
       "operation": "settings.setEditorSettings",
@@ -12261,7 +12522,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change editor settings; any subset of them."
     },
     {
       "operation": "settings.setTaskSettings",
@@ -12323,7 +12585,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change task settings; any subset of them."
     },
     {
       "operation": "settings.setKeyboardSettings",
@@ -12522,7 +12785,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change keyboard shortcut overrides."
     },
     {
       "operation": "settings.resetKeyboardSettings",
@@ -12535,7 +12799,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Reset every keyboard shortcut to its default."
     },
     {
       "operation": "settings.setSyncSettings",
@@ -12570,7 +12835,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change sync settings."
     },
     {
       "operation": "settings.setBackupSettings",
@@ -12634,7 +12900,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change backup settings."
     },
     {
       "operation": "settings.setGraphSettings",
@@ -12680,7 +12947,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change graph view settings."
     },
     {
       "operation": "settings.setCalendarSettings",
@@ -12731,7 +12999,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change calendar settings."
     },
     {
       "operation": "settings.setFeaturesSettings",
@@ -12778,7 +13047,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Turn surfaces on or off: home, inbox, journal, tasks and more."
     },
     {
       "operation": "settings.setInboxSettings",
@@ -12823,7 +13093,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change inbox settings."
     },
     {
       "operation": "search.rebuildIndex",
@@ -12836,7 +13107,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Rebuild the search index from the vault files."
     },
     {
       "operation": "search.addReason",
@@ -12900,7 +13172,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Record that a search result was opened, for recent results."
     },
     {
       "operation": "search.clearReasons",
@@ -12913,7 +13186,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Forget the recently opened search results."
     },
     {
       "operation": "homePages.create",
@@ -13009,7 +13283,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create a home page."
     },
     {
       "operation": "homePages.update",
@@ -13107,7 +13382,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change a home page."
     },
     {
       "operation": "homePages.delete",
@@ -13130,7 +13406,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a home page."
     },
     {
       "operation": "homePages.reorder",
@@ -13157,7 +13434,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Set the order of home pages."
     },
     {
       "operation": "vault.switch",
@@ -13180,7 +13458,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Open another vault by path. The agent’s session ends with the old vault."
     },
     {
       "operation": "vault.reindex",
@@ -13193,7 +13472,8 @@
         "minItems": 0,
         "maxItems": 0
       },
-      "checks": []
+      "checks": [],
+      "summary": "Re-index the open vault from its files."
     },
     {
       "operation": "vault.updateConfig",
@@ -13240,7 +13520,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Change the open vault’s configuration."
     },
     {
       "operation": "vault.downloadRemote",
@@ -13287,7 +13568,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Download a vault of the signed-in account from the sync server."
     },
     {
       "operation": "canvas.create",
@@ -13374,7 +13656,8 @@
           }
         ]
       },
-      "checks": []
+      "checks": [],
+      "summary": "Create an empty canvas."
     },
     {
       "operation": "canvas.delete",
@@ -13397,7 +13680,8 @@
         "minItems": 1,
         "maxItems": 1
       },
-      "checks": []
+      "checks": [],
+      "summary": "Delete a canvas."
     }
   ]
 }

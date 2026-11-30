@@ -100,6 +100,12 @@ pub const RETRY_COOLDOWN_MS: i64 = 3_600_000;
 /// The `(type, id)` of every entry another core build refused and not tried
 /// within [`RETRY_COOLDOWN_MS`], stamped as tried at `now_ms`. An entry the
 /// refetch does not settle keeps its build and waits out the cooldown.
+///
+/// An Electron `pending_intent` entry the vault import carried
+/// (`electron <version> pending_intent`, memry-desktop's `schema_invalid_items`) is taken on
+/// every pull, as Electron's `retryable` takes it with no cooldown
+/// (`apps/desktop/src/main/sync/engine/schema-invalid-ledger.ts:80-91`). Once this build
+/// refuses it, [`record`] keys it under [`CORE_BUILD`] and the core's rule holds again.
 pub(crate) fn take_retryable(
     conn: &Connection,
     build: &str,
@@ -108,7 +114,8 @@ pub(crate) fn take_retryable(
     let mut statement = conn
         .prepare(
             "UPDATE sync_refused_items SET refused_at = ?3
-             WHERE refused_by_version <> ?1 AND refused_at <= ?2
+             WHERE (refused_by_version <> ?1 AND refused_at <= ?2)
+                OR refused_by_version GLOB 'electron * pending_intent'
              RETURNING item_type, item_id",
         )
         .map_err(failed)?;

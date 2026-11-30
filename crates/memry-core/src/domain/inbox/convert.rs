@@ -10,8 +10,10 @@ use crate::api::errors::StorageError;
 use crate::crdt::body_edit::BlockEdit;
 use crate::domain::calendar_items::write::{self as calendar_write, NewEvent};
 use crate::domain::notes::{self, NewNote, failed};
+use crate::domain::reminders::{NewReminder, NewTarget};
 use crate::domain::tasks::{self, NewTask, TaskDetails};
 use crate::domain::{body_write, reads, reminders, task_activity};
+use crate::storage::nested_tx;
 
 use super::filing::{self, LocalStamp, create_filed_note, merged_tags, note_path, note_title};
 use super::write::{self, mark_filed, require_live};
@@ -24,6 +26,19 @@ fn refuse_filed(item: &InboxItem) -> Result<(), StorageError> {
         });
     }
     Ok(())
+}
+
+/// One conversion is one transaction (Low n37): when a step after the target's row fails, the
+/// target rolls back with it, so the capture is never left unfiled beside its task, event or
+/// reminder, and converting it again never makes a second one.
+fn atomically<T>(
+    conn: &Connection,
+    convert: impl FnOnce() -> Result<T, StorageError>,
+) -> Result<T, StorageError> {
+    let tx = nested_tx::begin(conn).map_err(failed)?;
+    let value = convert()?;
+    tx.commit().map_err(failed)?;
+    Ok(value)
 }
 
 /// What a task converted from a capture carries (desktop's input).
@@ -46,44 +61,46 @@ pub fn convert_to_task(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    let item = require_live(conn, item_id)?;
-    refuse_filed(&item)?;
-    let project_id = match &input.project_id {
-        Some(id) => id.clone(),
-        None => inbox_project(conn)?,
-    };
-    let title = note_title(&item, now);
-    let tags = merged_tags(&item.tags, &[]);
-    let task_id = tasks::new_task_id();
-    let description = if item.item_type == "voice" {
-        item.transcription.clone().or_else(|| item.content.clone())
-    } else {
-        item.content.clone()
-    };
-    tasks::create_detailed(
-        conn,
-        &NewTask {
-            id: &task_id,
-            title: &title,
-            project_id: &project_id,
-            due_date: input.due_date.as_deref(),
-            due_time: input.due_time.as_deref(),
-            priority: input.priority,
-            repeat_config: None,
-            tags: &tags,
-        },
-        &TaskDetails {
-            description: description.as_deref(),
-            ..TaskDetails::default()
-        },
-        device_id,
-        now_ms,
-    )?
-    .acknowledge();
-    // `recordTaskCreated`: desktop logs the conversion's own creation row.
-    let _ = task_activity::record_created(conn, &task_id, &title, device_id, now_ms);
-    mark_filed(conn, item_id, &task_id, "task", device_id, now_ms)?.acknowledge();
-    Ok(task_id)
+    atomically(conn, || {
+        let item = require_live(conn, item_id)?;
+        refuse_filed(&item)?;
+        let project_id = match &input.project_id {
+            Some(id) => id.clone(),
+            None => inbox_project(conn)?,
+        };
+        let title = note_title(&item, now);
+        let tags = merged_tags(&item.tags, &[]);
+        let task_id = tasks::new_task_id();
+        let description = if item.item_type == "voice" {
+            item.transcription.clone().or_else(|| item.content.clone())
+        } else {
+            item.content.clone()
+        };
+        tasks::create_detailed(
+            conn,
+            &NewTask {
+                id: &task_id,
+                title: &title,
+                project_id: &project_id,
+                due_date: input.due_date.as_deref(),
+                due_time: input.due_time.as_deref(),
+                priority: input.priority,
+                repeat_config: None,
+                tags: &tags,
+            },
+            &TaskDetails {
+                description: description.as_deref(),
+                ..TaskDetails::default()
+            },
+            device_id,
+            now_ms,
+        )?
+        .acknowledge();
+        // `recordTaskCreated`: desktop logs the conversion's own creation row.
+        let _ = task_activity::record_created(conn, &task_id, &title, device_id, now_ms);
+        mark_filed(conn, item_id, &task_id, "task", device_id, now_ms)?.acknowledge();
+        Ok(task_id)
+    })
 }
 
 /// The inbox project: the literal `inbox` id desktop seeds, else the first
@@ -114,32 +131,35 @@ pub fn convert_to_reminder(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    let item = require_live(conn, item_id)?;
-    refuse_filed(&item)?;
-    if NOTE_ONLY_TYPES.contains(&item.item_type.as_str()) {
-        return Err(StorageError::Invalid {
-            what: "Only text and voice items can become a reminder".to_owned(),
-        });
-    }
-    if remind_at_ms <= now_ms {
-        return Err(StorageError::Invalid {
-            what: "Reminder time must be in the future".to_owned(),
-        });
-    }
-    let (note_id, path) = create_filed_note(conn, &item, None, &[], true, now, device_id, now_ms)?;
-    let title = note_title(&item, now);
-    let reminder_id = format!("rem_{}", write::mint_id());
-    reminders::create(
-        conn,
-        &reminder_id,
-        &note_id,
-        remind_at_iso,
-        Some(&title),
-        device_id,
-        now_ms,
-    )?;
-    mark_filed(conn, item_id, &path, "reminder", device_id, now_ms)?.acknowledge();
-    Ok(note_id)
+    atomically(conn, || {
+        let item = require_live(conn, item_id)?;
+        refuse_filed(&item)?;
+        if NOTE_ONLY_TYPES.contains(&item.item_type.as_str()) {
+            return Err(StorageError::Invalid {
+                what: "Only text and voice items can become a reminder".to_owned(),
+            });
+        }
+        if remind_at_ms <= now_ms {
+            return Err(StorageError::Invalid {
+                what: "Reminder time must be in the future".to_owned(),
+            });
+        }
+        let (note_id, path) =
+            create_filed_note(conn, &item, None, &[], true, now, device_id, now_ms)?;
+        let title = note_title(&item, now);
+        let reminder_id = format!("rem_{}", write::mint_id());
+        reminders::create(
+            conn,
+            &reminder_id,
+            &note_id,
+            remind_at_iso,
+            Some(&title),
+            device_id,
+            now_ms,
+        )?;
+        mark_filed(conn, item_id, &path, "reminder", device_id, now_ms)?.acknowledge();
+        Ok(note_id)
+    })
 }
 
 /// What an event converted from a capture carries (`convertToEvent`'s input).
@@ -162,36 +182,73 @@ pub fn convert_to_event(
     device_id: &str,
     now_ms: i64,
 ) -> Result<String, StorageError> {
-    let item = require_live(conn, item_id)?;
-    refuse_filed(&item)?;
-    if NOTE_ONLY_TYPES.contains(&item.item_type.as_str()) {
-        return Err(StorageError::Invalid {
-            what: "Only text and voice items can become an event".to_owned(),
-        });
-    }
-    let description = if item.item_type == "voice" {
-        item.transcription.clone()
-    } else {
-        item.content.clone()
-    };
-    let event_id = calendar_write::create_event(
-        conn,
-        &NewEvent {
-            title: note_title(&item, now),
-            description,
-            location: input.location.clone(),
-            start_at: input.start_at.clone(),
-            end_at: input.end_at.clone(),
-            timezone: "UTC".to_owned(),
-            is_all_day: input.is_all_day,
-            target_calendar_id: None,
-            color: None,
-        },
-        device_id,
-        now_ms,
-    )?;
-    mark_filed(conn, item_id, &event_id, "event", device_id, now_ms)?.acknowledge();
-    Ok(event_id)
+    atomically(conn, || {
+        let item = require_live(conn, item_id)?;
+        refuse_filed(&item)?;
+        if NOTE_ONLY_TYPES.contains(&item.item_type.as_str()) {
+            return Err(StorageError::Invalid {
+                what: "Only text and voice items can become an event".to_owned(),
+            });
+        }
+        let description = if item.item_type == "voice" {
+            item.transcription.clone()
+        } else {
+            item.content.clone()
+        };
+        let event_id = calendar_write::create_event(
+            conn,
+            &NewEvent {
+                title: note_title(&item, now),
+                description,
+                location: input.location.clone(),
+                start_at: input.start_at.clone(),
+                end_at: input.end_at.clone(),
+                timezone: "UTC".to_owned(),
+                is_all_day: input.is_all_day,
+                target_calendar_id: None,
+                color: None,
+            },
+            device_id,
+            now_ms,
+        )?;
+        mark_filed(conn, item_id, &event_id, "event", device_id, now_ms)?.acknowledge();
+        Ok(event_id)
+    })
+}
+
+/// Desktop's `convertToReminder` once its note file is made (`filing.ts:1079-1122`): the
+/// note-target reminder, titled as the note, and the capture filed as `reminder` with
+/// `filedTo = note_path`, in one transaction. Returns the reminder id.
+#[allow(clippy::too_many_arguments)]
+pub fn remind_filed_note(
+    conn: &Connection,
+    item_id: &str,
+    note_id: &str,
+    note_path: &str,
+    remind_at: &str,
+    title: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<String, StorageError> {
+    atomically(conn, || {
+        let item = require_live(conn, item_id)?;
+        refuse_filed(&item)?;
+        if NOTE_ONLY_TYPES.contains(&item.item_type.as_str()) {
+            return Err(StorageError::Invalid {
+                what: "Only text and voice items can become a reminder".to_owned(),
+            });
+        }
+        let reminder = NewReminder {
+            id: None,
+            target: NewTarget::Note(note_id),
+            remind_at,
+            title: Some(title),
+            note: None,
+        };
+        let id = reminders::create_reminder(conn, &reminder, device_id, now_ms)?.acknowledge();
+        mark_filed(conn, item_id, note_path, "reminder", device_id, now_ms)?.acknowledge();
+        Ok(id)
+    })
 }
 
 /// A note to link to: one that exists, or one staged by title.

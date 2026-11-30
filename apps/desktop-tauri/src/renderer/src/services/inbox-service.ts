@@ -101,16 +101,42 @@ export type {
   SuggestionsResponse
 }
 
+/** A Rust answer's absent `error` arrives as `null`; Electron's answer leaves it out. */
+function withError<T extends { error?: string | null }>({
+  error,
+  ...answer
+}: T): Omit<T, 'error'> & { error?: string } {
+  return error ? { ...answer, error } : answer
+}
+
 /**
  * The names that run over Rust commands. Transcription (Step 24, #3541): dictation sends the
  * recording as a raw body, a retry resolves once the memo is transcribed again. Bulk file,
  * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture,
  * preview and metadata retry (Step 27): Electron's answers, dates as `Date`; pdf and clip answer
  * Electron's "Not implemented yet" stub. Snooze, unsnooze and the snoozed list (Step 27): Electron's
- * `{ success, item?, error? }` and `SnoozedItem` rows. Every other name still reaches
+ * `{ success, item?, error? }` and `SnoozedItem` rows. Convert to note, task, event and reminder
+ * (Step 27): Electron's `{ success, <target>Id, error? }`. Every other name still reaches
  * `window.api.inbox`.
  */
 const ported = {
+  convertToNote: async (
+    itemId: string,
+    options?: Parameters<InboxClientAPI['convertToNote']>[1]
+  ): Promise<FileResponse> => {
+    const { noteId, ...answer } = withError(
+      await commands.inboxConvertToNote(itemId, options ?? null)
+    )
+    return noteId ? { ...answer, noteId } : answer
+  },
+  convertToTask: async (itemId: string, input?: Parameters<InboxClientAPI['convertToTask']>[1]) =>
+    withError(await commands.inboxConvertToTask(itemId, input ?? null)),
+  convertToEvent: async (itemId: string, input: Parameters<InboxClientAPI['convertToEvent']>[1]) =>
+    withError(await commands.inboxConvertToEvent(itemId, input)),
+  convertToReminder: async (
+    itemId: string,
+    input: Parameters<InboxClientAPI['convertToReminder']>[1]
+  ) => withError(await commands.inboxConvertToReminder(itemId, input)),
   captureLink: async (input: CaptureLinkInput): Promise<CaptureResponse> =>
     toCaptureResponse(await commands.inboxCaptureLink(input)),
   previewLink: async (url: string): Promise<LinkPreviewData> =>

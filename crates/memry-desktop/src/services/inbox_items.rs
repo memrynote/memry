@@ -530,6 +530,7 @@ impl InboxItems {
 
 mod batch;
 mod capture;
+mod convert;
 mod crud;
 mod filed_note;
 mod filing;
@@ -544,6 +545,10 @@ pub use batch::{
     check_bulk_archive, check_bulk_tag,
 };
 pub use capture::{CaptureLinkInput, LinkPreviewView, check_capture_link, link_preview};
+pub use convert::{
+    ConvertEventInput, ConvertEventResponse, ConvertNoteOptions, ConvertReminderInput,
+    ConvertReminderResponse, ConvertTaskInput, ConvertTaskResponse, Reminded,
+};
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};
 pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
