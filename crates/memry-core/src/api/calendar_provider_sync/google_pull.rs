@@ -1,6 +1,7 @@
 //! The Google pull applied for the desktop shell, which also needs the Memry events a pass wrote a
-//! Google edit onto (`emitCalendarChanged({ entityType: 'calendar_event' })`). Not exported: the
-//! phone keeps `google_apply_pull`.
+//! Google edit onto (`emitCalendarChanged({ entityType: 'calendar_event' })`) and keeps the record
+//! of what the calendar's sync token has proven (`google_incremental`). Not exported: the phone
+//! keeps `google_apply_pull`.
 
 use std::collections::HashMap;
 
@@ -11,6 +12,7 @@ use crate::api::calendar_providers::CalendarFeedZones;
 use crate::api::calendar_records::CalendarZone;
 use crate::api::errors::StorageError;
 use crate::domain::calendar_items::providers::google::{self, Pulled};
+use crate::domain::calendar_items::providers::google_incremental::{self, Listing};
 
 impl VaultCalendar {
     /// One `events.list` answer (every page) applied. `events_json` is the array of Google event
@@ -21,6 +23,47 @@ impl VaultCalendar {
         calendar_id: String,
         events_json: String,
         next_cursor: Option<String>,
+        zones: CalendarFeedZones,
+    ) -> Result<Pulled, StorageError> {
+        self.pull(
+            source_id,
+            calendar_id,
+            events_json,
+            next_cursor,
+            None,
+            zones,
+        )
+    }
+
+    /// [`Self::google_pull`] for the desktop, which keeps the record of what the token has
+    /// proven: it follows how the calendar was listed.
+    pub fn google_pull_listed(
+        &self,
+        source_id: String,
+        calendar_id: String,
+        events_json: String,
+        next_cursor: Option<String>,
+        listing: Listing,
+        zones: CalendarFeedZones,
+    ) -> Result<Pulled, StorageError> {
+        self.pull(
+            source_id,
+            calendar_id,
+            events_json,
+            next_cursor,
+            Some(listing),
+            zones,
+        )
+    }
+
+    /// `None` (the phone) stores `next_cursor` and leaves the record alone.
+    fn pull(
+        &self,
+        source_id: String,
+        calendar_id: String,
+        events_json: String,
+        next_cursor: Option<String>,
+        listing: Option<Listing>,
         zones: CalendarFeedZones,
     ) -> Result<Pulled, StorageError> {
         let events: Vec<Value> =
@@ -34,18 +77,43 @@ impl VaultCalendar {
                 .iter()
                 .map(|z| (z.identifier.clone(), z.clone()))
                 .collect();
-            google::apply_pull(
+            let Some(listing) = listing else {
+                return google::apply_pull(
+                    conn,
+                    &source_id,
+                    &calendar_id,
+                    &events,
+                    next_cursor.as_deref(),
+                    &zones.local,
+                    &zone_id,
+                    &named,
+                    device,
+                    now,
+                );
+            };
+            google_incremental::apply_listing(
                 conn,
                 &source_id,
                 &calendar_id,
                 &events,
                 next_cursor.as_deref(),
+                listing,
                 &zones.local,
                 &zone_id,
                 &named,
                 device,
                 now,
             )
+        })
+    }
+
+    /// Google refused the source's sync token (`restartAfterRefusedCursor`): the token goes and
+    /// the row reads `pending` until the full listing that follows. Whether incremental requests
+    /// are now suspended; `None` for a source disconnected or turned off meanwhile, which is not
+    /// listed again.
+    pub fn google_cursor_refused(&self, source_id: String) -> Result<Option<bool>, StorageError> {
+        self.write(move |conn, device, now| {
+            google_incremental::cursor_refused(conn, &source_id, device, now)
         })
     }
 }

@@ -365,6 +365,12 @@ async fn a_refused_calendar_list_changes_no_row_and_the_pull_goes_on() {
         .into_iter()
         .map(|mut s| {
             if s.remote_id == EMAIL {
+                // The full listing's token is untried (`afterFullListing`).
+                assert_eq!(
+                    s.metadata_json.as_deref(),
+                    Some(r#"{"cursorUnproven":true}"#)
+                );
+                s.metadata_json = None;
                 s.sync_cursor = None;
                 s.sync_status = "pending".into();
                 s.last_synced_at = None;

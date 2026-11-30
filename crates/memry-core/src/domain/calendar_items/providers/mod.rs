@@ -19,6 +19,7 @@ pub mod caldav_bound;
 pub mod google;
 pub mod google_conflict;
 pub mod google_discover;
+pub mod google_incremental;
 pub mod google_memry;
 pub mod ical_write;
 

@@ -15,6 +15,7 @@ impl Applier {
     /// its row names asks no window: the app's own write, which the watcher reads as a change
     /// once its echo's record is gone, or a change applied already. Asked for
     /// those, a window refused the typing of every save of a note with an inline tag (#3967).
+    /// Either way the file is protected after, under the lane (`protected`).
     pub(super) fn watched_change(
         &self,
         mut lane: Lane<'_>,
@@ -24,6 +25,7 @@ impl Applier {
         modified_ms: i64,
     ) -> Step {
         if self.read_back(&mut lane, note_id, path, size) {
+            self.protected(path);
             return Step::Done;
         }
         drop(lane);
@@ -34,7 +36,9 @@ impl Applier {
         let Ok(mut lane) = self.rows.lane_of(self.session) else {
             return Step::Done;
         };
-        self.changed(&mut lane, note_id, path, size, modified_ms, None)
+        let step = self.changed(&mut lane, note_id, path, size, modified_ms, None);
+        self.protected(path);
+        step
     }
 
     /// Whether the markdown file at `path` is the text the note's row names, as `changed` reads
