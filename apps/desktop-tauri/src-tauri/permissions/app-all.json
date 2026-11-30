@@ -246,6 +246,7 @@
           "notes_attachment_rename",
           "notes_attachment_resolve",
           "notes_attachment_reveal_in_finder",
+          "notes_check_folder_delete",
           "notes_cluster",
           "notes_create",
           "notes_create_folder",

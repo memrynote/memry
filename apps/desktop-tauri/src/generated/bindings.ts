@@ -487,6 +487,11 @@ export const commands = {
 	 *  where the save dialog says. Like the HTML export it takes no path from the webview.
 	 */
 	notesExportPdf: (input: ExportNoteInput) => __TAURI_INVOKE<ExportResult>("notes_export_pdf", { input }),
+	/**
+	 *  `notes:check-folder-delete`: the refusal a delete of the folder would meet, with nothing
+	 *  deleted (`NotesService::check_folder_delete`), asked before the notes that go with it.
+	 */
+	notesCheckFolderDelete: (path: string) => __TAURI_INVOKE<null>("notes_check_folder_delete", { path }),
 	/**  `notes:create-folder`: the folder (vault-relative, `/`-separated) and the parents it needs. */
 	notesCreateFolder: (path: string) => __TAURI_INVOKE<null>("notes_create_folder", { path }),
 	/**

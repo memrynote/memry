@@ -462,6 +462,13 @@ vi.mock('../src/generated/bindings', () => {
         if (result?.success === false) throw new Error(result.error ?? '')
         return null
       },
+      notesCheckFolderDelete: async (path: string) => {
+        const result = (await notes().checkFolderDelete?.(path)) as
+          | { success?: boolean; error?: string }
+          | undefined
+        if (result?.success === false) throw new Error(result.error ?? '')
+        return null
+      },
       notesDeleteFolder: async (path: string) => {
         const result = (await notes().deleteFolder(path)) as
           | { success?: boolean; error?: string }

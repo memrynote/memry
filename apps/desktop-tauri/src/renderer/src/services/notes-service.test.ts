@@ -42,6 +42,7 @@ const commands = vi.hoisted(() => ({
   notesGetFolders: vi.fn(),
   notesCreateFolder: vi.fn(),
   notesRenameFolder: vi.fn(),
+  notesCheckFolderDelete: vi.fn(),
   notesDeleteFolder: vi.fn(),
   notesGetFolderConfig: vi.fn(),
   notesSetFolderConfig: vi.fn(),
@@ -590,13 +591,27 @@ describe('notes-service', () => {
     for (const [code, key] of [
       ['folder_kept_not_pulled', 'errors:folder.keptNotPulled'],
       ['folder_kept_unwritable', 'errors:folder.keptUnwritable'],
-      ['note_trash_unavailable', 'errors:folder.trashUnavailable']
+      ['note_trash_unavailable', 'errors:folder.trashUnavailable'],
+      ['folder_case_twins', 'errors:folder.deleteCaseTwins']
     ]) {
       commands.notesDeleteFolder.mockRejectedValueOnce({ kind: 'invalid', code, message: 'no' })
       const refused = await notesService.deleteFolder('Work')
       expect(refused).toEqual({ success: false, error: getI18n().t(key) })
       expect(refused.error).not.toBe(key)
     }
+    // The check before the delete answers a refusal in the same words (#5642).
+    commands.notesCheckFolderDelete.mockResolvedValueOnce(null)
+    await expect(notesService.checkFolderDelete('Supernotes')).resolves.toEqual({ success: true })
+    expect(commands.notesCheckFolderDelete).toHaveBeenCalledWith('Supernotes')
+    commands.notesCheckFolderDelete.mockRejectedValueOnce({
+      kind: 'invalid',
+      code: 'folder_case_twins',
+      message: 'no'
+    })
+    await expect(notesService.checkFolderDelete('Supernotes')).resolves.toEqual({
+      success: false,
+      error: getI18n().t('errors:folder.deleteCaseTwins')
+    })
     // A refusal says why (#3530).
     commands.notesDeleteFolder.mockRejectedValueOnce({
       kind: 'locked',
