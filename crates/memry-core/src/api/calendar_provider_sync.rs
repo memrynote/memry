@@ -18,6 +18,7 @@ use crate::storage::repositories::instants;
 mod caldav_pull;
 mod google_discover;
 mod google_pull;
+mod source_error;
 
 /// One item waiting to be written out.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -547,31 +548,10 @@ impl VaultCalendar {
         source_id: String,
         error: String,
     ) -> Result<(), StorageError> {
-        // `recordSyncError` / CalDAV `recordFailure`: `message.slice(0, 200)`.
-        let error: String = error.chars().take(200).collect();
-        self.write(move |conn, device, now| {
-            let (cursor, archived): (Option<String>, Option<String>) = conn
-                .query_row(
-                    "SELECT sync_cursor, archived_at FROM calendar_sources WHERE id = ?1",
-                    [&source_id],
-                    |row| Ok((row.get(0)?, row.get(1)?)),
-                )
-                .map_err(crate::domain::notes::failed)?;
-            // A disconnect archived the source while its pass was out: the row stays as the
-            // disconnect left it, as a pull that lands then takes nothing (`rereadSyncableSource`).
-            if archived.is_some() {
-                return Ok(());
-            }
-            google::set_source_cursor(
-                conn,
-                &source_id,
-                cursor.as_deref(),
-                "error",
-                Some(&error),
-                device,
-                now,
-            )
-        })
+        // iOS sends a bare code (`"pull"`), which is not a message: `lastError` stays as it was.
+        // The desktop shell stores its text through `provider_source_failed`.
+        let _ = error;
+        self.mark_source_error(source_id, None)
     }
 }
 

@@ -183,23 +183,26 @@ pub fn cursor_refused(
 
 /// The synced source row's cursor, status, time and `lastError` (`saveSource` /
 /// `recordSyncError`: `null` after a pull that landed, the failure's text after one that failed).
+/// `last_error` `None` leaves `lastError` as it is.
 pub fn set_source_cursor(
     conn: &Connection,
     source_id: &str,
     cursor: Option<&str>,
     status: &str,
-    last_error: Option<&str>,
+    last_error: Option<Option<&str>>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<(), StorageError> {
     let at = iso(now_ms)?;
     write_source(conn, source_id, device_id, now_ms, |metadata| {
-        let changes = vec![
+        let mut changes = vec![
             ("syncCursor", Change::Set(json!(cursor))),
             ("syncStatus", Change::Set(json!(status))),
             ("lastSyncedAt", Change::Set(json!(at))),
-            ("lastError", Change::Set(json!(last_error))),
         ];
+        if let Some(last_error) = last_error {
+            changes.push(("lastError", Change::Set(json!(last_error))));
+        }
         Ok((changes, metadata.clone(), ()))
     })?;
     Ok(())

@@ -854,6 +854,13 @@ async fn each_pull_sends_its_calendar_source_once() {
     rig.sync().sync_source(&open, &source).await.unwrap();
     assert_eq!(take_sources(&rig), once);
     assert_eq!(last_error(&open, &source), serde_json::Value::Null);
+
+    // `recordFailure`: a refused password reads `reconnect_required`, not the error's text.
+    rig.set_hook(|_, _| Reply::status(401));
+    assert!(rig.sync().sync_source(&open, &source).await.is_err());
+    rig.clear_hook();
+    assert_eq!(take_sources(&rig), once);
+    assert_eq!(last_error(&open, &source), "reconnect_required");
 }
 
 /// The synced row of a calendar source, archived or not.

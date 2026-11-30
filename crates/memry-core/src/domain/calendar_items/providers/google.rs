@@ -362,7 +362,15 @@ pub fn apply_pull(
         device_id,
         now_ms,
     )?;
-    set_source_cursor(conn, source_id, next_cursor, "ok", None, device_id, now_ms)?;
+    set_source_cursor(
+        conn,
+        source_id,
+        next_cursor,
+        "ok",
+        Some(None),
+        device_id,
+        now_ms,
+    )?;
     Ok(pulled)
 }
 

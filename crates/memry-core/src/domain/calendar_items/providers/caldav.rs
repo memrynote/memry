@@ -513,7 +513,7 @@ pub fn apply_pull(
         source_id,
         pull.cursor.as_deref(),
         if dropped { "error" } else { "ok" },
-        None,
+        Some(None),
         device_id,
         now_ms,
     )?;

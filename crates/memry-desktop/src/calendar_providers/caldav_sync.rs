@@ -270,10 +270,8 @@ impl CaldavSync {
     async fn flag(&self, open: &OpenVault, drained: DrainSummary) -> Result<(), SyncError> {
         for id in drained.attention {
             let writer = self.calendar(open).await?;
-            blocking(move || {
-                writer.provider_source_error(id, "a CalDAV write was not applied".to_owned())
-            })
-            .await??;
+            blocking(move || writer.provider_source_failed(id, "a CalDAV write was not applied"))
+                .await??;
         }
         if drained.failed > 0 || drained.waiting > 0 {
             tracing::info!(
@@ -331,7 +329,8 @@ impl CaldavSync {
                     error.to_string()
                 };
                 let (writer, id) = (calendar.clone(), source.id.clone());
-                if let Err(error) = blocking(move || writer.provider_source_error(id, text)).await?
+                if let Err(error) =
+                    blocking(move || writer.provider_source_failed(id, &text)).await?
                 {
                     tracing::warn!(
                         scope = SCOPE,
