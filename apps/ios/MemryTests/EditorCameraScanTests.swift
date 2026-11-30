@@ -272,4 +272,48 @@ struct EditorCameraScanTests {
         #expect(!fix.view.cameraScanning)
         #expect(fix.session.history.undoable.count == 1)
     }
+
+    // MARK: Starting it
+
+    /// The paperclip's, the `+` grid's and the slash menu's Scan text: no
+    /// picker, no sheet; the Simulator, with no camera input, starts nothing.
+    @Test func scan_text_opens_no_picker_and_writes_nothing_without_a_camera() async throws {
+        let fix = try await fixture("see ")
+        defer { fix.window.isHidden = true }
+        var opened: EditorAttachmentSource?
+        fix.session.attach = { opened = $0 }
+
+        fix.session.openAttachment(.scanText)
+        // The start runs on the next turn, after a panel gives the keys back.
+        try await Task.sleep(for: .milliseconds(100))
+        await settle(fix.session)
+
+        #expect(opened == nil)
+        #expect(!fix.view.cameraScanning)
+        #expect(try await texts(fix) == ["see "])
+        #expect(!fix.session.scansText, "no Scan text row is offered here")
+    }
+
+    @Test func a_block_asked_to_scan_starts_as_it_takes_the_caret() async throws {
+        let fix = try await fixture("")
+        defer { fix.window.isHidden = true }
+        let read = try #require(try await fix.reader.blocks(id: fix.noteId))
+
+        await fix.model.focusBody(in: read, atEnd: true, scanning: true)
+        #expect(fix.model.session.scanOnFocus == "p1", "the empty last line takes the scan")
+
+        fix.session.scanOnFocus = "p1"
+        fix.session.focusChanged(to: fix.field)
+        #expect(fix.session.scanOnFocus == nil, "one scan per request")
+    }
+
+    @Test func a_note_opened_to_scan_keeps_its_title_from_the_caret_until_a_block_takes_it() {
+        let memory = EditorFocusMemory()
+        memory.scanTextOnOpen("n1")
+        #expect(!memory.titleMayAutofocus("n1"))
+        #expect(memory.titleMayAutofocus("n2"))
+        memory.forget()
+        #expect(memory.titleMayAutofocus("n1"))
+        #expect(memory.scanNoteId == nil)
+    }
 }
