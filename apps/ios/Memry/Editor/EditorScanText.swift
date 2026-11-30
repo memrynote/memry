@@ -72,12 +72,16 @@ extension EditorSession {
     /// them at the note's end instead.
     ///
     /// `target` `nil` puts them after the caret's block, or at the end.
-    /// `focusing` puts the caret after the last one.
+    /// `focusing` puts the caret after the last one. With none, the empty
+    /// line made for the scan goes again (`scanLine`): a Cancel leaves the
+    /// note as it was.
     func insertScannedText(_ paragraphs: [String], at target: ScanTextTarget?, focusing: Bool = true) {
         let lines = paragraphs
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        guard !lines.isEmpty else { return }
+        let made = scanLine == target?.blockId ? scanLine : nil
+        scanLine = nil
+        guard !lines.isEmpty else { return removeEmptyLine(made) }
         // Typing before the scan is its own step: undo takes back the scan only.
         if let row = target.flatMap({ drawnRow($0.blockId) }) { commit(row) }
         if let field { commit(field) }
@@ -115,6 +119,20 @@ extension EditorSession {
                     self.focus(last)
                 }
             }
+            await self.didChange()
+        }
+    }
+
+    /// Deletes `blockId` while it is still an empty paragraph, as no step of
+    /// the history: it was made for a scan that put nothing in it.
+    private func removeEmptyLine(_ blockId: String?) {
+        guard let blockId else { return }
+        enqueue { [weak self] in
+            guard let self, let model = self.model, self.drawnRow(blockId)?.dirty != true,
+                  let block = self.blocks().first(where: { $0.id == blockId }),
+                  block.kind == "paragraph", block.inline.allSatisfy(\.text.isEmpty)
+            else { return }
+            await model.delete(blockId)
             await self.didChange()
         }
     }

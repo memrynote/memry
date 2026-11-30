@@ -32,6 +32,9 @@ final class JournalDayPageModel {
     /// The first line's Return made a block that has yet to take the caret:
     /// the field stays, hidden and holding the caret, until it does.
     private(set) var handingOff = false
+    /// Each Scan text asked of an empty day: its first line's field takes
+    /// the caret and starts the camera (`JournalDayFirstLine`).
+    private(set) var firstLineScans = 0
     private var seedChecked = false
     /// The page's first read, which the neighbour prefetch and the shown
     /// day's refresh share. Not either caller's task, so the shown day asks
@@ -173,11 +176,12 @@ final class JournalDayPageModel {
 
     /// Scan text into this day (#6120): the caret goes to the body's end,
     /// in a new empty line unless the last one is empty, and the system's
-    /// camera input starts there. An empty day is made first, by its date.
+    /// camera input starts there. A line made for it goes again when the
+    /// scan puts nothing in it (`EditorSession.scanLine`). An empty day
+    /// scans into its first line's field instead (`firstLineScans`), so the
+    /// day is made only by the text Insert keeps.
     func scanText() async {
-        if read.blocks.isEmpty {
-            guard await writeFirstLine("") else { return }
-        }
+        if read.blocks.isEmpty { return firstLineScans += 1 }
         await editor.focusBody(in: read.blocks, atEnd: true, scanning: true)
         await read.reload()
     }

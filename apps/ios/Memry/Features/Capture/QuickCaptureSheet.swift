@@ -64,8 +64,9 @@ struct QuickCaptureSheet: View {
                 // The system's camera input types into the draft, unsent (#6120).
                 if CameraTextCapture.isAvailable {
                     scanButton(LensEntryCopy.scanText, LensEntryCopy.scanTextSymbol, id: "text") {
+                        let wasFocused = focused
                         focused = true
-                        Task { await CameraTextCapture.startInFirstResponder() }
+                        Task { await CameraTextCapture.startInFirstResponder(wasFocused: wasFocused) }
                     }
                 }
                 SheetConfirmButton(label: QuickCaptureCopy.send, isEnabled: draft.canSave) { save() }

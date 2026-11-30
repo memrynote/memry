@@ -131,6 +131,9 @@ struct JournalFog: View {
 /// and the keys typed after the Return (#4705).
 struct JournalDayFirstLine: View {
     let placeholder: String
+    /// Each change asks the line to take the caret and scan text into it
+    /// (`JournalDayPageModel.firstLineScans`): only Insert's text lands.
+    var scans = 0
     let write: JournalFirstLineDraft.Write
 
     @State private var draft = JournalFirstLineDraft()
@@ -163,6 +166,11 @@ struct JournalDayFirstLine: View {
             if !isFocused { draft.landAll(write: write) }
         }
         .onDisappear { draft.landAll(write: write) }
+        .onChange(of: scans) {
+            let wasFocused = focused
+            focused = true
+            Task { await CameraTextCapture.startInFirstResponder(wasFocused: wasFocused) }
+        }
         // #4781: leaving the app ends no edit, and iOS may end a backgrounded
         // app before the field loses the caret. The line lands as the app
         // resigns, as a body block commits (#2820), unless an input method

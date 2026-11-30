@@ -167,7 +167,8 @@ struct JournalDayPage: View {
     private func emptyBody(_ preview: NoteBodyPreview, model: JournalDayPageModel) -> some View {
         if preview == .empty || model.handingOff {
             JournalDayFirstLine(
-                placeholder: JournalCopy.placeholder(date: date, today: store.clock.today)
+                placeholder: JournalCopy.placeholder(date: date, today: store.clock.today),
+                scans: model.firstLineScans
             ) { line, carrying in
                 await model.writeFirstLine(line, carrying: carrying)
             }

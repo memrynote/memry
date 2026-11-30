@@ -184,6 +184,7 @@ final class BlockTextView: UITextView {
     required init?(coder: NSCoder) { nil }
 
     override func deleteBackward() {
+        if cameraScanning { return }
         guard selectedRange == NSRange(location: 0, length: 0), markedTextRange == nil,
               let backspaceAtStart
         else { return super.deleteBackward() }
@@ -191,6 +192,7 @@ final class BlockTextView: UITextView {
     }
 
     override func paste(_ sender: Any?) {
+        if cameraScanning { return }
         let pasteboard = UIPasteboard.general
         if !pasteboard.hasImages, let text = pasteboard.string, pastesText?(text) == true { return }
         super.paste(sender)
@@ -250,17 +252,23 @@ final class BlockTextView: UITextView {
     /// shows what the camera reads as marked text (`setMarkedText`) and ends
     /// with `unmarkText`: Insert leaves the preview in place, Cancel empties
     /// it first. Focus moving, the app leaving and the keyboard hiding are a
-    /// Cancel (`UIKeyboardCameraSession`, iOS 27.2). The preview is never the
-    /// block's text: the field does not take it as typing, and the scan's end
-    /// puts the text back as it was before handing on what Insert kept.
+    /// Cancel (`UIKeyboardCameraSession`, iOS 27.2). From the camera's first
+    /// preview to that end the camera holds the block: the field does not
+    /// take the preview as typing, a key or an edit from anywhere else is
+    /// dropped, and the end puts the text back as it was before handing on
+    /// what Insert kept.
     private(set) var cameraScanning = false
+    /// Scan Text was asked for and the camera has shown nothing yet. The
+    /// block edits as usual until the first preview starts the scan; the
+    /// camera's end or the caret leaving drops the request.
+    private var cameraAsked = false
     /// Before the scan: the typing it commits goes as its own undo step.
     var cameraScanStarts: (() -> Void)?
     /// The scan ended, its preview gone: the text Insert kept, empty for none.
     var cameraScanEnded: ((String) -> Void)?
     /// The text and selection as the scan started, after its commit.
     private var beforeScan: (text: NSAttributedString, selection: NSRange)?
-    /// Inside `dropCameraPreview`, whose own `unmarkText` ends no scan.
+    /// Inside `endCameraScan`, whose own `unmarkText` ends no scan.
     private var droppingPreview = false
 
     override func captureTextFromCamera(_ sender: Any?) {
@@ -269,29 +277,47 @@ final class BlockTextView: UITextView {
         super.captureTextFromCamera(sender)
     }
 
-    /// The scan's start without the camera, which the Simulator has none of.
+    /// The scan asked for without the camera, which the Simulator has none of.
     func beginCameraScan() {
-        guard !cameraScanning else { return }
+        if !cameraScanning { cameraAsked = true }
+    }
+
+    override func setMarkedText(_ markedText: String?, selectedRange: NSRange) {
+        cameraPreviewArrives()
+        super.setMarkedText(markedText, selectedRange: selectedRange)
+    }
+
+    override func setAttributedMarkedText(_ markedText: NSAttributedString?, selectedRange: NSRange) {
+        cameraPreviewArrives()
+        super.setAttributedMarkedText(markedText, selectedRange: selectedRange)
+    }
+
+    /// The camera's first preview starts the scan, with the text as it is
+    /// before the preview changes it.
+    private func cameraPreviewArrives() {
+        guard cameraAsked else { return }
+        cameraAsked = false
         cameraScanStarts?()
         beforeScan = (NSAttributedString(attributedString: attributedText ?? NSAttributedString()), selectedRange)
         cameraScanning = true
     }
 
     override func unmarkText() {
+        cameraAsked = false
         guard cameraScanning, !droppingPreview else { return super.unmarkText() }
         endCameraScan(keeping: markedTextRange.flatMap { text(in: $0) } ?? "")
     }
 
-    /// UIKit inserts the scan's text this way for a view it previews nothing
-    /// in, and a key typed meanwhile lands here too: either ends the scan
-    /// with that text, so none of it is left in the view untracked.
+    /// A key typed while the camera holds the block is dropped: the camera
+    /// stays up, so its next preview must not land on that key's text.
     override func insertText(_ text: String) {
-        guard cameraScanning else { return super.insertText(text) }
-        endCameraScan(keeping: text)
+        if cameraScanning { return }
+        super.insertText(text)
     }
 
     /// Ahead of UIKit's own resign, which keeps marked text as typed.
     override func resignFirstResponder() -> Bool {
+        cameraAsked = false
         if cameraScanning { endCameraScan(keeping: "") }
         return super.resignFirstResponder()
     }

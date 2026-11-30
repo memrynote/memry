@@ -48,8 +48,12 @@ final class EditorSession {
     /// catalog's media rows.
     var attach: ((EditorAttachmentSource) -> Void)?
     /// The block that starts the system's Scan Text as it takes the caret:
-    /// a new note's or a day's, opened by a Scan text entry point.
+    /// a new note's or a day's, opened by a Scan text entry point. Spent by
+    /// the next block that takes the caret, whichever it is.
     @ObservationIgnored var scanOnFocus: String?
+    /// The empty line `focusBody` made for that scan, taken back out when
+    /// the scan puts nothing in it (`insertScannedText`).
+    @ObservationIgnored var scanLine: String?
     /// Uploads files dropped on a block, each into a block after it (#4357),
     /// through the pickers' path. `nil` where `attach` is: no drop is taken.
     @ObservationIgnored var attachDropped: (([NSItemProvider], _ after: String) -> Void)?
@@ -595,10 +599,9 @@ final class EditorSession {
         if let field {
             focusMemory.forget()
             self.field = field
-            if scanOnFocus == field.blockId {
-                scanOnFocus = nil
-                startCameraScan(in: field)
-            }
+            let scan = scanOnFocus
+            scanOnFocus = nil
+            if scan == field.blockId { startCameraScan(in: field) } else { scanLine = nil }
             placeToolbar()
             placePendingDrop(in: field)
             // With the keys already up, as after Return in the title, the
@@ -1035,7 +1038,8 @@ final class EditorSession {
     /// The `@` and `#` buttons: the trigger at the caret, after a space when
     /// the caret ends a word, so the menu opens as if typed.
     func startTrigger(_ character: String) {
-        guard let field else { return }
+        // The camera's Scan Text holds the block (`BlockTextView.cameraScanning`).
+        guard let field, !field.textView.cameraScanning else { return }
         let textView = field.textView
         // Commit the composition before `show` reloads the input views. The
         // commit writes the composed text back over its own range: with the
@@ -1598,6 +1602,7 @@ final class EditorSession {
         _ kinds: [EditorSuggestion.Kind], replacing range: NSRange, in field: BlockField, query: Bool = false
     ) {
         let textView = field.textView
+        guard !textView.cameraScanning else { return }
         let typing = Self.typing(without: range, in: field, query: query)
         textView.textStorage.deleteCharacters(in: range)
         field.dirty = true
@@ -1748,7 +1753,11 @@ final class EditorSession {
         if now != typingState { typingState = now }
     }
 
-    private var composing: Bool { field?.textView.markedTextRange != nil }
+    /// An IME composes, or the camera's Scan Text holds the block.
+    private var composing: Bool {
+        guard let textView = field?.textView else { return false }
+        return textView.markedTextRange != nil || textView.cameraScanning
+    }
 
     /// The open block holds typing that its commit will record as a step
     /// (`commit`).

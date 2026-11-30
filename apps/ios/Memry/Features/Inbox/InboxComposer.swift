@@ -130,8 +130,9 @@ struct InboxComposer: View {
                 // The system's camera input types into the field, unsent (#6120).
                 if CameraTextCapture.isAvailable {
                     Button(LensEntryCopy.scanText, systemImage: LensEntryCopy.scanTextSymbol) {
+                        let wasFocused = focused
                         focused = true
-                        Task { await CameraTextCapture.startInFirstResponder() }
+                        Task { await CameraTextCapture.startInFirstResponder(wasFocused: wasFocused) }
                     }
                     .accessibilityIdentifier("inbox.composer.scanText")
                 }

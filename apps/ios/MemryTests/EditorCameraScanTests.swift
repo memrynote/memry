@@ -6,7 +6,8 @@
 //  empties the preview first. The Simulator has no camera, so the scan
 //  starts through `beginCameraScan`. Over the real core: the preview is
 //  never written, Insert writes literal paragraphs as one undo step, and a
-//  peer's edit made meanwhile survives either way.
+//  peer's edit made meanwhile survives either way. From the first preview
+//  to the camera's end the camera holds the block (REVIEW-6134).
 //
 
 import Foundation
@@ -125,13 +126,14 @@ struct EditorCameraScanTests {
         #expect(try await texts(fix) == ["see  later"])
     }
 
+    /// Typed before the camera's first preview, as the block edits as usual.
     @Test func typing_before_the_scan_is_its_own_undo_step() async throws {
         let fix = try await fixture("see ")
         defer { fix.window.isHidden = true }
+        fix.view.beginCameraScan()
         fix.view.insertText("the ")
         #expect(fix.field.dirty)
 
-        fix.view.beginCameraScan()
         preview(fix, "receipt")
         insert(fix)
         await settle(fix.session)
@@ -196,7 +198,8 @@ struct EditorCameraScanTests {
         defer { fix.window.isHidden = true }
 
         fix.view.beginCameraScan()
-        // Another device types while the camera is up, before it reads anything.
+        preview(fix, "Hel")
+        // Another device types while the camera is up and reading.
         _ = try fix.writer.editBlock(noteId: fix.noteId, edit: .setText(blockId: "p1", text: "PEER see "))
         try await redraw(fix)
         preview(fix, "Hello")
@@ -260,17 +263,64 @@ struct EditorCameraScanTests {
         #expect(!fix.field.dirty)
     }
 
-    @Test func a_key_typed_mid_scan_ends_it_with_that_text() async throws {
+    /// REVIEW-6134: a key reaching the block mid-scan leaves the camera up,
+    /// so its next preview is still the camera's, written only by Insert.
+    @Test(arguments: [true, false])
+    func a_key_typed_mid_scan_is_dropped_and_the_camera_keeps_the_block(accepting: Bool) async throws {
         let fix = try await fixture("see ")
         defer { fix.window.isHidden = true }
 
         fix.view.beginCameraScan()
-        fix.view.insertText("Total")
+        preview(fix, "Total")
+        fix.view.insertText("k")
+        fix.view.deleteBackward()
+        preview(fix, "Total 12")
+        #expect(fix.view.cameraScanning)
+        #expect(!fix.field.dirty)
+        if accepting { insert(fix) } else { #expect(fix.view.resignFirstResponder()) }
         await settle(fix.session)
 
-        #expect(try await texts(fix) == ["see Total"])
+        #expect(try await texts(fix) == [accepting ? "see Total 12" : "see "])
         #expect(!fix.view.cameraScanning)
-        #expect(fix.session.history.undoable.count == 1)
+    }
+
+    /// REVIEW-6134: the toolbar's `#` mid-scan writes no preview into the
+    /// block and does not end the scan.
+    @Test(arguments: [true, false])
+    func a_toolbar_trigger_mid_scan_does_nothing(accepting: Bool) async throws {
+        let fix = try await fixture("see ")
+        defer { fix.window.isHidden = true }
+
+        fix.view.beginCameraScan()
+        preview(fix, "Total")
+        fix.session.startTrigger("#")
+        fix.session.perform(.bold)
+        fix.session.undo()
+        preview(fix, "Total 99")
+        #expect(fix.view.cameraScanning)
+        if accepting { insert(fix) } else { #expect(fix.view.resignFirstResponder()) }
+        await settle(fix.session)
+
+        #expect(try await texts(fix) == [accepting ? "see Total 99" : "see "])
+        #expect(fix.session.history.undoable.count == (accepting ? 1 : 0))
+    }
+
+    /// REVIEW-6134: until the camera shows its first preview the block edits
+    /// as usual, and a Backspace there is kept.
+    @Test func an_edit_before_the_cameras_first_preview_is_kept() async throws {
+        let fix = try await fixture("see more")
+        defer { fix.window.isHidden = true }
+
+        fix.view.beginCameraScan()
+        fix.view.deleteBackward()
+        fix.view.deleteBackward()
+        #expect(!fix.view.cameraScanning)
+        #expect(fix.field.dirty)
+        #expect(fix.view.resignFirstResponder())
+        await settle(fix.session)
+
+        #expect(fix.view.text == "see mo")
+        #expect(try await texts(fix) == ["see mo"])
     }
 
     // MARK: Starting it
@@ -305,6 +355,41 @@ struct EditorCameraScanTests {
         fix.session.scanOnFocus = "p1"
         fix.session.focusChanged(to: fix.field)
         #expect(fix.session.scanOnFocus == nil, "one scan per request")
+    }
+
+    /// REVIEW-6134: a request for a block the caret never reached is spent
+    /// by the block it did reach, so a later tap there opens no camera.
+    @Test func a_scan_asked_of_one_block_is_spent_by_whichever_block_takes_the_caret() async throws {
+        let fix = try await fixture("see ")
+        defer { fix.window.isHidden = true }
+        fix.session.scanOnFocus = "p2"
+        fix.session.scanLine = "p2"
+
+        fix.session.focusChanged(to: fix.field)
+
+        #expect(fix.session.scanOnFocus == nil)
+        #expect(fix.session.scanLine == nil)
+    }
+
+    /// REVIEW-6134: a note opened to scan, left before it drew, does not
+    /// scan on its next open.
+    @Test func a_note_opened_to_scan_spends_the_request_once_its_page_tried() async throws {
+        let fix = try await fixture("")
+        defer { fix.window.isHidden = true }
+        let read = try #require(try await fix.reader.blocks(id: fix.noteId))
+        let memory = EditorFocusMemory()
+        memory.scanTextOnOpen(fix.noteId)
+        var reloads = 0
+
+        await fix.model.scanIfOpenedToScan(in: read, memory: memory) { reloads += 1 }
+        #expect(fix.model.session.scanOnFocus == "p1")
+        #expect(memory.scanNoteId == nil)
+        #expect(memory.titleMayAutofocus(fix.noteId))
+
+        fix.model.session.scanOnFocus = nil
+        await fix.model.scanIfOpenedToScan(in: read, memory: memory) { reloads += 1 }
+        #expect(fix.model.session.scanOnFocus == nil, "the next open scans nothing")
+        #expect(reloads == 1)
     }
 
     @Test func a_note_opened_to_scan_keeps_its_title_from_the_caret_until_a_block_takes_it() {

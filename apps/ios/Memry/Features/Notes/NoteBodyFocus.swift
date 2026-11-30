@@ -20,7 +20,23 @@ extension NoteEditorViewModel {
         let id = typable ? target?.id : await insertParagraph(after: blocks.last?.id)
         guard let id else { return }
         session.titleBurst = held.map { TitleBurst(target: id, take: $0) }
-        if scanning { session.scanOnFocus = id }
+        if scanning {
+            session.scanOnFocus = id
+            session.scanLine = typable ? nil : id
+        }
         session.focus(id)
+    }
+
+    /// The note was opened to scan text into (`EditorFocusMemory.scanTextOnOpen`):
+    /// the caret goes to the body's end, which `reload` draws, and the camera
+    /// starts there. The request is spent once tried, so a later open of the
+    /// note, after this one went before drawing, scans nothing (#6120).
+    func scanIfOpenedToScan(
+        in blocks: [Block], memory: EditorFocusMemory = .shared, reload: () async -> Void
+    ) async {
+        guard memory.scanNoteId == noteId else { return }
+        await focusBody(in: blocks, atEnd: true, scanning: true)
+        await reload()
+        memory.scanTried(noteId)
     }
 }

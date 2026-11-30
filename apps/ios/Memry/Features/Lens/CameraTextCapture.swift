@@ -44,8 +44,12 @@ enum CameraTextCapture {
     /// no field focused yet (Notes "+", ⇧⌘T, a Journal day, Quick Capture,
     /// the Inbox composer) shows its Scan text by.
     static var isAvailable: Bool {
-        isAvailable(for: UITextView())
+        allows(SystemCaptureAuthorization().status()) && deviceScansText
     }
+
+    /// The device's camera text input, which does not change while the app
+    /// runs: asked of a bare text view once, not on every redraw.
+    private static let deviceScansText = SystemCameraTextCaptureChecker().canCaptureTextFromCamera(on: UITextView())
 
     /// Whether `responder` can start Scan Text now. Restricted camera
     /// policies (MDM / Screen Time) and denied access always report `false`.
@@ -53,9 +57,11 @@ enum CameraTextCapture {
         for responder: UIResponder & UIKeyInput,
         checker: any CameraTextCaptureChecking = SystemCameraTextCaptureChecker()
     ) -> Bool {
-        let status = checker.cameraAuthorizationStatus()
-        guard status != .restricted, status != .denied, status != .unrecognized else { return false }
-        return checker.canCaptureTextFromCamera(on: responder)
+        allows(checker.cameraAuthorizationStatus()) && checker.canCaptureTextFromCamera(on: responder)
+    }
+
+    private static func allows(_ status: CaptureAuthorizationStatus) -> Bool {
+        status != .restricted && status != .denied && status != .unrecognized
     }
 
     /// UIKit's Scan Text `UIAction` for `responder`'s edit menu, or `nil`
@@ -69,17 +75,26 @@ enum CameraTextCapture {
         return UIAction.captureTextFromCamera(responder: responder, identifier: identifier)
     }
 
-    /// Starts Scan Text in the field the caller just focused, once it holds
-    /// the caret: a SwiftUI focus lands a few turns after it is asked for,
-    /// and a menu that was open gives the caret back as it closes. Nothing
-    /// starts when no field takes the caret within half a second, or the
-    /// one that does cannot scan; the field keeps its text either way.
-    static func startInFirstResponder() async {
+    /// Starts Scan Text in the field the caller focuses, once it holds the
+    /// caret: a SwiftUI focus lands a few turns after it is asked for, and a
+    /// menu that was open gives the caret back as it closes. `wasFocused`:
+    /// the field held the caret before the tap. Otherwise the text input
+    /// that held it then is not the field, so the scan waits for the caret
+    /// to move off it: on iPad a note's block beside the Inbox can hold it.
+    /// Nothing starts when no field takes the caret within half a second, or
+    /// the one that does cannot scan; the field keeps its text either way.
+    static func startInFirstResponder(
+        wasFocused: Bool,
+        window: @MainActor () -> UIWindow? = PresentingWindow.resolve,
+        checker: any CameraTextCaptureChecking = SystemCameraTextCaptureChecker(),
+        start: @MainActor (UIView & UIKeyInput) -> Void = { $0.captureTextFromCamera(nil) }
+    ) async {
+        let before = wasFocused ? nil : window().flatMap(firstResponder(in:))
         for _ in 0 ..< 10 {
             try? await Task.sleep(for: .milliseconds(50))
-            guard let field = PresentingWindow.resolve().flatMap(firstResponder(in:)) else { continue }
-            guard isAvailable(for: field) else { break }
-            return field.captureTextFromCamera(nil)
+            guard let field = window().flatMap(firstResponder(in:)), field !== before else { continue }
+            guard isAvailable(for: field, checker: checker) else { break }
+            return start(field)
         }
         Log.capture.info("scan text did not start: no field that takes it")
     }

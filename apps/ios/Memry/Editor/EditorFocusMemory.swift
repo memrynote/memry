@@ -39,11 +39,16 @@ final class EditorFocusMemory {
     private var caret: Caret?
     /// A note opened to scan text into (#6120): its page puts the caret at
     /// the body's end and starts the camera there, and its title does not
-    /// take the caret first. Until a block takes the caret (`forget`).
+    /// take the caret first. Until a block takes the caret (`forget`), or
+    /// the page has tried the scan (`scanTried`).
     private(set) var scanNoteId: String?
 
     func scanTextOnOpen(_ noteId: String) {
         scanNoteId = noteId
+    }
+
+    func scanTried(_ noteId: String) {
+        if scanNoteId == noteId { scanNoteId = nil }
     }
 
     func remember(noteId: String, blockId: String, selection: NSRange, writes: Task<Void, Never>?) {
