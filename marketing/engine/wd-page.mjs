@@ -169,6 +169,21 @@ function typeInEditable(ch) {
 }
 
 /**
+ * Enter on the focused button, as a real key press does it. WebKit's driver sends synthetic key
+ * events, which run the page's handlers but not the browser's default action, so the button is
+ * never clicked (the vault switcher's rows). The click follows only an uncancelled keydown.
+ * Answers false when the focus is not a button, and the driver presses the key.
+ */
+function enterOnButton() {
+  const focus = document.activeElement
+  if (!(focus instanceof HTMLButtonElement) || focus.disabled) return false
+  const init = { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true, composed: true }
+  if (focus.dispatchEvent(new KeyboardEvent('keydown', init))) focus.click()
+  focus.dispatchEvent(new KeyboardEvent('keyup', init))
+  return true
+}
+
+/**
  * Puts the caret where a left click at (x, y) landed in the focused contenteditable, as a real
  * press does. pw-compat's click only focuses the editor, which leaves the caret at its start.
  */
@@ -184,12 +199,17 @@ function caretAtPoint({ x, y }) {
 }
 
 /**
- * pw-compat's Page with the two calls it lacks, `mouse.move`'s `steps`, and the caret and the
- * text of a click and `keyboard.type` in a contenteditable.
+ * pw-compat's Page with the two calls it lacks, `mouse.move`'s `steps`, the caret and the
+ * text of a click and `keyboard.type` in a contenteditable, and Enter on a focused button.
  */
 class FilmPage extends Page {
   constructor(browser) {
     super(browser)
+    const press = this.keyboard.press.bind(this.keyboard)
+    this.keyboard.press = async (key, options) => {
+      if (key === 'Enter' && (await this.core.evaluate(enterOnButton))) return
+      await press(key, options)
+    }
     const type = this.keyboard.type.bind(this.keyboard)
     this.keyboard.type = async (text) => {
       const editable = await this.core.evaluate(

@@ -83,6 +83,7 @@ vi.mock('@/services/notes-service', () => ({
     create: vi.fn(),
     getFolderTemplate: vi.fn(),
     renameFolder: vi.fn(),
+    checkFolderDelete: vi.fn(),
     deleteFolder: vi.fn(),
     getFolderConfig: vi.fn(),
     setFolderConfig: vi.fn(),
@@ -198,6 +199,7 @@ describe('useNoteTreeActions', () => {
       note: createNote('created', 'Other/New note.md')
     })
     vi.mocked(notesService.renameFolder).mockResolvedValue({ success: true })
+    vi.mocked(notesService.checkFolderDelete).mockResolvedValue({ success: true })
     vi.mocked(notesService.deleteFolder).mockResolvedValue({ success: true })
     vi.mocked(notesService.setFolderConfig).mockResolvedValue({ success: true })
     vi.mocked(notesService.reorder).mockResolvedValue({ success: true })
@@ -1033,6 +1035,29 @@ describe('useNoteTreeActions', () => {
       })
       expect(mutations.deleteNote.mutateAsync).toHaveBeenCalledWith('page-a')
       expect(notesService.deleteFolder).toHaveBeenCalledWith('Work/Note A')
+    })
+
+    // A folder that is one folder on disk with a case twin's other spelling (#5642).
+    it('deletes nothing in the selection when its folder delete would be refused', async () => {
+      vi.mocked(notesService.checkFolderDelete).mockResolvedValue({
+        success: false,
+        error: 'This folder and a folder with the same name spelled differently'
+      })
+      const { result, mutations } = renderPaired({ selectedIds: ['work-a', 'folder-Work/Note A'] })
+
+      act(() => result.current.handleBulkDelete())
+      expect(result.current.notesToDelete).toEqual([workA, pageA])
+      await act(async () => {
+        await result.current.handleDeleteConfirm()
+      })
+
+      expect(notesService.checkFolderDelete).toHaveBeenCalledWith('Work/Note A')
+      expect(mutations.deleteNote.mutateAsync).not.toHaveBeenCalled()
+      expect(notesService.deleteFolder).not.toHaveBeenCalled()
+      expect(toast.error).toHaveBeenCalledWith(
+        'This folder and a folder with the same name spelled differently'
+      )
+      expect(result.current.isDeleteDialogOpen).toBe(false)
     })
   })
 })

@@ -96,7 +96,7 @@ impl Cli {
 }
 
 /// `GET /healthz` with the bearer: the status code, `None` once the port refuses or drops it.
-fn health(endpoint: &McpEndpoint) -> Option<u16> {
+pub(crate) fn health(endpoint: &McpEndpoint) -> Option<u16> {
     let address = endpoint.url.strip_prefix("http://").unwrap();
     let mut stream = TcpStream::connect(address).ok()?;
     stream

@@ -24,8 +24,15 @@ use crate::notes_link_rewrite::{id_at, opened};
 /// A `file_type` file at `folder/name` titled `title`: its bytes, the record a peer pushes for
 /// it (`fileType` other than markdown; the walk makes no note of such a file) and its row. The
 /// vault opens again so the tier and the index know it; the call returns once the watcher is
-/// armed and a link to the file is indexed.
-fn file_note(
+/// armed.
+fn file_note(e: &mut Env, named: (&str, &str, &str), kind: (&str, &str)) -> String {
+    let id = file_record(e, named, kind);
+    reopened(e);
+    id
+}
+
+/// [`file_note`] before the vault opens again.
+fn file_record(
     e: &mut Env,
     (folder, name, title): (&str, &str, &str),
     (file_type, mime): (&str, &str),
@@ -71,12 +78,14 @@ fn file_note(
             indexed_at: 0,
         })
         .unwrap();
-    drop(core);
+    id
+}
+
+fn reopened(e: &mut Env) {
     e.close();
     e.open();
     e.facts_until(indexed);
     armed(e);
-    id
 }
 
 /// Waits until a link to `id` is indexed.
@@ -174,4 +183,120 @@ fn a_moved_pdf_leaves_the_link_to_the_note_named_after_its_file() {
     );
     assert_eq!(opens(&e, "Docs/spec.pdf.md"), Some(note));
     assert_eq!(opens(&e, "Shelf/spec.pdf"), Some(id));
+}
+
+/// The notes linking to `id`, by id.
+fn backlinks(e: &Env, id: &str) -> Vec<String> {
+    let open = e.session.current().unwrap();
+    let mut ids: Vec<String> = NoteLinks::new(&open)
+        .get(id)
+        .unwrap()
+        .incoming
+        .into_iter()
+        .map(|link| link.source_id)
+        .collect();
+    ids.sort();
+    ids
+}
+
+/// An embed is a link to the image, as Electron's `extractWikiLinks` finds the `[[...]]` in it
+/// (`wiki-target.ts:212`): the embedding note is a backlink of the image, and the image's move
+/// re-points the embed, the only reference the note holds to it (#6105).
+#[test]
+fn a_moved_image_drags_the_embed_that_is_its_only_reference() {
+    let (mut e, notes, _) = opened(&[
+        ("Assets/img.png", "bytes"),
+        ("linker.md", "Look: ![[Assets/img.png]]\n"),
+    ]);
+    let linker = id_at(&e, "linker.md");
+    let id = file_note(&mut e, ("Assets", "img.png", "img"), ("image", "image/png"));
+    linked(&e, &id);
+    assert_eq!(backlinks(&e, &id), vec![linker]);
+    let open = e.session.current().unwrap();
+
+    notes.move_to_folder(&open, &id, "Shelf").unwrap();
+
+    assert_eq!(e.read("linker.md"), "Look: ![[Shelf/img.png]]\n");
+    assert_eq!(opens(&e, "Shelf/img.png"), Some(id));
+}
+
+/// A path embed follows the image's rename; a bare `![[img.png]]` is a title link Electron's
+/// rewrite leaves (`rewrite-wiki-links.ts:96-100`), which still finds the image by its file
+/// name.
+#[test]
+fn a_renamed_image_drags_its_path_embed_and_leaves_a_bare_one() {
+    let (mut e, notes, _) = opened(&[
+        ("Assets/img.png", "bytes"),
+        ("linker.md", "![[Assets/img.png|300]] and ![[img.png]]\n"),
+    ]);
+    let id = file_note(&mut e, ("Assets", "img.png", "img"), ("image", "image/png"));
+    linked(&e, &id);
+    let open = e.session.current().unwrap();
+
+    notes.rename(&open, &id, "pic").unwrap();
+
+    assert_eq!(
+        e.read("linker.md"),
+        "![[Assets/pic.png|300]] and ![[img.png]]\n"
+    );
+}
+
+/// A folder move carries two embedded images at once: the note's document is compared with
+/// both at their old paths, from a note in another folder.
+#[test]
+fn a_folder_move_re_points_every_embed_of_a_note() {
+    let (mut e, notes, _) = opened(&[
+        ("Assets/a.png", "bytes"),
+        ("Assets/b.png", "bytes"),
+        (
+            "Notes/linker.md",
+            "![[Assets/a.png]]\n\n![[Assets/b.png]]\n",
+        ),
+    ]);
+    let a = file_record(&mut e, ("Assets", "a.png", "a"), ("image", "image/png"));
+    let b = file_record(&mut e, ("Assets", "b.png", "b"), ("image", "image/png"));
+    reopened(&mut e);
+    linked(&e, &a);
+    linked(&e, &b);
+    let open = e.session.current().unwrap();
+
+    notes
+        .rename_folder(&open, "Assets", "Media", |_| {})
+        .unwrap();
+
+    assert_eq!(
+        e.read("Notes/linker.md"),
+        "![[Media/a.png]]\n\n![[Media/b.png]]\n"
+    );
+}
+
+/// An embed that named no file when the note's document took it stays text there. The image
+/// appearing since does not make the document read as ahead of its file: the link follows, as
+/// Electron's raw rewrite of the file does.
+#[test]
+fn an_embed_unresolved_when_the_note_was_read_does_not_refuse_the_rewrite() {
+    let (mut e, notes, _) = opened(&[("linker.md", "Look: ![[Assets/img.png]] [[img]]\n")]);
+    let id = file_note(&mut e, ("Assets", "img.png", "img"), ("image", "image/png"));
+    linked(&e, &id);
+    let open = e.session.current().unwrap();
+
+    notes.move_to_folder(&open, &id, "Shelf").unwrap();
+
+    assert_eq!(e.read("linker.md"), "Look: ![[Shelf/img.png]] [[img]]\n");
+}
+
+/// An embed that names no file is a link left as written, and the note's other links follow.
+#[test]
+fn a_note_with_a_broken_embed_follows_a_rename() {
+    let (e, notes, _) = opened(&[
+        ("Plan.md", "A plan.\n"),
+        ("linker.md", "See [[Plan]] and ![[gone.png]]\n"),
+    ]);
+    let plan = id_at(&e, "Plan.md");
+    linked(&e, &plan);
+    let open = e.session.current().unwrap();
+
+    notes.rename(&open, &plan, "Goals").unwrap();
+
+    assert_eq!(e.read("linker.md"), "See [[Goals]] and ![[gone.png]]\n");
 }

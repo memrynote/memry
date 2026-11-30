@@ -49,17 +49,36 @@ Electron suite.
 | `getQuickCaptureShortcutRegistrationForE2E` | `e2e_quick_capture_shortcut_registration` | Step 11 (#3528) |
 | `disconnectSyncSocketForTests`              | `e2e_disconnect_sync_socket`              | Step 17 (#3534) |
 | `getSyncStateValueForTests`                 | `e2e_debug_query` over `meta`             | Step 17 (#3534) |
-| `pauseSyncForTests`                         | `e2e_pause_sync`                          | Step 17 (#3534) |
-| `pushQueuedSyncRowsForTests`                | `e2e_push_queued_sync_rows`               | Step 17 (#3534) |
-| `startSyncWakeProbeForTests`                | `e2e_start_sync_wake_probe`               | Step 17 (#3534) |
-| `getSyncSocketStateForTests`                | `e2e_sync_socket_state`                   | Step 17 (#3534) |
+| `pauseSyncForTests`                         | `sync_pause` (the real pause)             | Step 17 (#3534) |
+| `pushQueuedSyncRowsForTests`                | none: `sync_resume`; see Wake probe       | Step 17 (#3534) |
+| `startSyncWakeProbeForTests`                | none: the spec marks; see Wake probe      | Step 17 (#3534) |
+| `getSyncSocketStateForTests`                | none: `SyncProxy.openSockets`             | Step 17 (#3534) |
 | `disableCrdtBodyPullsForTests`              | `e2e_disable_crdt_body_pulls`             | Step 14 (#3531) |
 | `rateLimitCrdtBodyPullsForTests`            | `e2e_rate_limit_crdt_body_pulls`          | Step 14 (#3531) |
 | `getCrdtBodyDebtsForTests`                  | `e2e_crdt_body_debts`                     | Step 14 (#3531) |
 | `pullSyncForTests`                          | `e2e_pull_sync`                           | Step 17 (#3534) |
-| `getSyncWakeProbeForTests`                  | `e2e_sync_wake_probe`                     | Step 17 (#3534) |
+| `getSyncWakeProbeForTests`                  | `e2e_sync_completed_pulls` (Wake probe)   | Step 17 (#3534) |
 | `listCrdtStoreDirsForTests`                 | none: the store is `data.db`; see below   | Step 17 (#3534) |
 | `restartSyncRuntimeForTests`                | `e2e_restart_sync_runtime`                | Step 17 (#3534) |
+
+## Wake probe
+
+`specs/two-device/sync-wake-coalesce.e2e.ts` reads Electron's wake probe without a hook in the
+sync engine. Both apps reach the server through `harness/sync-proxy.ts` with `forwardWebSocket`:
+
+- Wakes: `SyncProxy.socketFrames` records the JSON `type` of every server-to-client text frame of
+  a forwarded `/sync/ws` tunnel, with the device of its upgrade request; the spec counts A's
+  `changes_available` frames.
+- Pulls: `e2e_sync_completed_pulls` (`src-tauri/src/e2e/sync.rs`) answers how many passes of the
+  open vault's supervisor have pulled (`SyncSupervisor::completed_pulls`). The spec takes a mark
+  where Electron called `startSyncWakeProbeForTests` and reads the difference.
+- Socket state: `SyncProxy.openSockets(deviceId)` counts the device's tunnels the server answered
+  with 101 that are still open.
+- B's queued rows: B pauses with `sync_pause` while it creates them. The bulk goes up on
+  `sync_resume` at the core's `PUSH_BATCH_SIZE`, 100. For the one-row burst the spec answers B's
+  next six `POST /sync/push` with 500 (`FaultRule.deviceId`), which walks B's batch ceiling down
+  the halving ladder to 1 inside one wave, and checks that the burst went up in one request per
+  row.
 
 ## Open document reads
 

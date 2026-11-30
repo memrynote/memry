@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { dismissFirstRunOnboarding } from '../../harness/app-helpers'
+import { dismissFirstRunOnboarding, navigateTo } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { NOTE_EDITOR } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
@@ -22,6 +22,16 @@ export async function ready(page: Page): Promise<void> {
 export const test = base.extend<{ page: Page }>({
   page: async ({ page }, use) => {
     await ready(page)
+    await use(page)
+  }
+})
+
+/** Each case starts on the Tasks view of a ready app, as the `beforeEach` of Electron's `tasks.e2e.ts` did. */
+export const testOnTasksView = base.extend<{ page: Page }>({
+  page: async ({ page }, use) => {
+    await ready(page)
+    await navigateTo(page, 'tasks')
+    await page.getByRole('combobox', { name: 'Task views' }).waitFor({ state: 'visible' })
     await use(page)
   }
 })

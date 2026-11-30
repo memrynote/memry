@@ -213,6 +213,7 @@ function unifiedSidebar() {
       items: [
         { text: 'Overview', link: '/architecture' },
         { text: 'Monorepo Layout', link: '/architecture/monorepo' },
+        { text: 'Desktop Runtime (Tauri)', link: '/architecture/desktop-runtime' },
         { text: 'Local Storage (Dual SQLite)', link: '/architecture/local-storage' },
         { text: 'IPC Boundary', link: '/architecture/ipc' },
         { text: 'CRDT & Notes Sync', link: '/architecture/crdt' },
@@ -236,7 +237,7 @@ function unifiedSidebar() {
         { text: 'Setting Up', link: '/contributing' },
         { text: 'Repo Workflow', link: '/contribute/workflow' },
         { text: 'Testing', link: '/contribute/testing' },
-        { text: 'Desktop on Tauri', link: '/contribute/desktop-tauri' },
+        { text: 'Desktop App (Tauri)', link: '/contribute/desktop-tauri' },
         { text: 'Electron profile format', link: '/contribute/electron-profile-format' },
         { text: 'Releasing', link: '/contribute/releasing' },
         { text: 'Common Gotchas', link: '/contribute/gotchas' }

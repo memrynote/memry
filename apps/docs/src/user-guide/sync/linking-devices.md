@@ -17,7 +17,7 @@ When you link a new device:
 3. The vault key is **sealed** for the new device's public key
 4. The new device pulls every encrypted item and decrypts locally
 
-The new device never sees your passphrase. The existing device never exposes the unsealed vault key.
+The new device never receives your recovery phrase. The existing device never exposes the unsealed vault key.
 
 ## On the Existing Device
 

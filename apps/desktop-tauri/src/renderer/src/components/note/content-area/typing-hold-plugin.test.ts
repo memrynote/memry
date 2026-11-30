@@ -9,7 +9,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { redo, undo, yUndoPluginKey } from 'y-prosemirror'
 import * as Y from 'yjs'
-import type { PartialBlock } from '@blocknote/core'
+import { BlockNoteEditor, type PartialBlock } from '@blocknote/core'
+import { blocksToYDoc } from '@blocknote/core/yjs'
 import { Plugin, TextSelection } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
 
@@ -24,6 +25,7 @@ vi.mock('@/lib/url-metadata', () => ({
 
 import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
 import { typingHoldOf, type TypingHold } from '@/sync/typing-hold'
+import { editorSchema } from './editor-schema'
 import { createAnchorVisibilityPlugin } from './portal/anchor-visibility-plugin'
 import { mountTestEditor, para, unmountTestEditors } from './portal/portal-test-editor'
 import { registerEditorPlugin } from './register-editor-plugin'
@@ -152,13 +154,25 @@ describe('typing hold plugin', () => {
 function mountNote(
   blocks: Array<string | PartialBlock> = ['Alpha line.', 'Bravo line.', 'Charlie line.']
 ) {
-  const mounted = mountTestEditor(
-    blocks.map((block) => (typeof block === 'string' ? para(block) : block))
+  // Put after the editor's empty block, which then goes: ProseMirror puts new blocks' DOM before
+  // the blocks they replace, and jsdom walks every earlier sibling of a node it inserts before, so
+  // replacing the empty block with 5,000 costs their square.
+  const mounted = mountTestEditor([])
+  const [empty] = mounted.editor.document
+  mounted.editor.insertBlocks(
+    blocks.map((block) => (typeof block === 'string' ? para(block) : block)),
+    empty,
+    'after'
   )
+  mounted.editor.removeBlocks([empty])
   const hold = typingHoldOf(mounted.doc)
   registerEditorPlugin(mounted.editor, createTypingHoldPlugin(hold))
   return { ...mounted, hold }
 }
+
+/** The app's schema, unmounted: it turns the file's blocks into the core's Yjs, with no DOM. */
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- as mountTestEditor: the app schema through the default BlockNoteEditor surface; the two schema generics do not unify
+const schemaEditor = BlockNoteEditor.create({ schema: editorSchema }) as unknown as BlockNoteEditor
 
 /**
  * The outside edit as the core feeds it (`replace_doc_body`, Electron's `replaceDocBody`): the
@@ -168,7 +182,9 @@ function feedOutsideEdit(doc: Y.Doc, hold: TypingHold, blocks: PartialBlock[]): 
   const core = new Y.Doc()
   Y.applyUpdate(core, Y.encodeStateAsUpdate(doc))
   const before = Y.encodeStateVector(core)
-  const file = mountTestEditor(blocks).doc.getXmlFragment(CRDT_FRAGMENT_NAME)
+  const file = blocksToYDoc(schemaEditor, blocks, CRDT_FRAGMENT_NAME).getXmlFragment(
+    CRDT_FRAGMENT_NAME
+  )
   const body = core.getXmlFragment(CRDT_FRAGMENT_NAME)
   core.transact(() => {
     body.delete(0, body.length)

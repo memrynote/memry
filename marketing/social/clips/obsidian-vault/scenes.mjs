@@ -1,16 +1,16 @@
 // An Obsidian vault opens as it is: a copy of vault/assets/obsidian-vault-sketchbook (a
 // .obsidian folder, notes with YAML frontmatter, [[wiki links]] and an ![[image embed]]) is
-// opened with the vault switcher's "Open vault". Its frontmatter shows as tags and properties,
+// opened with the vault switcher's "Open folder as vault". Its frontmatter shows as tags and properties,
 // the embed renders, and a wiki link opens its note. A check after the take compares every file
 // with the asset: memrynote opened and indexed them without writing a byte.
 //
-// The native folder picker can't be filmed or driven, so setup answers the next picker call in
-// the main process with the copy's path; "Open vault" and everything after it is the real app.
-import { execFileSync } from 'node:child_process'
+// The native folder picker and the "open a copy or the original" prompt can't be filmed or
+// driven, so setup queues their answers (the test-mode build's dialog queue): the copy's path,
+// then "Open original"; "Open folder as vault" and everything after it is the real app.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeOtherTabs, open, settle } from '../../engine/kit.mjs'
+import { answerNextDialog, closeOtherTabs, open, settle } from '../../engine/kit.mjs'
 
 const ASSET = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -27,16 +27,6 @@ const EDITED = {
   'Studio North/Homepage moodboard.md': 6,
   'Studio North/Studio North.md': 9
 }
-
-/** The running app's main process, through agent-app.mjs (clip.mjs set the slot's ports). */
-const mainEval = (expr) =>
-  execFileSync(
-    'node',
-    [path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'), 'eval', expr],
-    {
-      encoding: 'utf8'
-    }
-  ).trim()
 
 /** Every file under `dir` except memrynote's own `.memry` folder, relative path -> bytes. */
 function files(dir, rel = '') {
@@ -61,19 +51,9 @@ export async function setup({ page }) {
     const t = new Date(Date.now() - days * 864e5 - 3 * 36e5)
     fs.utimesSync(path.join(VAULT, rel), t, t)
   }
-  // Opening a vault resizes the window to its saved size; the take needs 1600x900 throughout.
-  mainEval(`(() => {
-    const { BrowserWindow, dialog } = process.mainModule.require('electron')
-    const w = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes('renderer/index.html'))
-    w.setMinimumSize(1600, 900)
-    w.setMaximumSize(1600, 900)
-    const real = dialog.showOpenDialog
-    dialog.showOpenDialog = async () => {
-      dialog.showOpenDialog = real
-      return { canceled: false, filePaths: [${JSON.stringify(VAULT)}] }
-    }
-    return 'armed'
-  })()`)
+  // The prompt's buttons are Open a copy, Open original, Cancel (commands/vault.rs ask_obsidian).
+  await answerNextDialog(page, 'OpenFolder', [VAULT])
+  await answerNextDialog(page, 'Choose', ['1'])
   await open(page, 'Lisbon Itinerary')
   await closeOtherTabs(page, 'Lisbon Itinerary')
   if (await page.locator('[aria-label="Resize Day Panel"]').count()) {
@@ -93,7 +73,7 @@ export const scenes = {
   async open({ rec, page, zoom, unzoom: _unzoom, sleep, at }) {
     zoom(330, 220, 1.8)
     await rec.click(page.getByRole('button', { name: 'Maya. Open the vault list' }), { pause: 120 })
-    const item = page.getByRole('option', { name: 'Open vault' })
+    const item = page.getByRole('option', { name: 'Open folder as vault' })
     await item.waitFor()
     await sleep(600)
     await rec.click(item, { pause: 150 })

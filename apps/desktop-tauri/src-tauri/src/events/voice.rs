@@ -1,4 +1,5 @@
-//! The local Whisper model's download progress (`settings:voiceModelProgress`).
+//! The local Whisper model's download progress (`settings:voiceModelProgress`) and a voice
+//! memo's finished transcription (`inbox:transcription-complete`).
 
 use memry_desktop::embedding::service::{ModelProgress, Phase};
 use serde::Serialize;
@@ -38,4 +39,14 @@ impl From<ModelProgress> for VoiceModelProgressEvent {
             status: event.status,
         }
     }
+}
+
+/// `InboxTranscriptionCompleteEvent`: memo `id` was transcribed to `transcription`
+/// (`inbox:transcription-complete`, `transcription.ts:362-365`).
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize, specta::Type, tauri_specta::Event,
+)]
+pub struct InboxTranscriptionCompleteEvent {
+    pub id: String,
+    pub transcription: String,
 }

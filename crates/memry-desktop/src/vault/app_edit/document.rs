@@ -8,11 +8,13 @@ use memry_core::domain::external_feed::{AppRead, FeedInput, FeedOutcome, same_te
 use memry_core::domain::note_files::LogMark;
 use memry_core::domain::write_back::BodyRead;
 use memry_core::markdown::convert::apply::CriticMarks;
+use memry_core::markdown::convert::{EmbedResolver, NoEmbeds};
 use memry_core::markdown::frontmatter::{YamlValue, split_frontmatter_block};
+use memry_core::markdown::shared::empty_lines::extract_wiki_image_embed_refs;
 use memry_core::markdown::shared::writing_tools::writing_of_yaml;
 
 use super::{AppEdit, Kept, Precondition, SCOPE};
-use crate::vault::embeds::Resolved;
+use crate::vault::embeds::{Relocated, Resolved};
 
 impl AppEdit {
     /// Who sets the note's comment marks (#4425). An editor window that holds the note writes
@@ -45,29 +47,49 @@ impl AppEdit {
 
     /// How far the document had come when its body was found to be the file's text `read`
     /// (`body_mark`), or why it is not. The mark is taken first: an edit stored after it either
-    /// shows in the comparison or makes the feed refuse.
+    /// shows in the comparison or makes the feed refuse. `moved`: the embeds resolve as before it.
     pub(super) fn document_held(
         &self,
         note_id: &str,
         path: &str,
+        moved: Option<Relocated<'_>>,
         read: &str,
         frontmatter: &YamlValue,
     ) -> Result<Result<LogMark, Kept>, CrdtError> {
         let mark = self.vault.write_back().body_mark(note_id)?;
         let body = split_frontmatter_block(read).body;
         // Outside the read: the lookup reads the database the read holds.
-        let embeds = Resolved::of_markdown(&self.root, &self.vault.note_files(), body, path);
-        let read =
-            self.vault
-                .write_back()
-                .body(&self.converter, note_id, path, Some(body), &embeds)?;
-        Ok(match read {
-            BodyRead::Body(held)
-                if same_text(&held.markdown, body)
-                    && held.writing == writing_of_yaml(frontmatter) =>
-            {
-                Ok(mark)
+        let files = self.vault.note_files();
+        let embeds = Resolved::of_markdown(&self.root, &files, body, path);
+        let write_back = self.vault.write_back();
+        let read = |embeds: &dyn EmbedResolver| {
+            write_back.body(&self.converter, note_id, path, Some(body), embeds)
+        };
+        let holds = |read: &BodyRead| {
+            matches!(read, BodyRead::Body(held) if same_text(&held.markdown, body)
+                && held.writing == writing_of_yaml(frontmatter))
+        };
+        let mut found = read(&embeds)?;
+        // A document holds the embeds as they resolved when it took the file (#6105): before
+        // `moved` took an image away, or as text when they named no file then. Each is read
+        // only when the file's embeds as they resolve now do not give the document's text.
+        if matches!(found, BodyRead::Body(_))
+            && !holds(&found)
+            && !extract_wiki_image_embed_refs(body).is_empty()
+        {
+            let before = moved
+                .map(|moved| Resolved::of_markdown_before(&self.root, &files, body, path, moved));
+            let then = before.iter().map(|before| before as &dyn EmbedResolver);
+            for embeds in then.chain([&NoEmbeds as &dyn EmbedResolver]) {
+                let other = read(embeds)?;
+                if holds(&other) {
+                    found = other;
+                    break;
+                }
             }
+        }
+        Ok(match found {
+            ref held if holds(held) => Ok(mark),
             BodyRead::Body(_) => Err(Kept::BodyAhead),
             BodyRead::FileAhead => Err(Kept::FileAhead),
             BodyRead::BodyNotPulled => Err(Kept::BodyNotPulled),

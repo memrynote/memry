@@ -1557,7 +1557,11 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // exists at this point, and a block left on `taskId: ''` can never find it.
   const completeConverted = useCallback(async (taskId: string, completedAt: string | null) => {
     try {
-      await tasksService.complete({ id: taskId, ...(completedAt ? { completedAt } : {}) })
+      await tasksService.complete({
+        id: taskId,
+        ...(completedAt ? { completedAt } : {}),
+        recordOnly: true
+      })
     } catch (err) {
       toast.error(extractErrorMessage(err, tRef.current('editor.obsidianTask.completeFailed')))
     }
@@ -1651,9 +1655,10 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
           }
 
           // The plugin fields were lifted off the line already, so quick-add
-          // parses the description alone.
+          // parses the description alone. Its `[[…]]` links stay in the title:
+          // the line is what renders and indexes them (#5294).
           const parsed = title
-            ? parseQuickAdd(title, projects)
+            ? parseQuickAdd(title, projects, new Date(), { keepNoteLinks: true })
             : { title: '', priority: 'none', projectId: null, dueDate: null, tags: [] }
           // A checklist line of nothing but quick-add tokens ("- [ ] #errand")
           // parses to an empty title, which `tasks:create` rejects. Leave it as
@@ -1947,7 +1952,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
           }
 
           const parsed = title
-            ? parseQuickAdd(title, projects)
+            ? parseQuickAdd(title, projects, new Date(), { keepNoteLinks: true })
             : { title: '', priority: 'none', projectId: null, dueDate: null }
           // The draft scan only checks the raw block title, so a token-only draft
           // reaches here with nothing left to name the task. Not retried for
@@ -3317,11 +3322,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
                 variant="sticky"
                 onAddComment={review?.onAddComment}
                 onStickyChange={onStickyToolbarChange}
+                aiAvailable={aiEnabled && aiReady}
               />
             ) : (
               <ReviewFormattingToolbarController
                 onAddComment={review?.onAddComment}
                 onStickyChange={onStickyToolbarChange}
+                aiAvailable={aiEnabled && aiReady}
               />
             )}
             {/* Memry's block menu: BlockNote's stock drag-handle menu carries

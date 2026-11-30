@@ -16,6 +16,8 @@ mod agent_backends;
 mod agent_chat;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
+#[path = "agent_mcp.rs"]
+mod agent_mcp;
 #[path = "agent_tools.rs"]
 mod agent_tools;
 #[path = "ai_inline.rs"]
@@ -61,8 +63,12 @@ mod import_start;
 mod inbox;
 #[path = "inbox_batch.rs"]
 mod inbox_batch;
+#[path = "inbox_calendar.rs"]
+mod inbox_calendar;
 #[path = "inbox_capture.rs"]
 mod inbox_capture;
+#[path = "inbox_capture_voice.rs"]
+mod inbox_capture_voice;
 #[path = "inbox_convert.rs"]
 mod inbox_convert;
 #[path = "inbox_crud.rs"]

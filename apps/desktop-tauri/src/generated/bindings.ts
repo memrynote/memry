@@ -107,6 +107,16 @@ export const commands = {
 	 *  none selected) and takes that conversation's deltas and tool calls over `channel`.
 	 */
 	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
+	/**
+	 *  `agent_mcp:get_status`: the running server's URL, bearer and tool count, empty without a
+	 *  vault.
+	 */
+	agentMcpGetStatus: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_get_status"),
+	/**
+	 *  `agent_mcp:rotate_token`: mints a new bearer and returns the status with it. Fails as
+	 *  Electron's does without a vault (`No vault is open`) or without a running server.
+	 */
+	agentMcpRotateToken: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_rotate_token"),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -487,6 +497,11 @@ export const commands = {
 	 *  where the save dialog says. Like the HTML export it takes no path from the webview.
 	 */
 	notesExportPdf: (input: ExportNoteInput) => __TAURI_INVOKE<ExportResult>("notes_export_pdf", { input }),
+	/**
+	 *  `notes:check-folder-delete`: the refusal a delete of the folder would meet, with nothing
+	 *  deleted (`NotesService::check_folder_delete`), asked before the notes that go with it.
+	 */
+	notesCheckFolderDelete: (path: string) => __TAURI_INVOKE<null>("notes_check_folder_delete", { path }),
 	/**  `notes:create-folder`: the folder (vault-relative, `/`-separated) and the parents it needs. */
 	notesCreateFolder: (path: string) => __TAURI_INVOKE<null>("notes_create_folder", { path }),
 	/**
@@ -1120,7 +1135,10 @@ export const commands = {
 	calendarGetRange: (input: CalendarRangeInput) => __TAURI_INVOKE<CalendarRangeView>("calendar_get_range", { input }),
 	/**  `calendar:list-linked-notes`. */
 	calendarListLinkedNotes: (input: CalendarLinkedNotesInput) => __TAURI_INVOKE<CalendarLinkedNotesView>("calendar_list_linked_notes", { input }),
-	/**  `calendar:list-sources`. */
+	/**
+	 *  `calendar:list-sources`. A selected Google calendar of an account with no token here reads
+	 *  as this device's pass left it in Electron ([`GoogleAccounts::flag_without_local_auth`]).
+	 */
 	calendarListSources: (input: CalendarListSourcesInput | null) => __TAURI_INVOKE<CalendarSourceListView>("calendar_list_sources", { input }),
 	/**
 	 *  `calendar:promote-external-event`. A gone, read-only or orphaned mirror answers
@@ -1462,6 +1480,7 @@ export const events = {
 	inboxReviewOpenEvent: makeEvent<InboxReviewOpenEvent, InboxReviewOpenEvent>("inbox-review-open-event"),
 	inboxSnoozeDueEvent: makeEvent<InboxSnoozeDueEvent, InboxSnoozeDueEvent>("inbox-snooze-due-event"),
 	inboxSnoozedEvent: makeEvent<InboxSnoozedEvent, InboxSnoozedEvent>("inbox-snoozed-event"),
+	inboxTranscriptionCompleteEvent: makeEvent<InboxTranscriptionCompleteEvent, InboxTranscriptionCompleteEvent>("inbox-transcription-complete-event"),
 	inboxUpdatedEvent: makeEvent<InboxUpdatedEvent, InboxUpdatedEvent>("inbox-updated-event"),
 	journalEntryCreatedEvent: makeEvent<JournalEntryCreatedEvent, JournalEntryCreatedEvent>("journal-entry-created-event"),
 	journalEntryDeletedEvent: makeEvent<JournalEntryDeletedEvent, JournalEntryDeletedEvent>("journal-entry-deleted-event"),
@@ -1692,6 +1711,17 @@ export type AgentLocalProviderSettingsUpdate = {
 
 /**  `AgentLocalThinking`: `off` asks a thinking model to answer without thinking. */
 export type AgentLocalThinking = "default" | "off";
+
+/**
+ *  Electron's `AgentMcpStatus` (`@memry/contracts/agent-mcp-channels`): the base URL (clients
+ *  post to `<url>/mcp`), the bearer, and the number of tools the server lists. All empty while
+ *  no server runs.
+ */
+export type AgentMcpStatus = {
+	url: string | null,
+	token: string | null,
+	toolCount: number,
+};
 
 /**  `message_upserted`: the message was appended or rewritten. */
 export type AgentMessageUpsertedEvent = {
@@ -3900,6 +3930,9 @@ export type InboxItemChanges = {
 	filedAction?: string | null,
 	/**  The tags a bulk tag edit asked for, as sent. */
 	tags?: string[] | null,
+	/**  A voice memo's transcript and its status, as a transcription run wrote them. */
+	transcription?: string | null,
+	transcriptionStatus?: string | null,
 };
 
 /**  Desktop's `InboxItem`. Dates are ISO 8601 in UTC. */
@@ -4118,6 +4151,15 @@ export type InboxSuggestionsResponse = {
 export type InboxTagCount = {
 	tag: string,
 	count: number,
+};
+
+/**
+ *  `InboxTranscriptionCompleteEvent`: memo `id` was transcribed to `transcription`
+ *  (`inbox:transcription-complete`, `transcription.ts:362-365`).
+ */
+export type InboxTranscriptionCompleteEvent = {
+	id: string,
+	transcription: string,
 };
 
 /**  One `typeDistribution` entry; `trend` is always `stable`, as desktop answers. */

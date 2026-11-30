@@ -4,6 +4,7 @@
 pub mod account;
 pub mod agent;
 pub mod agent_chat;
+pub mod agent_mcp;
 pub mod ai;
 pub mod ai_structured;
 pub mod app;
@@ -35,6 +36,7 @@ pub mod import;
 pub mod inbox;
 pub mod inbox_batch;
 pub mod inbox_capture;
+pub mod inbox_capture_voice;
 pub mod inbox_convert;
 pub mod inbox_crud;
 pub mod inbox_file;

@@ -39,6 +39,11 @@ export function parseShardSpec(raw: string): { shard: number; total: number } {
  * Splits single-device e2e specs across `total` shards using Longest Processing Time (LPT) bin
  * packing weighted by `test(` call count per file. Contiguous alphabetical sharding put the heavy
  * editor and home-dashboard specs into shards 1 and 2; LPT balances test count across every shard.
+ *
+ * A shard's specs come back heaviest first, because WDIO starts them in array order. A file's tests
+ * run one after another on one worker, so a heavy file started late ran alone at the end: in
+ * alphabetical order tasks/tasks.e2e.ts started 3.4 minutes into Windows shard 2, ran 6.8 minutes,
+ * and the shard's other 19 files were done 6 minutes before it (run 46378069763).
  */
 export function selectShardedSpecs(specsRoot: string, rawShard: string): string[] {
   const { shard, total } = parseShardSpec(rawShard)
@@ -66,5 +71,5 @@ export function selectShardedSpecs(specsRoot: string, rawShard: string): string[
     loads[best] += item.weight
   }
 
-  return buckets[shard - 1].toSorted()
+  return buckets[shard - 1]
 }

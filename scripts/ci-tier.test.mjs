@@ -410,10 +410,14 @@ describe('ci tier e2e model leg', () => {
     'crates/memry-desktop/src/embedding/worker.rs',
     'crates/memry-desktop/src/search/mod.rs',
     'crates/memry-desktop/src/services/voice/model.rs',
+    'crates/memry-desktop/src/services/inbox_jobs/transcription.rs',
+    'crates/memry-desktop/src/services/inbox_items/voice.rs',
     'crates/Cargo.lock',
     'apps/desktop-tauri/src-tauri/src/ml_worker.rs',
     'apps/desktop-tauri/src-tauri/src/commands/search.rs',
     'apps/desktop-tauri/src-tauri/src/commands/voice.rs',
+    'apps/desktop-tauri/src-tauri/src/commands/voice/memo.rs',
+    'apps/desktop-tauri/src-tauri/src/commands/inbox_capture_voice.rs',
     'apps/desktop-tauri/src/renderer/src/components/search/search-palette.tsx',
     'apps/desktop-tauri/src/renderer/src/hooks/use-voice-capture.ts',
     'apps/desktop-tauri/e2e/specs/notes/semantic-search.e2e.ts',
@@ -954,11 +958,13 @@ const armRust = [
   'windows-11-arm tests 6/6',
   'windows-11-arm models'
 ]
-// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards plus a parallel multi leg.
-const e2eShards = (platform) => [
-  ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => `${platform} e2e ${shard}`),
+// linux-x64 and windows-x64 run their e2e specs in eight LPT-balanced shards, macos-arm64 in four,
+// each platform plus a parallel multi leg.
+const e2eShards = (platform, shards = 8) => [
+  ...Array.from({ length: shards }, (_, i) => `${platform} e2e ${i + 1}`),
   `${platform} e2e multi`
 ]
+const macE2e = e2eShards('macos-arm64', 4)
 const linuxTauri = ['linux-x64 debug', ...e2eShards('linux-x64')]
 
 describe('ci matrices', () => {
@@ -1006,7 +1012,7 @@ describe('ci matrices', () => {
     assert.deepEqual(rustLegs(out), [...linuxRust, ...windowsRust, ...macRust])
     assert.deepEqual(tauriBuilds(out), [
       'macos-arm64 debug',
-      'macos-arm64 e2e',
+      ...macE2e,
       'windows-x64 debug',
       ...e2eShards('windows-x64'),
       ...linuxTauri
@@ -1015,7 +1021,7 @@ describe('ci matrices', () => {
 
   const fullTauri = [
     'macos-arm64 debug',
-    'macos-arm64 e2e',
+    ...macE2e,
     'windows-x64 debug',
     ...e2eShards('windows-x64'),
     'windows-arm64 debug',
@@ -1109,9 +1115,10 @@ describe('ci matrices', () => {
       ...perfRust
     ])
     assert.deepEqual(tauriBuilds(out), [
-      ...fullTauri.slice(0, 2),
+      'macos-arm64 debug',
+      ...macE2e,
       'macos-x64 debug',
-      ...fullTauri.slice(2)
+      ...fullTauri.slice(1 + macE2e.length)
     ])
   })
 })
@@ -1375,7 +1382,7 @@ describe('ci tier after a merge into feat/tauri-v2', () => {
     ])
     assert.deepEqual(tauriBuilds(out), [
       'macos-arm64 debug',
-      'macos-arm64 e2e',
+      ...macE2e,
       'windows-arm64 debug',
       'windows-arm64 e2e'
     ])
@@ -1780,8 +1787,16 @@ describe('tauri e2e split', () => {
       const split = tauriSplit(matrix)
       const byName = (a, b) => a.localeCompare(b)
       const planned = [...new Set(JSON.parse(matrix).include.map(key))].toSorted(byName)
-      const e2eBuilds = [...split.e2e_build_linux.include, ...split.e2e_build_windows.include]
-      const e2eRuns = [...split.e2e_linux.include, ...split.e2e_windows.include]
+      const e2eBuilds = [
+        ...split.e2e_build_linux.include,
+        ...split.e2e_build_windows.include,
+        ...split.e2e_build_macos.include
+      ]
+      const e2eRuns = [
+        ...split.e2e_linux.include,
+        ...split.e2e_windows.include,
+        ...split.e2e_macos.include
+      ]
       const built = [...split.build.include, ...e2eBuilds].map(key).toSorted(byName)
       assert.deepEqual(built, planned)
       assert.ok(
@@ -1791,6 +1806,9 @@ describe('tauri e2e split', () => {
       )
       assert.equal(split.e2e_linux_any, true)
       assert.equal(split.e2e_windows_any, true)
+      // The merge queue skips Apple Silicon (macos=false); every other tier here shards it.
+      assert.equal(split.e2e_macos_any, !queue)
+      assert.equal(split.e2e_build_macos.include.length, queue ? 0 : 1)
       for (const b of e2eBuilds) {
         assert.equal(b.shard, undefined)
         const platformLegs = e2eRuns.filter((e) => e.platform === b.platform)
@@ -1835,11 +1853,30 @@ describe('tauri e2e split', () => {
     assert.deepEqual(split.e2e_build_windows.include, [])
     assert.deepEqual(split.e2e_windows.include, [])
     assert.equal(split.e2e_windows_any, false)
+    assert.deepEqual(split.e2e_build_macos.include, [])
+    assert.deepEqual(split.e2e_macos.include, [])
+    assert.equal(split.e2e_macos_any, false)
+  })
+
+  it('builds the macos-arm64 e2e app once in e2e_build_macos and runs its shards in e2e_macos', () => {
+    const out = tier({ labels: 'full-ci', files: [shell], patches: {} })
+    const split = tauriSplit(tauriMatrix(out))
+    const mac = { platform: 'macos-arm64', os: 'macos-15', triple: 'aarch64-apple-darwin' }
+    assert.deepEqual(split.e2e_build_macos.include, [{ ...mac, variant: 'e2e', shards: 4 }])
+    assert.deepEqual(split.e2e_macos.include, [
+      ...[1, 2, 3, 4].map((shard) => ({ ...mac, variant: 'e2e', shards: 4, shard })),
+      { ...mac, variant: 'e2e', shards: 4, multi: true }
+    ])
+    assert.equal(split.e2e_macos_any, true)
+    assert.deepEqual(
+      split.build.include.filter((b) => b.platform === 'macos-arm64'),
+      [{ ...mac, variant: 'debug' }]
+    )
   })
 
   it('has no e2e leg when nothing is sharded', () => {
     const split = tauriSplit(
-      JSON.stringify({ include: [{ platform: 'macos-arm64', variant: 'e2e' }] })
+      JSON.stringify({ include: [{ platform: 'windows-arm64', variant: 'e2e' }] })
     )
     assert.deepEqual(split.e2e_build_linux.include, [])
     assert.deepEqual(split.e2e_linux.include, [])
@@ -1847,6 +1884,9 @@ describe('tauri e2e split', () => {
     assert.deepEqual(split.e2e_build_windows.include, [])
     assert.deepEqual(split.e2e_windows.include, [])
     assert.equal(split.e2e_windows_any, false)
+    assert.deepEqual(split.e2e_build_macos.include, [])
+    assert.deepEqual(split.e2e_macos.include, [])
+    assert.equal(split.e2e_macos_any, false)
   })
 
   // The gate's rule for e2e-build and its e2e shards (e2e-gate.sh).

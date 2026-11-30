@@ -9,6 +9,7 @@
 //! Every runner settles its rows in the database before it moves on, so a stop or a crash
 //! anywhere converges on the next start.
 
+mod own_file;
 mod placement;
 mod runners;
 pub mod vault_files;
@@ -124,13 +125,13 @@ impl AttachmentSync {
         self.stop();
         let transfer = Arc::new(transfer);
         let download: DownloadFn = {
-            let transfer = Arc::clone(&transfer);
+            let (transfer, inner) = (Arc::clone(&transfer), Arc::downgrade(&self.inner));
             Arc::new(move |request| {
-                let transfer = Arc::clone(&transfer);
+                let (transfer, inner) = (Arc::clone(&transfer), inner.clone());
                 Box::pin(async move {
-                    transfer
-                        .download_to_file(&request.attachment_id, request.target)
-                        .await
+                    let (id, target) = (request.attachment_id.clone(), request.target.clone());
+                    let lands = || own_file::landing(inner, request);
+                    transfer.download_landing(&id, target, lands).await
                 })
             })
         };

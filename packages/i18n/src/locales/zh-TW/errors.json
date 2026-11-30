@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "無法準備日記變更，因此沒有移動任何日記日期，已儲存的設定保持不變。請再試一次。",
     "settingsUnreadable": "無法讀取儲存庫設定檔（.memry/config.json）時，無法移動資料夾。請修正該檔案後再試一次。",
     "settingsUnreadableDelete": "無法讀取儲存庫設定檔（.memry/config.json）時，無法刪除資料夾。請修正該檔案後再試一次。",
-    "settingsUnreadableJournalDay": "無法讀取儲存庫設定檔（.memry/config.json）時，無法建立日記日期。請修正該檔案後再試一次。"
+    "settingsUnreadableJournalDay": "無法讀取儲存庫設定檔（.memry/config.json）時，無法建立日記日期。請修正該檔案後再試一次。",
+    "electronNotImported": "此保險庫包含尚未移轉的舊版 MemryNote 應用程式資料，因此無法在這裡開啟。請在你使用舊版應用程式的電腦上啟動 MemryNote 以移轉該保險庫，然後將該資料夾複製或同步到這裡並重新開啟。如果此保險庫已與你的帳號同步，也可以改為選擇「從 Memrynote Sync 開啟」。"
   },
   "note": {
     "notFound": "找不到此筆記。它可能已被刪除。",
