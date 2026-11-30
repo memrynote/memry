@@ -9,7 +9,7 @@ struct WidgetMetaExporter: WidgetSnapshotExporter {
     /// Every kind follows the module switches and the accent.
     let kinds = [
         WidgetKind.quickActions, WidgetKind.quickAction, WidgetKind.tasks, WidgetKind.taskProgress, WidgetKind.upNext,
-        WidgetKind.inbox, WidgetKind.month
+        WidgetKind.inbox, WidgetKind.month, WidgetKind.journal
     ]
 
     /// Switches, accent and week start: no vault text.
