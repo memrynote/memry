@@ -118,19 +118,3 @@ impl Step {
         }
     }
 }
-
-pub(super) fn log_watch(event: &VaultEvent) {
-    match event {
-        VaultEvent::WatchFailed { limit, .. } => {
-            tracing::warn!(scope = SCOPE, limit, "the vault watcher failed");
-        }
-        VaultEvent::Unreachable | VaultEvent::Reachable => {
-            tracing::warn!(
-                scope = SCOPE,
-                kind = event.kind(),
-                "vault reachability changed"
-            );
-        }
-        other => tracing::debug!(scope = SCOPE, kind = other.kind()),
-    }
-}

@@ -36,7 +36,7 @@ mod watched;
 
 use locked::outside_file;
 use read::Unread;
-use watched::{log_watch, refresh_read_back};
+use watched::refresh_read_back;
 
 pub(super) const SCOPE: &str = "vault_consumer";
 
