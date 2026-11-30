@@ -19,7 +19,7 @@ use std::time::Duration;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use super::download::{DownloadTarget, Downloaded};
+use super::download::{DownloadTarget, Downloaded, LandingCheck};
 use super::transfer::TransferError;
 use crate::api::errors::ApiError;
 use crate::protocol::attachments::AttachmentError;
@@ -89,6 +89,8 @@ pub struct DownloadRequest {
     pub size_hint: Option<u64>,
     /// The owner's `modifiedAt`; newer first.
     pub recency_hint: Option<i64>,
+    /// Asked right before the bytes land.
+    pub landing: Option<LandingCheck>,
 }
 
 impl DownloadRequest {

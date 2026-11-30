@@ -94,6 +94,10 @@ pub enum TransferError {
     /// for the next attempt.
     #[error("errors:attachment.diskFull")]
     DiskFull(#[source] io::Error),
+    /// The download's [`super::download::LandingCheck`] said no right before
+    /// the rename: what was at the destination stays, and nothing landed.
+    #[error("the download did not land: its destination changed or no longer wants it")]
+    NotLanded,
 }
 
 impl From<StreamError> for TransferError {

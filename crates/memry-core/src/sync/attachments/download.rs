@@ -18,11 +18,18 @@
 //! One download runs per destination at a time ([`AttachmentTransfer::hold`]);
 //! a second one for the same file waits for it, then finds the file in place
 //! (a `Dir` target) or lands it again (a `Path` target).
+//!
+//! A [`LandingCheck`] runs under that hold right before the rename, as
+//! Electron's `beforeFileLands` (`attachments.ts:1022-1030`): when it says no,
+//! the verified partial is discarded and nothing lands ([`TransferError::NotLanded`]).
 
+use std::fmt;
 use std::fs::{self, File};
+use std::future::Future;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::pin::pin;
+use std::pin::{Pin, pin};
+use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -44,6 +51,20 @@ pub enum DownloadTarget {
     /// This directory, under the manifest's file name made safe
     /// (`attachments/<ownerId>/` for an inline image).
     Dir(PathBuf),
+}
+
+/// Asked right before a download's verified bytes are renamed over its
+/// destination, while no other download of this transfer lands there: `false`
+/// keeps what is there and lands nothing.
+#[derive(Clone)]
+pub struct LandingCheck(
+    pub Arc<dyn Fn() -> Pin<Box<dyn Future<Output = bool> + Send>> + Send + Sync>,
+);
+
+impl fmt::Debug for LandingCheck {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("LandingCheck")
+    }
 }
 
 /// A download that landed.
@@ -74,11 +95,13 @@ struct Direct {
 }
 
 impl AttachmentTransfer {
-    /// Downloads `attachment_id` to `target` and returns where it landed.
+    /// Downloads `attachment_id` to `target` and returns where it landed, once
+    /// `check` (when given) allows it.
     pub async fn download_to_file(
         &self,
         attachment_id: &str,
         target: DownloadTarget,
+        check: Option<&LandingCheck>,
     ) -> Result<Downloaded, TransferError> {
         let (manifest, file_key) = fetch_manifest(
             &self.http,
@@ -123,6 +146,12 @@ impl AttachmentTransfer {
         if hex::encode(landing.whole.finalize()) != manifest.checksum {
             resume::discard(&partial, &state_path);
             return Err(AttachmentError::ChecksumMismatch.into());
+        }
+        if let Some(check) = check
+            && !(check.0)().await
+        {
+            resume::discard(&partial, &state_path);
+            return Err(TransferError::NotLanded);
         }
         fs::rename(&partial, &dest).map_err(io_error)?;
         let _ = fs::remove_file(&state_path);

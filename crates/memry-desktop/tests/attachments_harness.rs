@@ -367,7 +367,7 @@ async fn a_20_mib_file_lands_byte_identical_and_only_ciphertext_leaves() {
     let landed = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Dir(dir.clone()))
+        .download_to_file(&id, DownloadTarget::Dir(dir.clone()), None)
         .await
         .expect("the download");
     assert_eq!(landed.path, dir.join("big.bin"));
@@ -410,7 +410,7 @@ async fn an_interrupted_download_resumes_at_chunk_2_and_never_replaces_the_good_
     let error = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
         .await
         .expect_err("the connection closes after chunk 1");
     assert!(error.is_resumable(), "{error}");
@@ -436,7 +436,7 @@ async fn an_interrupted_download_resumes_at_chunk_2_and_never_replaces_the_good_
     b.wire.clear();
     b.transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
         .await
         .expect("the resumed download");
     assert_eq!(
@@ -471,7 +471,7 @@ async fn a_partial_electron_left_resumes_and_a_stale_one_starts_over() {
     b.wire.clear();
     b.transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
         .await
         .unwrap();
     assert_eq!(
@@ -487,7 +487,7 @@ async fn a_partial_electron_left_resumes_and_a_stale_one_starts_over() {
     b.wire.clear();
     b.transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
         .await
         .unwrap();
     assert_eq!(
@@ -552,7 +552,7 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     assert!(matches!(
         b.transfer()
             .await
-            .download_to_file(&lost, DownloadTarget::Dir(b.vault.join("lost")))
+            .download_to_file(&lost, DownloadTarget::Dir(b.vault.join("lost")), None)
             .await,
         Err(TransferError::Attachment(AttachmentError::Api(
             ApiError::Status { status: 404, .. }
@@ -606,7 +606,11 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     let landed = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Dir(b.vault.join("attachments/note-1")))
+        .download_to_file(
+            &id,
+            DownloadTarget::Dir(b.vault.join("attachments/note-1")),
+            None,
+        )
         .await
         .unwrap();
     assert!(std::fs::read(landed.path).unwrap() == plain);
@@ -711,7 +715,7 @@ async fn tampered_partial_with_valid_sidecar() {
     let error = b
         .transfer()
         .await
-        .download_to_file(&id, DownloadTarget::Path(dest.clone()))
+        .download_to_file(&id, DownloadTarget::Path(dest.clone()), None)
         .await
         .expect_err("the whole-file checksum fails");
 
@@ -742,8 +746,8 @@ async fn two_downloads_to_one_destination_land_once() {
     b.wire.clear();
 
     let (first, second) = tokio::join!(
-        transfer.download_to_file(&id, DownloadTarget::Dir(dir.clone())),
-        transfer.download_to_file(&id, DownloadTarget::Dir(dir.clone())),
+        transfer.download_to_file(&id, DownloadTarget::Dir(dir.clone()), None),
+        transfer.download_to_file(&id, DownloadTarget::Dir(dir.clone()), None),
     );
 
     let (first, second) = (first.expect("the first"), second.expect("the second"));
@@ -771,7 +775,7 @@ async fn chunk_hashes(device: &Device, id: &str) -> Vec<String> {
     let landed = device
         .transfer()
         .await
-        .download_to_file(id, DownloadTarget::Dir(dir.path().to_path_buf()))
+        .download_to_file(id, DownloadTarget::Dir(dir.path().to_path_buf()), None)
         .await
         .unwrap();
     landed

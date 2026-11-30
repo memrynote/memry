@@ -7,18 +7,26 @@
 //! | an unchanged file is not downloaded again after a restart  | `peer-binary-replace.ts:40` (same id)     |
 //! | this device's own upload, echoed back, is not downloaded   | `peer-binary-replace.ts:40` (same id)     |
 //! | a change made here that is on no server is not overwritten | `peer-binary-replace.ts:46-58`            |
+//! | a save made while the replacement downloads is kept, uploaded | `case-twin-landing.ts:62-88`, `attachments.ts:1020-1030` |
+//! | an older replacement never lands over a newer record       | `note-attachment-metadata.ts:231-240` (`SupersededDownloadError`) |
 
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 use memry_core::domain::notes;
+use memry_core::seams::transport::HttpRequest;
 use memry_core::storage::repositories::{Change, sync_items};
-use memry_core::sync::attachments::store::files;
+use memry_core::sync::attachments::download::DownloadTarget;
+use memry_core::sync::attachments::resume::partial_paths;
+use memry_core::sync::attachments::store::{files, upload_queue};
 use memry_core::sync::outbox;
 use memry_core::sync::state::PassTrigger;
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::backend::{SyncBackend, SyncPasses, VaultSyncBackend};
+use memry_desktop::vault::paths::sanitize_filename;
 use serde_json::{Value, json};
 
 use super::service::{Network, on, recorded, start, sync_on, until};
@@ -142,6 +150,32 @@ fn asked_for(device: &Device, id: &str) -> bool {
         .sent()
         .iter()
         .any(|sent| sent.path.contains(id) || String::from_utf8_lossy(&sent.body).contains(id))
+}
+
+/// The partial file a download of `id` onto `FILE` writes before it lands.
+fn partial_of(device: &Device, id: &str) -> PathBuf {
+    partial_paths(&device.vault.join(FILE), id, sanitize_filename).0
+}
+
+/// The attachment `attachment_files` records `FILE` under, when it is none of `except`.
+fn file_recorded_except(
+    except: Vec<String>,
+) -> impl Fn(&rusqlite::Connection) -> Option<String> + Clone {
+    move |conn| {
+        let id: Option<String> = conn
+            .query_row(
+                "SELECT attachment_id FROM attachment_files WHERE note_id = ?1 AND path = ?2",
+                rusqlite::params![NOTE, FILE],
+                |row| row.get(0),
+            )
+            .ok()
+            .flatten();
+        id.filter(|id| !except.contains(id))
+    }
+}
+
+fn is_chunk_get(request: &HttpRequest) -> bool {
+    request.method == "GET" && request.url.contains("/sync/attachments/chunks/")
 }
 
 /// B pushes a markdown note referencing a fresh upload; A's pull downloads it into its folder.
@@ -313,4 +347,135 @@ async fn a_change_made_here_that_is_on_no_server_is_not_overwritten() {
         std::fs::read(a.vault.join(FILE)).unwrap() == edited,
         "A's change stays on its file"
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_save_made_while_the_replacement_downloads_is_kept_and_uploaded() {
+    let server = Server::start();
+    let (a, b, online_a, online_b, first, _v1) = a_holds_v1(&server).await;
+    let second = upload(&b, "upload/v2.pdf", &content(MIB, 91)).await;
+
+    // The user saves the file while the replacement's bytes are on the wire: after the decision,
+    // before the rename.
+    let saved = content(MIB, 92);
+    let (path, bytes, fired) = (
+        a.vault.join(FILE),
+        saved.clone(),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let fire = Arc::clone(&fired);
+    a.wire.cut(move |request| {
+        if is_chunk_get(request) && !fire.swap(true, Ordering::SeqCst) {
+            std::fs::write(&path, &bytes).unwrap();
+        }
+        false
+    });
+    name_file(&b, &second).await;
+    online_b.pass().await;
+    online_a.pass().await;
+    let partial = partial_of(&a, &second);
+    until(&a, "the replacement's download ends", move |_| {
+        (fired.load(Ordering::SeqCst) && !partial.exists()).then_some(())
+    })
+    .await;
+
+    assert!(
+        std::fs::read(a.vault.join(FILE)).unwrap() == saved,
+        "the save made while it downloaded stays on the file"
+    );
+    let landed = second.clone();
+    let recorded =
+        a.db.call(move |conn| files::path_of(conn, NOTE, &landed))
+            .await
+            .unwrap();
+    assert_eq!(recorded, None, "the replacement is not recorded as landed");
+
+    // The watcher queues the save; the next upload round sends it.
+    a.db.call(|conn| upload_queue::enqueue(conn, NOTE, FILE, 2))
+        .await
+        .unwrap();
+    online_a.sync.stop();
+    let _online_a = online(&a).await;
+    let sent = until(
+        &a,
+        "the save is uploaded",
+        file_recorded_except(vec![first, second]),
+    )
+    .await;
+    let check = b.vault.join("check");
+    let fetched = b
+        .transfer()
+        .await
+        .download_to_file(&sent, DownloadTarget::Dir(check), None)
+        .await
+        .unwrap();
+    assert!(
+        std::fs::read(fetched.path).unwrap() == saved,
+        "the upload carries the save, not the peer's bytes"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_older_replacement_never_lands_over_a_newer_record() {
+    let server = Server::start();
+    let (a, b, online_a, online_b, _first, v1) = a_holds_v1(&server).await;
+    let v3 = content(MIB, 94);
+    let second = upload(&b, "upload/v2.pdf", &content(MIB, 93)).await;
+    let third = upload(&b, "upload/v3.pdf", &v3).await;
+
+    // v2's download waits on the wire until A applied v3's record and decided on v3; v3's waits
+    // until v2's ended, so the older one reaches its landing first.
+    let newer_decided = Arc::new(AtomicBool::new(false));
+    let older_done = Arc::new(AtomicBool::new(false));
+    let older_fetched = Arc::new(AtomicBool::new(false));
+    let asked_newer = Arc::new(AtomicBool::new(false));
+    {
+        let (second, third) = (second.clone(), third.clone());
+        let (decided, done, fetched, asked) = (
+            Arc::clone(&newer_decided),
+            Arc::clone(&older_done),
+            Arc::clone(&older_fetched),
+            Arc::clone(&asked_newer),
+        );
+        a.wire.cut(move |request| {
+            if request.url.contains(&third) {
+                asked.store(true, Ordering::SeqCst);
+                return !done.load(Ordering::SeqCst);
+            }
+            if request.url.contains(&second) {
+                return !decided.load(Ordering::SeqCst);
+            }
+            if is_chunk_get(request) && decided.load(Ordering::SeqCst) {
+                fetched.store(true, Ordering::SeqCst);
+            }
+            false
+        });
+    }
+    name_file(&b, &second).await;
+    online_b.pass().await;
+    online_a.pass().await;
+    name_file(&b, &third).await;
+    online_b.pass().await;
+    online_a.pass().await;
+    let asked = Arc::clone(&asked_newer);
+    until(&a, "A asks for v3", move |_| {
+        asked.load(Ordering::SeqCst).then_some(())
+    })
+    .await;
+
+    newer_decided.store(true, Ordering::SeqCst);
+    let partial = partial_of(&a, &second);
+    until(&a, "v2's download ends", move |_| {
+        (older_fetched.load(Ordering::SeqCst) && !partial.exists()).then_some(())
+    })
+    .await;
+    assert!(
+        std::fs::read(a.vault.join(FILE)).unwrap() == v1,
+        "v2 did not land: the note names v3"
+    );
+
+    older_done.store(true, Ordering::SeqCst);
+    let landed = until(&a, "v3 lands", recorded(NOTE, third.clone())).await;
+    assert_eq!(landed, FILE);
+    assert!(std::fs::read(a.vault.join(FILE)).unwrap() == v3);
 }
