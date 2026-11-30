@@ -38,6 +38,7 @@ pub mod inbox_capture;
 pub mod inbox_crud;
 pub mod inbox_file;
 pub mod inbox_query;
+pub mod inbox_snooze;
 pub mod ios_beta;
 pub mod journal;
 pub mod large_file;

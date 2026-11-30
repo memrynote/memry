@@ -148,7 +148,8 @@ vi.mock('../src/generated/bindings', () => {
     window.api.tasks as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   const listedTasks = async (result: Promise<unknown>) =>
     ((await result) as { tasks?: unknown[] } | undefined)?.tasks ?? []
-  // `window.api.inbox` keeps the Electron names; component tests still set the bulk calls.
+  // `window.api.inbox` keeps the Electron names; component tests still set the bulk and snooze
+  // calls.
   const inbox = () =>
     window.api.inbox as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>
   return {
@@ -158,6 +159,9 @@ vi.mock('../src/generated/bindings', () => {
       inboxBulkArchive: (input: unknown) => inbox().bulkArchive(input),
       inboxBulkTag: (input: unknown) => inbox().bulkTag(input),
       inboxBulkSnooze: (input: unknown) => inbox().bulkSnooze(input),
+      inboxSnooze: (input: unknown) => inbox().snooze(input),
+      inboxUnsnooze: (itemId: string) => inbox().unsnooze(itemId),
+      inboxGetSnoozed: () => inbox().getSnoozed(),
       inboxCaptureLink: (input: unknown) => inbox().captureLink(input),
       inboxPreviewLink: (url: string) => inbox().previewLink(url),
       inboxRetryMetadata: (itemId: string) => inbox().retryMetadata(itemId),
@@ -618,6 +622,7 @@ vi.mock('../src/generated/bindings', () => {
       reminderDueEvent: { listen: async () => () => undefined },
       reminderClickedEvent: { listen: async () => () => undefined },
       inboxSnoozeDueEvent: event(() => api().onInboxSnoozeDue),
+      inboxSnoozedEvent: event(() => api().onInboxSnoozed),
       inboxUpdatedEvent: event(() => api().onInboxUpdated),
       inboxCapturedEvent: event(() => api().onInboxCaptured),
       inboxMetadataCompleteEvent: event(() => api().onInboxMetadataComplete),

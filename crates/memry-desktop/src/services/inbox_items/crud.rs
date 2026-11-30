@@ -68,6 +68,8 @@ pub enum Wrote {
     Deleted,
     /// `inbox:snoozed` with the instant as the caller sent it.
     Snoozed { id: String, snooze_until: String },
+    /// A cleared snooze: a push and no event, as `unsnoozeItem` sends none.
+    Unsnoozed,
     /// `inbox:updated` with `changes: { tags }`: device-local, so no push.
     Tagged { id: String, tags: Vec<String> },
     /// `inbox:filed`: the capture is filed into a new note, whose `inbox` header tag also

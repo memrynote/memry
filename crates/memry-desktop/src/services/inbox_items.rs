@@ -535,6 +535,7 @@ mod filed_note;
 mod filing;
 mod link;
 mod queries;
+mod snooze;
 #[cfg(test)]
 mod tests;
 
@@ -554,3 +555,4 @@ pub use queries::{
     InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,
     InboxStatsView, InboxSuccess, InboxTagCount, InboxTypeShare, ListArchivedInput,
 };
+pub use snooze::{SnoozeInput, SnoozedItemView};

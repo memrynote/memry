@@ -1217,6 +1217,12 @@ export const commands = {
 	inboxSetStaleThreshold: (days: number | null) => __TAURI_INVOKE<InboxSuccess>("inbox_set_stale_threshold", { days }),
 	/**  `inbox:list`. */
 	inboxList: (input: InboxListInput | null) => __TAURI_INVOKE<InboxListResponse>("inbox_list", { input }),
+	/**  `inbox:getSnoozed`: snoozed, unfiled captures, soonest first. */
+	inboxGetSnoozed: () => __TAURI_INVOKE<SnoozedItemView[]>("inbox_get_snoozed"),
+	/**  `inbox:snooze`: a refusal answers `success: false`; a snooze sends `inbox:snoozed`. */
+	inboxSnooze: (input: SnoozeInput) => __TAURI_INVOKE<CaptureResponse>("inbox_snooze", { input }),
+	/**  `inbox:unsnooze`: a refusal answers `success: false`; desktop sends no event for it. */
+	inboxUnsnooze: (itemId: string) => __TAURI_INVOKE<CaptureResponse>("inbox_unsnooze", { itemId }),
 	/**
 	 *  Shows the inbox review notification now (Settings > Inbox), so the user can check that the
 	 *  system shows it and, on macOS, answer the permission prompt (`sendTestReviewNotification`).
@@ -6303,6 +6309,30 @@ export type SnoozeDueItem = {
 	pageCount?: number | null,
 	transcription: string | null,
 	transcriptionStatus: string | null,
+};
+
+/**
+ *  `SnoozeInput`. Desktop checks it by hand, not with `SnoozeSchema`: a missing or empty
+ *  `itemId` or `snoozeUntil` answers `success: false`.
+ */
+export type SnoozeInput = {
+	itemId?: string | null,
+	snoozeUntil?: string | null,
+	reason?: string | null,
+};
+
+/**  `SnoozedItem`: a row of `getSnoozedItems`. Dates are ISO 8601 in UTC. */
+export type SnoozedItemView = {
+	id: string,
+	type: string,
+	title: string,
+	content: string | null,
+	createdAt: string,
+	snoozedUntil: string,
+	snoozeReason: string | null,
+	thumbnailUrl: string | null,
+	sourceUrl: string | null,
+	tags: string[],
 };
 
 export type SortOrder = "asc" | "desc";
