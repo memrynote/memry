@@ -17,7 +17,8 @@ const events = vi.hoisted(() => ({
   inboxUpdatedEvent: { listen: vi.fn() },
   inboxCapturedEvent: { listen: vi.fn() },
   inboxMetadataCompleteEvent: { listen: vi.fn() },
-  inboxProcessingErrorEvent: { listen: vi.fn() }
+  inboxProcessingErrorEvent: { listen: vi.fn() },
+  inboxTranscriptionCompleteEvent: { listen: vi.fn() }
 }))
 vi.mock('../../../generated/bindings', () => ({ commands, events }))
 const invokeBinary = vi.hoisted(() => vi.fn())
@@ -117,6 +118,27 @@ describe('inbox-service', () => {
     expect(Array.from(body as Uint8Array)).toEqual([82, 73, 70, 70])
     expect(meta).toEqual({ format: 'wav', duration: 2 })
     expect(api.inbox.transcribeAudio).not.toHaveBeenCalled()
+  })
+
+  it('sends a voice memo as the raw body of inbox_capture_voice', async () => {
+    api.inbox.captureVoice = vi.fn()
+    invokeBinary.mockResolvedValueOnce({ success: false, item: null, error: 'Empty audio data' })
+    const wav = new Uint8Array([82, 73, 70, 70]).buffer
+
+    const result = await inboxService.captureVoice({
+      data: wav,
+      format: 'wav',
+      duration: 2,
+      transcribe: true,
+      tags: ['call']
+    })
+
+    expect(result).toMatchObject({ success: false, item: null, error: 'Empty audio data' })
+    const [command, body, meta] = invokeBinary.mock.calls[0]
+    expect(command).toBe('inbox_capture_voice')
+    expect(Array.from(body as Uint8Array)).toEqual([82, 73, 70, 70])
+    expect(meta).toEqual({ format: 'wav', duration: 2, transcribe: true, tags: ['call'] })
+    expect(api.inbox.captureVoice).not.toHaveBeenCalled()
   })
 
   it('retries a transcription through inbox_retry_transcription', async () => {
@@ -373,12 +395,27 @@ describe('inbox-service', () => {
     api.onInboxArchived = vi.fn(() => unsubscribe)
     api.onInboxFiled = vi.fn(() => unsubscribe)
     api.onInboxSnoozed = vi.fn(() => unsubscribe)
-    api.onInboxTranscriptionComplete = vi.fn(() => unsubscribe)
 
     expect(onInboxArchived(vi.fn())).toBe(unsubscribe)
     expect(onInboxFiled(vi.fn())).toBe(unsubscribe)
     expect(onInboxSnoozed(vi.fn())).toBe(unsubscribe)
-    expect(onInboxTranscriptionComplete(vi.fn())).toBe(unsubscribe)
+  })
+
+  it('delivers inbox-transcription-complete-event payloads', () => {
+    let deliver: (event: { payload: unknown }) => void = () => undefined
+    events.inboxTranscriptionCompleteEvent.listen.mockImplementationOnce(
+      (handler: (event: { payload: unknown }) => void) => {
+        deliver = handler
+        return Promise.resolve(vi.fn())
+      }
+    )
+    const callback = vi.fn()
+
+    onInboxTranscriptionComplete(callback)
+    deliver({ payload: { id: 'memo-1', transcription: 'Call the bank.' } })
+
+    expect(callback).toHaveBeenCalledWith({ id: 'memo-1', transcription: 'Call the bank.' })
+    expect(api.onInboxTranscriptionComplete).not.toHaveBeenCalled()
   })
 
   it('delivers inbox-updated-event payloads until unsubscribed', async () => {

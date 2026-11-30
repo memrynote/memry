@@ -26,6 +26,7 @@ pub const COMMANDS: &[&str] = &[
     "graph_get_graph_data",
     "graph_get_local_graph",
     "home_pages_set_cover_upload",
+    "inbox_capture_voice",
     "inbox_transcribe_audio",
     "notes_upload_attachment",
     "notes_upload_attachment_chunk",
@@ -45,6 +46,7 @@ pub fn handler<R: Runtime>() -> impl Fn(Invoke<R>) -> bool + Send + Sync + 'stat
         crate::commands::graph::graph_get_graph_data,
         crate::commands::graph::graph_get_local_graph,
         crate::commands::home_pages::home_pages_set_cover_upload,
+        crate::commands::inbox_capture_voice::inbox_capture_voice,
         crate::commands::voice::inbox_transcribe_audio,
         crate::commands::attachments::notes_upload_attachment,
         crate::commands::attachments::notes_upload_attachment_chunk

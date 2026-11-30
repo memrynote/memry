@@ -14,6 +14,7 @@ macro_rules! voice {
     };
     (events $($chain:tt)*) => {
         chain!(events [
+            crate::events::InboxTranscriptionCompleteEvent,
             crate::events::VoiceModelProgressEvent,
         ] $($chain)*)
     };

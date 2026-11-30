@@ -3,8 +3,9 @@
 //! `voiceTranscription` group itself is read and written through `settings_get_group`. The local
 //! engine (whisper.cpp in the `memry-ml-worker` sidecar, on its own child) is managed here too, so
 //! the status reports it loaded and the `stop-utility-processes` step ends it. Transcription
-//! itself: dictation (`inbox:transcribe-audio`, a binary command) and a voice memo's retry
-//! (`inbox:retry-transcription`).
+//! itself: dictation (`inbox:transcribe-audio`, a binary command), a voice memo's retry
+//! (`inbox:retry-transcription`) and its transcription job ([`transcriber`]), whose outcomes
+//! reach the renderer as `transcribeAudio`'s events.
 
 use std::sync::Arc;
 
@@ -15,6 +16,7 @@ use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::paths::{AppPaths, DEVICE_VAR};
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
+use memry_desktop::services::inbox_jobs::{Transcribe, TranscribeMemo};
 use memry_desktop::services::voice::engine::{self, LocalEngine};
 use memry_desktop::services::voice::key::OpenAiKey;
 use memry_desktop::services::voice::model::{VoiceModel, VoiceModelStatus};
@@ -24,6 +26,7 @@ use memry_desktop::services::voice::service::{
 };
 use memry_desktop::services::voice::{self, VoiceProvider, VoiceRecordingReadiness, VoiceSettings};
 use memry_desktop::session::Session;
+use memry_desktop::session::projection::{ProjectionEvent, feed};
 use memry_desktop::settings::SettingsService;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Request;
@@ -34,7 +37,10 @@ use super::blocking;
 use super::error::{CommandError, ErrorKind, log_failure};
 use super::settings::map_error;
 use crate::binary;
-use crate::events::{VoiceModelProgressEvent, broadcast};
+use crate::events::{
+    InboxItemChanges, InboxProcessingErrorEvent, InboxTranscriptionCompleteEvent,
+    InboxUpdatedEvent, VoiceModelProgressEvent, broadcast,
+};
 use crate::shutdown::ShutdownService;
 use crate::startup::{self, Stage};
 
@@ -158,25 +164,47 @@ pub async fn settings_download_voice_model(app: AppHandle<Wry>) -> Result<(), Co
 pub async fn settings_get_voice_recording_readiness(
     app: AppHandle<Wry>,
 ) -> Result<VoiceRecordingReadiness, CommandError> {
-    let (voice, settings) = (voice(&app), app.state::<SettingsService>().inner().clone());
-    let vault = app.state::<Session>().current();
+    let voice = voice(&app);
     blocking("settings_get_voice_recording_readiness", move || {
-        let group = settings
-            .read_group(vault.as_ref(), "voiceTranscription")
-            .map_err(map_error)?;
-        voice::readiness(
-            VoiceProvider::of_group(&group.value),
-            voice.model.downloaded(),
-            || {
-                voice
-                    .service
-                    .key()
-                    .has_key()
-                    .map_err(|error| key_error("read", error))
-            },
-        )
+        readiness(&app, &voice)
     })
     .await
+}
+
+fn readiness<R: Runtime>(
+    app: &AppHandle<R>,
+    voice: &Voice,
+) -> Result<VoiceRecordingReadiness, CommandError> {
+    let vault = app.state::<Session>().current();
+    let group = app
+        .state::<SettingsService>()
+        .read_group(vault.as_ref(), "voiceTranscription")
+        .map_err(map_error)?;
+    voice::readiness(
+        VoiceProvider::of_group(&group.value),
+        voice.model.downloaded(),
+        || {
+            voice
+                .service
+                .key()
+                .has_key()
+                .map_err(|error| key_error("read", error))
+        },
+    )
+}
+
+/// `captureVoice`'s readiness (`capture.ts:203-220`): `Err` is why a new memo is not
+/// transcribed. A readiness that cannot be read is not ready, with its reason. Blocks.
+pub(crate) fn capture_readiness<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    const NOT_READY: &str = "Selected transcription provider is not ready.";
+    let Some(voice) = app.try_state::<Arc<Voice>>() else {
+        return Err(NOT_READY.to_owned());
+    };
+    match readiness(app, &voice) {
+        Ok(readiness) if readiness.ready => Ok(()),
+        Ok(readiness) => Err(readiness.message.unwrap_or_else(|| NOT_READY.to_owned())),
+        Err(error) => Err(error.message),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, specta::Type)]
@@ -400,10 +428,163 @@ pub async fn inbox_retry_transcription(
     let (inbox, vault) =
         inbox.inspect_err(|error| log_failure("inbox_retry_transcription", error))?;
     let settings = voice_settings(&app, "inbox_retry_transcription").await?;
-    Ok(voice(&app)
+    // `retryTranscription`'s refusals (gone, not a memo, no file) write and send nothing.
+    let (reading, id) = (inbox.clone(), item_id.clone());
+    let memo = tauri::async_runtime::spawn_blocking(move || reading.get(id))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten()
+        .is_some_and(|item| item.item_type == "voice" && item.attachment_path.is_some());
+    if memo {
+        updated(
+            &app,
+            &item_id,
+            InboxItemChanges {
+                transcription_status: Some("pending".to_owned()),
+                ..InboxItemChanges::default()
+            },
+        );
+    }
+    let result = voice(&app)
         .service
-        .retry_transcription(inbox, vault, settings, item_id, progress(&app))
-        .await)
+        .retry_transcription(
+            inbox.clone(),
+            vault.clone(),
+            settings,
+            item_id.clone(),
+            progress(&app),
+        )
+        .await;
+    if memo {
+        let memo = TranscribeMemo {
+            inbox,
+            vault,
+            item_id,
+        };
+        announce_outcome(&app, &memo, &result).await;
+    }
+    Ok(result)
+}
+
+/// The transcription job's work (`processTranscriptionJob` -> `transcribeAudio`): the memo is
+/// transcribed under the `voiceTranscription` settings and its events sent. `None` when voice is
+/// not managed, so transcription jobs wait for a launch that has it.
+pub(crate) fn transcriber(app: &AppHandle<Wry>) -> Option<Transcribe> {
+    let voice = app.try_state::<Arc<Voice>>()?.inner().clone();
+    let app = app.clone();
+    Some(Arc::new(move |memo: TranscribeMemo| {
+        let (app, voice) = (app.clone(), voice.clone());
+        Box::pin(async move {
+            let settings = match voice_settings(&app, "inbox_transcription_job").await {
+                Ok(settings) => settings,
+                // Logged by `blocking`; the defaults transcribe the memo locally.
+                Err(_) => VoiceSettings::of_group(&serde_json::Map::new()),
+            };
+            updated(
+                &app,
+                &memo.item_id,
+                InboxItemChanges {
+                    transcription_status: Some("processing".to_owned()),
+                    ..InboxItemChanges::default()
+                },
+            );
+            let result = voice
+                .service
+                .on_voice_captured(
+                    memo.inbox.clone(),
+                    memo.vault.clone(),
+                    settings,
+                    memo.item_id.clone(),
+                    progress(&app),
+                )
+                .await;
+            announce_outcome(&app, &memo, &result).await;
+            result
+        })
+    }))
+}
+
+fn updated<R: Runtime>(app: &AppHandle<R>, id: &str, changes: InboxItemChanges) {
+    broadcast(
+        app,
+        InboxUpdatedEvent {
+            id: id.to_owned(),
+            changes,
+        },
+    );
+}
+
+/// `transcribeAudio`'s effects after it wrote the outcome (`transcription.ts:154-179`,
+/// `:347-366`): search and peers get the memo, then `inbox:updated` and either
+/// `inbox:transcription-complete` or `inbox:processing-error`.
+async fn announce_outcome<R: Runtime>(
+    app: &AppHandle<R>,
+    memo: &TranscribeMemo,
+    result: &TranscriptionResult,
+) {
+    let item_id = memo.item_id.as_str();
+    if let Some(session) = app.try_state::<Session>() {
+        feed::publish(
+            session.inner(),
+            ProjectionEvent::InboxUpserted {
+                item_id: item_id.to_owned(),
+            },
+        );
+        if let Some(supervisor) = session.sync_supervisor() {
+            supervisor.request_push();
+        }
+    }
+    if result.success {
+        let transcription = result.transcription.clone().unwrap_or_default();
+        // The memo name `complete_transcription` gave it.
+        let (reading, id) = (memo.inbox.clone(), item_id.to_owned());
+        let title = tauri::async_runtime::spawn_blocking(move || reading.get(id))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten()
+            .map(|item| item.title);
+        updated(
+            app,
+            item_id,
+            InboxItemChanges {
+                transcription: Some(transcription.clone()),
+                transcription_status: Some("complete".to_owned()),
+                title,
+                ..InboxItemChanges::default()
+            },
+        );
+        broadcast(
+            app,
+            InboxTranscriptionCompleteEvent {
+                id: item_id.to_owned(),
+                transcription,
+            },
+        );
+    } else {
+        let error = result
+            .error
+            .clone()
+            .unwrap_or_else(|| "Unknown transcription error".to_owned());
+        updated(
+            app,
+            item_id,
+            InboxItemChanges {
+                transcription_status: Some("failed".to_owned()),
+                processing_error: Some(error.clone()),
+                ..InboxItemChanges::default()
+            },
+        );
+        broadcast(
+            app,
+            InboxProcessingErrorEvent {
+                id: item_id.to_owned(),
+                operation: "transcription".to_owned(),
+                error,
+            },
+        );
+    }
 }
 
 #[cfg(test)]

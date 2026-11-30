@@ -181,6 +181,7 @@
           "inbox_capture_link",
           "inbox_capture_pdf",
           "inbox_capture_text",
+          "inbox_capture_voice",
           "inbox_delete_permanent",
           "inbox_file",
           "inbox_file_all_stale",

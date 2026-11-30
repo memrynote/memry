@@ -41,6 +41,14 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
         store.inner().clone(),
         Box::new(move |notice| send(&notifier, notice)),
     );
+    // Managed by the `Handlers` stage too; without it memos' transcription jobs wait.
+    match crate::commands::voice::transcriber(app) {
+        Some(transcribe) => jobs.set_transcriber(transcribe),
+        None => tracing::error!(
+            scope = "Inbox:Jobs",
+            "no voice service: memos are not transcribed"
+        ),
+    }
     jobs.register(session);
     match app.try_state::<ShutdownService>() {
         Some(shutdown) => {

@@ -61,6 +61,8 @@ mod inbox;
 mod inbox_batch;
 #[path = "inbox_capture.rs"]
 mod inbox_capture;
+#[path = "inbox_capture_voice.rs"]
+mod inbox_capture_voice;
 #[path = "inbox_crud.rs"]
 mod inbox_crud;
 #[path = "inbox_file.rs"]

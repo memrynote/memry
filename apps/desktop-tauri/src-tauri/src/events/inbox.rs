@@ -85,6 +85,13 @@ pub struct InboxItemChanges {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub tags: Option<Vec<String>>,
+    /// A voice memo's transcript and its status, as a transcription run wrote them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub transcription: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub transcription_status: Option<String>,
 }
 
 impl From<ItemChanges> for InboxItemChanges {
@@ -102,6 +109,8 @@ impl From<ItemChanges> for InboxItemChanges {
             filed_to: changes.filed_to,
             filed_action: changes.filed_action,
             tags: None,
+            transcription: None,
+            transcription_status: None,
         }
     }
 }

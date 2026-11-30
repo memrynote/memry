@@ -537,6 +537,7 @@ mod link;
 mod queries;
 #[cfg(test)]
 mod tests;
+mod voice;
 
 pub use batch::{
     BulkArchiveInput, BulkItemError, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
@@ -554,3 +555,4 @@ pub use queries::{
     InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,
     InboxStatsView, InboxSuccess, InboxTagCount, InboxTypeShare, ListArchivedInput,
 };
+pub use voice::{CaptureVoiceMeta, check_capture_voice};
