@@ -180,6 +180,9 @@ private struct Seed {
         }
         try timed("Fixture standup", todayKey, hour: 9, minutes: 30)
         try timed("Fixture design review", todayKey, hour: 15, minutes: 60)
+        // #4925: an event late enough that Up Next has a timed item today
+        // whenever a placement test runs.
+        try timed("Fixture late call", todayKey, hour: 23, minutes: 30)
         try allDay("Fixture offsite", todayKey)
         try timed("Fixture dentist", day(1), hour: 11, minutes: 45)
         try allDay("Fixture holiday", day(1))

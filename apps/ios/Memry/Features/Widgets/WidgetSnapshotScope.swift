@@ -3,8 +3,9 @@ import SwiftUI
 
 // #4922. Attaches the widget snapshot writer at the vault scope, beside
 // `.semanticEmbedding`: one writer per opened vault, written when the vault
-// opens, when the scene leaves the foreground, after a sync pass settles and
-// when a module switch, the content switch or the accent changes.
+// opens, when the scene leaves the foreground, after a sync pass settles,
+// when a module switch, the content switch or the accent changes, and when
+// the day or the time zone changes.
 
 private struct WidgetSnapshotScope: ViewModifier {
     let vault: Vault
@@ -30,6 +31,11 @@ private struct WidgetSnapshotScope: ViewModifier {
             .onChange(of: local.enabledFeatures) { writer?.request() }
             .onChange(of: local.widgetContent) { writer?.request() }
             .onChange(of: appearance.accentHex) { writer?.request() }
+            // Midnight, a daylight-saving change or a new time zone: the
+            // Calendar's days are cut where the device is now.
+            .onReceive(
+                NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)
+            ) { _ in writer?.request() }
     }
 
     /// Writes when the vault opens, then after each sync pass until the
@@ -58,6 +64,7 @@ extension WidgetSnapshotWriter {
     static let exporters: [any WidgetSnapshotExporter] = [
         WidgetMetaExporter(),
         TasksWidgetExporter(),
+        CalendarWidgetExporter(),
         InboxWidgetExporter()
     ]
 }

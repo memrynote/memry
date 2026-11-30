@@ -136,6 +136,16 @@ struct WidgetMetaTests {
         #expect(reloads.kinds == WidgetMetaExporter().kinds.sorted())
     }
 
+    /// Every data widget reads meta.json first, so a meta write (module or
+    /// content switch) reloads every kind any exporter serves.
+    @Test("a meta write reloads every registered widget kind")
+    func metaKindsCoverEveryExporter() {
+        let meta = Set(WidgetMetaExporter().kinds)
+        for exporter in WidgetSnapshotWriter.exporters {
+            #expect(Set(exporter.kinds).isSubset(of: meta), "\(type(of: exporter)) kinds missing from meta")
+        }
+    }
+
     /// An empty Inbox writes the same `inbox.json` with the module on or off,
     /// so only `meta.json` changes: its reload has to reach the Inbox widget.
     @Test("turning Inbox off on an empty Inbox reloads the Inbox widget")
