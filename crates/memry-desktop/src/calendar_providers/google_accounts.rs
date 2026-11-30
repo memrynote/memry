@@ -21,6 +21,7 @@ use super::google::client::{CalendarDescriptor, GoogleCalendarClient};
 use super::google::errors::GoogleError;
 use super::google::oauth::{GoogleOAuth, OpenBrowser};
 use super::provider_status::{self, ProviderStatus};
+use crate::calendar::views::CalendarSourceView;
 use crate::error::{CoreError, FailureKind};
 use crate::session::{OpenVault, Session};
 
@@ -238,6 +239,21 @@ impl GoogleAccounts {
         let calendar = self.calendar(open).await?;
         let sources = blocking(move || calendar.sources()).await??;
         Ok(local_auth(&self.auth, &sources).await)
+    }
+
+    /// The source listing as this device shows it: [`provider_status::flag_google_without_local_auth`].
+    /// Writes nothing.
+    pub async fn flag_without_local_auth(
+        &self,
+        open: &OpenVault,
+        sources: &mut [CalendarSourceView],
+    ) -> Result<(), GoogleAccountError> {
+        if !sources.iter().any(|s| s.provider == PROVIDER) {
+            return Ok(());
+        }
+        let local = self.local_accounts(open).await?;
+        provider_status::flag_google_without_local_auth(sources, &local);
+        Ok(())
     }
 
     /// Sign-out (`session-teardown.ts` logout): every live account of the vault is revoked and

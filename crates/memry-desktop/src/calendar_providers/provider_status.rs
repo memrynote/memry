@@ -2,9 +2,13 @@
 //! over the live source rows (`VaultCalendar::sources`, archived rows already dropped). Every
 //! provider mutation answers with it.
 
+use std::collections::HashSet;
+
 use memry_core::api::calendar_records::CalendarSourceRecord;
 use serde::Serialize;
 use serde_json::Value;
+
+use crate::calendar::views::{CalendarSourceKind, CalendarSourceSyncStatus, CalendarSourceView};
 
 /// `CalendarProviderAccountConnectionStatus` (`disconnected` is never built, as in Electron).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
@@ -72,6 +76,36 @@ pub struct ProviderStatus {
     pub accounts: Vec<AccountStatus>,
     pub calendars: CalendarCounts,
     pub last_synced_at: Option<String>,
+}
+
+/// The status Electron shows on a selected Google calendar whose account has no token on this
+/// device, while another Google account here has one. Electron's pass (`syncGoogleCalendarNow`,
+/// `sync-service.ts:658-726`) runs then and tries every selected, non-Memry calendar; that one
+/// fails at `refreshAccessTokenInner` (`client.ts:342-352`) and `recordSyncError` (`:454-466`)
+/// writes `error` with the text onto the synced row. Here only this device's listing shows it: the
+/// row keeps what its own device wrote, so the other devices still read their real status.
+pub fn flag_google_without_local_auth(sources: &mut [CalendarSourceView], local: &HashSet<String>) {
+    if local.is_empty() {
+        return;
+    }
+    for source in sources {
+        let Some(account) = source.account_id.as_deref() else {
+            continue;
+        };
+        if source.provider != "google"
+            || source.kind != CalendarSourceKind::Calendar
+            || !source.is_selected
+            || source.is_memry_managed
+            || source.archived_at.is_some()
+            || local.contains(account)
+        {
+            continue;
+        }
+        // `refreshAccessTokenInner`'s text, cut to 200 characters by `recordSyncError`.
+        let text = format!("Google Calendar is not connected for account {account}");
+        source.last_error = Some(text.chars().take(200).collect());
+        source.sync_status = CalendarSourceSyncStatus::Error;
+    }
 }
 
 fn text(metadata: &Value, key: &str) -> Option<String> {

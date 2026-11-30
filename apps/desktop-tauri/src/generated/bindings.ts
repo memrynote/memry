@@ -1120,7 +1120,10 @@ export const commands = {
 	calendarGetRange: (input: CalendarRangeInput) => __TAURI_INVOKE<CalendarRangeView>("calendar_get_range", { input }),
 	/**  `calendar:list-linked-notes`. */
 	calendarListLinkedNotes: (input: CalendarLinkedNotesInput) => __TAURI_INVOKE<CalendarLinkedNotesView>("calendar_list_linked_notes", { input }),
-	/**  `calendar:list-sources`. */
+	/**
+	 *  `calendar:list-sources`. A selected Google calendar of an account with no token here reads
+	 *  as this device's pass left it in Electron ([`GoogleAccounts::flag_without_local_auth`]).
+	 */
 	calendarListSources: (input: CalendarListSourcesInput | null) => __TAURI_INVOKE<CalendarSourceListView>("calendar_list_sources", { input }),
 	/**
 	 *  `calendar:promote-external-event`. A gone, read-only or orphaned mirror answers
