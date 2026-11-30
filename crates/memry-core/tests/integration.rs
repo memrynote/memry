@@ -457,6 +457,8 @@ mod markdown_depth_untrusted;
 mod markdown_doc_edit_vectors;
 #[path = "markdown_doc_vectors.rs"]
 mod markdown_doc_vectors;
+#[path = "markdown_escaped_tags.rs"]
+mod markdown_escaped_tags;
 #[path = "markdown_fail_closed.rs"]
 mod markdown_fail_closed;
 #[path = "markdown_frontmatter_edit.rs"]
@@ -503,6 +505,8 @@ mod markdown_seed_tag_comments;
 mod markdown_seed_vectors;
 #[path = "markdown_serialize_vectors.rs"]
 mod markdown_serialize_vectors;
+#[path = "markdown_stale_mask_tokens.rs"]
+mod markdown_stale_mask_tokens;
 #[path = "markdown_yxml_vectors.rs"]
 mod markdown_yxml_vectors;
 #[path = "mention_mask_untrusted.rs"]

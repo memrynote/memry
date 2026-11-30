@@ -24,6 +24,7 @@ pub mod mask_word;
 pub mod mention_mask;
 pub mod obsidian_tasks;
 pub mod plain_checkbox;
+pub mod stale_mask_tokens;
 pub mod task_block;
 pub mod writing_tools;
 pub mod youtube;

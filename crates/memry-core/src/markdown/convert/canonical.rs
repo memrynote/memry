@@ -20,6 +20,7 @@ use crate::markdown::bn::node_to_block::node_to_block;
 use crate::markdown::pm::{Node, Schema};
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::shared::link_references::restore_link_references;
+use crate::markdown::shared::stale_mask_tokens::drop_stale_mask_tokens_in;
 use crate::markdown::yxml::read_fragment;
 
 /// The `prosemirror` fragment every note body lives in.
@@ -132,7 +133,7 @@ pub fn serialize_canonical<T: ReadTxn>(
     // read takes the fragment as it is (the read walks text by chunk, so the copy's
     // UTF-16 offsets change nothing it sees).
     let live = txn.get_xml_fragment(fragment).filter(|_| prepare.is_none());
-    let blocks = match live {
+    let mut blocks = match live {
         Some(frag) => y_fragment_to_blocks(txn, &frag)?,
         None => {
             let snapshot = detach(txn)?;
@@ -144,6 +145,10 @@ pub fn serialize_canonical<T: ReadTxn>(
             y_fragment_to_blocks(&snap_txn, &frag)?
         }
     };
+    // A token an older build left in a string of the document is no use to this
+    // process, which cannot decode another's word, and would be written into
+    // the file. Dropped before this process makes tokens of its own.
+    blocks.iter_mut().for_each(drop_stale_mask_tokens_in);
     if blocks.is_empty() {
         // `''` is a real body, but only when the fragment is empty too: a
         // fragment that holds a block and converts to none was emptied by the
