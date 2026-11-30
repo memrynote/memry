@@ -156,7 +156,10 @@ export const checks = [
   [
     'the import reached the vault: 4 notes under Markdown/',
     (query) => {
-      const [r] = query(`SELECT COUNT(*) n FROM note_metadata WHERE path LIKE 'Markdown/%.md'`)
+      const [r] = query(
+        `SELECT COUNT(*) n FROM notes WHERE file_type = 'markdown'
+         AND (folder_path = 'Markdown' OR folder_path LIKE 'Markdown/%')`
+      )
       return r.n === 4 ? null : JSON.stringify(r)
     }
   ]
