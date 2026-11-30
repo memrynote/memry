@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "Hindi maihanda ang pagbabago sa journal, kaya walang araw ng journal na nailipat at nananatili ang naka-save mong setting. Subukan muli.",
     "settingsUnreadable": "Hindi maililipat ang mga folder habang hindi mabasa ang settings file ng vault (.memry/config.json). Ayusin ang file na iyon, pagkatapos ay subukang muli.",
     "settingsUnreadableDelete": "Hindi mabubura ang mga folder habang hindi mabasa ang settings file ng vault (.memry/config.json). Ayusin ang file na iyon, pagkatapos ay subukang muli.",
-    "settingsUnreadableJournalDay": "Hindi makakagawa ng mga araw sa journal habang hindi mabasa ang settings file ng vault (.memry/config.json). Ayusin ang file na iyon, pagkatapos ay subukang muli."
+    "settingsUnreadableJournalDay": "Hindi makakagawa ng mga araw sa journal habang hindi mabasa ang settings file ng vault (.memry/config.json). Ayusin ang file na iyon, pagkatapos ay subukang muli.",
+    "electronNotImported": "May data ang vault na ito mula sa naunang MemryNote app na hindi pa nailipat, kaya hindi ito mabubuksan dito. Buksan ang MemryNote sa computer kung saan mo ginamit ang naunang app para mailipat nito ang vault, saka kopyahin o i-sync dito ang folder na iyon at buksan itong muli. Kung naka-sync ang vault na ito sa account mo, puwede mong piliin ang Buksan mula sa Memrynote Sync."
   },
   "note": {
     "notFound": "Hindi mahanap ang talang ito. Baka natanggal na ito.",

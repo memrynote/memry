@@ -42,6 +42,7 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 
+pub(crate) use headless::unimported_electron;
 pub use headless::{HeadlessOpen, open_headless};
 pub use headless_writer::{
     HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, ROWS_WAIT, open_headless_writer,

@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "无法准备日记更改，因此没有移动任何日记日期，已保存的设置保持不变。请重试。",
     "settingsUnreadable": "无法读取仓库设置文件（.memry/config.json）时，不能移动文件夹。请修复该文件后重试。",
     "settingsUnreadableDelete": "无法读取仓库设置文件（.memry/config.json）时，不能删除文件夹。请修复该文件后重试。",
-    "settingsUnreadableJournalDay": "无法读取仓库设置文件（.memry/config.json）时，不能创建日记日期。请修复该文件后重试。"
+    "settingsUnreadableJournalDay": "无法读取仓库设置文件（.memry/config.json）时，不能创建日记日期。请修复该文件后重试。",
+    "electronNotImported": "此保险库包含尚未迁移的旧版 MemryNote 应用数据，因此无法在这里打开。请在你使用旧版应用的电脑上启动 MemryNote 以迁移该保险库，然后将该文件夹复制或同步到这里并重新打开。如果此保险库已与你的账户同步，也可以改为选择“从 Memrynote 同步打开”。"
   },
   "note": {
     "notFound": "未找到此笔记。它可能已被删除。",

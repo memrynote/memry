@@ -23,7 +23,7 @@ use crate::electron_import::vault_prep::{
 };
 use crate::electron_import::ystore_import::takes_unclaimed_legacy;
 use crate::electron_import::{ElectronConfig, ImportError, Scratch};
-use crate::session::VaultMigrator;
+use crate::session::{VaultMigrator, unimported_electron};
 
 /// The session's open hook as the shell installs it (`Session::set_vault_migrator`): every open
 /// runs [`migrate_vault`] on the folder before it creates `.memry/core`, and a refusal or a
@@ -64,9 +64,9 @@ pub fn wall_clock_ms() -> i64 {
 
 /// Imports a vault the first-launch run deferred, before the session opens it. Reads only the
 /// marker for a vault already settled, and `Ok` with nothing to do when there is no Electron
-/// profile. Refuses while the first-launch run has not finished (a vault opened now would get a
-/// native core over Electron's data, which then never moves), and refuses a folder holding
-/// Electron data that the marker does not list.
+/// profile, unless the folder holds Electron data with no core. Refuses while the first-launch
+/// run has not finished (a vault opened now would get a native core over Electron's data, which
+/// then never moves), and refuses a folder holding Electron data that the marker does not list.
 pub fn migrate_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunError> {
     if let Some(marker) = Marker::read(&ctx.tauri_data_dir)?
         && matches!(lookup(&marker, vault), Lookup::Settled)
@@ -78,6 +78,9 @@ pub fn migrate_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunErr
     let Some(mut marker) = Marker::read(&ctx.tauri_data_dir)? else {
         return match electron_profile(&ctx.env)? {
             Some(_) => Err(RunError::NotMigrated),
+            // No profile and no run on this machine: nothing here can import the folder, and a
+            // core created over it would hide its notes for good (#6138).
+            None if unimported_electron(vault) => Err(RunError::ElectronNotImported),
             None => Ok(()),
         };
     };

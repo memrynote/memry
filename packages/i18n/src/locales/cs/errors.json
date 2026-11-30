@@ -26,7 +26,8 @@
     "journalChangeUnrecorded": "Změnu deníku se nepodařilo připravit, takže se žádný den deníku nepřesunul a uložené nastavení zůstává. Zkuste to znovu.",
     "settingsUnreadable": "Složky nelze přesouvat, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
     "settingsUnreadableDelete": "Složky nelze mazat, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
-    "settingsUnreadableJournalDay": "Dny deníku nelze vytvářet, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu."
+    "settingsUnreadableJournalDay": "Dny deníku nelze vytvářet, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
+    "electronNotImported": "Tento trezor obsahuje data z předchozí aplikace MemryNote, která ještě nebyla přesunuta, proto ho zde nelze otevřít. Spusťte MemryNote na počítači, kde jste používali předchozí aplikaci, aby trezor přesunula, pak tuto složku zkopírujte nebo synchronizujte sem a otevřete ji znovu. Pokud se tento trezor synchronizuje s vaším účtem, můžete místo toho zvolit Otevřít z Memrynote Sync."
   },
   "note": {
     "notFound": "Tato poznámka nebyla nalezena. Možná byla smazána.",
