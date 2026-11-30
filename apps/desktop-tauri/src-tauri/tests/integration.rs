@@ -59,6 +59,8 @@ mod import_start;
 mod inbox;
 #[path = "inbox_batch.rs"]
 mod inbox_batch;
+#[path = "inbox_calendar.rs"]
+mod inbox_calendar;
 #[path = "inbox_capture.rs"]
 mod inbox_capture;
 #[path = "inbox_convert.rs"]

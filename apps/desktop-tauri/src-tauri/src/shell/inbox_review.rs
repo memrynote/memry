@@ -17,6 +17,7 @@ use memry_desktop::telemetry::events::Metrics;
 use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use crate::commands::error::CommandError;
+use crate::commands::inbox_crud::calendar_effects;
 use crate::events::{InboxReviewDueEvent, InboxReviewOpenEvent, InboxSnoozeDueEvent, broadcast};
 use crate::notifications::{NotificationRequest, NotificationRoute, NotificationService};
 use crate::power::PowerMonitor;
@@ -68,8 +69,11 @@ impl ReviewOutlet for ShellOutlet {
 }
 
 /// A resurface pass brought `items` back: `inbox:snooze-due` to the renderer, and the snooze
-/// funnel closed (`inbox_snoozed`: snoozed by hand, resurfaced here).
+/// funnel closed (`inbox_snoozed`: snoozed by hand, resurfaced here). Each cleared snooze has the
+/// calendar effects of `syncInboxUpdate` (`inbox/snooze.ts:411`).
 pub fn snooze_due<R: Runtime>(app: &AppHandle<R>, items: Vec<SnoozeDueItem>) {
+    let ids: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
+    calendar_effects(app, &ids);
     let count = items.len();
     if let Some(telemetry) = app.try_state::<Arc<Service>>() {
         let mut event = Service::event("inbox_snoozed", "inbox", "resurfaced");

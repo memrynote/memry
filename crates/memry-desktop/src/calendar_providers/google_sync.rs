@@ -13,7 +13,8 @@
 //! The runner is owned by the session like [`super::runner::CalendarRunner`]: the open hook and a
 //! connect start it, a close, a disconnect of every account and the `stop-schedulers` step stop
 //! it, so no pull outlives its vault. A wake and a focus of the main window ask the polling task
-//! for a pass now (`triggerGoogleCalendarSyncNow`), within Electron's cooldowns.
+//! for a pass now (`triggerGoogleCalendarSyncNow`), within Electron's cooldowns. A local change
+//! asks it for the push alone (`scheduleGoogleCalendarSourceSync`), with no cooldown.
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -79,6 +80,23 @@ impl GoogleSync {
     /// `hasGoogleCalendarConnection`.
     pub async fn connected(&self, open: &OpenVault) -> Result<bool, GoogleAccountError> {
         Ok(!self.accounts.local_accounts(open).await?.is_empty())
+    }
+
+    /// `scheduleGoogleCalendarSourceSync` (`local-sync-effects.ts`): only the push of what local
+    /// changes queued, with no calendar list and no pull, so a change that queued nothing for
+    /// Google sends no request. An item whose target calendar is not made yet waits for a pass.
+    pub async fn push_now(&self, open: &OpenVault) -> Result<(), GoogleAccountError> {
+        let _running = self.running.lock().await;
+        let local = self.accounts.local_accounts(open).await?;
+        if local.is_empty() {
+            return Ok(());
+        }
+        let calendar = self.accounts.calendar(open).await?;
+        let reader = calendar.clone();
+        let sources = blocking(move || reader.sources()).await??;
+        self.drain(open, &calendar, &sources, &local)
+            .await
+            .map(drop)
     }
 
     /// `syncGoogleCalendarNow`: the first calendar's failure is returned after the pass.
@@ -218,6 +236,10 @@ struct Running {
     wake: Arc<Notify>,
     /// The task waits between passes, ready for `wake`.
     idle: Arc<AtomicBool>,
+    /// A local change waits for its push: the task pushes before it waits again.
+    owed: Arc<AtomicBool>,
+    /// A trigger asked for a whole pass, not the push alone.
+    whole: Arc<AtomicBool>,
 }
 
 impl Running {
@@ -335,9 +357,14 @@ impl GoogleRunner {
         let cancel = CancellationToken::new();
         let (ended_tx, ended) = mpsc::channel::<()>();
         let (wake, idle) = (Arc::new(Notify::new()), Arc::new(AtomicBool::new(false)));
+        let (owed, whole) = (
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+        );
         let (sync, vault, token, tick) =
             (self.sync.clone(), open.clone(), cancel.clone(), self.tick);
         let (waker, waiting) = (wake.clone(), idle.clone());
+        let (owing, asked) = (owed.clone(), whole.clone());
         self.runtime.spawn(async move {
             let _ended = ended_tx;
             match sync.connected(&vault).await {
@@ -351,10 +378,18 @@ impl GoogleRunner {
                     return;
                 }
             }
+            let mut push_only = false;
             loop {
+                let pass = async {
+                    if push_only {
+                        sync.push_now(&vault).await
+                    } else {
+                        sync.sync_now(&vault).await
+                    }
+                };
                 tokio::select! {
                     () = token.cancelled() => break,
-                    outcome = sync.sync_now(&vault) => if let Err(error) = outcome {
+                    outcome = pass => if let Err(error) = outcome {
                         tracing::warn!(scope = SCOPE, "Google Calendar sync pass failed: {error}");
                     },
                 }
@@ -363,12 +398,20 @@ impl GoogleRunner {
                 tokio::pin!(woken);
                 woken.as_mut().enable();
                 waiting.store(true, Ordering::SeqCst);
-                tokio::select! {
-                    () = token.cancelled() => break,
-                    () = tokio::time::sleep(tick) => {}
-                    () = &mut woken => {}
-                }
+                // Read after `idle` is set: a local change that found the task busy is pushed now.
+                let ticked = if owing.load(Ordering::SeqCst) {
+                    false
+                } else {
+                    tokio::select! {
+                        () = token.cancelled() => break,
+                        () = tokio::time::sleep(tick) => true,
+                        () = &mut woken => false,
+                    }
+                };
                 waiting.store(false, Ordering::SeqCst);
+                // The tick, a wake and a focus run the whole pass, which pushes first.
+                let whole = asked.swap(false, Ordering::SeqCst) || ticked;
+                push_only = owing.swap(false, Ordering::SeqCst) && !whole;
             }
         });
         state.running = Some(Running {
@@ -377,6 +420,8 @@ impl GoogleRunner {
             ended,
             wake,
             idle,
+            owed,
+            whole,
         });
     }
 
@@ -389,11 +434,14 @@ impl GoogleRunner {
     /// [`Self::trigger`] at `now`.
     pub fn trigger_at(&self, reason: Trigger, now: Instant) -> Triggered {
         let mut state = lock(&self.state);
-        let Some((wake, idle)) = state
+        let Some((wake, idle, whole)) = state
             .running
             .as_ref()
             .filter(|running| running.alive())
-            .map(|running| (running.wake.clone(), running.idle.clone()))
+            .map(|running| {
+                let (wake, idle) = (running.wake.clone(), running.idle.clone());
+                (wake, idle, running.whole.clone())
+            })
         else {
             return Triggered::NotPolling;
         };
@@ -407,7 +455,26 @@ impl GoogleRunner {
         if !idle.load(Ordering::SeqCst) {
             return Triggered::Busy;
         }
+        whole.store(true, Ordering::SeqCst);
         wake.notify_waiters();
+        Triggered::Pass
+    }
+
+    /// `scheduleGoogleCalendarSourceSync` after a local change: the polling task pushes what the
+    /// change queued now, or right after the pass it runs, which coalesces a burst of changes into
+    /// one push. No cooldown, and none moved. With no task polling (no account connected here)
+    /// nothing is scheduled; the change stays queued for the next pass.
+    pub fn push_soon(&self) -> Triggered {
+        let state = lock(&self.state);
+        let Some(running) = state.running.as_ref().filter(|running| running.alive()) else {
+            return Triggered::NotPolling;
+        };
+        // Set before `idle` is read; the task reads it after setting `idle`, so one side sees it.
+        running.owed.store(true, Ordering::SeqCst);
+        if !running.idle.load(Ordering::SeqCst) {
+            return Triggered::Busy;
+        }
+        running.wake.notify_waiters();
         Triggered::Pass
     }
 
