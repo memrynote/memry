@@ -176,9 +176,10 @@ final class WidgetSnapshotWriter {
         let exporters = exporters
         let files = files
         let generation = generation
-        // One job on the core queue: every file of a run reads one vault
-        // state, which a core write between two reads would split. A screen's
-        // core calls wait for the whole export.
+        // One job on the core queue: no app write made through the queue (a
+        // screen's core calls wait for the whole export) lands between two
+        // reads of a run. A sync pass writes outside the queue and can land
+        // mid-export; the write after a successful pass repairs the file.
         let changed: [String]
         do {
             changed = try await executor.run {

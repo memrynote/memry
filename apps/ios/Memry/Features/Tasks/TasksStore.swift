@@ -65,7 +65,9 @@ final class TasksStore {
 
     var state: TasksViewState {
         didSet {
-            if state != oldValue { persist() }
+            guard state != oldValue else { return }
+            persist()
+            if state.sort != oldValue.sort || state.filters != oldValue.filters { requestWidgetWrite() }
         }
     }
 
@@ -94,12 +96,16 @@ final class TasksStore {
     private let filler: (any VaultFilling)?
     /// Retries missing attachment downloads after each pass (#3261).
     let attachments: AttachmentRedriver?
-    private let defaults: UserDefaults
+    /// Where the page keeps its view state and manual orders.
+    let defaults: UserDefaults
     private let stateKey: String
     /// The shell's clock, injectable for tests.
     var clock: @Sendable () -> Date = { Date() }
     /// Calendar `weekStartDay`: 0 Sunday, 1 Monday (desktop's default).
     var weekStartsOn: UInt32 = 1
+    /// Asks the open vault's widget writer for a write: the Tasks widget
+    /// draws the page's sort, filters and manual order.
+    var requestWidgetWrite: @MainActor () -> Void = { WidgetSnapshotWriter.current?.request() }
 
     init(
         core: any TasksProtocol,
@@ -114,9 +120,8 @@ final class TasksStore {
         attachments = filler.map { AttachmentRedriver(filler: $0) }
         self.defaults = defaults
         self.vaultId = vaultId
-        stateKey = "tasks-view-state.\(vaultId)"
-        if let data = defaults.data(forKey: stateKey),
-           let saved = try? JSONDecoder().decode(TasksViewState.self, from: data) {
+        stateKey = TasksViewState.key(vaultId: vaultId)
+        if let saved = TasksViewState.saved(vaultId: vaultId, defaults: defaults) {
             state = saved
             restoredState = true
         } else {
@@ -176,14 +181,7 @@ final class TasksStore {
     /// Asks the core for the current tab/scope/filter/sort.
     func query() async throws {
         let core = core
-        let query = TaskViewQuery(
-            tab: state.tab.rawValue,
-            projectId: state.projectId,
-            filtersJson: state.filters.json,
-            sortJson: state.sort.json,
-            now: localNow(),
-            weekStartsOn: weekStartsOn
-        )
+        let query = TaskListRules.query(state, now: localNow(), weekStartsOn: weekStartsOn)
         result = try await executor.run { try core.view(query: query) }
     }
 

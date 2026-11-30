@@ -9,8 +9,9 @@ import Testing
 
 private func list(rows: [String], overdue: Int = 0, done: [String] = []) -> TasksSnapshot.List {
     TasksSnapshot.List(
-        rows: rows, overdue: overdue, openCount: rows.count, done: done, doneCount: done.count,
-        total: rows.count + done.count
+        rows: rows, overdue: overdue,
+        headers: overdue > 0 ? [TasksSnapshot.Header(row: 0, title: "Overdue", isOverdue: true, isContent: false)] : [],
+        openCount: rows.count, done: done, doneCount: done.count, total: rows.count + done.count
     )
 }
 
@@ -46,8 +47,10 @@ struct TasksSnapshotTests {
     func schemaOne() throws {
         let group = try TemporaryGroup()
         let schemaOne = ##"{"days":[{"date":"2027-01-15","lists":{"today":{"done":["t2"],"doneCount":1,"##
+            + ##""headers":[{"isContent":false,"isOverdue":true,"row":0,"title":"Overdue"}],"##
             + ##""openCount":1,"overdue":1,"rows":["t1"],"total":2}}}],"##
-            + ##""lists":{"all":{"done":[],"doneCount":0,"openCount":1,"overdue":0,"rows":["t1"],"total":1}},"##
+            + ##""lists":{"all":{"done":[],"doneCount":0,"headers":[],"openCount":1,"overdue":0,"rows":["t1"],"##
+            + ##""total":1}},"##
             + ##""schema":1,"tasks":{"t1":{"dueDate":"2027-01-14","dueTime":"09:30","hasOpenSubtasks":true,"##
             + ##""isDone":false,"isRepeating":true,"path":["Home","Plan"],"priority":2,"projectColor":"#ff0000","##
             + ##""projectId":"p","title":"Call"},"t2":{"hasOpenSubtasks":false,"isDone":true,"isRepeating":false,"##

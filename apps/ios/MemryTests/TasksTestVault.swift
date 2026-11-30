@@ -32,6 +32,8 @@ struct TasksTestVault {
     let vault: Vault
     let tasks: Tasks
     let store: TasksStore
+    /// The store's defaults suite, which the Tasks widget exporter reads.
+    let defaultsSuite = "tasks-test-\(UUID().uuidString)"
 
     /// Wednesday 2026-01-14 12:00 local, the vectors' reference day.
     nonisolated static let referenceNow: Date = {
@@ -49,7 +51,7 @@ struct TasksTestVault {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         vault = try Vault.open(vaultId: "vault-test", directory: directory.path)
         tasks = try vault.tasks(store: TaskTestKeychain())
-        let defaults = UserDefaults(suiteName: "tasks-test-\(UUID().uuidString)") ?? .standard
+        let defaults = UserDefaults(suiteName: defaultsSuite) ?? .standard
         store = TasksStore(core: tasks, filler: filler, vaultId: "vault-test", defaults: defaults)
         store.clock = { TasksTestVault.referenceNow }
     }

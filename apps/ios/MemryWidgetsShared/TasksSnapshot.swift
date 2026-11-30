@@ -54,12 +54,26 @@ struct TasksSnapshot: WidgetSnapshotFile, Equatable {
     /// Days the file covers, starting with the day it was written.
     static let dayCount = 7
 
+    /// A section header the page draws over an open row.
+    struct Header: Codable, Equatable, Sendable {
+        /// The index in `rows` the header sits over.
+        var row: Int
+        var title: String
+        /// The Overdue header, drawn in the overdue tone.
+        var isOverdue: Bool
+        /// The title is vault text (a project, status, folder or note name).
+        /// Absent with the content switch off.
+        var isContent: Bool
+    }
+
     /// One list as the page shows it.
     struct List: Codable, Equatable, Sendable {
-        /// Open task ids in the core's order, at most `rowLimit`.
+        /// Open task ids in the page's order, at most `rowLimit`.
         var rows: [String]
         /// How many leading `rows` sit under the Overdue header.
         var overdue: Int
+        /// The page's section headers over `rows`, top to bottom.
+        var headers: [Header] = []
         var openCount: Int
         /// Done task ids, at most `rowLimit`.
         var done: [String]

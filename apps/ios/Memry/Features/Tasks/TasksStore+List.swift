@@ -5,7 +5,8 @@ import SwiftUI
 // TP040 / TP050. What the task list draws and the writes it makes, built on
 // the core's page answer (`store.result`): which rows, in which sections,
 // under which headers. The core decides membership, order and grouping (D5);
-// this file only lays its answer out the way desktop's
+// `TaskListRules.sections` (shared with the Tasks widget) and this file only
+// lay its answer out the way desktop's
 // `virtualized-all-tasks-view.tsx` and `lib/virtual-list-utils.ts` do:
 //
 // - top-level rows only, each followed by its subtasks two levels deep
@@ -52,94 +53,33 @@ enum TaskListEmptyState: Equatable {
 extension TasksStore {
     // MARK: Layout
 
-    /// The list's sections for the current page answer.
     /// This vault's manual orders.
-    var listOrders: TaskListOrders { TaskListOrders(vaultId: vaultId) }
+    var listOrders: TaskListOrders { TaskListOrders(defaults: defaults, vaultId: vaultId) }
 
+    /// The list's sections for the current page answer (`TaskListRules.sections`),
+    /// with rows: subtasks under their parent off a date window, none while
+    /// collapsed.
     func listSections(orders: TaskListOrders? = nil) -> [TaskListSection] {
-        let orders = orders ?? listOrders
         guard let result else { return [] }
         _ = scratch[Self.orderRevisionKey]
-        let topLevel = listRowIds(result.taskIds)
-        var sections: [TaskListSection] = []
-        if result.groups.isEmpty {
-            sections += flatSections(topLevel, orders: orders)
-        } else {
-            let visible = Set(topLevel)
-            let filled = result.groups.filter { $0.taskIds.contains(where: visible.contains) }
-            for group in result.groups {
-                let ids = group.taskIds.filter(visible.contains)
-                // A lone group that is the view itself (Tomorrow's "Tomorrow")
-                // gets no header: the title already says it (goal rule 4).
-                let restatesView = filled.count == 1 && filled.first?.key == group.key
-                    && group.key == state.tab.rawValue
-                let title = restatesView ? nil : group.labelKey.map(TasksCopy.groupLabel) ?? group.name ?? group.key
-                sections.append(section(
-                    id: group.key,
-                    kind: .group,
-                    title: title,
-                    color: group.color,
-                    ids: ids,
-                    bucket: TaskDueBucket(groupKey: group.key, sortField: state.sort.field),
-                    orders: orders
-                ))
-            }
-        }
-        let done = listRowIds(result.doneIds)
-        if !done.isEmpty {
-            sections.append(section(
-                id: "done", kind: .done, title: TasksCopy.completedGroup, color: nil, ids: done, bucket: nil,
-                orders: orders
-            ))
-        }
-        return sections
-    }
-
-    private func flatSections(_ ids: [String], orders: TaskListOrders) -> [TaskListSection] {
-        let overdue = Array(ids.prefix(TaskListRules.leadingOverdue(ids, tab: state.tab, items: items, today: today())))
-        let rest = Array(ids.dropFirst(overdue.count))
-        var sections: [TaskListSection] = []
-        if !overdue.isEmpty {
-            sections.append(section(
-                id: "overdue", kind: .overdue, title: TasksCopy.overdueGroup, color: nil,
-                ids: overdue, bucket: nil, orders: orders
-            ))
-        }
-        if !rest.isEmpty {
-            // Under an Overdue header the rest of the view gets its own name
-            // ("Today 4", artboard 01); alone it needs none.
-            let title = overdue.isEmpty ? nil : TasksCopy.tabTitle(state.tab)
-            sections.append(section(
-                id: "flat", kind: .flat, title: title, color: nil, ids: rest, bucket: nil, orders: orders
-            ))
-        }
-        return sections
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    private func section(
-        id: String,
-        kind: TaskListSection.Kind,
-        title: String?,
-        color: String?,
-        ids: [String],
-        bucket: TaskDueBucket?,
-        orders: TaskListOrders
-    ) -> TaskListSection {
-        let collapsed = title != nil && state.collapsedGroups.contains(id)
-        let ordered = orders.ordered(ids, section: id)
-        return TaskListSection(
-            id: id,
-            kind: kind,
-            title: title,
-            color: color,
-            count: ids.count,
-            isCollapsed: collapsed,
-            dropBucket: bucket,
-            rows: collapsed ? [] : ordered.flatMap { id in
-                isDateWindow ? [TaskListRow(id: id, depth: 0)] : treeRows(id)
-            }
+        let layout = TaskListRules.sections(
+            result, view: state, items: items, today: today(), orders: orders ?? listOrders
         )
+        return layout.map { section in
+            let collapsed = section.title != nil && state.collapsedGroups.contains(section.id)
+            return TaskListSection(
+                id: section.id,
+                kind: section.kind,
+                title: section.title,
+                color: section.color,
+                count: section.ids.count,
+                isCollapsed: collapsed,
+                dropBucket: section.dropBucket,
+                rows: collapsed ? [] : section.ids.flatMap { id in
+                    isDateWindow ? [TaskListRow(id: id, depth: 0)] : treeRows(id)
+                }
+            )
+        }
     }
 
     /// Today, Tomorrow and Next 7: the core lists each dated task on its own.
@@ -257,6 +197,7 @@ extension TasksStore {
         (orders ?? listOrders).apply([section.id: order])
         // Redraw from the new order now, not after the write's refresh.
         scratch[Self.orderRevisionKey] = UUID().uuidString
+        requestWidgetWrite()
         let positions = TaskReorder.positions(for: order)
         await perform(nil) { try $0.reorder(ids: order, positions: positions) }
     }

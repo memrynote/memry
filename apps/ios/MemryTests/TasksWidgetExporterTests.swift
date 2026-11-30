@@ -50,7 +50,7 @@ private func writer(
     WidgetSnapshotWriter(
         vault: vault.vault,
         secureStore: keychain,
-        exporters: WidgetSnapshotWriter.exporters,
+        exporters: [WidgetMetaExporter(), TasksWidgetExporter(defaultsSuite: vault.defaultsSuite)],
         files: group.store,
         executor: executor,
         device: { WidgetDeviceSettings(features: .allOn, showContent: showContent) },
@@ -70,13 +70,38 @@ private func context(
     )
 }
 
-/// The open rows the Tasks page draws on `tab`, top to bottom.
+/// The open rows the Tasks page draws on `tab`, top to bottom: every row on a
+/// date window, the top-level ones on All.
 @MainActor
 private func pageRows(_ store: TasksStore, tab: TasksTab) async -> (rows: [String], overdue: Int) {
     await store.update { $0.tab = tab }
     let sections = store.listSections().filter { $0.kind != .done }
     let overdue = sections.first { $0.kind == .overdue || $0.id == "overdue" }?.count ?? 0
-    return (sections.flatMap(\.rows).map(\.id), overdue)
+    return (sections.flatMap(\.rows).filter { $0.depth == 0 }.map(\.id), overdue)
+}
+
+/// The page's section titles on its current tab, by the open row each
+/// section starts at, over its first `rows` rows.
+@MainActor
+private func pageTitles(_ store: TasksStore, rows: Int) -> [Int: String] {
+    var titles: [Int: String] = [:]
+    var start = 0
+    for section in store.listSections() where section.kind != .done {
+        if let title = section.title, section.count >= 1, start < rows { titles[start] = title }
+        start += section.count
+    }
+    return titles
+}
+
+/// The headers a widget list draws, by row.
+private func widgetTitles(_ list: TasksSnapshot.List) -> [Int: String] {
+    Dictionary(list.headers.map { ($0.row, $0.title) }, uniquingKeysWith: { first, _ in first })
+}
+
+/// Counts the widget writes the Tasks page asks for.
+@MainActor
+private final class RequestCounter {
+    var made = 0
 }
 
 @MainActor
@@ -89,7 +114,7 @@ struct TasksWidgetExporterTests {
         let ids = try seed(vault)
         let id = { (key: String) in ids[key] ?? "missing \(key)" }
         let now = TasksTestVault.referenceNow
-        let file = try TasksWidgetExporter().build(context(vault, now: now))
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault, now: now))
 
         #expect(file.days.count == 7)
         #expect(file.days.map(\.date).first == "2026-01-14")
@@ -151,7 +176,7 @@ struct TasksWidgetExporterTests {
         let stamp = try #require(try vault.tasks.all().first { $0.id == done }?.completedAt)
         let now = try Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
 
-        let file = try TasksWidgetExporter().build(context(vault, now: now))
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault, now: now))
         vault.store.clock = { now }
         await vault.store.load()
         await vault.store.update { $0.tab = .today }
@@ -170,6 +195,8 @@ struct TasksWidgetExporterTests {
         let vault = try TasksTestVault()
         defer { try? FileManager.default.removeItem(at: vault.directory) }
         _ = try seed(vault)
+        // Grouped by project, the page's headers name the project.
+        await vault.store.update { $0.sort = TaskSortSpec(field: "project", direction: "asc") }
 
         for showContent in [true, false] {
             let group = try TemporaryGroup()
@@ -177,6 +204,8 @@ struct TasksWidgetExporterTests {
 
             let file = try #require(group.store.read(TasksSnapshot.self).value)
             #expect(file.list(.today, on: "2026-01-14")?.openCount == 5)
+            let all = try #require(file.list(.all, on: "2026-01-14"))
+            #expect(all.headers.contains { $0.title == "Widget Work" && $0.isContent } == showContent)
             let bytes = try group.allBytes()
             for secret in secrets {
                 let found = bytes.range(of: Data(secret.utf8)) != nil
@@ -221,37 +250,95 @@ struct TasksWidgetExporterTests {
         #expect(group.store.read(TasksSnapshot.self).value == nil)
     }
 
-    @Test("every header a list draws is the page's section title over the same row, on all four lists")
+    @Test("each list's headers are the page's section titles over the same rows, on all four lists and seven days")
     func headersMatchThePage() async throws {
         let vault = try TasksTestVault()
         defer { try? FileManager.default.removeItem(at: vault.directory) }
         _ = try seed(vault)
         let now = TasksTestVault.referenceNow
-        let day = TaskDates.key(now)
-        let file = try TasksWidgetExporter().build(context(vault, now: now))
-        await vault.store.load()
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault, now: now))
+        let midnight = Calendar.current.startOfDay(for: now)
 
-        for key in TaskListKey.allCases {
-            let list = try #require(file.list(key, on: day))
-            let page = TasksPage(
-                key: key, today: day, list: list, tasks: file.tasks, vaultId: file.vaultId, showContent: true
-            )
-            await vault.store.update { $0.tab = TasksTab(rawValue: key.rawValue) ?? .all }
-            // The page's titles by the open row each section starts at.
-            var titles: [Int: String] = [:]
-            var start = 0
-            for section in vault.store.listSections() where section.kind != .done {
-                if let title = section.title { titles[start] = title }
-                start += section.rows.filter { $0.depth == 0 }.count
-            }
-            for index in list.rows.indices {
-                guard let header = page.header(before: index) else { continue }
-                #expect(titles[index] == header, "\(key) row \(index)")
-            }
-            if key == .today || key == .next7 {
-                #expect(page.header(before: 0) == TasksCopy.overdueGroup, "\(key)")
+        for (offset, day) in file.days.enumerated() {
+            let date = offset == 0
+                ? now
+                : try #require(Calendar.current.date(byAdding: .day, value: offset, to: midnight))
+            vault.store.clock = { date }
+            await vault.store.load()
+            for key in TaskListKey.allCases where key.isDaily || offset == 0 {
+                let list = try #require(file.list(key, on: day.date))
+                await vault.store.update { $0.tab = TasksTab(rawValue: key.rawValue) ?? .all }
+                #expect(widgetTitles(list) == pageTitles(vault.store, rows: list.rows.count), "\(day.date) \(key)")
             }
         }
+        // Next 7 names the rows after Overdue by their due-date group.
+        let next7 = try #require(file.list(.next7, on: TaskDates.key(now)))
+        #expect(next7.headers.map(\.title).prefix(2) == [TasksCopy.overdueGroup, TasksCopy.tabToday])
+    }
+
+    /// The page keeps one sort and filter set for every tab, and a manual order
+    /// per section on this device: the widget reads the ones the page persisted.
+    @Test(
+        "with the page's sort, filter and manual order, all four lists hold the page's rows and headers",
+        arguments: ["priority", "title"]
+    )
+    func rowsFollowThePageView(sort field: String) async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let ids = try seed(vault)
+        let work = try #require(try vault.tasks.all().first { $0.id == ids["urgent"] }?.projectId)
+        let chore = try vault.task("Home chore", project: vault.project("Home"), due: "2026-01-14", priority: 4)
+        let store = vault.store
+        await store.load()
+        await store.update { state in
+            state.sort = TaskSortSpec(field: field, direction: "desc")
+            state.filters.projectIds = [work]
+        }
+        // Each section the page draws, reversed once by hand.
+        var reversed: Set<String> = []
+        for tab in [TasksTab.today, .tomorrow, .next7, .all] {
+            await store.update { $0.tab = tab }
+            for section in store.listSections() where !reversed.contains(section.id) {
+                let top = section.rows.filter { $0.depth == 0 }.map(\.id)
+                guard top.count > 1 else { continue }
+                store.listOrders.apply([section.id: top.reversed()])
+                reversed.insert(section.id)
+            }
+        }
+        #expect(!reversed.isEmpty)
+
+        let now = TasksTestVault.referenceNow
+        let day = TaskDates.key(now)
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault, now: now))
+        for key in TaskListKey.allCases {
+            let list = try #require(file.list(key, on: day))
+            let page = await pageRows(store, tab: TasksTab(rawValue: key.rawValue) ?? .all)
+            #expect(list.rows == page.rows, "\(field) \(key)")
+            #expect(list.overdue == page.overdue, "\(field) \(key) overdue")
+            #expect(!list.rows.contains(chore), "\(field) \(key): the filter hides another project's task")
+            #expect(widgetTitles(list) == pageTitles(store, rows: list.rows.count), "\(field) \(key) headers")
+        }
+    }
+
+    @Test("changing the page's sort, filters or manual order asks for a widget write; a tab switch does not")
+    func pageViewChangesRequestAWrite() async throws {
+        let vault = try TasksTestVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        _ = try seed(vault)
+        let store = vault.store
+        let requests = RequestCounter()
+        store.requestWidgetWrite = { requests.made += 1 }
+        await store.load()
+
+        await store.selectTab(.today)
+        #expect(requests.made == 0)
+        await store.update { $0.sort = TaskSortSpec(field: "title", direction: "asc") }
+        #expect(requests.made == 1)
+        await store.updateFilters { $0.priorities = ["urgent", "high", "medium"] }
+        #expect(requests.made == 2)
+        let section = try #require(store.listSections().first { $0.rows.count > 1 })
+        await store.moveRows(in: section, from: IndexSet(integer: 0), to: section.rows.count)
+        #expect(requests.made == 3)
     }
 
     /// `waits` no-op jobs on the export's core queue, then a completion: the core
@@ -291,7 +378,7 @@ struct TasksWidgetExporterTests {
         _ = try seed(vault)
         let off = WidgetMeta.Features(inbox: true, journal: true, tasks: false, calendar: true)
 
-        let file = try TasksWidgetExporter().build(
+        let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(
             context(vault, now: TasksTestVault.referenceNow, features: off)
         )
 

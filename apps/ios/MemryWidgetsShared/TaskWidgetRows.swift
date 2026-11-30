@@ -82,16 +82,19 @@ struct TaskWidgetRow: View {
     }
 }
 
-/// The header over a run of rows, such as "Overdue".
+/// The header over a run of rows, such as "Overdue". A header naming vault
+/// text (a project) is redacted where titles are.
 struct TaskWidgetSectionHeader: View {
     let title: String
     var color = Tokens.Text.secondary.color
+    var isContent = false
 
     var body: some View {
         Text(title)
             .font(Tokens.Typography.caption.font.weight(.semibold))
             .foregroundStyle(color)
             .lineLimit(1)
+            .privacySensitive(isContent)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -130,8 +133,7 @@ struct TaskWidgetProgressFooter: View {
 }
 
 /// The open rows of a page that fit: the most rows whose height fits, never
-/// smaller text. On Today and Next 7 the leading overdue rows get the Overdue
-/// header and the rows after them the list's, as the page's sections do.
+/// smaller text, under the page's section headers.
 struct TaskWidgetRowStack: View {
     let page: TasksPage
     let limit: Int
@@ -167,14 +169,15 @@ struct TaskWidgetRowStack: View {
         VStack(alignment: .leading, spacing: spacing) {
             // A later column that opens mid-section keeps a header's height,
             // so its rows sit level with the first column's.
-            if isInteractive, offset > 0, page.list.overdue > 0, page.header(before: offset) == nil {
+            if isInteractive, offset > 0, page.header(before: 0) != nil, page.header(before: offset) == nil {
                 TaskWidgetSectionHeader(title: TasksCopy.overdueGroup).hidden().accessibilityHidden(true)
             }
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
                 if isInteractive, let header = page.header(before: offset + index) {
                     TaskWidgetSectionHeader(
-                        title: header,
-                        color: offset + index == 0 ? Tokens.Task.dueOverdue.color : Tokens.Text.secondary.color
+                        title: header.title,
+                        color: header.isOverdue ? Tokens.Task.dueOverdue.color : Tokens.Text.secondary.color,
+                        isContent: header.isContent
                     )
                 }
                 if isInteractive {
@@ -196,16 +199,8 @@ struct TaskWidgetRowStack: View {
 }
 
 extension TasksPage {
-    /// The header over open row `index`, as the page titles its sections:
-    /// Overdue over the leading overdue rows, and on Today "Today" over the
-    /// first row after them; none without overdue rows. Next 7 names no row
-    /// after Overdue: its page splits them into the core's due-date groups
-    /// (Today, Tomorrow, This Week), which the file does not carry.
-    func header(before index: Int) -> String? {
-        let overdue = list.overdue
-        guard overdue > 0 else { return nil }
-        if index == 0 { return TasksCopy.overdueGroup }
-        if index == overdue, key == .today { return key.title }
-        return nil
+    /// The page's section header over open row `index`, if any.
+    func header(before index: Int) -> TasksSnapshot.Header? {
+        list.headers.first { $0.row == index }
     }
 }

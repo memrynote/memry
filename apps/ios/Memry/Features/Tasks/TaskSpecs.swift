@@ -137,4 +137,13 @@ struct TasksViewState: Codable, Equatable, Sendable {
     /// The … menu's "Show completed" off (RD12). Optional so a view state
     /// saved by an older build, which has no such key, still decodes.
     var hidesCompleted: Bool?
+
+    /// Where a vault's view state is kept in the page's defaults.
+    static func key(vaultId: String) -> String { "tasks-view-state.\(vaultId)" }
+
+    /// The view state the page saved for a vault, or nil.
+    static func saved(vaultId: String, defaults: UserDefaults) -> TasksViewState? {
+        guard let data = defaults.data(forKey: key(vaultId: vaultId)) else { return nil }
+        return try? JSONDecoder().decode(TasksViewState.self, from: data)
+    }
 }

@@ -49,9 +49,15 @@ enum TasksWidgetRenderPages {
                 path: index == 6 && showContent ? ["Home", "Plan the trip"] : nil
             )
         }
+        let late = key == .tomorrow ? 0 : min(overdue, open)
         let list = TasksSnapshot.List(
             rows: (0 ..< min(open, rows.count)).map { "t\($0)" },
-            overdue: key == .tomorrow ? 0 : min(overdue, open),
+            overdue: late,
+            headers: late == 0 ? [] : [
+                TasksSnapshot.Header(row: 0, title: TasksCopy.overdueGroup, isOverdue: true, isContent: false)
+            ] + (late < open ? [
+                TasksSnapshot.Header(row: late, title: TasksCopy.tabToday, isOverdue: false, isContent: false)
+            ] : []),
             openCount: open == 12 ? 14 : open,
             done: [],
             doneCount: done,

@@ -5,12 +5,15 @@ import MemryCore
 // on each of seven local days, and for All, laid out with the page's own rules
 // (`TaskListRules`). Each day asks the core with that day as `now`: the real
 // local time on the first, local midnight on the others, so the lists roll
-// over at midnight without the app. Filters and sort are the core's defaults
-// (`nil`), which are the page's defaults; manual drag order is device-local
-// and not applied.
+// over at midnight without the app. Every list takes the sort and filters the
+// page saved (one set for all tabs) and this device's manual order, so the
+// widget lists the page's rows in the page's order. The page's project scope
+// is left out: the widget names a tab, not a project.
 
 struct TasksWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.tasks, WidgetKind.taskProgress]
+    /// The defaults suite the Tasks page keeps its view in; nil is the app's.
+    var defaultsSuite: String?
 
     /// The page's week start (`TasksStore.weekStartsOn`).
     static let weekStartsOn: UInt32 = 1
@@ -25,6 +28,10 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         // With Tasks off the file holds no list: the widget draws module-off.
         guard context.device.features.tasks else { return file }
         let core = try context.vault.tasks(store: context.secureStore)
+        let defaults = defaultsSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        var view = TasksViewState.saved(vaultId: file.vaultId, defaults: defaults) ?? TasksViewState()
+        view.projectId = nil
+        let orders = TaskListOrders(defaults: defaults, vaultId: file.vaultId)
         let all = try core.all()
         let table = TaskTable(
             tasks: all,
@@ -33,15 +40,14 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
         )
         var referenced: Set<String> = []
         func list(_ tab: TasksTab, now: Date) throws -> TasksSnapshot.List {
-            let result = try core.view(query: TaskViewQuery(
-                tab: tab.rawValue,
-                projectId: nil,
-                filtersJson: nil,
-                sortJson: nil,
-                now: TaskDates.localInstant(now),
-                weekStartsOn: Self.weekStartsOn
-            ))
-            let list = table.list(result, tab: tab, today: TaskDates.key(now))
+            view.tab = tab
+            let result = try core.view(
+                query: TaskListRules.query(view, now: TaskDates.localInstant(now), weekStartsOn: Self.weekStartsOn)
+            )
+            let sections = TaskListRules.sections(
+                result, view: view, items: table.items, today: TaskDates.key(now), orders: orders
+            )
+            let list = TasksSnapshot.List(sections, showContent: context.device.showContent)
             referenced.formUnion(list.rows)
             referenced.formUnion(list.done)
             return list
@@ -80,20 +86,6 @@ private struct TaskTable {
         self.showContent = showContent
     }
 
-    func list(_ result: TaskViewResult, tab: TasksTab, today: String) -> TasksSnapshot.List {
-        let open = TaskListRules.rowIds(result.taskIds, tab: tab, items: items)
-        let done = TaskListRules.rowIds(result.doneIds, tab: tab, items: items)
-        let rows = Array(open.prefix(TasksSnapshot.rowLimit))
-        return TasksSnapshot.List(
-            rows: rows,
-            overdue: TaskListRules.leadingOverdue(rows, tab: tab, items: items, today: today),
-            openCount: open.count,
-            done: Array(done.prefix(TasksSnapshot.rowLimit)),
-            doneCount: done.count,
-            total: open.count + done.count
-        )
-    }
-
     func row(_ id: String) -> TasksSnapshot.Row? {
         guard let task = items[id] else { return nil }
         let project = projects[task.projectId]
@@ -109,6 +101,41 @@ private struct TaskTable {
             projectId: task.projectId,
             projectColor: project?.color,
             path: showContent ? TaskListRules.path(task, items: items, projectName: project?.name) : nil
+        )
+    }
+}
+
+private extension TasksSnapshot.List {
+    /// The page's sections as the widget draws them: the open rows top to
+    /// bottom with each titled section's header over its first row, the
+    /// leading Overdue section's count (a flat list's or the due-date sort's
+    /// group), and the Done section. A header naming vault text is left out
+    /// with the content switch off.
+    init(_ sections: [TaskListLayoutSection], showContent: Bool) {
+        let openSections = sections.filter { $0.kind != .done }
+        let open = openSections.flatMap(\.ids)
+        let done = sections.filter { $0.kind == .done }.flatMap(\.ids)
+        let rows = Array(open.prefix(TasksSnapshot.rowLimit))
+        var headers: [TasksSnapshot.Header] = []
+        var start = 0
+        for section in openSections {
+            if let title = section.title, !section.ids.isEmpty, start < rows.count,
+               showContent || !section.titleIsContent {
+                headers.append(TasksSnapshot.Header(
+                    row: start, title: title, isOverdue: section.id == "overdue", isContent: section.titleIsContent
+                ))
+            }
+            start += section.ids.count
+        }
+        let overdue = sections.first.flatMap { $0.id == "overdue" ? $0.ids.count : nil } ?? 0
+        self.init(
+            rows: rows,
+            overdue: min(overdue, rows.count),
+            headers: headers,
+            openCount: open.count,
+            done: Array(done.prefix(TasksSnapshot.rowLimit)),
+            doneCount: done.count,
+            total: open.count + done.count
         )
     }
 }
