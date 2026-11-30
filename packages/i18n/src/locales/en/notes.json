@@ -620,7 +620,7 @@
         "calendarLabel": "Pick a day",
         "confirm": "Move",
         "alreadyHere": "The block is already on this day.",
-        "moved": "Moved to {{day}}",
+        "moved": "Moved to {day}",
         "failed": "Could not move the block"
       }
     },

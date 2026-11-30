@@ -21,8 +21,8 @@ import { getActiveLocale } from '@/lib/active-locale'
 import { addDays, formatDateToISO, getTodayString, parseISODate } from '@/lib/journal-utils'
 
 export interface MoveToJournalPopoverProps {
-  /** The moved block's element; the popover opens beside it. */
-  anchor: RefObject<Element | null>
+  /** Measures the moved block; the popover opens beside it. */
+  anchor: RefObject<{ getBoundingClientRect: () => DOMRect }>
   /** The journal day being edited (`YYYY-MM-DD`); absent in a note. */
   currentJournalDate?: string
   onPick: (date: string) => void
@@ -72,12 +72,11 @@ export function MoveToJournalPopover({
 
   return (
     <Popover open onOpenChange={(open) => !open && onClose()}>
-      {/* oxlint-disable-next-line typescript/no-unsafe-type-assertion -- an Element measures like the HTMLElement Radix types the ref as; it reads only getBoundingClientRect */}
-      <PopoverAnchor virtualRef={anchor as RefObject<HTMLElement>} />
+      <PopoverAnchor virtualRef={anchor} />
       <PopoverContent
         side="bottom"
         align="start"
-        className="w-auto p-0"
+        className="w-[260px] p-0"
         data-test="move-to-journal-popover"
         aria-label={t('editor.blockMenu.moveToJournal.title')}
       >

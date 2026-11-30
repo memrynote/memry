@@ -126,7 +126,7 @@ function removeTopLevelBlock(doc: Y.Doc, text: string): void {
   const index = group.toArray().findIndex((child) => {
     if (!(child instanceof Y.XmlElement)) return false
     const content = child.get(0)
-    return content instanceof Y.XmlElement && content.toString().includes(text)
+    return content instanceof Y.XmlElement && content.toJSON().includes(text)
   })
   expect(index).toBeGreaterThanOrEqual(0)
   group.delete(index, 1)

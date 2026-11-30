@@ -470,36 +470,38 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     }
   }, [date, lifecycle, vaultScope])
 
-  // External update subscriptions
+  // External update subscriptions. No editor holds a day other than the open
+  // one, so its cached entry (the adjacent-day prefetch included) takes main's
+  // write as is: "Move to journal day" writes tomorrow while today is open.
   useEffect(() => {
     const unsubscribeCreated = onJournalEntryCreated((event) => {
-      if (event.date === currentDateRef.current) {
-        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-      }
+      queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
     })
 
     const unsubscribeUpdated = onJournalEntryUpdated((event) => {
+      if (event.date !== currentDateRef.current) {
+        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+        return
+      }
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- journal event payload carries an optional source tag outside the declared event type
       const isExternal = (event as { source?: string }).source === 'external'
 
       if (!isExternal && isSavingRef.current) return
 
-      if (event.date === currentDateRef.current) {
-        if (isExternal) {
-          queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-          setIsDirty(false)
-          pendingContentRef.current = null
-          pendingTagsRef.current = null
-          setExternalUpdateCount((c) => c + 1)
-        } else if (!isDirtyRef.current) {
-          queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-        }
+      if (isExternal) {
+        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+        setIsDirty(false)
+        pendingContentRef.current = null
+        pendingTagsRef.current = null
+        setExternalUpdateCount((c) => c + 1)
+      } else if (!isDirtyRef.current) {
+        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
       }
     })
 
     const unsubscribeDeleted = onJournalEntryDeleted((event) => {
+      queryClient.setQueryData(journalKeys.entry(event.date), null)
       if (event.date === currentDateRef.current) {
-        queryClient.setQueryData(journalKeys.entry(event.date), null)
         setIsDirty(false)
         pendingContentRef.current = null
         pendingTagsRef.current = null

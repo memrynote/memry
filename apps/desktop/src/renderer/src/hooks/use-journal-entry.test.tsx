@@ -353,6 +353,36 @@ describe('useJournalEntry dedicated hook', () => {
     expect(queryClient.getQueryData(['journal', 'entries', '2026-05-10'])).toBeNull()
   })
 
+  it('keeps another day current when main writes it, so opening it shows the write', async () => {
+    // A block moved to tomorrow while today is open: main writes tomorrow, and
+    // the adjacent-day prefetch already cached it as having no entry.
+    let updated: ((event: any) => void) | null = null
+    let deleted: ((event: any) => void) | null = null
+    ;(window.api.onJournalEntryUpdated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+      updated = cb
+      return vi.fn()
+    })
+    ;(window.api.onJournalEntryDeleted as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+      deleted = cb
+      return vi.fn()
+    })
+
+    const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+    await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+    queryClient.setQueryData(['journal', 'entries', '2026-05-11'], null)
+
+    const moved = createMockJournalEntry({ date: '2026-05-11', content: '- [ ] Moved' })
+    act(() => {
+      updated?.({ date: '2026-05-11', entry: moved })
+    })
+    expect(queryClient.getQueryData(['journal', 'entries', '2026-05-11'])).toEqual(moved)
+
+    act(() => {
+      deleted?.({ date: '2026-05-11' })
+    })
+    expect(queryClient.getQueryData(['journal', 'entries', '2026-05-11'])).toBeNull()
+  })
+
   describe('leaving the vault', () => {
     const VAULT_A = '/vaults/a'
     const VAULT_B = '/vaults/b'

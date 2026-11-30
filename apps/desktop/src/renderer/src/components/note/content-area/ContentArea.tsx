@@ -2154,13 +2154,18 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // block names the day, then the same append-before-remove as "Move to".
   const [journalMove, setJournalMove] = useState<{
     blockId: string
-    anchor: { current: Element | null }
+    anchor: { current: { getBoundingClientRect: () => DOMRect } }
   } | null>(null)
 
+  // The anchor looks the block up on every measure: ProseMirror redraws the
+  // block when the side menu closes, and a captured element measures as 0,0.
   const requestJournalMove = useCallback(
     (blockId: string) => {
-      const element = editor.domElement?.querySelector(`[data-id="${CSS.escape(blockId)}"]`) ?? null
-      setJournalMove({ blockId, anchor: { current: element } })
+      const getBoundingClientRect = (): DOMRect =>
+        editor.domElement
+          ?.querySelector(`[data-id="${CSS.escape(blockId)}"]`)
+          ?.getBoundingClientRect() ?? new DOMRect()
+      setJournalMove({ blockId, anchor: { current: { getBoundingClientRect } } })
     },
     [editor]
   )

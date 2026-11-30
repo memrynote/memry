@@ -3,7 +3,8 @@
  *
  * BlockNote's stock drag-handle menu carries two items (Delete, Colors). This
  * one adds the rest of the Notion-shaped set: Turn into, Duplicate, Move to and
- * Comment, plus Cancel item on a checklist item and Move to journal day. It is built ON TOP of the default items rather than replacing them,
+ * Comment, plus Cancel item on a checklist item and Move to journal day. It is
+ * built ON TOP of the default items rather than replacing them,
  * so `RemoveBlockItem` / `BlockColorsItem` keep their behaviour, their markdown
  * round-trip and their `data-test` hooks.
  *
@@ -283,7 +284,7 @@ function CancelChecklistItem() {
   const editor = useBlockNoteEditor<any, any, any>()
   const block = useCurrentBlock()
 
-  if (!block || block.type !== 'checkListItem' || !editor.isEditable) return null
+  if (block?.type !== 'checkListItem' || !editor.isEditable) return null
   const canceled = block.props?.canceled === true
 
   return (
