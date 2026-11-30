@@ -27,7 +27,9 @@
     "settingsUnreadable": "Hindi maililipat ang mga folder habang hindi mabasa ang settings file ng vault (.memry/config.json). Ayusin ang file na iyon, pagkatapos ay subukang muli.",
     "settingsUnreadableDelete": "Hindi mabubura ang mga folder habang hindi mabasa ang settings file ng vault (.memry/config.json). Ayusin ang file na iyon, pagkatapos ay subukang muli.",
     "settingsUnreadableJournalDay": "Hindi makakagawa ng mga araw sa journal habang hindi mabasa ang settings file ng vault (.memry/config.json). Ayusin ang file na iyon, pagkatapos ay subukang muli.",
-    "electronNotImported": "May data ang vault na ito mula sa naunang MemryNote app na hindi pa nailipat, kaya hindi ito mabubuksan dito. Buksan ang MemryNote sa computer kung saan mo ginamit ang naunang app para mailipat nito ang vault, saka kopyahin o i-sync dito ang folder na iyon at buksan itong muli. Kung naka-sync ang vault na ito sa account mo, puwede mong piliin ang Buksan mula sa Memrynote Sync."
+    "electronNotImported": "May data ang vault na ito mula sa naunang MemryNote app na hindi pa nailipat, kaya hindi ito mabubuksan dito. Buksan ang MemryNote sa computer kung saan mo ginamit ang naunang app para mailipat nito ang vault, saka kopyahin o i-sync dito ang folder na iyon at buksan itong muli. Kung naka-sync ang vault na ito sa account mo, puwede mong piliin ang Buksan mula sa Memrynote Sync.",
+    "electronReimportUnavailable": "Hindi ma-import muli ang vault na ito: may mga tala na ito, o wala nang data ang folder nito mula sa naunang MemryNote app. Walang binago.",
+    "electronReimportHeld": "May data na sa app na ito ang vault na ito, kaya hindi ito maaaring i-import muli mula sa folder na ito: maitatago ang data na iyon kapag in-import muli. Mananatili ang iyong mga file at data kung ano sila."
   },
   "note": {
     "notFound": "Hindi mahanap ang talang ito. Baka natanggal na ito.",

@@ -13,7 +13,8 @@
 //! | a tampered partial never replaces the good file               | the whole-file checksum before rename  |
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
 //!
-//! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`.
+//! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`. A file note
+//! pulled on a fresh desktop vault: `attachments_harness/fresh.rs`.
 //! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file.
 
 #![cfg(feature = "harness")]
@@ -22,6 +23,8 @@
 mod device_key;
 #[path = "attachments_harness/events.rs"]
 mod events;
+#[path = "attachments_harness/fresh.rs"]
+mod fresh;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
 #[path = "attachments_harness/landing.rs"]
@@ -32,6 +35,8 @@ mod placement;
 mod replace;
 #[path = "attachments_harness/service.rs"]
 mod service;
+#[path = "vault_env/mod.rs"]
+mod vault_env;
 
 use std::collections::BTreeSet;
 use std::io::{Seek, SeekFrom, Write};

@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Switch } from '@/components/ui/switch'
 import { Check, ExternalLink, Lock, RefreshCw, Sparkles } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { hasActivePaidSync } from '@/lib/paid-sync'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useAuth } from '@/contexts/auth-context'
@@ -475,14 +476,13 @@ export function AccountSettings() {
   const initial = (email ?? 'U').charAt(0).toUpperCase()
   const isSyncActive = syncStatus.status !== 'paused'
   const isToggleDisabled = syncStatus.status === 'syncing' || syncStatus.status === 'offline'
-  // Free plan (or any unpaid account main gated into `local_only`): sync never
-  // connects, so the status row would sit on "Connecting..." forever.
-  const isSyncLocked = billing?.plan === 'free' || syncStatus.status === 'local_only'
-  // Linking asks the plan, not the sync status: Tauri also reports `local_only` for a paid
-  // account whose open vault is local-only, undecided or foreign. Mirrors the server's
-  // linking gate (isPaidSyncEntitlementActive). An unknown plan (loading, offline) offers the
-  // QR, and the server answers 402 to an unpaid account.
-  const linkNeedsPlan = billing !== null && (billing.plan === 'free' || billing.status !== 'active')
+  // The plan decides, not the sync status: Tauri also reports `local_only` for a paid account
+  // whose open vault is local-only, undecided or foreign, and that account keeps the paid
+  // Sync group. Until billing loads, `local_only` decides, as in Electron.
+  const isSyncLocked = billing ? !hasActivePaidSync(billing) : syncStatus.status === 'local_only'
+  // An unknown plan (loading, offline) offers the QR, and the server answers 402 to an
+  // unpaid account.
+  const linkNeedsPlan = billing !== null && !hasActivePaidSync(billing)
   const storageCategoryLabels: Record<string, string> = {
     notes: t('account.storage.categories.notes'),
     attachments: t('account.storage.categories.attachments'),

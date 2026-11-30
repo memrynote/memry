@@ -35,6 +35,8 @@ macro_rules! vault {
             crate::commands::vault_notices::vault_notices_delete_kept,
             crate::commands::vault_notices::vault_notices_list,
             crate::commands::vault_notices::vault_notices_restore_kept,
+            // vault re-import (#6138)
+            crate::commands::vault_reimport::vault_reimport_electron,
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {
