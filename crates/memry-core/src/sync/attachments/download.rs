@@ -20,6 +20,7 @@
 //! (a `Dir` target) or lands it again (a `Path` target).
 
 use std::fs::{self, File};
+use std::future::Future;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::pin::pin;
@@ -30,7 +31,7 @@ use zeroize::Zeroizing;
 use super::presign::UrlWindow;
 use super::resume::{self, ResumePoint, ResumeState};
 use super::transfer::{AttachmentTransfer, TransferError, is_disk_full, now_ms};
-use crate::api::errors::ApiError;
+use crate::api::errors::{ApiError, StorageError};
 use crate::protocol::attachment_manifest::{AttachmentChunkRef, AttachmentManifest};
 use crate::protocol::attachments::{
     AttachmentError, decode_chunk, fetch_chunk_presigned, fetch_chunk_proxied, fetch_manifest,
@@ -80,6 +81,25 @@ impl AttachmentTransfer {
         attachment_id: &str,
         target: DownloadTarget,
     ) -> Result<Downloaded, TransferError> {
+        self.download_landing(attachment_id, target, || async { Ok(true) })
+            .await
+    }
+
+    /// [`Self::download_to_file`], asking `lands` once the bytes are verified
+    /// and right before they appear at the destination (Electron's
+    /// `beforeFileLands`, `attachments.ts:1020-1031`). `false` discards them
+    /// and fails [`TransferError::Superseded`]; an error keeps the verified
+    /// partial, as a failed rename does.
+    pub async fn download_landing<F, Fut>(
+        &self,
+        attachment_id: &str,
+        target: DownloadTarget,
+        lands: F,
+    ) -> Result<Downloaded, TransferError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<bool, StorageError>>,
+    {
         let (manifest, file_key) = fetch_manifest(
             &self.http,
             &self.vault_id,
@@ -123,6 +143,10 @@ impl AttachmentTransfer {
         if hex::encode(landing.whole.finalize()) != manifest.checksum {
             resume::discard(&partial, &state_path);
             return Err(AttachmentError::ChecksumMismatch.into());
+        }
+        if !lands().await? {
+            resume::discard(&partial, &state_path);
+            return Err(TransferError::Superseded);
         }
         fs::rename(&partial, &dest).map_err(io_error)?;
         let _ = fs::remove_file(&state_path);

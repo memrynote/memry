@@ -15,7 +15,7 @@ use memry_core::sync::attachments::backfill::backfill;
 use memry_core::sync::attachments::download::DownloadTarget;
 use memry_core::sync::attachments::outbox::drain_uploads;
 use memry_core::sync::attachments::queue::{self, DownloadRequest, DownloadSource};
-use memry_core::sync::attachments::records::record_downloaded;
+use memry_core::sync::attachments::records::{self, record_downloaded};
 use memry_core::sync::attachments::release::release_due;
 use memry_core::sync::attachments::revival::settle_revived;
 use memry_core::sync::attachments::store::download_failures::{self, FailureReason};
@@ -328,7 +328,8 @@ pub(super) async fn eager_download(inner: &Arc<Inner>, live: &Live, wanted: Atta
 }
 
 /// One download through the queue, and its outcome recorded: the file's record on success, a
-/// failure row (404 `missing`, else `transient`) otherwise. A cleared queue records nothing. A
+/// failure row (404 `missing`, else `transient`) otherwise. A cleared queue records nothing, and a
+/// file note's download its note no longer names only clears its own failure row. A
 /// reference's file is first moved or renamed to what the note's body asks for
 /// ([`placement::settle`]), so the record names where it is.
 async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
@@ -361,6 +362,16 @@ async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
                 })
                 .await
         }
+        Err(error) if matches!(**error, TransferError::Superseded) => {
+            // `SupersededDownloadError` (`sync-attachment-handlers.ts:954-962`): nothing is owed
+            // for these bytes any more; the id the row names now keeps its own marks.
+            tracing::info!(owner_id = %owner, attachment_id = %id, "dropped a download its note no longer names");
+            let (owner, id) = (owner.clone(), id.clone());
+            inner
+                .db
+                .call(move |conn| download_failures::clear(conn, &owner, &id))
+                .await
+        }
         Err(error) => {
             let reason = if is_missing(error) {
                 FailureReason::Missing
@@ -391,6 +402,28 @@ async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
             }
         }
     }
+}
+
+/// Whether a verified download may appear at its destination (`beforeFileLands`): a reference's
+/// always, a file note's own file only while its row still names the attachment.
+pub(super) async fn own_file_lands(
+    inner: Weak<Inner>,
+    own_file: bool,
+    owner: String,
+    id: String,
+) -> Result<bool, StorageError> {
+    if !own_file {
+        return Ok(true);
+    }
+    let Some(inner) = inner.upgrade() else {
+        return Err(StorageError::Failed {
+            what: "attachment sync stopped before the download landed".into(),
+        });
+    };
+    inner
+        .db
+        .call(move |conn| records::own_file_lands(conn, &owner, &id))
+        .await
 }
 
 /// Tells the renderer an attachment of `owner` did not move (`ATTACHMENT_UPLOAD_FAILED`).
