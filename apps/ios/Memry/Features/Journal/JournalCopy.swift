@@ -5,9 +5,10 @@ import Foundation
 // and `inbox.json` `reminder.presets.*`. Where a J-artboard and desktop
 // differ, desktop's wording wins (D1). Literal copy, as the other
 // `*Copy.swift` files are; per-screen additions go in
-// `JournalCopy+<Screen>.swift`.
+// `JournalCopy+<Screen>.swift`. The words the Journal widget shares are in
+// `MemryWidgetsShared/JournalCopy+Shared.swift`.
 
-enum JournalCopy {
+extension JournalCopy {
     static let title = "Journal"
     static let loading = "Opening the journal"
     static let tryAgain = "Try again"
@@ -60,7 +61,6 @@ enum JournalCopy {
 
     // MARK: Placeholders (journal.json `editor.placeholder.*`)
 
-    static let placeholderToday = "What's on your mind today..."
     static let placeholderPast = "Reflect on this day..."
     static let placeholderFuture = "What are you planning..."
 
@@ -85,8 +85,6 @@ enum JournalCopy {
 
     // MARK: Month and Year (journal.json `empty.*`, `count.*`)
 
-    static let noEntry = "No entry"
-    static let notOnThisPhone = "Not on this \(ThisDevice.noun) yet"
     static let daysWithEntries = "days with entries"
     static let charactersWritten = "characters written"
 
@@ -96,14 +94,6 @@ enum JournalCopy {
 
     static func days(_ count: Int) -> String {
         count == 1 ? "1 day" : "\(count) days"
-    }
-
-    static func streak(_ count: Int) -> String {
-        "\(count)-day streak"
-    }
-
-    static func best(_ count: Int) -> String {
-        "best \(count)"
     }
 
     /// Desktop's Year totals: thousands as "318k" (`phaseF…k`).
