@@ -30,8 +30,8 @@ final class CalendarEventKitStore {
     private(set) var events: [String: CalendarExternalEventRecord] = [:]
     private let store = EKEventStore()
     private let defaults: UserDefaults
-    private static let enabledKey = "calendar.eventkit.enabled"
-    private static let calendarsKey = "calendar.eventkit.calendars"
+    nonisolated private static let enabledKey = "calendar.eventkit.enabled"
+    nonisolated private static let calendarsKey = "calendar.eventkit.calendars"
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -79,8 +79,8 @@ final class CalendarEventKitStore {
     /// connected through a synced provider (they start off).
     func reloadCalendars(synced: [CalendarSourceRecord]) {
         guard access == .allowed else { calendars = []; return }
-        let saved = defaults.dictionary(forKey: Self.calendarsKey) as? [String: Bool] ?? [:]
-        let syncedTitles = Set(synced.filter { $0.provider == "google" || $0.provider == "caldav" }.map { $0.title.lowercased() })
+        let saved = Self.savedSwitches(defaults)
+        let syncedTitles = Self.syncedTitles(synced)
         calendars = store.calendars(for: .event).map { calendar in
             let duplicate = syncedTitles.contains(calendar.title.lowercased())
             return LocalCalendar(
@@ -110,29 +110,68 @@ final class CalendarEventKitStore {
         guard !enabled.isEmpty else { return [] }
         let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
         return store.events(matching: predicate).map { event in
-            let id = "eventkit:\(event.calendarItemIdentifier):\(Int(event.startDate.timeIntervalSince1970))"
+            let id = Self.itemId(event)
             events[id] = record(event, id: id)
-            let color = event.calendar.cgColor.flatMap(Self.hex)
-            return CalendarItem(
-                projectionId: "external_event:\(id)",
-                sourceType: "external_event",
-                sourceId: id,
-                title: event.title ?? "",
-                descriptionPreview: event.notes.map { String($0.prefix(280)) },
-                startAt: CalendarDates.iso(event.startDate),
-                endAt: CalendarDates.iso(event.endDate),
-                isAllDay: event.isAllDay,
-                timezone: event.timeZone?.identifier ?? zone,
-                visualType: "external_event",
-                editability: CalendarEditability(canMove: false, canResize: false, canEditText: false, canDelete: false),
-                source: CalendarItemSource(
-                    provider: "apple-eventkit", calendarSourceId: "eventkit:\(event.calendar.calendarIdentifier)",
-                    title: event.calendar.title, color: color, kind: "calendar", isMemryManaged: false
-                ),
-                binding: nil, snoozeOffsetMinutes: nil, color: nil, displayColor: color,
-                noteId: nil, anchorId: nil, isTriggered: nil
-            )
+            return Self.item(event, id: id, zone: zone)
         }
+    }
+
+    /// The window's events for the widget snapshot, read off the main actor
+    /// with the switches as this device saved them. A launch that has not
+    /// loaded `calendars` yet (a background write) still leaves out a
+    /// calendar turned off, or one that starts off as a duplicate of a
+    /// synced calendar.
+    nonisolated static func savedItems(
+        from: Date, to: Date, zone: String, synced: [CalendarSourceRecord], defaults: UserDefaults = .standard
+    ) -> [CalendarItem] {
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess, defaults.bool(forKey: enabledKey)
+        else { return [] }
+        let store = EKEventStore()
+        let saved = savedSwitches(defaults)
+        let syncedTitles = syncedTitles(synced)
+        let enabled = store.calendars(for: .event).filter { calendar in
+            saved[calendar.calendarIdentifier] ?? !syncedTitles.contains(calendar.title.lowercased())
+        }
+        guard !enabled.isEmpty else { return [] }
+        let predicate = store.predicateForEvents(withStart: from, end: to, calendars: enabled)
+        return store.events(matching: predicate).map { item($0, id: itemId($0), zone: zone) }
+    }
+
+    nonisolated private static func savedSwitches(_ defaults: UserDefaults) -> [String: Bool] {
+        defaults.dictionary(forKey: calendarsKey) as? [String: Bool] ?? [:]
+    }
+
+    /// The titles of calendars connected through Google or CalDAV: a
+    /// calendar of this iPhone with one of them starts off.
+    nonisolated private static func syncedTitles(_ synced: [CalendarSourceRecord]) -> Set<String> {
+        Set(synced.filter { $0.provider == "google" || $0.provider == "caldav" }.map { $0.title.lowercased() })
+    }
+
+    nonisolated private static func itemId(_ event: EKEvent) -> String {
+        "eventkit:\(event.calendarItemIdentifier):\(Int(event.startDate.timeIntervalSince1970))"
+    }
+
+    nonisolated private static func item(_ event: EKEvent, id: String, zone: String) -> CalendarItem {
+        let color = event.calendar.cgColor.flatMap(hex)
+        return CalendarItem(
+            projectionId: "external_event:\(id)",
+            sourceType: "external_event",
+            sourceId: id,
+            title: event.title ?? "",
+            descriptionPreview: event.notes.map { String($0.prefix(280)) },
+            startAt: CalendarDates.iso(event.startDate),
+            endAt: CalendarDates.iso(event.endDate),
+            isAllDay: event.isAllDay,
+            timezone: event.timeZone?.identifier ?? zone,
+            visualType: "external_event",
+            editability: CalendarEditability(canMove: false, canResize: false, canEditText: false, canDelete: false),
+            source: CalendarItemSource(
+                provider: "apple-eventkit", calendarSourceId: "eventkit:\(event.calendar.calendarIdentifier)",
+                title: event.calendar.title, color: color, kind: "calendar", isMemryManaged: false
+            ),
+            binding: nil, snoozeOffsetMinutes: nil, color: nil, displayColor: color,
+            noteId: nil, anchorId: nil, isTriggered: nil
+        )
     }
 
     func record(_ id: String) -> CalendarExternalEventRecord? { events[id] }
@@ -152,7 +191,7 @@ final class CalendarEventKitStore {
         )
     }
 
-    private static func hex(_ color: CGColor) -> String? {
+    nonisolated private static func hex(_ color: CGColor) -> String? {
         guard let rgb = color.converted(to: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil),
               let parts = rgb.components, parts.count >= 3 else { return nil }
         return String(format: "#%02x%02x%02x", Int(parts[0] * 255), Int(parts[1] * 255), Int(parts[2] * 255))

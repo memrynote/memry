@@ -4,7 +4,7 @@ import Foundation
 // (`packages/i18n/src/locales/en/calendar.json`, the `calendar` block of
 // `settings.json`). Literals, as the Tasks and Inbox copy are (spec-defect 98).
 
-enum CalendarCopy {
+extension CalendarCopy {
     static let title = "Calendar"
     static let yearHint = "tap a day to peek, a month to open"
 
@@ -20,7 +20,6 @@ enum CalendarCopy {
         }
     }
 
-    static let today = "Today"
     static let goToDate = "Go to date…"
     static let calendarSettings = "Calendar settings"
     static let titleMenuHint = "Switch the view or jump to a date"
@@ -79,10 +78,8 @@ enum CalendarCopy {
 
     // MARK: Time
 
-    static let allDay = "All day"
     static let allDayLower = "all-day"
     static let noon = "Noon"
-    static let noEvents = "No events"
     static let loading = "Loading calendar…"
     static let newEvent = "New Event"
 

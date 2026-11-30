@@ -86,21 +86,35 @@ final class CalendarStore {
     var nowMs: Int64 { Int64(clock().timeIntervalSince1970 * 1000) }
 
     /// Imported calendars the filter sheet lists (`kind 'calendar'`, not managed).
-    var importedSources: [CalendarSourceRecord] {
-        sources.filter { $0.kind == "calendar" && !$0.isMemryManaged }
-    }
+    var importedSources: [CalendarSourceRecord] { Self.importedSources(sources) }
 
-    var selectedImportedSourceIds: [String] {
-        CalendarSourceSelection.selected(
-            stored: state.importedSourceIds,
-            sources: importedSources.map { .init(id: $0.id, isSelected: $0.isSelected) }
-        )
-    }
+    var selectedImportedSourceIds: [String] { Self.selectedImportedSourceIds(state, sources: sources) }
 
     /// `filterItems` (`pages/calendar.tsx`).
     func visible(_ items: [CalendarItem]) -> [CalendarItem] {
+        Self.visible(items, state: state, sources: sources)
+    }
+
+    nonisolated static func importedSources(_ sources: [CalendarSourceRecord]) -> [CalendarSourceRecord] {
+        sources.filter { $0.kind == "calendar" && !$0.isMemryManaged }
+    }
+
+    nonisolated static func selectedImportedSourceIds(
+        _ state: CalendarViewState, sources: [CalendarSourceRecord]
+    ) -> [String] {
+        CalendarSourceSelection.selected(
+            stored: state.importedSourceIds,
+            sources: importedSources(sources).map { .init(id: $0.id, isSelected: $0.isSelected) }
+        )
+    }
+
+    /// The items the user's type and source switches show. The Up Next
+    /// widget's exporter applies it too, off the main actor.
+    nonisolated static func visible(
+        _ items: [CalendarItem], state: CalendarViewState, sources: [CalendarSourceRecord]
+    ) -> [CalendarItem] {
         let types = Set(state.visualTypes.map(\.rawValue))
-        let selected = Set(selectedImportedSourceIds)
+        let selected = Set(selectedImportedSourceIds(state, sources: sources))
         return items.filter { item in
             guard types.contains(item.visualType) else { return false }
             let imported = item.source.provider != nil && !item.source.isMemryManaged
@@ -150,14 +164,7 @@ final class CalendarStore {
                 to: CalendarDates.date(window.endAt) ?? clock(),
                 zone: zone.identifier
             )
-            let merged = local.isEmpty ? items : (items + local).sorted { $0.startAt < $1.startAt }
-            // Every list keys its rows by `projectionId`; a repeat would make
-            // SwiftUI's diff undefined, so the first one wins.
-            var seen = Set<String>()
-            let unique = merged.filter { seen.insert($0.projectionId).inserted }
-            if unique.count != merged.count {
-                Log.core.fault("calendar range repeated a projection id", .count(merged.count - unique.count))
-            }
+            let unique = Self.merged(items, local: local)
             windows[window] = unique
             Log.core.debug("a calendar window was read", .count(unique.count))
             touch(window)
@@ -165,6 +172,19 @@ final class CalendarStore {
         } catch {
             report(error)
         }
+    }
+
+    /// The core's items and this iPhone's, by start. Every list keys its rows
+    /// by `projectionId`; a repeat would make SwiftUI's diff undefined, so
+    /// the first one wins.
+    nonisolated static func merged(_ items: [CalendarItem], local: [CalendarItem]) -> [CalendarItem] {
+        let merged = local.isEmpty ? items : (items + local).sorted { $0.startAt < $1.startAt }
+        var seen = Set<String>()
+        let unique = merged.filter { seen.insert($0.projectionId).inserted }
+        if unique.count != merged.count {
+            Log.core.fault("calendar range repeated a projection id", .count(merged.count - unique.count))
+        }
+        return unique
     }
 
     func refreshAllWindows() async {
@@ -209,6 +229,14 @@ final class CalendarStore {
     }
 
     func rangeRequest(_ window: CalendarWindow, includeUnselected: Bool = true) -> CalendarRangeRequest {
+        Self.rangeRequest(
+            window, state: state, showNotesOnCalendar: showNotesOnCalendar, includeUnselected: includeUnselected
+        )
+    }
+
+    nonisolated static func rangeRequest(
+        _ window: CalendarWindow, state: CalendarViewState, showNotesOnCalendar: Bool, includeUnselected: Bool = true
+    ) -> CalendarRangeRequest {
         // Desktop's page asks with `includeUnselectedSources: true` and filters
         // by its own selection (`filterItems`).
         CalendarRangeRequest(
