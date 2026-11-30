@@ -16,8 +16,8 @@ import UniformTypeIdentifiers
 
 /// Where an attachment's bytes come from: the paperclip menu and the
 /// catalog's media rows. `scan` opens Lens (`LensFlowSheet`) and `scanText`
-/// the Scan text sheet (`LiveTextScannerSheet`), whose text goes in at the
-/// caret rather than as an attachment.
+/// the system's camera input in the caret's block, whose text goes in at
+/// the caret rather than as an attachment (`EditorSession.startCameraScan`).
 enum EditorAttachmentSource: Equatable, Sendable {
     case photos
     case videos

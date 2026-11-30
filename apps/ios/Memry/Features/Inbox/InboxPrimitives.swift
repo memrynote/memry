@@ -6,24 +6,6 @@ import SwiftUI
 // Today / Yesterday / Older grouping. The formatting is plain functions over
 // `InboxItemRecord` so a unit test can assert what a row says.
 
-/// The SF Symbol for a capture type (desktop `InboxTypeIcon`'s lucide set).
-enum InboxTypeGlyph {
-    static func symbol(_ type: String) -> String {
-        switch type {
-        case "link": "link"
-        case "note": "doc.text"
-        case "image": "photo"
-        case "voice": "mic"
-        case "video": "video"
-        case "clip": "scissors"
-        case "pdf": "doc.richtext"
-        case "social": "at"
-        case "reminder": "bell"
-        default: "doc.text"
-        }
-    }
-}
-
 /// The row's leading glyph: bare, coloured per type, in a 24pt lane.
 struct InboxTypeIcon: View {
     let type: String

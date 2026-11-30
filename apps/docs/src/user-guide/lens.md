@@ -5,22 +5,22 @@ Paper notes, receipts, whiteboards and printed pages hold text that search canno
 Lens has two tools:
 
 - **Scan document** captures one or more pages and saves them as a searchable PDF, as images, as text, or as a PDF with its text below it.
-- **Scan text** reads text live through the camera and puts it where you are typing.
+- **Scan text** opens iOS's own camera text input, which types what the camera reads where you are typing.
 
 Lens is in the iPhone and iPad app only. The desktop app has no Lens, but it opens the PDFs and images Lens saves, and it searches their text (see [Text in PDFs and images](/user-guide/search#text-in-pdfs-and-images)).
 
 ## Where to start a scan
 
-| Where                                                                                                                | Scan document saves to                                                                          | Scan text puts its text                        |
-| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| In a note or journal day: the paperclip in the keyboard toolbar, the **+** (Insert a block) panel, or the slash menu | The page you are editing                                                                        | At the cursor                                  |
-| The edit menu at the cursor in a note or journal day                                                                 | Not offered                                                                                     | At the cursor, through iOS's own **Scan Text** |
-| Quick Capture                                                                                                        | Where the selected chip files: Inbox or Task to the Inbox, Note to a new note, Journal to today | Into the Quick Capture draft                   |
-| The Inbox composer's paperclip                                                                                       | The Inbox                                                                                       | Into the composer field, unsent                |
-| The **+** menu in Notes                                                                                              | A new note in the folder you are viewing                                                        | Straight into a new note                       |
-| The **…** menu of a journal day                                                                                      | That day                                                                                        | Straight into that day                         |
-| <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>D</kbd> on iPad with a keyboard                                                       | The Inbox, or a new note when the Inbox is turned off                                           | Not offered                                    |
-| <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> on iPad with a keyboard                                                       | Not offered                                                                                     | Into the Quick Capture draft                   |
+| Where                                                                                                                | Scan document saves to                                                                          | Scan text puts its text                       |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| In a note or journal day: the paperclip in the keyboard toolbar, the **+** (Insert a block) panel, or the slash menu | The page you are editing                                                                        | At the cursor                                 |
+| The edit menu at the cursor in a note or journal day                                                                 | Not offered                                                                                     | At the cursor                                 |
+| Quick Capture                                                                                                        | Where the selected chip files: Inbox or Task to the Inbox, Note to a new note, Journal to today | Into the Quick Capture draft, unsent          |
+| The Inbox composer's paperclip                                                                                       | The Inbox                                                                                       | Into the composer field, unsent               |
+| The **+** menu in Notes                                                                                              | A new note in the folder you are viewing                                                        | Into a new note in the folder you are viewing |
+| The **…** menu of a journal day                                                                                      | That day                                                                                        | At the end of that day                        |
+| <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>D</kbd> on iPad with a keyboard                                                       | The Inbox, or a new note when the Inbox is turned off                                           | Not offered                                   |
+| <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> on iPad with a keyboard                                                       | Not offered                                                                                     | Into a new note                               |
 
 The table shows where a document scan starts. You can choose another destination before you save it (see [Choose where it goes](#choose-where-it-goes)).
 
@@ -89,28 +89,21 @@ If a save fails, Lens shows why and keeps the pages in **Review scan** so you ca
 
 ## Scan text
 
-Scan text reads printed or handwritten text through the live camera, without taking a photo.
+Scan text uses iOS's own camera text input. It reads printed or handwritten text through the live camera and types it where your cursor is, without taking a photo.
 
-1. Start **Scan text** from one of the places in the table.
-2. Point the camera at the text. **Live preview** shows the text the camera reads now.
-3. Tap **Capture** to keep it. Tap a line in the camera view to keep only that line. Move to more text and tap **Append** to add it below.
-4. Edit the text in **Captured text** if you need to. **Clear** empties it.
-5. Tap **Insert**.
+1. Start **Scan text** from one of the places in the table. The camera opens over the keyboard.
+2. Point the camera at the text. The text the camera reads shows at the cursor as a preview.
+3. Tap **Insert** to keep it, or close the camera to discard it.
 
-When you tap **Insert** before you capture anything, Lens inserts the text in the live preview.
+Nothing is saved until you tap **Insert**. When you close the camera, switch apps, or move the cursor while the camera is open, the page stays as it was.
 
-In a note or a journal day, the text goes in at the cursor. A single paragraph replaces the selected text. Several paragraphs go in as paragraphs after the block. One undo removes all of it.
+In a note or a journal day, one line goes in at the cursor. Several lines start at the cursor in an empty line, and go after the line when it holds text. Each line becomes its own paragraph, as plain text: a line that starts with `-` or `#` is not turned into a list or a heading. One undo removes all of it, and anything you typed before the scan stays.
 
-From the Notes **+** menu or a journal day's **…** menu, the text saves as text, the same as **Text only (OCR)**. If that save fails, the text goes into Quick Capture instead, so it is not lost.
+The Notes **+** menu and <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> make a new note and open the camera in it. A journal day's **…** menu opens the camera at the end of that day. On a day with no entry, opening the camera starts the day's entry with an empty line. If you close the camera without tapping **Insert**, the empty line goes away, but the day keeps an empty entry. In Quick Capture and the Inbox composer, the text goes into the field, unsent, so you can edit it first. The Inbox composer joins the lines into one.
 
-### Devices that cannot scan live text
+### When Scan text is not offered
 
-Scan text needs a camera that supports Live Text. The iOS Simulator and older devices have none.
-
-- The Quick Capture button, the Inbox composer, the Notes **+** menu, the journal day menu and <kbd>⇧</kbd>+<kbd>⌘</kbd>+<kbd>T</kbd> hide **Scan text** on those devices.
-- In a note or journal day, **Scan text** still shows. It opens a notice that live scanning is unavailable, with **Choose photo for OCR**. That opens Lens on your photo library, so you can pick a photo and save its text with **Text only (OCR)**.
-
-When camera access is off, Scan text offers **Open Settings**. When a device profile or Screen Time blocks the camera, it says so and offers no switch.
+Scan text needs a camera that supports Live Text, and camera access turned on. On a device without one, such as the iOS Simulator, and when camera access is off or blocked by a device profile or Screen Time, **Scan text** does not show anywhere. iOS offers it only at a cursor, so it also hides while text is selected. A journal day's **…** menu shows it only once that day's text is on your iPhone or iPad. When the day's text has not downloaded yet, wait for it or download it, then try again. To read text from a photo instead, use **Scan document** with **Choose from Photos** and **Text only (OCR)**.
 
 ## Text in attachments you already have
 

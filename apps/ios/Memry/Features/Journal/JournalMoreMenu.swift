@@ -26,6 +26,8 @@ struct JournalMoreMenu: View {
     let backlinks: BacklinksViewModel?
     /// Opens a backlink: a day in place, a note pushed.
     let open: (NoteRoute) -> Void
+    /// Scan text into the day at its end (#6120); `nil` hides it.
+    var scanText: (() -> Void)?
 
     @Environment(JournalRouter.self) private var router
     @Environment(\.journalTasks) private var tasks
@@ -70,19 +72,17 @@ struct JournalMoreMenu: View {
                 }
                 .accessibilityIdentifier("journal.more.reminder")
             }
-            if let openLens {
-                // Lens (#5981): a scan saved to the day shown, by its date.
-                Section {
+            // Lens (#5981): a scan saved to the day shown, by its date.
+            Section {
+                if let openLens {
                     Button(LensEntryCopy.scanDocument, systemImage: LensEntryCopy.scanDocumentSymbol) {
                         openLens(.document(.journal(date: date), from: .journal))
                     }
                     .accessibilityIdentifier("journal.more.scanDocument")
-                    if LensEntryAvailability.liveText {
-                        Button(LensEntryCopy.scanText, systemImage: LensEntryCopy.scanTextSymbol) {
-                            openLens(.text(.save(.journal(date: date)), from: .journal))
-                        }
+                }
+                if let scanText {
+                    Button(LensEntryCopy.scanText, systemImage: LensEntryCopy.scanTextSymbol, action: scanText)
                         .accessibilityIdentifier("journal.more.scanText")
-                    }
                 }
             }
             if entryId != nil {

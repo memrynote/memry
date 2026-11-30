@@ -12,9 +12,9 @@ struct QuickCaptureSheet: View {
     /// Owned by the presenter's `QuickCapture`, so it outlives this sheet.
     @Bindable var draft: CaptureDraft
     let captured: (CaptureReceipt) -> Void
-    /// Lens (#5981): the presenter closes this sheet and opens the scan with
-    /// the picked chip. `nil` hides the scan buttons.
-    var scan: ((LensScanKind, CaptureKind) -> Void)?
+    /// Lens (#5981): the presenter closes this sheet and opens Scan document
+    /// with the picked chip. `nil` hides its button.
+    var scan: ((CaptureKind) -> Void)?
 
     @FocusState private var focused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -58,12 +58,15 @@ struct QuickCaptureSheet: View {
                 }
                 if let scan {
                     scanButton(LensEntryCopy.scanDocument, LensEntryCopy.scanDocumentSymbol, id: "document") {
-                        scan(.document, kind)
+                        scan(kind)
                     }
-                    if LensEntryAvailability.liveText {
-                        scanButton(LensEntryCopy.scanText, LensEntryCopy.scanTextSymbol, id: "text") {
-                            scan(.text, kind)
-                        }
+                }
+                // The system's camera input types into the draft, unsent (#6120).
+                if CameraTextCapture.isAvailable {
+                    scanButton(LensEntryCopy.scanText, LensEntryCopy.scanTextSymbol, id: "text") {
+                        let wasFocused = focused
+                        focused = true
+                        Task { await CameraTextCapture.startInFirstResponder(wasFocused: wasFocused) }
                     }
                 }
                 SheetConfirmButton(label: QuickCaptureCopy.send, isEnabled: draft.canSave) { save() }

@@ -166,7 +166,7 @@ private struct EditorMainRow: View {
             ToolbarText(text: "#", label: "Add a tag") { session.startTrigger("#") }
         case .attach:
             if session.attach != nil {
-                AttachmentMenu(attach: session.openAttachment)
+                AttachmentMenu(attach: session.openAttachment, scansText: session.scansText)
             }
         case .turnInto:
             TurnIntoButton(session: session)
@@ -297,6 +297,9 @@ private struct BlockMoreMenu: View {
 /// The paperclip: where an attachment comes from.
 private struct AttachmentMenu: View {
     let attach: (EditorAttachmentSource) -> Void
+    /// The system's Scan Text can start at the caret: no camera, or camera
+    /// access off, hides it rather than offering a camera that never opens.
+    let scansText: Bool
 
     var body: some View {
         Menu {
@@ -305,11 +308,13 @@ private struct AttachmentMenu: View {
                 Button("Camera", systemImage: "camera") { attach(.camera) }
             }
             Button("Files", systemImage: "folder") { attach(.files) }
-            // Offered without a camera too: Lens and Scan text each fall back
-            // to recognizing text in a chosen photo.
+            // Scan document is offered without a camera too: Lens falls back to
+            // recognizing text in a chosen photo.
             Section {
                 Button("Scan document", systemImage: "doc.viewfinder") { attach(.scan) }
-                Button("Scan text", systemImage: "text.viewfinder") { attach(.scanText) }
+                if scansText {
+                    Button("Scan text", systemImage: "text.viewfinder") { attach(.scanText) }
+                }
             }
         } label: {
             Image(systemName: "paperclip")

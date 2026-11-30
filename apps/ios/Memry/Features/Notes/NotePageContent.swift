@@ -113,6 +113,7 @@ struct NotePageContent<EmptyBody: View>: View {
         session.tags = model.vaultTagNames
         session.tagColors = model.tagColors
         session.blocks = { model.blocks }
+        session.storedBlocks = { [reader = model.reader, id = model.route.id] in try await reader.blocks(id: id) }
         session.openTag = openTag
         session.openWikiTarget = openTarget
         session.openWikiTargetToSide = openTargetToSide

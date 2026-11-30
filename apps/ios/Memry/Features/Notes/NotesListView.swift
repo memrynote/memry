@@ -232,6 +232,16 @@ struct NotesListView: View {
                 notesLinks.open(id)
             }
         }
+        // ⇧⌘T (#6120): a new note, opened with the camera at its body.
+        .onChange(of: notesLinks.scanTextRequested, initial: true) {
+            guard notesLinks.takeScanText() else { return }
+            Task {
+                guard let id = await model.createNote(in: nil) else { return }
+                EditorFocusMemory.shared.scanTextOnOpen(id)
+                if router.isSplit { router.created(id) }
+                notesLinks.open(id)
+            }
+        }
         // Keys typed after ⌘N that a kill caught before their title landed
         // (#4787, `NewNoteJournal`). ⌘N opens Notes, which the next launch
         // restores, so this runs at launch after such a kill.

@@ -104,7 +104,6 @@ impl FirstSync {
             let (page, entries) = self.pull.fetch_ids_with_markers(chunk).await?;
             report.reconcile_requests += 1;
             report.reconcile_pulled += page.applied + page.deleted + page.skipped;
-            report.metadata_corrupt += page.corrupt;
             dropped_pages += page.dropped_pages;
             markers::sort(&entries, &plan.stale, &self.pull, &mut verdicts);
             self.records_progress(true).await?;
