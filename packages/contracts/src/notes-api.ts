@@ -546,6 +546,17 @@ export const NoteAppendBlocksSchema = z.object({
 })
 
 /**
+ * Append a slice of markdown to the end of a journal day's body, creating the
+ * day when it has none. The target half of "Move to journal day"; the source
+ * is named to refuse a move onto its own day and to rewrite note-relative refs.
+ */
+export const NoteAppendBlocksToJournalSchema = z.object({
+  sourceNoteId: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
+  markdown: z.string()
+})
+
+/**
  * The notes a delete is about to remove: single notes by id, and folders by
  * path (every note under them). Main answers with the tasks those notes carry
  * as `{task:<id>}` lines, so the delete dialog can offer to delete them too.

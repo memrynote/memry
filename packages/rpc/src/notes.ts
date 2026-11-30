@@ -355,6 +355,10 @@ export interface AppendBlocksResponse {
   error?: string
 }
 
+/** "Move to journal day": `entryId` is the day's entry, which moved task lines are relinked to. */
+export type JournalAppend = { sourceNoteId: string; date: string; markdown: string }
+export type JournalAppended = { success: boolean; entryId?: string; error?: string }
+
 /**
  * Notes a delete is about to remove: by id, and folders by path (every note
  * under them).
@@ -619,6 +623,10 @@ export const notesRpc = defineDomain({
     }),
     appendBlocks: defineMethod<(input: AppendBlocksInput) => Promise<AppendBlocksResponse>>({
       channel: NotesChannels.invoke.APPEND_BLOCKS,
+      params: ['input']
+    }),
+    appendBlocksToJournal: defineMethod<(input: JournalAppend) => Promise<JournalAppended>>({
+      channel: NotesChannels.invoke.APPEND_BLOCKS_TO_JOURNAL,
       params: ['input']
     }),
     list: defineMethod<(options?: NoteListOptions) => Promise<NoteListResponse>>({

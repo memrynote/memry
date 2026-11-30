@@ -19,14 +19,10 @@ import {
   onJournalExternalChange,
   onJournalEntryCreated
 } from '@/services/journal-service'
-import { getTemplate, type Template } from '@/services/templates-service'
+import { getTemplate } from '@/services/templates-service'
 import { addDays, formatDateToISO, parseISODate } from '@/lib/journal-utils'
 import { resolveJournalTemplateId } from '@/lib/journal-template-resolution'
-import { resolveRandomLines } from '@/lib/journal-random-line'
-import {
-  applyJournalTemplate as applyTemplateTokens,
-  type AppliedJournalTemplate
-} from '@memry/domain-notes/journal'
+import { journalTemplateSeed } from '@/lib/journal-template-seed'
 import {
   journalKeys,
   ENTRY_STALE_TIME,
@@ -60,29 +56,6 @@ function hasLeftVault(lifecycle: VaultWorkspaceLifecycle | null, vaultScope: str
   if (pending && pending.path !== vaultScope) return true
   const openPath = getCachedVaultStatus()?.path ?? null
   return openPath !== null && openPath !== vaultScope
-}
-
-/**
- * Seed text for a day from its template. The token substitution is
- * `@memry/domain-notes/journal`'s, shared with the iOS core through vectors;
- * only the locale formatting (`Intl`) happens here.
- */
-function applyJournalTemplate(template: Template, date: string): AppliedJournalTemplate {
-  const locale = getI18n().language || 'en-US'
-  const dateObj = parseISODate(date)
-  return applyTemplateTokens(template, date, {
-    longDate: new Intl.DateTimeFormat(locale, {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
-    }).format(dateObj),
-    time: new Intl.DateTimeFormat(locale, {
-      hour: 'numeric',
-      minute: '2-digit'
-    }).format(new Date()),
-    dayOfWeek: new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(dateObj)
-  })
 }
 
 export interface UseJournalEntryResult {
@@ -247,14 +220,9 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         if (!template) return
         if (cancelled || currentDateRef.current !== date) return
 
-        const content = await resolveRandomLines(template.content, async (title) => {
-          const target = await window.api.notes.resolveByTitle(title)
-          if (!target) return null
-          return (await window.api.notes.get(target.id))?.content ?? null
-        })
+        const applied = await journalTemplateSeed(template, date)
         if (cancelled || currentDateRef.current !== date) return
 
-        const applied = applyJournalTemplate({ ...template, content }, date)
         const createdEntry = await journalService.createEntry({
           date,
           content: applied.content,

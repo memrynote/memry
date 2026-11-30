@@ -1448,6 +1448,7 @@ export function JournalPage({ className }: JournalPageProps): React.JSX.Element 
                                   <ContentArea
                                     key={editorState.key}
                                     noteId={entry?.id}
+                                    journalDate={selectedDate}
                                     editable={!isLocked}
                                     initialContent={review.editorInitialContent}
                                     contentType="markdown"
