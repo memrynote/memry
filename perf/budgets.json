@@ -1,0 +1,69 @@
+{
+  "budgets": [
+    {
+      "id": "cold-start-note-readable",
+      "producer": "launch-bench",
+      "metric": "renderer_note_readable_ms",
+      "unit": "ms",
+      "limit": 1500,
+      "machine": "reference-mac",
+      "source": "#3558 Design, cold start: at most 1500 ms on the reference Mac with the bench vault"
+    },
+    {
+      "id": "launch-app-ready",
+      "producer": "launch-bench",
+      "metric": "app_ready_ms",
+      "unit": "ms",
+      "limit": 150,
+      "machine": "reference-mac",
+      "source": "#3558 Design, cold start: per-phase guard value appReadyMs"
+    },
+    {
+      "id": "launch-window-created",
+      "producer": "launch-bench",
+      "metric": "window_created_ms",
+      "unit": "ms",
+      "limit": 300,
+      "machine": "reference-mac",
+      "source": "#3558 Design, cold start: per-phase guard value windowCreatedMs"
+    },
+    {
+      "id": "launch-vault-open-ready",
+      "producer": "launch-bench",
+      "metric": "vault_open_ready_ms",
+      "unit": "ms",
+      "limit": 500,
+      "machine": "reference-mac",
+      "source": "#3558 Design, cold start: per-phase guard value vaultOpenReadyMs"
+    },
+    {
+      "id": "launch-renderer-loaded",
+      "producer": "launch-bench",
+      "metric": "renderer_loaded_ms",
+      "unit": "ms",
+      "limit": 700,
+      "machine": "reference-mac",
+      "source": "#3558 Design, cold start: per-phase guard value rendererLoadedMs"
+    },
+    {
+      "id": "query-search-one-word",
+      "producer": "vault_queries",
+      "metric": "search: one word",
+      "unit": "ms",
+      "baseline": 8.75,
+      "factor": 1.25,
+      "machine": "reference-mac",
+      "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:676 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
+    },
+    {
+      "id": "query-search-two-words",
+      "producer": "vault_queries",
+      "metric": "search: two words",
+      "unit": "ms",
+      "baseline": 8.75,
+      "factor": 1.25,
+      "machine": "reference-mac",
+      "source": "Electron search p50, apps/docs/src/architecture/local-storage.md:676 (16 / 32 MiB row), times 1.25 (#3558 Design, CI)"
+    }
+  ]
+}
