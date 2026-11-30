@@ -50,6 +50,23 @@ test('a literal coordinate outside the film fails --check, once per point', asyn
   assert.equal(checkFails(report), true)
 })
 
+test('a point read off the page that is outside the film in both passes fails --check', async () => {
+  // A literal x of the old 1600x900 window with a box y, and a box point 1000 px down.
+  const dir = clip(`export const scenes = {
+  one: async ({ page }) => {
+    const box = await page.getByTestId('row').boundingBox()
+    await page.mouse.move(1600, box.y + 10)
+    await page.mouse.move(box.x, box.y + 1000)
+  }
+}`)
+  const report = await dryRun(dir)
+  assert.deepEqual(report.outside, [
+    'one: page.mouse.move(1600, 210)',
+    'one: page.mouse.move(400, 1200)'
+  ])
+  assert.equal(checkFails(report), true)
+})
+
 test('each dry run loads its own scenes module, with no app checkout set', async () => {
   const dir = clip(`globalThis.__filmLoads = (globalThis.__filmLoads ?? 0) + 1
 export const scenes = {

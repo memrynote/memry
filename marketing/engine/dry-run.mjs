@@ -4,9 +4,10 @@
 // literal coordinates outside the film and scenes that still drive Electron's main process.
 //
 // The scenes run twice, with every box the page answers in a different place. A point a scene
-// computes from a box moves with it, a literal coordinate does not, so only a point outside the
-// film in both passes is reported: a point off a box that scrolls past the window's edge (a day
-// column read 13 hours down) is not a literal one.
+// computes from a box moves with it, a literal coordinate does not. The passes are matched by
+// call order, and a point is reported only when it is outside the film in both: a point off a box
+// that scrolls past the window's edge (a day column read 13 hours down) leaves the film in one
+// pass only.
 import * as fs from 'node:fs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -105,24 +106,28 @@ export const checkFails = (report) =>
 export async function dryRun(dir, film = FILM) {
   const first = await pass(dir, film, BOX)
   const second = await pass(dir, film, SHIFTED)
-  return { ...first, outside: [...first.outside].filter((point) => second.outside.has(point)) }
+  const outside = first.points.filter((point, i) => point.off && second.points[i]?.off)
+  const { points: _, ...report } = first
+  return { ...report, outside: [...new Set(outside.map((point) => point.label))] }
 }
 
-/** One run of the scenes with every box at `box`; `outside` is the set of points off the film. */
+/** One run of the scenes with every box at `box`; `points` holds every point in call order. */
 async function pass(dir, film, box) {
   const N = JSON.parse(fs.readFileSync(path.join(dir, 'narration.json'), 'utf8'))
   const source = fs.readFileSync(path.join(dir, 'scenes.mjs'), 'utf8')
   const report = {
     notInSubset: [],
-    outside: new Set(),
+    points: [],
     errors: [],
     electronMain: ELECTRON_MAIN.test(source)
   }
   let scene = 'setup'
   const onPoint = (what, x, y) => {
-    if (typeof x === 'number' && (x < 0 || x > film.width || y < 0 || y > film.height)) {
-      report.outside.add(`${scene}: ${what}(${Math.round(x)}, ${Math.round(y)})`)
-    }
+    if (typeof x !== 'number') return
+    report.points.push({
+      label: `${scene}: ${what}(${Math.round(x)}, ${Math.round(y)})`,
+      off: x < 0 || x > film.width || y < 0 || y > film.height
+    })
   }
   const page = stubPage(onPoint, box)
   const rec = {
