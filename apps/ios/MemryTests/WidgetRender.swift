@@ -103,10 +103,12 @@ struct WidgetCanvas {
     /// Keyed by the portrait screen in points. The iPad rows are the canvas
     /// sizes: iPadOS draws at these sizes and scales the tile down.
     private static let table: [String: [WidgetFamily: CGSize]] = [
-        // iPhone 17. The HIG has no row for 402x874; the 430x932 row matches
-        // the tiles placed on iOS 26.5.
+        // iPhone 17. The HIG has no row for 402x874. Small, medium and
+        // circular are tiles placed on iOS 26.5, in whole pixels at 3x; large
+        // is the grid's pitch and no tile has checked it yet, nor the
+        // rectangular and inline sizes.
         "402x874": row(
-            small: 170, medium: 364, large: 382, circular: 76,
+            small: 493.0 / 3, medium: 1049.0 / 3, large: 365, circular: 72,
             rectangular: CGSize(width: 172, height: 76), inline: 257
         ),
         // iPad Air 13-inch (M4). The HIG's 1024x1366 canvas row.

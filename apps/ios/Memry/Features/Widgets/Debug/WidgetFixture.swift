@@ -8,12 +8,15 @@ import UIKit
 // start screen and, when that vault opens, fills it once through the core's own
 // writes. Release builds compile none of this. Every title starts with
 // `Fixture` so a test can match it, and dates are relative to the day of the
-// first launch: a later launch adds nothing and moves nothing.
+// first launch: a later launch adds nothing and moves nothing. A vault the
+// fixture did not create is never written to.
 
 enum WidgetFixture {
     /// The launch argument's key: `-MEMRY_WIDGET_FIXTURE YES`.
     static var isRequested: Bool { UserDefaults.standard.bool(forKey: "MEMRY_WIDGET_FIXTURE") }
 
+    /// The vault the fixture created: the only one it ever fills.
+    static let createdKey = "widgetFixture.createdVault"
     /// The vault the fixture filled, so a second launch adds nothing.
     static let seededKey = "widgetFixture.seededVault"
 
@@ -22,14 +25,28 @@ enum WidgetFixture {
     /// gets a local vault from the fixture.
     static func chooseLocalVault() {
         guard isRequested else { return }
-        UserDefaults.standard.set(true, forKey: "onboarding.welcomeSeen")
-        LocalVaultStore().create()
+        createVault(defaults: .standard)
     }
 
-    /// Fills `vault` unless this install already did.
+    /// Creates the local vault and records it as the fixture's own. A device
+    /// that already has a local vault keeps it as it is: it may hold someone's
+    /// notes, so the fixture neither fills it nor marks it as its own.
+    static func createVault(defaults: UserDefaults) {
+        let store = LocalVaultStore(defaults: defaults)
+        guard store.id == nil else { return }
+        defaults.set(true, forKey: "onboarding.welcomeSeen")
+        defaults.set(store.create(), forKey: createdKey)
+    }
+
+    /// Whether the fixture fills `vaultId`: the vault it created, and once.
+    static func fills(_ vaultId: String, defaults: UserDefaults) -> Bool {
+        defaults.string(forKey: createdKey) == vaultId && defaults.string(forKey: seededKey) != vaultId
+    }
+
+    /// Fills `vault` when the fixture created it and has not filled it yet.
     static func seedOnce(_ vault: Vault, store: any SecureStore, executor: CoreExecutor) async throws {
         let id = vault.id()
-        guard UserDefaults.standard.string(forKey: seededKey) != id else { return }
+        guard fills(id, defaults: .standard) else { return }
         let directory = InboxFiles.vaultDirectory(id)
         try await executor.run { try Seed(vault: vault, store: store, today: Date(), vaultDirectory: directory).run() }
         UserDefaults.standard.set(id, forKey: seededKey)

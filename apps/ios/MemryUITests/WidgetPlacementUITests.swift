@@ -29,21 +29,20 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
     }
 
-    func testQuickActionsSmall() throws {
-        try quickActions(family: "Small", name: "small")
+    func testQuickActionsSmall() {
+        quickActions(family: "Small", name: "small")
     }
 
-    func testQuickActionsMedium() throws {
-        try quickActions(family: "Medium", name: "medium")
+    func testQuickActionsMedium() {
+        quickActions(family: "Medium", name: "medium")
     }
 
     /// The tile has its family's frame, its first action opens the New Task
     /// composer, and after editing the first action it opens today's journal.
-    private func quickActions(family: String, name: String) throws {
+    private func quickActions(family: String, name: String) {
         board.clearHomeScreen()
         let tile = board.add("Quick Actions", family: family)
-        let size = try XCTUnwrap(WidgetSizes.current[name], "no \(name) size for this screen")
-        assertSize(board.content(of: tile).size, size, name)
+        assertSize(board.content(of: tile).size, name)
         if name == "medium" {
             XCTAssertEqual(board.texts(in: tile), ["New Task", "New Note", "Quick Capture", "Search"])
         }
@@ -70,11 +69,10 @@ final class WidgetPlacementUITests: XCTestCase {
 
     /// The circular widget sits under the clock and opens Quick Capture, its
     /// default action.
-    func testQuickActionLockScreen() throws {
+    func testQuickActionLockScreen() {
         board.clearLockScreen()
         let tile = board.addToLockScreen("Quick Action", kind: "memry.quick-action")
-        let size = try XCTUnwrap(WidgetSizes.current["circular"], "no circular size for this screen")
-        assertSize(tile.frame.size, size, "circular")
+        assertSize(tile.frame.size, "circular")
         attachScreen("quick-action-circular-placed")
         tile.tap()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the Lock Screen widget did not open the app")
@@ -87,7 +85,13 @@ final class WidgetPlacementUITests: XCTestCase {
     /// medium row.
     private static let firstTile = CGVector(dx: 0.15, dy: 0.25)
 
-    private func assertSize(_ measured: CGSize, _ expected: CGSize, _ family: String) {
+    /// Fails with the measured size when the table has no row for this
+    /// screen, so the next run can add it.
+    private func assertSize(_ measured: CGSize, _ family: String) {
+        guard let expected = WidgetSizes.current[family] else {
+            XCTFail("no \(family) size for a \(WidgetSizes.screen) pt screen; the placed tile measures \(measured)")
+            return
+        }
         XCTAssertEqual(measured.width, expected.width, accuracy: 1, "\(family) width")
         XCTAssertEqual(measured.height, expected.height, accuracy: 1, "\(family) height")
     }
@@ -104,10 +108,13 @@ final class WidgetPlacementUITests: XCTestCase {
 /// screen in points. `WidgetCanvas` in `MemryTests` renders at these sizes;
 /// this test is what holds the two equal.
 enum WidgetSizes {
+    static var screen: String {
+        let bounds = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame.size
+        return "\(Int(min(bounds.width, bounds.height)))x\(Int(max(bounds.width, bounds.height)))"
+    }
+
     static var current: [String: CGSize] {
-        let bounds = XCUIScreen.main.screenshot().image.size
-        let key = "\(Int(min(bounds.width, bounds.height)))x\(Int(max(bounds.width, bounds.height)))"
-        return table[key] ?? [:]
+        table[screen] ?? [:]
     }
 
     private static let table: [String: [String: CGSize]] = [
