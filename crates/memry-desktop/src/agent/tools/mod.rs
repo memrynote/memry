@@ -10,6 +10,7 @@
 //!
 //! [`ToolRegistry`]: crate::agent::mcp::ToolRegistry
 
+mod desktop_describe;
 mod note_sync;
 mod read_canvas;
 mod read_help;
@@ -80,6 +81,7 @@ impl VaultToolHost for DesktopToolHost {
         match tool {
             "memry_help_search" => Ok(ToolReply::new(read_help::search(&args))),
             "memry_help_read" => read_help::read(&args).map(ToolReply::new),
+            desktop_describe::TOOL => desktop_describe::call(&args).map(ToolReply::new),
             _ if read_tasks::TOOLS.contains(&tool) => {
                 let open = self.open_vault()?;
                 let identity = Arc::clone(&self.identity);

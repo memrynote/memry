@@ -14,6 +14,7 @@ pub mod server;
 pub mod session;
 mod zod;
 
+pub(crate) use desktop_args::DESKTOP_OPS_JSON;
 pub use errors::{ToolError, ToolErrorCode};
 pub use lifecycle::{McpEndpoint, McpEndpoints};
 pub use registry::{
