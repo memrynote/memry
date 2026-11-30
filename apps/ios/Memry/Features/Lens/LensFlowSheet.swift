@@ -101,6 +101,9 @@ struct LensFlowSheet: View {
             }
         }
         .interactiveDismissDisabled(!model.pages.isEmpty || model.saveState.isBusy)
+        // On iPad a form-sized sheet hides the page preview or Save to below
+        // the fold. Page size shows both; iPhone already fills the screen.
+        .presentationSizing(.page)
         .task { await flow.triggerInitialLaunchIfNeeded() }
         .task { await watchAppDidBecomeActive() }
         .onDisappear {
