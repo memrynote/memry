@@ -108,6 +108,7 @@ enum EventActivityIsland {
         var body: some View {
             Image(systemName: "calendar")
                 .foregroundStyle(state.item.hue.rail.color)
+                .dynamicTypeSize(...DynamicTypeSize.large)
                 .accessibilityLabel(UpNextCopy.event)
         }
     }
