@@ -43,7 +43,8 @@ final class WidgetRenderTests: XCTestCase {
         ]
         for (message, state) in messages {
             for family in [WidgetFamily.systemSmall, .systemMedium, .accessoryCircular] {
-                try renderWidget(WidgetMessageView(family: family, message: message), kind: "state", family: family, state: state)
+                let view = WidgetMessageView(family: family, message: message)
+                try renderWidget(view, kind: "state", family: family, state: state)
             }
         }
     }

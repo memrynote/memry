@@ -22,7 +22,7 @@ protocol WidgetSnapshotFile: Codable, Sendable {
 
 /// What reading one snapshot file found.
 enum SnapshotRead<Value> {
-    case ok(Value)
+    case found(Value)
     /// No file: the app has not written it, or a sign-out or a vault switch
     /// removed the folder.
     case missing
@@ -33,7 +33,7 @@ enum SnapshotRead<Value> {
     case incompatible
 
     var value: Value? {
-        if case let .ok(value) = self { value } else { nil }
+        if case let .found(value) = self { value } else { nil }
     }
 }
 
@@ -75,7 +75,7 @@ final class WidgetSnapshotStore: Sendable {
         guard let header = try? decoder.decode(Header.self, from: data) else { return .unreadable }
         guard header.schema == File.supportedSchema else { return .incompatible }
         guard let file = try? decoder.decode(File.self, from: data) else { return .unreadable }
-        return .ok(file)
+        return .found(file)
     }
 
     // MARK: Writing (app)

@@ -9,10 +9,17 @@ import WidgetKit
 // data widget resolves first, and Quick Actions following the module switches.
 
 @MainActor
-private func openVault(_ id: String = "vault-meta-test") throws -> (Vault, TaskTestKeychain, URL) {
+private struct OpenedVault {
+    let vault: Vault
+    let keychain = TaskTestKeychain()
+    let directory: URL
+}
+
+@MainActor
+private func openVault(_ id: String = "vault-meta-test") throws -> OpenedVault {
     let directory = FileManager.default.temporaryDirectory.appendingPathComponent("widget-meta-\(UUID().uuidString)")
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    return (try Vault.open(vaultId: id, directory: directory.path), TaskTestKeychain(), directory)
+    return OpenedVault(vault: try Vault.open(vaultId: id, directory: directory.path), directory: directory)
 }
 
 @MainActor
@@ -30,7 +37,8 @@ private func productionWriter(
 struct WidgetMetaTests {
     @Test("meta.json holds the vault's id, accent and week start, and this device's switches")
     func metaMirrorsTheSettings() async throws {
-        let (vault, keychain, directory) = try openVault()
+        let opened = try openVault()
+        let (vault, keychain, directory) = (opened.vault, opened.keychain, opened.directory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let settings = try vault.settings(store: keychain)
         try settings.set(path: "general.accentColor", json: "\"#10B981\"")
@@ -53,7 +61,8 @@ struct WidgetMetaTests {
 
     @Test("an unset accent and week start mirror the app's defaults")
     func metaDefaults() async throws {
-        let (vault, keychain, directory) = try openVault()
+        let opened = try openVault()
+        let (vault, keychain, directory) = (opened.vault, opened.keychain, opened.directory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let group = try TemporaryGroup()
         let writer = productionWriter(
@@ -69,7 +78,8 @@ struct WidgetMetaTests {
 
     @Test("with content off, no title or text of the vault is anywhere in the app group")
     func contentOffWritesNoText() async throws {
-        let (vault, keychain, directory) = try openVault()
+        let opened = try openVault()
+        let (vault, keychain, directory) = (opened.vault, opened.keychain, opened.directory)
         defer { try? FileManager.default.removeItem(at: directory) }
         let notes = try vault.notesWriter(store: keychain)
         let title = "Zebra quarterly secret"
@@ -87,9 +97,8 @@ struct WidgetMetaTests {
 
         let bytes = try group.allBytes()
         #expect(!bytes.isEmpty, "the writer wrote nothing, so this proves nothing")
-        let text = String(decoding: bytes, as: UTF8.self)
-        #expect(!text.contains("Zebra"))
-        #expect(!text.contains("Okapi"))
+        #expect(bytes.range(of: Data("Zebra".utf8)) == nil)
+        #expect(bytes.range(of: Data("Okapi".utf8)) == nil)
     }
 
     @Test("the device settings mirror LocalSettings, the content switch on by default")
@@ -132,22 +141,24 @@ struct WidgetMetaTests {
     }
 
     private func resolve(
-        _ file: SnapshotRead<DayFile>, meta: SnapshotRead<WidgetMeta> = .ok(sampleMeta())
+        _ file: SnapshotRead<DayFile>, meta: SnapshotRead<WidgetMeta> = .found(sampleMeta())
     ) -> WidgetState<DayFile> {
         .resolve(file, meta: meta, module: .tasks, coversToday: { $0.days["2027-01-15"] != nil },
                  isEmpty: { $0.days["2027-01-15"] == 0 })
     }
 
     private func day(_ days: [String: Int], vault: String = "vault-1") -> SnapshotRead<DayFile> {
-        .ok(DayFile(vaultId: vault, writtenAt: .now, days: days))
+        .found(DayFile(vaultId: vault, writtenAt: .now, days: days))
     }
 
     @Test("a widget resolves no snapshot, module off, stale, empty and content in that order")
     func states() {
         #expect(resolve(day(["2027-01-15": 3]), meta: .missing).message == .openMemry)
         #expect(resolve(day(["2027-01-15": 3]), meta: .incompatible).message == .openMemry)
-        let tasksOff = sampleMeta(features: WidgetMeta.Features(inbox: true, journal: true, tasks: false, calendar: true))
-        #expect(resolve(day(["2027-01-15": 3]), meta: .ok(tasksOff)).message == .moduleOff(.tasks))
+        let tasksOff = sampleMeta(
+            features: WidgetMeta.Features(inbox: true, journal: true, tasks: false, calendar: true)
+        )
+        #expect(resolve(day(["2027-01-15": 3]), meta: .found(tasksOff)).message == .moduleOff(.tasks))
         #expect(resolve(.missing).message == .openMemry)
         #expect(resolve(.unreadable).message == .openMemry)
         #expect(resolve(.incompatible).message == .openMemry)
@@ -194,7 +205,7 @@ struct WidgetMetaTests {
 
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let meta = sampleMeta(features: off)
-        let entry = QuickActionTimeline.quickActions(QuickActionsConfigurationIntent(), meta: .ok(meta), now: now)
+        let entry = QuickActionTimeline.quickActions(QuickActionsConfigurationIntent(), meta: .found(meta), now: now)
         #expect(entry.entries.first?.features == off)
         let unread = QuickActionTimeline.quickAction(QuickActionConfigurationIntent(), meta: .unreadable, now: now)
         #expect(unread.entries.first?.features == .allOn)

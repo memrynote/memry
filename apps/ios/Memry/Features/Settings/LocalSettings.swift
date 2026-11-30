@@ -115,7 +115,9 @@ final class LocalSettings {
     var journalShowTasks: Bool { didSet { defaults.set(journalShowTasks, forKey: Key.journalTasks); Self.trackChanged("journal.showTasks") } }
     /// "Show Content in Widgets". Off: the widget snapshot holds no title and
     /// no excerpt, and widgets show counts only.
-    var widgetContent: Bool { didSet { defaults.set(widgetContent, forKey: Key.widgetContent); Self.trackChanged("widgets.showContent") } }
+    var widgetContent: Bool {
+        didSet { defaults.set(widgetContent, forKey: Key.widgetContent); Self.trackChanged("widgets.showContent") }
+    }
     var journalShowStats: Bool { didSet { defaults.set(journalShowStats, forKey: Key.journalStats); Self.trackChanged("journal.showStatsFooter") } }
     var journalFolder: String { didSet { defaults.set(journalFolder, forKey: Key.journalFolder); Self.trackChanged("journal.folder") } }
     var journalDateFormat: String { didSet { defaults.set(journalDateFormat, forKey: Key.journalDate); Self.trackChanged("journal.dateFormat") } }

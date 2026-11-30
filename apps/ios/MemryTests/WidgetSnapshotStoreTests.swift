@@ -105,7 +105,7 @@ struct WidgetSnapshotStoreTests {
         for broken in [whole.prefix(whole.count / 2), Data("not json".utf8), Data(#"{"schema":1}"#.utf8)] {
             try broken.write(to: group.metaURL)
             guard case .unreadable = group.store.read(WidgetMeta.self) else {
-                Issue.record("\(String(decoding: broken, as: UTF8.self)) did not read as unreadable")
+                Issue.record("\(String(bytes: broken, encoding: .utf8) ?? "?") did not read as unreadable")
                 return
             }
         }

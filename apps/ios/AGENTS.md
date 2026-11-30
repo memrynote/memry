@@ -91,6 +91,7 @@ Test gotchas:
 - A `List` that reorders with `onMove` cannot own a multi-selection (`List(selection:)` with a `Set`). The list then turns every drag into a drag session and never calls `onMove`. Keep the selection in the view.
 - Observe `scenePhase` at the vault scope, not inside a tab. A hidden tab's views miss scene changes.
 - iOS stores notification text in plaintext outside the vault. A task title may go in a notification title. Note and reminder text never goes in a notification body (R12 in `specs/002-native-foundation-ios/research.md`).
+- The app group container is plaintext outside the vault. It holds only the widget snapshot (`<group>/widgets`, written through `WidgetSnapshotStore`) and the share queue. With the widget content switch (`settings.widgets.showContent`) off, the snapshot carries no titles or excerpts. The widget extension reads that snapshot and nothing else: no vault database, no keychain, no Rust core. Sign-out and a vault switch clear the snapshot first.
 
 ## Design
 
