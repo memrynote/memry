@@ -5,14 +5,15 @@ use memry_desktop::sync::events::{ItemOperation, PulledItem, SyncEvent};
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten};
 use memry_tauri::commands::tasks::announce;
 use memry_tauri::events::{
-    InboxUpdatedEvent, NoteLinksChangedEvent, NoteTagsChangedEvent, PortalsUsageChangedEvent,
-    ProjectCreatedEvent, ProjectDeletedEvent, ProjectUpdatedEvent, SyncItemSyncedEvent,
-    TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent,
-    TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast, broadcast_sync_event, send_to,
+    InboxArchivedEvent, InboxCapturedEvent, InboxUpdatedEvent, NoteLinksChangedEvent,
+    NoteTagsChangedEvent, PortalsUsageChangedEvent, ProjectCreatedEvent, ProjectDeletedEvent,
+    ProjectUpdatedEvent, SyncItemSyncedEvent, TaskActivityCreatedEvent, TaskCompletedEvent,
+    TaskCreatedEvent, TaskDeletedEvent, TaskMovedEvent, TaskUpdatedEvent, announce_links,
+    broadcast, broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
-use tauri::test::mock_app;
-use tauri::{Listener, WebviewUrl, WebviewWindowBuilder};
+use tauri::test::{MockRuntime, mock_app};
+use tauri::{Listener, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_specta::Event;
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type, Event)]
@@ -142,7 +143,7 @@ fn a_pulled_page_reaches_the_renderer_as_one_item_synced_event() {
 
 /// Every payload heard on `names`, as `(name, json)`, in delivery order.
 fn hear(
-    app: &tauri::App<tauri::test::MockRuntime>,
+    app: &impl Listener<MockRuntime>,
     names: &[&'static str],
 ) -> Arc<Mutex<Vec<(&'static str, serde_json::Value)>>> {
     let heard = Arc::new(Mutex::new(Vec::new()));
@@ -158,8 +159,9 @@ fn hear(
 
 #[test]
 fn a_pulled_inbox_update_tells_the_renderer_inbox_updated_and_a_page_without_one_tells_none() {
-    let app = mock_app();
-    let heard = hear(&app, &[InboxUpdatedEvent::NAME]);
+    let fixture = crate::inbox::opened();
+    let app = fixture.mocked.webview.app_handle();
+    let heard = hear(app, &[InboxUpdatedEvent::NAME]);
     let item = |item_type: &str, item_id: &str, operation| PulledItem {
         item_type: item_type.into(),
         item_id: item_id.into(),
@@ -167,7 +169,7 @@ fn a_pulled_inbox_update_tells_the_renderer_inbox_updated_and_a_page_without_one
     };
 
     broadcast_sync_event(
-        app.handle(),
+        app,
         &SyncEvent::Pulled(vec![
             item("task", "t1", ItemOperation::Update),
             item("inbox", "i2", ItemOperation::Create),
@@ -177,7 +179,7 @@ fn a_pulled_inbox_update_tells_the_renderer_inbox_updated_and_a_page_without_one
     assert!(heard.lock().expect("lock").is_empty());
 
     broadcast_sync_event(
-        app.handle(),
+        app,
         &SyncEvent::Pulled(vec![
             item("inbox", "i1", ItemOperation::Update),
             item("task", "t1", ItemOperation::Update),
@@ -198,6 +200,71 @@ fn a_pulled_inbox_update_tells_the_renderer_inbox_updated_and_a_page_without_one
                 serde_json::json!({ "id": "i4", "changes": {} })
             ),
         ]
+    );
+}
+
+/// `inbox-handler.ts:97,131,152`: each pulled capture tells an open inbox per record, a new one
+/// `inbox:captured` with the item as the list shows it, an edit `inbox:updated`, a delete
+/// `inbox:archived` with its id; a page without captures tells none of them.
+#[test]
+fn a_pulled_page_tells_the_renderer_each_capture_it_created_updated_or_deleted() {
+    let fixture = crate::inbox::opened();
+    let created = fixture.capture(serde_json::json!({ "content": "From the phone", "title": "Remote" }))
+        ["item"]["id"]
+        .as_str()
+        .expect("id")
+        .to_owned();
+    let app = fixture.mocked.webview.app_handle();
+    let heard = hear(
+        app,
+        &[
+            InboxCapturedEvent::NAME,
+            InboxUpdatedEvent::NAME,
+            InboxArchivedEvent::NAME,
+        ],
+    );
+    let item = |item_type: &str, item_id: &str, operation| PulledItem {
+        item_type: item_type.into(),
+        item_id: item_id.into(),
+        operation,
+    };
+
+    broadcast_sync_event(
+        app,
+        &SyncEvent::Pulled(vec![
+            item("task", "t1", ItemOperation::Create),
+            item("project", "p1", ItemOperation::Delete),
+        ]),
+    );
+    assert!(heard.lock().expect("lock").is_empty());
+
+    broadcast_sync_event(
+        app,
+        &SyncEvent::Pulled(vec![
+            item("inbox", "gone", ItemOperation::Delete),
+            item("task", "t1", ItemOperation::Delete),
+            item("inbox", &created, ItemOperation::Create),
+            item("inbox", "edited", ItemOperation::Update),
+        ]),
+    );
+
+    let heard = heard.lock().expect("lock");
+    let names: Vec<&str> = heard.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        names,
+        [
+            InboxArchivedEvent::NAME,
+            InboxCapturedEvent::NAME,
+            InboxUpdatedEvent::NAME,
+        ],
+        "one event per capture, in the page's order: {heard:?}"
+    );
+    assert_eq!(heard[0].1, serde_json::json!({ "id": "gone" }));
+    assert_eq!(heard[1].1["item"]["id"], created.as_str());
+    assert_eq!(heard[1].1["item"]["title"], "Remote");
+    assert_eq!(
+        heard[2].1,
+        serde_json::json!({ "id": "edited", "changes": {} })
     );
 }
 
