@@ -27,7 +27,9 @@
     "settingsUnreadable": "Folder tidak boleh dialihkan selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
     "settingsUnreadableDelete": "Folder tidak boleh dipadamkan selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
     "settingsUnreadableJournalDay": "Hari jurnal tidak boleh dicipta selagi fail tetapan bilik kebal (.memry/config.json) tidak boleh dibaca. Betulkan fail itu, kemudian cuba lagi.",
-    "electronNotImported": "Peti besi ini mengandungi data daripada apl MemryNote sebelumnya yang belum dialihkan, jadi ia tidak boleh dibuka di sini. Mulakan MemryNote pada komputer tempat anda menggunakan apl sebelumnya supaya ia mengalihkan peti besi, kemudian salin atau segerakkan folder itu ke sini dan buka semula. Jika peti besi ini disegerakkan dengan akaun anda, anda boleh memilih Buka daripada Memrynote Sync."
+    "electronNotImported": "Peti besi ini mengandungi data daripada apl MemryNote sebelumnya yang belum dialihkan, jadi ia tidak boleh dibuka di sini. Mulakan MemryNote pada komputer tempat anda menggunakan apl sebelumnya supaya ia mengalihkan peti besi, kemudian salin atau segerakkan folder itu ke sini dan buka semula. Jika peti besi ini disegerakkan dengan akaun anda, anda boleh memilih Buka daripada Memrynote Sync.",
+    "electronReimportUnavailable": "Peti besi ini tidak boleh diimport semula: ia sudah mempunyai nota, atau foldernya tidak lagi mengandungi data daripada apl MemryNote sebelumnya. Tiada apa-apa yang diubah.",
+    "electronReimportHeld": "Peti besi ini sudah mempunyai data dalam apl ini, jadi ia tidak boleh diimport semula dari folder ini: mengimport semula akan menyembunyikan data itu. Fail dan data anda kekal seperti sedia ada."
   },
   "note": {
     "notFound": "Nota ini tidak ditemui. Ia mungkin telah dipadamkan.",

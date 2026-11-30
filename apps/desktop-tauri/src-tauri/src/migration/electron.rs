@@ -62,7 +62,7 @@ impl ElectronBackend {
     }
 }
 
-fn launch_profile(launch: &LaunchEnv) -> Option<ProfileEnv> {
+pub(crate) fn launch_profile(launch: &LaunchEnv) -> Option<ProfileEnv> {
     // Electron's unpackaged `app.getAppPath()`, the `apps/desktop` beside this app.
     let electron_app_dir = Path::new(env!("MEMRY_CHECKOUT_DIR")).with_file_name("desktop");
     profile_env(

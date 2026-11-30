@@ -11,6 +11,7 @@ import { useT } from '@memry/i18n/renderer'
 import type { VaultNotice } from '../../../generated/bindings'
 import { commands } from '../../../generated/bindings'
 import { useFileActionLabels } from '@/hooks/use-file-action-labels'
+import { extractErrorMessage } from '@/lib/ipc-error'
 import { keptName, setReviewOpen } from '@/lib/kept-removals-review'
 import { createLogger } from '@/lib/logger'
 import { flushAllPendingSaves } from '@/lib/save-registry'
@@ -77,6 +78,8 @@ const current = new Set<Kind>()
 const closed = new Set<Kind>()
 /** A click that turns renamed journal entries into notes is still being answered. */
 let crossing = false
+/** A click that re-imports the vault from its folder is still being answered. */
+let reimporting = false
 
 /** Listens for the open vault's notices. Should be used once in the vault shell. */
 export function useVaultNotices(): void {
@@ -305,6 +308,39 @@ export function useVaultNotices(): void {
           })
           return
         }
+        // The vault closes and opens again with the folder's notes; its notices then clear.
+        // Not offered when the empty core holds what the user made here: it would hide them.
+        case 'electronNotImported':
+          if (notice.createdHere) {
+            toast.warning(t('vaultNotice.electronNotImported'), {
+              ...sticky,
+              description: t('errors:vault.electronReimportHeld')
+            })
+            return
+          }
+          toast.warning(t('vaultNotice.electronNotImported'), {
+            ...sticky,
+            description: t('vaultNotice.electronNotImportedHint'),
+            action: {
+              label: t('vaultNotice.electronReimport'),
+              onClick: (event) => {
+                event.preventDefault()
+                if (reimporting) return
+                reimporting = true
+                commands
+                  .vaultReimportElectron()
+                  .then(() => toast.success(t('vaultNotice.electronReimported')))
+                  .catch((error: unknown) => {
+                    log.error('the vault could not be re-imported', error)
+                    toast.error(extractErrorMessage(error, t('toast.actionFailed')))
+                  })
+                  .finally(() => {
+                    reimporting = false
+                  })
+              }
+            }
+          })
+          return
       }
     }
 

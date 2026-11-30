@@ -1091,6 +1091,11 @@ export const commands = {
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
 	/**
+	 *  Re-imports the open vault from its folder and opens it again. Refused when no vault is open
+	 *  or its core is not the empty Electron one; a failed import leaves the vault as it was, open.
+	 */
+	vaultReimportElectron: () => __TAURI_INVOKE<null>("vault_reimport_electron"),
+	/**
 	 *  Generates the sandbox vault when it is missing, left over from another app version, or
 	 *  `reset`, and resolves to its path. Switching into it stays `vault_switch`.
 	 */
@@ -7751,9 +7756,14 @@ export type VaultMergeTarget = {
  *    again. Electron would have crossed each into a note; here they stay days until the user
  *    renames them back or turns them into notes (`journal::cross`). `path` is the file's,
  *    absolute.
+ *  - `electronNotImported`: the vault's core is the empty one an earlier build created over
+ *    Electron's data on a machine with nothing to import it from (#6138), so no file is a note.
+ *    Its action re-imports the vault from its folder
+ *    (`electron_import::orchestrator::reimport`), unless `createdHere`: the core holds rows
+ *    the user made or queued there, which a re-import would hide, so it offers none.
  *  - `more` says a list notice had more items than [`LISTED`].
  */
-export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean };
+export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
 
 /**  The open vault's notices, as a window reads them. */
 export type VaultNoticeList = {
