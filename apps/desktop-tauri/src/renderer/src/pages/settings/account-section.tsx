@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Switch } from '@/components/ui/switch'
 import { Check, ExternalLink, Lock, RefreshCw, Sparkles } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { hasActivePaidSync } from '@/lib/paid-sync'
 import { toast } from 'sonner'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { useAuth } from '@/contexts/auth-context'
@@ -281,11 +282,6 @@ function SyncUpgradeCard({
   )
 }
 
-// Mirrors the server's isPaidSyncEntitlementActive and Electron's isPaidBillingStatus.
-function needsSyncPlan(billing: BillingStatusDto): boolean {
-  return billing.plan === 'free' || billing.status !== 'active'
-}
-
 const STORAGE_COLORS: Record<string, string> = {
   notes: '#6366f1',
   attachments: '#f97316',
@@ -483,10 +479,10 @@ export function AccountSettings() {
   // The plan decides, not the sync status: Tauri also reports `local_only` for a paid account
   // whose open vault is local-only, undecided or foreign, and that account keeps the paid
   // Sync group. Until billing loads, `local_only` decides, as in Electron.
-  const isSyncLocked = billing ? needsSyncPlan(billing) : syncStatus.status === 'local_only'
+  const isSyncLocked = billing ? !hasActivePaidSync(billing) : syncStatus.status === 'local_only'
   // An unknown plan (loading, offline) offers the QR, and the server answers 402 to an
   // unpaid account.
-  const linkNeedsPlan = billing !== null && needsSyncPlan(billing)
+  const linkNeedsPlan = billing !== null && !hasActivePaidSync(billing)
   const storageCategoryLabels: Record<string, string> = {
     notes: t('account.storage.categories.notes'),
     attachments: t('account.storage.categories.attachments'),

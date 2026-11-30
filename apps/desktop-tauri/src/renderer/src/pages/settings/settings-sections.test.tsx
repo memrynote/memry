@@ -742,6 +742,33 @@ describe('settings section coverage', () => {
     expect(billing.accountStartCheckout).not.toHaveBeenCalled()
   })
 
+  it('offers a refresh, never a second checkout or a link QR, when an active plan has expired', async () => {
+    // #2201: Rust `is_paid` (billing/entitlement.rs) and the server's isPaidSyncEntitlementActive
+    // treat a passed `expiresAt` as unpaid, so sync reports local_only while billing still
+    // says `active`. The money is paid; the renewal has not landed yet.
+    billing.accountGetBillingStatus.mockResolvedValueOnce({
+      ...PRO_MONTHLY,
+      expiresAt: Math.floor(Date.now() / 1000) - 60
+    })
+    mocks.syncStatus.status = 'local_only'
+
+    render(<AccountSettings />)
+
+    expect(await screen.findByText('account.sync.activating.title')).toBeInTheDocument()
+    expect(screen.queryByText('account.sync.upsell.title')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.sync.upsell.guarantee')).not.toBeInTheDocument()
+    expect(screen.queryByText('account.sync.attachmentAutoDownload.label')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'devices.linkNew' }))
+    expect(screen.getByText('devices.linkNeedsPlan.title')).toBeInTheDocument()
+    expect(screen.queryByText('qr linking')).not.toBeInTheDocument()
+
+    // Two refresh buttons now (sync card + billing actions); either must refresh.
+    fireEvent.click(screen.getAllByText('account.billing.actions.refresh')[0])
+    await waitFor(() => expect(billing.accountRefreshBillingStatus).toHaveBeenCalled())
+    expect(billing.accountStartCheckout).not.toHaveBeenCalled()
+  })
+
   it('sells sync to a paid plan that is not active even before sync reports local_only', async () => {
     billing.accountGetBillingStatus.mockResolvedValueOnce({ ...PRO_MONTHLY, status: 'past_due' })
 
@@ -752,6 +779,8 @@ describe('settings section coverage', () => {
   })
 
   it('decides on the sync status while billing is unknown, as Electron does', async () => {
+    // Guards the unknown-billing branch of isSyncLocked: unlocking or locking it regardless of
+    // the sync status fails one half. The base behaved the same here by design.
     billing.accountGetBillingStatus.mockReturnValue(new Promise(() => {}))
     mocks.syncStatus.status = 'local_only'
     const { rerender } = render(<AccountSettings />)
