@@ -9,10 +9,12 @@ import WidgetKit
 // Entries fall at the boundaries of the parts' timelines (the days of
 // `tasks.json`, the day starts, event starts and ends and `staleAt` of
 // `calendar.json`, the days of `journal.json`, the `staleAt` of
-// `inbox.json`), the movable ones held five minutes apart. The fewer the
-// entries the better: the extension archives every one of them at once. A pure function
-// of the files, the date and the time zone, so a test pins all of them. The
-// kind is stored by iOS for every placed widget and never changes.
+// `inbox.json`), the movable ones held five minutes apart. The extension
+// renders every entry inside one `getTimeline` budget, and a large Today
+// entry costs about four module widgets, so a timeline holds at most
+// `entryLimit` of them and asks for the rest when it ends. A pure function of
+// the files, the date and the time zone, so a test pins all of them. The kind
+// is stored by iOS for every placed widget and never changes.
 
 extension WidgetKind {
     static let today = "memry.today"
@@ -98,6 +100,10 @@ struct TodayEntry: TimelineEntry {
 }
 
 enum TodayTimeline {
+    /// Most entries one timeline holds, well under Up Next's 120: a placed
+    /// large tile drew blank once chronod's `getTimeline` watchdog fired.
+    static let entryLimit = 48
+
     static func timeline(
         _ files: TodayFiles,
         meta: SnapshotRead<WidgetMeta>,
@@ -107,8 +113,8 @@ enum TodayTimeline {
         let first = entry(files, meta: meta, at: now, zone: zone)
         guard let page = first.page else { return Timeline(entries: [first], policy: .never) }
         let dates = boundaries(files, page: page, after: now, zone: zone)
-        let later = dates.prefix(UpNextTimeline.entryLimit - 1).map { entry(files, meta: meta, at: $0, zone: zone) }
-        let policy: TimelineReloadPolicy = dates.count > UpNextTimeline.entryLimit - 1 ? .atEnd : .never
+        let later = dates.prefix(entryLimit - 1).map { entry(files, meta: meta, at: $0, zone: zone) }
+        let policy: TimelineReloadPolicy = dates.count > entryLimit - 1 ? .atEnd : .never
         return Timeline(entries: [first] + later, policy: policy)
     }
 

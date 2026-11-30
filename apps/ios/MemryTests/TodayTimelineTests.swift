@@ -209,6 +209,20 @@ struct TodayTimelineTests {
         #expect(try #require(timeline.entries.last).date == at(21, 8))
     }
 
+    @Test("a timeline past the entry limit ends early and asks again")
+    func entryLimit() {
+        var items: [String: CalendarSnapshot.Item] = [:]
+        for index in 0 ..< 60 {
+            let start = at(14, 9).addingTimeInterval(Double(index) * 7200)
+            items["e\(index)"] = timed(start, start.addingTimeInterval(1800))
+        }
+        let busy = files(calendar: .found(calendar(items, days: [14: Array(items.keys)])))
+        let timeline = TodayTimeline.timeline(busy, meta: meta(), now: at(14, 8), zone: zone)
+
+        #expect(timeline.entries.count == TodayTimeline.entryLimit)
+        #expect(timeline.policy == .atEnd)
+    }
+
     @Test("relevance is the higher of the Tasks and Up Next scores")
     func relevance() {
         let soon = TodayTimeline.entry(files(), meta: meta(), at: at(14, 8, 45), zone: zone)

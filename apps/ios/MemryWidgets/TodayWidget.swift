@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import WidgetKit
 
@@ -43,6 +44,12 @@ struct TodayProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
-        completion(todayTimeline())
+        let start = ContinuousClock.now
+        let timeline = todayTimeline()
+        let elapsed = ContinuousClock.now - start
+        Logger(subsystem: "com.memrynote.app.widgets", category: "today").info(
+            "getTimeline \(timeline.entries.count, privacy: .public) entries in \(elapsed, privacy: .public)"
+        )
+        completion(timeline)
     }
 }

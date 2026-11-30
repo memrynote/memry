@@ -29,7 +29,8 @@ extension WidgetPlacementUITests {
         let rows = texts.filter { $0.hasPrefix("Fixture ") }.map(Self.title)
         let events = rows.filter(Self.eventTitles.contains)
         // Today's events not over, in Up Next's order, as many as fit.
-        let upNextToday = Self.upNextFixture(now: Date()).filter { !["Fixture holiday", "Fixture dentist"].contains($0) }
+        let upNextToday = Self.upNextFixture(now: Date())
+            .filter { !["Fixture holiday", "Fixture dentist"].contains($0) }
         XCTAssertFalse(events.isEmpty, "no event row in \(texts)")
         XCTAssertEqual(events, Array(upNextToday.prefix(events.count)), "the events are not Up Next's today")
         let tileTasks = rows.filter { !Self.eventTitles.contains($0) }
