@@ -189,6 +189,21 @@ final class EventActivityReconciler {
         isRetired = true
     }
 
+    /// This vault's reconcile for a background refresh while the vault is
+    /// open: it ends and updates activities and requests none. Nil once the
+    /// vault's views went away.
+    func background(
+        center: any EventActivityCenter,
+        settings: @escaping @MainActor () -> EventActivitySettings,
+        wake: @escaping @MainActor (Date?) -> Void
+    ) -> EventActivityReconciler? {
+        guard !isRetired else { return nil }
+        return EventActivityReconciler(
+            read: read, center: center, settings: settings, device: device, now: now, files: files,
+            mayRequest: false, wake: wake
+        )
+    }
+
     private func runOnce(replacePending: Bool) async {
         guard !isRetired else { return }
         let generation = files.generation
@@ -215,20 +230,23 @@ final class EventActivityReconciler {
         await perform(plan, now: now, current: current)
     }
 
-    /// `current`: no clear and no retire since the run began. The running
-    /// event's activity ends after the next one's request, never before it.
+    /// `current`: no clear and no retire since the run began. An activity a
+    /// request replaces ends after that request, never before it.
     private func perform(_ plan: EventActivityPlan, now: Date, current: () -> Bool) async {
         if !plan.end.isEmpty { await center.end(plan.end) }
         guard current() else { return }
         for update in plan.updates { await center.update(update) }
-        guard mayRequest, let request = plan.request, current() else { return }
-        do {
-            try center.request(request, now: now)
-        } catch {
-            // In the background, or at the system's limit of activities.
-            Log.interface.notice("a live activity was not requested", .code(ErrorMapping.userFacing(error).code))
-            return
+        guard mayRequest else { return }
+        for request in plan.requests {
+            guard current() else { return }
+            do {
+                try center.request(request, now: now)
+            } catch {
+                // In the background, or at the system's limit of activities.
+                Log.interface.notice("a live activity was not requested", .code(ErrorMapping.userFacing(error).code))
+                return
+            }
+            if !request.replaces.isEmpty { await center.end(request.replaces) }
         }
-        if let handOff = plan.handOff { await center.end([handOff]) }
     }
 }

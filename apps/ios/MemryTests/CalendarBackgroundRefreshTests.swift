@@ -138,4 +138,41 @@ struct CalendarColdRefreshTests {
         #expect(center.live.isEmpty)
         #expect(center.requests.isEmpty)
     }
+    /// VERIFY-6183. A wake with the vault already open (the lead-time wake)
+    /// reconciles before the task completes: the activity of an event gone
+    /// from the vault ends, and none is requested.
+    @Test(.timeLimit(.minutes(1)))
+    func aWakeWithTheVaultOpenReconcilesBeforeTheTaskCompletes() async throws {
+        let fixture = OpenerFixture()
+        fixture.snapshot.vaultOpened(fixture.summary)
+        let background = fixture.background(mint: FixedMint(made: PassFiller()))
+        let opened = try #require(await background.open(state: .registered))
+        defer { opened.end() }
+        let calendar = try opened.vault.calendar(store: opened.secureStore)
+        let store = CalendarStore(core: calendar, vaultId: opened.vault.id(), filler: opened.filler, tasks: nil)
+        let allOn = EventActivitySettings(isOn: true, lead: 15 * 60, allowed: true, calendarOn: true)
+        let scope = EventActivityReconciler(
+            read: EventActivityReconciler.read(vault: opened.vault, secureStore: opened.secureStore),
+            center: FakeActivityCenter(), settings: { allOn }, wake: { _ in }
+        )
+        let center = FakeActivityCenter()
+        let gone = EventActivityEvent(
+            attributes: EventActivityAttributes(vaultId: fixture.summary.id, eventId: "gone"),
+            state: .init(
+                title: "Gone", startAt: Date().addingTimeInterval(3600), endAt: Date().addingTimeInterval(5400),
+                colorHex: nil
+            )
+        )
+        center.live = [EventActivityRecord(id: "x", event: gone, phase: .pending)]
+        let refresh = CalendarBackgroundRefresh(activities: center, activitySettings: { allOn })
+        refresh.store = store
+        refresh.reconciler = scope
+        let task = FakeTaskRun()
+
+        await refresh.run(task) { nil }.value
+
+        #expect(center.live.isEmpty)
+        #expect(center.requests.isEmpty)
+        #expect(task.completions == [true])
+    }
 }

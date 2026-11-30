@@ -53,6 +53,7 @@ private struct EventActivityScope: ViewModifier {
         let read = EventActivityReconciler.read(vault: vault, secureStore: secureStore)
         let reconciler = EventActivityReconciler(read: read)
         self.reconciler = reconciler
+        CalendarBackgroundRefresh.shared.reconciler = reconciler
         reconciler.request()
         for await _ in NotificationCenter.default.notifications(named: .vaultSyncPassSucceeded) {
             reconciler.request()

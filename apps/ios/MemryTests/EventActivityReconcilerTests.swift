@@ -15,6 +15,8 @@ final class FakeActivityCenter: EventActivityCenter {
     var updates: [EventActivityUpdate] = []
     /// In the background ActivityKit refuses every request.
     var refusesRequests = false
+    /// How many more requests it takes before it refuses the rest.
+    var acceptsRequests: Int?
     private var count = 0
 
     func activities() -> [EventActivityRecord] { live }
@@ -34,7 +36,8 @@ final class FakeActivityCenter: EventActivityCenter {
     }
 
     func request(_ request: EventActivityRequest, now: Date) throws {
-        if refusesRequests { throw CocoaError(.featureUnsupported) }
+        if refusesRequests || acceptsRequests == 0 { throw CocoaError(.featureUnsupported) }
+        acceptsRequests = acceptsRequests.map { $0 - 1 }
         count += 1
         requests.append(request)
         let phase: EventActivityRecord.Phase = request.start > now ? .pending : .shown
@@ -240,7 +243,7 @@ final class EventActivityReconcilerTests: XCTestCase {
         center.live = [EventActivityRecord(id: "x", event: event("a", -20), phase: .shown)]
         vault.events = [event("a", -20), event("b", 3)]
         await reconciler().request().value
-        XCTAssertEqual(center.requests, [EventActivityRequest(event: event("b", 3), start: start)])
+        XCTAssertEqual(center.requests, [EventActivityRequest(event: event("b", 3), start: start, replaces: ["x"])])
         XCTAssertEqual(center.ended, ["x"])
         XCTAssertEqual(center.live.map(\.event), [event("b", 3)])
     }

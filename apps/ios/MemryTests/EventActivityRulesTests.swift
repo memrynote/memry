@@ -128,16 +128,16 @@ final class EventActivityRulesTests: XCTestCase {
         for setting in settings {
             XCTAssertEqual(
                 EventActivityRules.plan(now: now, settings: setting, today: today, activities: existing),
-                EventActivityPlan(end: ["x", "y"], request: nil)
+                EventActivityPlan(end: ["x", "y"])
             )
         }
         XCTAssertEqual(
             EventActivityRules.plan(now: now, settings: allOn, today: .none, activities: existing),
-            EventActivityPlan(end: ["x", "y"], request: nil)
+            EventActivityPlan(end: ["x", "y"])
         )
         XCTAssertEqual(
             EventActivityRules.plan(now: now, settings: allOn, today: .none, activities: []),
-            EventActivityPlan(end: [], request: nil)
+            EventActivityPlan(end: [])
         )
     }
 
@@ -146,7 +146,7 @@ final class EventActivityRulesTests: XCTestCase {
         let plan = EventActivityRules.plan(
             now: now, settings: allOn, today: EventActivityToday(running: [], next: next), activities: []
         )
-        XCTAssertEqual(plan, EventActivityPlan(end: [], request: EventActivityRequest(event: next, start: at(45))))
+        XCTAssertEqual(plan, EventActivityPlan(end: [], requests: [EventActivityRequest(event: next, start: at(45))]))
     }
 
     func testALeadAlreadyPastStartsNow() {
@@ -154,7 +154,7 @@ final class EventActivityRulesTests: XCTestCase {
         let plan = EventActivityRules.plan(
             now: now, settings: allOn, today: EventActivityToday(running: [], next: next), activities: []
         )
-        XCTAssertEqual(plan.request, EventActivityRequest(event: next, start: now))
+        XCTAssertEqual(plan.requests, [EventActivityRequest(event: next, start: now)])
     }
 
     /// A date ActivityKit hands back a fraction off still matches.
@@ -166,7 +166,7 @@ final class EventActivityRulesTests: XCTestCase {
             now: now, settings: allOn, today: EventActivityToday(running: [], next: next),
             activities: [record("x", stored, .pending), record("dup", next)]
         )
-        XCTAssertEqual(plan, EventActivityPlan(end: ["dup"], request: nil))
+        XCTAssertEqual(plan, EventActivityPlan(end: ["dup"]))
     }
 
     func testAnActivityForAnotherEventIsReplaced() {
@@ -179,14 +179,14 @@ final class EventActivityRulesTests: XCTestCase {
                     now: now, settings: allOn, today: EventActivityToday(running: [], next: next),
                     activities: [record("x", stale)]
                 ),
-                EventActivityPlan(end: ["x"], request: EventActivityRequest(event: next, start: at(45)))
+                EventActivityPlan(end: ["x"], requests: [EventActivityRequest(event: next, start: at(45))])
             )
         }
     }
 
-    /// A shown activity takes the change in place, in the background too.
+    /// A shown activity, past its lead time, takes the change in place.
     func testAShownActivityOfAChangedEventIsUpdated() {
-        let next = event("a", "A", 60, 30)
+        let next = event("a", "A", 10, 30)
         var moved = next
         moved.state.startAt = at(120)
         moved.state.endAt = at(150)
@@ -217,7 +217,7 @@ final class EventActivityRulesTests: XCTestCase {
             EventActivityRules.plan(
                 now: now, settings: allOn, today: today, activities: [record("x", renamed, .pending)]
             ),
-            EventActivityPlan(end: ["x"], request: EventActivityRequest(event: next, start: at(45)))
+            EventActivityPlan(end: ["x"], requests: [EventActivityRequest(event: next, start: at(45))])
         )
         var longer = next
         longer.state.endAt = at(120)
@@ -238,7 +238,7 @@ final class EventActivityRulesTests: XCTestCase {
             now: now, settings: allOn, today: EventActivityToday(running: [], next: after),
             activities: [record("x", before, .pending)]
         )
-        XCTAssertEqual(plan, EventActivityPlan(end: ["x"], request: EventActivityRequest(event: after, start: now)))
+        XCTAssertEqual(plan, EventActivityPlan(end: ["x"], requests: [EventActivityRequest(event: after, start: now)]))
     }
 
     func testARunningEventKeepsItsActivityUntilTheNextLeadTime() {
@@ -248,7 +248,7 @@ final class EventActivityRulesTests: XCTestCase {
         // B's is scheduled for 15, and a wake asked for then; A's stays.
         XCTAssertEqual(
             EventActivityRules.plan(now: now, settings: allOn, today: today, activities: [record("x", running)]),
-            EventActivityPlan(end: [], request: EventActivityRequest(event: next, start: at(15)), wake: at(15))
+            EventActivityPlan(end: [], requests: [EventActivityRequest(event: next, start: at(15))], wake: at(15))
         )
         // Both stay until then, a changed running event updated in place.
         var renamed = running
@@ -284,11 +284,13 @@ final class EventActivityRulesTests: XCTestCase {
                 now: at(21), settings: allOn, today: EventActivityToday(running: [], next: next),
                 activities: [record("x", running)]
             ),
-            EventActivityPlan(end: ["x"], request: EventActivityRequest(event: next, start: at(21)))
+            EventActivityPlan(end: ["x"], requests: [EventActivityRequest(event: next, start: at(21))])
         )
-        // A running event without an activity gets none: the next one does.
+        // A running event without an activity gets one at once, before the
+        // next one's.
         XCTAssertEqual(
-            EventActivityRules.plan(now: now, settings: allOn, today: today, activities: []).request?.event, next
+            EventActivityRules.plan(now: now, settings: allOn, today: today, activities: []).requests,
+            [EventActivityRequest(event: running, start: now), EventActivityRequest(event: next, start: at(15))]
         )
     }
 
@@ -326,18 +328,20 @@ final class EventActivityRulesTests: XCTestCase {
     func testANewLeadReplacesAPendingActivityOnly() {
         let next = event("a", "A", 60, 30)
         let today = EventActivityToday(running: [], next: next)
+        let due = EventActivityToday(running: [], next: event("a", "A", 10, 30))
         XCTAssertEqual(
             EventActivityRules.plan(
                 now: now, settings: allOn, today: today, activities: [record("x", next, .pending)],
                 replacePending: true
             ),
-            EventActivityPlan(end: ["x"], request: EventActivityRequest(event: next, start: at(45)))
+            EventActivityPlan(end: ["x"], requests: [EventActivityRequest(event: next, start: at(45))])
         )
         XCTAssertEqual(
             EventActivityRules.plan(
-                now: now, settings: allOn, today: today, activities: [record("x", next)], replacePending: true
+                now: now, settings: allOn, today: due, activities: [record("x", event("a", "A", 10, 30))],
+                replacePending: true
             ),
-            EventActivityPlan(end: [], request: nil)
+            EventActivityPlan(end: [])
         )
     }
 
@@ -352,7 +356,7 @@ final class EventActivityRulesTests: XCTestCase {
                 now: now, settings: allOn, today: EventActivityToday(running: [running], next: next),
                 activities: [record("x", running)]
             ),
-            EventActivityPlan(end: [], request: EventActivityRequest(event: next, start: now), handOff: "x")
+            EventActivityPlan(end: [], requests: [EventActivityRequest(event: next, start: now, replaces: ["x"])])
         )
     }
 }

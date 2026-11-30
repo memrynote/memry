@@ -17,6 +17,8 @@ final class CalendarBackgroundRefresh {
 
     /// The open vault's calendar; nil until a vault opens this launch.
     weak var store: CalendarStore?
+    /// #4938. The open vault's Live Activity reconciler.
+    weak var reconciler: EventActivityReconciler?
 
     /// #4938. The Live Activity seams of the headless pass.
     private let activities: any EventActivityCenter
@@ -92,9 +94,14 @@ final class CalendarBackgroundRefresh {
         return Self.drive(task) {
             if let shown {
                 await Self.pass(shown)
-                // #4938: an activity whose event is over leaves the Lock
-                // Screen; the vault scope's reconciler handles the rest.
-                return await EventActivities.endEnded(at: Date())
+                // #4938: the vault's activities are reconciled, requesting
+                // none, before the task completes. With no reconciler, those
+                // of events that are over leave the Lock Screen.
+                let reconcile = self.reconciler?.background(
+                    center: activities, settings: activitySettings, wake: { self.wake(at: $0) }
+                )
+                guard let reconcile else { return await EventActivities.endEnded(at: Date()) }
+                return await reconcile.request().value
             }
             guard let opened = await background() else { return }
             defer { opened.end() }
