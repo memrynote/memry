@@ -2,6 +2,8 @@
 
 Renderer ↔ main process communication is type-checked end-to-end by shared contracts.
 
+The sections up to [Tauri app](#tauri-app) describe the Electron app (`apps/desktop`). The Tauri app (`apps/desktop-tauri`) has no preload and no main process in JavaScript. Its boundary is described in [Tauri app](#tauri-app), and its processes in [Desktop Runtime (Tauri)](/architecture/desktop-runtime).
+
 ## Shape
 
 ```
@@ -153,6 +155,18 @@ The Tauri app (`apps/desktop-tauri`) has no preload and no Zod check at the boun
 A command name is the Electron channel name with `:` and `-` turned into `_` and camelCase into snake_case: `notes:set-local-only` is `notes_set_local_only`, and `journal:getEntry` is `journal_get_entry`. The renderer's services (`src/renderer/src/services/notes-service.ts`, `journal-service.ts`, `tags-service.ts` and the others) keep the Electron method names and shapes, so components did not change. A call no step has ported yet still goes to `window.api`, which rejects it with `NotPortedError`.
 
 A failed command throws `CommandError { kind, code, message }`. `extractErrorMessage` reads it, and `lib/ipc-error.ts` maps known codes to translated text, for example `note_too_large_to_sync` and `note_edit_kept`.
+
+The command and event lists are in `src-tauri/src/registry/<area>.rs`, one file per area, and `src-tauri/src/registry.rs` joins them. A command that touches a database or a file runs that work on Tauri's blocking pool through `commands::blocking` (`src-tauri/src/commands/mod.rs`).
+
+### Events
+
+Each event is a Rust struct in `src-tauri/src/events/<area>.rs` that derives `tauri_specta::Event` and is named `<Domain><Noun><Verb>Event`, for example `CalendarChangedEvent`. tauri-specta derives the wire name, and the renderer subscribes with the generated `events.<name>.listen()`. No code calls `emit` directly. `events::broadcast` sends an event to every window once, and `events::send_to` sends it to one window (`src-tauri/src/events/mod.rs`). A failed delivery is logged and dropped, because the sender may be inside a database transaction.
+
+### Bytes and streams
+
+Bytes do not go through JSON. A command that takes a `tauri::ipc::Request` or returns a `tauri::ipc::Response` is listed in `COMMANDS` in `src-tauri/src/binary.rs`. These commands stay out of `bindings.ts`, and the renderer calls them through `lib/ipc-binary.ts`. A request carries its JSON metadata in the `x-memry-meta` header.
+
+A command that streams results to its caller takes a `tauri::ipc::Channel`. The editor host sends document updates to each editor window on one ([CRDT & Notes Sync](/architecture/crdt#the-tauri-editor)), and the agent chat stream and the large-file scan use one each.
 
 ### Notes, folders and journal
 

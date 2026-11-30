@@ -213,6 +213,7 @@ function unifiedSidebar() {
       items: [
         { text: 'Overview', link: '/architecture' },
         { text: 'Monorepo Layout', link: '/architecture/monorepo' },
+        { text: 'Desktop Runtime (Tauri)', link: '/architecture/desktop-runtime' },
         { text: 'Local Storage (Dual SQLite)', link: '/architecture/local-storage' },
         { text: 'IPC Boundary', link: '/architecture/ipc' },
         { text: 'CRDT & Notes Sync', link: '/architecture/crdt' },
