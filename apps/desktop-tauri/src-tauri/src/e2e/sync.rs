@@ -135,6 +135,22 @@ pub async fn e2e_restart_sync_runtime(app: AppHandle<Wry>) -> Result<(), Command
     }
 }
 
+/// The pull half of Electron's wake probe (`getSyncWakeProbeForTests`): how many passes of the
+/// open vault's supervisor have pulled since it started. A spec takes a baseline and reads the
+/// difference. Fails while no supervisor runs.
+#[tauri::command]
+pub fn e2e_sync_completed_pulls(app: AppHandle<Wry>) -> Result<u64, CommandError> {
+    app.state::<Session>()
+        .sync_supervisor()
+        .map(|supervisor| supervisor.completed_pulls())
+        .ok_or_else(|| {
+            invalid(
+                "e2e_no_supervisor",
+                "sync is not running for the open vault",
+            )
+        })
+}
+
 /// Electron's `getCrdtPendingCount`: the open vault's note body rows not yet pushed, read from
 /// `data.db` with or without a supervisor. Fails when no vault is open.
 #[tauri::command]

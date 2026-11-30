@@ -235,9 +235,14 @@ fn convert_to_event_carries_the_capture_and_files_it_to_the_event() {
     assert_eq!(item["filedAction"], "event", "{item}");
     assert_eq!(item["filedTo"], event_id.as_str());
     assert!(queued(&f, &event_id) >= 1, "the event's create row");
+    // The event's own, then the filed capture's projection (`markItemAsFiled` ->
+    // `syncInboxUpdate`, filing.ts:1048, runtime-effects.ts:22).
     assert_eq!(
         take(&changed),
-        vec![json!({ "entityType": "calendar_event", "id": event_id })]
+        vec![
+            json!({ "entityType": "calendar_event", "id": event_id }),
+            json!({ "entityType": "projection", "id": format!("inbox:{id}") }),
+        ]
     );
     assert_eq!(
         take(&filed),

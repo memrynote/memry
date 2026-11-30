@@ -54,10 +54,10 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
     if marker_path(&data_db).exists() {
         return Ok(HeadlessOpen::Recovering);
     }
+    if unimported_electron(path) {
+        return Ok(HeadlessOpen::NotMigrated);
+    }
     if path.join(".memry").join("data.db").is_file() {
-        if !data_db.is_file() {
-            return Ok(HeadlessOpen::NotMigrated);
-        }
         match beside_electron(&data_db)? {
             Beside::Mints => {}
             Beside::Unrecorded => return Ok(HeadlessOpen::NotMigrated),
@@ -78,6 +78,13 @@ pub fn open_headless(path: &Path) -> Result<HeadlessOpen, SessionError> {
         tracing::error!(%error, "the vault's origin was not recorded; the next open tries again");
     }
     Ok(HeadlessOpen::Opened(vault))
+}
+
+/// Electron's `.memry/data.db` with no core beside it: no import has brought the vault over.
+/// The command line refuses it ([`HeadlessOpen::NotMigrated`]), and so does the app's open on a
+/// machine with nothing to import it from (`migrate_vault`, #6138).
+pub(crate) fn unimported_electron(path: &Path) -> bool {
+    path.join(".memry").join("data.db").is_file() && !core_dir(path).join("data.db").is_file()
 }
 
 enum Beside {

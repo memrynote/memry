@@ -25,6 +25,7 @@ use memry_core::sync::driver::AttachmentDownload;
 use rusqlite::{Connection, OptionalExtension, params};
 use tokio::time::{MissedTickBehavior, interval};
 
+use super::own_file::{Seen, decide, seen_bytes};
 use super::{Inner, Live, lock, placement};
 use crate::sync::error_category::SyncErrorCategory;
 use crate::sync::events::SyncEvent;
@@ -199,14 +200,7 @@ async fn redrive_downloads(inner: &Arc<Inner>, live: &Live) {
                 let mut purged = 0;
                 for row in download_failures::list_redrivable(conn, now, REDRIVE_BATCH)? {
                     match target_of(conn, &root, &row.owner_id, &row.attachment_id)? {
-                        Some(target) => requests.push(DownloadRequest {
-                            owner_id: row.owner_id,
-                            attachment_id: row.attachment_id,
-                            target,
-                            source: DownloadSource::Redrive,
-                            size_hint: None,
-                            recency_hint: None,
-                        }),
+                        Some(target) => requests.push((row.owner_id, row.attachment_id, target)),
                         None => {
                             download_failures::clear(conn, &row.owner_id, &row.attachment_id)?;
                             purged += 1;
@@ -224,12 +218,14 @@ async fn redrive_downloads(inner: &Arc<Inner>, live: &Live) {
             }
         };
         let requested = requests.len();
-        for request in requests {
+        for (owner, id, target) in requests {
             let (inner, live) = (Arc::clone(inner), live.clone());
-            inner
-                .runtime
-                .clone()
-                .spawn(async move { download(&inner, &live, request).await });
+            inner.runtime.clone().spawn(async move {
+                let source = DownloadSource::Redrive;
+                if let Some(request) = request(owner, id, target, source).await {
+                    download(&inner, &live, request).await;
+                }
+            });
         }
         if requested > 0 || purged > 0 {
             tracing::info!(requested, purged, "re-drove failed attachment downloads");
@@ -240,14 +236,23 @@ async fn redrive_downloads(inner: &Arc<Inner>, live: &Live) {
     }
 }
 
-/// Where a re-driven download of `owner_id` lands: its folder for a reference, its own file for
-/// a file note, `None` when the owner no longer names it.
+/// Where a download lands, as the decision saw it.
+enum Target {
+    /// A reference's folder.
+    Dir(PathBuf),
+    /// A file note's own file.
+    OwnFile { file: PathBuf, seen: Seen },
+}
+
+/// Where a download of `owner_id` lands: its folder for a reference, its own file for a file
+/// note, `None` when the owner no longer names it or its own file may not be landed on
+/// ([`decide`]).
 fn target_of(
     conn: &Connection,
     root: &Path,
     owner_id: &str,
     attachment_id: &str,
-) -> Result<Option<DownloadTarget>, StorageError> {
+) -> Result<Option<Target>, StorageError> {
     let note = conn
         .query_row(
             "SELECT n.attachment_id, f.path
@@ -268,12 +273,42 @@ fn target_of(
     };
     let references = notes::read_attachment_references(conn, owner_id)?;
     Ok(if references.iter().any(|id| id == attachment_id) {
-        owner_dir(root, owner_id).map(DownloadTarget::Dir)
+        owner_dir(root, owner_id).map(Target::Dir)
     } else if own.as_deref() == Some(attachment_id) {
-        path.and_then(|path| under(root, &path))
-            .map(DownloadTarget::Path)
+        let Some((rel, file)) = path.and_then(|rel| under(root, &rel).map(|file| (rel, file)))
+        else {
+            return Ok(None);
+        };
+        decide(conn, owner_id, attachment_id, &rel, &file)?
+            .map(|seen| Target::OwnFile { file, seen })
     } else {
         None
+    })
+}
+
+/// The download of `target`. An own file's carries the bytes the decision saw ([`seen_bytes`]),
+/// which its landing compares; none is asked for when they changed since.
+async fn request(
+    owner_id: String,
+    attachment_id: String,
+    target: Target,
+    source: DownloadSource,
+) -> Option<DownloadRequest> {
+    let (target, seen) = match target {
+        Target::Dir(dir) => (DownloadTarget::Dir(dir), None),
+        Target::OwnFile { file, seen } => {
+            let bytes = seen_bytes(&owner_id, &attachment_id, file.clone(), seen).await?;
+            (DownloadTarget::Path(file), Some(bytes))
+        }
+    };
+    Some(DownloadRequest {
+        owner_id,
+        attachment_id,
+        target,
+        source,
+        size_hint: None,
+        recency_hint: None,
+        seen,
     })
 }
 
@@ -299,7 +334,7 @@ pub(super) async fn eager_download(inner: &Arc<Inner>, live: &Live, wanted: Atta
             Ok((!held)
                 .then(|| owner_dir(&root, &owner))
                 .flatten()
-                .map(DownloadTarget::Dir))
+                .map(Target::Dir))
         })
         .await;
     let target = match decided {
@@ -310,25 +345,16 @@ pub(super) async fn eager_download(inner: &Arc<Inner>, live: &Live, wanted: Atta
             return;
         }
     };
-    // A file note's file already on disk is this device's copy; never overwrite it.
-    if let DownloadTarget::Path(path) = &target
-        && path.exists()
-    {
+    let (owner, id) = (wanted.owner_id, wanted.attachment_id);
+    let Some(request) = request(owner, id, target, DownloadSource::Eager).await else {
         return;
-    }
-    let request = DownloadRequest {
-        owner_id: wanted.owner_id,
-        attachment_id: wanted.attachment_id,
-        target,
-        source: DownloadSource::Eager,
-        size_hint: None,
-        recency_hint: None,
     };
     download(inner, live, request).await;
 }
 
 /// One download through the queue, and its outcome recorded: the file's record on success, a
-/// failure row (404 `missing`, else `transient`) otherwise. A cleared queue records nothing. A
+/// failure row (404 `missing`, else `transient`) otherwise. A cleared queue records nothing, and a
+/// file note's download its note no longer names only clears its own failure row. A
 /// reference's file is first moved or renamed to what the note's body asks for
 /// ([`placement::settle`]), so the record names where it is.
 async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
@@ -361,6 +387,18 @@ async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
                 })
                 .await
         }
+        Err(error) if matches!(**error, TransferError::Superseded) => {
+            // `SupersededDownloadError` (`sync-attachment-handlers.ts:954-962`): nothing is owed
+            // for these bytes any more; the id the row names now keeps its own marks.
+            tracing::info!(owner_id = %owner, attachment_id = %id, "dropped a download its note no longer names");
+            let (owner, id) = (owner.clone(), id.clone());
+            inner
+                .db
+                .call(move |conn| download_failures::clear(conn, &owner, &id))
+                .await
+        }
+        // A change made here since the decision stays; the landing logged it.
+        Err(error) if matches!(**error, TransferError::LocalChangeKept) => return,
         Err(error) => {
             let reason = if is_missing(error) {
                 FailureReason::Missing
@@ -468,7 +506,7 @@ pub(super) fn now_ms() -> i64 {
         })
 }
 
-fn failed(error: rusqlite::Error) -> StorageError {
+pub(super) fn failed(error: rusqlite::Error) -> StorageError {
     StorageError::Failed {
         what: error.to_string(),
     }

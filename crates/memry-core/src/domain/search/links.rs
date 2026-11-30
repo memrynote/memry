@@ -10,6 +10,9 @@
 //! to a note that does not exist yet survives until it is created. The target
 //! is always stored, so the link is still a link in the meantime.
 //!
+//! On desktop an image embed is a link too, to the file's vault path
+//! ([`super::embed_links`]), as Electron's scan of the file finds the `[[...]]` in it.
+//!
 //! `target_key` is the target's `name_key`, so [`reresolve`] can find the rows
 //! a changed title, alias or path could move.
 //!
@@ -99,11 +102,12 @@ pub(super) fn write(
     index: &Connection,
     id: &str,
     blocks: &[Block],
+    embeds: Vec<String>,
 ) -> Result<(), StorageError> {
     // One row per distinct target: the primary key is (source_id,
     // target_title) and a note linking to the same place twice is still one
     // link between two notes. The mention count belongs to the reader.
-    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut seen: BTreeSet<String> = embeds.into_iter().collect();
     for block in blocks {
         let nodes = block.inline.iter().filter_map(|run| {
             let is_link = run

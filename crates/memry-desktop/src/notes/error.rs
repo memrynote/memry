@@ -124,6 +124,11 @@ pub enum NotesError {
     /// manager moved it first (#2531).
     #[error("the folder is not there anymore")]
     FolderNotFound,
+    /// The folder to delete is one folder on disk with another spelling the rows file notes
+    /// under (a case twin's folder, Electron's `errors:folder.deleteCaseTwins`): deleting it
+    /// would delete those notes' files too.
+    #[error("the folder is one folder on disk with another spelling of its name")]
+    FolderCaseTwins,
     /// The journal folder is, or is inside, the folder to delete.
     #[error("the folder holds the journal folder")]
     FolderHoldsJournal,
@@ -390,6 +395,7 @@ impl CoreError for NotesError {
             }
             Self::Storage(error) => error.kind_and_code(),
             Self::FolderNotFound => (FailureKind::NotFound, "folder_not_found"),
+            Self::FolderCaseTwins => (FailureKind::Invalid, "folder_case_twins"),
             Self::FolderHoldsJournal => (FailureKind::Invalid, "folder_holds_journal"),
             Self::SettingsUnreadable(_) => (FailureKind::Invalid, "vault_settings_unreadable"),
             Self::FolderInJournal => (FailureKind::Invalid, "folder_in_journal"),

@@ -106,7 +106,7 @@ fn client() -> reqwest::Client {
 
 /// A service whose OpenAI engine talks to `endpoint` with `key` stored, and whose local engine is
 /// the stub worker with a model under `dir`.
-fn service(
+pub(crate) fn service(
     dir: &Path,
     endpoint: &str,
     key: Option<&str>,
@@ -144,7 +144,11 @@ fn notifying(
     )
 }
 
-fn settings(provider: VoiceProvider, mode: MemoNameMode, language: Option<&str>) -> VoiceSettings {
+pub(crate) fn settings(
+    provider: VoiceProvider,
+    mode: MemoNameMode,
+    language: Option<&str>,
+) -> VoiceSettings {
     VoiceSettings {
         provider,
         memo_name_mode: mode,
@@ -153,7 +157,7 @@ fn settings(provider: VoiceProvider, mode: MemoNameMode, language: Option<&str>)
     }
 }
 
-fn no_progress() -> Progress {
+pub(crate) fn no_progress() -> Progress {
     Arc::new(|_| {})
 }
 

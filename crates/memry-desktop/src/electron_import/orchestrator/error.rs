@@ -22,6 +22,12 @@ pub enum RunError {
          move. Keep using the previous MemryNote app for it."
     )]
     NotMoved { vault: String },
+    /// A folder holding Electron's `data.db` and no core, on a machine with no Electron profile
+    /// and no first-launch run (#6138): a copied or file-synced vault. Nothing here can import it,
+    /// and the CLI refuses the same folder (`HeadlessOpen::NotMigrated`). The text is the key
+    /// of the message the renderer shows (`extractErrorMessage` translates `errors:` keys).
+    #[error("errors:vault.electronNotImported")]
+    ElectronNotImported,
     #[error(
         "There is not enough free space on {}: moving your data needs {needed} bytes and \
          {available} are free. Free some space and try again.",
@@ -72,6 +78,7 @@ impl RunError {
             Self::ElectronRunning => "electron-running".into(),
             Self::NotMigrated => "not-migrated".into(),
             Self::NotMoved { .. } => "not-moved".into(),
+            Self::ElectronNotImported => "electron-not-imported".into(),
             Self::DiskSpace { .. } => "disk-space".into(),
             Self::ElectronSchema { .. } => "electron-schema".into(),
             Self::SharedStore { .. } => "shared-store".into(),

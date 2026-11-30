@@ -12,7 +12,7 @@ use std::time::Instant;
 use memry_core::api::inbox::Inbox;
 use memry_core::domain::inbox::jobs::{InboxJob, InboxJobType};
 
-use super::{InboxJobNotice, InboxJobs, PARSE_TIMED_OUT, POLL, article, metadata};
+use super::{InboxJobNotice, InboxJobs, PARSE_TIMED_OUT, POLL, article, metadata, transcription};
 use crate::session::projection::{CancelToken, ProjectionEvent, feed};
 use crate::session::{OpenVault, Session, lock};
 
@@ -40,7 +40,7 @@ pub(super) struct Ctx<'a> {
 }
 
 impl Ctx<'_> {
-    fn stopping(&self) -> bool {
+    pub fn stopping(&self) -> bool {
         self.cancel.is_cancelled() || self.jobs.stopped.load(Ordering::SeqCst)
     }
 
@@ -192,10 +192,11 @@ pub(super) fn run(
         inbox: &inbox,
         cancel,
     };
+    let runs = runs(jobs);
     while !ctx.stopping() {
-        match inbox.claim_next_job_of(&RUNS) {
+        match inbox.claim_next_job_of(&runs) {
             Ok(Some(job)) => process(&ctx, &job),
-            Ok(None) => match inbox.next_job_due_of(&RUNS) {
+            Ok(None) => match inbox.next_job_due_of(&runs) {
                 Ok(due) => wait(&ctx, due),
                 Err(error) => {
                     tracing::warn!(scope = "Inbox:Jobs", %error, "the next job time was not read");
@@ -211,20 +212,28 @@ pub(super) fn run(
     Ok(())
 }
 
-/// The job types this runner claims. Transcription runs through `VoiceService` until its job
-/// processor is ported (Step 27 stage 7).
-const RUNS: [InboxJobType; 2] = [InboxJobType::MetadataScrape, InboxJobType::ArticleExtract];
+/// The job types this runner claims: transcription only once the shell gave it a transcriber,
+/// so with none a memo's job stays pending for a launch that has one.
+fn runs(jobs: &InboxJobs) -> Vec<InboxJobType> {
+    let mut runs = vec![InboxJobType::MetadataScrape, InboxJobType::ArticleExtract];
+    if jobs.transcribe.get().is_some() {
+        runs.push(InboxJobType::Transcription);
+    }
+    runs
+}
 
 fn process(ctx: &Ctx<'_>, job: &InboxJob) {
     match job.job_type {
         InboxJobType::MetadataScrape => metadata::run(ctx, job),
         InboxJobType::ArticleExtract => article::run(ctx, job),
-        // Not in `RUNS`, so never claimed: a transcription job Electron queued waits for
-        // `VoiceService`. `processInboxJob`'s default.
-        InboxJobType::Transcription => ctx.fail(
-            job,
-            "No processor registered for job type \"transcription\".",
-        ),
+        InboxJobType::Transcription => match ctx.jobs.transcribe.get() {
+            Some(transcribe) => transcription::run(ctx, job, transcribe),
+            // Not claimed without a transcriber. `processInboxJob`'s default.
+            None => ctx.fail(
+                job,
+                "No processor registered for job type \"transcription\".",
+            ),
+        },
     }
 }
 

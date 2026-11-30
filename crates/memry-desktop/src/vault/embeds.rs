@@ -165,6 +165,7 @@ fn on_disk(
     notes_folder: &str,
     target: &str,
     note_path: Option<&str>,
+    now: &dyn Fn(&Path) -> Option<PathBuf>,
 ) -> Option<PathBuf> {
     let mut candidates = vec![resolve(root, target)];
     if let Some(note_path) = note_path {
@@ -176,7 +177,7 @@ fn on_disk(
     candidates
         .into_iter()
         .filter(|candidate| is_inside(root, candidate))
-        .find(|candidate| is_vault_file(vault, root, candidate))
+        .find(|candidate| now(candidate).is_some_and(|abs| is_vault_file(vault, root, &abs)))
 }
 
 /// `lookupByFilenames`: the image of each lowercased file name, from the rows of every image in
@@ -210,6 +211,36 @@ fn by_file_name(
         .collect()
 }
 
+/// A move of a file or a folder: the vault paths (`/`-separated) it went from and to.
+#[derive(Debug, Clone, Copy)]
+pub struct Relocated<'a> {
+    pub from: &'a str,
+    pub to: &'a str,
+}
+
+impl Relocated<'_> {
+    /// `path`, a vault path now, as it was before the move.
+    fn before(&self, path: &str) -> String {
+        under(path, self.to).map_or_else(|| path.to_owned(), |rest| format!("{}{rest}", self.from))
+    }
+
+    /// Where `path`, a vault path before the move, is now: `None` for one under the move's
+    /// target, which held nothing then.
+    fn now(&self, path: &str) -> Option<String> {
+        match (under(path, self.from), under(path, self.to)) {
+            (Some(rest), _) => Some(format!("{}{rest}", self.to)),
+            (None, Some(_)) => None,
+            (None, None) => Some(path.to_owned()),
+        }
+    }
+}
+
+/// The rest of `path` past `folder` (empty, or `/` and more) when `path` is `folder` or in it.
+fn under<'p>(path: &'p str, folder: &str) -> Option<&'p str> {
+    path.strip_prefix(folder)
+        .filter(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
 /// `resolveVaultEmbeds` for the vault at `root`: the target each of `refs` resolves to, for the
 /// note at `note_path`. A ref that names no file is left out. The files are looked for on disk
 /// first; the ones not found there share one lookup of the image rows.
@@ -218,6 +249,17 @@ pub fn resolve_embeds(
     files: &NoteFiles,
     refs: &[String],
     note_path: Option<&str>,
+) -> BTreeMap<String, String> {
+    resolve_embeds_as(root, files, refs, note_path, None)
+}
+
+/// [`resolve_embeds`], each file and the note written where they were before `moved` when set.
+fn resolve_embeds_as(
+    root: &Path,
+    files: &NoteFiles,
+    refs: &[String],
+    note_path: Option<&str>,
+    moved: Option<Relocated<'_>>,
 ) -> BTreeMap<String, String> {
     let note_path = note_path.filter(|path| !path.is_empty());
     let vault = match UnderRoot::new(root) {
@@ -236,6 +278,20 @@ pub fn resolve_embeds(
     } else {
         &configured
     };
+    // With `moved`, the vault as it was before it: the note and each file at their old paths, a
+    // path then answered by the file there now.
+    let was_note = note_path.map(|path| moved.map_or_else(|| path.to_owned(), |m| m.before(path)));
+    let note_path = was_note.as_deref();
+    let now = |abs: &Path| match moved {
+        None => Some(abs.to_path_buf()),
+        Some(moved) => moved
+            .now(&relative(root, abs))
+            .map(|path| resolve(root, &path)),
+    };
+    let was = |abs: &Path| match moved {
+        None => abs.to_path_buf(),
+        Some(moved) => resolve(root, &moved.before(&relative(root, abs))),
+    };
     let mut resolved = BTreeMap::new();
     let mut pending = Vec::new();
     for reference in refs {
@@ -245,7 +301,7 @@ pub fn resolve_embeds(
         {
             continue;
         }
-        match on_disk(&vault, root, notes_folder, reference, note_path) {
+        match on_disk(&vault, root, notes_folder, reference, note_path, &now) {
             Some(abs) => {
                 if let Some(target) = target(root, &abs, note_path) {
                     resolved.insert(reference.clone(), target);
@@ -262,7 +318,7 @@ pub fn resolve_embeds(
     for (reference, name) in pending {
         if let Some(target) = found
             .get(&name)
-            .and_then(|abs| target(root, abs, note_path))
+            .and_then(|abs| target(root, &was(abs), note_path))
         {
             resolved.insert(reference.clone(), target);
         }
@@ -285,6 +341,28 @@ impl Resolved {
         }
         Self(resolve_embeds(root, files, &refs, Some(note_path)))
     }
+
+    /// [`Self::of_markdown`] as the embeds resolved before `moved`: a document built then holds
+    /// a moved image at its old path, and the file still names it so.
+    pub fn of_markdown_before(
+        root: &Path,
+        files: &NoteFiles,
+        markdown: &str,
+        note_path: &str,
+        moved: Relocated<'_>,
+    ) -> Self {
+        let refs = extract_wiki_image_embed_refs(markdown);
+        if refs.is_empty() {
+            return Self(BTreeMap::new());
+        }
+        Self(resolve_embeds_as(
+            root,
+            files,
+            &refs,
+            Some(note_path),
+            Some(moved),
+        ))
+    }
 }
 
 impl EmbedResolver for Resolved {
@@ -299,7 +377,7 @@ impl EmbedResolver for Resolved {
 mod tests {
     use std::path::{Component, Path};
 
-    use super::{basename, memry_file_url, same};
+    use super::{Relocated, basename, memry_file_url, same};
 
     #[test]
     fn the_windows_branches_answer_as_node_s_win32_path() {
@@ -320,5 +398,31 @@ mod tests {
         assert_eq!(url, "memry-file://local/C:/Vault/img/a b.png");
         let url = memry_file_url(Path::new("/Users/v/img/a.png"), false);
         assert_eq!(url, "memry-file://local/Users/v/img/a.png");
+    }
+
+    #[test]
+    fn a_relocation_maps_a_file_or_a_folder_and_nothing_beside_it() {
+        let folder = Relocated {
+            from: "Assets",
+            to: "Media",
+        };
+        assert_eq!(folder.before("Media/a.png"), "Assets/a.png");
+        assert_eq!(folder.before("Media2/a.png"), "Media2/a.png");
+        assert_eq!(folder.now("Assets/a.png").as_deref(), Some("Media/a.png"));
+        assert_eq!(folder.now("Media/a.png"), None);
+        assert_eq!(folder.now("Other/a.png").as_deref(), Some("Other/a.png"));
+        let file = Relocated {
+            from: "Assets/img.png",
+            to: "Assets/pic.png",
+        };
+        assert_eq!(file.before("Assets/pic.png"), "Assets/img.png");
+        assert_eq!(
+            file.now("Assets/img.png").as_deref(),
+            Some("Assets/pic.png")
+        );
+        assert_eq!(
+            file.now("Assets/img.png.bak").as_deref(),
+            Some("Assets/img.png.bak")
+        );
     }
 }

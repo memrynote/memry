@@ -144,6 +144,23 @@ pub(crate) fn settings_or_failed<R: Runtime>(
     }
 }
 
+/// `notes:check-folder-delete`: the refusal a delete of the folder would meet, with nothing
+/// deleted (`NotesService::check_folder_delete`), asked before the notes that go with it.
+#[tauri::command]
+#[specta::specta]
+pub async fn notes_check_folder_delete<R: Runtime>(
+    app: AppHandle<R>,
+    path: String,
+) -> Result<(), CommandError> {
+    blocking("notes_check_folder_delete", move || {
+        let open = open_vault(&app)?;
+        service(&app)?
+            .check_folder_delete(&open, &path)
+            .map_err(|error| settings_or_failed(&app, &error, Refused::FolderDelete))
+    })
+    .await
+}
+
 /// `notes:delete-folder`: the folder to the OS trash with everything in it, and its notes and
 /// records deleted (`notes::folder_delete`). A journal setting that followed a journal folder
 /// moved outside the app first is heard by every window ([`announce_followed`]).

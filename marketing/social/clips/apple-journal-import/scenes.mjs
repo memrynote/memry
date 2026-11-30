@@ -1,13 +1,12 @@
 // Apple Journal import: Settings > Import lists Apple Journal; six real export pages (HTML, one
 // per day, vault/assets/apple-journal-import-export, written by vault.mjs) go through the shipped
 // importer and land as dated notes in an "Apple Journal" folder. The native file picker can't be
-// filmed, so setup answers the next picker call in the main process with the six paths; the click
-// on "Choose file…" and everything after it is the real app.
-import { execFileSync } from 'node:child_process'
+// filmed, so setup queues the six paths as the next picker's answer (the test-mode build's dialog
+// queue); the click on "Choose file…" and everything after it is the real app.
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { closeOtherTabs, expandSection, open, settle } from '../../engine/kit.mjs'
+import { answerNextDialog, closeOtherTabs, expandSection, open, settle } from '../../engine/kit.mjs'
 
 const ASSETS = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -19,26 +18,6 @@ const FILES = fs
   .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
   .map((f) => path.join(ASSETS, f))
 const OPEN = FILES[2].replace(/^.*\/|\.html$/g, '')
-
-const mainEval = (expr) =>
-  execFileSync(
-    'node',
-    [path.join(process.env.MEMRY_SOCIAL_APP, 'apps/desktop/scripts/agent-app.mjs'), 'eval', expr],
-    { encoding: 'utf8' }
-  ).trim()
-
-/** Off camera: the next native file picker returns `paths` instead of opening. */
-function answerNextPicker(paths) {
-  mainEval(`(() => {
-    const { dialog } = process.mainModule.require('electron')
-    const real = dialog.showOpenDialog
-    dialog.showOpenDialog = async () => {
-      dialog.showOpenDialog = real
-      return { canceled: false, filePaths: ${JSON.stringify(paths)} }
-    }
-    return 'armed'
-  })()`)
-}
 
 async function scrollBy({ page, sleep }, dy, ms) {
   const start = Date.now()
@@ -68,7 +47,7 @@ export async function setup({ page }) {
   await page.waitForTimeout(800)
   await page.getByRole('button', { name: 'Import', exact: true }).first().click()
   await page.waitForTimeout(900)
-  answerNextPicker(FILES)
+  await answerNextDialog(page, 'OpenFile', FILES)
   await settle(page, 700, 450)
 }
 

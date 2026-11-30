@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -88,6 +88,7 @@ vi.mock('../../../generated/bindings', () => ({
 }))
 
 import { AuthProvider, useAuth } from './auth-context'
+import { BodyNotPulledNotice } from '@/components/note/locked-note-notice'
 
 type EventCallback<T = any> = (event: T) => void
 
@@ -277,6 +278,28 @@ describe('AuthProvider', () => {
       })
 
       expect(result.current.state.status).toBe('authenticated')
+    })
+
+    // An editor waiting for its server body is told to sign in once the session ends, and only
+    // then: no pull runs as this user until they sign in again (#5342).
+    it('turns a waiting editor signed out once the session ends after the open', async () => {
+      serviceMocks.authService.getAccountInfo.mockResolvedValue(signedIn)
+      render(<BodyNotPulledNotice />, { wrapper })
+      await waitFor(() => expect(serviceMocks.authService.refreshToken).toHaveBeenCalled())
+      const notice = screen.getByTestId('note-body-not-pulled')
+      expect(notice).toHaveTextContent(/^Waiting for sync/)
+
+      act(() => {
+        sessionExpiredCallback?.({ reason: 'token_expired' })
+      })
+      expect(notice).toHaveTextContent(/^Waiting for sync/)
+
+      act(() => {
+        sessionExpiredCallback?.({ reason: 'refresh_rejected' })
+      })
+      expect(notice).toHaveTextContent(
+        'Signed out — read-only until you sign in and this note syncs'
+      )
     })
 
     it('signs out when the keychain no longer holds a refresh token', async () => {

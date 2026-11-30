@@ -687,3 +687,155 @@ async fn a_pass_that_deletes_a_bound_event_reports_the_event() {
         ]
     );
 }
+
+/// A Memry event on the primary calendar, queued for its push.
+fn queued_event(open: &OpenVault) {
+    open.vault
+        .calendar(with_device_key())
+        .unwrap()
+        .create_event(CalendarEventDraft {
+            title: "Plan".into(),
+            description: None,
+            location: None,
+            start_at: "2026-01-05T06:00:00.000Z".into(),
+            end_at: Some("2026-01-05T06:30:00.000Z".into()),
+            timezone: "UTC".into(),
+            is_all_day: false,
+            target_calendar_id: Some(EMAIL.into()),
+            color: None,
+        })
+        .unwrap();
+}
+
+fn sent(rig: &Rig, method: &str) -> usize {
+    rig.fake
+        .seen(PRIMARY)
+        .iter()
+        .filter(|s| s.method == method)
+        .count()
+}
+
+fn listed_calendars(rig: &Rig) -> usize {
+    rig.fake.seen("/calendar/v3/users/me/calendarList").len()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_local_change_is_pushed_at_once_with_no_list_and_no_pull() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let (pulls, lists) = (sent(&rig, "GET"), listed_calendars(&rig));
+    queued_event(&open);
+
+    assert_eq!(runner.push_soon(), Triggered::Pass);
+    eventually(|| sent(&rig, "POST") == 1 && runner.is_idle()).await;
+    assert_eq!(sent(&rig, "GET"), pulls, "the push pulls nothing");
+    assert_eq!(listed_calendars(&rig), lists, "the push lists no calendar");
+    // No cooldown: the next local change is pushed at once too.
+    assert_eq!(runner.push_soon(), Triggered::Pass);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_local_change_during_a_pass_is_pushed_right_after_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let (arrived_tx, arrived) = mpsc::channel::<()>();
+    let (release, released) = mpsc::channel::<()>();
+    let (arrived_tx, released) = (Mutex::new(arrived_tx), Mutex::new(released));
+    rig.hook(move |path| {
+        if path == PRIMARY {
+            arrived_tx.lock().unwrap().send(()).unwrap();
+            released.lock().unwrap().recv().unwrap();
+        }
+    });
+    assert_eq!(
+        runner.trigger_at(Trigger::Resume, Instant::now()),
+        Triggered::Pass
+    );
+    tokio::task::spawn_blocking(move || arrived.recv().unwrap())
+        .await
+        .unwrap();
+
+    // The pass already drained its queue: this change is the push owed after it.
+    queued_event(&open);
+    assert_eq!(runner.push_soon(), Triggered::Busy);
+    assert_eq!(runner.push_soon(), Triggered::Busy);
+    *rig.hooks.lock().unwrap() = None;
+    release.send(()).unwrap();
+    eventually(|| sent(&rig, "POST") == 1 && runner.is_idle()).await;
+    assert_eq!(
+        sent(&rig, "GET"),
+        2,
+        "one push after the pass, no second pull"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_google_connected_here_a_local_change_schedules_nothing() {
+    let rig = Rig::new().await;
+    let open = rig.open("vault").await;
+    let runner = rig.runner(Duration::from_secs(3600));
+    runner.start(&open);
+    eventually(|| !runner.is_running()).await;
+    queued_event(&open);
+
+    assert_eq!(runner.push_soon(), Triggered::NotPolling);
+    assert!(rig.fake.harness.seen().is_empty(), "no request to Google");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn steady_local_changes_never_hold_back_the_periodic_pull() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    // Scaled down: a write every 100 ms against a 400 ms tick, as inbox writes every minute
+    // against the 5 min `RUN_INTERVAL_MS`.
+    let runner = rig.runner(Duration::from_millis(400));
+    runner.register();
+    runner.start(&open);
+    eventually(|| rig.fake.seen(PRIMARY).len() == 1 && runner.is_idle()).await;
+
+    let mut pushes = 0;
+    while rig.fake.seen(PRIMARY).len() < 3 && pushes < 400 {
+        runner.push_soon();
+        pushes += 1;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(
+        rig.fake.seen(PRIMARY).len() >= 3,
+        "{pushes} local changes held back every periodic pull"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_manual_pass_asked_during_a_push_runs_after_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let runner = idle_runner(&rig, &open).await;
+    let (pulls, lists) = (sent(&rig, "GET"), listed_calendars(&rig));
+    let (arrived_tx, arrived) = mpsc::channel::<()>();
+    let (release, released) = mpsc::channel::<()>();
+    let (arrived_tx, released) = (Mutex::new(arrived_tx), Mutex::new(released));
+    rig.hook(move |path| {
+        if path == PRIMARY {
+            arrived_tx.lock().unwrap().send(()).unwrap();
+            released.lock().unwrap().recv().unwrap();
+        }
+    });
+    queued_event(&open);
+    assert_eq!(runner.push_soon(), Triggered::Pass);
+    tokio::task::spawn_blocking(move || arrived.recv().unwrap())
+        .await
+        .unwrap();
+
+    // `refreshGoogle` calls the pass directly, as the Sync now button does.
+    let (sync, manual_open) = (rig.sync.clone(), open.clone());
+    let manual = tokio::spawn(async move { sync.sync_now(&manual_open).await });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    *rig.hooks.lock().unwrap() = None;
+    release.send(()).unwrap();
+    manual.await.unwrap().unwrap();
+
+    assert_eq!(listed_calendars(&rig), lists + 1, "the manual pass listed");
+    assert_eq!(sent(&rig, "GET"), pulls + 1, "the manual pass pulled");
+}

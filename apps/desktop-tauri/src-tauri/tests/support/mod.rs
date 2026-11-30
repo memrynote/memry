@@ -119,8 +119,13 @@ impl Mocked {
             }
         }
 
+        // Routed as the app routes them, so a test can call a binary command too.
         let app = mock_builder()
-            .invoke_handler(commands.invoke_handler())
+            .invoke_handler(memry_tauri::registry::dispatcher(
+                memry_tauri::binary::COMMANDS,
+                memry_tauri::binary::handler(),
+                commands.invoke_handler(),
+            ))
             .build(mock_context(noop_assets()))
             .unwrap();
         app.manage(session);

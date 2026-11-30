@@ -191,8 +191,24 @@ function failure(error: unknown): { success: false; error?: string } {
 const FOLDER_DELETE_REASONS = new Map([
   ['folder_kept_not_pulled', 'errors:folder.keptNotPulled'],
   ['folder_kept_unwritable', 'errors:folder.keptUnwritable'],
-  ['note_trash_unavailable', 'errors:folder.trashUnavailable']
+  ['note_trash_unavailable', 'errors:folder.trashUnavailable'],
+  ['folder_case_twins', 'errors:folder.deleteCaseTwins']
 ])
+
+/** What a refused or failed folder delete (or its check) tells the user. */
+function folderDeleteFailure(path: string, error: unknown): { success: false; error: string } {
+  // A refusal says why. Electron's text for any other failed folder delete: its codes are
+  // shared with create, rename and the note delete, so they get no text of their own here.
+  log.error('Failed to delete folder', { path, error })
+  const code = commandErrorCode(error)
+  const reason = code && FOLDER_DELETE_REASONS.get(code)
+  if (reason) return { success: false, error: getI18n().t(reason) }
+  const refused = code === 'note_excluded' || code === 'folder_locked'
+  return {
+    success: false,
+    error: refused ? extractErrorMessage(error) : getI18n().t('errors:folder.deleteFailed')
+  }
+}
 
 const MAX_UPLOAD_BODY = 16 * 1024 * 1024
 const UPLOAD_CHUNK_BYTES = 8 * 1024 * 1024
@@ -592,22 +608,21 @@ const ported = {
       return failure(error)
     }
   },
+  /** The refusal a delete of the folder would meet, with nothing deleted. */
+  checkFolderDelete: async (path: string) => {
+    try {
+      await commands.notesCheckFolderDelete(path)
+      return { success: true as const }
+    } catch (error) {
+      return folderDeleteFailure(path, error)
+    }
+  },
   deleteFolder: async (path: string) => {
     try {
       await commands.notesDeleteFolder(path)
       return { success: true }
     } catch (error) {
-      // A refusal says why. Electron's text for any other failed folder delete: its codes are
-      // shared with create, rename and the note delete, so they get no text of their own here.
-      log.error('Failed to delete folder', { path, error })
-      const code = commandErrorCode(error)
-      const reason = code && FOLDER_DELETE_REASONS.get(code)
-      if (reason) return { success: false, error: getI18n().t(reason) }
-      const refused = code === 'note_excluded' || code === 'folder_locked'
-      return {
-        success: false,
-        error: refused ? extractErrorMessage(error) : getI18n().t('errors:folder.deleteFailed')
-      }
+      return folderDeleteFailure(path, error)
     }
   },
   revealFolderInFinder: async (folderPath: string): Promise<void> => {

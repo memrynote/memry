@@ -176,6 +176,12 @@ async function start(vault) {
   console.log(
     `  filming ${app} (${version}), slot ${slot}, WebDriver :${process.env.TAURI_WEBDRIVER_PORT ?? 9222}`
   )
+  // The app's agent CLIs inherit its env. They run as Kaan's signed-in Claude Code: keep his own
+  // CLAUDE.md, rules and memory out of the demo agent's turns, like a fresh install.
+  Object.assign(process.env, {
+    CLAUDE_CODE_DISABLE_CLAUDE_MDS: '1',
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1'
+  })
   startApp(vault)
 }
 

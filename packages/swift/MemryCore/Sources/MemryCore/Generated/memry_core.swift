@@ -20693,11 +20693,6 @@ public struct InboxJobsResumed: Equatable, Hashable {
      */
     public var requeued: UInt32
     /**
-     * Interrupted jobs already run past their attempts, now `failed`, so a
-     * job that takes the app down cannot loop forever.
-     */
-    public var exhausted: UInt32
-    /**
      * Jobs whose capture is deleted or gone, removed.
      */
     public var dropped: UInt32
@@ -20709,14 +20704,9 @@ public struct InboxJobsResumed: Equatable, Hashable {
          * `running` jobs a quit or crash interrupted, pending again.
          */requeued: UInt32, 
         /**
-         * Interrupted jobs already run past their attempts, now `failed`, so a
-         * job that takes the app down cannot loop forever.
-         */exhausted: UInt32, 
-        /**
          * Jobs whose capture is deleted or gone, removed.
          */dropped: UInt32) {
         self.requeued = requeued
-        self.exhausted = exhausted
         self.dropped = dropped
     }
 
@@ -20737,14 +20727,12 @@ public struct FfiConverterTypeInboxJobsResumed: FfiConverterRustBuffer {
         return
             try InboxJobsResumed(
                 requeued: FfiConverterUInt32.read(from: &buf), 
-                exhausted: FfiConverterUInt32.read(from: &buf), 
                 dropped: FfiConverterUInt32.read(from: &buf)
         )
     }
 
     public static func write(_ value: InboxJobsResumed, into buf: inout [UInt8]) {
         FfiConverterUInt32.write(value.requeued, into: &buf)
-        FfiConverterUInt32.write(value.exhausted, into: &buf)
         FfiConverterUInt32.write(value.dropped, into: &buf)
     }
 }

@@ -61,9 +61,20 @@ function bearerDeviceId(authorization: string | undefined): string | null {
   }
 }
 
+/** One server-to-client text frame of a forwarded `/sync/ws` tunnel. */
+export interface SocketFrameRecord {
+  /** `device_id` claim of the tunnel's upgrade request. */
+  deviceId: string | null
+  /** The frame's JSON `type`, such as `changes_available`; null for a non-JSON text frame. */
+  type: string | null
+  at: number
+}
+
 export interface FaultRule {
   /** Matches on method + pathname (no query string). */
   match: (method: string, pathname: string) => boolean
+  /** Only this device's requests (bearer `device_id` claim); omit to match every device. */
+  deviceId?: string
   /**
    * Sever the socket once this many response-body bytes have been forwarded.
    * 0 severs before any body byte reaches the client. Omit to leave the body alone.
@@ -87,6 +98,10 @@ export interface SyncProxy {
   url: string
   /** Every request seen so far, oldest first. */
   records: ProxyRequestRecord[]
+  /** Server-to-client text frames of every forwarded socket, oldest first. */
+  socketFrames: SocketFrameRecord[]
+  /** Forwarded sockets of `deviceId` whose upgrade the server answered with 101 and that are still open. */
+  openSockets(deviceId: string): number
   requests(filter?: { method?: string; pathPrefix?: string }): ProxyRequestRecord[]
   countStatus(status: number, pathPrefix?: string): number
   /** Install a fault rule. Replaces any rule installed before it. */
@@ -95,6 +110,63 @@ export interface SyncProxy {
   /** Number of responses severed since the last `clearFaults`. */
   faultHits(): number
   close(): Promise<void>
+}
+
+/**
+ * Reads a tunnel's server-to-client bytes: the upgrade answer, then RFC 6455 frames. Calls
+ * `onOpen` on a 101 answer and `onText` with the JSON `type` of every text frame. The Worker
+ * sends whole, uncompressed text frames, so continuation frames are not joined.
+ */
+function frameTap(
+  onOpen: () => void,
+  onText: (type: string | null) => void
+): (chunk: Buffer) => void {
+  let pending = Buffer.alloc(0)
+  let state: 'handshake' | 'frames' | 'refused' = 'handshake'
+  return (chunk) => {
+    if (state === 'refused') return
+    pending = Buffer.concat([pending, chunk])
+    if (state === 'handshake') {
+      const end = pending.indexOf('\r\n\r\n')
+      if (end < 0) return
+      const accepted = /^HTTP\/1\.1 101\b/.test(pending.subarray(0, end).toString('latin1'))
+      state = accepted ? 'frames' : 'refused'
+      if (!accepted) return
+      onOpen()
+      pending = pending.subarray(end + 4)
+    }
+    for (;;) {
+      if (pending.length < 2) return
+      const opcode = pending[0] & 0x0f
+      const masked = (pending[1] & 0x80) !== 0
+      let length = pending[1] & 0x7f
+      let offset = 2
+      if (length === 126) {
+        if (pending.length < 4) return
+        length = pending.readUInt16BE(2)
+        offset = 4
+      } else if (length === 127) {
+        if (pending.length < 10) return
+        length = Number(pending.readBigUInt64BE(2))
+        offset = 10
+      }
+      const maskAt = offset
+      if (masked) offset += 4
+      if (pending.length < offset + length) return
+      const payload = Buffer.from(pending.subarray(offset, offset + length))
+      if (masked) for (let i = 0; i < payload.length; i++) payload[i] ^= pending[maskAt + (i % 4)]
+      pending = pending.subarray(offset + length)
+      if (opcode !== 1) continue
+      let type: string | null = null
+      try {
+        const frame = JSON.parse(payload.toString('utf8')) as { type?: unknown }
+        type = typeof frame.type === 'string' ? frame.type : null
+      } catch {
+        // A keepalive answer or other plain text frame carries no type.
+      }
+      onText(type)
+    }
+  }
 }
 
 export async function startSyncProxy(
@@ -123,7 +195,12 @@ export async function startSyncProxy(
     records.push(record)
 
     const rule =
-      fault !== null && hits < fault.maxHits && fault.match(method, pathname) ? fault : null
+      fault !== null &&
+      hits < fault.maxHits &&
+      (fault.deviceId === undefined || fault.deviceId === record.deviceId) &&
+      fault.match(method, pathname)
+        ? fault
+        : null
     if (rule) hits += 1
     const severing = rule?.afterBytes !== undefined
 
@@ -200,10 +277,13 @@ export async function startSyncProxy(
     }
   })
 
-  // Opt-in: a WebSocket upgrade (`/sync/ws`) is forwarded as raw bytes, never
-  // inspected. Without it a proxied device never receives a `changes_available`
-  // wake and only pulls when told to. Recorded with status 101.
+  // Opt-in: a WebSocket upgrade (`/sync/ws`) is forwarded as raw bytes. Without
+  // it a proxied device never receives a `changes_available` wake and only pulls
+  // when told to. Recorded with status 101. The server-to-client bytes are also
+  // read on the side (never altered) to record each text frame's `type`.
   const tunnels = new Set<net.Socket>()
+  const socketFrames: SocketFrameRecord[] = []
+  const openTunnels = new Map<string | null, number>()
   server.on('upgrade', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
     if (!options.forwardWebSocket) {
       socket.destroy()
@@ -220,6 +300,19 @@ export async function startSyncProxy(
       overridden: false,
       deviceId: bearerDeviceId(req.headers.authorization)
     })
+    const deviceId = bearerDeviceId(req.headers.authorization)
+    let opened = false
+    const tap = frameTap(
+      () => {
+        opened = true
+        openTunnels.set(deviceId, (openTunnels.get(deviceId) ?? 0) + 1)
+      },
+      (type) => socketFrames.push({ deviceId, type, at: Date.now() })
+    )
+    socket.on('close', () => {
+      if (opened) openTunnels.set(deviceId, (openTunnels.get(deviceId) ?? 1) - 1)
+      opened = false
+    })
     const upstream = net.connect(Number(target.port), target.hostname, () => {
       const lines = [`${req.method} ${rawUrl} HTTP/${req.httpVersion}`]
       for (let i = 0; i < req.rawHeaders.length; i += 2) {
@@ -230,6 +323,7 @@ export async function startSyncProxy(
       }
       upstream.write(`${lines.join('\r\n')}\r\n\r\n`)
       if (head.length > 0) upstream.write(head)
+      upstream.on('data', tap)
       upstream.pipe(socket)
       socket.pipe(upstream)
     })
@@ -247,6 +341,10 @@ export async function startSyncProxy(
   return {
     url: `http://127.0.0.1:${port}`,
     records,
+    socketFrames,
+    openSockets(deviceId) {
+      return openTunnels.get(deviceId) ?? 0
+    },
     requests(filter) {
       return records.filter((entry) => {
         if (filter?.method && entry.method !== filter.method) return false
