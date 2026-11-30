@@ -26,7 +26,7 @@ use tokio::sync::watch;
 
 use crate::commands::error::CommandError;
 use crate::events::{AgentEventEmittedEvent, broadcast};
-use crate::shell::services;
+use crate::shell::{agent_tools, services};
 use crate::startup::{self, Stage};
 
 pub fn register_stages() {
@@ -49,6 +49,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let session = app.state::<Session>().inner().clone();
     let config = session.registry().config().clone();
     let tools_session = session.clone();
+    let tools_app = app.clone();
     let events_app = app.clone();
     let telemetry = services::telemetry(app);
     // `vault_view_file` renders PDF pages with the worker the file text runner reads with.
@@ -98,6 +99,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             identity.clone(),
         )
         .with_file_view(viewer.clone());
+        let tools = agent_tools::with_app_writes(&tools_app, tools);
         let registry = Arc::new(ToolRegistry::new(Arc::new(tools)));
         Some(VaultAgent::new(open.vault_id.clone(), registry, Arc::new(host)).with_store(store))
     };

@@ -1,0 +1,48 @@
+//! The note and folder writes of the open vault's agent (Step 28, #3545). Electron's
+//! `startAgentMcpLifecycle` (`agent/mcp/lifecycle.ts:20-31`) registers `buildReadTools` and
+//! `buildWriteTools`; here the write tools the notes owner serves run over the owner the app's
+//! own commands use, and every window hears a write's effects as it hears them from those
+//! commands.
+
+use std::sync::Arc;
+
+use memry_desktop::agent::tools::{DesktopToolHost, NoteWriteEvents, NoteWrites};
+use memry_desktop::import::task_writes::ImportWriteEvent;
+use memry_desktop::notes::service::NotesService;
+use memry_desktop::vault::config::VaultConfig;
+use tauri::{AppHandle, Manager, Runtime};
+
+use crate::commands::import::announce_import_write;
+use crate::events::{NoteTagsChangedEvent, VaultConfigChangedEvent, broadcast};
+
+/// `tools` with the note and folder writes over the app's notes owner.
+pub fn with_app_writes<R: Runtime>(app: &AppHandle<R>, tools: DesktopToolHost) -> DesktopToolHost {
+    let Some(notes) = app.try_state::<Arc<NotesService>>() else {
+        tracing::warn!(
+            scope = "AgentRuntime",
+            "no notes owner; the agent's note writes stay off"
+        );
+        return tools;
+    };
+    tools.with_note_writes(NoteWrites {
+        notes: notes.inner().clone(),
+        events: Arc::new(Announce(app.clone())),
+    })
+}
+
+/// What the app's commands announce after the same owner calls.
+struct Announce<R: Runtime>(AppHandle<R>);
+
+impl<R: Runtime> NoteWriteEvents for Announce<R> {
+    fn tags_changed(&self) {
+        broadcast(&self.0, NoteTagsChangedEvent);
+    }
+
+    fn settings_changed(&self, settings: &VaultConfig) {
+        broadcast(&self.0, VaultConfigChangedEvent(settings.clone()));
+    }
+
+    fn checklist_written(&self, event: ImportWriteEvent) {
+        announce_import_write(&self.0, event);
+    }
+}
