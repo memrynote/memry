@@ -90,7 +90,7 @@ Secrets never go into a database or a file. `memry_desktop::seams::secure_store`
 | Windows | Credential Manager                        |
 | Linux   | Secret Service, for example gnome-keyring |
 
-The sync keys and tokens (`master-key`, `access-token`, `refresh-token`, `setup-token`) and the `device-signing-key` use the service `com.memrynote.memry`. Other secrets, such as AI provider keys and OAuth tokens, use a service `com.memrynote.memry.<feature>`. A locked or missing keychain is an error, never "no key". There is no file fallback. On Linux without a Secret Service the app writes no secret to disk. [Desktop on Tauri](/contribute/desktop-tauri#keychain-seam) lists the rules and the tests.
+The sync keys and tokens (`master-key`, `access-token`, `refresh-token`, `setup-token`) and the `device-signing-key` use the service `com.memrynote.memry`. Other secrets, such as AI provider keys and OAuth tokens, use a service `com.memrynote.memry.<feature>`. A locked or missing keychain is an error, never "no key". There is no file fallback. On Linux without a Secret Service the app writes no secret to disk. [Desktop app (Tauri)](/contribute/desktop-tauri#keychain-seam) lists the rules and the tests.
 
 ## Vault Markdown Files
 
