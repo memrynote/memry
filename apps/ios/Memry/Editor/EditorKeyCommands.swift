@@ -121,8 +121,9 @@ extension EditorSession {
     /// Runs a key command against the focused block, through the operation
     /// the toolbar's matching button uses.
     func perform(_ command: EditorKeyCommand) {
-        // An IME composition keeps its keys (`BlockTextView.keyCommands`).
-        guard field?.textView.markedTextRange == nil else { return }
+        // An IME composition keeps its keys (`BlockTextView.keyCommands`),
+        // and the camera's Scan Text holds the block.
+        guard field?.textView.markedTextRange == nil, field?.textView.cameraScanning != true else { return }
         switch command {
         // Desktop's code block types two spaces for Tab, as typing
         // (BlockNote's `CodeKeyboardShortcutsExtension`), and leaves ⇧Tab

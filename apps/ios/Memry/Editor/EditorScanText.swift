@@ -26,6 +26,34 @@ struct ScanTextTarget: Equatable {
 }
 
 extension EditorSession {
+    /// The focused block can start the system's Scan Text: the device reads
+    /// text with its camera, camera access is not off, and the caret holds
+    /// no selection, the one place UIKit offers it (`CameraTextCapture`).
+    var scansText: Bool {
+        guard focusedBlockId != nil, !hasSelection, let field else { return false }
+        return CameraTextCapture.isAvailable(for: field.textView, checker: cameraTextChecker)
+    }
+
+    /// Starts the system's Scan Text in `field` on the next turn, once a
+    /// panel closed by the same tap has given the keys back. The scan's
+    /// text reaches the note only through its Insert
+    /// (`BlockTextView.cameraScanEnded`). A start declined, as with camera
+    /// access turned off after the menu drew, takes back the line made for
+    /// it.
+    func startCameraScan(in field: BlockField) {
+        let blockId = field.blockId
+        DispatchQueue.main.async { [weak self, weak field] in
+            guard let self else { return }
+            guard let view = field?.textView, view.isFirstResponder,
+                  CameraTextCapture.isAvailable(for: view, checker: self.cameraTextChecker)
+            else {
+                Log.capture.info("scan text did not start: no caret that takes it")
+                return self.removeEmptyLine(self.takeScanLine(blockId))
+            }
+            view.captureTextFromCamera(nil)
+        }
+    }
+
     /// `field`'s typing written, then its selection and text, both after
     /// that write: the commit can draw a typed `[[link]]` as a one-character
     /// chip, which moves every offset after it.
@@ -51,12 +79,15 @@ extension EditorSession {
     /// them at the note's end instead.
     ///
     /// `target` `nil` puts them after the caret's block, or at the end.
-    /// `focusing` puts the caret after the last one.
+    /// `focusing` puts the caret after the last one. With none, the empty
+    /// line made for the scan goes again (`scanLine`): a Cancel leaves the
+    /// note as it was.
     func insertScannedText(_ paragraphs: [String], at target: ScanTextTarget?, focusing: Bool = true) {
         let lines = paragraphs
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
-        guard !lines.isEmpty else { return }
+        let made = takeScanLine(target?.blockId)
+        guard !lines.isEmpty else { return removeEmptyLine(made) }
         // Typing before the scan is its own step: undo takes back the scan only.
         if let row = target.flatMap({ drawnRow($0.blockId) }) { commit(row) }
         if let field { commit(field) }
@@ -94,6 +125,45 @@ extension EditorSession {
                     self.focus(last)
                 }
             }
+            await self.didChange()
+        }
+    }
+
+    /// A Scan Text asked of `field` ended with no preview: the camera never
+    /// opened or read nothing. The empty line made for it goes again.
+    /// What was typed in it lands first, so the core read sees it and the
+    /// line stays (VERIFY-6134 probe U).
+    func cameraRequestDropped(in field: BlockField) {
+        if field.dirty { commit(field) }
+        removeEmptyLine(takeScanLine(field.blockId))
+    }
+
+    /// `scanLine` when it is `blockId`. Spent either way.
+    private func takeScanLine(_ blockId: String?) -> String? {
+        let line = scanLine == blockId ? scanLine : nil
+        scanLine = nil
+        return line
+    }
+
+    /// Deletes the line while the core still holds it as an empty
+    /// paragraph, as no step of the history: it was made for a scan that
+    /// put nothing in it. Read from the core, not the page, so a peer's
+    /// text that sync put there since stays (VERIFY-6134). Only the line
+    /// goes: a journal day keeps the entry it made.
+    private func removeEmptyLine(_ id: String?) {
+        guard let id else { return }
+        enqueue { [weak self] in
+            guard let self, let model = self.model, self.drawnRow(id)?.dirty != true else { return }
+            let stored: [Block]?
+            do {
+                stored = try await self.storedBlocks()
+            } catch {
+                return Log.storage.error("a scan's empty line could not be re-read; it stays")
+            }
+            guard let block = stored?.first(where: { $0.id == id }),
+                  block.kind == "paragraph", block.inline.allSatisfy(\.text.isEmpty)
+            else { return }
+            await model.delete(id)
             await self.didChange()
         }
     }

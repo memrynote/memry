@@ -182,11 +182,20 @@ private struct NotesCreateControl: ViewModifier {
             },
             fromTemplate: { isPickingTemplate = true },
             scanDocument: openLens.map { open in { open(.document(newNote, from: .notes)) } },
-            scanText: openLens.flatMap { open in
-                LensEntryAvailability.liveText ? { open(.text(.save(newNote), from: .notes)) } : nil
-            },
+            scanText: CameraTextCapture.isAvailable ? { scanIntoNewNote() } : nil,
             inToolbar: inToolbar
         )
+    }
+
+    /// Scan text (#6120): a new note, opened with the system's camera
+    /// input at its body (`EditorFocusMemory.scanTextOnOpen`).
+    private func scanIntoNewNote() {
+        Task {
+            guard let id = await model.createNote(in: folderPath) else { return }
+            EditorFocusMemory.shared.scanTextOnOpen(id)
+            split?.created(id)
+            open(id)
+        }
     }
 
     /// A scan's new note, where this list's "+" makes one.
@@ -286,6 +295,18 @@ final class NotesLinks {
     private func dropNewNote() {
         newNoteRequested = false
         keys = nil
+    }
+
+    /// ⇧⌘T asked the Notes page for a new note to scan text into (#6120).
+    private(set) var scanTextRequested = false
+
+    func requestScanText() {
+        scanTextRequested = true
+    }
+
+    func takeScanText() -> Bool {
+        defer { scanTextRequested = false }
+        return scanTextRequested
     }
 
     func takeNewNote() -> NewNoteKeys? {

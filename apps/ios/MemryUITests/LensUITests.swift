@@ -135,18 +135,20 @@ final class LensUITests: XCTestCase {
         deleteNote(title)
     }
 
-    /// The Simulator has no live text scanner: the editor's Scan text says
-    /// so, and Quick Capture does not offer it.
-    func testScanTextOnTheSimulatorSaysLiveTextIsUnavailable() throws {
+    /// The Simulator has no camera text input (#6120): neither the editor's
+    /// paperclip nor Quick Capture offers Scan text.
+    func testScanTextIsNotOfferedWithoutTheCameraTextInput() throws {
         try openNotes(fixture: nil)
         let title = "[agent] \(run) lens text"
         leftovers.append(.note(title: title))
         makeNote(title)
-        attach("Scan text")
-        let notice = app.staticTexts["Live text scanning is unavailable"]
-        XCTAssertTrue(notice.waitForExistence(timeout: 10), "no unavailable notice")
-        app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(notice.waitForNonExistence(timeout: 10))
+        let paperclip = app.buttons["Attach"].firstMatch
+        XCTAssertTrue(paperclip.waitForExistence(timeout: 10), "no paperclip")
+        paperclip.tap()
+        XCTAssertTrue(app.buttons["Scan document"].firstMatch.waitForExistence(timeout: 5), "no Scan document")
+        XCTAssertFalse(app.buttons["Scan text"].exists, "the paperclip offers Scan text without a camera")
+        // A tap outside closes the menu.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
         deleteNote(title)
 
         let home = app.buttons["Home"].firstMatch
@@ -154,7 +156,7 @@ final class LensUITests: XCTestCase {
         home.tap()
         tap("home.addButton")
         XCTAssertTrue(element("capture.scan.document").waitForExistence(timeout: 10))
-        XCTAssertFalse(element("capture.scan.text").exists, "Quick Capture offers Scan text without a scanner")
+        XCTAssertFalse(element("capture.scan.text").exists, "Quick Capture offers Scan text without a camera")
         app.swipeDown(velocity: .fast)
     }
 
