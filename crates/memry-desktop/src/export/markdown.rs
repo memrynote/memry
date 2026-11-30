@@ -1,9 +1,12 @@
-//! Port of `export-utils.ts` `markdownToHtml`: comments left out, wiki links
-//! outside code as spans, footnotes as superscripts and a Notes list, then the
-//! markdown rendered with comrak set up as `marked` (`gfm: true`, `breaks: true`).
+//! Port of `export-utils.ts` `markdownToHtml`: comments left out, raw HTML the
+//! editor shows as text hidden, wiki links outside code as spans, footnotes as
+//! superscripts and a Notes list, then the markdown rendered with comrak set up
+//! as `marked` (`gfm: true`, `breaks: true`), every tag made inert and the
+//! hidden HTML put back as escaped text (`maskRawHtmlForExport`).
 
 use std::sync::LazyLock;
 
+use memry_core::markdown::schema::html_export::mask_raw_html_for_export;
 use memry_core::markdown::shared::markdown_code::{
     LegacyReading, mask_markdown_code, replace_markdown_comments,
 };
@@ -28,8 +31,9 @@ pub(super) fn markdown_to_html(markdown: &str) -> String {
         "&lt;!--",
         LegacyReading::default(),
     );
-    let (body, notes) = render_footnotes(&replace_prose_wiki_links(&uncommented));
-    render_markdown(&body) + &notes
+    let mask = mask_raw_html_for_export(&uncommented);
+    let (body, notes) = render_footnotes(&replace_prose_wiki_links(&mask.markdown));
+    mask.finish(&(render_markdown(&body) + &notes))
 }
 
 /// `marked.parseInline`: the text as inline content, each line break a `<br>`.
