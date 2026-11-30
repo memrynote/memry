@@ -27,6 +27,7 @@ import {
   setupHookTestEnvironment,
   cleanupHookTestEnvironment
 } from '@tests/utils/hook-test-wrapper'
+import { commands, type InboxStatsView } from '../../../generated/bindings'
 
 // ============================================================================
 // Test Setup
@@ -228,6 +229,7 @@ describe('useInboxStats', () => {
     queryClient.clear()
     cleanupHookTestEnvironment()
     vi.clearAllMocks()
+    vi.restoreAllMocks()
   })
 
   const wrapper = ({ children }: { children: React.ReactNode }) => (
@@ -235,9 +237,23 @@ describe('useInboxStats', () => {
   )
 
   it('should load inbox stats', async () => {
-    const mockStats = { total: 10, unread: 5, stale: 2 }
+    const mockStats: InboxStatsView = {
+      totalItems: 10,
+      itemsByType: { link: 6, note: 4 },
+      staleCount: 2,
+      snoozedCount: 1,
+      processedToday: 3,
+      capturedToday: 4,
+      avgTimeToProcess: 15,
+      capturedThisWeek: 8,
+      processedThisWeek: 5,
+      captureProcessRatio: 1.6,
+      ageDistribution: { fresh: 5, aging: 3, stale: 2 },
+      oldestItemDays: 12,
+      currentStreak: 2
+    }
 
-    ;(window.api.inbox.getStats as ReturnType<typeof vi.fn>).mockResolvedValue(mockStats)
+    vi.spyOn(commands, 'inboxGetStats').mockResolvedValue(mockStats)
 
     const { result } = renderHook(() => useInboxStats(), { wrapper })
 
