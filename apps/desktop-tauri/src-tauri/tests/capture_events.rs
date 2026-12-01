@@ -18,10 +18,11 @@ use serde_json::{Value, json};
 use tauri::Manager;
 use tauri_specta::Event;
 
-use crate::inbox::{Fixture, opened};
+use crate::inbox::{Fixture, counted_sync, opened};
 use crate::inbox_batch::{db, listen, take};
 use crate::inbox_calendar::{polling_google, until};
 use crate::sync_account::Secrets;
+use crate::task_push::one_push;
 
 const ORIGIN: &str = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
 const URL: &str = "https://example.com/post";
@@ -198,4 +199,39 @@ fn an_extension_capture_asks_the_polling_google_runner_to_push() {
     // capture no snooze routes to Google plans `none`, so it leaves the queue unsent).
     until(|| !push_queued(&f, &id));
     assert!(runner.stop(Duration::from_secs(5)));
+}
+
+/// The capture's rows queued in the outbox.
+fn queued(f: &Fixture, id: &str) -> i64 {
+    let id = id.to_owned();
+    db(f, move |conn| {
+        conn.query_row(
+            "SELECT COUNT(*) FROM outbox WHERE item_type = 'inbox' AND item_id = ?1",
+            [id],
+            |row| row.get(0),
+        )
+    })
+}
+
+/// Each capture that queued a row asks sync for exactly one push at once, as Electron's queue
+/// does on every enqueued row (`runtime.ts:899` `setOnItemEnqueued` -> `requestPush`), so the
+/// clip leaves the device after the push debounce, not at the next 60 s tick. Unlike Electron's
+/// enrich (`ingest.ts:72`), the core's `enrich_article` syncs a repeat URL's new body, so it
+/// queues a row and asks for its push too.
+#[test]
+fn each_extension_capture_requests_one_push_for_the_row_it_queued() {
+    let f = opened();
+    let server = serve(&f);
+    let passes = counted_sync(&f);
+
+    let id = server.capture(&clip("article"));
+    assert_eq!(queued(&f, &id), 1);
+    one_push(&passes, 1, "the capture");
+
+    db(&f, |conn| conn.execute("DELETE FROM outbox", []).map(drop));
+    let mut repeat = clip("article");
+    repeat["contentMarkdown"] = json!("# Title\n\nNew body.");
+    assert_eq!(server.capture(&repeat), id);
+    assert_eq!(queued(&f, &id), 1);
+    one_push(&passes, 2, "the repeat URL");
 }
