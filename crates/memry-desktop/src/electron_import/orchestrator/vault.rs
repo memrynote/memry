@@ -455,7 +455,7 @@ fn folded_state(doc_id: &str, state: &[u8]) -> Result<DocumentState, ImportError
 }
 
 /// `<vault>/.memry/core`, mode 0700 on Unix, as the session creates it.
-fn create_core_dir(memry: &Path) -> Result<(), ImportError> {
+pub(super) fn create_core_dir(memry: &Path) -> Result<(), ImportError> {
     let core = memry.join(CORE_DIR);
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);

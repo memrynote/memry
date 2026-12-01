@@ -27,7 +27,9 @@
     "settingsUnreadable": "A mappák nem helyezhetők át, amíg a széf beállításfájlja (.memry/config.json) nem olvasható. Javítsd ki a fájlt, majd próbáld újra.",
     "settingsUnreadableDelete": "A mappák nem törölhetők, amíg a széf beállításfájlja (.memry/config.json) nem olvasható. Javítsd ki a fájlt, majd próbáld újra.",
     "settingsUnreadableJournalDay": "Naplónapok nem hozhatók létre, amíg a széf beállításfájlja (.memry/config.json) nem olvasható. Javítsd ki a fájlt, majd próbáld újra.",
-    "electronNotImported": "Ez a széf az előző MemryNote-alkalmazás olyan adatait tartalmazza, amelyek még nincsenek áthelyezve, ezért itt nem nyitható meg. Indítsd el a MemryNote-ot azon a számítógépen, ahol az előző alkalmazást használtad, hogy áthelyezze a széfet, majd másold vagy szinkronizáld ide a mappát, és nyisd meg újra. Ha ez a széf szinkronizálva van a fiókoddal, helyette választhatod a Megnyitás innen: Memrynote Sync lehetőséget."
+    "electronNotImported": "Ez a széf az előző MemryNote-alkalmazás olyan adatait tartalmazza, amelyek még nincsenek áthelyezve, ezért itt nem nyitható meg. Indítsd el a MemryNote-ot azon a számítógépen, ahol az előző alkalmazást használtad, hogy áthelyezze a széfet, majd másold vagy szinkronizáld ide a mappát, és nyisd meg újra. Ha ez a széf szinkronizálva van a fiókoddal, helyette választhatod a Megnyitás innen: Memrynote Sync lehetőséget.",
+    "electronReimportUnavailable": "Ez a széf nem importálható újra: már vannak benne jegyzetek, vagy a mappája már nem tartalmaz adatokat az előző MemryNote-alkalmazásból. Semmi sem változott.",
+    "electronReimportHeld": "Ez a széf már tartalmaz adatokat ebben az alkalmazásban, ezért nem importálható újra ebből a mappából: az újraimportálás elrejtené őket. A fájljaid és adataid változatlanok maradnak."
   },
   "note": {
     "notFound": "Ez a jegyzet nem található. Lehet, hogy törölték.",

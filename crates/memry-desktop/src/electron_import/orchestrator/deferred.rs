@@ -9,6 +9,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use memry_core::storage::import::{DATA_FILE, read_marker};
 
 use super::marker::{Marker, MarkerVault};
+use super::reimport;
 use super::vault::{self, VaultPhase, settled_section, store_name};
 use super::{
     IMPORT_LOCK, ImportContext, MigrationEventName, MigrationTelemetry, Run, RunError, SCRATCH_DIR,
@@ -68,6 +69,8 @@ pub fn wall_clock_ms() -> i64 {
 /// run has not finished (a vault opened now would get a native core over Electron's data, which
 /// then never moves), and refuses a folder holding Electron data that the marker does not list.
 pub fn migrate_vault(ctx: &ImportContext<'_>, vault: &Path) -> Result<(), RunError> {
+    // A re-import the user started, which a crash cut off before its core was in place.
+    reimport::resume_interrupted(&ctx.env, vault, (ctx.now_ms)())?;
     if let Some(marker) = Marker::read(&ctx.tauri_data_dir)?
         && matches!(lookup(&marker, vault), Lookup::Settled)
     {

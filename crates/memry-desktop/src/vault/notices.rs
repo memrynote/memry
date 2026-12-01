@@ -53,6 +53,11 @@ use crate::session::{OpenStage, Session};
 ///   again. Electron would have crossed each into a note; here they stay days until the user
 ///   renames them back or turns them into notes (`journal::cross`). `path` is the file's,
 ///   absolute.
+/// - `electronNotImported`: the vault's core is the empty one an earlier build created over
+///   Electron's data on a machine with nothing to import it from (#6138), so no file is a note.
+///   Its action re-imports the vault from its folder
+///   (`electron_import::orchestrator::reimport`), unless `createdHere`: the core holds rows
+///   the user made or queued there, which a re-import would hide, so it offers none.
 /// - `more` says a list notice had more items than [`LISTED`].
 //
 // The variants carry no doc comments: specta would write them into a union with trailing
@@ -91,6 +96,9 @@ pub enum VaultNotice {
     JournalDaysRenamed {
         days: Vec<RenamedDay>,
         more: bool,
+    },
+    ElectronNotImported {
+        created_here: bool,
     },
 }
 
@@ -409,7 +417,8 @@ fn listed_kind(notice: &VaultNotice) -> Option<ListKind> {
         VaultNotice::ConfigUnreadable { .. }
         | VaultNotice::WatchLimit
         | VaultNotice::JournalDaysHeld { .. }
-        | VaultNotice::JournalChangeWaits { .. } => None,
+        | VaultNotice::JournalChangeWaits { .. }
+        | VaultNotice::ElectronNotImported { .. } => None,
     }
 }
 

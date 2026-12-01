@@ -32,17 +32,17 @@ use serde_json::{Value, json};
 use super::service::{Network, on, recorded, start, sync_on, until};
 use super::{Device, MIB, Server, VAULT_ID, content};
 
-const NOTE: &str = "pdf-1";
+pub(super) const NOTE: &str = "pdf-1";
 const FILE: &str = "Scan.pdf";
 const SENTINEL: &str = "note-s";
 
 /// One device online: its attachment drivers started and its sync driver open.
-struct Online {
+pub(super) struct Online {
     sync: AttachmentSync,
     driver: Arc<dyn SyncPasses>,
 }
 
-async fn online(device: &Device) -> Online {
+pub(super) async fn online(device: &Device) -> Online {
     device.core.bind_server_vault(VAULT_ID).unwrap();
     let network = Arc::new(Network::default());
     let sync = sync_on(device, &on(), &network);
@@ -62,7 +62,7 @@ async fn online(device: &Device) -> Online {
 }
 
 impl Online {
-    async fn pass(&self) -> memry_core::sync::engine::PassReport {
+    pub(super) async fn pass(&self) -> memry_core::sync::engine::PassReport {
         self.driver
             .run_pass(PassTrigger::Explicit)
             .await
@@ -71,7 +71,7 @@ impl Online {
 }
 
 /// A local edit of `note` on `device`, with its clock ticked past every device's: one push.
-async fn edit(device: &Device, note: &'static str, changes: Vec<(&'static str, Value)>) {
+pub(super) async fn edit(device: &Device, note: &'static str, changes: Vec<(&'static str, Value)>) {
     let clock_id = device.clock_id.clone();
     device
         .db
@@ -138,7 +138,7 @@ async fn name_file(device: &Device, id: &str) {
 }
 
 /// B uploads `bytes` and returns their attachment id.
-async fn upload(device: &Device, rel: &str, bytes: &[u8]) -> String {
+pub(super) async fn upload(device: &Device, rel: &str, bytes: &[u8]) -> String {
     device.write(rel, bytes);
     device.upload(rel, &[]).await.unwrap()
 }

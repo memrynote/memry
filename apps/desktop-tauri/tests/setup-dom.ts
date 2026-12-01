@@ -274,6 +274,8 @@ vi.mock('../src/generated/bindings', () => {
       folderViewFolderExists: (folderPath: string) => folderView().folderExists(folderPath),
       // `openLink` (lib/external-link-guard.ts); a test spies on it to see what was opened.
       shellOpenLink: (_url: string) => Promise.resolve(null),
+      // Quick capture's prefill (services/quick-capture-service.ts); its tests spy on it.
+      shellClipboardReadText: () => Promise.resolve(''),
       vaultSelect: (path: string | null) => vault().select(path ?? undefined),
       vaultCreate: (parent: string, name: string) => vault().create(parent, name),
       vaultGetDefaultParent: () => vault().getDefaultParent(),
@@ -657,6 +659,8 @@ vi.mock('../src/generated/bindings', () => {
       inboxSnoozedEvent: event(() => api().onInboxSnoozed),
       inboxUpdatedEvent: event(() => api().onInboxUpdated),
       inboxCapturedEvent: event(() => api().onInboxCaptured),
+      inboxArchivedEvent: event(() => api().onInboxArchived),
+      inboxFiledEvent: event(() => api().onInboxFiled),
       inboxMetadataCompleteEvent: event(() => api().onInboxMetadataComplete),
       inboxTranscriptionCompleteEvent: event(() => api().onInboxTranscriptionComplete),
       inboxProcessingErrorEvent: event(() => api().onInboxProcessingError),

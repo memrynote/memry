@@ -28,6 +28,14 @@ pub enum RunError {
     /// of the message the renderer shows (`extractErrorMessage` translates `errors:` keys).
     #[error("errors:vault.electronNotImported")]
     ElectronNotImported,
+    /// "Re-import from this folder" on a vault whose core is not the empty Electron one any
+    /// more (`reimport::offers_reimport`): nothing was changed.
+    #[error("errors:vault.electronReimportUnavailable")]
+    ReimportUnavailable,
+    /// The empty core to replace holds `rows` the user made or queued there (a task, an inbox
+    /// item, an outbox row): moving it aside would hide them, so nothing was changed (#6138).
+    #[error("errors:vault.electronReimportHeld")]
+    CoreHoldsData { rows: u64 },
     #[error(
         "There is not enough free space on {}: moving your data needs {needed} bytes and \
          {available} are free. Free some space and try again.",
@@ -79,6 +87,8 @@ impl RunError {
             Self::NotMigrated => "not-migrated".into(),
             Self::NotMoved { .. } => "not-moved".into(),
             Self::ElectronNotImported => "electron-not-imported".into(),
+            Self::ReimportUnavailable => "reimport-unavailable".into(),
+            Self::CoreHoldsData { .. } => "reimport-core-holds-data".into(),
             Self::DiskSpace { .. } => "disk-space".into(),
             Self::ElectronSchema { .. } => "electron-schema".into(),
             Self::SharedStore { .. } => "shared-store".into(),

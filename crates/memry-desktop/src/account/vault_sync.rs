@@ -301,14 +301,23 @@ impl SyncWiring {
                 }
             }
         });
-        AttachmentSync::new(
+        let sync = AttachmentSync::new(
             open.vault.db_handle(),
             Arc::new(DesktopVaultFiles::new(open.path.clone())),
             auto_download,
             Arc::clone(&self.on_event),
             self.reachability.as_ref(),
             self.runtime.clone(),
-        )
+        );
+        match &self.tier {
+            Some(tier) => {
+                let (tier, vault) = (Arc::clone(tier), Arc::clone(&open.vault));
+                sync.with_file_note_rows(Arc::new(move |note_id| {
+                    tier.place_file_note(&vault, note_id);
+                }))
+            }
+            None => sync,
+        }
     }
 
     /// Decides the vault's binding, tells its gate, and retries `Unknown` while the gate lives.

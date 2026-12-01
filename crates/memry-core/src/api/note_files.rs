@@ -219,6 +219,13 @@ impl NoteFiles {
             .read_blocking(move |conn| note_files::unfiled(conn, &id))
     }
 
+    /// The file note `id` when no row names it ([`note_files::unfiled_file`]).
+    pub fn unfiled_file(&self, id: &str) -> Result<Option<note_files::UnfiledFile>, StorageError> {
+        let id = id.to_owned();
+        self.db
+            .read_blocking(move |conn| note_files::unfiled_file(conn, &id))
+    }
+
     /// The live markdown note or journal day `id` as its record reads now
     /// ([`note_files::placed`]).
     pub fn placed(&self, id: &str) -> Result<Option<note_files::Unfiled>, StorageError> {

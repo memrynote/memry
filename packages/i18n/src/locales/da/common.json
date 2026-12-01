@@ -1698,7 +1698,11 @@
     "movesWaitHint": "Memry lukkede, mens disse noter blev flyttet eller omdøbt, og kunne ikke gøre det færdigt. De kan ikke flyttes eller omdøbes, før det er sket. Memry prøver igen, næste gang denne boks åbnes.",
     "journalDaysRenamed": "Nogle dagbogsindlæg har ikke længere en dato som navn",
     "journalDaysRenamedHint": "Disse dagbogsindlæg blev omdøbt uden for Memry, mens deres mappe ventede på indstillingen for dagbogsmappen, så deres navne er ikke længere datoer. De forbliver dagbogsindlæg, indtil du giver dem deres navne tilbage. Gøres et til en note, fjernes dets dagbogsindlæg på alle dine enheder, og teksten bevares som en note. Dets tags bevares ikke.",
-    "turnIntoNotes": "Gør til noter"
+    "turnIntoNotes": "Gør til noter",
+    "electronNotImported": "Dine noter fra den tidligere MemryNote-app er her ikke endnu",
+    "electronNotImportedHint": "Denne mappe indeholder data fra den tidligere MemryNote-app, som Memry ikke har flyttet, så dens filer er ikke noter endnu. Genimportér den for at få dine noter tilbage. Dine filer forbliver uændrede.",
+    "electronReimport": "Genimportér fra denne mappe",
+    "electronReimported": "Noterne er genimporteret fra denne mappe"
   },
   "iosBeta": {
     "badge": "Nyt · TestFlight",
