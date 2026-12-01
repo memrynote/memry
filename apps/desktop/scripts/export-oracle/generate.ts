@@ -221,6 +221,26 @@ const BODY_CASES: Case[] = [
     name: 'footnote labels case-insensitive',
     content: 'One[^Note] two[^note].\n\n[^NOTE]: Shared.\n[^note]: Repeat ignored.'
   },
+  { name: 'footnote definition references itself (#6204)', content: '[^1]: [^1]' },
+  { name: 'footnote referenced and self-referencing (#6204)', content: 'a[^1]\n\n[^1]: [^1]' },
+  {
+    name: 'footnote reference inside its definition (#6204)',
+    content: '[^1]\n\n[^1]: x [^1] y'
+  },
+  {
+    name: 'footnote references across definitions (#6204)',
+    content:
+      'x[^1][^2] [^nope]\n\n[^1]: one [^2] [^nope]\n[^2]: two [^1] [^1]\n\n[^3]: unused [^1] tail!'
+  },
+  {
+    name: 'footnote reference in a continued definition (#6204)',
+    content: `Ref[^a].\n\n[^a]: first [^a] [^A]\n    continued\n\n    after a blank ${'z'.repeat(140)}\nback`
+  },
+  {
+    name: 'footnote definition cut runs past its end (#6204)',
+    content: `a[^${'l'.repeat(120)}]\n\n[^${'l'.repeat(120)}]: [^${'l'.repeat(120)}] tail\n\nnext paragraph é and more`
+  },
+  { name: 'footnote definition empty at end of file (#6204)', content: 'A[^a]\n\n[^a]: ' },
   {
     name: 'emoji and unicode',
     content: 'Emoji 😀🎉 and accents café naïve, RTL שלום, CJK 漢字, ZWJ 👩‍💻.'
