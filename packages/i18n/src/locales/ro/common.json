@@ -923,6 +923,7 @@
         "openFolderDesc": "Folosiți un dosar cu fișiere Markdown pe care le aveți deja.",
         "openFromSync": "Deschide din Memrynote Sync",
         "openFromSyncDesc": "Conectați-vă și descărcați un seif din cont.",
+        "moveVaultNow": "Mută acest seif acum",
         "back": "Înapoi",
         "createTitle": "Creați un seif nou",
         "createSubtitle": "Un seif este un dosar cu fișiere Markdown. Îl puteți muta mai târziu.",

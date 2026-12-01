@@ -1091,6 +1091,12 @@ export const commands = {
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
 	/**
+	 *  Moves the folder at `path` from the previous app and opens it. Refused, with nothing run,
+	 *  unless the last open refused that folder as not moved and no vault is open; a failed move
+	 *  answers the import's error and leaves the folder closed.
+	 */
+	vaultMoveElectron: (path: string) => __TAURI_INVOKE<SelectVaultResponse>("vault_move_electron", { path }),
+	/**
 	 *  Re-imports the open vault from its folder and opens it again. Refused when no vault is open
 	 *  or its core is not the empty Electron one; a failed import leaves the vault as it was, open.
 	 */
@@ -7793,6 +7799,11 @@ export type VaultStatus = {
 	indexBuilt?: number | null,
 	indexTotal?: number | null,
 	error: string | null,
+	/**
+	 *  The folder the last open refused as holding the previous app's data that was never
+	 *  moved, for "Move this vault now" (`vault_move_electron`).
+	 */
+	notMoved?: string | null,
 	/**  What the open's sweep of interrupted folder moves did, while that vault is open. */
 	movesRecovered?: MovesRecovered | null,
 	/**

@@ -923,6 +923,7 @@
         "openFolderDesc": "Använd en mapp med Markdown-filer som du redan har.",
         "openFromSync": "Öppna från Memrynote Sync",
         "openFromSyncDesc": "Logga in och ladda ner ett valv från ditt konto.",
+        "moveVaultNow": "Flytta det här valvet nu",
         "back": "Tillbaka",
         "createTitle": "Skapa ett nytt valv",
         "createSubtitle": "Ett valv är en mapp med Markdown-filer. Du kan flytta det senare.",

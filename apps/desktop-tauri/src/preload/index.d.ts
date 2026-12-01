@@ -434,6 +434,11 @@ export interface VaultStatus {
   error: string | null
   /** What the open's sweep of interrupted folder moves did, while that vault is open (#3754). */
   movesRecovered?: MovesRecovered
+  /**
+   * The folder the last open refused as holding the previous app's data that was never moved:
+   * "Move this vault now" (`moveElectron`) is offered for it (#5140).
+   */
+  notMoved?: string
 }
 
 export interface VaultConfig {
@@ -485,6 +490,8 @@ export interface VaultClientAPI {
   updateConfig(config: Partial<VaultConfig>): Promise<VaultConfig>
   close(): Promise<void>
   switch(vaultPath: string): Promise<SelectVaultResponse>
+  /** Moves the folder an open refused as not moved from the previous app, then opens it. */
+  moveElectron(vaultPath: string): Promise<SelectVaultResponse>
   remove(vaultPath: string): Promise<void>
   reindex(): Promise<void>
   reveal(): Promise<void>

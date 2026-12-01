@@ -923,6 +923,7 @@
         "openFolderDesc": "Gumamit ng folder ng mga Markdown file na mayroon ka na.",
         "openFromSync": "Buksan mula sa Memrynote Sync",
         "openFromSyncDesc": "Mag-sign in at mag-download ng vault mula sa account mo.",
+        "moveVaultNow": "Ilipat ang vault na ito ngayon",
         "back": "Bumalik",
         "createTitle": "Gumawa ng bagong vault",
         "createSubtitle": "Folder ng mga Markdown file ang vault. Puwede mo itong ilipat mamaya.",

@@ -28,6 +28,7 @@
     "settingsUnreadableDelete": "Mappar kan inte tas bort medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
     "settingsUnreadableJournalDay": "Journaldagar kan inte skapas medan valvets inställningsfil (.memry/config.json) inte kan läsas. Rätta filen och försök igen.",
     "electronNotImported": "Det här valvet innehåller data från den tidigare MemryNote-appen som inte har flyttats ännu, så det kan inte öppnas här. Starta MemryNote på datorn där du använde den tidigare appen så att den flyttar valvet, och kopiera eller synkronisera sedan mappen hit och öppna den igen. Om valvet synkroniseras med ditt konto kan du i stället välja Öppna från Memrynote Sync.",
+    "electronNotMoved": "Det här valvet innehåller data från den tidigare MemryNote-appen som inte har flyttats ännu, så det kan inte öppnas här. Flytta det nu för att öppna det i den här appen.",
     "electronReimportUnavailable": "Det här valvet kan inte importeras igen: det har redan anteckningar, eller så innehåller mappen inte längre data från den tidigare MemryNote-appen. Inget ändrades.",
     "electronReimportHeld": "Det här valvet har redan data i den här appen, så det kan inte importeras på nytt från den här mappen: en ny import skulle dölja dem. Dina filer och data förblir som de är."
   },

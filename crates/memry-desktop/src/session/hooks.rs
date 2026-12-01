@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
-use super::OpenVault;
 use super::projection::CancelToken;
+use super::{OpenVault, SessionError};
 
 /// Where an open hook runs, in the order of `vault/index.ts:613-968`. Hooks of one stage run
 /// in registration order.
@@ -40,8 +40,9 @@ pub type BackgroundHook = Arc<dyn Fn(&OpenVault, &CancelToken) -> Result<(), Str
 pub type CloseHook = Arc<dyn Fn(&OpenVault) + Send + Sync>;
 /// Imports the vault at the path from the previous app before the open creates `.memry/core`
 /// (Step 37's `migrate_vault`, installed by the Tauri shell). An error stops the open: a vault
-/// whose previous data was not moved never opens empty.
-pub type VaultMigrator = Arc<dyn Fn(&std::path::Path) -> Result<(), String> + Send + Sync>;
+/// whose previous data was not moved never opens empty: [`SessionError::NotMoved`] for a folder
+/// the first-launch run never listed, else [`SessionError::NotMigrated`] with the run's message.
+pub type VaultMigrator = Arc<dyn Fn(&std::path::Path) -> Result<(), SessionError> + Send + Sync>;
 
 pub(super) struct Hooks {
     pub open: Vec<(String, OpenStage, OpenHook)>,

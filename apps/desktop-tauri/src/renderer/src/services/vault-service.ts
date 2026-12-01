@@ -92,12 +92,13 @@ let newest: WireStatus | null = null
  */
 function newestStatus(wire: WireStatus): VaultStatus {
   if (newest === null || wire.revision >= newest.revision) newest = wire
-  const { indexBuilt, indexTotal, movesRecovered, revision: _revision, ...rest } = newest
+  const { indexBuilt, indexTotal, movesRecovered, notMoved, revision: _revision, ...rest } = newest
   return {
     ...rest,
     ...(indexBuilt != null && { indexBuilt }),
     ...(indexTotal != null && { indexTotal }),
-    ...(movesRecovered != null && { movesRecovered })
+    ...(movesRecovered != null && { movesRecovered }),
+    ...(notMoved != null && { notMoved })
   }
 }
 
@@ -171,6 +172,13 @@ export const vaultService: VaultClientAPI = {
    */
   switch: (vaultPath: string): Promise<SelectVaultResponse> => {
     return commands.vaultSwitch(vaultPath).then(toSelectResponse)
+  },
+
+  /**
+   * "Move this vault now": imports the folder an open refused as not moved, then opens it.
+   */
+  moveElectron: (vaultPath: string): Promise<SelectVaultResponse> => {
+    return commands.vaultMoveElectron(vaultPath).then(toSelectResponse)
   },
 
   /**

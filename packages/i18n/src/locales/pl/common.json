@@ -923,6 +923,7 @@
         "openFolderDesc": "Użyj folderu z plikami Markdown, które już masz.",
         "openFromSync": "Otwórz z Memrynote Sync",
         "openFromSyncDesc": "Zaloguj się i pobierz sejf ze swojego konta.",
+        "moveVaultNow": "Przenieś ten sejf teraz",
         "back": "Wstecz",
         "createTitle": "Utwórz nowy sejf",
         "createSubtitle": "Sejf to folder z plikami Markdown. Możesz go później przenieść.",

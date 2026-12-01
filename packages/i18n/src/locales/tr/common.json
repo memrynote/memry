@@ -923,6 +923,7 @@
         "openFolderDesc": "Zaten tuttuğunuz Markdown dosyalarının bulunduğu bir klasörü kullanın.",
         "openFromSync": "Memrynote Sync'ten aç",
         "openFromSyncDesc": "Oturum açın ve hesabınızdaki bir kasayı indirin.",
+        "moveVaultNow": "Bu kasayı şimdi taşı",
         "back": "Geri",
         "createTitle": "Yeni kasa oluştur",
         "createSubtitle": "Kasa, Markdown dosyalarından oluşan bir klasördür. Daha sonra taşıyabilirsiniz.",

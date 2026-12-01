@@ -28,6 +28,7 @@
     "settingsUnreadableDelete": "Ordner können nicht gelöscht werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
     "settingsUnreadableJournalDay": "Journaltage können nicht erstellt werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
     "electronNotImported": "Dieser Tresor enthält Daten aus der vorherigen MemryNote-App, die noch nicht übernommen wurden, daher kann er hier nicht geöffnet werden. Starte MemryNote auf dem Computer, auf dem du die vorherige App verwendet hast, damit es den Tresor übernimmt. Kopiere oder synchronisiere den Ordner dann hierher und öffne ihn erneut. Wenn dieser Tresor mit deinem Konto synchronisiert wird, kannst du stattdessen „Aus Memrynote Sync öffnen“ wählen.",
+    "electronNotMoved": "Dieser Tresor enthält Daten aus der vorherigen MemryNote-App, die noch nicht übernommen wurden, daher kann er hier nicht geöffnet werden. Übernimm ihn jetzt, um ihn in dieser App zu öffnen.",
     "electronReimportUnavailable": "Dieser Tresor kann nicht erneut importiert werden: Er enthält bereits Notizen, oder sein Ordner enthält keine Daten aus der vorherigen MemryNote-App mehr. Es wurde nichts geändert.",
     "electronReimportHeld": "Dieser Tresor hat in dieser App bereits Daten, daher kann er nicht aus diesem Ordner erneut importiert werden: Ein erneuter Import würde sie ausblenden. Deine Dateien und Daten bleiben unverändert."
   },

@@ -923,6 +923,7 @@
         "openFolderDesc": "Koristite mapu s Markdown datotekama koje već imate.",
         "openFromSync": "Otvori iz usluge Memrynote Sync",
         "openFromSyncDesc": "Prijavite se i preuzmite trezor sa svojeg računa.",
+        "moveVaultNow": "Premjesti ovaj trezor sada",
         "back": "Natrag",
         "createTitle": "Stvorite novi trezor",
         "createSubtitle": "Trezor je mapa s Markdown datotekama. Kasnije ga možete premjestiti.",

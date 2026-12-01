@@ -923,6 +923,7 @@
         "openFolderDesc": "Dùng một thư mục chứa các tệp Markdown bạn đã có.",
         "openFromSync": "Mở từ Memrynote Sync",
         "openFromSyncDesc": "Đăng nhập và tải xuống một kho từ tài khoản của bạn.",
+        "moveVaultNow": "Chuyển kho này ngay",
         "back": "Quay lại",
         "createTitle": "Tạo kho mới",
         "createSubtitle": "Kho là một thư mục chứa các tệp Markdown. Bạn có thể di chuyển kho sau.",

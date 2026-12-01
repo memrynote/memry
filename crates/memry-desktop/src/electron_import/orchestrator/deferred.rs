@@ -24,30 +24,61 @@ use crate::electron_import::vault_prep::{
 };
 use crate::electron_import::ystore_import::takes_unclaimed_legacy;
 use crate::electron_import::{ElectronConfig, ImportError, Scratch};
-use crate::session::{VaultMigrator, unimported_electron};
+use crate::session::{SessionError, VaultMigrator, unimported_electron};
 
-/// The session's open hook as the shell installs it (`Session::set_vault_migrator`): every open
-/// runs [`migrate_vault`] on the folder before it creates `.memry/core`, and a refusal or a
-/// failed import stops the open with the run's message. The deferred import shows no progress:
-/// the open's own spinner covers it.
-pub fn vault_migrator(
-    env: ProfileEnv,
-    tauri_data_dir: PathBuf,
-    telemetry: Arc<dyn MigrationTelemetry>,
-    crash_after: Option<String>,
-) -> VaultMigrator {
-    Arc::new(move |path| {
-        let ctx = ImportContext {
-            env: env.clone(),
-            tauri_data_dir: tauri_data_dir.clone(),
+/// The deferred imports as the shell runs them, with no progress (the open's own spinner covers
+/// them): the session's open hook ([`DeferredImports::migrator`]) and "Move this vault now"
+/// ([`DeferredImports::move_vault`]).
+#[derive(Clone)]
+pub struct DeferredImports {
+    pub env: ProfileEnv,
+    pub tauri_data_dir: PathBuf,
+    pub telemetry: Arc<dyn MigrationTelemetry>,
+    pub crash_after: Option<String>,
+}
+
+impl DeferredImports {
+    fn run<T>(&self, import: impl FnOnce(&ImportContext<'_>) -> T) -> T {
+        import(&ImportContext {
+            env: self.env.clone(),
+            tauri_data_dir: self.tauri_data_dir.clone(),
             progress: &NoProgress,
-            telemetry: &*telemetry,
-            crash_after: crash_after.clone(),
+            telemetry: &*self.telemetry,
+            crash_after: self.crash_after.clone(),
             now_ms: wall_clock_ms,
             free_space: preflight::free_space,
-        };
-        migrate_vault(&ctx, path).map_err(|error| error.to_string())
-    })
+        })
+    }
+
+    /// The session's open hook (`Session::set_vault_migrator`): every open runs
+    /// [`migrate_vault`] on the folder before it creates `.memry/core`, and a refusal or a
+    /// failed import stops the open.
+    pub fn migrator(&self) -> VaultMigrator {
+        let imports = self.clone();
+        Arc::new(move |path| {
+            imports
+                .run(|ctx| migrate_vault(ctx, path))
+                .map_err(SessionError::from)
+        })
+    }
+
+    /// [`move_vault`] for `Session::move_electron`: the import's message when it fails.
+    pub fn move_vault(&self, vault: &Path) -> Result<(), String> {
+        self.run(|ctx| move_vault(ctx, vault))
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// How the open hook refuses a folder: one the first-launch run never listed as
+/// [`SessionError::NotMoved`], which "Move this vault now" moves; anything else with the run's
+/// message.
+impl From<RunError> for SessionError {
+    fn from(error: RunError) -> Self {
+        match error {
+            RunError::NotMoved { vault } => Self::NotMoved(vault),
+            error => Self::NotMigrated(error.to_string()),
+        }
+    }
 }
 
 struct NoProgress;
