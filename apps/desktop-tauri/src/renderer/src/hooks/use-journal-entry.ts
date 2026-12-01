@@ -499,28 +499,63 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     }
   })
 
+  // Another writer's text for the open day over unsaved typing made on `base`: an append (what a
+  // move writes) lands below the typing and is saved with it; any other write loses to the
+  // typing, whose save goes over it as before.
+  const appendBelowTyping = useCallback(
+    (written: JournalEntry, typed: string, base: string): void => {
+      // The echo of this page's last save: the typing since is newer.
+      if (sameText(written.content, base)) return
+      const head = base.trimEnd()
+      if (!written.content.startsWith(head)) {
+        log.warn(`Unsaved edits on ${written.date} will replace a write from elsewhere`)
+        return
+      }
+      const appended = written.content.slice(head.length).trim()
+      const content =
+        typed.trimEnd() && appended ? `${typed.trimEnd()}\n\n${appended}` : typed || appended
+      pendingContentRef.current = content
+      editorTextRef.current = { date: written.date, text: content }
+      queryClient.setQueryData(journalKeys.entry(written.date), { ...written, content })
+      dayChangesRef.current += 1
+      setExternalUpdateCount((c) => c + 1)
+      void performSaveRef.current()
+    },
+    [queryClient]
+  )
+
   // Reads the open day again and hands a text other than the editor's to it, as an outside
-  // edit's event does. The read is dropped when the day holds typing not saved yet by the time it
-  // lands, or when a save or an outside edit came since it began: either is newer than it.
-  // Callers wait for a save of the day that is running (`outsideDuringSaveRef`); the read waits
-  // for every write of the day sent before it (`queueDaySave`).
+  // edit's event does. The read is dropped when a save or an outside edit came since it began:
+  // either is newer than it. Typing not saved yet by the time it lands keeps what the read
+  // appended below the text the editor showed when the read began (`appendBelowTyping`): the
+  // editor's report of typing made just after another writer's move would otherwise drop the
+  // moved block, and its save put the day back without it. Callers wait for a save of the day
+  // that is running (`outsideDuringSaveRef`); the read waits for every write of the day sent
+  // before it (`queueDaySave`).
   const readDayAgain = useCallback(
     (day: string) => {
       // Taken now: a save started while the read waits for the day's writes is newer than it.
       const asked = dayChangesRef.current
+      const shownAt = (open: string): string => {
+        const held = editorTextRef.current
+        return held?.date === open
+          ? held.text
+          : (queryClient.getQueryData<JournalEntry | null>(journalKeys.entry(open))?.content ?? '')
+      }
+      const base = shownAt(day)
       const read = (open: string): void => {
         const queryKey = journalKeys.entry(open)
         journalService
           .getEntry(open)
           .then((fetched) => {
-            const holdsText = pendingContentRef.current !== null || pendingTagsRef.current !== null
-            if (currentDateRef.current !== open || holdsText) return
-            if (dayChangesRef.current !== asked) return
-            const held = editorTextRef.current
-            const shown =
-              held?.date === open
-                ? held.text
-                : (queryClient.getQueryData<JournalEntry | null>(queryKey)?.content ?? '')
+            if (currentDateRef.current !== open || dayChangesRef.current !== asked) return
+            const typed = pendingContentRef.current
+            if (typed !== null) {
+              if (fetched) appendBelowTyping(fetched, typed, base)
+              return
+            }
+            if (pendingTagsRef.current !== null) return
+            const shown = shownAt(open)
             const text = fetched?.content ?? ''
             queryClient.setQueryData(queryKey, fetched)
             if (sameText(text, shown)) return
@@ -545,7 +580,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         else read(day)
       })
     },
-    [dayWriteStalled, queryClient]
+    [appendBelowTyping, dayWriteStalled, queryClient]
   )
 
   const performSave = useCallback(async () => {
@@ -818,7 +853,12 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
     // the write. Unsaved typing stays: an append (what a move writes) lands below it and is
     // saved with it, and any other write loses to it as before.
     const takeOtherWriter = (written: JournalEntry): void => {
-      if (isSavingRef.current) return
+      if (isSavingRef.current) {
+        // The day's save running may have written before this write or after it: the day is
+        // read again once it ends, or the next save puts the older body back over the write.
+        if (savingRef.current?.date === written.date) outsideDuringSaveRef.current = written.date
+        return
+      }
       const key = journalKeys.entry(written.date)
       const base = queryClient.getQueryData<JournalEntry | null>(key)?.content ?? ''
       const typed = pendingContentRef.current
@@ -830,22 +870,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         if (!sameText(written.content, shown)) readDayAgain(written.date)
         return
       }
-      // The echo of this page's last save: the typing since is newer.
-      if (sameText(written.content, base)) return
-      const head = base.trimEnd()
-      if (!written.content.startsWith(head)) {
-        log.warn(`Unsaved edits on ${written.date} will replace a write from elsewhere`)
-        return
-      }
-      const appended = written.content.slice(head.length).trim()
-      const content =
-        typed.trimEnd() && appended ? `${typed.trimEnd()}\n\n${appended}` : typed || appended
-      pendingContentRef.current = content
-      editorTextRef.current = { date: written.date, text: content }
-      queryClient.setQueryData(key, { ...written, content })
-      dayChangesRef.current += 1
-      setExternalUpdateCount((c) => c + 1)
-      void performSaveRef.current()
+      appendBelowTyping(written, typed, base)
     }
 
     const onCreated = (event: JournalEntryCreatedEvent): void => {
@@ -942,7 +967,7 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
         if (editorTextRef.current?.date === currentDateRef.current) missed()
       }
     )
-  }, [queryClient, readDayAgain])
+  }, [appendBelowTyping, queryClient, readDayAgain])
 
   const loadedForDateResult = isLoading || isSeedingFromTemplate ? null : date
 

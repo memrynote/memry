@@ -9,6 +9,8 @@
 //! | a day with text takes the block after a blank line, once        | `appendToJournalEntry`                |
 //! | a day with no entry takes the template above the block          | the seed, decided in the day's turn   |
 //! | a day written after the renderer saw it empty keeps its text    | no template over a newer write        |
+//! | a day whose document is ahead of its file keeps the typing      | the write-back flushed first          |
+//! | a document ahead with no write-back to run refuses the move     | `journal_day_unwritable`, nothing lost |
 //! | a move onto the source's own day is refused                     | `invalid_append`, nothing written     |
 //! | a missing source and nothing to move are refused                | `note_not_found`, `invalid_append`    |
 //!
@@ -18,6 +20,7 @@
 use std::sync::Arc;
 
 use memry_core::crdt::blocks::Block;
+use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::error::CoreError;
 use memry_desktop::journal::append_blocks::{AppendBlocksToDayInput, JournalDaySeed};
@@ -38,6 +41,11 @@ const MOVED: &str =
     "- [ ] Errand {canceled}\n    - [ ] Keep as a box {check}\n    - [ ] Call Ann {task:t-ann}\n";
 
 fn opened(files: &[(&str, &str)]) -> (Env, Arc<NotesService>) {
+    let (e, notes, _) = opened_with_store(files);
+    (e, notes)
+}
+
+fn opened_with_store(files: &[(&str, &str)]) -> (Env, Arc<NotesService>, Arc<dyn SecureStore>) {
     let mut kept: Option<Arc<dyn SecureStore>> = None;
     let mut e = env(|store| {
         kept = Some(store.clone());
@@ -48,8 +56,9 @@ fn opened(files: &[(&str, &str)]) -> (Env, Arc<NotesService>) {
     }
     e.open();
     e.facts_until(indexed);
-    let notes = NotesService::new(e.tier.clone(), kept.expect("the store"));
-    (e, notes)
+    let store = kept.expect("the store");
+    let notes = NotesService::new(e.tier.clone(), store.clone());
+    (e, notes, store)
 }
 
 fn append(
@@ -255,6 +264,85 @@ fn a_day_written_after_the_renderer_saw_it_empty_keeps_its_text() {
     assert!(!file.contains("daily"), "{file:?}");
     assert!(!file.contains("mood"), "{file:?}");
     assert!(appended.entry.tags.is_empty(), "{:?}", appended.entry.tags);
+}
+
+/// Typing in the day's editor reaches its document at once and its file only after the
+/// write-back's debounce. A move in that window appends to the file as the write-back left it:
+/// without the write-back flushed first, the save would put the file's older text and the block
+/// over the document, and the typing would be gone from the day.
+#[test]
+fn a_day_whose_document_is_ahead_of_its_file_keeps_the_typing() {
+    let day = "---\ndate: 2025-01-17\n---\nMorning pages.\n\nFirst moved.\n";
+    let (mut e, notes, store) = opened_with_store(&[("Source.md", SOURCE), (DAY_FILE, day)]);
+    let source = id_at(&e, "Source.md");
+    let day_id = id_at(&e, DAY_FILE);
+    e.drain();
+    let open = e.session.current().unwrap();
+    let typed = BlockEdit::InsertParagraph {
+        after_block_id: None,
+        text: "Typed not written back.".into(),
+        new_block_id: "b-typed".into(),
+    };
+    open.vault
+        .journal(store)
+        .unwrap()
+        .edit_day(DAY.into(), typed)
+        .unwrap();
+    // The editor schedules the write-back once its edit is durable (`vault_boot`).
+    e.tier.schedule(&day_id);
+
+    let id = append(&e, &notes, &source, MOVED).unwrap().entry.id;
+    assert_eq!(id, day_id);
+    let typed_kept = |e: &Env| {
+        let file = e.read(DAY_FILE);
+        assert!(file.contains("Typed not written back."), "{file:?}");
+        assert!(file.contains("First moved."), "{file:?}");
+        let blocks = e.core().notes().blocks(id.clone()).unwrap().unwrap();
+        assert_eq!(
+            blocks_saying(&blocks, "Typed not written back.").len(),
+            1,
+            "{blocks:#?}"
+        );
+        holds_the_block_once(e, &id);
+    };
+    typed_kept(&e);
+
+    std::thread::sleep(vault_env::QUIET);
+    e.drain();
+    typed_kept(&e);
+}
+
+/// A document ahead of its file that the write-back does not write (a sync merge whose body is
+/// still owed, a write-back that refused): the append would put the file's text over it.
+#[test]
+fn a_document_ahead_with_no_write_back_to_run_refuses_the_move() {
+    let day = "---\ndate: 2025-01-17\n---\nMorning pages.\n";
+    let (mut e, notes, store) = opened_with_store(&[("Source.md", SOURCE), (DAY_FILE, day)]);
+    let source = id_at(&e, "Source.md");
+    let day_id = id_at(&e, DAY_FILE);
+    e.drain();
+    let open = e.session.current().unwrap();
+    let merged = BlockEdit::InsertParagraph {
+        after_block_id: None,
+        text: "Synced in.".into(),
+        new_block_id: "b-synced".into(),
+    };
+    open.vault
+        .journal(store)
+        .unwrap()
+        .edit_day(DAY.into(), merged)
+        .unwrap();
+
+    let error = append(&e, &notes, &source, MOVED).unwrap_err();
+    assert_eq!(
+        error.kind_and_code().1,
+        "journal_day_unwritable",
+        "{error:?}"
+    );
+    assert_eq!(e.read(DAY_FILE), day);
+    let blocks = e.core().notes().blocks(day_id).unwrap().unwrap();
+    assert_eq!(blocks_saying(&blocks, "Synced in.").len(), 1, "{blocks:#?}");
+    assert!(blocks_saying(&blocks, "Errand").is_empty(), "{blocks:#?}");
 }
 
 #[test]

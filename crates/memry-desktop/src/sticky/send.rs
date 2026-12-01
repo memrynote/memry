@@ -6,8 +6,6 @@
 //! The command adapter that tells the windows is `commands/sticky_send.rs` of
 //! `apps/desktop-tauri`.
 
-use std::time::Duration;
-
 use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::task_parse::quick_add::QuickAddProject;
@@ -34,8 +32,6 @@ pub const STICKY_FOLDER: &str = "Sticky";
 const CONTENT_LIMIT: usize = 100_000;
 /// A note title's limit (`NoteCreateSchema`), in UTF-16 units.
 const NOTE_TITLE_LIMIT: usize = 200;
-/// How long a journal send waits for an open editor's typing to reach the day's file.
-const SETTLE: Duration = Duration::from_secs(2);
 
 /// Why a send or an undo did not happen. Every variant but [`SendError::Notes`] is a refusal the
 /// user reads (the renderer translates its [`SendError::code`]); nothing was written.
@@ -359,17 +355,17 @@ impl StickySend<'_> {
         Ok(Sent { target_id, title })
     }
 
-    /// `sendToJournal`: a paragraph after today's text. The write-back of an open editor's
-    /// typing runs first (`writebackNow`); one that does not finish refuses the send, so the
-    /// append never goes over typing its file does not hold yet. As in Electron, whose
-    /// `writebackNow` writes only the doc main holds, typing the editor has not sent yet is not
-    /// covered.
+    /// `sendToJournal`: a paragraph after today's text. The append runs the write-back of an
+    /// open editor's typing first (`writebackNow`); one that does not finish refuses the send
+    /// ([`SendError::JournalBusy`]), so the append never goes over typing its file does not hold
+    /// yet. As in Electron, whose `writebackNow` writes only the doc main holds, typing the
+    /// editor has not sent yet is not covered.
     fn journal(&self, content: &str, now: LocalDateTime) -> Result<(Sent, DayUpdated), SendError> {
-        if !self.notes.tier.flush(SETTLE) {
-            return Err(SendError::JournalBusy);
-        }
         let today = now.date().key();
-        let day = self.notes.append_to_day(self.open, &today, content, None)?;
+        let day = match self.notes.append_to_day(self.open, &today, content, None) {
+            Err(NotesError::DayBusy) => return Err(SendError::JournalBusy),
+            day => day?,
+        };
         Ok((
             Sent {
                 target_id: today.clone(),

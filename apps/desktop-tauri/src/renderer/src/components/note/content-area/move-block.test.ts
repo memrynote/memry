@@ -22,6 +22,10 @@ vi.mock('mermaid', () => ({
   }
 }))
 
+const { journalAppendBlocks } = vi.hoisted(() => ({ journalAppendBlocks: vi.fn() }))
+vi.mock('../../../../../generated/bindings', () => ({ commands: { journalAppendBlocks } }))
+vi.mock('@/lib/journal-template-seed', () => ({ journalDaySeed: () => Promise.resolve(undefined) }))
+
 beforeAll(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false
 })
@@ -29,7 +33,7 @@ beforeAll(() => {
 import { editorSchema } from './editor-schema'
 import { parseMarkdownPreservingBlanks, serializeBlocksPreservingBlanks } from './markdown-utils'
 import { normalizeNoteBlocks } from './normalize-note-blocks'
-import { moveBlockOut } from './move-block'
+import { moveBlockOut, moveBlockToJournalDay } from './move-block'
 
 const editor = BlockNoteEditor.create({ schema: editorSchema, _headless: true } as never)
 const live = editor as unknown as {
@@ -116,5 +120,28 @@ describe('moveBlockOut', () => {
 
     expect(append).toHaveBeenCalledWith('- [ ] Move me {canceled}\n  - [ ] Nested {check}')
     expect(await save()).toBe('- [ ] Keep me')
+  })
+})
+
+describe('moveBlockToJournalDay', () => {
+  // The Rust refusal's text is English, for the logs: the toast shows the app's own text, as
+  // Electron's handler answers it (`errors:note.appendToJournalFailed`), the same day its own.
+  it.each([
+    ['invalid_append', 'the block is already on that day', 'errors:note.appendToSameJournalDay'],
+    [
+      'journal_day_busy',
+      "the day's typing is still being saved",
+      'errors:note.appendToJournalFailed'
+    ],
+    ['journal_day_unwritable', 'the day holds an edit', 'errors:note.appendToJournalFailed']
+  ])('keeps the block and names a %s refusal in the app text', async (code, message, shown) => {
+    await open(SOURCE)
+    journalAppendBlocks.mockRejectedValueOnce({ kind: 'invalid', code, message })
+
+    await expect(
+      moveBlockToJournalDay(editor, live.document[1].id, 'src', '2026-05-10')
+    ).rejects.toThrow(shown)
+
+    expect(await save()).toBe(SOURCE)
   })
 })

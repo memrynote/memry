@@ -79,6 +79,10 @@ pub enum NotesError {
     /// would lose part of it. Nothing was written.
     #[error("the day's text cannot be written to its file yet: {0}")]
     DayTextUnwritable(String),
+    /// An append to a day found an editor's typing still being written to the day's file
+    /// (`NotesService::append_to_day`). Nothing was written; a retry a moment later lands.
+    #[error("the day's typing is still being saved; try again in a moment")]
+    DayBusy,
     #[error(transparent)]
     Storage(#[from] StorageError),
     #[error(transparent)]
@@ -350,6 +354,7 @@ impl CoreError for NotesError {
             Self::FolderKeptUnwritable(_) => (FailureKind::Invalid, "folder_kept_unwritable"),
             Self::TooLarge(_) => (FailureKind::Invalid, "journal_day_too_large"),
             Self::DayTextUnwritable(_) => (FailureKind::Invalid, "journal_day_unwritable"),
+            Self::DayBusy => (FailureKind::Storage, "journal_day_busy"),
             Self::Crdt(error) => error.kind_and_code(),
             Self::Auth(error) => error.kind_and_code(),
             Self::File(_) => (FailureKind::Storage, "note_file_failed"),

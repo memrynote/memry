@@ -42,6 +42,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::PoisonError;
+use std::time::Duration;
 
 use memry_core::domain::header_tags::{self, EditSource, Existing, HeaderTagEdit, Update};
 use memry_core::domain::journal::valid_date;
@@ -66,6 +67,9 @@ use crate::vault::app_edit::{Edited, Kept, Precondition};
 use crate::vault::consumer::ChangeSource;
 use crate::vault::writeback::journal::{Dated, dated_block, set_date};
 use memry_core::api::journal::Journal;
+
+/// How long an append waits for an open editor's typing to reach the day's file.
+const APPEND_SETTLE: Duration = Duration::from_secs(2);
 
 /// What `journal:updateEntry` is asked to change (`UpdateEntryInputSchema`); `None` leaves it.
 #[derive(Debug, Clone, Default)]
@@ -108,10 +112,16 @@ impl NotesService {
     /// `appendToJournalEntry`: `markdown`, trimmed, as its own paragraph after the day's text
     /// (the text with its trailing whitespace cut, a blank line, then `markdown`); a day with no
     /// file is made with it. The day's text is the one the save reads in its write turn, so a
-    /// save or another append that lands first is kept. An editor's typing not written back yet
-    /// is the caller's to flush first. The caller sends non-blank text. A day with no entry when
-    /// the turn reads it starts from `seed` (its template's text, tags and properties) with the
-    /// markdown below it; a day written since the caller looked keeps what it holds.
+    /// save or another append that lands first is kept. The write-back of an editor's typing
+    /// runs first (Electron's `writebackNow`): the save puts the file's text and the markdown
+    /// over the day's document, so typing the file does not hold yet would be gone from the day.
+    /// A write-back that does not finish in [`APPEND_SETTLE`] refuses the append
+    /// ([`NotesError::DayBusy`]), with nothing written. The append goes only over a file the
+    /// day's document holds ([`Precondition::Held`]): a document still ahead of its file, or an
+    /// outside edit not read yet, refuses it, with nothing written. The caller sends non-blank
+    /// text. A day with no entry when the turn reads it starts from `seed` (its template's text,
+    /// tags and properties) with the markdown below it; a day written since the caller looked
+    /// keeps what it holds.
     pub fn append_to_day(
         &self,
         open: &OpenVault,
@@ -120,6 +130,10 @@ impl NotesService {
         seed: Option<JournalDaySeed>,
     ) -> Result<DayUpdated, NotesError> {
         let date = valid_date(date)?.to_owned();
+        // Outside the day's turn, which the write-back takes to write the day's file.
+        if !self.tier.flush(APPEND_SETTLE) {
+            return Err(NotesError::DayBusy);
+        }
         let update = DayUpdate {
             date: date.clone(),
             content: Some(markdown.trim().to_owned()),
@@ -255,7 +269,13 @@ impl NotesService {
         };
         let edit = self.save_edit(open)?;
         let edited = self.order.run(&stamp.id, |turn| {
-            let save = Precondition::Save(&self.own_files, None);
+            // An append replaces no text of the user's: only a file the day's document holds,
+            // so a document ahead of its file (a write-back that did not write) refuses it
+            // rather than lose the edit the file does not have.
+            let save = match append {
+                true => Precondition::Held,
+                false => Precondition::Save(&self.own_files, None),
+            };
             let text = |read: &str| change.text(read);
             let mut between = || {
                 let hook = self

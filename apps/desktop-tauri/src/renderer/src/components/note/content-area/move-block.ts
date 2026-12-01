@@ -13,6 +13,7 @@
 
 import { getI18n } from 'react-i18next'
 import { commands, type Value } from '../../../../../generated/bindings'
+import { commandErrorCode } from '@/lib/ipc-error'
 import { createLogger } from '@/lib/logger'
 import { journalDaySeed } from '@/lib/journal-template-seed'
 import { notesService } from '@/services/notes-service'
@@ -120,17 +121,28 @@ export function moveBlockToJournalDay(
       log.warn('Failed to resolve the target journal day template', { date, err })
       return undefined
     })
-    const entry = await commands.journalAppendBlocks({
-      sourceNoteId,
-      date,
-      markdown,
-      seed: seed && {
-        content: seed.content,
-        tags: seed.tags,
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- property values are the JSON the command carries as is
-        properties: seed.properties as Record<string, Value>
-      }
-    })
+    const entry = await commands
+      .journalAppendBlocks({
+        sourceNoteId,
+        date,
+        markdown,
+        seed: seed && {
+          content: seed.content,
+          tags: seed.tags,
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- property values are the JSON the command carries as is
+          properties: seed.properties as Record<string, Value>
+        }
+      })
+      .catch((err: unknown) => {
+        // The refusal's text is English, for the log; the toast shows the app's own text, as
+        // Electron's `notes:append-blocks-to-journal` handler answers it.
+        log.warn('The journal day refused the moved block', { date, err })
+        throw new Error(
+          commandErrorCode(err) === 'invalid_append'
+            ? 'errors:note.appendToSameJournalDay'
+            : 'errors:note.appendToJournalFailed'
+        )
+      })
     return entry.id
   })
 }

@@ -11,7 +11,9 @@
 //!
 //! Refused before anything is written: nothing to move and the source's own day
 //! (`invalid_append`), a source this vault holds no file row for (`note_not_found`), and every
-//! refusal of the day's append (a typing not written back yet, a locked day, ...).
+//! refusal of the day's append (typing whose write-back does not finish, `journal_day_busy`; a
+//! locked day; ...). The append writes the day's typing back first, so the move never puts the
+//! file's older text over the day's document.
 
 use memry_core::domain::journal::valid_date;
 use memry_core::markdown::frontmatter::js_trim;
