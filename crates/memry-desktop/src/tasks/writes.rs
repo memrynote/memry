@@ -5,6 +5,7 @@
 
 use memry_core::api::errors::StorageError;
 use memry_core::api::task_store::NewDesktopTask;
+use memry_core::domain::calendar::LocalDateTime;
 use memry_core::domain::task_activity::ActivityQuery;
 use memry_core::domain::tasks::{Completing, Patch, TaskPatch, TaskUpdate, TaskWrite};
 use serde_json::Value;
@@ -92,31 +93,36 @@ impl TasksService {
         {
             return Err(invalid("completedAt must be an ISO datetime"));
         }
-        self.completing(input, false)
+        self.completing(input)
     }
 
     /// The domain's `completeTask` as Electron's importers call it: no `TaskCompleteSchema`
-    /// ISO check, so TickTick's `completedTime` lands as the export wrote it, and a task the
-    /// import filed in a done status is stamped too.
+    /// ISO check, so TickTick's `completedTime` lands as the export wrote it.
     pub fn complete_unchecked(
         &self,
         input: TaskCompleteInput,
     ) -> Result<TaskWritten<TaskCompletion>, StorageError> {
-        self.completing(input, true)
+        self.completing(input)
     }
 
+    /// `completeTask`: a task in a done status without a `completedAt` is stamped (and rolled),
+    /// and a series rolls from `completedAt` (`rollRepeatingSeries(.., completed.completedAt)`).
     fn completing(
         &self,
         input: TaskCompleteInput,
-        stamp_done: bool,
     ) -> Result<TaskWritten<TaskCompletion>, StorageError> {
+        let anchor = input
+            .completed_at
+            .as_deref()
+            .and_then(local_at)
+            .unwrap_or_else(self.now);
         let how = Completing {
             subtasks: false,
             roll: !input.record_only.unwrap_or(false),
             completed_at: input.completed_at,
-            stamp_done,
+            stamp_done: true,
         };
-        let Some(done) = self.store.complete(input.id.clone(), (self.now)(), how)? else {
+        let Some(done) = self.store.complete(input.id.clone(), anchor, how)? else {
             return Ok(TaskWritten::quiet(TaskCompletion {
                 success: false,
                 task: None,
@@ -416,6 +422,16 @@ pub(super) fn deleted(write: &TaskWrite, asked: &[String]) -> Vec<TaskEvent> {
         }
     }
     events
+}
+
+/// `new Date(instant)` on the device's clock: the local wall-clock time the instant was.
+fn local_at(instant: &str) -> Option<LocalDateTime> {
+    let at = chrono::DateTime::parse_from_rfc3339(instant)
+        .ok()?
+        .with_timezone(&chrono::Local);
+    Some(LocalDateTime::from_ms(
+        at.naive_local().and_utc().timestamp_millis(),
+    ))
 }
 
 /// `z.iso.datetime()`: an RFC 3339 instant in UTC (`Z`).
