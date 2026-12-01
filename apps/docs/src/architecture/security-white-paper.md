@@ -285,6 +285,13 @@ can pin certificates per host (`packages/sync-client/src/certificate-pins.ts`). 
 host, `sync.memrynote.com`, still has placeholder pins, so production connections get standard TLS
 verification without pinning ([Cryptography](/architecture/cryptography#pin-activation-state)).
 
+Desktop trusts the root certificates the operating system trusts. Chromium reads the OS store
+itself, and the main process adds the OS roots to Node's bundled list once the window is shown
+(`apps/desktop/src/main/lib/system-ca.ts`). A root that only the OS trusts, such as one from an
+antivirus or corporate proxy that re-signs HTTPS, therefore works for AI providers and other
+main-process requests too. Active pins are checked on top of the chain, so a trusted root cannot
+replace them.
+
 ## Data on the device
 
 The vault is a folder of plain Markdown files with YAML frontmatter, plus attachments and SQLite
