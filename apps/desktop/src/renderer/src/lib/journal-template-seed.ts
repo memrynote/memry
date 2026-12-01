@@ -1,0 +1,73 @@
+/**
+ * A journal day's first content from its template: random lines resolved,
+ * tokens substituted. The journal page seeds an empty day it opens with this,
+ * and "Move to journal day" hands it to main for a target day with no entry,
+ * so the block goes below the template as on iOS
+ * (`apps/ios/Memry/Features/Journal/JournalStore+Move.swift`).
+ *
+ * @module lib/journal-template-seed
+ */
+
+import { getI18n } from 'react-i18next'
+import {
+  applyJournalTemplate as applyTemplateTokens,
+  type AppliedJournalTemplate
+} from '@memry/domain-notes/journal'
+import { getTemplate, type Template } from '@/services/templates-service'
+import { journalService } from '@/services/journal-service'
+import { parseISODate } from '@/lib/journal-utils'
+import { resolveJournalTemplateId } from '@/lib/journal-template-resolution'
+import { resolveRandomLines } from '@/lib/journal-random-line'
+import { isHour12 } from '@/lib/time-format'
+
+/**
+ * Seed text for a day from its template. The token substitution is
+ * `@memry/domain-notes/journal`'s, shared with the iOS core through vectors;
+ * only the locale formatting (`Intl`) happens here.
+ */
+function applyJournalTemplate(template: Template, date: string): AppliedJournalTemplate {
+  const locale = getI18n().language || 'en-US'
+  const dateObj = parseISODate(date)
+  return applyTemplateTokens(template, date, {
+    longDate: new Intl.DateTimeFormat(locale, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    }).format(dateObj),
+    time: new Intl.DateTimeFormat(locale, {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: isHour12()
+    }).format(new Date()),
+    dayOfWeek: new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(dateObj)
+  })
+}
+
+/** The content, tags and properties `template` gives `date`. */
+export async function journalTemplateSeed(
+  template: Template,
+  date: string
+): Promise<AppliedJournalTemplate> {
+  const content = await resolveRandomLines(template.content, async (title) => {
+    const target = await window.api.notes.resolveByTitle(title)
+    if (!target) return null
+    return (await window.api.notes.get(target.id))?.content ?? null
+  })
+  return applyJournalTemplate({ ...template, content }, date)
+}
+
+/**
+ * The seed for `date` when the day has no entry and a template applies.
+ * Writes nothing: main uses it only if the day still has no entry when it
+ * writes (`appendToJournalEntry`).
+ */
+export async function journalDaySeed(date: string): Promise<AppliedJournalTemplate | undefined> {
+  if (await journalService.getEntry(date)) return undefined
+  const settings = await window.api.settings.getJournalSettings()
+  const templateId = resolveJournalTemplateId(settings, date)
+  if (!templateId) return undefined
+  const template = await getTemplate(templateId)
+  if (!template) return undefined
+  return journalTemplateSeed(template, date)
+}

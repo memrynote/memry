@@ -115,7 +115,7 @@ import {
 import { createCriticMarkupDecorationPlugin } from './critic-markup-decorations'
 import { Plugin } from 'prosemirror-state'
 import { isMac } from '@/lib/shortcut-catalog'
-import { checkboxLineMarkdown, serializeBlocksPreservingBlanks } from './markdown-utils'
+import { checkboxLineMarkdown } from './markdown-utils'
 import { registerEditorPlugin } from './register-editor-plugin'
 import { createBlockDirectionPlugin } from './block-direction-plugin'
 import { createAnchorVisibilityPlugin } from './portal/anchor-visibility-plugin'
@@ -124,16 +124,14 @@ import { BlockSideMenuController, duplicateBlock } from './block-side-menu'
 import { LinkAddressToolbarController, openLinkAddress } from './link-address-toolbar'
 import { registerBlockSelection } from './marquee-block-registry'
 import { MoveBlockDialog } from './move-block-dialog'
+import { moveBlockToJournalDay, moveBlockToNote } from './move-block'
+import { journalDayLabel, MoveToJournalPopover } from './move-to-journal-popover'
+import { createChecklistCancelPlugin } from './checklist-cancel'
 import { PortalFlowsLayer } from './portal-flows/portal-flows-layer'
 import { getPortalSlashMenuItems } from './portal-flows/portal-slash-items'
 import { usePortalAncestryNotes } from './portal-flows/use-portal-ancestry'
 import { TaskRemovalDialog } from './task-removal-dialog'
-import {
-  markTaskRemovalsHandled,
-  relinkTaskNotes,
-  takeHandledTaskRemoval,
-  taskIdsInBlocks
-} from './task-removal'
+import { markTaskRemovalsHandled, relinkTaskNotes, takeHandledTaskRemoval } from './task-removal'
 import { registerCheckboxTaskActions } from './checkbox-task-actions'
 import { turnTaskIntoCheckbox } from './task-to-checkbox'
 import {
@@ -405,6 +403,7 @@ const relinkTask = (taskId: string, change: { unlink?: string; link?: string }):
 const ContentAreaEditor = memo(function ContentAreaEditor({
   noteId,
   notePath,
+  journalDate,
   initialContent,
   contentType = 'html',
   externalContentRevision,
@@ -2125,10 +2124,8 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     [editor, attachmentPicker]
   )
 
-  // "Move to" from the block side menu: the picker names a target note, then
-  // the block's markdown is appended there BEFORE it is removed here. Ordering
-  // matters — a failed append must leave the block where it is rather than lose
-  // it, so the removal only runs once the IPC resolves.
+  // "Move to" from the block side menu: the picker names a target note, and
+  // `move-block.ts` appends the block there before it removes it here.
   const [moveBlockId, setMoveBlockId] = useState<string | null>(null)
 
   const requestBlockMove = useCallback((blockId: string) => {
@@ -2139,49 +2136,71 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     setTemplateAnchor(anchor)
   }, [])
 
-  const moveBlockToNote = useCallback(
+  const moveBlockToTarget = useCallback(
     async (targetNoteId: string): Promise<void> => {
       const blockId = moveBlockId
+      setMoveBlockId(null)
       if (!blockId || !noteId) return
-      const block = editor.getBlock(blockId)
-      if (!block) return
-
       try {
-        // The canonical renderer serializer, so Memry's block markers (callout,
-        // bookmark, colors) survive the trip instead of being flattened.
-        // `serializeBlocksPreservingBlanks` is typed against BlockNote's default
-        // schema; the note editor's schema is a superset, so widen at the call.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
-        const markdown = await serializeBlocksPreservingBlanks(editor, [block] as never)
-        if (!markdown.trim()) return
-
-        const result = await window.api.notes.appendBlocks({
-          sourceNoteId: noteId,
-          targetNoteId,
-          markdown
-        })
-        if (!result?.success) {
-          throw new Error(result?.error ?? 'append failed')
-        }
-
-        // The tasks moved with their lines: they belong to the target note
-        // now, so the removal here must neither delete them nor ask about them.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- block props are typed per block type; the taskBlock/checkListItem schema defines this prop
-        const movedTaskIds = taskIdsInBlocks([block] as never)
-        markTaskRemovalsHandled(editor, movedTaskIds)
-        editor.removeBlocks([block])
-        for (const taskId of movedTaskIds) {
-          relinkTaskNotes(taskId, { unlink: noteId, link: targetNoteId }).catch((err: unknown) =>
-            log.warn('Failed to relink a moved task', { taskId, err })
-          )
+        if ((await moveBlockToNote(editor, blockId, noteId, targetNoteId)) === 'copied') {
+          toast.warning(tRef.current('editor.blockMenu.movedAsCopy'))
         }
       } catch (err) {
         toast.error(extractErrorMessage(err, tRef.current('editor.blockMenu.moveDialog.failed')))
-      } finally {
-        setMoveBlockId(null)
       }
     },
     [editor, moveBlockId, noteId]
+  )
+
+  // "Move to journal day" from the block side menu: a calendar anchored on the
+  // block names the day, then the same append-before-remove as "Move to".
+  const [journalMove, setJournalMove] = useState<{
+    blockId: string
+    anchor: { current: { getBoundingClientRect: () => DOMRect } }
+  } | null>(null)
+
+  // The anchor looks the block up on every measure: ProseMirror redraws the
+  // block when the side menu closes, and a captured element measures as 0,0.
+  const requestJournalMove = useCallback(
+    (blockId: string) => {
+      const getBoundingClientRect = (): DOMRect =>
+        editor.domElement
+          ?.querySelector(`[data-id="${CSS.escape(blockId)}"]`)
+          ?.getBoundingClientRect() ?? new DOMRect()
+      setJournalMove({ blockId, anchor: { current: { getBoundingClientRect } } })
+    },
+    [editor]
+  )
+
+  const moveBlockToJournal = useCallback(
+    async (date: string): Promise<void> => {
+      const blockId = journalMove?.blockId
+      if (!blockId || !noteId) return
+      try {
+        const outcome = await moveBlockToJournalDay(editor, blockId, noteId, date)
+        if (outcome === 'moved') {
+          toast.success(
+            tRef.current('editor.blockMenu.moveToJournal.moved', { day: journalDayLabel(date) })
+          )
+        } else if (outcome === 'copied') {
+          toast.warning(tRef.current('editor.blockMenu.movedAsCopy'))
+        }
+      } catch (err) {
+        toast.error(extractErrorMessage(err, tRef.current('editor.blockMenu.moveToJournal.failed')))
+      }
+    },
+    [editor, journalMove, noteId]
+  )
+
+  // ⌘⇧X cancels or restores the checklist item under the caret, and a click on
+  // a canceled item's box restores it.
+  useEffect(
+    () =>
+      registerEditorPlugin(
+        editor,
+        createChecklistCancelPlugin(editor, { canceled: t('editor.blockMenu.canceledItem') })
+      ),
+    [editor, t]
   )
 
   // ⌘D duplicates the block under the caret, matching the side menu's item.
@@ -3194,7 +3213,15 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
               open
               onOpenChange={(open) => !open && setMoveBlockId(null)}
               currentNoteId={noteId}
-              onSelect={(targetNoteId) => void moveBlockToNote(targetNoteId)}
+              onSelect={(targetNoteId) => void moveBlockToTarget(targetNoteId)}
+            />
+          )}
+          {journalMove && noteId && (
+            <MoveToJournalPopover
+              anchor={journalMove.anchor}
+              currentJournalDate={journalDate}
+              onPick={(date) => void moveBlockToJournal(date)}
+              onClose={() => setJournalMove(null)}
             />
           )}
           {lightbox && (
@@ -3288,6 +3315,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
             <BlockSideMenuController
               onAddComment={review?.onAddComment}
               onRequestMove={requestBlockMove}
+              onRequestMoveToJournal={noteId ? requestJournalMove : undefined}
               onRequestInsertTemplate={requestTemplateInsert}
               floatingUIOptions={{
                 useFloatingOptions: {

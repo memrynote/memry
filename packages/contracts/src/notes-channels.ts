@@ -160,6 +160,8 @@ export const NotesChannels = {
     LINK_MENTION: 'notes:link-mention',
     /** Append markdown to the end of an existing note's body (block "Move to") */
     APPEND_BLOCKS: 'notes:append-blocks',
+    /** Append markdown to the end of a journal day, creating the day (block "Move to journal day") */
+    APPEND_BLOCKS_TO_JOURNAL: 'notes:append-blocks-to-journal',
     /** Open a large-file-class file for read-only streaming */
     LARGE_FILE_OPEN: 'notes:large-file-open',
     /** Read one window of lines from an open large-file session */

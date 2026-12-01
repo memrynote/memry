@@ -601,12 +601,28 @@
       "duplicate": "Duplizieren",
       "insertTemplate": "Vorlage einfügen…",
       "moveTo": "Verschieben nach…",
+      "moveToJournalDay": "In Journaltag verschieben…",
+      "cancelItem": "Eintrag abbrechen",
+      "restoreItem": "Eintrag wiederherstellen",
+      "canceledItem": "Abgebrochen",
+      "movedAsCopy": "Der Block hat sich beim Verschieben geändert und steht jetzt an beiden Stellen.",
       "delete": "Löschen",
       "comment": "Kommentieren",
       "moveDialog": {
         "title": "Block in Notiz verschieben",
         "searchPlaceholder": "Notizen durchsuchen…",
         "noResults": "Keine passenden Notizen",
+        "failed": "Der Block konnte nicht verschoben werden"
+      },
+      "moveToJournal": {
+        "title": "In Journaltag verschieben",
+        "today": "Heute",
+        "tomorrow": "Morgen",
+        "nextWeek": "Nächste Woche",
+        "calendarLabel": "Tag auswählen",
+        "confirm": "Verschieben",
+        "alreadyHere": "Der Block ist bereits an diesem Tag.",
+        "moved": "Verschoben nach {day}",
         "failed": "Der Block konnte nicht verschoben werden"
       }
     },

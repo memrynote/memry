@@ -601,12 +601,28 @@
       "duplicate": "Duplikuj",
       "insertTemplate": "Wstaw szablon…",
       "moveTo": "Przenieś do…",
+      "moveToJournalDay": "Przenieś do dnia dziennika…",
+      "cancelItem": "Anuluj element",
+      "restoreItem": "Przywróć element",
+      "canceledItem": "Anulowano",
+      "movedAsCopy": "Blok zmienił się podczas przenoszenia, więc jest teraz w obu miejscach.",
       "delete": "Usuń",
       "comment": "Skomentuj",
       "moveDialog": {
         "title": "Przenieś blok do notatki",
         "searchPlaceholder": "Szukaj notatek…",
         "noResults": "Brak pasujących notatek",
+        "failed": "Nie udało się przenieść bloku"
+      },
+      "moveToJournal": {
+        "title": "Przenieś do dnia dziennika",
+        "today": "Dzisiaj",
+        "tomorrow": "Jutro",
+        "nextWeek": "Następny tydzień",
+        "calendarLabel": "Wybierz dzień",
+        "confirm": "Przenieś",
+        "alreadyHere": "Blok jest już w tym dniu.",
+        "moved": "Przeniesiono do {day}",
         "failed": "Nie udało się przenieść bloku"
       }
     },

@@ -601,12 +601,28 @@
       "duplicate": "Dupliquer",
       "insertTemplate": "Insérer un modèle…",
       "moveTo": "Déplacer vers…",
+      "moveToJournalDay": "Déplacer vers un jour du journal…",
+      "cancelItem": "Annuler l'élément",
+      "restoreItem": "Rétablir l'élément",
+      "canceledItem": "Annulé",
+      "movedAsCopy": "Le bloc a changé pendant son déplacement : il se trouve maintenant aux deux endroits.",
       "delete": "Supprimer",
       "comment": "Commenter",
       "moveDialog": {
         "title": "Déplacer le bloc vers une note",
         "searchPlaceholder": "Rechercher des notes…",
         "noResults": "Aucune note correspondante",
+        "failed": "Impossible de déplacer le bloc"
+      },
+      "moveToJournal": {
+        "title": "Déplacer vers un jour du journal",
+        "today": "Aujourd'hui",
+        "tomorrow": "Demain",
+        "nextWeek": "Semaine prochaine",
+        "calendarLabel": "Choisir un jour",
+        "confirm": "Déplacer",
+        "alreadyHere": "Le bloc est déjà sur ce jour.",
+        "moved": "Déplacé vers {day}",
         "failed": "Impossible de déplacer le bloc"
       }
     },

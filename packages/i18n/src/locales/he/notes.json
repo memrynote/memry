@@ -601,12 +601,28 @@
       "duplicate": "שכפול",
       "insertTemplate": "הוספת תבנית…",
       "moveTo": "העברה אל…",
+      "moveToJournalDay": "העברה ליום ביומן…",
+      "cancelItem": "ביטול פריט",
+      "restoreItem": "שחזור פריט",
+      "canceledItem": "בוטל",
+      "movedAsCopy": "הבלוק השתנה בזמן ההעברה, ולכן הוא נמצא עכשיו בשני המקומות.",
       "delete": "מחיקה",
       "comment": "הוספת הערה",
       "moveDialog": {
         "title": "העברת בלוק לפתק",
         "searchPlaceholder": "חיפוש בפתקים…",
         "noResults": "אין פתקים תואמים",
+        "failed": "העברת הבלוק נכשלה"
+      },
+      "moveToJournal": {
+        "title": "העברה ליום ביומן",
+        "today": "היום",
+        "tomorrow": "מחר",
+        "nextWeek": "בשבוע הבא",
+        "calendarLabel": "בחירת יום",
+        "confirm": "העברה",
+        "alreadyHere": "הבלוק כבר נמצא ביום הזה.",
+        "moved": "הועבר אל {day}",
         "failed": "העברת הבלוק נכשלה"
       }
     },

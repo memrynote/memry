@@ -707,6 +707,21 @@
   align-items: center;
 }
 
+/* ===== CANCELED CHECKLIST ITEM =====
+   `canceled` (`{canceled}` in the file): the item stays in the list, struck
+   through and muted, as iOS draws it. A click on its box restores it
+   (`checklist-cancel.ts`). */
+:root
+  .bn-block-content[data-content-type='checkListItem'][data-canceled='true']
+  .bn-inline-content {
+  text-decoration: line-through;
+  color: var(--muted-foreground);
+}
+
+:root .bn-block-content[data-content-type='checkListItem'][data-canceled='true'] > div > input {
+  opacity: 0.5;
+}
+
 /* ===== LIST SPACING ===== */
 :root .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='bulletListItem']),
 :root .bn-block-outer:has(> .bn-block > .bn-block-content[data-content-type='numberedListItem']),
