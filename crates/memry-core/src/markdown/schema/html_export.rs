@@ -20,6 +20,9 @@
 //!    constructs back as escaped text.
 
 use std::collections::HashSet;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use super::blocks::toggle::TOGGLE_CLOSE_LINE;
 use super::raw_html::{mask_raw_html, restore_raw_html};
@@ -91,34 +94,80 @@ fn toggle_markup_starts(markdown: &str) -> HashSet<usize> {
     starts
 }
 
+/// `AUTOLINK`: a CommonMark autolink, `<scheme:address>` or `<user@host>`,
+/// from its `<`. The scan hides that `<` (it opens no tag, and the editor keeps
+/// the characters as text either way), but hidden from the renderer it turns
+/// the rest into a bare URL with the `>` in its address (#6181). The
+/// TypeScript's sticky match is the `^` anchor on the slice from the `<`.
+static AUTOLINK: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"^<(?:[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^\x00-\x20\x7f<>]*",
+        r"|[A-Za-z0-9.!#$%&'*+/=?^_`{|}~\-]+@[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?",
+        r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?)*)>",
+    ))
+    .expect("the autolink pattern compiles")
+});
+
+/// `opensAutolink`: whether the `<` at byte `at` opens an autolink. A `<` after
+/// a backslash escape is text, and opens none.
+fn opens_autolink(markdown: &str, at: usize) -> bool {
+    // A backslash is one byte and never part of a longer UTF-8 character.
+    let slashes = markdown.as_bytes()[..at]
+        .iter()
+        .rev()
+        .take_while(|&&byte| byte == b'\\')
+        .count();
+    slashes % 2 == 0 && AUTOLINK.is_match(&markdown[at..])
+}
+
 /// `maskRawHtmlForExport`: `markdown` with every construct the editor shows as
 /// text hidden from the renderer.
 ///
-/// [`mask_raw_html`] hides every span the scan finds, toggle markup included,
-/// and numbers its tokens in span order. The tokens of the toggle spans are
-/// put back here, which leaves what `maskRawHtmlSpans` leaves for the spans
-/// the TypeScript keeps.
+/// [`mask_raw_html`] hides every span the scan finds, toggle markup and an
+/// autolink's `<` included, and numbers its tokens in span order. The tokens
+/// of those spans are put back here, which leaves what `maskRawHtmlSpans`
+/// leaves for the spans the TypeScript keeps.
 pub fn mask_raw_html_for_export(markdown: &str) -> ExportHtmlMask {
     let (masked, sources) = mask_raw_html(markdown);
-    let toggles = if sources.is_empty() {
+    let spans = if sources.is_empty() {
+        Vec::new()
+    } else {
+        scan(markdown, true)
+    };
+    let toggles = if spans.is_empty() {
         HashSet::new()
     } else {
         toggle_markup_starts(markdown)
     };
-    let markdown = if toggles.is_empty() {
+    // Span offsets count characters; the autolink match reads bytes.
+    let bytes: Vec<usize> = if spans.iter().any(|span| span.end - span.start == 1) {
+        markdown.char_indices().map(|(byte, _)| byte).collect()
+    } else {
+        Vec::new()
+    };
+    let kept: Vec<bool> = spans
+        .iter()
+        .map(|span| {
+            toggles.contains(&span.start)
+                || (span.end - span.start == 1 && opens_autolink(markdown, bytes[span.start]))
+        })
+        .collect();
+    let markdown = if !kept.contains(&true) {
         masked
     } else {
-        let back: Vec<String> = scan(markdown, true)
+        let back: Vec<String> = spans
             .iter()
             .zip(&sources)
+            .zip(&kept)
             .enumerate()
-            .map(|(index, (span, source))| {
-                if toggles.contains(&span.start) {
-                    source.clone()
-                } else {
-                    format!(";MEMRYRAW{}{index};", mask_word())
-                }
-            })
+            .map(
+                |(index, ((span, source), &kept))| match (kept, span.escaped) {
+                    // The token took the escaping backslash with it.
+                    (true, true) => format!("\\{source}"),
+                    (true, false) => source.clone(),
+                    (false, _) => format!(";MEMRYRAW{}{index};", mask_word()),
+                },
+            )
             .collect();
         restore_raw_html(&masked, &back)
     };

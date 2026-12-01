@@ -391,6 +391,95 @@ fn script_in_a_note_is_exported_as_text_under_the_documents_policy() {
     );
 }
 
+/// Hostile autolinks (#6181), each with the body Electron's `markdownToHtml`
+/// writes for it: a script address is an `<a>` with no href, and a tag beside
+/// or inside an autolink stays text or loses its handler.
+#[test]
+fn an_autolink_links_its_own_address_and_a_hostile_one_stays_inert() {
+    let cases = [
+        (
+            "See <https://auto.example.com> now",
+            r#"<p>See <a href="https://auto.example.com">https://auto.example.com</a> now</p>"#,
+        ),
+        (
+            "<http://a.b/c?d=1&e=2> <me@x.y> <mailto:me@x.y>",
+            r#"<p><a href="http://a.b/c?d=1&e=2">http://a.b/c?d=1&amp;e=2</a> <a href="mailto:me@x.y">me@x.y</a> <a href="mailto:me@x.y">mailto:me@x.y</a></p>"#,
+        ),
+        (
+            "é😀 <https://e.com>",
+            r#"<p>é😀 <a href="https://e.com">https://e.com</a></p>"#,
+        ),
+        (
+            "<javascript:alert(1)> <kbd>k</kbd>",
+            "<p><a>javascript:alert(1)</a> &lt;kbd&gt;k&lt;/kbd&gt;</p>",
+        ),
+        ("<JaVaScRiPt:alert(1)>", "<p><a>JaVaScRiPt:alert(1)</a></p>"),
+        (
+            "<data:text/html;base64,PHNjcmlwdD4=>",
+            "<p><a>data:text/html;base64,PHNjcmlwdD4=</a></p>",
+        ),
+        ("<vbscript:x>", "<p><a>vbscript:x</a></p>"),
+        ("<blob:x>", "<p><a>blob:x</a></p>"),
+        (
+            "<data:text/html,<script>alert(1)</script>>",
+            "<p>&lt;data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;&gt;</p>",
+        ),
+        ("<a:b onerror=x>", "<p>&lt;a:b onerror=x&gt;</p>"),
+        (
+            "<x:y><img src=x onerror=alert(1)>",
+            r#"<p>&lt;x:y&gt;<img src="x"></p>"#,
+        ),
+        (
+            "<x:y><script>alert(1)</script>",
+            "<p>&lt;x:y&gt;&lt;script&gt;alert(1)&lt;/script&gt;</p>",
+        ),
+        ("<<x:y>>", "<p>&lt;&lt;x:y&gt;&gt;</p>"),
+        ("<x:<y:z>>", "<p>&lt;x:&lt;y:z&gt;&gt;</p>"),
+        (
+            "<a:b\"onmouseover=alert(1)>",
+            "<p>&lt;a:b&quot;onmouseover=alert(1)&gt;</p>",
+        ),
+        (
+            "<https://e.com>\"><img onerror=alert(1)>",
+            r#"<p><a href="https://e.com">https://e.com</a>&quot;&gt;<img></p>"#,
+        ),
+        (
+            "\\\\<https://e.com>",
+            r#"<p>\<a href="https://e.com">https://e.com</a></p>"#,
+        ),
+        (
+            "<a'onx=1@b.c>",
+            r#"<p><a href="mailto:a'onx=1@b.c">a&#39;onx=1@b.c</a></p>"#,
+        ),
+        ("<x:y\u{a0}z>", "<p>&lt;x:y\u{a0}z&gt;</p>"),
+        ("<x:y\u{7f}z>", "<p>&lt;x:y\u{7f}z&gt;</p>"),
+        (
+            "`<x:y>` <x:y>",
+            "<p><code>&lt;x:y&gt;</code> &lt;x:y&gt;</p>",
+        ),
+        (
+            "> <x:y><svg onload=alert(1)>",
+            "<blockquote>\n<p>&lt;x:y&gt;&lt;svg onload=alert(1)&gt;</p>\n</blockquote>",
+        ),
+        (
+            "- <x:y><iframe src=x>",
+            "<ul>\n<li>&lt;x:y&gt;&lt;iframe src=x&gt;</li>\n</ul>",
+        ),
+    ];
+    let failures: Vec<String> = cases
+        .iter()
+        .filter_map(|(content, body)| {
+            let html = render(content);
+            let at = html
+                .find(r#"<main class="note-content">"#)
+                .expect("content");
+            let got: String = html[at..].chars().take(300).collect();
+            (!got.contains(body)).then(|| format!("{content:?}\n  want {body:?}\n  got  {got:?}"))
+        })
+        .collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn an_image_too_large_for_electron_stays_as_written() {
     let vault = tempfile::tempdir().expect("vault");

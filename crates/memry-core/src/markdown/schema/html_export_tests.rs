@@ -41,6 +41,20 @@ fn keeps_toggle_markup_and_hides_a_details_block_that_is_no_toggle() {
 }
 
 #[test]
+fn leaves_the_lt_of_an_autolink_to_the_renderer_and_hides_an_escaped_one() {
+    assert_eq!(
+        mask_raw_html_for_export("a <https://e.com> <me@x.y> \\\\<https://e.com> é😀<x.y:z>")
+            .markdown,
+        "a <https://e.com> <me@x.y> \\\\<https://e.com> é😀<x.y:z>"
+    );
+    assert!(
+        !mask_raw_html_for_export("\\<https://e.com> x")
+            .markdown
+            .contains('<')
+    );
+}
+
+#[test]
 fn reads_a_summary_outside_a_toggle_as_text() {
     assert_eq!(
         through("<summary>T</summary>"),
