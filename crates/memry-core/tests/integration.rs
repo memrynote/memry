@@ -569,6 +569,8 @@ mod push_crdt_update_cap;
 mod push_delete_wins;
 #[path = "push_seal.rs"]
 mod push_seal;
+#[path = "push_too_large_hook.rs"]
+mod push_too_large_hook;
 #[path = "read_your_writes.rs"]
 mod read_your_writes;
 #[path = "recreate_clock_vectors.rs"]

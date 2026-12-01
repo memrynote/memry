@@ -92,7 +92,7 @@ use cipher::DirectoryCipher;
 use lock_seed::VaultLockSeed;
 pub use observer::{
     AppliedFeed, AppliedOutcome, AppliedRecord, ApplyObserver, AttachmentDownload, CorruptItem,
-    FieldConflict, Observers, SecurityWarning,
+    FieldConflict, Observers, SecurityWarning, TooLargeToPush,
 };
 use progress::{InitialSyncPhase, InitialSyncSink, Phases, TasksPhase};
 pub use snapshots::SnapshotRound;
@@ -293,6 +293,7 @@ impl SyncDriver {
         .with_vault(&server_vault)
         .with_snapshot_fallback(Arc::clone(&snapshots) as _)
         .with_crdt_pacing(Arc::clone(&admission), Arc::clone(&snapshot_requests))
+        .with_observers(Arc::clone(&observers))
         // A `SYNC_DELETE_WINS` answer is pulled by id with its markers, so
         // only a verified delete removes the local row (#5407).
         .with_pull(Arc::new(pull_loop().with_note_bodies(cipher.clone())));

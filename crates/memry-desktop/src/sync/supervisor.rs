@@ -73,6 +73,8 @@ pub(super) enum Command {
     Wake(Option<i64>),
     /// The socket said this device is revoked.
     Revoked,
+    /// A push gave up on a note as too large to sync: its title, when known.
+    NoteTooLarge(Option<String>),
     Stop(oneshot::Sender<()>),
     FinalSnapshots(tokio::time::Instant, oneshot::Sender<()>),
 }

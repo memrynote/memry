@@ -6869,6 +6869,8 @@ export type SyncStatus = {
 	error?: string | null,
 	errorCategory?: SyncErrorCategory | null,
 	offlineSince?: number | null,
+	/**  The title of the note a `note_too_large` status names. */
+	errorNoteTitle?: string | null,
 };
 
 /**
