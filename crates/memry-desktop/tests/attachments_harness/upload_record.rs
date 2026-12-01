@@ -13,7 +13,9 @@
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::notes;
+use memry_core::sync::attachments::backfill::backfill;
 use memry_core::sync::attachments::store::{files, upload_queue};
+use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use serde_json::Value;
 
 use super::landing::{NOTE, PATH, Passes, name_file, named};
@@ -230,4 +232,58 @@ async fn an_upload_whose_note_was_replaced_meanwhile_attaches_nothing() {
         "the push carries no upload id"
     );
     assert_eq!(named(b).await, Some(Some(replacement)));
+}
+
+/// A's record names `old` with no stamp (imported from Electron), and its edit's upload is kept
+/// off the note B replaced meanwhile ([`Recorded::Replaced`] writes no stamp). The unstamped record
+/// reads as changed, so A's next re-drive sends the edit once more and records it; after that
+/// nothing is offered, so the kept-off upload never loops.
+///
+/// [`Recorded::Replaced`]: memry_core::sync::attachments::records::Recorded::Replaced
+#[tokio::test(flavor = "multi_thread")]
+async fn a_kept_off_upload_of_an_unstamped_record_goes_up_once_more_and_stops() {
+    let scene = Scene::new().await;
+    let (a, b) = (&scene.a, &scene.b);
+    let old = named(a).await.flatten().unwrap();
+    a.db.call(move |conn| files::record(conn, NOTE, PATH, &old, None, i64::MAX))
+        .await
+        .unwrap();
+    b.write(PATH, &content(MIB, 89));
+    let replacement = b.upload(PATH, &[]).await.unwrap();
+    name_file(b, &replacement, 2).await;
+    scene.passes.1.run().await;
+    scene.passes.0.run().await;
+    assert_eq!(named(a).await, Some(Some(replacement.clone())));
+    scene.settle().await;
+    assert_eq!(scene.started().len(), 1, "the held upload was kept off");
+
+    scene._sync.stop();
+    let sync = sync_of(a, &on());
+    start(a, &sync).await;
+    until(a, "A records its edit with a stamp", |conn| {
+        conn.query_row(
+            "SELECT 1 FROM attachment_file_stamps WHERE note_id = ?1 AND path = ?2",
+            [NOTE, PATH],
+            |_| Ok(()),
+        )
+        .ok()
+        .filter(|()| !upload_queue::has_pending(conn, NOTE, PATH).unwrap())
+    })
+    .await;
+    let [_, again] = &scene.started()[..] else {
+        panic!("the edit goes up once more: {:?}", scene.started())
+    };
+    let recorded =
+        a.db.call(|conn| super::own_upload::recorded_at_path(conn))
+            .await
+            .unwrap();
+    assert_eq!(recorded.as_ref(), Some(again));
+    assert!(std::fs::read(a.vault.join(PATH)).unwrap() == scene.edit);
+    let vault = std::sync::Arc::new(DesktopVaultFiles::new(a.vault.clone()));
+    assert_eq!(
+        backfill(&a.db, vault).await.unwrap().queued,
+        0,
+        "nothing is offered again"
+    );
+    sync.stop();
 }

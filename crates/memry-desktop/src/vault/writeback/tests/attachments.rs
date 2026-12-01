@@ -395,7 +395,7 @@ fn a_download_that_landed_before_its_body_moves_where_the_body_links_it() {
         let (owner, path) = (id.clone(), landed.clone());
         f.vault
             .db_handle()
-            .call_blocking(move |conn| files::record(conn, &owner, &path, "att-1", 1))
+            .call_blocking(move |conn| files::record(conn, &owner, &path, "att-1", None, 1))
             .unwrap();
         set_image_url(&f, &id, "sources/report.zip".into());
         let outcome = f.run(&id);
