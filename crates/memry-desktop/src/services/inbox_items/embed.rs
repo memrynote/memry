@@ -16,10 +16,11 @@
 //! between the save and the journal leaves an unreferenced copy in the owner's folder, as
 //! Electron does.
 //!
-//! Two differences from Electron: a capture whose blob is already on the server is uploaded
-//! again as the note's attachment (`reuseInboxAttachmentForNote` is not ported), and an image the
-//! attachment store refuses (type or size) answers `success: false` and leaves everything as it
-//! was, since filing it as a linked file (`linkBinaryToNotes`) is not ported yet.
+//! An image the attachment store refuses (type, size, or an empty file, #5606) is filed as a
+//! linked file instead ([`super::link_file`]), which answers `fellBackToLink`, as Electron does.
+//!
+//! One difference from Electron: a capture whose blob is already on the server is uploaded
+//! again as the note's attachment (`reuseInboxAttachmentForNote` is not ported).
 
 use std::path::{Component, Path};
 
@@ -48,9 +49,17 @@ pub(super) struct Embedded {
     pub(super) date: String,
 }
 
+/// Why an embed did not file its capture.
+pub(super) enum NotEmbedded {
+    /// The attachment store refused the image: it is linked as a file instead.
+    Refused,
+    /// The error to answer.
+    Failed(String),
+}
+
 impl InboxItems {
     /// `embedImageInNotes` of the image capture `item` into `target_ids` (at `paths`), the first
-    /// owning the image. Answers the filing to publish, or the error to answer.
+    /// owning the image. Answers the filing to publish.
     pub(super) fn embed(
         &self,
         notes: &NotesService,
@@ -58,7 +67,7 @@ impl InboxItems {
         item: &InboxItemRecord,
         target_ids: &[String],
         paths: &[String],
-    ) -> Result<Wrote, String> {
+    ) -> Result<Wrote, NotEmbedded> {
         let owner = &target_ids[0];
         let kept = read_journal(&self.vault, &item.id)
             .filter(|journaled| &journaled.note_id == owner)
@@ -80,7 +89,7 @@ impl InboxItems {
                     ..Journaled::default()
                 };
                 write_journal(&self.vault, &item.id, &journaled)
-                    .map_err(|error| error.to_string())?;
+                    .map_err(|error| NotEmbedded::Failed(error.to_string()))?;
                 (journaled, embedded)
             }
         };
@@ -101,14 +110,15 @@ impl InboxItems {
             target_ids,
             paths,
             &lines,
-        )?;
+        )
+        .map_err(NotEmbedded::Failed)?;
         let filed =
             self.inbox
                 .mark_filed(item.id.clone(), embedded.path.clone(), "linked".to_owned());
         if let Err(error) = filed {
             // The journal keeps the saved copy and the targets that took it.
             tracing::warn!(scope = "Inbox", %error, "an image was embedded but it is not filed");
-            return Err(message(&error));
+            return Err(NotEmbedded::Failed(message(&error)));
         }
         drop_journal(&self.vault, &item.id);
         remove_files(&self.vault, &item.id);
@@ -125,40 +135,43 @@ impl InboxItems {
         })
     }
 
-    /// Saves the capture's image as an attachment of `owner`.
+    /// Saves the capture's image as an attachment of `owner`. Every refusal of the store, an
+    /// empty file's included (`saveAttachment`), is [`NotEmbedded::Refused`].
     fn save_image(
         &self,
         open: &OpenVault,
         item: &InboxItemRecord,
         owner: &str,
-    ) -> Result<Embedded, String> {
+    ) -> Result<Embedded, NotEmbedded> {
+        let failed = |error: std::io::Error| NotEmbedded::Failed(error.to_string());
+        let refused = |error: &dyn std::fmt::Display| {
+            tracing::info!(scope = "Inbox", %error, "the attachment store refused an embed");
+            NotEmbedded::Refused
+        };
         let source = inbox_file(&item.id, item.attachment_path.as_deref())
-            .ok_or_else(|| "No attachment found for this item".to_owned())?;
+            .ok_or_else(|| NotEmbedded::Failed("No attachment found for this item".to_owned()))?;
         let source = self.vault.join(source);
         // The store's size refusal, before the file is read into memory.
-        let size = std::fs::metadata(&source)
-            .map_err(|error| error.to_string())?
-            .len();
+        let size = std::fs::metadata(&source).map_err(failed)?.len();
         if size > MAX_FILE_SIZE as u64 {
             let size = usize::try_from(size).unwrap_or(usize::MAX);
             let limit = MAX_FILE_SIZE;
-            return Err(AttachmentError::TooLarge { size, limit }.to_string());
+            return Err(refused(&AttachmentError::TooLarge { size, limit }));
         }
-        let bytes = std::fs::read(source).map_err(|error| error.to_string())?;
+        if size == 0 {
+            return Err(refused(&"an empty file"));
+        }
+        let bytes = std::fs::read(source).map_err(failed)?;
         let now = Local::now();
         let filename = filed_binary_filename(item, &now);
-        let note_path =
-            attachments::writable_note(open, owner).map_err(|error| error.to_string())?;
+        let note_path = attachments::writable_note(open, owner).map_err(|error| refused(&error))?;
         let saved = attachments::save(&self.vault, owner, note_path.as_deref(), &filename, &bytes)
-            .map_err(|error| {
-                tracing::info!(scope = "Inbox", %error, "the attachment store refused an embed");
-                error.to_string()
-            })?;
+            .map_err(|error| refused(&error))?;
         let stored = saved
             .disk_path
             .file_name()
             .and_then(|name| name.to_str())
-            .ok_or_else(|| "the saved attachment has no name".to_owned())?;
+            .ok_or_else(|| NotEmbedded::Failed("the saved attachment has no name".to_owned()))?;
         let alt = match js_trim(&item.title) {
             "" => stem(&filename),
             title => title,
@@ -173,7 +186,7 @@ impl InboxItems {
 
 /// The capture's file, `attachments/inbox/<id>/<name>`. The row is synced from peers, so a path
 /// anywhere else, or one that climbs, is no file of this capture.
-fn inbox_file<'a>(id: &str, path: Option<&'a str>) -> Option<&'a str> {
+pub(super) fn inbox_file<'a>(id: &str, path: Option<&'a str>) -> Option<&'a str> {
     let path = path?;
     let plain = Path::new(path)
         .components()
@@ -182,7 +195,7 @@ fn inbox_file<'a>(id: &str, path: Option<&'a str>) -> Option<&'a str> {
 }
 
 /// `path.basename(name, path.extname(name))`.
-fn stem(name: &str) -> &str {
+pub(super) fn stem(name: &str) -> &str {
     match extension(name) {
         "" => name,
         ext => &name[..name.len() - ext.len() - 1],
@@ -191,7 +204,7 @@ fn stem(name: &str) -> &str {
 
 /// `getFiledBinaryFilename`: the capture's note title, sanitized, with its file's extension;
 /// its stored name when nothing of the title is left.
-fn filed_binary_filename(item: &InboxItemRecord, now: &DateTime<Local>) -> String {
+pub(super) fn filed_binary_filename(item: &InboxItemRecord, now: &DateTime<Local>) -> String {
     let path = item.attachment_path.as_deref().unwrap_or_default();
     let stored = path.rsplit('/').next().unwrap_or_default();
     let base = sanitize_base(&filed_note::title(item, now));

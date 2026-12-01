@@ -3377,12 +3377,13 @@ export type FileItemInput = {
 	plainChecklists?: boolean | null,
 };
 
-/**  `FileResponse`: `filedTo` is `null` on a refusal. */
+/**  `FileResponse`: `filedTo` is `null` on a refusal; `fellBackToLink` only `true` or absent. */
 export type FileResponse = {
 	success: boolean,
 	filedTo: string | null,
 	noteId?: string | null,
 	error?: string | null,
+	fellBackToLink?: boolean | null,
 };
 
 export type FileType = "markdown" | "pdf" | "image" | "audio" | "video";
