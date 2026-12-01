@@ -923,6 +923,7 @@
         "openFolderDesc": "Используйте папку с Markdown-файлами, которые у вас уже есть.",
         "openFromSync": "Открыть из Memrynote Sync",
         "openFromSyncDesc": "Войдите и скачайте хранилище из своего аккаунта.",
+        "moveVaultNow": "Перенести это хранилище сейчас",
         "back": "Назад",
         "createTitle": "Создать новое хранилище",
         "createSubtitle": "Хранилище — это папка с Markdown-файлами. Её можно переместить позже.",

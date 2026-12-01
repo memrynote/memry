@@ -923,6 +923,7 @@
         "openFolderDesc": "Usa una cartella di file Markdown che hai già.",
         "openFromSync": "Apri da Memrynote Sync",
         "openFromSyncDesc": "Accedi e scarica un vault dal tuo account.",
+        "moveVaultNow": "Trasferisci ora questa cassaforte",
         "back": "Indietro",
         "createTitle": "Crea un nuovo vault",
         "createSubtitle": "Un vault è una cartella di file Markdown. Puoi spostarlo in seguito.",

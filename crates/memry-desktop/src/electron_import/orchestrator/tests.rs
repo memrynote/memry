@@ -550,7 +550,9 @@ fn the_session_opens_no_vault_the_migrator_refuses() {
     let w = two_vault_world();
     let config = Arc::new(AppConfig::load(w.data.join("session-config.json")));
     let session = Session::new(VaultRegistry::new(config));
-    session.set_vault_migrator(Arc::new(|_| Err("refused".to_owned())));
+    session.set_vault_migrator(Arc::new(|_| {
+        Err(SessionError::NotMigrated("refused".to_owned()))
+    }));
 
     let Err(error) = session.open(Path::new(&w.vault("Work")), OpenSource::Select) else {
         panic!("opened");
@@ -587,6 +589,7 @@ fn pending_notes_salvage_a_torn_write() {
 }
 
 mod guards;
+mod move_electron;
 mod move_vault;
 mod open_hook;
 mod resume;

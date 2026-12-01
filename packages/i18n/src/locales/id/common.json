@@ -923,6 +923,7 @@
         "openFolderDesc": "Gunakan folder berisi file Markdown yang sudah Anda miliki.",
         "openFromSync": "Buka dari Memrynote Sync",
         "openFromSyncDesc": "Masuk dan unduh brankas dari akun Anda.",
+        "moveVaultNow": "Pindahkan brankas ini sekarang",
         "back": "Kembali",
         "createTitle": "Buat brankas baru",
         "createSubtitle": "Brankas adalah folder berisi file Markdown. Anda dapat memindahkannya nanti.",

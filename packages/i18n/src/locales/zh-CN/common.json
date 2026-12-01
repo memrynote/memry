@@ -923,6 +923,7 @@
         "openFolderDesc": "使用已有的 Markdown 文件夹。",
         "openFromSync": "从 Memrynote 同步打开",
         "openFromSyncDesc": "登录并从你的账户下载仓库。",
+        "moveVaultNow": "立即迁移此保险库",
         "back": "返回",
         "createTitle": "创建新仓库",
         "createSubtitle": "仓库就是一个存放 Markdown 文件的文件夹。之后可以移动它。",

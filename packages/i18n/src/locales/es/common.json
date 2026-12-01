@@ -923,6 +923,7 @@
         "openFolderDesc": "Usa una carpeta de archivos Markdown que ya tengas.",
         "openFromSync": "Abrir desde Memrynote Sync",
         "openFromSyncDesc": "Inicia sesión y descarga una bóveda de tu cuenta.",
+        "moveVaultNow": "Trasladar esta bóveda ahora",
         "back": "Atrás",
         "createTitle": "Crear una bóveda nueva",
         "createSubtitle": "Una bóveda es una carpeta de archivos Markdown. Puedes moverla más adelante.",

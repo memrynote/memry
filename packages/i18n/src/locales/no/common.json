@@ -923,6 +923,7 @@
         "openFolderDesc": "Bruk en mappe med Markdown-filer du allerede har.",
         "openFromSync": "Åpne fra Memrynote Sync",
         "openFromSyncDesc": "Logg på og last ned et hvelv fra kontoen din.",
+        "moveVaultNow": "Flytt dette hvelvet nå",
         "back": "Tilbake",
         "createTitle": "Opprett et nytt hvelv",
         "createSubtitle": "Et hvelv er en mappe med Markdown-filer. Du kan flytte det senere.",

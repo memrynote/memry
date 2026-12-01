@@ -93,6 +93,7 @@ pub mod vault_activity;
 pub mod vault_files;
 pub mod vault_index;
 pub mod vault_locks;
+pub mod vault_move;
 pub mod vault_notices;
 pub mod vault_reimport;
 pub mod voice;

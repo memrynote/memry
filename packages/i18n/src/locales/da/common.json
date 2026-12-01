@@ -923,6 +923,7 @@
         "openFolderDesc": "Brug en mappe med Markdown-filer, du allerede har.",
         "openFromSync": "Åbn fra Memrynote Sync",
         "openFromSyncDesc": "Log ind, og hent en boks fra din konto.",
+        "moveVaultNow": "Flyt denne boks nu",
         "back": "Tilbage",
         "createTitle": "Opret en ny boks",
         "createSubtitle": "En boks er en mappe med Markdown-filer. Du kan flytte den senere.",

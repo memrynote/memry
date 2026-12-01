@@ -20,7 +20,7 @@ use memry_desktop::electron_import::orchestrator::reimport::{
     offers_reimport, register_notice, reimport_vault,
 };
 use memry_desktop::electron_import::orchestrator::{
-    MigrationEvent, MigrationTelemetry, RunError, vault_migrator,
+    DeferredImports, MigrationEvent, MigrationTelemetry, RunError,
 };
 use memry_desktop::electron_import::vault_db::{
     CORE_DIR, VaultImportInput, crash, stage_vault_import,
@@ -419,8 +419,13 @@ fn a_reimport_cut_off_by_a_crash_is_finished_by_the_next_click_or_open() {
                 override_dir: Some(s.e._dir.path().join("no-profile")),
                 host: HostOs::current(),
             };
-            s.e.session
-                .set_vault_migrator(vault_migrator(env, app, Arc::new(NoTelemetry), None));
+            let imports = DeferredImports {
+                env,
+                tauri_data_dir: app,
+                telemetry: Arc::new(NoTelemetry),
+                crash_after: None,
+            };
+            s.e.session.set_vault_migrator(imports.migrator());
             s.e.open();
         } else {
             reimport_vault(None, &s.e.vault, NOW_MS).unwrap();

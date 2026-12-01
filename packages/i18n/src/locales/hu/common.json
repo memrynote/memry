@@ -923,6 +923,7 @@
         "openFolderDesc": "Használjon egy mappát, amelyben már Markdown-fájlokat tárol.",
         "openFromSync": "Megnyitás innen: Memrynote Sync",
         "openFromSyncDesc": "Jelentkezzen be, és töltsön le egy széfet a fiókjából.",
+        "moveVaultNow": "Széf áthelyezése most",
         "back": "Vissza",
         "createTitle": "Új széf létrehozása",
         "createSubtitle": "A széf egy Markdown-fájlokat tartalmazó mappa. Később áthelyezheti.",

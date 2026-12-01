@@ -548,6 +548,7 @@
           "vault_list_account",
           "vault_locks_list",
           "vault_locks_set",
+          "vault_move_electron",
           "vault_notices_delete_kept",
           "vault_notices_list",
           "vault_notices_restore_kept",

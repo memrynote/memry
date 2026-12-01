@@ -923,6 +923,7 @@
         "openFolderDesc": "استخدم مجلدًا يضم ملفات Markdown التي تحتفظ بها بالفعل.",
         "openFromSync": "فتح من مزامنة Memrynote",
         "openFromSyncDesc": "سجّل الدخول ونزّل خزنة من حسابك.",
+        "moveVaultNow": "انقل هذه الخزنة الآن",
         "back": "رجوع",
         "createTitle": "إنشاء خزنة جديدة",
         "createSubtitle": "الخزنة مجلد يضم ملفات Markdown. يمكنك نقلها لاحقًا.",

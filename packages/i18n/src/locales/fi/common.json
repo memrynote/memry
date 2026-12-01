@@ -923,6 +923,7 @@
         "openFolderDesc": "Käytä kansiota, jossa sinulla on jo Markdown-tiedostoja.",
         "openFromSync": "Avaa Memrynote Syncistä",
         "openFromSyncDesc": "Kirjaudu sisään ja lataa holvi tililtäsi.",
+        "moveVaultNow": "Siirrä tämä holvi nyt",
         "back": "Takaisin",
         "createTitle": "Luo uusi holvi",
         "createSubtitle": "Holvi on Markdown-tiedostoja sisältävä kansio. Voit siirtää sen myöhemmin.",
