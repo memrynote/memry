@@ -9,6 +9,8 @@
 //! column names past the project and status name bounds, land as it wrote them
 //! (`imported-note.ts`, `todoist-importer.ts`, `ticktick/apply-plan.ts`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use memry_core::api::errors::StorageError;
 use memry_core::api::task_store::NewDesktopTask;
 
@@ -58,6 +60,7 @@ pub struct ImportTaskWrites {
     reminders: ReminderService,
     announce: Announce,
     now_ms: fn() -> i64,
+    wrote: AtomicBool,
 }
 
 impl ImportTaskWrites {
@@ -72,6 +75,7 @@ impl ImportTaskWrites {
             reminders,
             announce: Box::new(announce),
             now_ms: wall_ms,
+            wrote: AtomicBool::new(false),
         }
     }
 
@@ -80,7 +84,16 @@ impl ImportTaskWrites {
         Self { now_ms, ..self }
     }
 
+    /// Whether a task or project write landed through these writes, so their caller asks sync
+    /// for one push once its batch is done.
+    pub fn wrote_tasks(&self) -> bool {
+        self.wrote.load(Ordering::Relaxed)
+    }
+
     fn publish<M>(&self, written: TaskWritten<M>) -> M {
+        if !written.events.is_empty() {
+            self.wrote.store(true, Ordering::Relaxed);
+        }
         for event in written.events {
             (self.announce)(ImportWriteEvent::Task(event));
         }

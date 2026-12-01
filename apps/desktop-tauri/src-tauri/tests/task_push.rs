@@ -63,7 +63,7 @@ fn landed(mocked: &Mocked, cmd: &str, input: Value) -> Value {
 
 /// The write before this call asked for exactly one push: one pass ran, and none followed it
 /// once the debounce window had long passed.
-fn one_push(passes: &AtomicUsize, before: usize, write: &str) {
+pub(crate) fn one_push(passes: &AtomicUsize, before: usize, write: &str) {
     wait_until(&format!("{write} requested no push"), || {
         passes.load(Ordering::SeqCst) > before
     });
