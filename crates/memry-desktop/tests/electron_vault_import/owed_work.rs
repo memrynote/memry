@@ -244,7 +244,11 @@ fn assert_refused_for(vault: &Vault, docs: Vec<FoldedDoc>, foreign: &str) {
         Ok(_) => panic!("the import was not refused"),
     };
     assert!(
-        matches!(&error, ImportError::UndrainedJournalDay { foreign_ids } if foreign_ids == &[foreign]),
+        matches!(
+            &error,
+            ImportError::UndrainedJournalDay { foreign_ids, day_files }
+                if foreign_ids == &[foreign] && day_files == &["journal/2026-02-01.md"]
+        ),
         "{error:?}"
     );
     assert!(

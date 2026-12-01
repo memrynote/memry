@@ -123,6 +123,7 @@ pub(super) fn refuse_local_folds(
         .map(|doc| doc.doc_id.as_str())
         .collect();
     let mut foreign_ids = Vec::new();
+    let mut undrained_days = Vec::new();
     let mut day_files = Vec::new();
     for merge in &plan.state.journal_merges {
         let id = merge.foreign_id.as_str();
@@ -136,6 +137,11 @@ pub(super) fn refuse_local_folds(
         };
         if local.contains(id) || with_state.contains(id) || holder_text {
             foreign_ids.push(merge.foreign_id.clone());
+            if let Ok(rel) = crate::journal::day_path(vault_dir, &merge.date)
+                && !undrained_days.contains(&rel)
+            {
+                undrained_days.push(rel);
+            }
         }
     }
     if !day_files.is_empty() {
@@ -144,7 +150,10 @@ pub(super) fn refuse_local_folds(
     if foreign_ids.is_empty() {
         return Ok(());
     }
-    Err(ImportError::UndrainedJournalDay { foreign_ids })
+    Err(ImportError::UndrainedJournalDay {
+        foreign_ids,
+        day_files: undrained_days,
+    })
 }
 
 /// The live holder's day path and the read of its file.

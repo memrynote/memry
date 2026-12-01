@@ -53,6 +53,7 @@ impl Backend for FailOnce {
             return Err(MigrationFailure {
                 check: "disk-space".to_owned(),
                 details: "need 3 GB".to_owned(),
+                day_files: Vec::new(),
             });
         }
         Ok(())
