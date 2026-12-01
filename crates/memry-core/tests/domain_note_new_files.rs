@@ -12,6 +12,7 @@ use memry_core::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
 use memry_core::domain::external_feed::{self, FeedInput, FeedOutcome, FirstBody};
 use memry_core::domain::notes::identity::{self, Adopted, FileNote};
 use memry_core::domain::notes::new_files::{NewFileNote, adopt_new};
+use memry_core::domain::properties;
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::frontmatter::parse_markdown_note;
 use memry_core::markdown::schema::callout_types::CalloutTypes;
@@ -359,4 +360,55 @@ fn a_text_the_seed_would_not_take_has_no_first_body() {
         ..file("Big.md", "")
     };
     assert!(external_feed::first_body(&converter(), input("n1", &file), DEVICE).is_none());
+}
+
+/// A found file's properties and aliases go in with its dates, alone and together (#3547): the
+/// record's one write carries the file's `modifiedAt`, so the push it queues does too, and its
+/// values are the baseline a later outside edit is measured against.
+#[test]
+fn a_new_files_properties_and_aliases_go_in_with_its_dates_in_one_write() {
+    let values = json!({ "status": "Draft" }).as_object().cloned().unwrap();
+    // `Plan` is the title, which a stored list never holds.
+    let names = ["Roadmap".to_owned(), "Plan".to_owned()];
+    let dated = |path| FileNote {
+        properties: Some(&values),
+        aliases: Some(&names),
+        ..file(path, PLAN)
+    };
+    let alone = note_identity_support::open("dated-alone");
+    assert_eq!(
+        note_identity_support::adopt(&alone, dated("Plan.md"), "n1"),
+        Adopted::Created("n1".to_owned())
+    );
+    let together = note_identity_support::open("dated-together");
+    let (plan, log) = (dated("Plan.md"), file("Log.md", LOG));
+    let bodies = [body("n1", &plan, DEVICE), body("n2", &log, DEVICE)];
+    let files = [
+        NewFileNote {
+            file: plan,
+            id: "n1",
+            body: &bodies[0],
+        },
+        NewFileNote {
+            file: log,
+            id: "n2",
+            body: &bodies[1],
+        },
+    ];
+    assert_eq!(adopt_together(&together, &files), [true, true]);
+    for db in [&alone, &together] {
+        let note = payload(db, "n1");
+        assert_eq!(note["modifiedAt"], "2023-11-14T22:21:40.000Z", "{note}");
+        assert_eq!(note["properties"], json!({ "status": "Draft" }), "{note}");
+        assert_eq!(note["aliases"], json!(["Roadmap"]), "{note}");
+        assert_eq!(note["clock"], json!({ DEVICE: 1 }), "{note}");
+        assert_eq!(outbox(db)[0], ("upsert".to_owned(), "n1".to_owned()));
+        // The baseline: a key the file dropped leaves the record, where a fill would keep it.
+        let after = json!({ "owner": "Kaan" }).as_object().cloned().unwrap();
+        run(db, |conn| {
+            properties::taken(conn, "n1", None, after, DEVICE, NOW).map(drop)
+        });
+        assert_eq!(payload(db, "n1")["properties"], json!({ "owner": "Kaan" }));
+    }
+    assert_eq!(payload(&together, "n2").get("aliases"), None);
 }

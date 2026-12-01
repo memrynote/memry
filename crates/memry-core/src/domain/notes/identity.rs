@@ -69,7 +69,7 @@
 use std::sync::Arc;
 
 use rusqlite::{Connection, OptionalExtension as _, params};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use super::new_files::create_new;
 use super::place_held;
@@ -114,6 +114,12 @@ pub struct FileNote<'a> {
     pub created_ms: i64,
     /// When the file was last modified, for a new note's `modifiedAt`.
     pub modified_ms: i64,
+    /// The file's frontmatter property values as a record stores them, for a new note's
+    /// `properties` and the baseline an outside edit is measured against; `None` when its
+    /// frontmatter does not read as a map, or the caller gives them later.
+    pub properties: Option<&'a Map<String, Value>>,
+    /// The file's frontmatter `aliases`, for a new note's; `None` without the key.
+    pub aliases: Option<&'a [String]>,
     /// `<vault>/.memry/data.db` of Electron is beside the core's database.
     pub electron_db_beside: bool,
 }

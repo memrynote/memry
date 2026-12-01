@@ -53,6 +53,8 @@ pub fn file(path: &'static str, body: &'static str) -> FileNote<'static> {
         body,
         created_ms: BORN,
         modified_ms: TOUCHED,
+        properties: None,
+        aliases: None,
         electron_db_beside: false,
     }
 }

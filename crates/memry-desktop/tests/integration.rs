@@ -423,6 +423,8 @@ mod notes_folder_move;
 mod notes_folder_move_spelling;
 #[path = "notes_folders.rs"]
 mod notes_folders;
+#[path = "notes_found_dates.rs"]
+mod notes_found_dates;
 #[path = "notes_frontmatter.rs"]
 mod notes_frontmatter;
 #[path = "notes_identity.rs"]

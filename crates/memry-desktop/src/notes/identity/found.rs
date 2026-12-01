@@ -2,13 +2,54 @@
 //! answer.
 
 use memry_core::api::notes_write::NotesWriter;
-use memry_core::domain::notes::identity::Adopted;
+use memry_core::domain::notes::identity::{Adopted, FileNote};
+use memry_core::markdown::convert::EmbedResolver;
 
 use super::{NotesIdentity, aliases, properties};
+use crate::notes::properties::{definition_types, file_values};
 use crate::vault::consumer::identity::{Adoption, Candidate, IdentityCtx, IdentityError};
 use crate::vault::note_file::NoteFile;
 
 impl NotesIdentity {
+    /// `note` is the file at no day's path, whose text is `text`: a new record is made with the
+    /// file's property values and aliases in the write that carries its dates, as Electron's
+    /// indexer writes them (`syncNoteToCache`), so its `modifiedAt` stays the file's (#3547). A
+    /// record the file matched takes them ([`Self::found`]).
+    pub(super) fn adopt_note(
+        &self,
+        ctx: &IdentityCtx<'_>,
+        writer: &NotesWriter,
+        note: FileNote<'_>,
+        may_be_a_note: bool,
+        file: &Candidate<'_>,
+        text: &NoteFile,
+    ) -> Result<Adoption, IdentityError> {
+        let types = definition_types(ctx.root, ctx.vault, self.store.clone());
+        let values = file_values(text, &types);
+        let names = aliases::of_new_file(text);
+        let note = FileNote {
+            properties: values.as_ref(),
+            aliases: names.as_deref(),
+            ..note
+        };
+        let reader = if may_be_a_note {
+            Some(self.reader(ctx, file.path, note.body)?)
+        } else {
+            None
+        };
+        let (converter, embeds) = reader
+            .as_ref()
+            .map(|(converter, embeds)| (converter, embeds as &dyn EmbedResolver))
+            .unzip();
+        match writer
+            .adopt_file(note, converter, embeds)
+            .map_err(|error| IdentityError::Other(error.to_string()))?
+        {
+            created @ Adopted::Created(_) => Ok(self.adoption(created, ctx.root, file.path)),
+            adopted => self.found(ctx, writer, adopted, file, text),
+        }
+    }
+
     /// The record of `file`, whose text is `text`, takes its aliases and property values, and
     /// the consumer is told what the file is.
     pub(super) fn found(

@@ -15,8 +15,9 @@ use crate::notes::properties::{definition_types, file_values};
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
 use crate::vault::note_file::NoteFile;
 
-/// The tier named the file `id`: a new record takes its values, a record that has some keeps
-/// each it holds.
+/// The tier named the file `id` for a record it matched, or a large file's note reads it as a
+/// note's for the first time: the record takes the values it lacks and keeps each it holds. A
+/// new note's record is made with them (`FileNote::properties`, #3547).
 pub(super) fn found(
     writer: &NotesWriter,
     ctx: &IdentityCtx<'_>,
@@ -25,23 +26,6 @@ pub(super) fn found(
     file: &NoteFile,
 ) -> Result<(), IdentityError> {
     taken(writer, ctx, store, id, None, file)
-}
-
-/// [`found`] of many new files `(id, file)` at once: the definitions read once, the records
-/// written in one transaction.
-pub(super) fn found_all(
-    writer: &NotesWriter,
-    ctx: &IdentityCtx<'_>,
-    store: Arc<dyn SecureStore>,
-    files: &[(&str, &NoteFile)],
-) -> Result<(), IdentityError> {
-    let types = definition_types(ctx.root, ctx.vault, store);
-    let values = files
-        .iter()
-        .filter_map(|(id, file)| Some(((*id).to_owned(), file_values(file, &types)?)))
-        .collect();
-    writer.found_files_properties(values)?;
-    Ok(())
 }
 
 /// An edit outside the app replaced the note's file, whose hash was `previous`. Without a

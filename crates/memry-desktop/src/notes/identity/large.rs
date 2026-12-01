@@ -4,8 +4,9 @@
 //! the class and offers the text to the feed, which refuses it, as for a note that grew into
 //! the class. The app opens it in the large-file viewer (`notes::read`). Its body is never
 //! parsed: no tags or properties reach the record, as Electron keeps none for it. Its
-//! frontmatter `aliases` do, as every first-named file's do ([`aliases::found`]), and a newer
-//! record's names are written into its `aliases` key (`vault::writeback`, #5825).
+//! frontmatter `aliases` do: a new record is made with them, in the write with the file's dates
+//! (#3547), and a record it matched takes them ([`aliases::found`]); a newer record's names are
+//! written into its `aliases` key (`vault::writeback`, #5825).
 //!
 //! Once its file shrinks under the class, it is a new note's file ([`left`]). Its file's
 //! removal deletes it while it has no text anywhere (`large_file::is_bare`).
@@ -36,6 +37,7 @@ pub(super) fn adopt(
         return Ok(Adoption::Defer);
     }
     let (folder_path, title) = place(file.path);
+    let names = file.file.and_then(aliases::of_new_file);
     let note = FileNote {
         path: file.path,
         title,
@@ -43,14 +45,16 @@ pub(super) fn adopt(
         body: "",
         created_ms: created_ms(&ctx.root.join(file.path)).unwrap_or(file.modified_ms),
         modified_ms: file.modified_ms,
+        properties: None,
+        aliases: names.as_deref(),
         electron_db_beside: electron_db_beside(ctx.root),
     };
     let adopted = writer
         .adopt_large_file(note)
         .map_err(|error| IdentityError::Other(error.to_string()))?;
     let mut owes_file = false;
-    if let (Adopted::Created(id) | Adopted::Existing(id), Some(text)) = (&adopted, file.file) {
-        let matched = matches!(adopted, Adopted::Existing(_)).then_some(file.modified_ms);
+    if let (Adopted::Existing(id), Some(text)) = (&adopted, file.file) {
+        let matched = Some(file.modified_ms);
         // A strictly newer record that keeps its names owes them to the file: the write-back
         // writes its `aliases` key alone and copies the body it does not hold byte for byte
         // (#5825). Until then, the debt keeps the names when the file leaves the class ([`left`]).

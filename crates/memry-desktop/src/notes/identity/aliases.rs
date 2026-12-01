@@ -1,5 +1,6 @@
 //! What a vault file's frontmatter `aliases` give its record: on an edit outside the app (#5599),
-//! and when the tier first names the file, as a new file or in the open's walk (#5783).
+//! and when the tier first names the file in the open's walk (#5783): a new note's record is made
+//! with them ([`of_new_file`], #3547), any other takes them ([`found`]).
 //!
 //! Invariant: **the file owns a note's or a journal day's names**. Every edit of the file reaches
 //! the record's `aliases`: one in the app through `notes:edit-aliases` (`notes/aliases.rs`), one
@@ -12,6 +13,8 @@
 //! holds it or its own list changes.
 
 use memry_core::api::notes_write::NotesWriter;
+#[cfg(doc)]
+use memry_core::domain::notes::identity::FileNote;
 use memry_core::domain::notes::{EditedAliases, MatchedAliases};
 use memry_core::markdown::frontmatter::{YamlValue, gray_matter_data};
 
@@ -27,6 +30,12 @@ use crate::vault::note_file::NoteFile;
 /// answer, an empty list. `None` for a block that does not parse or is not a map.
 fn of_file(file: &NoteFile) -> Option<Option<Vec<String>>> {
     declared(file.split().block)
+}
+
+/// The `aliases` a new note's record is made with ([`FileNote::aliases`]): `None` when the file
+/// declares none or its frontmatter does not read.
+pub(super) fn of_new_file(file: &NoteFile) -> Option<Vec<String>> {
+    of_file(file).flatten()
 }
 
 /// [`of_file`] of a file's frontmatter `block`, `None` for a file with no block.
