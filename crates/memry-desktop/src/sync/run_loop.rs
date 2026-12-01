@@ -231,6 +231,9 @@ impl Loop {
                         task.socket.stop();
                         let _ = task.handle.await;
                     }
+                    if let Some(items) = self.socket_items.take() {
+                        let _ = items.await;
+                    }
                     self.close_driver();
                     let _ = reply.send(());
                     return;
