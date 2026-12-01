@@ -96,6 +96,8 @@ pub(super) struct Loop {
     latched: Option<SyncErrorCategory>,
     keychain: Option<KeychainWait>,
     realtime: Option<SocketTask>,
+    /// The last frame's items apply; the next one waits for it, so frames apply in arrival order.
+    socket_items: Option<JoinHandle<()>>,
     socket_generation: u64,
     /// §9.9's latch, held across the sockets of every driver of this loop.
     socket_latch: Arc<TerminalLatch>,
@@ -167,6 +169,7 @@ impl Loop {
             latched: None,
             keychain: None,
             realtime: None,
+            socket_items: None,
             socket_generation: 0,
             socket_latch: Arc::default(),
             socket_off: false,
@@ -326,6 +329,7 @@ impl Loop {
                 self.socket = Some((generation, connected));
             }
             Command::Wake(cursor) => self.request(Trigger::Hint { cursor }),
+            Command::SocketItems(cursor, items) => self.socket_items(cursor, items),
             Command::Revoked => self.latch(SyncErrorCategory::DeviceRevoked),
             Command::FinalSnapshots(deadline, reply) => self.final_snapshots(deadline, reply).await,
             Command::Stop(_) => unreachable!("handled by the loop"),
