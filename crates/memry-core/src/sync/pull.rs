@@ -99,6 +99,8 @@ pub use super::pull_report::{PullError, PullReport};
 
 mod apply_step;
 mod items;
+mod socket_items;
+pub use socket_items::{SOCKET_ITEMS_MAX, SocketApplied};
 
 pub use super::feed_restart::{META_CURSOR_SKIP_REPAIR, META_RECORD_DECLARATION};
 

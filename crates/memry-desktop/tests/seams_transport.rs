@@ -348,6 +348,28 @@ async fn a_websocket_echoes_and_closes() {
     assert_eq!(next(&mut events).await, Event::Closed(1000));
 }
 
+/// Chapter 09 §9.6: the keepalive is the literal text frame `ping`. Cloudflare answers only that
+/// text with `pong` (`setWebSocketAutoResponse`), so a binary `ping` gets no answer and the core
+/// drops the socket as stale every 50 s.
+#[tokio::test]
+async fn the_keepalive_leaves_as_the_text_frame_the_auto_response_answers() {
+    let rig = rig(|tls| async move {
+        let Ok(mut socket) = tokio_tungstenite::accept_async(tls).await else {
+            return;
+        };
+        while let Some(Ok(message)) = socket.next().await {
+            if message == Message::Text("ping".into()) {
+                let _ = socket.send(Message::Text("pong".into())).await;
+            }
+        }
+    })
+    .await;
+    let (handle, mut events) = open(&rig).unwrap();
+    assert_eq!(next(&mut events).await, Event::Open);
+    handle.send(b"ping".to_vec()).unwrap();
+    assert_eq!(next(&mut events).await, Event::Message(b"pong".to_vec()));
+}
+
 #[tokio::test]
 async fn a_refused_handshake_is_handshake_rejected_with_its_status() {
     let rig = rig(|mut tls| async move {

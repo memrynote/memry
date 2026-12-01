@@ -42,7 +42,7 @@ use memry_core::sync::pull::{PullLoop, RecordCipher};
 use memry_core::sync::socket::{
     APP_VERSION_HEADER, CLOSE_DEVICE_REVOKED, CLOSE_RATE_LIMITED, CLOSE_TOKEN_EXPIRED,
     CLOSE_VERSION_INCOMPATIBLE, Hint, HintSink, KEEPALIVE_FRAME, RealtimeClient, Reconnect,
-    Terminal,
+    SOCKET_ITEMS_HEADER, Terminal,
 };
 use memry_core::sync::state::PassTrigger;
 use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
@@ -249,6 +249,10 @@ async fn one_hint_triggers_exactly_one_pull_and_carries_no_data() {
         Some("1.2.3")
     );
     assert!(handshake.headers.contains_key("authorization"));
+    assert!(
+        !handshake.headers.contains_key(SOCKET_ITEMS_HEADER),
+        "§9.13: a client that applies no socket items never opts in"
+    );
     assert!(
         !handshake.url.contains("token"),
         "§9.2: never a query parameter"
