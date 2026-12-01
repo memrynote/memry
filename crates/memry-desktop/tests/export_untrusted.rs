@@ -95,6 +95,18 @@ fn a_footnote_line_of_whitespace_is_blank() {
     }
 }
 
+/// A definition that holds a reference loses, as in Electron, its source
+/// length from the text the superscript left (#6204). A cut that ends inside a
+/// surrogate pair leaves Electron a lone surrogate, which the written file
+/// holds as U+FFFD.
+#[test]
+fn a_footnote_cut_through_an_emoji_leaves_a_replacement_character() {
+    let superscript = "<sup class=\"footnote-ref\"><a href=\"#fn-1\" id=\"fnref-1\">1</a></sup>";
+    let tail = "b".repeat(superscript.len() - 5);
+    let html = render(&format!("[^1]: [^1]\u{1F600}{tail}"));
+    assert!(html.contains(&format!("<p>\u{FFFD}{tail}</p>")), "{html}");
+}
+
 fn inline_in(vault: &Path, src: &str) -> String {
     inline_export_images(
         &format!("<img src=\"{src}\">"),

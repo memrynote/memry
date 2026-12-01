@@ -42,8 +42,12 @@ pub(super) fn markdown_to_html(markdown: &str) -> String {
 /// so it is one here too, where `parseInline` keeps it as text. A line of
 /// spaces and tabs is blank to comrak, so it is blank here. Both depart from
 /// Electron's bytes: footnote text `one\r \rtwo` is `one\r \rtwo` there (the
-/// page shows "one two") and `one<br><br>two` here.
+/// page shows "one two") and `one<br><br>two` here. Empty text is empty, not
+/// one blank line.
 fn render_inline(text: &str) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
     let text = text.replace('\r', "\n");
     let blank = |line: &&str| line.trim_matches([' ', '\t']).is_empty();
     let mut out = String::new();
@@ -219,18 +223,7 @@ fn render_footnotes(markdown: &str) -> (String, String) {
         })
         .chain(definitions.iter().map(|d| (d.start, d.end, String::new())))
         .collect();
-    edits.sort_by_key(|edit| edit.0);
-
-    // One forward pass: an edit in place moves the rest of the note each time.
-    let mut body = String::with_capacity(markdown.len());
-    let mut copied = 0;
-    for (start, end, text) in edits {
-        body.push_str(&markdown[copied..start]);
-        body.push_str(&text);
-        count_steps(start - copied + text.len());
-        copied = end;
-    }
-    body.push_str(&markdown[copied..]);
+    let body = splice_from_the_end(markdown, &mut edits);
 
     let mut numbered: Vec<_> = definitions
         .iter()
@@ -255,4 +248,67 @@ fn render_footnotes(markdown: &str) -> (String, String) {
         )
     };
     (body, notes)
+}
+
+/// Applies `edits` as `renderFootnotes` does: from the last start to the first,
+/// each `body.slice(0, start) + text + body.slice(end)` over the body the later
+/// edits left. A reference inside a definition is replaced first, so the
+/// definition then cuts its original UTF-16 length out of the edited text, and
+/// the end of the superscript (or the text after it) stays in the body. A cut
+/// that ends inside a surrogate pair leaves Electron a lone surrogate, which
+/// any UTF-8 write turns into U+FFFD, so it is U+FFFD here.
+///
+/// Linear: the body after the current start is a stack of pieces, its first
+/// piece on top, and a cut pops whole pieces and trims at most one.
+fn splice_from_the_end(markdown: &str, edits: &mut [(usize, usize, String)]) -> String {
+    edits.sort_by_key(|edit| std::cmp::Reverse(edit.0));
+
+    let mut tail: Vec<&str> = Vec::new();
+    let mut at = markdown.len();
+    for (start, end, text) in edits.iter() {
+        let (start, end) = (*start, *end);
+        if end <= at {
+            tail.push(&markdown[end..at]);
+        } else {
+            // The cut runs past `markdown[start..at]` into the edited tail.
+            let mut cut = utf16_len(&markdown[at..end]);
+            while cut > 0
+                && let Some(piece) = tail.pop()
+            {
+                let mut chars = piece.chars();
+                let mut half_pair = None;
+                while cut > 0
+                    && let Some(c) = chars.next()
+                {
+                    if c.len_utf16() > cut {
+                        half_pair = Some("\u{FFFD}");
+                        cut = 0;
+                    } else {
+                        cut -= c.len_utf16();
+                    }
+                }
+                let rest = chars.as_str();
+                count_steps(piece.len() - rest.len());
+                if !rest.is_empty() {
+                    tail.push(rest);
+                }
+                tail.extend(half_pair);
+            }
+        }
+        tail.push(text);
+        at = start;
+    }
+
+    let mut body = String::with_capacity(markdown.len());
+    body.push_str(&markdown[..at]);
+    for piece in tail.iter().rev() {
+        body.push_str(piece);
+    }
+    count_steps(body.len());
+    body
+}
+
+fn utf16_len(text: &str) -> usize {
+    count_steps(text.len());
+    text.chars().map(char::len_utf16).sum()
 }
