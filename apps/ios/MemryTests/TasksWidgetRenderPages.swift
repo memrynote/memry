@@ -66,6 +66,30 @@ enum TasksWidgetRenderPages {
         return TasksPage(key: key, today: today, list: list, tasks: tasks, vaultId: "vault-1", showContent: showContent)
     }
 
+    /// #4932. Today with checkboxes and the done rows under Completed.
+    static func checkboxes() -> TasksPage {
+        var page = page(open: 6, overdue: 1, done: 2)
+        page = TasksPage(
+            key: page.key, today: page.today,
+            list: TasksSnapshot.List(
+                rows: page.list.rows, overdue: page.list.overdue, headers: page.list.headers,
+                openCount: page.list.openCount, done: ["d0", "d1"], doneCount: 2, total: page.list.total
+            ),
+            tasks: page.tasks.merging([
+                "d0": TasksSnapshot.Row(
+                    title: "Pay the rent", priority: 0, dueDate: today, dueTime: nil, isDone: true,
+                    isRepeating: false, hasOpenSubtasks: false, projectId: "p", projectColor: nil, path: nil
+                ),
+                "d1": TasksSnapshot.Row(
+                    title: "Stretch", priority: 1, dueDate: today, dueTime: nil, isDone: true,
+                    isRepeating: false, hasOpenSubtasks: false, projectId: "p", projectColor: nil, path: nil
+                )
+            ]) { first, _ in first },
+            vaultId: page.vaultId, showContent: true, showCompleted: true, checkboxes: true
+        )
+        return page
+    }
+
     /// One render: a state's name, its entry and the families it is drawn in.
     struct Render {
         let state: String
