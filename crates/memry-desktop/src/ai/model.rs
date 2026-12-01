@@ -20,7 +20,10 @@ const NO_MODEL: &str = "Failed to load embedding model";
 pub struct AiModelStatus {
     pub name: String,
     pub dimension: u32,
+    /// The model is in memory now. It goes false when the idle thread drops it.
     pub loaded: bool,
+    /// The weights are on disk, so a load is a cache read, not a download.
+    pub downloaded: bool,
     pub loading: bool,
     pub error: Option<String>,
     pub embedding_count: u32,
@@ -87,6 +90,7 @@ pub fn status(session: &Session, model: Option<&Arc<EmbeddingService>>) -> AiMod
         name: status.name.to_owned(),
         dimension: u32::try_from(status.dimension).unwrap_or(u32::MAX),
         loaded: status.loaded,
+        downloaded: status.loaded || model.is_some_and(|model| model.downloaded()),
         loading: status.loading,
         error: status.error,
         embedding_count,

@@ -128,6 +128,13 @@ pub trait ModelLoader: Send + Sync + 'static {
         progress: &(dyn Fn(ModelProgress) + Sync),
     ) -> Result<Box<dyn Engine>, String>;
 
+    /// The text weights are on disk, so a load reads them instead of downloading them
+    /// (`probeModelCache(..).state === 'present'`, embeddings-worker-stderr.ts). Test models
+    /// have no files.
+    fn downloaded(&self) -> bool {
+        false
+    }
+
     /// Downloads the audio encoder's files that are missing, on the caller's thread.
     fn prepare_audio(&self, _abort: &Abort) -> Result<(), String> {
         Ok(())
@@ -163,7 +170,8 @@ impl Default for Timing {
     }
 }
 
-/// `ModelInfo` without `downloaded`, which the loader's files answer.
+/// `ModelInfo` without `downloaded`, which the loader's files answer
+/// ([`EmbeddingService::downloaded`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelStatus {
     pub name: &'static str,
@@ -244,6 +252,11 @@ impl EmbeddingService {
             loading: state.loading,
             error: state.error.clone(),
         }
+    }
+
+    /// Whether the text weights are on disk, whatever the thread holds ([`ModelLoader::downloaded`]).
+    pub fn downloaded(&self) -> bool {
+        self.loader.downloaded()
     }
 
     /// `initEmbeddingModel`: whether the model is loaded. Short-circuits while loads back off.

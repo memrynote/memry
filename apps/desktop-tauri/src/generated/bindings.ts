@@ -1806,7 +1806,10 @@ export type AiInlineSettingsChangedEvent = {
 export type AiModelStatus = {
 	name: string,
 	dimension: number,
+	/**  The model is in memory now. It goes false when the idle thread drops it. */
 	loaded: boolean,
+	/**  The weights are on disk, so a load is a cache read, not a download. */
+	downloaded: boolean,
 	loading: boolean,
 	error: string | null,
 	embeddingCount: number,

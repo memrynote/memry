@@ -567,6 +567,7 @@ vi.mock('../src/generated/bindings', () => {
           name: 'EmbeddingGemma 2',
           dimension: 256,
           loaded: false,
+          downloaded: false,
           loading: false,
           error: null,
           embeddingCount: 0
