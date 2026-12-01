@@ -7,11 +7,11 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
-use crate::crypto::keys;
 use crate::domain::home_page::cover::{self, FramingChanges};
 use crate::domain::home_page::{self, HomePage, HomePagePatch, NewHomePage};
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 /// What [`HomePages::update`] changes; `None` keeps a field. `cover:
@@ -44,20 +44,19 @@ impl HomePages {
     /// Built by [`crate::api::vault::Vault::home_pages`]. The device id is
     /// derived from the keychain's signing key exactly as `NotesWriter` does.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret.get(32..64).ok_or(AuthError::MalformedToken {
-            what: "device signing key is not 64 bytes".to_string(),
-        })?;
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     /// Every live board in the order every device agrees on.

@@ -11,18 +11,18 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::api::auth::LocalDevice;
 use crate::api::calendar_records::{
     CalendarEventChanges, CalendarEventDraft, CalendarEventRecord, CalendarExternalEventRecord,
     CalendarItem, CalendarLinkedProject, CalendarRangeRequest, CalendarSourceRecord, CalendarZone,
 };
 use crate::api::errors::{AuthError, StorageError};
-use crate::crypto::keys;
 use crate::domain::calendar_items::event_search::{self, EventSearchHit};
 use crate::domain::calendar_items::projection::{self, ProjectionItem, RangeInput};
 use crate::domain::calendar_items::reads;
 use crate::domain::calendar_items::selection::{self, SelectionRefusal};
 use crate::domain::calendar_items::write::{self, EventPatch, NewEvent, PromoteRefusal};
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 /// Desktop's `MAX_SEARCH_RESULTS`.
@@ -40,23 +40,19 @@ impl VaultCalendar {
     /// The device id comes from the keychain's signing key, as `Tasks` and
     /// `Inbox` derive it, so every write surface ticks the same clock entry.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     pub(crate) fn write<T, F>(&self, f: F) -> Result<T, StorageError>

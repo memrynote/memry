@@ -10,6 +10,7 @@ use super::*;
 
 mod adopt;
 mod device_identity;
+mod device_public;
 pub(crate) mod fake;
 mod outage;
 use fake::{Gate, Mode, rig, rig_with};

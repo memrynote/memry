@@ -23,9 +23,9 @@ use std::sync::Arc;
 use rusqlite::{Connection, params};
 use serde_json::Value;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::task_records::{ProjectItem, TaskGroupItem, TaskItem};
-use crate::crypto::keys;
 use crate::domain::calendar::LocalDateTime;
 use crate::domain::notes::failed;
 use crate::domain::task_filter::{
@@ -36,7 +36,7 @@ use crate::domain::task_records::{self, TaskRecord};
 use crate::domain::task_tree::TaskTree;
 use crate::domain::task_views::{self, DueWindow, Selection, ViewTask};
 use crate::domain::{journal, projects};
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 /// The task surface over one opened vault.
@@ -51,23 +51,19 @@ impl Tasks {
     /// from the keychain's signing key exactly as `NotesWriter` does, so both
     /// write surfaces tick the same clock entry.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 }
 

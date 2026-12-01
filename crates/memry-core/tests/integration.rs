@@ -441,6 +441,8 @@ mod link_rewrite_file;
 mod link_rewrite_text;
 #[path = "linking_vectors.rs"]
 mod linking_vectors;
+#[path = "local_device_writers.rs"]
+mod local_device_writers;
 #[path = "local_first_account.rs"]
 mod local_first_account;
 #[path = "markdown_atomic.rs"]
