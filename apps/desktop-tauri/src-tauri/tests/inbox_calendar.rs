@@ -25,6 +25,7 @@ use tauri_specta::Event;
 use crate::inbox::Fixture;
 use crate::inbox::opened;
 use crate::inbox_batch::{Heard, captures, db, listen, take};
+use crate::inbox_capture_voice::{WAV, capture as capture_voice, with_jobs};
 use crate::inbox_snooze::{come_due, review};
 use crate::sync_account::{EMAIL, GOOGLE_SERVICE, Secrets};
 
@@ -179,6 +180,27 @@ fn a_capture_asks_the_polling_google_runner_to_push() {
     // The runner's next tick is an hour away: only the capture's push request drains its row (a
     // capture no snooze routes to Google plans `none`, so it leaves the queue unsent).
     until(|| !queued_for(&f, &id));
+    assert!(runner.stop(Duration::from_secs(5)));
+}
+
+#[test]
+fn a_voice_capture_sends_no_calendar_changed_and_asks_no_google_push() {
+    let f = with_jobs();
+    let heard = listen(&f, CalendarChangedEvent::NAME);
+    let runner = polling_google(&f);
+    clear_push_queue(&f);
+
+    // `captureVoice` (`capture.ts:314-319`) sends `inbox:captured` but never `syncInboxCreate`:
+    // the memo's effects wait for its attachment upload (`attachment-sync.ts:153`).
+    let voice = capture_voice(&f, WAV, json!({ "duration": 3, "format": "wav" })).unwrap();
+    assert_eq!(voice["success"], true, "{voice}");
+    let id = voice["item"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(f.heard().last().unwrap()["item"]["id"], id.as_str());
+    assert!(take(&heard).is_empty());
+    // The core queues the memo's row; with no push request the hourly runner leaves it there.
+    assert!(queued_for(&f, &id));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(runner.is_idle() && queued_for(&f, &id));
     assert!(runner.stop(Duration::from_secs(5)));
 }
 
