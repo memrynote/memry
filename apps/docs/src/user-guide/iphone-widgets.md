@@ -50,11 +50,11 @@ How much of today is done, as a ring with the open count and "N of M done today"
 
 ### Up Next
 
-Your next event and what follows it today and in the days after. A row opens the Calendar on that day with the event open. Events that have ended drop off. Reminders show here too, with their title only.
+Your next event and what follows it today and in the days after. A row opens the Calendar on that day with the event open. Events that have ended drop off. Reminders, snoozed items and notes dated that day show too.
 
 ### Month
 
-This month as a grid, with a dot under each day that has something on the calendar, beside today's agenda in the medium size. A day opens the Calendar on that day, and the month title opens today. Tasks don't get a dot here, unlike the app's month view.
+This month as a grid, with a dot under each day that has something on the calendar. Today's agenda sits beside the grid in the medium size and below it in the large. A day opens the Calendar on that day, and the month title opens today. Tasks don't get a dot here, unlike the app's month view.
 
 ### Journal
 
@@ -76,7 +76,7 @@ The captures waiting in your Inbox, newest first, with the count. **Type** limit
 
 ### Today
 
-Your next events, today's tasks, your Inbox count and your journal streak in one tile. Each part is the same as its own widget and opens its own screen. If one module is turned off, its part says so and the others still show.
+Your next events, today's tasks, your Inbox count and your journal streak in one tile. Each part is the same as its own widget and opens its own screen. A module that is turned off is left out, and the other parts fill the tile. The widget says the modules are off only when every part it shows is off.
 
 ![The Today widget, large: today's events, today's tasks, the Inbox count and the journal streak](/iphone-widgets/today-large.webp)
 
@@ -98,7 +98,7 @@ The tick waits in a queue on the phone, and the app applies it the next time you
 - this vault hasn't finished its first sync on this phone;
 - opening the vault takes longer than 12 seconds.
 
-The app drops a tick instead of applying it when the task changed after you tapped, for example on another device, or when the task was deleted or archived. The widget then shows the task as the vault has it. Signing out or switching to another vault discards ticks that are still waiting, and a tick that waited more than 7 days is dropped.
+The app drops a tick instead of applying it when the task changed after you tapped, for example on another device, when the task was deleted or archived, or when it now has open subtasks. The widget then shows the task as the vault has it. Signing out or switching to another vault discards ticks that are still waiting, and a tick that waited more than 7 days is dropped.
 
 Some circles open the task instead of completing it:
 
@@ -107,8 +107,6 @@ Some circles open the task instead of completing it:
 - Every row with **Checkboxes** off.
 
 With **Show Content in Widgets** off, the widget shows counts and no rows, so there is nothing to tick.
-
-On a locked iPhone, iOS asks you to unlock before it runs the tap.
 
 ## Controls and the Action button
 
@@ -124,7 +122,7 @@ A control always opens the app. If the action's module is turned off, the app sa
 
 A Live Activity shows your next timed event today on the Lock Screen and in the Dynamic Island, with its time and a countdown. A tap opens the Calendar on that event.
 
-It is off by default. Turn it on in the Calendar tab: open the menu, tap **Calendar settings**, then turn on **Live Activity for the next event**. **Starts** sets how early it appears: 5, 15 (the default) or 30 minutes before the event. The first time, iOS asks whether to allow Live Activities from MemryNote. If Live Activities are off for Memry in the Settings app, the switch is greyed out and says so.
+It is off by default. Turn it on in the Calendar tab: open the menu, tap **Calendar settings**, then turn on **Live Activity for the next event**. **Starts** sets how early it appears: 5, 15 (the default) or 30 minutes before the event. If Live Activities are off for Memry in the Settings app, the switch is greyed out and says so.
 
 Limits, because iOS only lets the app start a Live Activity while it is open:
 
@@ -138,8 +136,10 @@ Limits, because iOS only lets the app start a Live Activity while it is open:
 The app writes the widgets' summary to a folder on the phone that the widgets can read, outside the encrypted vault. It holds:
 
 - the titles of the tasks, events, reminders, inbox items and notes the widgets list;
+- the section names of the task lists, such as project and folder names, and the parent tasks of each subtask;
 - the names of your projects, saved filters, folders and tags, for the widget options;
-- excerpts of at most 100 characters: today's journal entry, and the note in each Note widget;
+- the titles and emojis of your bookmarked notes and up to 200 recent notes, for the Note widget's picker, even when no Note widget is placed;
+- excerpts of at most 100 characters: the entry of every journal day you wrote from last month to next month, and the note in each Note widget;
 - counts, dates, your module switches and ticks waiting to be applied.
 
 It never holds the text of a note beyond those excerpts, a reminder's note, an event's description, or your keys. The folder uses the same file protection as your vault, so it can't be read until you unlock the iPhone after a restart. iOS doesn't back it up. Signing out, revoking this device, or switching to another vault deletes it.
@@ -156,27 +156,30 @@ It never holds the text of a note beyond those excerpts, a reminder's note, an e
 
 ### On the Lock Screen
 
-Lock Screen widgets show task and event titles while the iPhone is locked. To hide them there, turn off Lock Screen widget access in the **Allow Access When Locked** section of **Settings → Face ID & Passcode** in the Settings app. iOS then hides the titles until you unlock. Turning off **Show Content in Widgets** removes them everywhere.
+Lock Screen widgets show task and event titles while the iPhone is locked. To hide them there, turn off Lock Screen access for widgets in Settings, as Apple describes in [Control access to information on the Lock Screen](https://support.apple.com/guide/iphone/control-access-to-information-on-the-lock-screen-iph9a2a69136/ios). Turning off **Show Content in Widgets** removes them everywhere.
 
 ## How fresh a widget is
 
 A widget shows what the app last wrote. The app writes:
 
+- when the app opens your vault;
 - when you leave the app;
 - a few seconds after a sync brings changes from another device;
 - when you change a setting that a widget shows, such as **Show Content in Widgets** or a module switch;
+- when you change the accent color;
+- at midnight, and when the time or the time zone changes;
 - after a tick from a widget;
 - when iOS grants Memry a background refresh.
 
 The summary holds the next 7 days, so widgets move to the next day at midnight on their own, and Up Next and Month move to the next event as each one ends. After 7 days without the app, a widget says "Open Memry to update".
 
-iOS asks Memry for a background refresh only when the vault syncs with your account or the Calendar module is on. iOS decides when it runs, and it may run rarely or never, for example in Low Power Mode, with **Background App Refresh** off for Memry, or for an app you seldom open. During one, the app syncs, applies waiting ticks and rewrites the summary.
+When you leave the app, Memry asks iOS for a background refresh, but only when the vault syncs with your account or the Calendar module is on. iOS decides when it runs, and it may run rarely or never, for example in Low Power Mode, with **Background App Refresh** off for Memry, or for an app you seldom open. During one, the app syncs, applies waiting ticks and rewrites the summary.
 
 Events from Google, CalDAV and subscribed calendars are as fresh as the app's last sync of them. Events from your iPhone's own calendars are as fresh as the app's last write.
 
 ## Troubleshooting
 
-**Memry is not in the widget gallery.** Open the app once after installing or updating it, then look again. If you set the Memry app to **Require Face ID** in iOS, iOS removes its widgets and doesn't offer them. Turn that off to use widgets.
+**Memry is not in the widget gallery.** Open the app once after installing it, then look again. If you set the Memry app to **Require Face ID** in iOS, iOS removes its widgets and doesn't offer them. Turn that off to use widgets.
 
 **A widget says "Open Memry".** The app has nothing for it yet. That happens after installing, after signing out or switching vaults, and after an update that changed what the widgets read. Open the app and leave it.
 

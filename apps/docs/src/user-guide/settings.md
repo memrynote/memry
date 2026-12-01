@@ -205,8 +205,8 @@ diagnostic report** button that opens the consent dialog first.
 ### Widgets on iPhone
 
 **Show Content in Widgets**, in **Settings → General** on iPhone and iPad, is on by default. Turned
-off, Memry stores no titles or excerpts outside your vault for its widgets, and the widgets and the
-Live Activity show counts only. It is kept on the device. See
+off, Memry stores no titles or excerpts outside your vault for its widgets, the widgets show counts
+only, and the Live Activity reads "Event" with its times. It is kept on the device. See
 [Widgets on iPhone](/user-guide/iphone-widgets#what-widgets-store-outside-the-vault).
 
 ---
