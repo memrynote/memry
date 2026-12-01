@@ -192,7 +192,7 @@ impl NotesService {
         // A journal folder moved outside the app has its setting follow first, so the folder
         // that holds the days carries the setting along (`journal::folder_follow`).
         let notices = self.tier.identity().notices();
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let held = follow_moved_journal(root, &writer, notices.as_deref());
         if held.holds(&from) {
             return Err(NotesError::JournalFolderHeld);
@@ -264,7 +264,7 @@ impl NotesService {
         let root = open.path.as_path();
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let identity = self.tier.identity();
         let ctx = IdentityCtx {
             root,

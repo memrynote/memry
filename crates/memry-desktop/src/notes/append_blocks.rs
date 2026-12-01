@@ -182,7 +182,7 @@ impl NotesService {
         path: &str,
         next: impl FnOnce(&str) -> Result<Option<String>, NotesError>,
     ) -> Result<HeldEdit, NotesError> {
-        let edit = AppEdit::new(&self.tier, &self.store, open)?;
+        let edit = AppEdit::new(&self.tier, open)?;
         let edited = self.order.run(note_id, |turn| {
             // The new text, once the seam asked for it: past every check the seam makes before
             // the document takes it.
@@ -240,7 +240,7 @@ impl NotesService {
     /// Whether the note's document holds the body of `text`: the feed took the move.
     fn document_holds(&self, open: &OpenVault, note_id: &str, path: &str, text: &str) -> bool {
         let body = split_frontmatter_block(text).body;
-        let settings = open.vault.app_settings(self.store.clone()).ok();
+        let settings = self.tier.device().app_settings(&open.vault).ok();
         let embeds = Resolved::of_markdown(&open.path, &open.vault.note_files(), body, path);
         let read = open.vault.write_back().body(
             &converter_for(settings.as_ref()),
