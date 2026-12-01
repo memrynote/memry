@@ -177,15 +177,17 @@ impl NotesService {
     ) -> Result<Updated, NotesError> {
         let id = input.note_id.as_str();
         let not_found = || NotesError::NotFound(id.to_owned());
-        let templates =
-            Templates::new(open.path.clone(), open.vault.templates(self.store.clone())?);
+        let templates = Templates::new(
+            open.path.clone(),
+            self.tier.device().templates(&open.vault)?,
+        );
         let template = templates
             .get(&input.template_id)?
             .ok_or_else(|| NotesError::TemplateNotFound(input.template_id.clone()))?;
         let with_fields = open.vault.tags_with_fields()?;
         let types = self.definition_types(open);
-        let writer = open.vault.notes_writer(self.store.clone())?;
-        let edit = AppEdit::new(&self.tier, &self.store, open)?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
+        let edit = AppEdit::new(&self.tier, open)?;
         let tags_changed = self.order.run(id, |turn| {
             let listed = open
                 .vault

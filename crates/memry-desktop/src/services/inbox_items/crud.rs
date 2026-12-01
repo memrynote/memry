@@ -11,7 +11,8 @@ use memry_core::api::errors::StorageError;
 use memry_core::api::inbox_records::InboxItemRecord;
 use serde::{Deserialize, Serialize};
 
-use super::filing::{drop_journal, one_filing};
+use super::filing::one_filing;
+use super::journal::drop_journal;
 use super::{CaptureResponse, InboxItems, iso, units};
 use crate::services::inbox_jobs::ItemChanges;
 

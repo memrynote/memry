@@ -18,7 +18,9 @@ use std::sync::Arc;
 use memry_desktop::import::core_sink::CoreSink;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
 use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
-use memry_desktop::import::{ImportError, ImportInput, ImportProgress, ImportSummary, Registry};
+use memry_desktop::import::{
+    ImportError, ImportInput, ImportProgress, ImportSummary, ImporterMeta, Registry,
+};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
@@ -95,6 +97,14 @@ fn runner<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<ImportRunner>, CommandEr
     app.try_state::<Arc<ImportRunner>>()
         .map(|runner| runner.inner().clone())
         .ok_or_else(|| CommandError::new(ErrorKind::Internal, "import_runner_missing", "no runner"))
+}
+
+/// `import:list`: the importers of this build, sorted by name (`listImporterMeta`). It needs no
+/// open vault: the first-run wizard lists them before it creates one.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_list<R: Runtime>(app: AppHandle<R>) -> Result<Vec<ImporterMeta>, CommandError> {
+    Ok(runner(&app)?.registry().list_meta())
 }
 
 fn invalid(field: &str) -> CommandError {

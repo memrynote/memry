@@ -107,7 +107,7 @@ impl NotesService {
         // A journal folder moved outside the app has its setting follow first, so the folder
         // that holds the days is refused as the journal's (`journal::folder_follow`).
         let notices = self.tier.identity().notices();
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let held = follow_moved_journal(root, &writer, notices.as_deref());
         if held.holds(&folder) {
             return Err(NotesError::JournalFolderHeld);
@@ -128,7 +128,7 @@ impl NotesService {
         let exact = check(root, &folder)?;
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
         let all = lane.files().list_paths()?;
         keeps_case_twins(root, &folder, exact, &all)?;

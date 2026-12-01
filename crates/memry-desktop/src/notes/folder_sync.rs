@@ -105,7 +105,7 @@ impl NotesService {
         after_wait: &mut dyn FnMut(&str),
     ) -> Result<Vec<String>, NotesError> {
         let root = open.path.as_path();
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let mut current = vault_folder(root, path)?;
         let mut known_deleted = folder_config_deleted;
         let mut removed = Vec::new();

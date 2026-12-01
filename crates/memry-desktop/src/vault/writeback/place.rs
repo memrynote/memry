@@ -59,6 +59,7 @@ use crate::vault::app_move::NoteFileMove;
 use crate::vault::config::read_vault_config_strict;
 use crate::vault::consumer::rows::Lane;
 use crate::vault::consumer::{Applied, MoveKind};
+use crate::vault::device::Device;
 use crate::vault::journal_format::JournalDays;
 
 const SCOPE: &str = "vault_writeback";
@@ -297,7 +298,7 @@ impl Pass {
 
     /// Each defined property's type, for the read [`patch`] measures the file with.
     pub(super) fn property_types(&self) -> HashMap<String, String> {
-        definition_types(&self.root, &self.vault, self.store.clone())
+        definition_types(&self.root, &self.vault, &Device::Store(self.store.clone()))
     }
 }
 

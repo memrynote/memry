@@ -33,6 +33,7 @@ mod entry;
 mod parse;
 mod scan;
 mod store;
+mod sync;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -57,6 +58,7 @@ pub use scan::{
     SCAN_COLLECT_LIMIT, ScanActivity, ScanFailure, ScanMode, UNREADABLE_REPORT_MS, failure_key,
 };
 use store::{Log, extension, is_user_content};
+pub use sync::SYNC_ACTIVITY_DEDUPE_MS;
 
 use crate::error::{CoreError, FailureKind};
 use crate::shell::shutdown::StepFn;
