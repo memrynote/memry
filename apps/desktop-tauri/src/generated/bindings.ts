@@ -1129,6 +1129,16 @@ export const commands = {
 	settingsOpenOsMicrophoneSettings: () => __TAURI_INVOKE<OpenSettingsResult>("settings_open_os_microphone_settings"),
 	/**  `settings:setVoiceTranscriptionOpenAIKey`: a blank key deletes the stored one. */
 	settingsSetVoiceTranscriptionOpenaiKey: (apiKey: string) => __TAURI_INVOKE<null>("settings_set_voice_transcription_openai_key", { apiKey }),
+	/**
+	 *  Brings the main window forward on the settings `section` (`general` when none) and closes
+	 *  quick capture.
+	 */
+	quickCaptureOpenSettings: (section: string | null) => __TAURI_INVOKE<void>("quick_capture_open_settings", { section }),
+	/**
+	 *  The card's measured height in logical pixels; the shell clamps it to 120 to 400 and keeps the
+	 *  width. Does nothing while the window is closed.
+	 */
+	quickCaptureResize: (height: number | null) => __TAURI_INVOKE<null>("quick_capture_resize", { height }),
 	/**  Closes the calling window. The `CloseRequested` handlers (flush, tray) decide what follows. */
 	windowClose: () => __TAURI_INVOKE<null>("window_close"),
 	/**  Minimizes the calling window. */

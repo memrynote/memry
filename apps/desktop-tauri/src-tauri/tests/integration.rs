@@ -117,6 +117,8 @@ mod post_reveal;
 mod project_capture;
 #[path = "properties.rs"]
 mod properties;
+#[path = "quick_capture.rs"]
+mod quick_capture;
 #[path = "readwise.rs"]
 mod readwise;
 #[path = "readwise_books.rs"]

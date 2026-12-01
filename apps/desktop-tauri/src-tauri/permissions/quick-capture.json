@@ -1,0 +1,24 @@
+{
+  "permission": [
+    {
+      "identifier": "quick-capture",
+      "description": "The commands the quick capture window's renderer calls besides `boot`: its window calls and clipboard prefill (services/quick-capture-service.ts), the text, link and voice captures and the link preview (services/inbox-service.ts), the voice readiness check and microphone settings (lib/voice-recording-readiness.ts, components/voice-recorder.tsx), and the settings reads of the AI settings context and `onSettingsChanged` (contexts/ai-settings-context.tsx, services/settings-service.ts).",
+      "commands": {
+        "allow": [
+          "inbox_capture_link",
+          "inbox_capture_text",
+          "inbox_capture_voice",
+          "inbox_preview_link",
+          "quick_capture_open_settings",
+          "quick_capture_resize",
+          "settings_get_ai",
+          "settings_get_path",
+          "settings_get_voice_recording_readiness",
+          "settings_open_os_microphone_settings",
+          "shell_clipboard_read_text",
+          "window_close"
+        ]
+      }
+    }
+  ]
+}

@@ -274,8 +274,11 @@ vi.mock('../src/generated/bindings', () => {
       folderViewFolderExists: (folderPath: string) => folderView().folderExists(folderPath),
       // `openLink` (lib/external-link-guard.ts); a test spies on it to see what was opened.
       shellOpenLink: (_url: string) => Promise.resolve(null),
-      // Quick capture's prefill (services/quick-capture-service.ts); its tests spy on it.
+      // Quick capture's prefill and window calls (services/quick-capture-service.ts); its tests
+      // spy on them.
       shellClipboardReadText: () => Promise.resolve(''),
+      quickCaptureResize: (_height: number | null) => Promise.resolve(null),
+      quickCaptureOpenSettings: (_section: string | null) => Promise.resolve(null),
       vaultSelect: (path: string | null) => vault().select(path ?? undefined),
       vaultCreate: (parent: string, name: string) => vault().create(parent, name),
       vaultGetDefaultParent: () => vault().getDefaultParent(),
