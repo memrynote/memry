@@ -223,7 +223,8 @@ private struct Seed {
             try writer.createFolder(path: folder, icon: nil)
             for title in titles {
                 let id = try writer.create(title: title, folderPath: folder)
-                let body = "\(title) body: the first lines a widget shows."
+                let body = "\(title) body: the first lines a widget shows. What comes after the first hundred "
+                    + "characters stays in the vault."
                 let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: body, newBlockId: Self.newBlockId())
                 _ = try writer.editBlock(noteId: id, edit: edit)
                 if favorites.contains(title) { _ = try writer.toggleBookmark(itemType: "note", itemId: id) }
