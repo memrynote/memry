@@ -14,7 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use super::error::{CommandError, ErrorKind};
 
-/// `onenote-import-handlers.ts:61`, and `connectOneNote` without a client id.
+/// `onenote-import-handlers.ts:63`, and `connectOneNote` (`onenote-auth.ts:382`) without a
+/// client id.
 pub const ONENOTE_NOT_CONFIGURED: &str =
     "OneNote import is not configured (missing ONENOTE_CLIENT_ID).";
 
