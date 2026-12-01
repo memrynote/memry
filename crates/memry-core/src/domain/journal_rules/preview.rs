@@ -190,17 +190,18 @@ fn wiki_link(
         return None;
     }
     let target_end = run_until(bracket_or_pipe, i + 2)?;
-    let target: String = chars[i + 2..target_end].iter().collect();
-    let (alias, close) = if at(chars, target_end, '|') {
-        let alias_end = run_until(bracket, target_end + 1)?;
-        let alias: String = chars[target_end + 1..alias_end].iter().collect();
-        (Some(alias), alias_end)
+    let has_alias = at(chars, target_end, '|');
+    let close = if has_alias {
+        run_until(bracket, target_end + 1)?
     } else {
-        (None, target_end)
+        target_end
     };
+    // Copy only on a match: a failed opening copying its run is quadratic.
     if !at(chars, close, ']') || !at(chars, close + 1, ']') {
         return None;
     }
+    let target: String = chars[i + 2..target_end].iter().collect();
+    let alias: Option<String> = has_alias.then(|| chars[target_end + 1..close].iter().collect());
     let label = wiki_link_label(&target, alias.as_deref());
     Some((close + 2, label.chars().collect()))
 }
@@ -341,6 +342,8 @@ mod tests {
             ("[", "[".repeat(N)),
             ("pasted log", log_line.repeat(7_500)),
             ("[[a|", "[[a|".repeat(N / 4)),
+            ("[ then ]", "[".repeat(N) + "]"),
+            ("[[a| then ]", "[[a|".repeat(N / 4) + "]"),
             ("[a](", "[a](".repeat(N / 4)),
             ("![", "![".repeat(N / 2)),
             ("![](", "![](".repeat(N / 4)),
