@@ -13,6 +13,7 @@ use memry_core::api::errors::StorageError;
 use memry_core::domain::notes;
 use memry_core::storage::repositories::{Change, sync_items};
 use memry_core::sync::attachments::backfill::backfill;
+use memry_core::sync::attachments::store::{files, upload_queue};
 use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use serde_json::Value;
@@ -342,4 +343,185 @@ async fn an_edit_that_keeps_an_older_modification_time_goes_up_and_is_not_landed
         .set_modified(SystemTime::now() - Duration::from_secs(2 * 86_400))
         .unwrap();
     assert_eq!(offered(&b).await, 1, "the next restore is offered");
+}
+
+/// Drops `device`'s record stamps, as an Electron-imported record or one written before data
+/// migration 0051 has none (`attachment-files.ts` keeps no file identity).
+async fn unstamp(device: &Device) {
+    device
+        .db
+        .call(|conn| {
+            conn.execute("DELETE FROM attachment_file_stamps", [])
+                .map(drop)
+                .map_err(|error| StorageError::Failed {
+                    what: error.to_string(),
+                })
+        })
+        .await
+        .unwrap();
+}
+
+/// The attachment a record names at [`PATH`].
+pub(super) fn recorded_at_path(
+    conn: &rusqlite::Connection,
+) -> Result<Option<String>, StorageError> {
+    Ok(files::records(conn, NOTE)?
+        .into_iter()
+        .find(|row| row.path == PATH)
+        .and_then(|row| row.attachment_id))
+}
+
+/// The id of A's update of the file once B pulled it, with A's sync restarted and B's stopped
+/// (its replacement not started yet).
+async fn update_reaches_b(shared: Shared) -> (Shared, String) {
+    shared.sync_b.stop();
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    shared.a.write(PATH, &content(MIB, 99));
+    shared.sync_a.stop();
+    let sync_a = sync_of(&shared.a, &on());
+    start(&shared.a, &sync_a).await;
+    let update = names_other_than(&shared.a, Some(shared.id.clone())).await;
+    until(
+        &shared.a,
+        "A records its update",
+        recorded(NOTE, update.clone()),
+    )
+    .await;
+    shared.passes.0.run().await;
+    shared.passes.1.run().await;
+    assert_eq!(
+        named(&shared.b).await,
+        Some(Some(update.clone())),
+        "B pulled A's update"
+    );
+    let sync_b = sync_of(&shared.b, &on());
+    (
+        Shared {
+            sync_a,
+            sync_b,
+            ..shared
+        },
+        update,
+    )
+}
+
+/// B's record has no stamp (imported from Electron), and B's file was restored with an older
+/// modification time: no time tells it apart, so the content does. The record reads as changed,
+/// A's update does not land over the file, and the restore goes up once.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unstamped_records_back_dated_restore_goes_up_and_is_not_landed_over() {
+    let server = Server::start();
+    let shared = shared(&server).await;
+    unstamp(&shared.b).await;
+    let (shared, update) = update_reaches_b(shared).await;
+    let Shared {
+        a,
+        b,
+        passes,
+        sync_a,
+        sync_b,
+        first,
+        ..
+    } = shared;
+    let restore = content(first.len(), 97);
+    let file = b.write(PATH, &restore);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(86_400))
+        .unwrap();
+
+    start(&b, &sync_b).await;
+    sync_b
+        .observer()
+        .attachment_download_needed(&own_file(&update));
+    let edited = names_other_than(&b, Some(update.clone())).await;
+    assert_eq!(
+        started(&b),
+        std::slice::from_ref(&edited),
+        "B's restore went up once"
+    );
+    until(&b, "B records its upload", recorded(NOTE, edited.clone())).await;
+    assert!(
+        std::fs::read(b.vault.join(PATH)).unwrap() == restore,
+        "A's update did not land over B's restore"
+    );
+    assert_eq!(
+        offered(&b).await,
+        0,
+        "the uploaded restore is not offered again"
+    );
+
+    passes.1.run().await;
+    passes.0.run().await;
+    sync_a
+        .observer()
+        .attachment_download_needed(&own_file(&edited));
+    until(&a, "A lands B's restore", recorded(NOTE, edited)).await;
+    assert!(std::fs::read(a.vault.join(PATH)).unwrap() == restore);
+}
+
+/// B's record has no stamp and B's file still holds the bytes it names. B's re-drive compares
+/// them with the recorded attachment, sends nothing, stamps the record, and does not push its
+/// bytes over A's update, which then lands.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unstamped_unchanged_file_is_stamped_without_an_upload() {
+    let server = Server::start();
+    let shared = shared(&server).await;
+    unstamp(&shared.b).await;
+    let (shared, update) = update_reaches_b(shared).await;
+    let Shared {
+        a,
+        b,
+        passes,
+        sync_b,
+        id,
+        ..
+    } = shared;
+
+    start(&b, &sync_b).await;
+    let stamp = until(&b, "B stamps its record", |conn| {
+        conn.query_row(
+            "SELECT s.stamp FROM attachment_file_stamps s JOIN attachment_files f
+               ON f.note_id = s.note_id AND f.path = s.path
+             WHERE s.note_id = ?1 AND s.path = ?2",
+            [NOTE, PATH],
+            |row| row.get::<_, String>(0),
+        )
+        .ok()
+        .filter(|_| !upload_queue::has_pending(conn, NOTE, PATH).unwrap())
+    })
+    .await;
+    assert!(!stamp.is_empty());
+    assert!(started(&b).is_empty(), "nothing went up");
+    let recorded_id = b.db.call(|conn| recorded_at_path(conn)).await.unwrap();
+    assert_eq!(
+        recorded_id,
+        Some(id),
+        "the record keeps the attachment it named"
+    );
+    assert_eq!(
+        named(&b).await,
+        Some(Some(update.clone())),
+        "B's unchanged bytes are not pushed over A's update"
+    );
+    assert_eq!(
+        offered(&b).await,
+        0,
+        "the stamped file is not offered again"
+    );
+
+    sync_b
+        .observer()
+        .attachment_download_needed(&own_file(&update));
+    until(&b, "B lands A's update", recorded(NOTE, update.clone())).await;
+    assert!(std::fs::read(b.vault.join(PATH)).unwrap() == content(MIB, 99));
+    passes.1.run().await;
+    passes.0.run().await;
+    assert_eq!(
+        named(&a).await,
+        Some(Some(update)),
+        "B pushed nothing over it"
+    );
 }

@@ -147,8 +147,17 @@ async fn upload_row(
     let (owner, path) = (row.owner_id.clone(), rel.clone());
     let (reusable, own_file) = db
         .call(move |conn| {
-            let reusable = read_attachment_references(conn, &owner)?;
-            Ok((reusable, records::own_file(conn, &owner, &path)?))
+            let mut reusable = read_attachment_references(conn, &owner)?;
+            let own_file = records::own_file(conn, &owner, &path)?;
+            // An own file's recorded attachment comes first: bytes equal to it
+            // reuse it, so `record_uploaded` sees them unchanged.
+            if own_file.is_some()
+                && let Some(recorded) = files::recorded_id(conn, &owner, &path)?
+            {
+                reusable.retain(|id| *id != recorded);
+                reusable.insert(0, recorded);
+            }
+            Ok((reusable, own_file))
         })
         .await?;
     let name = rel.rsplit('/').next().unwrap_or(&rel).to_owned();
@@ -205,6 +214,7 @@ async fn upload_row(
                     );
                     Ok(Settled::Uploaded)
                 }
+                Recorded::Unchanged => Ok(Settled::KeptOff),
                 Recorded::Replaced => {
                     eprintln!(
                         "memry-core: an upload of {}'s file is kept off the note a peer replaced meanwhile",

@@ -12,8 +12,9 @@
 -- `ALTER TABLE ... ADD COLUMN` has no `IF NOT EXISTS` (see 0005), and
 -- `attachment_files` keeps Electron's shape for the import. Device-local,
 -- never synced. Additive: no existing table or row touched, no backfill. A row
--- with no stamp (an earlier build's, or Electron's) keeps the earlier rule, and
--- the file's next record stamps it. An older build that rewrites or moves a
+-- with no stamp (an earlier build's, or Electron's) is decided by content: its
+-- file goes up once, equal bytes reuse the recorded attachment and stamp the
+-- row, other bytes go up as a new one. An older build that rewrites or moves a
 -- record leaves its stamp behind; the file then reads as changed, and the
 -- re-drive's upload of unchanged bytes reuses the recorded attachment.
 CREATE TABLE IF NOT EXISTS attachment_file_stamps (

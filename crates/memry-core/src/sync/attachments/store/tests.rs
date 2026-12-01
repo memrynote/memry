@@ -409,6 +409,34 @@ fn a_stamped_record_sees_a_restore_with_an_older_time_and_follows_a_rename() {
     });
 }
 
+/// A record with no stamp (Electron's, imported) reads as changed whatever the file's time, so
+/// its content is compared; a file dated before 1970 still gets a stamp, so its record settles.
+#[test]
+fn an_unstamped_record_reads_as_changed_and_a_file_before_1970_is_stamped() {
+    let (dir, db) = vault();
+    let file = dir.path().join("scan.pdf");
+    std::fs::write(&file, b"one").unwrap();
+    File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH - std::time::Duration::from_secs(1))
+        .unwrap();
+    let metadata = file.metadata().unwrap();
+    with(&db, |conn| {
+        files::record(conn, "n1", "scan.pdf", "att", None, i64::MAX)?;
+        let holds = files::holds_recorded(conn, "n1", "scan.pdf", Some(&metadata))?;
+        assert_eq!(holds, Some(false), "an unstamped record reads as changed");
+
+        let stamp = files::stamp(&metadata);
+        assert!(stamp.is_some(), "a file dated before 1970 has a stamp");
+        files::record(conn, "n1", "scan.pdf", "att", stamp.as_deref(), 0)?;
+        let holds = files::holds_recorded(conn, "n1", "scan.pdf", Some(&metadata))?;
+        assert_eq!(holds, Some(true));
+        Ok(())
+    });
+}
+
 #[test]
 fn a_moved_record_replaces_the_target_and_a_missing_source_drops_the_stale_target() {
     let (_dir, db) = vault();

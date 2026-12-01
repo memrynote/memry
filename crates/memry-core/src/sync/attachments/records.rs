@@ -28,6 +28,11 @@ pub enum Recorded {
     /// A peer's record replaced the file note while its file uploaded: nothing
     /// is recorded, and the queue row is dropped.
     Replaced,
+    /// The file note's file holds the bytes its record names, which the server
+    /// has, while the note names another attachment (a peer's replacement):
+    /// the record takes the file's stamp, the note is not edited, and the
+    /// queue row is dropped, so the replacement may land.
+    Unchanged,
 }
 
 /// `path` as the own file of the live file note `owner_id`, or `None` for any
@@ -75,6 +80,13 @@ pub fn own_file(
 /// before its bytes were checked. A crash between the two leaves
 /// the queue row; its retry finds the id among the note's references and
 /// reuses it.
+///
+/// An own file whose upload reused the attachment its record names holds the
+/// bytes it held when recorded (`files::holds_recorded` reads an unstamped
+/// record as changed until this check). While the note names another
+/// attachment, that is [`Recorded::Unchanged`]: the stamp is all it records,
+/// so a peer's replacement is never pushed over with unchanged bytes, and the
+/// next re-drive finds the file unchanged instead of uploading it again.
 #[allow(clippy::too_many_arguments)]
 pub fn record_uploaded(
     conn: &Connection,
@@ -88,6 +100,16 @@ pub fn record_uploaded(
     now_ms: i64,
 ) -> Result<Recorded, StorageError> {
     let named = live_note_names(conn, owner_id)?;
+    if started.is_some()
+        && matches!(&named, Some(Some(named)) if named != attachment_id)
+        && files::recorded_id(conn, owner_id, path)?.as_deref() == Some(attachment_id)
+    {
+        let transaction = nested_tx::begin(conn).map_err(failed)?;
+        files::record(&transaction, owner_id, path, attachment_id, stamp, now_ms)?;
+        upload_queue::clear(&transaction, owner_id, queued)?;
+        transaction.commit().map_err(failed)?;
+        return Ok(Recorded::Unchanged);
+    }
     if let (Some(started), Some(named)) = (started, &named)
         && *named != started.named
     {

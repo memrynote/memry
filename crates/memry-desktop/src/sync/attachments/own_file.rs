@@ -47,7 +47,8 @@ impl Seen {
 /// under `attachment_id` holds it already: an unchanged record and the echo of this device's own
 /// upload ask for nothing. Any other file is a peer's replacement, landed only over bytes a server
 /// has: recorded under another id, waiting on no upload, and not changed on disk since that
-/// record. Otherwise it holds a change on no server and is kept; Electron keeps it as a conflict
+/// record ([`files::holds_recorded`]; a record with no stamp, such as Electron's, is not landed
+/// over until the upload re-drive's content check stamps it). Otherwise it holds a change on no server and is kept; Electron keeps it as a conflict
 /// copy and lands the new bytes beside it, which needs the last-synced hash (#3535 SYNC-COORD
 /// item 2).
 pub(super) fn decide(
