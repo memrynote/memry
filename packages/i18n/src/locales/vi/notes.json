@@ -904,6 +904,8 @@
     "namePlaceholder": "Tên thuộc tính",
     "nameAria": "Tên thuộc tính",
     "typeSection": "Loại",
+    "existingSection": "Thuộc tính hiện có",
+    "existingUsage": "{type} · trên {count, plural, other {# ghi chú}}",
     "empty": "Trống",
     "dragAria": "Kéo để sắp xếp lại thuộc tính",
     "editName": "Chỉnh sửa tên thuộc tính",

@@ -904,6 +904,8 @@
     "namePlaceholder": "Nama properti",
     "nameAria": "Nama properti",
     "typeSection": "Jenis",
+    "existingSection": "Properti yang ada",
+    "existingUsage": "{type} · di {count, plural, other {# catatan}}",
     "empty": "Kosong",
     "dragAria": "Seret untuk menyusun ulang properti",
     "editName": "Edit nama properti",

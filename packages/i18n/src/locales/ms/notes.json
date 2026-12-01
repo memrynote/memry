@@ -904,6 +904,8 @@
     "namePlaceholder": "Nama sifat",
     "nameAria": "Nama sifat",
     "typeSection": "Jenis",
+    "existingSection": "Sifat sedia ada",
+    "existingUsage": "{type} · pada {count, plural, other {# nota}}",
     "empty": "Kosong",
     "dragAria": "Seret untuk menyusun semula sifat",
     "editName": "Edit nama sifat",

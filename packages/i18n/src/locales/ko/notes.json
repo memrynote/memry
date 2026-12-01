@@ -904,6 +904,8 @@
     "namePlaceholder": "속성 이름",
     "nameAria": "속성 이름",
     "typeSection": "유형",
+    "existingSection": "기존 속성",
+    "existingUsage": "{type} · {count, plural, other {노트 #개}}에 있음",
     "empty": "비어 있음",
     "dragAria": "드래그하여 속성 재정렬",
     "editName": "속성 이름 수정",

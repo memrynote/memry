@@ -904,6 +904,8 @@
     "namePlaceholder": "Nazwa właściwości",
     "nameAria": "Nazwa właściwości",
     "typeSection": "Typ",
+    "existingSection": "Istniejące właściwości",
+    "existingUsage": "{type} · w {count, plural, one {# notatce} few {# notatkach} many {# notatkach} other {# notatkach}}",
     "empty": "Puste",
     "dragAria": "Przeciągnij, aby zmienić kolejność właściwości",
     "editName": "Edytuj nazwę właściwości",

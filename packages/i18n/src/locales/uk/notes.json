@@ -904,6 +904,8 @@
     "namePlaceholder": "Назва властивості",
     "nameAria": "Назва властивості",
     "typeSection": "Тип",
+    "existingSection": "Наявні властивості",
+    "existingUsage": "{type} · у {count, plural, one {# нотатці} few {# нотатках} many {# нотатках} other {# нотатках}}",
     "empty": "Порожньо",
     "dragAria": "Перетягніть, щоб перемістити властивість",
     "editName": "Редагувати назву властивості",
