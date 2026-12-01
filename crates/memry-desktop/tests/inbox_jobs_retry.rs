@@ -6,7 +6,7 @@ use memry_core::domain::inbox::urls::title_from_url;
 use memry_desktop::services::inbox_jobs::{InboxJobNotice, InboxJobType};
 use serde_json::{Value, json};
 
-use crate::inbox_jobs::{metadata, pushed, world};
+use crate::inbox_jobs::{metadata, pushed, view, world};
 
 fn failed_twice(w: &crate::inbox_jobs::World, id: &str) {
     let InboxJobNotice::Updated { changes, .. } = w.next() else {
@@ -133,6 +133,25 @@ fn a_retried_complete_link_whose_refetch_fails_keeps_only_the_failure() {
         json!({ "url": url, "fetchStatus": "failed", "error": "HTTP 500" })
     );
     assert_eq!(pushed(&open, &id)["processingError"], "HTTP 500");
+}
+
+/// `inbox:get` answers why a link failed, the reason Electron's `toInboxItem` reads from the row
+/// (inbox/domain.ts:93), and none once a retry marks it pending (domain.ts:498-520).
+#[test]
+fn a_failed_link_answers_why_until_it_is_retried() {
+    let w = world();
+    let open = w.open();
+    let id = w.capture(&open, "/down");
+    w.jobs
+        .enqueue(&open, &id, InboxJobType::MetadataScrape)
+        .expect("enqueue");
+    failed_twice(&w, &id);
+    let item = view(&open, &id);
+    assert_eq!(item.processing_status, "failed");
+    assert_eq!(item.processing_error.as_deref(), Some("HTTP 500"));
+
+    w.jobs.requeue_link(&open, &id).expect("retry");
+    assert_eq!(view(&open, &id).processing_error, None);
 }
 
 #[test]

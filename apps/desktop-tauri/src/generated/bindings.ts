@@ -4002,10 +4002,7 @@ export type InboxItemView = {
 	viewedAt: string | null,
 	archivedAt: string | null,
 	processingStatus: string,
-	/**
-	 *  The core keeps no processing error on the row; a job's error reaches the renderer as
-	 *  `InboxProcessingErrorEvent`.
-	 */
+	/**  Why the last metadata or transcription job failed. */
 	processingError: string | null,
 	metadata: Value | null,
 	attachmentPath: string | null,

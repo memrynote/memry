@@ -349,6 +349,19 @@ describe('inbox-service', () => {
     expect(api.inbox.get).not.toHaveBeenCalled()
   })
 
+  it('answers why a capture failed, as Electron inbox:get does', async () => {
+    commands.inboxGet.mockResolvedValueOnce({
+      ...linkView,
+      type: 'voice',
+      transcriptionStatus: 'failed',
+      processingError: 'Transcription failed: rate limited'
+    })
+
+    const item = await inboxService.get('voice-1')
+    expect(item?.transcriptionStatus).toBe('failed')
+    expect(item?.processingError).toBe('Transcription failed: rate limited')
+  })
+
   it('updates over inbox_update and answers a refusal without an item', async () => {
     commands.inboxUpdate.mockResolvedValueOnce({
       success: true,
