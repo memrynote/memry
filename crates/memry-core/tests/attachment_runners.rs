@@ -892,9 +892,15 @@ fn transfer_over(server: &Server, transport: Arc<dyn Transport>) -> Arc<Attachme
 }
 
 async fn drain_once(db: &Db, server: &Server, vault: &Arc<TempVault>) -> UploadDrain {
-    drain_uploads(db.clone(), transfer(server), vault.clone(), DEVICE.into())
-        .await
-        .unwrap()
+    drain_uploads(
+        db.clone(),
+        transfer(server),
+        vault.clone(),
+        DEVICE.into(),
+        None,
+    )
+    .await
+    .unwrap()
 }
 
 #[tokio::test]
@@ -963,6 +969,7 @@ async fn a_vault_that_is_away_keeps_every_queued_upload() {
             transfer(&server),
             vault.clone(),
             DEVICE.into(),
+            None,
         )
     };
 
@@ -1016,6 +1023,7 @@ async fn a_revival_reupload_waits_for_its_vault() {
             transfer(&server),
             vault.clone(),
             DEVICE.into(),
+            None,
         )
     };
 
@@ -1103,6 +1111,7 @@ async fn a_revoked_device_stops_the_drain_and_counts_no_attempt() {
         transfer_over(&server, gated),
         vault.clone(),
         DEVICE.into(),
+        None,
     )
     .await
     .unwrap();

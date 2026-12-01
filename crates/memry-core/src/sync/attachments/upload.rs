@@ -18,7 +18,7 @@
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{Read, Seek};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
@@ -44,6 +44,70 @@ pub const MAX_ATTACHMENT_SIZE: u64 = 500 * 1024 * 1024;
 const MAX_CONCURRENT_CHUNKS: usize = 4;
 const NONCE_LEN: usize = 24;
 
+/// One step of a transfer, Electron's `TransferProgress` (`attachments.ts:160-175`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TransferProgress {
+    pub attachment_id: String,
+    pub phase: TransferPhase,
+    pub chunks_completed: u32,
+    pub total_chunks: u32,
+    pub bytes_transferred: u64,
+    pub total_bytes: u64,
+}
+
+/// `TransferProgress.phase`, without `waiting_network`: the core's retries tell nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransferPhase {
+    Hashing,
+    Encrypting,
+    Uploading,
+    Decrypting,
+    Completed,
+    Failed,
+}
+
+/// Told every step of a transfer (Electron's `ProgressCallback`).
+pub type OnProgress = Arc<dyn Fn(&TransferProgress) + Send + Sync>;
+
+/// One transfer's steps: the last is kept so the end repeats its counts as `completed` or
+/// `failed` (`emitTerminal`). A transfer that ends before its first step tells nothing.
+#[derive(Clone, Default)]
+pub(super) struct Progress {
+    on_progress: Option<OnProgress>,
+    last: Arc<Mutex<Option<TransferProgress>>>,
+}
+
+impl Progress {
+    pub(super) fn new(on_progress: Option<OnProgress>) -> Self {
+        Self {
+            on_progress,
+            last: Arc::default(),
+        }
+    }
+
+    pub(super) fn tell(&self, step: TransferProgress) {
+        if let Some(on_progress) = &self.on_progress {
+            on_progress(&step);
+            *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(step);
+        }
+    }
+
+    pub(super) fn end<T>(&self, result: &Result<T, TransferError>) {
+        let last = self
+            .last
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(last) = last {
+            let phase = match result {
+                Ok(_) => TransferPhase::Completed,
+                Err(_) => TransferPhase::Failed,
+            };
+            self.tell(TransferProgress { phase, ..last });
+        }
+    }
+}
+
 /// An upload that finished.
 #[derive(Debug, Clone)]
 pub struct Uploaded {
@@ -61,11 +125,28 @@ impl AttachmentTransfer {
     /// `reusable` lists attachments that may already hold these bytes
     /// (`getReusableAttachmentIds`): a candidate whose manifest has the same
     /// size and checksum is returned instead of a new id.
+    ///
+    /// `on_progress` hears each chunk hashed, encrypted and sent, then the end
+    /// (`uploadAttachment`'s `emit`).
     pub async fn upload_file(
         &self,
         file: File,
         filename: &str,
         reusable: &[String],
+        on_progress: Option<OnProgress>,
+    ) -> Result<Uploaded, TransferError> {
+        let progress = Progress::new(on_progress);
+        let uploaded = self.upload(file, filename, reusable, &progress).await;
+        progress.end(&uploaded);
+        uploaded
+    }
+
+    async fn upload(
+        &self,
+        file: File,
+        filename: &str,
+        reusable: &[String],
+        progress: &Progress,
     ) -> Result<Uploaded, TransferError> {
         let size = file.metadata()?.len();
         if size > MAX_ATTACHMENT_SIZE {
@@ -79,9 +160,17 @@ impl AttachmentTransfer {
         }
         let file = Arc::new(file);
         let file_key = Zeroizing::new(sodium::random_bytes(32));
+        let attachment_id = hex::encode(sodium::random_bytes(16));
+        let step = Step {
+            progress: progress.clone(),
+            attachment_id: attachment_id.clone(),
+            total_chunks: u32::try_from(size.div_ceil(DEFAULT_CHUNK_SIZE as u64))
+                .unwrap_or(u32::MAX),
+            total_bytes: size,
+        };
         let (summary, nonces) = blocking({
-            let (file, key) = (Arc::clone(&file), file_key.clone());
-            move || hash_pass(&file, &key)
+            let (file, key, step) = (Arc::clone(&file), file_key.clone(), step.clone());
+            move || hash_pass(&file, &key, &step)
         })
         .await?;
 
@@ -93,7 +182,6 @@ impl AttachmentTransfer {
             });
         }
 
-        let attachment_id = hex::encode(sodium::random_bytes(16));
         let session = initiate(
             &self.http,
             &self.vault_id,
@@ -110,7 +198,14 @@ impl AttachmentTransfer {
             .map(|status| status.uploaded_chunks.into_iter().collect())
             .unwrap_or_default();
         let direct = match self
-            .put_chunks(file, file_key.clone(), nonces, &summary, &session, landed)
+            .put_chunks(
+                file,
+                (file_key.clone(), nonces),
+                &summary,
+                &session,
+                landed,
+                &step,
+            )
             .await
         {
             Ok(direct) => direct,
@@ -196,12 +291,27 @@ impl AttachmentTransfer {
     async fn put_chunks(
         &self,
         file: Arc<File>,
-        file_key: Zeroizing<Vec<u8>>,
-        nonces: Vec<Vec<u8>>,
+        (file_key, nonces): (Zeroizing<Vec<u8>>, Vec<Vec<u8>>),
         summary: &FramerSummary,
         session: &UploadSession,
         landed: HashSet<u32>,
+        step: &Step,
     ) -> Result<Vec<DirectChunk>, TransferError> {
+        // The chunks the session already held count as sent (`bytesUploaded`).
+        let mut sent = (
+            landed.len() as u32,
+            summary
+                .chunks
+                .iter()
+                .filter(|chunk| landed.contains(&chunk.index))
+                .map(|chunk| chunk.size)
+                .sum::<u64>(),
+        );
+        let mut put = |(direct, size): (Option<DirectChunk>, u64)| {
+            sent = (sent.0 + 1, sent.1 + size);
+            step.tell(TransferPhase::Uploading, sent.0, sent.1);
+            direct
+        };
         // One framed chunk waits while four are on the wire.
         let (sender, mut receiver) = mpsc::channel(1);
         let expected = summary.clone();
@@ -213,7 +323,7 @@ impl AttachmentTransfer {
         let mut direct = Vec::new();
         loop {
             while puts.len() >= MAX_CONCURRENT_CHUNKS {
-                direct.extend(joined(puts.join_next().await)?);
+                direct.extend(joined(puts.join_next().await)?.and_then(&mut put));
             }
             match receiver.recv().await {
                 Some(Ok(chunk)) => {
@@ -222,20 +332,22 @@ impl AttachmentTransfer {
                         .chunk_urls
                         .get(&chunk.reference.encrypted_hash)
                         .cloned();
-                    puts.spawn(put_one(
+                    let size = chunk.reference.size;
+                    let one = put_one(
                         Arc::clone(&self.http),
                         self.vault_id.clone(),
                         session.session_id.clone(),
                         url,
                         chunk,
-                    ));
+                    );
+                    puts.spawn(async move { Ok::<Put, TransferError>((one.await?, size)) });
                 }
                 Some(Err(error)) => return Err(error),
                 None => break,
             }
         }
         while !puts.is_empty() {
-            direct.extend(joined(puts.join_next().await)?);
+            direct.extend(joined(puts.join_next().await)?.and_then(&mut put));
         }
         // A producer that panicked closed the channel early: never a success.
         producer.await.map_err(join_failed)?;
@@ -243,9 +355,36 @@ impl AttachmentTransfer {
     }
 }
 
+/// One upload's steps, as `uploadAttachment` counts them.
+#[derive(Clone)]
+struct Step {
+    progress: Progress,
+    attachment_id: String,
+    total_chunks: u32,
+    total_bytes: u64,
+}
+
+impl Step {
+    fn tell(&self, phase: TransferPhase, chunks_completed: u32, bytes_transferred: u64) {
+        self.progress.tell(TransferProgress {
+            attachment_id: self.attachment_id.clone(),
+            phase,
+            chunks_completed,
+            total_chunks: self.total_chunks,
+            bytes_transferred,
+            total_bytes: self.total_bytes,
+        });
+    }
+}
+
 /// The first pass: frames the whole file, keeps each chunk's nonce and the
-/// manifest figures, and drops the frames.
-fn hash_pass(file: &File, file_key: &[u8]) -> Result<(FramerSummary, Vec<Vec<u8>>), TransferError> {
+/// manifest figures, and drops the frames. Each chunk tells `hashing` before
+/// and `encrypting` after it, with no bytes sent yet.
+fn hash_pass(
+    file: &File,
+    file_key: &[u8],
+    step: &Step,
+) -> Result<(FramerSummary, Vec<Vec<u8>>), TransferError> {
     let mut reader = file;
     reader.rewind()?;
     let mut framer = ChunkFramer::new(
@@ -255,8 +394,16 @@ fn hash_pass(file: &File, file_key: &[u8]) -> Result<(FramerSummary, Vec<Vec<u8>
         |_| sodium::random_bytes(NONCE_LEN),
     );
     let mut nonces = Vec::new();
-    while let Some(chunk) = framer.next_chunk()? {
+    loop {
+        let framed = nonces.len() as u32;
+        if framed < step.total_chunks {
+            step.tell(TransferPhase::Hashing, framed, 0);
+        }
+        let Some(chunk) = framer.next_chunk()? else {
+            break;
+        };
         nonces.push(chunk.framed[..NONCE_LEN].to_vec());
+        step.tell(TransferPhase::Encrypting, framed + 1, 0);
     }
     let summary = framer
         .into_summary()
@@ -345,11 +492,14 @@ async fn put_one(
     Ok(None)
 }
 
+/// A finished PUT: the chunk if it went straight to R2, and its plaintext size.
+type Put = (Option<DirectChunk>, u64);
+
 fn joined(
-    next: Option<Result<Result<Option<DirectChunk>, TransferError>, tokio::task::JoinError>>,
-) -> Result<Option<DirectChunk>, TransferError> {
+    next: Option<Result<Result<Put, TransferError>, tokio::task::JoinError>>,
+) -> Result<Option<Put>, TransferError> {
     match next {
-        Some(result) => result.map_err(join_failed)?,
+        Some(result) => result.map_err(join_failed)?.map(Some),
         None => Ok(None),
     }
 }

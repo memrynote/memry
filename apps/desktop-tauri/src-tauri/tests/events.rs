@@ -1,15 +1,17 @@
 use std::sync::{Arc, Mutex};
 
 use memry_desktop::notes::index::LinkChanges;
-use memry_desktop::sync::events::{ItemOperation, PulledItem, SyncEvent};
+use memry_desktop::sync::events::{
+    ItemOperation, PulledItem, SyncEvent, TransferPhase, TransferStep,
+};
 use memry_desktop::tasks::service::{TaskEvent, TaskWritten};
 use memry_tauri::commands::tasks::announce;
 use memry_tauri::events::{
     InboxArchivedEvent, InboxCapturedEvent, InboxUpdatedEvent, NoteLinksChangedEvent,
     NoteTagsChangedEvent, PortalsUsageChangedEvent, ProjectCreatedEvent, ProjectDeletedEvent,
-    ProjectUpdatedEvent, SyncItemSyncedEvent, TaskActivityCreatedEvent, TaskCompletedEvent,
-    TaskCreatedEvent, TaskDeletedEvent, TaskMovedEvent, TaskUpdatedEvent, announce_links,
-    broadcast, broadcast_sync_event, send_to,
+    ProjectUpdatedEvent, SyncDownloadProgressEvent, SyncItemSyncedEvent, SyncUploadProgressEvent,
+    TaskActivityCreatedEvent, TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent,
+    TaskMovedEvent, TaskUpdatedEvent, announce_links, broadcast, broadcast_sync_event, send_to,
 };
 use serde::{Deserialize, Serialize};
 use tauri::test::{MockRuntime, mock_app};
@@ -138,6 +140,43 @@ fn a_pulled_page_reaches_the_renderer_as_one_item_synced_event() {
                 { "itemId": "t2", "type": "task", "itemOperation": "delete" },
             ]
         })
+    );
+}
+
+/// `sync-attachment-handlers.ts:242-258`: a transfer's step reaches the renderer in Electron's
+/// `UploadProgressEvent` and `DownloadProgressEvent`.
+#[test]
+fn a_transfer_step_reaches_the_renderer_in_electrons_progress_payload() {
+    let app = mock_app();
+    let names = [
+        SyncUploadProgressEvent::NAME,
+        SyncDownloadProgressEvent::NAME,
+    ];
+    let heard = hear(app.handle(), &names);
+    let step = |progress, status| TransferStep {
+        attachment_id: "a1".into(),
+        progress,
+        status,
+    };
+
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::UploadProgress(step(33, TransferPhase::Encrypting)),
+    );
+    broadcast_sync_event(
+        app.handle(),
+        &SyncEvent::DownloadProgress(step(100, TransferPhase::Completed)),
+    );
+
+    let progress = |progress, status| serde_json::json!({ "attachmentId": "a1", "progress": progress, "status": status });
+    let mut upload = progress(33, "encrypting");
+    upload["sessionId"] = "".into();
+    assert_eq!(
+        *heard.lock().expect("lock"),
+        [
+            (SyncUploadProgressEvent::NAME, upload),
+            (SyncDownloadProgressEvent::NAME, progress(100, "completed")),
+        ]
     );
 }
 

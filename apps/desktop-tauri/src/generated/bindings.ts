@@ -1535,6 +1535,7 @@ export const events = {
 	syncCertificatePinFailedEvent: makeEvent<SyncCertificatePinFailedEvent, SyncCertificatePinFailedEvent>("sync-certificate-pin-failed-event"),
 	syncClockSkewWarningEvent: makeEvent<SyncClockSkewWarningEvent, SyncClockSkewWarningEvent>("sync-clock-skew-warning-event"),
 	syncDeviceRemovedEvent: makeEvent<SyncDeviceRemovedEvent, SyncDeviceRemovedEvent>("sync-device-removed-event"),
+	syncDownloadProgressEvent: makeEvent<SyncDownloadProgressEvent, SyncDownloadProgressEvent>("sync-download-progress-event"),
 	syncInitialSyncProgressEvent: makeEvent<SyncInitialSyncProgressEvent, SyncInitialSyncProgressEvent>("sync-initial-sync-progress-event"),
 	syncItemCorruptEvent: makeEvent<SyncItemCorruptEvent, SyncItemCorruptEvent>("sync-item-corrupt-event"),
 	syncItemRecoveredEvent: makeEvent<SyncItemRecoveredEvent, SyncItemRecoveredEvent>("sync-item-recovered-event"),
@@ -1545,6 +1546,7 @@ export const events = {
 	syncQueueClearedEvent: makeEvent<SyncQueueClearedEvent, SyncQueueClearedEvent>("sync-queue-cleared-event"),
 	syncSecurityWarningEvent: makeEvent<SyncSecurityWarningEvent, SyncSecurityWarningEvent>("sync-security-warning-event"),
 	syncStatusChangedEvent: makeEvent<SyncStatusChangedEvent, SyncStatusChangedEvent>("sync-status-changed-event"),
+	syncUploadProgressEvent: makeEvent<SyncUploadProgressEvent, SyncUploadProgressEvent>("sync-upload-progress-event"),
 	syncVaultBindingChangedEvent: makeEvent<SyncVaultBindingChangedEvent, SyncVaultBindingChangedEvent>("sync-vault-binding-changed-event"),
 	syncVaultRecoveryNeededEvent: makeEvent<SyncVaultRecoveryNeededEvent, SyncVaultRecoveryNeededEvent>("sync-vault-recovery-needed-event"),
 	tagCategoriesChangedEvent: makeEvent<TagCategoriesChangedEvent, TagCategoriesChangedEvent>("tag-categories-changed-event"),
@@ -1946,6 +1948,12 @@ export type AttachmentLocation = {
 	/**  False while the file is not on this device (not synced yet, or gone). */
 	exists: boolean,
 };
+
+/**
+ *  `TransferProgress.phase`, the `status` of the two progress events. The core's retries tell no
+ *  `waiting_network`.
+ */
+export type AttachmentTransferStatus = "hashing" | "encrypting" | "uploading" | "decrypting" | "completed" | "failed";
 
 export type AuthFirstDevice = {
 	needsRecoverySetup: boolean,
@@ -6706,6 +6714,13 @@ export type SyncDeviceRemovedEvent = {
 /**  `ItemSyncedEvent.operation`. */
 export type SyncDirection = "push" | "pull";
 
+/**  `sync:download-progress`: a download a user waits on moved on, as [`SyncUploadProgressEvent`]. */
+export type SyncDownloadProgressEvent = {
+	attachmentId: string,
+	progress: number,
+	status: AttachmentTransferStatus,
+};
+
 /**  `packages/contracts/src/ipc-sync-ops.ts` `SyncErrorCategory`, every member. */
 export type SyncErrorCategory = "network_offline" | "network_timeout" | "server_error" | "auth_expired" | "device_revoked" | "rate_limited" | "crypto_failure" | "version_incompatible" | "storage_quota_exceeded" | "file_too_large" | "note_too_large" | "sync_payment_required" | "sync_vault_limit_exceeded" | "certificate_pin_failed" | "device_key_mismatch" | "device_keys_missing" | "keychain_unavailable" | "unknown";
 
@@ -6822,6 +6837,17 @@ export type SyncStatusChangedEvent = SyncStatus;
 
 /**  `SyncStatusValue`. */
 export type SyncStatusValue = "idle" | "syncing" | "offline" | "error" | "local_only" | "paused";
+
+/**
+ *  `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of
+ *  its chunks. `sessionId` is empty, as Electron's broadcaster sends it.
+ */
+export type SyncUploadProgressEvent = {
+	attachmentId: string,
+	sessionId: string,
+	progress: number,
+	status: AttachmentTransferStatus,
+};
 
 /**  The open vault's binding changed (`sync:vault-binding-changed`). */
 export type SyncVaultBindingChangedEvent = VaultBindingState;
