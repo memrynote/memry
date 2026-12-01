@@ -228,10 +228,12 @@ test.describe('Obsidian Tasks import', () => {
     })
     await drawer.getByRole('button', { name: /^Due: .*\. Click to change\.$/ }).click()
     // The preset lives in a Radix popover, portalled out of the drawer, and its accessible name
-    // carries the formatted date after the label: "Today Aug 31".
+    // carries the formatted date after the label. pw-compat names a button by its
+    // `textContent`, which joins the two spans with no space ("TodayAug 31"), so the pattern
+    // has no `\b` after "Today" as Electron's had.
     await page
       .getByRole('dialog')
-      .getByRole('button', { name: /^Today\b/ })
+      .getByRole('button', { name: /^Today/ })
       .click()
 
     // #then

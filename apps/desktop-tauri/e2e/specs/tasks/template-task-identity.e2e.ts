@@ -11,6 +11,7 @@
 // is saved the spec waits on the editor's own state: the line still shows as a checkbox and no
 // task block is on screen.
 import { SELECTORS } from '../../harness/app-helpers'
+import { typeInEditor } from '../../harness/editor'
 import { getNoteFileBodyById } from '../../harness/note-sync-helpers'
 import type { Page } from '../../harness/pw-compat/page'
 import { expect } from '../../harness/test'
@@ -67,7 +68,8 @@ test.describe('Template task identity', () => {
     const paragraph = page.locator(SELECTORS.noteEditor).getByText('Intro line.')
     await paragraph.click()
     await page.keyboard.press('End')
-    await page.keyboard.type(` ${marker}`)
+    // WebDriver key actions put no text into a contenteditable (`harness/editor.ts`).
+    await typeInEditor(page, ` ${marker}`)
 
     await expect
       .poll(() => templateContent(page, templateId), { timeout: 30_000 })
