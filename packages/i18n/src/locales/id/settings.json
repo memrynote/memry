@@ -2625,7 +2625,8 @@
         "group": "Izin",
         "hint": "Berlaku untuk setiap obrolan agen",
         "access": "Akses",
-        "changes": "Perubahan"
+        "changes": "Perubahan",
+        "saveFailed": "Perubahan tidak disimpan. Pengaturan yang ditampilkan adalah yang berlaku."
       },
       "runtimes": {
         "group": "Runtime agen",

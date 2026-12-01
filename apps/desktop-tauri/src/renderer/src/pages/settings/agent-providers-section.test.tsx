@@ -66,6 +66,26 @@ describe('AgentProvidersSection permissions', () => {
     )
   })
 
+  it.each([
+    { pick: 'Ask before changes', stored: 'Always allow' },
+    { pick: 'Computer access', stored: 'Vault only' }
+  ])(
+    'shows the stored mode ($stored) and an error when saving $pick fails',
+    async ({ pick, stored }) => {
+      localProvider.agentSetPreferences.mockRejectedValue(new Error('config write failed'))
+      render(<AgentProvidersSection />)
+
+      fireEvent.click(await screen.findByRole('radio', { name: pick }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'The change was not saved. The setting shown is the one in effect.'
+      )
+      expect(screen.getByRole('radio', { name: stored })).toHaveAttribute('aria-checked', 'true')
+      expect(screen.getByRole('radio', { name: pick })).toHaveAttribute('aria-checked', 'false')
+      expect(localProvider.agentGetPreferences).toHaveBeenCalledTimes(2)
+    }
+  )
+
   it('tells the owner that Always allow never unlocks a locked note or folder (#2607)', async () => {
     render(<AgentProvidersSection />)
 
