@@ -137,7 +137,7 @@ final class WidgetSnapshotStore: Sendable {
 
     /// The folder at the vault's protection class, out of backups like the
     /// vault's own folder.
-    private static func prepare(_ folder: URL) throws {
+    static func prepare(_ folder: URL) throws {
         guard !FileManager.default.fileExists(atPath: folder.path) else { return }
         try FileManager.default.createDirectory(
             at: folder,

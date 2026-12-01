@@ -15,14 +15,15 @@ struct TaskWidgetRow: View {
     var stacksDue = false
     /// On the Lock Screen the title takes the system's style, not the app's.
     var isAccessory = false
+    /// False where the circle is a checkbox drawn beside the row.
+    var showsCircle = true
     @Environment(\.redactionReasons) private var redactions
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
-            Image(systemName: row.isDone ? "checkmark.circle" : row.hasOpenSubtasks ? "circle.dashed" : "circle")
-                .font(Tokens.Typography.caption.font.weight(.semibold))
-                .foregroundStyle(circleColor)
-                .accessibilityHidden(true)
+            if showsCircle {
+                TaskWidgetCircle(row: row).accessibilityHidden(true)
+            }
             if stacksDue {
                 VStack(alignment: .leading, spacing: 0) {
                     title
@@ -70,11 +71,6 @@ struct TaskWidgetRow: View {
                 .foregroundStyle(label.color)
                 .lineLimit(1)
         }
-    }
-
-    private var circleColor: Color {
-        if row.isDone { return Tokens.Text.tertiary.color }
-        return row.priority > 0 ? Tokens.Task.priority(Int64(row.priority)).color : Tokens.Text.tertiary.color
     }
 
     private var dueLabel: TaskDueLabel? {
@@ -190,15 +186,19 @@ struct TaskWidgetRowStack: View {
                     )
                 }
                 if isInteractive {
-                    Link(destination: AppLink(destination: .task(id: item.id), vaultId: page.vaultId).url) {
-                        TaskWidgetRow(row: item.row, page: page)
+                    let toggle = page.toggleIntent(item.id, item.row)
+                    HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
+                        if let toggle { TaskWidgetCheckbox(row: item.row, intent: toggle) }
+                        Link(destination: AppLink(destination: .task(id: item.id), vaultId: page.vaultId).url) {
+                            TaskWidgetRow(row: item.row, page: page, showsCircle: toggle == nil)
+                        }
+                        // The link is the element, so VoiceOver and SpringBoard
+                        // read the row as a link.
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(TaskWidgetRow.accessibilityTitle(item.row, redactions: redactions))
+                        .accessibilityValue(TaskWidgetRow(row: item.row, page: page).dueDescription)
+                        .accessibilityAddTraits(.isLink)
                     }
-                    // The link is the element, so VoiceOver and SpringBoard
-                    // read the row as a link.
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(TaskWidgetRow.accessibilityTitle(item.row, redactions: redactions))
-                    .accessibilityValue(TaskWidgetRow(row: item.row, page: page).dueDescription)
-                    .accessibilityAddTraits(.isLink)
                 } else {
                     TaskWidgetRow(row: item.row, page: page, stacksDue: true)
                 }
