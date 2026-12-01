@@ -17,11 +17,10 @@ use memry_core::sync::attachments::download::{DownloadTarget, LandingDecision};
 use memry_core::sync::attachments::queue::{self, DownloadRequest, SeenFile};
 use memry_core::sync::attachments::records;
 use memry_core::sync::attachments::store::{files, upload_queue};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
 use super::Inner;
-use super::runners::failed;
 
 /// What the decision saw at the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +47,8 @@ impl Seen {
 /// under `attachment_id` holds it already: an unchanged record and the echo of this device's own
 /// upload ask for nothing. Any other file is a peer's replacement, landed only over bytes a server
 /// has: recorded under another id, waiting on no upload, and not changed on disk since that
-/// record. Otherwise it holds a change on no server and is kept; Electron keeps it as a conflict
+/// record ([`files::holds_recorded`]; a record with no stamp, such as Electron's, is not landed
+/// over until the upload re-drive's content check stamps it). Otherwise it holds a change on no server and is kept; Electron keeps it as a conflict
 /// copy and lands the new bytes beside it, which needs the last-synced hash (#3535 SYNC-COORD
 /// item 2).
 pub(super) fn decide(
@@ -69,22 +69,8 @@ pub(super) fn decide(
     if files::path_of(conn, owner_id, attachment_id)?.as_deref() == Some(rel) {
         return Ok(None);
     }
-    let recorded_at: Option<i64> = conn
-        .query_row(
-            "SELECT recorded_at FROM attachment_files
-             WHERE note_id = ?1 AND path = ?2 AND attachment_id IS NOT NULL",
-            params![owner_id, rel],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?;
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-        .and_then(|since| i64::try_from(since.as_millis()).ok());
-    let unchanged = recorded_at.is_some_and(|at| modified.is_some_and(|modified| modified <= at));
-    if !unchanged || pending(conn, owner_id, rel, file)? {
+    let unchanged = files::holds_recorded(conn, owner_id, rel, Some(&metadata))?;
+    if unchanged != Some(true) || pending(conn, owner_id, rel, file)? {
         tracing::warn!(
             owner_id,
             attachment_id,

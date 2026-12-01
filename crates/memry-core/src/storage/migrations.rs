@@ -304,6 +304,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "inbox_processing_error",
         sql: include_str!("migrations/data/0050_inbox_processing_error.sql"),
     },
+    Migration {
+        version: 51,
+        name: "attachment_file_stamps",
+        sql: include_str!("migrations/data/0051_attachment_file_stamps.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.

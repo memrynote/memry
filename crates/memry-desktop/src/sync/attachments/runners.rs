@@ -248,7 +248,8 @@ enum Target {
 
 /// Where a download of `owner_id` lands: its folder for a reference, its own file for a file
 /// note, `None` when the owner no longer names it or its own file may not be landed on
-/// ([`decide`]).
+/// ([`decide`]). A file note's own upload is also among its references (`recordOnNote`), and
+/// lands on its file as Electron's pull lands it (`note-handler.ts:734-777`), not in its folder.
 fn target_of(
     conn: &Connection,
     root: &Path,
@@ -257,7 +258,7 @@ fn target_of(
 ) -> Result<Option<Target>, StorageError> {
     let note = conn
         .query_row(
-            "SELECT n.attachment_id, f.path
+            "SELECT n.attachment_id, f.path, n.file_type != 'markdown'
              FROM notes n LEFT JOIN note_files f ON f.note_id = n.id
              WHERE n.id = ?1 AND n.deleted_at IS NULL",
             params![owner_id],
@@ -265,27 +266,31 @@ fn target_of(
                 Ok((
                     row.get::<_, Option<String>>(0)?,
                     row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<bool>>(2)?.unwrap_or(false),
                 ))
             },
         )
         .optional()
         .map_err(failed)?;
-    let Some((own, path)) = note else {
+    let Some((own, path, file_note)) = note else {
         return Ok(None);
     };
+    let own = own.as_deref() == Some(attachment_id);
     let references = notes::read_attachment_references(conn, owner_id)?;
-    Ok(if references.iter().any(|id| id == attachment_id) {
-        owner_dir(root, owner_id).map(Target::Dir)
-    } else if own.as_deref() == Some(attachment_id) {
-        let Some((rel, file)) = path.and_then(|rel| under(root, &rel).map(|file| (rel, file)))
-        else {
-            return Ok(None);
-        };
-        decide(conn, owner_id, attachment_id, &rel, &file)?
-            .map(|seen| Target::OwnFile { file, seen })
-    } else {
-        None
-    })
+    Ok(
+        if !(own && file_note) && references.iter().any(|id| id == attachment_id) {
+            owner_dir(root, owner_id).map(Target::Dir)
+        } else if own {
+            let Some((rel, file)) = path.and_then(|rel| under(root, &rel).map(|file| (rel, file)))
+            else {
+                return Ok(None);
+            };
+            decide(conn, owner_id, attachment_id, &rel, &file)?
+                .map(|seen| Target::OwnFile { file, seen })
+        } else {
+            None
+        },
+    )
 }
 
 /// The download of `target`. An own file's carries the bytes the decision saw ([`seen_bytes`]),
@@ -393,7 +398,12 @@ async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
                     } else {
                         rel
                     };
-                    record_downloaded(conn, &owner, &rel, &id, now)
+                    let stamp = vault
+                        .open(&rel)
+                        .and_then(|file| file.metadata())
+                        .ok()
+                        .and_then(|metadata| files::stamp(&metadata));
+                    record_downloaded(conn, &owner, &rel, &id, stamp.as_deref(), now)
                 })
                 .await
         }

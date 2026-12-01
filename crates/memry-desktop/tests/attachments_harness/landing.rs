@@ -119,7 +119,7 @@ fn failed(conn: &rusqlite::Connection, id: &str) -> bool {
     .is_ok()
 }
 
-fn own_file(attachment_id: &str) -> AttachmentDownload {
+pub(super) fn own_file(attachment_id: &str) -> AttachmentDownload {
     AttachmentDownload {
         owner_id: NOTE.into(),
         attachment_id: attachment_id.into(),

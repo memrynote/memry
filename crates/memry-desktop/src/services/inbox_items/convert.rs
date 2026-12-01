@@ -17,7 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use super::InboxItems;
 use super::crud::{Written, Wrote};
-use super::filing::{drop_journal, one_filing};
+use super::filing::one_filing;
+use super::journal::drop_journal;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
 

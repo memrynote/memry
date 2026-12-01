@@ -350,7 +350,7 @@ impl NotesService {
         between: &mut dyn FnMut(),
     ) -> Result<Saved, NotesError> {
         let id = edit.id.as_str();
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let with_fields = match edit.header_tags.is_some() || edit.content.is_some() {
             true => open.vault.tags_with_fields()?,
             false => HashSet::new(),

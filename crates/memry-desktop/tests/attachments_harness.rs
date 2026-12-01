@@ -18,6 +18,8 @@
 //! the renderer: `attachments_harness/progress.rs`.
 //! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file;
 //! [`upload_record`] holds its upload there while the file changes or a pull replaces it.
+//! [`own_upload`]: a file note names its own upload, and an edit of a pulled one reaches the other
+//! device.
 
 #![cfg(feature = "harness")]
 
@@ -31,6 +33,8 @@ mod fresh;
 mod harness_server;
 #[path = "attachments_harness/landing.rs"]
 mod landing;
+#[path = "attachments_harness/own_upload.rs"]
+mod own_upload;
 #[path = "attachments_harness/placement.rs"]
 mod placement;
 #[path = "attachments_harness/progress.rs"]
@@ -628,9 +632,10 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     assert_eq!(rows, 1, "the note's create row");
     let clock = a.clock_id.clone();
     let recorded = id.clone();
-    let referenced = a
-        .db
-        .call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, None, &clock, 4))
+    let referenced =
+        a.db.call(move |conn| {
+            record_uploaded(conn, "note-1", REL, REL, &recorded, None, None, &clock, 4)
+        })
         .await
         .unwrap();
     assert_eq!(referenced, Recorded::Referenced);
@@ -644,9 +649,11 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
 
     let clock = a.clock_id.clone();
     let recorded = id.clone();
-    a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, None, &clock, 5))
-        .await
-        .unwrap();
+    a.db.call(move |conn| {
+        record_uploaded(conn, "note-1", REL, REL, &recorded, None, None, &clock, 5)
+    })
+    .await
+    .unwrap();
     assert_eq!(references(&a).await, ["from-a-peer".to_owned(), id.clone()]);
     assert_eq!(
         note_record_row(&a).await,

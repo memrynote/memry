@@ -29,8 +29,13 @@
 //! with `imageMode: embed` is embedded ([`super::embed`]), or linked as a file with
 //! `fellBackToLink` when the attachment store refuses it.
 //!
-//! Not ported yet: a target staged by title (`{ kind: 'new' }`, made at filing,
-//! `resolveFilingTargets`) answers `success: false` and leaves everything as it was.
+//! A target staged by title in the picker (`{ kind: 'new' }`) is made at filing, an empty note
+//! of that title in the filing's folder (`resolveFilingTargets`, `filing.ts:1154`), once every
+//! listed target is found, so a refused filing makes none. The journal keeps each staged note
+//! as it is made, so a retry with the same title and folder takes it rather than making a
+//! second one. Electron made the staged notes before it looked for the listed ones.
+
+use std::cell::RefCell;
 
 use chrono::{DateTime, Local};
 use memry_core::api::inbox_records::InboxItemRecord;
@@ -41,10 +46,13 @@ use serde::{Deserialize, Serialize};
 
 use super::crud::{Written, Wrote, message};
 use super::embed::NotEmbedded;
-use super::filing::{FileResponse, Journaled, Pending, drop_journal, one_filing, write_journal};
+use super::filing::{FileResponse, one_filing};
+use super::journal::{Journaled, Pending, Staged, drop_journal, read_journal, write_journal};
 use super::{InboxItems, units};
 use crate::locks::Locks;
+use crate::notes::create::NewNoteFile;
 use crate::notes::error::NotesError;
+use crate::notes::folders::on_disk;
 use crate::notes::read;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
@@ -163,14 +171,16 @@ impl InboxItems {
         plain_checklists: bool,
         image_mode: Option<ImageMode>,
     ) -> Written<FileResponse> {
-        let owner = match targets.first() {
+        let listed = match targets.first() {
             Some(FilingTarget::Note { note_id }) => Some(note_id.clone()),
             _ => None,
         };
+        // The first target note, once the staged ones are made.
+        let owner = RefCell::new(listed);
         let answer = |error: Option<String>| FileResponse {
             success: error.is_none(),
-            filed_to: owner.clone(),
-            note_id: owner.clone(),
+            filed_to: owner.borrow().clone(),
+            note_id: owner.borrow().clone(),
             error,
             fell_back_to_link: None,
         };
@@ -192,23 +202,12 @@ impl InboxItems {
         if let Err(error) = refuse_locked(open, &targets, folder) {
             return refused(error.to_string());
         }
-        let mut target_ids: Vec<String> = Vec::new();
-        for target in targets {
-            match target {
-                FilingTarget::Note { note_id } => target_ids.push(note_id),
-                FilingTarget::New { .. } => {
-                    return refused("Creating a note while filing is not available yet".to_owned());
-                }
-            }
-        }
-        let mut paths = Vec::new();
-        for note_id in &target_ids {
-            match read::get(open, note_id, None) {
-                Ok(Some(note)) => paths.push(note.path),
-                Ok(None) => return refused(format!("Target note not found: {note_id}")),
-                Err(error) => return refused(error.to_string()),
-            }
-        }
+        let (target_ids, mut paths) = match self.resolve_targets(notes, open, &id, targets, folder)
+        {
+            Ok(resolved) => resolved,
+            Err(error) => return refused(error),
+        };
+        owner.replace(target_ids.first().cloned());
         if item.is_binary {
             let embeds = image_mode == Some(ImageMode::Embed) && item.item_type == "image";
             if embeds {
@@ -287,6 +286,97 @@ impl InboxItems {
             }),
         }
     }
+    /// `resolveFilingTargets`: each target's note id and path, in order. Every listed note is
+    /// found before a staged one is made, in `folder` (`""`: the default folder).
+    fn resolve_targets(
+        &self,
+        notes: &NotesService,
+        open: &OpenVault,
+        id: &str,
+        targets: Vec<FilingTarget>,
+        folder: &str,
+    ) -> Result<(Vec<String>, Vec<String>), String> {
+        let mut found = Vec::new();
+        for target in &targets {
+            found.push(match target {
+                FilingTarget::Note { note_id } => match read::get(open, note_id, None) {
+                    Ok(Some(note)) => Some(note.path),
+                    Ok(None) => return Err(format!("Target note not found: {note_id}")),
+                    Err(error) => return Err(error.to_string()),
+                },
+                FilingTarget::New { .. } => None,
+            });
+        }
+        let (mut ids, mut paths) = (Vec::new(), Vec::new());
+        for (target, path) in targets.into_iter().zip(found) {
+            let (note_id, path) = match (target, path) {
+                (FilingTarget::Note { note_id }, Some(path)) => (note_id, path),
+                (FilingTarget::New { title }, _) => {
+                    self.staged_note(notes, open, id, &title, folder, &ids)?
+                }
+                (FilingTarget::Note { note_id }, None) => {
+                    return Err(format!("Target note not found: {note_id}"));
+                }
+            };
+            ids.push(note_id);
+            paths.push(path);
+        }
+        Ok((ids, paths))
+    }
+
+    /// The note staged as `title` in `folder`: the one an earlier filing of capture `id` made,
+    /// when it is still there and not `taken` by this filing, else a new empty one, journaled
+    /// before its file is written.
+    fn staged_note(
+        &self,
+        notes: &NotesService,
+        open: &OpenVault,
+        id: &str,
+        title: &str,
+        folder: &str,
+        taken: &[String],
+    ) -> Result<(String, String), String> {
+        let mut journaled = read_journal(&self.vault, id).unwrap_or_default();
+        let made = journaled
+            .staged
+            .iter()
+            .filter(|staged| staged.title == title && staged.folder == folder)
+            .filter(|staged| !taken.contains(&staged.note_id))
+            .find_map(|staged| match read::get(open, &staged.note_id, None) {
+                Ok(Some(note)) if open.path.join(&note.path).is_file() => {
+                    Some((staged.note_id.clone(), note.path))
+                }
+                _ => None,
+            });
+        if let Some(made) = made {
+            return Ok(made);
+        }
+        // `ensureFolderExists`: `""` is the default folder.
+        if !folder.is_empty() && !on_disk(open, folder).map_err(|e| e.to_string())?.is_dir() {
+            notes
+                .create_folder(open, folder)
+                .map_err(|e| e.to_string())?;
+        }
+        let note = NewNoteFile {
+            title: title.to_owned(),
+            folder: (!folder.is_empty()).then(|| folder.to_owned()),
+            ..NewNoteFile::default()
+        };
+        let created = notes.create_reserving(open, note, &mut |note_id| {
+            journaled.staged.push(Staged {
+                title: title.to_owned(),
+                folder: folder.to_owned(),
+                note_id: note_id.to_owned(),
+            });
+            write_journal(&self.vault, id, &journaled)
+        });
+        let created = created.map_err(|error| {
+            tracing::warn!(scope = "Inbox", %error, "a staged filing target was not made");
+            error.to_string()
+        })?;
+        Ok((created.id, created.path))
+    }
+
     /// Adds each target's line under its `## Inbox Captures` heading, journaling each step in
     /// `journaled` so a retry skips the targets that took it.
     #[allow(clippy::too_many_arguments)]

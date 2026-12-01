@@ -72,7 +72,7 @@ pub fn announce<R: Runtime, M>(app: &AppHandle<R>, written: &TaskWritten<M>) {
 
 /// Asks sync to push the outbox rows a landed write queued (`setOnItemEnqueued`). With no
 /// session there is no sync to ask.
-fn request_push<R: Runtime>(app: &AppHandle<R>) {
+pub(crate) fn request_push<R: Runtime>(app: &AppHandle<R>) {
     if let Some(supervisor) = app
         .try_state::<Session>()
         .and_then(|session| session.sync_supervisor())

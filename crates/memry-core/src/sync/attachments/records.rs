@@ -28,6 +28,11 @@ pub enum Recorded {
     /// A peer's record replaced the file note while its file uploaded: nothing
     /// is recorded, and the queue row is dropped.
     Replaced,
+    /// The file note's file holds the bytes its record names, which the server
+    /// has, while the note names another attachment (a peer's replacement):
+    /// the record takes the file's stamp, the note is not edited, and the
+    /// queue row is dropped, so the replacement may land.
+    Unchanged,
 }
 
 /// `path` as the own file of the live file note `owner_id`, or `None` for any
@@ -63,10 +68,25 @@ pub fn own_file(
 /// When the owner is a live note, the id joins the note's
 /// `attachmentReferences` as a union, in one transaction with the note's
 /// outbox row (`notes::add_attachment_reference`): no id another device added
-/// is dropped, and the push tells every other device. Then the file record,
+/// is dropped, and the push tells every other device. An upload of the note's
+/// own file also becomes the note's `attachmentId` in the same edit
+/// (`notes::record_own_file`), so the note names the bytes its file holds and
+/// a later change of the file goes up again (`backfill`). Then the file record,
 /// the cleared download failure and the dropped queue row, in one more
-/// transaction. A crash between the two leaves the queue row; its retry finds
-/// the id among the note's references and reuses it.
+/// transaction, recorded at `now_ms`: for an own file, when the read that
+/// found it holding the uploaded bytes started, or its modification time when
+/// that is later, so a change after the read is newer than the record and a
+/// file dated ahead is not, with `stamp`, the file's [`files::stamp`] read
+/// before its bytes were checked. A crash between the two leaves
+/// the queue row; its retry finds the id among the note's references and
+/// reuses it.
+///
+/// An own file whose upload reused the attachment its record names holds the
+/// bytes it held when recorded (`files::holds_recorded` reads an unstamped
+/// record as changed until this check). While the note names another
+/// attachment, that is [`Recorded::Unchanged`]: the stamp is all it records,
+/// so a peer's replacement is never pushed over with unchanged bytes, and the
+/// next re-drive finds the file unchanged instead of uploading it again.
 #[allow(clippy::too_many_arguments)]
 pub fn record_uploaded(
     conn: &Connection,
@@ -75,22 +95,39 @@ pub fn record_uploaded(
     queued: &str,
     attachment_id: &str,
     started: Option<&OwnFile>,
+    stamp: Option<&str>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Recorded, StorageError> {
     let named = live_note_names(conn, owner_id)?;
+    if started.is_some()
+        && matches!(&named, Some(Some(named)) if named != attachment_id)
+        && files::recorded_id(conn, owner_id, path)?.as_deref() == Some(attachment_id)
+    {
+        let transaction = nested_tx::begin(conn).map_err(failed)?;
+        files::record(&transaction, owner_id, path, attachment_id, stamp, now_ms)?;
+        upload_queue::clear(&transaction, owner_id, queued)?;
+        transaction.commit().map_err(failed)?;
+        return Ok(Recorded::Unchanged);
+    }
     if let (Some(started), Some(named)) = (started, &named)
         && *named != started.named
     {
         upload_queue::clear(conn, owner_id, queued)?;
         return Ok(Recorded::Replaced);
     }
-    if named.is_some() {
-        notes::add_attachment_reference(conn, owner_id, attachment_id, device_id, now_ms)?;
+    match (&named, started) {
+        (None, _) => {}
+        (Some(_), Some(_)) => {
+            notes::record_own_file(conn, owner_id, attachment_id, device_id, now_ms)?;
+        }
+        (Some(_), None) => {
+            notes::add_attachment_reference(conn, owner_id, attachment_id, device_id, now_ms)?;
+        }
     }
     let transaction = nested_tx::begin(conn).map_err(failed)?;
     download_failures::clear(&transaction, owner_id, attachment_id)?;
-    files::record(&transaction, owner_id, path, attachment_id, now_ms)?;
+    files::record(&transaction, owner_id, path, attachment_id, stamp, now_ms)?;
     upload_queue::clear(&transaction, owner_id, queued)?;
     transaction.commit().map_err(failed)?;
     Ok(if named.is_some() {
@@ -101,17 +138,19 @@ pub fn record_uploaded(
 }
 
 /// Records a download that landed at the vault file `path` of `owner_id`, so
-/// the backfill does not read it as a new file (`recordFile`), and forgets its
-/// failures (`markDownloadSucceeded`).
+/// the backfill does not read it as a new file (`recordFile`), with its
+/// [`files::stamp`] as it landed, and forgets its failures
+/// (`markDownloadSucceeded`).
 pub fn record_downloaded(
     conn: &Connection,
     owner_id: &str,
     path: &str,
     attachment_id: &str,
+    stamp: Option<&str>,
     now_ms: i64,
 ) -> Result<(), StorageError> {
     let transaction = nested_tx::begin(conn).map_err(failed)?;
-    files::record(&transaction, owner_id, path, attachment_id, now_ms)?;
+    files::record(&transaction, owner_id, path, attachment_id, stamp, now_ms)?;
     download_failures::clear(&transaction, owner_id, attachment_id)?;
     transaction.commit().map_err(failed)
 }

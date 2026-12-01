@@ -1,8 +1,11 @@
 //! The open vault's sync (`ipc/sync-core-handlers.ts`): status, Sync Now, pause, history, the
-//! queue, the quarantine and note lists, and the synced settings. Each command is one call of
-//! `memry_desktop::sync::ops`; device, binding, wipe, key-repair and storage commands are Steps
-//! 19 and 18.
+//! queue, the quarantine and note lists, the synced settings, and the account's server storage.
+//! Each command is one call of `memry_desktop::sync::ops`, the storage one of `AccountService`;
+//! device, binding, wipe and key-repair commands are Step 19.
 
+use std::sync::Arc;
+
+use memry_desktop::account::{AccountService, StorageBreakdown};
 use memry_desktop::error::CoreError;
 use memry_desktop::session::Session;
 use memry_desktop::settings::SettingsService;
@@ -153,6 +156,19 @@ pub async fn sync_get_large_notes<R: Runtime>(
             .map_err(|error| CommandError::from_core(&error))
     })
     .await
+}
+
+/// `sync:get-storage-breakdown`: `null` for a plan known to be unpaid or with no access token.
+#[tauri::command]
+#[specta::specta]
+pub async fn sync_get_storage_breakdown<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Option<StorageBreakdown>, CommandError> {
+    let account = app.state::<Arc<AccountService>>().inner().clone();
+    account
+        .storage_breakdown()
+        .await
+        .map_err(storage("sync_get_storage_breakdown"))
 }
 
 /// `sync:get-note-sync-state` input.

@@ -57,6 +57,8 @@ mod event_loop_runner;
 mod events;
 #[path = "folders.rs"]
 mod folders;
+#[path = "import_catalog.rs"]
+mod import_catalog;
 #[path = "import_start.rs"]
 mod import_start;
 #[path = "inbox.rs"]
@@ -77,6 +79,8 @@ mod inbox_convert;
 mod inbox_crud;
 #[path = "inbox_file.rs"]
 mod inbox_file;
+#[path = "inbox_file_binary.rs"]
+mod inbox_file_binary;
 #[path = "inbox_link.rs"]
 mod inbox_link;
 #[path = "inbox_query.rs"]

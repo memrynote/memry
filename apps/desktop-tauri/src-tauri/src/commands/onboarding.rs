@@ -3,12 +3,21 @@
 
 use std::path::{Path, PathBuf};
 
-use memry_desktop::onboarding::{self, OnboardingSources};
+use memry_desktop::onboarding::{self, OnboardingAgentStatus, OnboardingSources};
 use tauri::{AppHandle, Manager, Wry};
 
 use super::blocking;
 use super::error::{CommandError, ErrorKind};
 use super::notes_import::grants;
+
+/// `onboarding:detect-agents`: which agent CLIs are on the PATH the agent backends spawn with,
+/// at what version, and whether Ollama or LM Studio answers.
+#[tauri::command]
+#[specta::specta]
+pub async fn onboarding_detect_agents() -> Result<Vec<OnboardingAgentStatus>, CommandError> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    Ok(onboarding::detect_agents(&path, &onboarding::local_model_servers()).await)
+}
 
 /// `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults,
 /// which an import run may then read (`onboarding::detect_and_grant`).

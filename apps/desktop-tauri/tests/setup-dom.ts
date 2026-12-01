@@ -584,6 +584,13 @@ vi.mock('../src/generated/bindings', () => {
         Promise.resolve({ obsidianVaults: [], installedApps: [] })
       ),
       onboardingIsMemryVault: vi.fn(() => Promise.resolve(false)),
+      onboardingDetectAgents: vi.fn(() => Promise.resolve([])),
+      // Settings > Import, vault activity and the wizard's Import step list the importers; the
+      // wizard starts the imports it was given. Their tests set what this build has.
+      importList: vi.fn(() => Promise.resolve([])),
+      importStart: vi.fn(() =>
+        Promise.resolve({ imported: 0, attachments: 0, skipped: 0, failed: [] })
+      ),
       aiReindexEmbeddings: vi.fn(() => Promise.resolve({ success: true, computed: 0, skipped: 0 })),
       // Settings > General reads it on mount; the row's own test mocks the bindings.
       ocrLanguagesGetState: () =>

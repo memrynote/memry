@@ -216,9 +216,8 @@ fn backfill_note(
     let records = records_on_disk(conn, vault, &note.id)?;
     let transaction = nested_tx::begin(conn).map_err(failed)?;
     let mut queued = 0;
-    // `queueUnsentFileNotes`: a file note whose bytes never went up.
-    if let (false, None, Some(path)) = (note.markdown, &note.attachment_id, &note.path)
-        && vault.open(path).is_ok()
+    if let (false, Some(path)) = (note.markdown, &note.path)
+        && own_file_unsent(&transaction, vault, note, path)?
         && upload_queue::queue_if_absent(&transaction, vault, refusals, &note.id, path, now)?
     {
         queued += 1;
@@ -244,6 +243,31 @@ fn backfill_note(
     }
     transaction.commit().map_err(failed)?;
     Ok(queued)
+}
+
+/// Whether the file note's own file at `path` holds bytes no server has:
+/// `queueUnsentFileNotes` (`attachment-backfill.ts:127-150`), a file whose
+/// note names no attachment, and Electron's watcher on a change of a file
+/// note's file (`handleNonMarkdownFileChange` -> `onSaved`,
+/// `vault/watcher.ts:1521-1564`), a file changed since the bytes its note
+/// names were recorded at its path ([`files::holds_recorded`]), even when its
+/// modification time went back. A file no row records stays: its bytes
+/// came before the records, or are a change kept from a peer's replacement
+/// (`own_file::decide` in memry-desktop).
+fn own_file_unsent(
+    conn: &Connection,
+    vault: &dyn VaultFiles,
+    note: &NoteRow,
+    path: &str,
+) -> Result<bool, StorageError> {
+    let Ok(file) = vault.open(path) else {
+        return Ok(false);
+    };
+    if note.attachment_id.is_none() {
+        return Ok(true);
+    }
+    let metadata = file.metadata().ok();
+    Ok(files::holds_recorded(conn, &note.id, path, metadata.as_ref())? == Some(false))
 }
 
 fn failed(error: rusqlite::Error) -> StorageError {

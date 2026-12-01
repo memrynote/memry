@@ -13,6 +13,9 @@
 //!   process created) is filled from its file only while its document is empty, so an edit
 //!   under it goes to the file while the document is empty and is refused once it has a body
 //!   or is owed one (`Kept::AppWriting`).
+//! - **No key.** The writes tick clocks under the device `device-id.pub` names
+//!   ([`Device::Public`]); the store holds nothing, so no path can sign, and no document editor
+//!   can be built.
 //! - **The open settles what a crash left**: the app moves a cut-short step left are finished
 //!   under the lane, as the app's open finishes them.
 //!
@@ -23,7 +26,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use memry_core::seams::secure_store::SecureStore;
+use memry_core::api::auth::LocalDevice;
 
 use super::{HeadlessOpen, OpenVault, SessionError, open_headless};
 use crate::notes::error::NotesError;
@@ -31,6 +34,8 @@ use crate::notes::identity::NotesIdentity;
 use crate::notes::service::{NotesService, Trash};
 use crate::sync::first_sync_running::FirstSyncRunning;
 use crate::vault::consumer::VaultTier;
+#[cfg(doc)]
+use crate::vault::device::Device;
 use crate::vault::trash::move_to_trash;
 
 /// How long a row write waits for the app's step before it is `NotesError::Busy`.
@@ -57,19 +62,21 @@ pub enum HeadlessWriterError {
     Notes(#[from] NotesError),
 }
 
-/// Opens the vault at `path` for the command line's writes, under the device key `store` holds.
+/// Opens the vault at `path` for the command line's writes, under `device`: the public half of
+/// the app's device key (`device-id.pub`), so every clock ticks under the app's device entry.
+/// The process holds no key ([`Device::Public`]).
 pub fn open_headless_writer(
     path: &Path,
-    store: Arc<dyn SecureStore>,
+    device: LocalDevice,
 ) -> Result<HeadlessWriterOpen, HeadlessWriterError> {
-    open_headless_writer_with_trash(path, store, move_to_trash)
+    open_headless_writer_with_trash(path, device, move_to_trash)
 }
 
 /// [`open_headless_writer`] with another trash, for a test that cannot use the OS trash.
 #[doc(hidden)]
 pub fn open_headless_writer_with_trash(
     path: &Path,
-    store: Arc<dyn SecureStore>,
+    device: LocalDevice,
     trash: Trash,
 ) -> Result<HeadlessWriterOpen, HeadlessWriterError> {
     let vault = match open_headless(path)? {
@@ -88,9 +95,9 @@ pub fn open_headless_writer_with_trash(
         search,
         first_sync: FirstSyncRunning::default(),
     };
-    let tier = VaultTier::headless(store.clone());
-    tier.set_identity(NotesIdentity::new(store.clone()));
+    let tier = VaultTier::headless(device.clone());
+    tier.set_identity(NotesIdentity::public(device));
     tier.open_headless(&open, ROWS_WAIT)?;
-    let notes = NotesService::with_trash(tier, store, trash);
+    let notes = NotesService::with_trash(tier.clone(), tier.store(), trash);
     Ok(HeadlessWriterOpen::Opened(HeadlessWriter { open, notes }))
 }

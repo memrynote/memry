@@ -62,6 +62,8 @@ pub trait NoteWriteEvents: Send + Sync {
     fn settings_changed(&self, settings: &VaultConfig);
     /// A task or reminder the body's checklist lines became (`commands/import.rs`).
     fn checklist_written(&self, event: ImportWriteEvent);
+    /// The call's checklist task writes are done and landed rows: sync pushes them once.
+    fn tasks_landed(&self);
 }
 
 /// The notes owner the app manages and the events of its writes.
@@ -177,7 +179,9 @@ fn create_note(
     };
     let (created, sent, tasks) = if become_tasks {
         let task_writes = task_writes(open, writes, identity)?;
-        create_with_checklist_tasks(&writes.notes, open, &task_writes, note).map_err(refused)?
+        let created = create_with_checklist_tasks(&writes.notes, open, &task_writes, note);
+        push_landed(writes, &task_writes);
+        created.map_err(refused)?
     } else {
         // What the write sends: the body with its checklist lines marked plain.
         let sent = mark_added_checklist_lines_plain(&content, "");
@@ -257,6 +261,7 @@ fn update_note(
             .notes
             .update_by_agent(open, id, merge, planned.markdown)
             .inspect_err(|_| task_writes.delete_imported_tasks(id, &created));
+        push_landed(writes, &task_writes);
         (updated, created)
     } else {
         let plain = mark_added_checklist_lines_plain(markdown, &previous);
@@ -297,6 +302,14 @@ fn task_writes(
         ReminderService::open(open, identity),
         move |event| events.checklist_written(event),
     ))
+}
+
+/// One push for every task row the call's checklist wrote, its rollback deletes included, as
+/// Electron's queue asks on each row it enqueues (`runtime.ts:899`).
+fn push_landed(writes: &NoteWrites, task_writes: &ImportTaskWrites) {
+    if task_writes.wrote_tasks() {
+        writes.events.tasks_landed();
+    }
 }
 
 /// `createdTasksReply`: absent when the write created none.

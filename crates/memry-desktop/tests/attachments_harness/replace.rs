@@ -7,6 +7,7 @@
 //! | an unchanged file is not downloaded again after a restart  | `peer-binary-replace.ts:40` (same id)     |
 //! | this device's own upload, echoed back, is not downloaded   | `peer-binary-replace.ts:40` (same id)     |
 //! | a change made here that is on no server is not overwritten | `peer-binary-replace.ts:46-58`            |
+//! | ... also when it keeps an older modification time         | `vault/watcher.ts:1521-1564` (chokidar)   |
 //! | a save made while the replacement downloads is kept, uploaded | `case-twin-landing.ts:62-88`, `attachments.ts:1020-1030` |
 //! | an older replacement never lands over a newer record       | `note-attachment-metadata.ts:231-240` (`SupersededDownloadError`) |
 
@@ -196,6 +197,7 @@ async fn sentinel(b: &Device, seed: u64) -> String {
             SENTINEL,
             &format!("attachments/{SENTINEL}/s.bin"),
             &refs,
+            None,
             now_ms(),
         )?;
         notes::add_attachment_reference(conn, SENTINEL, &refs, &clock, 3).map(|_| ())
@@ -298,7 +300,7 @@ async fn this_devices_own_upload_echoed_back_is_not_downloaded() {
     let v3 = content(MIB, 84);
     let own = upload(&a, FILE, &v3).await;
     let held = own.clone();
-    a.db.call(move |conn| files::record(conn, NOTE, FILE, &held, now_ms()))
+    a.db.call(move |conn| files::record(conn, NOTE, FILE, &held, None, now_ms()))
         .await
         .unwrap();
     name_file(&a, &own).await;
@@ -317,18 +319,30 @@ async fn this_devices_own_upload_echoed_back_is_not_downloaded() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_made_here_that_is_on_no_server_is_not_overwritten() {
+    not_overwritten(SystemTime::now() + Duration::from_secs(60)).await;
+}
+
+/// Finder's drag-replace, `cp -p` or a restore from backup keep an older modification time; the
+/// change is still on no server (Electron's watcher sees any change of the modification time).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_change_that_keeps_an_older_modification_time_is_not_overwritten() {
+    not_overwritten(SystemTime::now() - Duration::from_secs(86_400)).await;
+}
+
+/// A's file changes here after v1 landed, dated `modified`, before the watcher queued an upload;
+/// B's replacement is not fetched over it.
+async fn not_overwritten(modified: SystemTime) {
     let server = Server::start();
     let (a, b, online_a, online_b, _first, _v1) = a_holds_v1(&server).await;
 
-    // Edited here after the landing, the same size, before the watcher queued an upload.
+    // Edited here after the landing, the same size.
     let edited = content(MIB, 86);
     let file = std::fs::File::options()
         .write(true)
         .open(a.vault.join(FILE))
         .unwrap();
     std::io::Write::write_all(&mut &file, &edited).unwrap();
-    file.set_modified(SystemTime::now() + Duration::from_secs(60))
-        .unwrap();
+    file.set_modified(modified).unwrap();
     drop(file);
 
     let second = upload(&b, "upload/v2.pdf", &content(MIB, 87)).await;

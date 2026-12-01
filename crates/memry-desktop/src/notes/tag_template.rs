@@ -152,11 +152,11 @@ impl NotesService {
         note_id: &str,
         added: &[String],
     ) -> Result<Option<TagTemplateOutcome>, NotesError> {
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         if writer.journal_date(note_id)?.is_some() {
             return Ok(None);
         }
-        let store = open.vault.templates(self.store.clone())?;
+        let store = self.tier.device().templates(&open.vault)?;
         let Some(hit) = store.tag_template(added)? else {
             return Ok(None);
         };
@@ -180,7 +180,7 @@ impl NotesService {
             return Ok(None);
         };
         let body = template.body_for(&listed.title);
-        let edit = AppEdit::new(&self.tier, &self.store, open)?;
+        let edit = AppEdit::new(&self.tier, open)?;
         let mut filled = None;
         let edited = self.order.run(note_id, |turn| {
             edit.run(turn, Precondition::Held, ChangeSource::AppEdit, |text| {
@@ -217,7 +217,7 @@ impl NotesService {
             return Ok(UndoStatus::Stale);
         };
         let id = input.note_id.as_str();
-        let edit = AppEdit::new(&self.tier, &self.store, open)?;
+        let edit = AppEdit::new(&self.tier, open)?;
         let untouched = |body: &str| content_hash(body) == undo.body_hash;
         let edited = self.order.run(id, |turn| {
             edit.run(turn, Precondition::Held, ChangeSource::AppEdit, |text| {

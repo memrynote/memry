@@ -338,6 +338,11 @@ export const commands = {
 	 */
 	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
 	/**
+	 *  `import:list`: the importers of this build, sorted by name (`listImporterMeta`). It needs no
+	 *  open vault: the first-run wizard lists them before it creates one.
+	 */
+	importList: () => __TAURI_INVOKE<ImporterMeta[]>("import_list"),
+	/**
 	 *  `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
 	 *  next, with the picks before it not read yet. A cancel grants nothing. `message` is the
 	 *  panel's message on macOS and shown nowhere else, as Electron's `showOpenDialog` does.
@@ -738,6 +743,11 @@ export const commands = {
 	/**  Stores the chosen languages (English is always added) and starts converging on them. */
 	ocrLanguagesSet: (languages: OcrLanguage[]) => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_set", { languages }),
 	/**
+	 *  `onboarding:detect-agents`: which agent CLIs are on the PATH the agent backends spawn with,
+	 *  at what version, and whether Ollama or LM Studio answers.
+	 */
+	onboardingDetectAgents: () => __TAURI_INVOKE<OnboardingAgentStatus[]>("onboarding_detect_agents"),
+	/**
 	 *  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults,
 	 *  which an import run may then read (`onboarding::detect_and_grant`).
 	 */
@@ -900,6 +910,8 @@ export const commands = {
 	syncGetQueueSize: () => __TAURI_INVOKE<GetQueueSizeResult>("sync_get_queue_size"),
 	/**  `sync:get-status`. */
 	syncGetStatus: () => __TAURI_INVOKE<SyncStatus>("sync_get_status"),
+	/**  `sync:get-storage-breakdown`: `null` for a plan known to be unpaid or with no access token. */
+	syncGetStorageBreakdown: () => __TAURI_INVOKE<StorageBreakdown | null>("sync_get_storage_breakdown"),
 	/**  `sync:get-synced-settings`: `null` with no vault open. */
 	syncGetSyncedSettings: () => __TAURI_INVOKE<{ [key in string]: Value } | null>("sync_get_synced_settings"),
 	/**  `sync:get-unsent-notes`. */
@@ -3414,6 +3426,19 @@ export type FileResponse = {
 	fellBackToLink?: boolean | null,
 };
 
+/**  `ImporterMeta.fileSpec`: what the picker offers. */
+export type FileSpec = {
+	label: string,
+	extensions: string[],
+	allowMultiple: boolean,
+	directory?: boolean | null,
+	allowDirectory?: boolean | null,
+	chooseLabelKey?: string | null,
+	folderHintKey?: string | null,
+	defaultPath?: string | null,
+	message?: string | null,
+};
+
 export type FileType = "markdown" | "pdf" | "image" | "audio" | "video";
 
 /**  `FileMetadata`: a note whose file is not markdown. */
@@ -3969,6 +3994,16 @@ export type ImportedFileInfo = {
 	/**  The name the file had where it came from. */
 	filename: string,
 	fileType: FileType,
+};
+
+/**  `ImporterMeta`: one row of the Settings import catalog. */
+export type ImporterMeta = {
+	id: string,
+	name: string,
+	descriptionKey: string,
+	fileSpec: FileSpec,
+	supportsPreview: boolean,
+	accountBased: boolean,
 };
 
 /**  `{ success, error? }`, the answer of every edit but `inbox:update`. */
@@ -5236,6 +5271,16 @@ export type OcrLanguagesChangedEvent = OcrLanguagesState;
 export type OcrLanguagesState = {
 	selected: OcrLanguage[],
 	statuses: Partial<{ [key in OcrLanguage]: OcrLanguageStatus }>,
+};
+
+/**  `OnboardingAgentState`. */
+export type OnboardingAgentState = "found" | "outdated" | "missing" | "not_running";
+
+/**  `OnboardingAgentStatus`: one row of the wizard's Agent step. */
+export type OnboardingAgentStatus = {
+	backend: AgentBackendId,
+	state: OnboardingAgentState,
+	version: string | null,
 };
 
 /**  `OnboardingObsidianVault` (`packages/contracts/src/onboarding-api.ts`). */
@@ -6723,6 +6768,20 @@ export type StickyShortcutResult = {
 /**  `StickyWindowSession`: the draft the open sticky shows, none for a blank one. */
 export type StickyWindowSession = {
 	draftId: string | null,
+};
+
+/**  Electron's `StorageBreakdownResult` (`packages/contracts/src/ipc-sync-ops.ts`), in bytes. */
+export type StorageBreakdown = {
+	used: number,
+	limit: number,
+	breakdown: StorageCategories,
+};
+
+export type StorageCategories = {
+	notes: number,
+	attachments: number,
+	crdt: number,
+	other: number,
 };
 
 /**  `JournalStreak`, counted from this device's UTC date as Electron's `getJournalStreak`. */

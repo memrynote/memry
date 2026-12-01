@@ -52,7 +52,50 @@ pub(crate) fn add_attachment_references(
     if merged.len() == held {
         return Ok(None);
     }
-    edit_references(conn, note_id, merged, device_id, now_ms).map(Some)
+    edit_references(conn, note_id, merged, None, device_id, now_ms).map(Some)
+}
+
+/// A file note's upload of its own file (`recordOnNote`,
+/// `note-attachment-metadata.ts:122-133`): the note names `attachment_id` as
+/// its file and holds it among its references, in one edit with one queued
+/// push, so a peer's download of the file lands its bytes and a later change
+/// of the file is told apart from them. Returns without writing when the note
+/// does both already, as a retried record does.
+pub fn record_own_file(
+    conn: &Connection,
+    note_id: &str,
+    attachment_id: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Option<Durable<String>>, StorageError> {
+    let mut references = read_attachment_references(conn, note_id)?;
+    let named: Option<String> = conn
+        .query_row(
+            "SELECT attachment_id FROM notes WHERE id = ?1 AND deleted_at IS NULL",
+            params![note_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })?
+        .flatten();
+    let referenced = references.iter().any(|id| id == attachment_id);
+    if referenced && named.as_deref() == Some(attachment_id) {
+        return Ok(None);
+    }
+    if !referenced {
+        references.push(attachment_id.to_owned());
+    }
+    edit_references(
+        conn,
+        note_id,
+        references,
+        Some(attachment_id),
+        device_id,
+        now_ms,
+    )
+    .map(Some)
 }
 
 /// Removes an attachment id from a note's `attachmentReferences`.
@@ -75,16 +118,18 @@ pub fn remove_attachment_reference(
         .into_iter()
         .filter(|id| id != attachment_id)
         .collect();
-    edit_references(conn, note_id, remaining, device_id, now_ms).map(Some)
+    edit_references(conn, note_id, remaining, None, device_id, now_ms).map(Some)
 }
 
-/// [`edit`] of `attachmentReferences`, with the attachment rows following the
-/// list in the same transaction (#5675). The merge runs before the list is
-/// stored, because the stored list bounds the rows to drop the note from.
+/// [`edit`] of `attachmentReferences`, and of `attachmentId` when `own` names
+/// the note's file, with the attachment rows following the list in the same
+/// transaction (#5675). The merge runs before the list is stored, because the
+/// stored list bounds the rows to drop the note from.
 fn edit_references(
     conn: &Connection,
     note_id: &str,
     references: Vec<String>,
+    own: Option<&str>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
@@ -113,6 +158,9 @@ fn edit_references(
                 &before,
                 &references,
             )?);
+            if let Some(own) = own {
+                changes.push(("attachmentId", Change::set(own)));
+            }
             changes.push((
                 "attachmentReferences",
                 Change::Set(Value::Array(
