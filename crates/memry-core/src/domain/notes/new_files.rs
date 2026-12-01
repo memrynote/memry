@@ -24,6 +24,7 @@ use crate::crdt::epoch;
 use crate::crdt::errors::CrdtError;
 use crate::domain::body_write::append_in;
 use crate::domain::external_feed::FirstBody;
+use crate::domain::{projects, properties};
 use crate::storage::nested_tx;
 use crate::sync::outbox;
 
@@ -89,7 +90,9 @@ pub(super) fn create_new(
     Ok(())
 }
 
-/// [`create_new`] without the outbox row.
+/// [`create_new`] without the outbox row. The file's properties and aliases go in the same
+/// write as its dates, so the record's `modifiedAt` stays the file's (#3547), and its property
+/// values become the record's baseline (`properties::file_written`).
 pub(super) fn create_unqueued(
     tx: &Connection,
     file: &FileNote<'_>,
@@ -103,7 +106,7 @@ pub(super) fn create_unqueued(
         folder_path: file.folder_path,
         content: "",
         tags: &[],
-        properties: None,
+        properties: file.properties,
         emoji: None,
     };
     // A date no record can carry (a corrupt far-future time) is the creation's: refused, the
@@ -112,9 +115,18 @@ pub(super) fn create_unqueued(
     create_dated_in(
         tx,
         &note,
+        file.aliases.unwrap_or_default(),
         device_id,
         now_ms,
         (carried(file.created_ms), carried(file.modified_ms)),
     )?;
+    if let Some(values) = file.properties {
+        properties::file_written(tx, id, values.clone())?;
+        // A `project` property is the note's project membership, as a value edit makes it.
+        let names = projects::project_names(values.get(projects::PROJECT_PROPERTY_KEY));
+        if !names.is_empty() {
+            projects::sync_links_from_property(tx, id, &names, device_id, now_ms)?;
+        }
+    }
     Ok(())
 }

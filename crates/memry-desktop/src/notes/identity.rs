@@ -384,18 +384,11 @@ impl NoteIdentity for NotesIdentity {
                     body,
                     created_ms,
                     modified_ms: file.modified_ms,
+                    properties: None,
+                    aliases: None,
                     electron_db_beside,
                 };
-                let reader = if may_be_a_note {
-                    Some(self.reader(ctx, file.path, body)?)
-                } else {
-                    None
-                };
-                let (converter, embeds) = reader
-                    .as_ref()
-                    .map(|(converter, embeds)| (converter, embeds as &dyn EmbedResolver))
-                    .unzip();
-                writer.adopt_file(note, converter, embeds)
+                return self.adopt_note(ctx, &writer, note, may_be_a_note, file, text);
             }
         };
         let adopted = adopted.map_err(|error| IdentityError::Other(error.to_string()))?;

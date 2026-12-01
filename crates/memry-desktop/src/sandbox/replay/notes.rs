@@ -110,6 +110,8 @@ pub(super) fn create(
                         body: file.split().body,
                         created_ms: note.created_ms,
                         modified_ms: note.modified_ms,
+                        properties: None,
+                        aliases: None,
                         electron_db_beside: false,
                     },
                     id: &note.id,

@@ -16,8 +16,9 @@
 //! An item with no baseline (one found or made by an older build) falls back to the index's
 //! reading of the replaced file, when the caller has one. With neither, the record takes only
 //! the keys it lacks ([`super::fill_file`]): a key it holds may be a pulled value the file does
-//! not hold yet, which the server's record wins. A found file, which no baseline knows, takes
-//! its properties that way.
+//! not hold yet, which the server's record wins. A found file of a record it matched, which no
+//! baseline knows, takes its properties that way; a new note's record is made with its file's
+//! values, which become its baseline ([`written`]).
 
 use rusqlite::{Connection, OptionalExtension as _, params};
 use serde_json::{Map, Value};
@@ -45,21 +46,6 @@ pub fn taken(
     let found = take_in(&tx, id, indexed, after, device_id, now_ms)?;
     tx.commit().map_err(failed)?;
     Ok(found)
-}
-
-/// [`taken`] of each found file `(id, after)`, in one transaction: the open walk names many
-/// new files together.
-pub fn taken_all(
-    conn: &Connection,
-    files: Vec<(String, Map<String, Value>)>,
-    device_id: &str,
-    now_ms: i64,
-) -> Result<(), StorageError> {
-    let tx = nested_tx::begin(conn).map_err(failed)?;
-    for (id, after) in files {
-        take_in(&tx, &id, None, after, device_id, now_ms)?;
-    }
-    tx.commit().map_err(failed)
 }
 
 fn take_in(
@@ -142,7 +128,8 @@ pub(crate) fn forget(conn: &Connection, id: &str) -> Result<(), StorageError> {
 }
 
 /// The write-back wrote `values`, the record's own, into the item's file (a pulled change,
-/// #5309): they are what the file holds now, so a later outside edit is measured against them.
+/// #5309), or a new note's record was made with its file's `values` (#3547): they are what the
+/// file holds now, so a later outside edit is measured against them.
 pub fn written(
     conn: &Connection,
     id: &str,
