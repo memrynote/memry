@@ -28,6 +28,7 @@ use memry_desktop::seams::secure_store::{DeviceIdentityStore, GenericSecrets, Ke
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::vault::activity::ActivityLog;
 use tauri::{AppHandle, Manager, Runtime, Wry};
+use url::Url;
 
 use crate::commands::error::CommandError;
 use crate::events::{ImportReadwiseStatusChangedEvent, broadcast};
@@ -35,6 +36,9 @@ use crate::shell::services;
 use crate::startup::{self, Stage};
 
 const SCOPE: &str = "Readwise:Shell";
+
+/// The e2e switch that points the Readwise client at a spec's fake server (HOOKS.md).
+pub const TEST_ORIGIN_VAR: &str = "MEMRY_TEST_READWISE_ORIGIN";
 
 pub fn register_stages() {
     startup::register(Stage::Schedulers, "start Readwise runs", start);
@@ -120,14 +124,17 @@ fn build(app: &AppHandle<Wry>, open: &OpenVault) -> Result<Arc<ReadwiseRuns>, St
         let secrets: Arc<dyn GenericSecrets> = keyring.clone();
         ReadwiseToken::new(secrets, &open.path, device.as_deref()).map_err(|e| e.to_string())
     };
-    let (ids, signed) = (Arc::clone(&account), Arc::clone(&account));
+    let (ids, names, signed) = (
+        Arc::clone(&account),
+        Arc::clone(&account),
+        Arc::clone(&account),
+    );
     let sync: Arc<dyn SyncView> = Arc::new(SessionSyncView::new(
         app.state::<Session>().inner().clone(),
         index,
         runtime,
         Arc::new(move || ids.device_id()),
-        // No local device-name table here: the claim names no device ("another device").
-        Arc::new(|| None),
+        Arc::new(move || names.device_name()),
         Arc::new(move || signed.sync_facts().0),
     ));
     let identity: Arc<DeviceIdentityStore> = managed(app, "device identity store")?;
@@ -139,7 +146,9 @@ fn build(app: &AppHandle<Wry>, open: &OpenVault) -> Result<Arc<ReadwiseRuns>, St
         Arc::clone(&sync),
     ));
     let clock = Arc::new(now_ms);
-    let client = ReadwiseClient::new();
+    let client = test_origin(&app.state::<LaunchEnv>()).map_or_else(ReadwiseClient::new, |url| {
+        ReadwiseClient::with_origin(memry_desktop::http::client(), url)
+    });
     let engine = Engine::new(
         client.clone(),
         Arc::clone(&gate) as Arc<dyn RunGate>,
@@ -165,4 +174,24 @@ fn build(app: &AppHandle<Wry>, open: &OpenVault) -> Result<Arc<ReadwiseRuns>, St
             }
         }),
     })))
+}
+
+/// The origin `MEMRY_TEST_READWISE_ORIGIN` names, read only by an e2e build under an open e2e
+/// gate, so a spec runs against its fake Readwise server. `None` everywhere else: the client
+/// talks to readwise.io. A release build has no such switch.
+pub fn test_origin(env: &LaunchEnv) -> Option<Url> {
+    #[cfg(feature = "e2e")]
+    if memry_desktop::e2e::E2eGate::from_env(env).is_open()
+        && let Some(origin) = env.get(TEST_ORIGIN_VAR)
+    {
+        match Url::parse(origin) {
+            Ok(url) => return Some(url),
+            Err(error) => {
+                tracing::error!(scope = SCOPE, %error, "{TEST_ORIGIN_VAR} is not a URL");
+            }
+        }
+    }
+    #[cfg(not(feature = "e2e"))]
+    let _ = env;
+    None
 }
