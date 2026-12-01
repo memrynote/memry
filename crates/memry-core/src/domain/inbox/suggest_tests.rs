@@ -23,6 +23,7 @@ fn item(item_type: &str, title: &str, content: Option<&str>, tags: &[&str]) -> I
         processing_status: None,
         transcription: None,
         transcription_status: None,
+        processing_error: None,
         attachment_path: None,
         thumbnail_path: None,
         attachment_id: None,
