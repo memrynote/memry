@@ -272,6 +272,7 @@ vi.mock('../src/generated/bindings', () => {
       folderViewSetConfig: (folderPath: string, config: unknown) =>
         viewWrite(folderView().setConfig(folderPath, config)),
       folderViewFolderExists: (folderPath: string) => folderView().folderExists(folderPath),
+      folderViewGetFolderSuggestions: (noteId: string) => folderView().getFolderSuggestions(noteId),
       // `openLink` (lib/external-link-guard.ts); a test spies on it to see what was opened.
       shellOpenLink: (_url: string) => Promise.resolve(null),
       // Quick capture's prefill and window calls (services/quick-capture-service.ts); its tests
@@ -335,6 +336,7 @@ vi.mock('../src/generated/bindings', () => {
         if (!result?.success || !result.note) throw new Error(result?.error ?? '')
         return result.note
       },
+      notesGetCarriedTasks: (input: unknown) => notes().getCarriedTasks(input),
       notesDelete: async (id: string) => {
         const result = (await notes().delete(id)) as
           | { success?: boolean; error?: string }

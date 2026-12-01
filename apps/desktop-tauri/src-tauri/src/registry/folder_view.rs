@@ -11,6 +11,7 @@ macro_rules! folder_view {
             crate::commands::folder_view::folder_view_list,
             crate::commands::folder_view::folder_view_set_config,
             crate::commands::folder_view::folder_view_set_view,
+            crate::commands::inbox_suggest::folder_view_get_folder_suggestions::<Wry>,
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {

@@ -567,7 +567,8 @@ pub use queries::{
 };
 pub use snooze::{SnoozeInput, SnoozedItemView};
 pub use suggest::{
-    FilingSuggestionView, InboxSuggestionsResponse, SuggestedNoteView, SuggestionDestination,
+    FilingSuggestionView, FolderSuggestionView, FolderSuggestionsResponse,
+    InboxSuggestionsResponse, NoteToMove, SuggestedNoteView, SuggestionDestination,
     TrackSuggestionInput,
 };
 pub use voice::{CaptureVoiceMeta, check_capture_voice};
