@@ -26,6 +26,8 @@ use tauri::{AppHandle, Listener as _, Manager as _};
 use tauri_specta::Event as _;
 
 use crate::agent_chat::{Chat, Script, chat_on};
+use crate::inbox::counted_passes;
+use crate::task_push::one_push;
 
 /// Electron's tools that answer "not available in this build yet" here: the task, project,
 /// status, journal, inbox, tag, bulk note, cursor, canvas, artifact and desktop API writes, and
@@ -149,6 +151,24 @@ fn exists(vault: &Path, rel: &str) -> bool {
     vault.join(rel).exists()
 }
 
+/// A project for a checklist's tasks, and the setting that makes an agent's checklists tasks.
+fn checklists_become_tasks(chat: &Chat) {
+    let open = chat.mocked.session().current().unwrap();
+    let store = chat.mocked.store.clone();
+    ImportTaskWrites::new(
+        TasksService::open(&open, store.clone()).unwrap(),
+        ReminderService::open(&open, store.clone()),
+        |_| {},
+    )
+    .create_project("Work")
+    .unwrap();
+    open.vault
+        .app_settings(store)
+        .unwrap()
+        .set_path("editor.convertAgentChecklistsToTasks", json!(true))
+        .unwrap();
+}
+
 #[test]
 fn every_ported_note_and_folder_write_asks_and_lands_in_the_vault() {
     let chat = chat();
@@ -240,21 +260,7 @@ fn every_ported_note_and_folder_write_asks_and_lands_in_the_vault() {
 fn a_write_announces_the_settings_and_the_tasks_it_changed() {
     let chat = chat();
     let vault = chat.mocked.vault.clone();
-    let open = chat.mocked.session().current().unwrap();
-    let store = chat.mocked.store.clone();
-    // The project a checklist's tasks go to.
-    ImportTaskWrites::new(
-        TasksService::open(&open, store.clone()).unwrap(),
-        ReminderService::open(&open, store),
-        |_| {},
-    )
-    .create_project("Work")
-    .unwrap();
-    open.vault
-        .app_settings(chat.mocked.store.clone())
-        .unwrap()
-        .set_path("editor.convertAgentChecklistsToTasks", json!(true))
-        .unwrap();
+    checklists_become_tasks(&chat);
     let settings_heard = heard(&chat, VaultConfigChangedEvent::NAME);
     let tasks_heard = heard(&chat, TaskCreatedEvent::NAME);
     let conversation = chat.create();
@@ -303,6 +309,43 @@ fn a_write_announces_the_settings_and_the_tasks_it_changed() {
             .iter()
             .any(|task| task["id"] == created[0]["id"])
     });
+}
+
+/// A note write whose checklist lines became tasks asks sync for one push after the call, as
+/// Electron's queue does for the rows the write enqueued (`runtime.ts:899`), so the tasks leave
+/// the device now instead of at the next 60 s tick (#6234).
+#[test]
+fn a_write_whose_checklist_became_tasks_requests_one_push() {
+    let chat = chat();
+    checklists_become_tasks(&chat);
+    let passes = counted_passes(&chat.mocked);
+    let conversation = chat.create();
+
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_create_note",
+        json!({ "title": "Calls", "content_markdown": "- [ ] Call Ana\n- [ ] Call Bo\n" }),
+    );
+    assert_eq!(
+        note["created_tasks"].as_array().map(Vec::len),
+        Some(2),
+        "{note}"
+    );
+    one_push(&passes, 1, "the created note's tasks");
+
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_update_note",
+        json!({ "id": note["id"], "content_markdown": "- [ ] Call Cy\n", "mode": "append" }),
+    );
+    assert_eq!(
+        note["created_tasks"].as_array().map(Vec::len),
+        Some(1),
+        "{note}"
+    );
+    one_push(&passes, 2, "the updated note's tasks");
 }
 
 #[test]
