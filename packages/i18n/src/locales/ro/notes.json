@@ -912,6 +912,8 @@
     "namePlaceholder": "Numele proprietății",
     "nameAria": "Numele proprietății",
     "typeSection": "Tip",
+    "existingSection": "Proprietăți existente",
+    "existingUsage": "{type} · pe {count, plural, one {# notiță} few {# notițe} other {# de notițe}}",
     "empty": "Gol",
     "dragAria": "Trageți pentru a reordona proprietatea",
     "editName": "Editează numele proprietății",

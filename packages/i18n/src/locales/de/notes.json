@@ -912,6 +912,8 @@
     "namePlaceholder": "Eigenschaftsname",
     "nameAria": "Eigenschaftsname",
     "typeSection": "Typ",
+    "existingSection": "Vorhandene Eigenschaften",
+    "existingUsage": "{type} · auf {count, plural, one {# Notiz} other {# Notizen}}",
     "empty": "Leer",
     "dragAria": "Ziehen, um die Eigenschaft neu anzuordnen",
     "editName": "Eigenschaftsnamen bearbeiten",

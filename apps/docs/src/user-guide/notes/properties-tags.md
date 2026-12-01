@@ -196,7 +196,9 @@ Only tasks created from the note, whose line is in its body, count. A task you o
 
 ### Adding a Property to a Note
 
-In the property panel, click **Add property** and pick from the list. Set the value inline.
+In the property panel, click **Add property**. To create a new property, type a name and pick a type. Set the value inline.
+
+To add a property that other notes already use, pick it under **Existing properties**. The list shows the five most used properties that the note does not have yet, with each property's type and how many notes use it. Typing a name filters the list. The property keeps its type, and select and status properties keep their options. When the typed name matches an existing property, the type list is disabled, because a name belongs to one property and that property already has a type.
 
 For a `Date` property, clicking the value opens a calendar pop-up — pick a day, or type the date directly. Dates display in the format chosen at **Settings → General → Date Format**.
 

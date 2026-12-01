@@ -1,8 +1,12 @@
 import { useCallback, useState } from 'react'
 import { Picker } from '@/components/ui/picker'
+import { useVaultProperties } from '@/hooks/use-vault-properties'
 import { type PropertyType, PROPERTY_TYPE_CONFIG, PROPERTY_TYPES, type NewProperty } from './types'
 import { useT } from '@memry/i18n/renderer'
 import { PROJECT_PROPERTY_KEY } from '@memry/contracts/property-types'
+
+const MAX_EXISTING = 5
+const NO_NAMES: string[] = []
 
 interface AddPropertyPopupProps {
   onAdd: (property: NewProperty) => void
@@ -30,54 +34,86 @@ export function AddPropertyPopup({
   existingNames,
   children
 }: AddPropertyPopupProps): React.JSX.Element {
-  const { t } = useT('notes')
-  const [propertyName, setPropertyName] = useState('')
   const [internalOpen, setInternalOpen] = useState(false)
   const open = controlledOpen ?? internalOpen
-  const hasProject = (existingNames ?? []).includes(PROJECT_PROPERTY_KEY)
-
-  const handleTypeSelect = useCallback(
-    (type: string) => {
-      // The project link is keyed off one reserved frontmatter key, so the name is
-      // not the user's to choose — a second `project 2` would render but never link.
-      if (type === 'project') {
-        if (hasProject) return
-        onAdd({ name: PROJECT_PROPERTY_KEY, type: 'project' })
-        setPropertyName('')
-        return
-      }
-
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Select option values are the PROPERTY_TYPE_CONFIG keys
-      const config = PROPERTY_TYPE_CONFIG[type as PropertyType]
-      const baseName = propertyName.trim() || config.label
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the Select option values are the PROPERTY_TYPE_CONFIG keys
-      onAdd({ name: baseName, type: type as PropertyType })
-      setPropertyName('')
-    },
-    [hasProject, onAdd, propertyName]
-  )
 
   const handleOpenChange = useCallback(
     (next: boolean) => {
       if (controlledOpen === undefined) setInternalOpen(next)
       controlledOnOpenChange?.(next)
-      if (!next) setPropertyName('')
     },
     [controlledOpen, controlledOnOpenChange]
   )
+
+  return (
+    <Picker open={open} onOpenChange={handleOpenChange}>
+      <Picker.Trigger asChild disabled={disabled}>
+        {children}
+      </Picker.Trigger>
+      <Picker.Content width={240} align="start">
+        <AddPropertyForm onAdd={onAdd} excludeTypes={excludeTypes} existingNames={existingNames} />
+      </Picker.Content>
+    </Picker>
+  )
+}
+
+type AddPropertyFormProps = Pick<AddPropertyPopupProps, 'onAdd' | 'excludeTypes' | 'existingNames'>
+
+/**
+ * Mounted only while the popup is open, so the vault's properties load on open
+ * and the typed name starts empty each time. A row's click runs before the
+ * picker closes itself.
+ */
+function AddPropertyForm({
+  onAdd,
+  excludeTypes,
+  existingNames = NO_NAMES
+}: AddPropertyFormProps): React.JSX.Element {
+  const { t } = useT('notes')
+  const [propertyName, setPropertyName] = useState('')
+  const vaultProperties = useVaultProperties(true)
+  const hasProject = existingNames.includes(PROJECT_PROPERTY_KEY)
+  const query = propertyName.trim().toLowerCase()
+
+  const offeredTypes = excludeTypes?.length
+    ? PROPERTY_TYPES.filter((type) => !excludeTypes.includes(type))
+    : PROPERTY_TYPES
+
+  const onEntity = new Set(existingNames.map((name) => name.toLowerCase()))
+  const matches = vaultProperties
+    .filter(
+      (property) =>
+        !onEntity.has(property.name.toLowerCase()) &&
+        offeredTypes.includes(property.type) &&
+        property.name.toLowerCase().includes(query)
+    )
+    .toSorted(
+      (a, b) => Number(b.name.toLowerCase() === query) - Number(a.name.toLowerCase() === query)
+    )
+    .slice(0, MAX_EXISTING)
+  // A typed name that is already a vault property is that property, so its stored type wins.
+  const nameTaken = matches.some((property) => property.name.toLowerCase() === query)
+
+  const addOfType = (type: PropertyType): void => {
+    // The project link is keyed off one reserved frontmatter key, so the name is
+    // not the user's to choose — a second `project 2` would render but never link.
+    if (type === 'project') {
+      onAdd({ name: PROJECT_PROPERTY_KEY, type: 'project' })
+      return
+    }
+    onAdd({ name: propertyName.trim() || PROPERTY_TYPE_CONFIG[type].label, type })
+  }
 
   const handleInputKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault()
       const list = e.currentTarget.closest('[data-slot="picker-content"]')
-      const firstItem = list?.querySelector<HTMLButtonElement>('[data-slot="picker-item"]')
+      const firstItem = list?.querySelector<HTMLButtonElement>(
+        '[data-slot="picker-item"]:not([disabled])'
+      )
       firstItem?.focus()
     }
   }, [])
-
-  const offeredTypes = excludeTypes?.length
-    ? PROPERTY_TYPES.filter((type) => !excludeTypes.includes(type))
-    : PROPERTY_TYPES
 
   const propertyTypeLabels: Record<PropertyType, string> = {
     text: t('properties.types.text'),
@@ -93,36 +129,59 @@ export function AddPropertyPopup({
   }
 
   return (
-    <Picker open={open} onOpenChange={handleOpenChange} onValueChange={handleTypeSelect}>
-      <Picker.Trigger asChild disabled={disabled}>
-        {children}
-      </Picker.Trigger>
-      <Picker.Content width={240} align="start">
-        <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-border">
-          <div className="flex-1 flex items-center gap-1.5 rounded-[5px] bg-surface px-2 py-1 border border-border">
-            <input
-              type="text"
-              value={propertyName}
-              onChange={(e) => setPropertyName(e.target.value)}
-              onKeyDown={handleInputKeyDown}
-              onClick={(e) => e.stopPropagation()}
-              placeholder={t('properties.namePlaceholder')}
-              className="flex-1 min-w-0 bg-transparent text-[13px] leading-4 text-foreground placeholder:text-muted-foreground/40 outline-none"
-              aria-label={t('properties.nameAria')}
-            />
-          </div>
+    <>
+      <div className="flex items-center gap-1.5 px-2 py-1.5 border-b border-border">
+        <div className="flex-1 flex items-center gap-1.5 rounded-[5px] bg-surface px-2 py-1 border border-border">
+          <input
+            type="text"
+            value={propertyName}
+            onChange={(e) => setPropertyName(e.target.value)}
+            onKeyDown={handleInputKeyDown}
+            onClick={(e) => e.stopPropagation()}
+            placeholder={t('properties.namePlaceholder')}
+            className="flex-1 min-w-0 bg-transparent text-[13px] leading-4 text-foreground placeholder:text-muted-foreground/40 outline-none"
+            aria-label={t('properties.nameAria')}
+          />
         </div>
+      </div>
+      <div className="min-h-0 overflow-y-auto">
+        {matches.length > 0 && (
+          <Picker.Section label={t('properties.existingSection')}>
+            <Picker.List>
+              {matches.map((property) => {
+                const IconComponent = PROPERTY_TYPE_CONFIG[property.type].icon
+                return (
+                  <Picker.Item
+                    key={property.name}
+                    value={`existing:${property.name}`}
+                    label={property.name}
+                    description={t('properties.existingUsage', {
+                      type: propertyTypeLabels[property.type],
+                      count: property.usage
+                    })}
+                    onClick={() => onAdd({ name: property.name, type: property.type })}
+                    icon={
+                      <span className="text-muted-foreground">
+                        <IconComponent className="size-4" />
+                      </span>
+                    }
+                  />
+                )
+              })}
+            </Picker.List>
+          </Picker.Section>
+        )}
         <Picker.Section label={t('properties.typeSection')}>
           <Picker.List>
             {offeredTypes.map((propType) => {
-              const config = PROPERTY_TYPE_CONFIG[propType]
-              const IconComponent = config.icon
+              const IconComponent = PROPERTY_TYPE_CONFIG[propType].icon
               return (
                 <Picker.Item
                   key={propType}
                   value={propType}
                   label={propertyTypeLabels[propType]}
-                  disabled={propType === 'project' && hasProject}
+                  disabled={propType === 'project' ? hasProject : nameTaken}
+                  onClick={() => addOfType(propType)}
                   icon={
                     <span className="text-muted-foreground">
                       <IconComponent className="size-4" />
@@ -133,7 +192,7 @@ export function AddPropertyPopup({
             })}
           </Picker.List>
         </Picker.Section>
-      </Picker.Content>
-    </Picker>
+      </div>
+    </>
   )
 }

@@ -912,6 +912,8 @@
     "namePlaceholder": "Tulajdonság neve",
     "nameAria": "Tulajdonság neve",
     "typeSection": "Típus",
+    "existingSection": "Meglévő tulajdonságok",
+    "existingUsage": "{type} · {count, plural, one {# jegyzeten} other {# jegyzeten}}",
     "empty": "Üres",
     "dragAria": "Tulajdonság átrendezése húzással",
     "editName": "Tulajdonság nevének szerkesztése",
