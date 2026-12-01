@@ -22,8 +22,9 @@ const DAY_MS: i64 = 86_400_000;
 
 impl GoogleSync {
     /// Retry now on one calendar (`retryGoogleSource`, `syncGoogleCalendarSource`): its pull
-    /// alone, with no calendar list and no push. A failure is written to its row and returned. A
-    /// calendar gone meanwhile is not pulled.
+    /// alone, with no calendar list and no push, also for a calendar turned off. A failure is
+    /// written to its row and returned. A calendar gone meanwhile fails as `Calendar source not
+    /// found` (`syncGoogleCalendarSourceInner`).
     pub async fn retry_source(
         &self,
         open: &OpenVault,
@@ -34,7 +35,7 @@ impl GoogleSync {
         let reader = calendar.clone();
         let sources = blocking(move || reader.sources()).await??;
         let Some(source) = sources.iter().find(|s| s.id == source_id) else {
-            return Ok(());
+            return Err(GoogleAccountError::SourceNotFound(source_id.to_owned()));
         };
         self.pull_one(&calendar, source, true)
             .await?
@@ -102,7 +103,9 @@ impl GoogleSync {
             // `restartAfterRefusedCursor`: the row goes through `pending` with no token, then the
             // calendar is listed in full in the same pass.
             let (writer, id) = (calendar.clone(), source.id.clone());
-            let Some(unsupported) = blocking(move || writer.google_cursor_refused(id)).await??
+            let selected = source.is_selected;
+            let Some(unsupported) =
+                blocking(move || writer.google_cursor_refused(id, selected)).await??
             else {
                 return Ok(Pulled::default());
             };
@@ -120,8 +123,8 @@ impl GoogleSync {
             };
             page = client.list_events(&list(source, None)).await?;
         }
-        // The core drops the answer for a calendar disconnected or turned off meanwhile
-        // (`rereadSyncableSource`), on the write connection a disconnect takes too.
+        // The core drops the answer for a calendar disconnected, or turned off meanwhile when it
+        // was on (`rereadSyncableSource`), on the write connection a disconnect takes too.
         let zones = named_zones(zone_ids(source, &page.events), now_ms());
         let events = serde_json::to_string(&page.events).unwrap_or_else(|_| "[]".to_owned());
         let (writer, id, remote) = (
@@ -129,11 +132,11 @@ impl GoogleSync {
             source.id.clone(),
             source.remote_id.clone(),
         );
-        let next = page.next_sync_cursor;
-        Ok(
-            blocking(move || writer.google_pull_listed(id, remote, events, next, listing, zones))
-                .await??,
-        )
+        let (next, selected) = (page.next_sync_cursor, source.is_selected);
+        Ok(blocking(move || {
+            writer.google_pull_listed(id, remote, events, next, listing, selected, zones)
+        })
+        .await??)
     }
 }
 

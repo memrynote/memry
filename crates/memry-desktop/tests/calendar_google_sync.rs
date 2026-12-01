@@ -894,3 +894,60 @@ async fn a_failed_retry_marks_the_calendar_and_answers_the_failure() {
         vec![CalendarChange::Source(work.id.clone())]
     );
 }
+
+/// Retry now on a calendar turned off while in error (`syncGoogleCalendarSourceInner`, whose
+/// `rereadSyncableSource` drops only a calendar turned off during the pull): it is pulled, its
+/// error cleared and its events mirrored, while a pass still skips it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_pulls_a_calendar_turned_off_in_error_and_clears_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let calendar = open.vault.calendar(with_device_key()).unwrap();
+    let (writer, id) = (calendar.clone(), mine.id.clone());
+    tokio::task::spawn_blocking(move || {
+        writer.provider_source_failed(id.clone(), "offline")?;
+        writer.set_source_selected(id, false)
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let off = calendar_source(&open, "Mine");
+    assert_eq!(
+        (off.sync_status.as_str(), off.is_selected),
+        ("error", false)
+    );
+
+    rig.sync.retry_source(&open, &mine.id).await.unwrap();
+    let mine = calendar_source(&open, "Mine");
+    assert_eq!(mine.sync_status, "ok");
+    assert_eq!(mine.last_error, None);
+    assert_eq!(mine.sync_cursor.as_deref(), Some("sync-2"));
+    assert!(!mine.is_selected, "a retry leaves the calendar off");
+    assert!(mirrored(&open, &mine, "e1"));
+    assert_eq!(rig.fake.seen(PRIMARY).len(), 1);
+
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(
+        rig.fake.seen(PRIMARY).len(),
+        1,
+        "a pass still skips a calendar turned off"
+    );
+}
+
+/// A calendar removed before the Retry reads it (`syncGoogleCalendarSourceInner` throws
+/// `Calendar source not found: <id>`): a failure, and nothing is asked of Google.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_of_a_calendar_gone_answers_not_found() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let gone = "calendar_source:gone";
+
+    let error = rig.sync.retry_source(&open, gone).await.unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("Calendar source not found: {gone}")
+    );
+    assert!(rig.fake.seen(PRIMARY).is_empty());
+    assert!(rig.changes.lock().unwrap().is_empty());
+}

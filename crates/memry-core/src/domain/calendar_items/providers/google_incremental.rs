@@ -108,10 +108,12 @@ pub fn after_cursor_refused(metadata: &Value, now_ms: i64) -> Result<(Value, boo
 #[allow(clippy::too_many_arguments)]
 /// `syncGoogleCalendarSourceInner` after the list call, with the token's
 /// record: every event, then the source's cursor, record, status and time. A
-/// source disconnected or turned off meanwhile takes nothing.
+/// source disconnected, or turned off meanwhile when it was on before the pull
+/// (`selected_before`), takes nothing.
 pub fn apply_listing(
     conn: &Connection,
     source_id: &str,
+    selected_before: bool,
     calendar_id: &str,
     raw_events: &[Value],
     next_cursor: Option<&str>,
@@ -122,7 +124,7 @@ pub fn apply_listing(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Pulled, StorageError> {
-    if !syncable(conn, source_id)? {
+    if !syncable(conn, source_id, selected_before)? {
         return Ok(Pulled::default());
     }
     let pulled = apply_events(
@@ -163,14 +165,16 @@ pub fn apply_listing(
 /// answered an incremental request without a new one. The token goes, the row
 /// reads `pending` until the full listing that follows lands, and the record
 /// says whether incremental requests are now suspended. `None` for a source
-/// disconnected or turned off meanwhile, which is not listed again.
+/// disconnected, or turned off meanwhile when it was on before (`selected_before`), which is
+/// not listed again.
 pub fn cursor_refused(
     conn: &Connection,
     source_id: &str,
+    selected_before: bool,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Option<bool>, StorageError> {
-    if !syncable(conn, source_id)? {
+    if !syncable(conn, source_id, selected_before)? {
         return Ok(None);
     }
     write_source(conn, source_id, device_id, now_ms, |metadata| {
