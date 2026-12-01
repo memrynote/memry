@@ -8,8 +8,9 @@ import SwiftUI
 // the day or the time zone changes. The vault's widget action host (#4932)
 // lives beside the writer: it opens once the vault's first sync is done, then
 // applies the outbox before each write and when the scene becomes active.
-// Both run the background refresh wake (#4936), which a vault that syncs asks
-// for whenever the scene goes to the background.
+// Both run the background refresh wake (#4936), which a vault that syncs, or
+// any vault with the Calendar on, asks for whenever the scene goes to the
+// background.
 
 private struct WidgetSnapshotScope: ViewModifier {
     let vault: Vault
@@ -30,7 +31,10 @@ private struct WidgetSnapshotScope: ViewModifier {
             .onChange(of: scenePhase) { old, new in
                 if new == .active, let host { Task { await host.apply() } }
                 // iOS may wake the app to sync while it is away.
-                if new == .background, filler != nil { CalendarBackgroundRefresh.shared.schedule() }
+                if new == .background,
+                   CalendarBackgroundRefresh.asksForWake(syncs: filler != nil, calendarOn: local.isOn(.calendar)) {
+                    CalendarBackgroundRefresh.shared.schedule()
+                }
                 guard old == .active, new != .active, let writer else { return }
                 // The write finishes even when the app is suspended next.
                 let end = ExchangeHold.application(named: "widget-snapshot").begin()

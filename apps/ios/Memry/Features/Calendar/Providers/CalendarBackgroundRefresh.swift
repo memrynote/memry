@@ -7,7 +7,8 @@ import MemryCore
 // which this shell does not open). While the app is suspended, iOS may wake it
 // on `com.memry.app.sync.refresh` (already permitted in Info.plist). #4936:
 // the wake belongs to the vault, not the Calendar: it is asked for whenever
-// the app leaves with a vault that syncs, and runs one `RefreshWake` (sync
+// the app leaves with a vault that syncs or with the Calendar on (subscribed
+// feeds need no account), and runs one `RefreshWake` (sync
 // pass, widget outbox, snapshot, Live Activity). The pass is the record sync;
 // with the Calendar module on, this device's provider pushes and due pulls,
 // then due subscribed feeds, as the foreground, pull to refresh and each
@@ -64,6 +65,12 @@ final class CalendarBackgroundRefresh {
                 if let refresh { shared.run(refresh) }
             }
         }
+    }
+
+    /// Whether the app asks for a wake as it leaves: a vault that syncs, or
+    /// the Calendar on, whose feeds a local vault refreshes too.
+    nonisolated static func asksForWake(syncs: Bool, calendarOn: Bool) -> Bool {
+        syncs || calendarOn
     }
 
     /// Asks for the next wake; iOS decides when (not before 15 minutes, or
@@ -123,7 +130,7 @@ final class CalendarBackgroundRefresh {
                     let reconcile = self.reconciler?.background(
                         center: self.activities, settings: self.activitySettings, wake: { self.wake(at: $0) }
                     )
-                    guard let reconcile else { return await EventActivities.endEnded(at: Date()) }
+                    guard let reconcile else { return await self.endEnded(at: Date()) }
                     await reconcile.request().value
                 }
             ).run()
@@ -141,7 +148,11 @@ final class CalendarBackgroundRefresh {
         guard let session = await HeadlessWidgetActions.open(
             opened.vault, filler: opened.filler, secureStore: opened.secureStore, generation: generation,
             release: opened.end, files: files, executor: executor, exporters: exporters
-        ) else { return }
+        ) else {
+            // The vault is not read before its first sync completes, but an
+            // event that is over needs no vault to leave the Lock Screen.
+            return await endEnded(at: Date())
+        }
         let calendar = calendarOn() ? Self.headless(opened) : nil
         await RefreshWake(
             sync: RefreshWake.pass(filler: opened.filler, calendar: calendar),
@@ -164,6 +175,12 @@ final class CalendarBackgroundRefresh {
             await host.pushing?.value
             session.end()
         }
+    }
+
+    /// #4938. Ends each activity whose event is over. It requests none,
+    /// because only a foreground app may.
+    private func endEnded(at now: Date) async {
+        await activities.end(activities.activities().filter { $0.event.state.endAt <= now }.map(\.id))
     }
 
     /// The calendar `VaultCalendarScope` builds, over a vault opened with no

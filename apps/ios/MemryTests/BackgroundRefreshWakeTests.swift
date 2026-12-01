@@ -23,6 +23,7 @@ final class LoggedPasses: VaultFilling, Sendable {
     private let name: String
     private let pull: Mutex<(@Sendable () throws -> Void)?> = Mutex(nil)
     private let firstSyncComplete: Bool
+    private let firstSyncCheck = Mutex<HeldFirstSyncCheck?>(nil)
 
     init(log: WakeLog = WakeLog(), name: String = "pass", firstSyncComplete: Bool = true) {
         self.log = log
@@ -41,12 +42,35 @@ final class LoggedPasses: VaultFilling, Sendable {
         return SyncPassSummary(pulled: 0, deleted: 0, bodies: 0, pushed: 0, rejected: 0, pending: 0)
     }
 
-    func isFirstSyncComplete() async throws -> Bool { firstSyncComplete }
+    /// The next first-sync checks wait for `check`.
+    func hold(_ check: HeldFirstSyncCheck) { firstSyncCheck.withLock { $0 = check } }
+
+    func isFirstSyncComplete() async throws -> Bool {
+        await firstSyncCheck.withLock { $0 }?.wait()
+        return firstSyncComplete
+    }
     func firstSync(
         progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
     ) async throws -> FirstSyncSummary { .none }
     func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
         BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
+    }
+}
+
+/// A first-sync check that waits for `release()`.
+final class HeldFirstSyncCheck: Sendable {
+    private let state = Mutex<(entered: Bool, waiting: CheckedContinuation<Void, Never>?)>((false, nil))
+    var entered: Bool { state.withLock { $0.entered } }
+
+    func wait() async {
+        await withCheckedContinuation { continuation in state.withLock { $0 = (true, continuation) } }
+    }
+
+    func release() {
+        state.withLock {
+            $0.waiting?.resume()
+            $0.waiting = nil
+        }
     }
 }
 
@@ -200,6 +224,14 @@ struct BackgroundRefreshWakeTests {
         #expect(task.completions == [false])
         #expect(group.store.read(TasksSnapshot.self).value != nil)
     }
+
+    @Test("the app asks for a wake as it leaves with a vault that syncs, or with the Calendar on")
+    func asksForAWake() {
+        #expect(CalendarBackgroundRefresh.asksForWake(syncs: true, calendarOn: false))
+        // A local vault's subscribed feeds need no account.
+        #expect(CalendarBackgroundRefresh.asksForWake(syncs: false, calendarOn: true))
+        #expect(!CalendarBackgroundRefresh.asksForWake(syncs: false, calendarOn: false))
+    }
 }
 
 @MainActor
@@ -238,17 +270,32 @@ struct ColdRefreshWakeTests {
             )).created.first ?? ""
         }
 
-        func wake(calendarOn: Bool) async -> FakeTaskRun {
+        func wake(calendarOn: Bool, center: FakeActivityCenter = FakeActivityCenter()) async -> FakeTaskRun {
             let task = FakeTaskRun()
+            await start(task, calendarOn: calendarOn, center: center).value
+            return task
+        }
+
+        func start(_ task: FakeTaskRun, calendarOn: Bool, center: FakeActivityCenter) -> Task<Void, Never> {
             let refresh = CalendarBackgroundRefresh(
-                activities: FakeActivityCenter(), activitySettings: { liveActivityOff }, files: group.store,
+                activities: center, activitySettings: { liveActivityOff }, files: group.store,
                 executor: CoreExecutor(label: "cold-wake-tests"),
                 exporters: [WidgetMetaExporter(), TasksWidgetExporter(defaultsSuite: "cold-wake-\(UUID())")],
                 calendarOn: { calendarOn }
             )
             let background = background
-            await refresh.run(task) { await background.open(state: .registered) }.value
-            return task
+            return refresh.run(task) { await background.open(state: .registered) }
+        }
+
+        /// An activity of one of the vault's events, `endAt` from now.
+        func activity(_ id: String, endsIn endAt: TimeInterval) -> EventActivityRecord {
+            let state = EventActivityAttributes.ContentState(
+                title: id, startAt: Date().addingTimeInterval(endAt - 3600), endAt: Date().addingTimeInterval(endAt),
+                colorHex: nil
+            )
+            let attributes = EventActivityAttributes(vaultId: fixture.summary.id, eventId: id)
+            let event = EventActivityEvent(attributes: attributes, state: state)
+            return EventActivityRecord(id: id, event: event, phase: .shown)
         }
     }
 
@@ -303,6 +350,41 @@ struct ColdRefreshWakeTests {
         #expect(task.completions == [true])
         #expect(opened.passes.passes == 0)
         #expect(outbox.pending().count == 1)
+        #expect(opened.group.store.read(TasksSnapshot.self).value == nil)
+    }
+
+    @Test("a vault whose first sync has not completed still has the activity of an event that is over ended")
+    func firstSyncIncompleteStillEndsAnEndedActivity() async throws {
+        let opened = try await Opened(firstSyncComplete: false)
+        defer { opened.vault.end() }
+        let center = FakeActivityCenter()
+        center.live = [opened.activity("over", endsIn: -60), opened.activity("later", endsIn: 3600)]
+
+        let task = await opened.wake(calendarOn: true, center: center)
+
+        #expect(task.completions == [true])
+        #expect(opened.passes.passes == 0)
+        #expect(center.ended == ["over"])
+        #expect(center.live.map(\.id) == ["later"])
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func expiryDuringFirstSyncCheckRunsNoPass() async throws {
+        let opened = try await Opened()
+        defer { opened.vault.end() }
+        let check = HeldFirstSyncCheck()
+        opened.passes.hold(check)
+        let task = FakeTaskRun()
+
+        let work = opened.start(task, calendarOn: false, center: FakeActivityCenter())
+        while !check.entered { await Task.yield() }
+        task.expirationHandler?()
+        while task.completions.isEmpty { await Task.yield() }
+        check.release()
+        await work.value
+
+        #expect(task.completions == [false])
+        #expect(opened.passes.passes == 0)
         #expect(opened.group.store.read(TasksSnapshot.self).value == nil)
     }
 }

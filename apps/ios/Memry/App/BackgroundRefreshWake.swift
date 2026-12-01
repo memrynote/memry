@@ -34,6 +34,9 @@ struct RefreshWake {
     let activities: @MainActor () async -> Void
 
     func run() async {
+        // An expiry before the wake starts (during the cold open's first-sync
+        // check) already completed the task.
+        guard !Task.isCancelled else { return }
         Log.sync.info("a background refresh started")
         await sync()
         guard !Task.isCancelled else { return }
@@ -75,6 +78,10 @@ struct RefreshWake {
         {
             guard let host else { return nil }
             let drained = opening ? await host.open(passed: true) : await host.applyWhenOpen()
+            // A drain that joined a run another host of the vault started
+            // (they share one queue) counts that run's actions, but the push
+            // is the starting host's, so `pushing` may not be it. That host
+            // sends it under its own hold; the wake may complete first.
             return drained.applied > 0 ? host.pushing : nil
         }
     }
