@@ -36,6 +36,7 @@ pub mod import;
 pub mod inbox;
 pub mod inbox_batch;
 pub mod inbox_capture;
+pub mod inbox_capture_image;
 pub mod inbox_capture_voice;
 pub mod inbox_convert;
 pub mod inbox_crud;

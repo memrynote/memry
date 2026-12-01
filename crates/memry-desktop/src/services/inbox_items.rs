@@ -534,6 +534,7 @@ mod crud;
 mod embed;
 mod filed_note;
 mod filing;
+mod image;
 mod link;
 mod link_file;
 mod queries;
@@ -557,6 +558,7 @@ pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
     check_bulk_file, check_tags,
 };
+pub use image::{CaptureImageMeta, check_capture_image};
 pub use link::{FilingTarget, ImageMode};
 pub use queries::{
     CapturePatternView, FilingHistoryEntryView, FilingHistoryInput, FilingHistoryResponse,
