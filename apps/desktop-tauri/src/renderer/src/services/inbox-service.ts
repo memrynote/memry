@@ -172,8 +172,9 @@ function toFileResponse(view: FileResponseView): FileResponse {
  * list, filing history and jobs (Step 27, #6100): Electron's `inbox-query-handlers.ts` answers,
  * dates as `Date`, each optional input sent as `options ?? {}`. Text capture, get, list, update,
  * archive, tags, viewed, filing and the undo calls (Step 27, #3541): Electron's
- * `inbox-crud-handlers.ts`, `inbox-query-handlers.ts` and `inbox-handlers.ts` answers. Only
- * `captureImage` and `linkToNote`, which have no Rust command, still reach `window.api.inbox`.
+ * `inbox-crud-handlers.ts`, `inbox-query-handlers.ts` and `inbox-handlers.ts` answers. A pasted or
+ * dropped file capture (#6143) sends the file as a raw body, as a voice memo does. Only
+ * `linkToNote`, which has no Rust command, still reaches `window.api.inbox`.
  */
 const ported = {
   captureText: async (input: CaptureTextInput): Promise<CaptureResponse> =>
@@ -232,6 +233,10 @@ const ported = {
   bulkArchive: (input: BulkArchiveInput): Promise<BulkResponse> => commands.inboxBulkArchive(input),
   bulkTag: (input: BulkTagInput): Promise<BulkResponse> => commands.inboxBulkTag(input),
   bulkSnooze: (input: BulkSnoozeInput): Promise<BulkResponse> => commands.inboxBulkSnooze(input),
+  captureImage: async ({ data, ...meta }: CaptureImageInput): Promise<CaptureResponse> =>
+    toCaptureResponse(
+      await invokeBinary<CaptureResponseView>('inbox_capture_image', new Uint8Array(data), meta)
+    ),
   captureVoice: async ({ data, ...meta }: CaptureVoiceInput): Promise<CaptureResponse> =>
     toCaptureResponse(
       await invokeBinary<CaptureResponseView>('inbox_capture_voice', new Uint8Array(data), meta)
