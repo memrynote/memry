@@ -131,7 +131,8 @@ enum NotesTimeline {
         )
         let state: WidgetState<NotesPage>
         switch resolved {
-        case let .content(file): state = .content(page(source, file: file, showContent: meta.value?.showContent ?? false))
+        case let .content(file):
+            state = .content(page(source, file: file, showContent: meta.value?.showContent ?? false))
         case .empty, .noSnapshot: state = .noSnapshot
         case .stale: state = .stale
         case let .moduleOff(module): state = .moduleOff(module)

@@ -54,7 +54,8 @@ struct NotesWidgetTests {
         let group = try TemporaryGroup()
         let schemaOne = ##"{"favoriteCount":3,"favorites":[{"id":"n2","kind":"note"},{"date":"2027-01-15","id":"j1","##
             + ##""kind":"journal"},{"id":"t1","kind":"task","title":"Call"}],"folders":[{"icon":"💼","name":"Work","##
-            + ##""path":"Work"}],"gone":[""## + tagKey + ##""],"lists":{""## + folderKey + ##"":{"count":1,"ids":["n1"]}},"##
+            + ##""path":"Work"}],"gone":[""## + tagKey + ##""],"lists":{""## + folderKey
+            + ##"":{"count":1,"ids":["n1"]}},"##
             + ##""notes":{"n1":{"emoji":"🗓️","folder":"Work","modifiedAt":"2027-01-15T07:59:00Z","title":"Plan"},"##
             + ##""n2":{"title":""}},"recent":{"count":2,"ids":["n1","n2"]},"schema":1,"##
             + ##""tags":[{"color":"#ff0000","name":"ideas"}],"vaultId":"vault-1","writtenAt":"2027-01-15T08:00:00Z"}"##

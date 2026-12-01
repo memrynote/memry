@@ -17,6 +17,18 @@ struct NotesWidgetRow: View {
     @ScaledMetric(relativeTo: .caption) private var lane: CGFloat = 16
 
     var body: some View {
+        if showsFolder, let folder = row.folder {
+            // The folder shows whole, beside the whole title, or not at all.
+            ViewThatFits(in: .horizontal) {
+                line(folder: folder)
+                line(folder: nil)
+            }
+        } else {
+            line(folder: nil)
+        }
+    }
+
+    private func line(folder: String?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Tokens.Space.small) {
             icon.frame(width: lane).accessibilityHidden(true)
             Text(Self.title(row))
@@ -24,10 +36,8 @@ struct NotesWidgetRow: View {
                 .foregroundStyle(Tokens.Text.primary.color)
                 .lineLimit(1)
                 .privacySensitive()
-                // The folder gives way first.
-                .layoutPriority(0.5)
             Spacer(minLength: Tokens.Space.tight)
-            if showsFolder, let folder = row.folder {
+            if let folder {
                 Text(folder)
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
@@ -35,19 +45,23 @@ struct NotesWidgetRow: View {
                     .privacySensitive()
             }
             if showsAge, let modifiedAt = row.modifiedAt {
-                // Counts on by itself, so the one entry never shows a stale age.
-                Text(
-                    .currentDate,
-                    format: .offset(
-                        to: modifiedAt, allowedFields: [.year, .month, .day, .hour, .minute], maxFieldCount: 1,
-                        sign: .never
-                    )
+                // Counts on by itself, so the one entry never shows a stale
+                // age. A date that counts on takes every width offered, and
+                // the placed tile cannot size one (fixedSize drew it blank), so
+                // it draws over today's value plus one digit's room.
+                let age = SystemFormatStyle.DateOffset.offset(
+                    to: modifiedAt, allowedFields: [.year, .month, .day, .hour, .minute], maxFieldCount: 1,
+                    sign: .never
                 )
-                .font(Tokens.Typography.caption.font)
-                .foregroundStyle(Tokens.Text.secondary.color)
-                .monospacedDigit()
-                .lineLimit(1)
-                .layoutPriority(1)
+                Text(age.format(.now) + AttributedString("\u{2007}"))
+                    .hidden()
+                    .overlay(alignment: .trailing) {
+                        Text(.currentDate, format: age).lineLimit(1)
+                    }
+                    .font(Tokens.Typography.caption.font)
+                    .foregroundStyle(Tokens.Text.secondary.color)
+                    .monospacedDigit()
+                    .lineLimit(1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -8,9 +8,10 @@ import XCTest
 extension WidgetPlacementUITests {
     private static let projects = ["Fixture roadmap", "Fixture meeting notes", "Fixture launch checklist"]
 
-    /// The tile's row links that name a seeded item, top to bottom.
+    /// The tile's row links that name a seeded item, top to bottom, without
+    /// the header (a seeded folder's name).
     private func rows(_ tile: XCUIElement) -> [String] {
-        tile.links.allElementsBoundByIndex.map(\.label).filter { $0.hasPrefix("Fixture ") }
+        tile.links.allElementsBoundByIndex.dropFirst().map(\.label).filter { $0.hasPrefix("Fixture ") }
     }
 
     func testNotesMedium() {
@@ -25,13 +26,12 @@ extension WidgetPlacementUITests {
         let first = recent[0]
         tapLink(tile, labelPrefix: first)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the row did not open the app")
-        XCTAssertTrue(app.descendants(matching: .any)["note.read"].waitForExistence(timeout: 30), "no note opened")
-        XCTAssertTrue(
-            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", first)).firstMatch
-                .waitForExistence(timeout: 30),
-            "the opened note is not \(first)"
-        )
+        let title = app.textFields["Title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 30), "the note has no title field")
+        XCTAssertEqual(title.value as? String, first, "the opened note is not \(first)")
         attachScreen("notes-medium-note")
+        // Back to the list: the next launch reopens the screen it left.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
         app.terminate()
 
         board.showFirstPage()
@@ -71,13 +71,7 @@ extension WidgetPlacementUITests {
 
         // Deleting its last note in the app empties the tile once the app leaves.
         for title in screenRows {
-            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 30), "no \(title) row")
-            row.swipeLeft()
-            app.buttons["Delete"].firstMatch.tap()
-            let confirm = app.sheets.buttons["Delete"].firstMatch
-            if confirm.waitForExistence(timeout: 5) { confirm.tap() }
-            XCTAssertTrue(row.waitForNonExistence(timeout: 30), "\(title) was not deleted")
+            deleteRow(title)
         }
         XCUIDevice.shared.press(.home)
         board.showFirstPage()
@@ -85,20 +79,22 @@ extension WidgetPlacementUITests {
         attachScreen("notes-medium-folder-empty")
     }
 
-    /// The folder screen's note rows, top to bottom.
+    /// The folder screen's note rows, top to bottom. A row with a tag holds
+    /// a second button that starts with its title, so each title counts once.
     private func folderRows() -> [String] {
         let deadline = Date().addingTimeInterval(30)
         var found: [String] = []
         while Date() < deadline {
-            found = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Fixture ")).allElementsBoundByIndex
+            let titles = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Fixture "))
+                .allElementsBoundByIndex
                 .filter(\.isHittable)
                 .sorted { $0.frame.minY < $1.frame.minY }
-                .map(\.label)
-                .filter { label in Self.projects.contains { label.hasPrefix($0) } }
+                .compactMap { button in Self.projects.first { button.label.hasPrefix($0) } }
+            found = titles.reduce(into: []) { seen, title in if !seen.contains(title) { seen.append(title) } }
             if found.count == Self.projects.count { break }
             Thread.sleep(forTimeInterval: 0.5)
         }
-        return found.map { label in Self.projects.first { label.hasPrefix($0) } ?? label }
+        return found
     }
 
     func testNotesBookmarksLarge() {
@@ -116,7 +112,7 @@ extension WidgetPlacementUITests {
         tapLink(tile, labelPrefix: today)
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the day did not open the app")
         XCTAssertTrue(
-            app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Fixture journal today")).firstMatch
+            app.descendants(matching: .any)["journal.day.page.\(Self.dayKey(Date()))"].firstMatch
                 .waitForExistence(timeout: 30),
             "the journal day did not open"
         )
@@ -126,8 +122,28 @@ extension WidgetPlacementUITests {
         board.showFirstPage()
         tapLink(tile, labelPrefix: "New Note")
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "+ did not open the app")
-        XCTAssertTrue(app.descendants(matching: .any)["note.read"].waitForExistence(timeout: 30), "no new note")
+        // The new note's focused title: a query over every element times out
+        // while the keyboard comes up.
+        let title = app.textFields["Title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 30), "no new note")
+        XCTAssertEqual(title.value as? String ?? "", "", "+ opened a note with a title")
         attachScreen("notes-large-new-note")
+
+        // No new note stays behind: the next launch would reopen it, and
+        // Recent in testNotesMedium lists the seeded notes alone.
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        deleteRow("Untitled")
         app.terminate()
+    }
+
+    /// Deletes the first listed note whose row starts with `title`.
+    private func deleteRow(_ title: String) {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), "no \(title) row")
+        row.swipeLeft()
+        app.buttons["Delete"].firstMatch.tap()
+        let confirm = app.sheets.buttons["Delete"].firstMatch
+        if confirm.waitForExistence(timeout: 5) { confirm.tap() }
+        XCTAssertTrue(row.waitForNonExistence(timeout: 30), "\(title) was not deleted")
     }
 }

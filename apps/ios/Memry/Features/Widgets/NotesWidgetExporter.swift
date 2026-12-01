@@ -38,7 +38,9 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
             recent: NotesSnapshot.List(ids: referenced.map(\.id), count: recent.count),
             favorites: Array(favorites.prefix(limit).map(\.0)), favoriteCount: favorites.count,
             folders: showContent
-                ? folders.map { NotesSnapshot.Folder(path: $0.path, name: $0.name, icon: ProjectIconValue.emoji($0.icon)) }
+                ? folders.map {
+                    NotesSnapshot.Folder(path: $0.path, name: $0.name, icon: ProjectIconValue.emoji($0.icon))
+                }
                 : nil,
             tags: showContent ? tags.map { NotesSnapshot.Tag(name: $0.name, color: $0.color) } : nil,
             lists: [:], gone: [], notes: [:]
@@ -74,6 +76,18 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         }
         file.gone.sort()
 
+        Self.fill(
+            &file, referenced: referenced, bookmarked: bookmarked, folderNames: folderNames, showContent: showContent
+        )
+        return file
+    }
+
+    /// Each referenced note's row, then the bookmarked notes the list does not
+    /// hold; with content off, no title, emoji or folder.
+    private static func fill(
+        _ file: inout NotesSnapshot, referenced: [NoteSummary], bookmarked: [String: NotesSnapshot.Note],
+        folderNames: [String: String], showContent: Bool
+    ) {
         for note in referenced {
             file.notes[note.id] = NotesSnapshot.Note(
                 title: showContent ? note.title : nil,
@@ -88,7 +102,6 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
         if !showContent {
             file.favorites = file.favorites.map { NotesSnapshot.Favorite(kind: $0.kind, id: $0.id, date: $0.date) }
         }
-        return file
     }
 
     /// A bookmark a widget can open, with its entry.

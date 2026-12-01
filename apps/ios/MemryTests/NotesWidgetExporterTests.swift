@@ -161,7 +161,9 @@ struct NotesWidgetExporterTests {
         let group = try TemporaryGroup()
         let writer = try seeded.writer
         for index in 1 ... 3 { try writer.delete(id: try #require(seeded.ids["Widget secret note \(index)"])) }
-        for index in [7, 14] { try writer.setTags(id: try #require(seeded.ids["Widget secret note \(index)"]), tags: []) }
+        for index in [7, 14] {
+            try writer.setTags(id: try #require(seeded.ids["Widget secret note \(index)"]), tags: [])
+        }
         let missing = NoteSource.folder(path: "Never made")
 
         let file = try #require(await write(

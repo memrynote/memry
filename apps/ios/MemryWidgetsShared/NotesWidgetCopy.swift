@@ -69,6 +69,7 @@ enum NotesWidgetCopy {
 extension NotesPage {
     /// The gallery's preview and the placeholder.
     static func sample(_ source: NoteSource, now: Date = .now) -> NotesPage {
+        // swiftlint:disable:next large_tuple
         let seeds: [(String, String?, String?, TimeInterval)] = [
             ("Weekly review", "🗓️", "Work", 20 * 60),
             ("Reading list", "📚", "Personal", 3 * 3600),

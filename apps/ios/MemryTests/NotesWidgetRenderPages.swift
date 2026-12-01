@@ -11,7 +11,7 @@ import WidgetKit
 
 enum NotesWidgetRenderPages {
     /// Each note's title, emoji, folder and how long ago it changed.
-    private static let seeds: [(String, String?, String?, TimeInterval)] = [
+    private static let seeds: [(String, String?, String?, TimeInterval)] = [ // swiftlint:disable:this large_tuple
         ("Quarterly planning with the whole design and engineering group", "🗓️", "Work", 4 * 60),
         ("Reading list", "📚", "Personal", 50 * 60),
         ("", nil, nil, 3 * 3600),
