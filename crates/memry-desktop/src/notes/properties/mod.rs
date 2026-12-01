@@ -34,7 +34,6 @@ pub mod usage;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Arc;
 
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::vault::Vault;
@@ -43,7 +42,6 @@ use memry_core::markdown::frontmatter::{
     YamlMap, YamlValue, deep_strict_equal, json_to_yaml, parse_markdown_note,
     serialize_updated_note,
 };
-use memry_core::seams::secure_store::SecureStore;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -57,6 +55,7 @@ use crate::journal::is_reserved_day_key;
 use crate::session::OpenVault;
 use crate::vault::app_edit::{AppEdit, Edited, Precondition};
 use crate::vault::consumer::ChangeSource;
+use crate::vault::device::Device;
 use crate::vault::file_types::FileType;
 use crate::vault::note_file::{NoteFile, read_note};
 
@@ -259,8 +258,8 @@ impl NotesService {
         edit: &PropertyEdit,
     ) -> Result<(Vec<String>, Map<String, Value>), NotesError> {
         let types = self.definition_types(open);
-        let writer = open.vault.notes_writer(self.store.clone())?;
-        let seam = AppEdit::new(&self.tier, &self.store, open)?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
+        let seam = AppEdit::new(&self.tier, open)?;
         self.order.run(note_id, |turn| {
             // The stored values the file held and holds after the edit, once the text decided.
             let values = RefCell::new(None::<(Map<String, Value>, Map<String, Value>)>);
@@ -318,19 +317,15 @@ impl NotesService {
 
     /// Each defined property's type, by name ([`definition_types`]).
     pub(crate) fn definition_types(&self, open: &OpenVault) -> HashMap<String, String> {
-        definition_types(&open.path, &open.vault, self.store.clone())
+        definition_types(&open.path, &open.vault, self.tier.device())
     }
 }
 
 /// Each property's type, by name: `properties.md`, then the records, then the types this device
 /// learned ([`PropertyDefinitions::types`]). Without them (the file or the records unreadable)
 /// every type is inferred from its value.
-pub fn definition_types(
-    path: &Path,
-    vault: &Vault,
-    store: Arc<dyn SecureStore>,
-) -> HashMap<String, String> {
-    read_definition_types(path, vault, store).unwrap_or_else(|error| {
+pub fn definition_types(path: &Path, vault: &Vault, device: &Device) -> HashMap<String, String> {
+    read_definition_types(path, vault, device).unwrap_or_else(|error| {
         tracing::warn!(
             scope = SCOPE,
             "property types are inferred from their values: the definitions did not read: {error}"
@@ -343,10 +338,10 @@ pub fn definition_types(
 pub fn read_definition_types(
     path: &Path,
     vault: &Vault,
-    store: Arc<dyn SecureStore>,
+    device: &Device,
 ) -> Result<HashMap<String, String>, String> {
-    let records = vault
-        .property_definition_records(store)
+    let records = device
+        .property_definition_records(vault)
         .map_err(|error| error.to_string())?;
     // No index: a read of the types folds no learned type into the file, which only a fold that
     // can settle it over the index's rows writes (#4629).

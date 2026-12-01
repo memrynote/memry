@@ -66,6 +66,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
+use memry_core::api::auth::LocalDevice;
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::domain::notes::identity::{Adopted, Deferral, FileNote, Moved, Removed};
 use memry_core::domain::notes::journal_day::FileDay;
@@ -79,6 +80,7 @@ use crate::vault::consumer::identity::{
     Adoption, Candidate, IdentityCtx, IdentityError, NewFile, NoteIdentity, Removal, Rename,
     Settled,
 };
+use crate::vault::device::Device;
 use crate::vault::embeds::Resolved;
 use crate::vault::file_types::FileType;
 use crate::vault::journal_format::JournalDays;
@@ -104,7 +106,7 @@ use super::owed_moves::{self, held, keeps_kind};
 const SCOPE: &str = "note_identity";
 
 pub struct NotesIdentity {
-    store: Arc<dyn SecureStore>,
+    device: Device,
     told: Mutex<HashSet<(Notice, PathBuf)>>,
     /// Where the vault states the user can act on are shown.
     notices: Arc<VaultNotices>,
@@ -122,8 +124,18 @@ impl NotesIdentity {
 
     /// Raises the vault states the user can act on on `notices`.
     pub fn noticing(store: Arc<dyn SecureStore>, notices: Arc<VaultNotices>) -> Arc<Self> {
+        Self::under(Device::Store(store), notices)
+    }
+
+    /// The command line's (#3552): writes under `device`, the public half of the app's device
+    /// key, and shows nothing.
+    pub fn public(device: LocalDevice) -> Arc<Self> {
+        Self::under(Device::Public(device), VaultNotices::new())
+    }
+
+    fn under(device: Device, notices: Arc<VaultNotices>) -> Arc<Self> {
         Arc::new(Self {
-            store,
+            device,
             told: Mutex::default(),
             notices,
             settled: Mutex::default(),
@@ -132,8 +144,8 @@ impl NotesIdentity {
     }
 
     pub(super) fn writer(&self, ctx: &IdentityCtx<'_>) -> Result<Arc<NotesWriter>, IdentityError> {
-        ctx.vault
-            .notes_writer(self.store.clone())
+        self.device
+            .notes_writer(ctx.vault)
             .map_err(|error| IdentityError::Other(error.to_string()))
     }
 
@@ -176,9 +188,9 @@ impl NotesIdentity {
     /// asked again, when the vault's callout types cannot be read: without them a callout
     /// writes out as another text, and a note that is the file would not look like it.
     fn converter(&self, ctx: &IdentityCtx<'_>) -> Result<Converter, IdentityError> {
-        let settings = ctx
-            .vault
-            .app_settings(self.store.clone())
+        let settings = self
+            .device
+            .app_settings(ctx.vault)
             .map_err(|error| IdentityError::Other(format!("app settings: {error}")))?;
         Ok(converter_of(&settings)?)
     }
@@ -434,7 +446,7 @@ impl NoteIdentity for NotesIdentity {
         let writer = self.writer(ctx)?;
         tags::edited(&writer, ctx.search, note_id, previous, file)?;
         aliases::edited(&writer, note_id, file)?;
-        properties::edited(&writer, ctx, self.store.clone(), note_id, previous, file)
+        properties::edited(&writer, ctx, &self.device, note_id, previous, file)
     }
 
     /// [`large::left`].

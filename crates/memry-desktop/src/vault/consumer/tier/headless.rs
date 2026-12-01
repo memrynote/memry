@@ -6,8 +6,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use memry_core::api::auth::LocalDevice;
 use memry_core::api::notes_write::NotesWriter;
-use memry_core::seams::secure_store::SecureStore;
 
 use super::VaultTier;
 use crate::notes::error::NotesError;
@@ -15,6 +15,7 @@ use crate::session::OpenVault;
 use crate::vault::app_move::finish_interrupted;
 use crate::vault::consumer::identity::{IdentityCtx, NoteIdentity};
 use crate::vault::consumer::rows::{Lane, Settle};
+use crate::vault::device::{Device, PublicKeyOnly};
 
 /// Where a note's new text goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,9 +33,19 @@ pub(crate) enum BodySink {
 }
 
 impl VaultTier {
-    /// A tier whose notes' text goes to their files alone ([`BodySink::File`]).
-    pub(crate) fn headless(store: Arc<dyn SecureStore>) -> Arc<Self> {
-        Self::built(store, BodySink::File)
+    /// A tier whose notes' text goes to their files alone ([`BodySink::File`]), written under
+    /// `device`, the public half of the app's device key. Its store holds no key.
+    pub(crate) fn headless(device: LocalDevice) -> Arc<Self> {
+        Self::built(
+            Arc::new(PublicKeyOnly),
+            Device::Public(device),
+            BodySink::File,
+        )
+    }
+
+    /// The device the tier's writes tick clocks under.
+    pub fn device(&self) -> &Device {
+        &self.device
     }
 
     pub(crate) fn body_sink(&self) -> BodySink {
@@ -54,7 +65,7 @@ impl VaultTier {
         self.rows.require_lock();
         let session = self.rows.open(&vault.path, vault.vault.clone())?;
         let opened = (|| {
-            let writer = vault.vault.notes_writer(self.store.clone())?;
+            let writer = self.device.notes_writer(&vault.vault)?;
             let identity = self.identity();
             let settle = foreign_settle(vault, writer.clone(), identity.clone());
             self.rows.on_foreign_write(session, settle);

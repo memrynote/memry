@@ -25,7 +25,7 @@ impl NotesIdentity {
         file: &Candidate<'_>,
         text: &NoteFile,
     ) -> Result<Adoption, IdentityError> {
-        let types = definition_types(ctx.root, ctx.vault, self.store.clone());
+        let types = definition_types(ctx.root, ctx.vault, &self.device);
         let values = file_values(text, &types);
         let names = aliases::of_new_file(text);
         let note = FileNote {
@@ -65,7 +65,7 @@ impl NotesIdentity {
         file: &Candidate<'_>,
         text: &NoteFile,
     ) -> Result<Adoption, IdentityError> {
-        let types = definition_types(ctx.root, ctx.vault, self.store.clone());
+        let types = definition_types(ctx.root, ctx.vault, &self.device);
         let values = file_values(text, &types);
         let names = aliases::of_new_file(text);
         let day = FileDay {
@@ -124,7 +124,7 @@ impl NotesIdentity {
             // (`owed_file_aliases`): a restart before the pass, or an outside edit of the body
             // alone before it, keeps the record's names, and the open reconcile writes them.
             owes_file = aliases::found(writer, id, text, matched);
-            properties::found(writer, ctx, self.store.clone(), id, text)?;
+            properties::found(writer, ctx, &self.device, id, text)?;
         }
         Ok(match self.adoption(adopted, ctx.root, file.path) {
             Adoption::Existing(id) if owes_file => Adoption::ExistingNewer(id),

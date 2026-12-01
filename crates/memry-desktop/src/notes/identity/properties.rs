@@ -3,16 +3,14 @@
 //! taken`: what the file changed since the record last took it, else only the keys the record
 //! lacks); this reads the file, the definitions' types and the index.
 
-use std::sync::Arc;
-
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::domain::property_values::indexed_value;
-use memry_core::seams::secure_store::SecureStore;
 use serde_json::{Map, Value};
 
 use super::SCOPE;
 use crate::notes::properties::{definition_types, file_values};
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
+use crate::vault::device::Device;
 use crate::vault::note_file::NoteFile;
 
 /// The tier named the file `id` for a record it matched, or a large file's note reads it as a
@@ -21,11 +19,11 @@ use crate::vault::note_file::NoteFile;
 pub(super) fn found(
     writer: &NotesWriter,
     ctx: &IdentityCtx<'_>,
-    store: Arc<dyn SecureStore>,
+    device: &Device,
     id: &str,
     file: &NoteFile,
 ) -> Result<(), IdentityError> {
-    taken(writer, ctx, store, id, None, file)
+    taken(writer, ctx, device, id, None, file)
 }
 
 /// An edit outside the app replaced the note's file, whose hash was `previous`. Without a
@@ -33,7 +31,7 @@ pub(super) fn found(
 pub(super) fn edited(
     writer: &NotesWriter,
     ctx: &IdentityCtx<'_>,
-    store: Arc<dyn SecureStore>,
+    device: &Device,
     note_id: &str,
     previous: &str,
     file: &NoteFile,
@@ -56,7 +54,7 @@ pub(super) fn edited(
         ),
         false => None,
     };
-    taken(writer, ctx, store, note_id, indexed, file)
+    taken(writer, ctx, device, note_id, indexed, file)
 }
 
 /// A frontmatter that does not parse, or is not a map, says nothing of the values: the record
@@ -64,12 +62,12 @@ pub(super) fn edited(
 fn taken(
     writer: &NotesWriter,
     ctx: &IdentityCtx<'_>,
-    store: Arc<dyn SecureStore>,
+    device: &Device,
     id: &str,
     indexed: Option<Map<String, Value>>,
     file: &NoteFile,
 ) -> Result<(), IdentityError> {
-    let types = definition_types(ctx.root, ctx.vault, store);
+    let types = definition_types(ctx.root, ctx.vault, device);
     let Some(after) = file_values(file, &types) else {
         tracing::info!(
             scope = SCOPE,
