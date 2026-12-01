@@ -601,12 +601,28 @@
       "duplicate": "Duplikovať",
       "insertTemplate": "Vložiť šablónu…",
       "moveTo": "Presunúť do…",
+      "moveToJournalDay": "Presunúť do dňa denníka…",
+      "cancelItem": "Zrušiť položku",
+      "restoreItem": "Obnoviť položku",
+      "canceledItem": "Zrušené",
+      "movedAsCopy": "Blok sa počas presunu zmenil, takže je teraz na oboch miestach.",
       "delete": "Odstrániť",
       "comment": "Komentovať",
       "moveDialog": {
         "title": "Presunúť blok do poznámky",
         "searchPlaceholder": "Hľadať poznámky…",
         "noResults": "Žiadne zodpovedajúce poznámky",
+        "failed": "Blok sa nepodarilo presunúť"
+      },
+      "moveToJournal": {
+        "title": "Presunúť do dňa denníka",
+        "today": "Dnes",
+        "tomorrow": "Zajtra",
+        "nextWeek": "Budúci týždeň",
+        "calendarLabel": "Vyberte deň",
+        "confirm": "Presunúť",
+        "alreadyHere": "Blok už je v tomto dni.",
+        "moved": "Presunuté do {day}",
         "failed": "Blok sa nepodarilo presunúť"
       }
     },

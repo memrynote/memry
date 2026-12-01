@@ -15,6 +15,11 @@ import MemryCore
 // (`filter:<id>`), with the names the edit sheet lists. Every list is one
 // question in a single `Tasks.views` call, which reads the vault once: a read
 // per list made a large vault's export seconds long.
+//
+// #4932. A tap the app has not applied yet is drawn over the vault with the
+// tap's own patch (`TasksSnapshot.toggling`), so a write made before the
+// action host applies it (the write when the vault opens, before its first
+// pull) does not undo what the widget drew.
 
 struct TasksWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.tasks, WidgetKind.taskProgress, WidgetKind.today]
@@ -75,6 +80,10 @@ struct TasksWidgetExporter: WidgetSnapshotExporter {
             for id in list.rows + list.done {
                 file.tasks[id] = table.row(id)
             }
+        }
+        for action in context.outbox.pending(now: context.now) where action.vaultId == file.vaultId
+            && context.now.timeIntervalSince(action.createdAt) <= WidgetOutbox.maxAge {
+            file = file.toggling(action.taskId, done: action.kind == .completeTask)
         }
         return file
     }

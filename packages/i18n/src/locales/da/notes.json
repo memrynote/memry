@@ -601,12 +601,28 @@
       "duplicate": "Duplikér",
       "insertTemplate": "Indsæt skabelon…",
       "moveTo": "Flyt til…",
+      "moveToJournalDay": "Flyt til journaldag…",
+      "cancelItem": "Annuller punkt",
+      "restoreItem": "Gendan punkt",
+      "canceledItem": "Annulleret",
+      "movedAsCopy": "Blokken ændrede sig under flytningen, så den findes nu begge steder.",
       "delete": "Slet",
       "comment": "Kommentér",
       "moveDialog": {
         "title": "Flyt blok til note",
         "searchPlaceholder": "Søg i noter…",
         "noResults": "Ingen matchende noter",
+        "failed": "Kunne ikke flytte blokken"
+      },
+      "moveToJournal": {
+        "title": "Flyt til journaldag",
+        "today": "I dag",
+        "tomorrow": "I morgen",
+        "nextWeek": "Næste uge",
+        "calendarLabel": "Vælg en dag",
+        "confirm": "Flyt",
+        "alreadyHere": "Blokken er allerede på denne dag.",
+        "moved": "Flyttet til {day}",
         "failed": "Kunne ikke flytte blokken"
       }
     },

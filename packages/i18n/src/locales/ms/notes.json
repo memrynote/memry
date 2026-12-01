@@ -601,12 +601,28 @@
       "duplicate": "Pendua",
       "insertTemplate": "Sisipkan templat…",
       "moveTo": "Alihkan ke…",
+      "moveToJournalDay": "Alih ke hari jurnal…",
+      "cancelItem": "Batalkan item",
+      "restoreItem": "Pulihkan item",
+      "canceledItem": "Dibatalkan",
+      "movedAsCopy": "Blok berubah semasa dialihkan, jadi kini ia berada di kedua-dua tempat.",
       "delete": "Padam",
       "comment": "Komen",
       "moveDialog": {
         "title": "Alihkan blok ke nota",
         "searchPlaceholder": "Cari nota…",
         "noResults": "Tiada nota yang sepadan",
+        "failed": "Tidak dapat mengalihkan blok"
+      },
+      "moveToJournal": {
+        "title": "Alih ke hari jurnal",
+        "today": "Hari ini",
+        "tomorrow": "Esok",
+        "nextWeek": "Minggu depan",
+        "calendarLabel": "Pilih hari",
+        "confirm": "Alihkan",
+        "alreadyHere": "Blok sudah berada pada hari ini.",
+        "moved": "Dialihkan ke {day}",
         "failed": "Tidak dapat mengalihkan blok"
       }
     },

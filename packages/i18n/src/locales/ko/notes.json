@@ -601,12 +601,28 @@
       "duplicate": "복제",
       "insertTemplate": "템플릿 삽입…",
       "moveTo": "이동…",
+      "moveToJournalDay": "저널 날짜로 이동…",
+      "cancelItem": "항목 취소",
+      "restoreItem": "항목 복원",
+      "canceledItem": "취소됨",
+      "movedAsCopy": "이동하는 동안 블록이 바뀌어 이제 두 곳에 모두 있습니다.",
       "delete": "삭제",
       "comment": "댓글",
       "moveDialog": {
         "title": "블록을 노트로 이동",
         "searchPlaceholder": "노트 검색…",
         "noResults": "일치하는 노트 없음",
+        "failed": "블록을 이동하지 못했습니다"
+      },
+      "moveToJournal": {
+        "title": "저널 날짜로 이동",
+        "today": "오늘",
+        "tomorrow": "내일",
+        "nextWeek": "다음 주",
+        "calendarLabel": "날짜 선택",
+        "confirm": "이동",
+        "alreadyHere": "블록이 이미 이 날짜에 있습니다.",
+        "moved": "{day}(으)로 이동함",
         "failed": "블록을 이동하지 못했습니다"
       }
     },

@@ -17,6 +17,7 @@ extension WidgetKind {
 /// The Tasks widget's configuration. `list` is a `TaskListSelection` id; an
 /// unset or unknown value is Today (see `QuickActionIntents.swift` for why
 /// parameters are strings). `showCompleted` (#4924) adds the done rows.
+/// `checkboxes` (#4932) makes a row's circle complete or reopen the task.
 struct TasksConfigurationIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Tasks"
     static let description = IntentDescription("Choose the list.")
@@ -26,6 +27,9 @@ struct TasksConfigurationIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "Show Completed", default: false)
     var showCompleted: Bool
+
+    @Parameter(title: "Checkboxes", default: true)
+    var checkboxes: Bool
 
     var selection: TaskListSelection { TaskListSelection(list) }
 }
@@ -45,6 +49,8 @@ struct TasksPage: Equatable {
     var scope: TaskListScope?
     /// #4924. The done rows follow the open ones under "Completed".
     var showCompleted = false
+    /// #4932. A row's circle completes or reopens its task.
+    var checkboxes = false
 
     /// The header's title: the tab's, or the project's or filter's name.
     var title: String { scope?.title ?? key.title }
@@ -127,18 +133,23 @@ enum TasksTimeline {
     static func timeline(
         _ list: TaskListSelection,
         showCompleted: Bool = false,
+        checkboxes: Bool = false,
         file: SnapshotRead<TasksSnapshot>,
         meta: SnapshotRead<WidgetMeta>,
         now: Date,
         zone: TimeZone = .current
     ) -> Timeline<TasksEntry> {
-        let first = entry(list, showCompleted: showCompleted, file: file, meta: meta, at: now, zone: zone)
+        let first = entry(
+            list, showCompleted: showCompleted, checkboxes: checkboxes, file: file, meta: meta, at: now, zone: zone
+        )
         // Only a list for today rolls over; the other states wait for the app.
         guard first.state.rollsOver, let days = file.value?.days else {
             return Timeline(entries: [first], policy: .never)
         }
         let later = midnights(after: now, days: days, zone: zone).map {
-            entry(list, showCompleted: showCompleted, file: file, meta: meta, at: $0, zone: zone)
+            entry(
+                list, showCompleted: showCompleted, checkboxes: checkboxes, file: file, meta: meta, at: $0, zone: zone
+            )
         }
         return Timeline(entries: [first] + later, policy: .never)
     }
@@ -147,6 +158,7 @@ enum TasksTimeline {
     static func entry(
         _ selection: TaskListSelection,
         showCompleted: Bool = false,
+        checkboxes: Bool = false,
         file: SnapshotRead<TasksSnapshot>,
         meta: SnapshotRead<WidgetMeta>,
         at date: Date,
@@ -192,7 +204,8 @@ enum TasksTimeline {
                 vaultId: file.vaultId,
                 showContent: meta.value?.showContent ?? false,
                 scope: scope,
-                showCompleted: showCompleted
+                showCompleted: showCompleted,
+                checkboxes: checkboxes
             ))
         case .empty, .noSnapshot: state = .noSnapshot
         case .stale: state = .stale

@@ -331,6 +331,51 @@ opens, even under a plain one. An older
 version of memrynote does not know plain checkboxes and turns them into tasks, as it does every
 checkbox.
 
+## Canceling a Checklist Item
+
+Sometimes an item on a list stops mattering, but you still want to see that it was there. Cancel it
+instead of deleting it: open the block menu (the handle beside the line) and choose **Cancel item**,
+or put the caret on the line and press `Cmd`+`Shift`+`X` (`Ctrl`+`Shift`+`X` on Windows and Linux).
+The shortcut uses the X key wherever your keyboard layout puts it, so it also works on layouts
+whose X key types another letter. The item stays in the list, struck through and greyed out, and
+is never turned into a task; a screen reader reads its checkbox as "Canceled". Canceling a ticked
+item clears its tick.
+
+To bring it back, choose **Restore item** from the same menu, press the shortcut again, or click its
+box. Undo also puts it back.
+
+In the file a canceled item carries a `{canceled}` marker, the same one memrynote on iPhone writes,
+so an item canceled on one device shows as canceled on the other after sync:
+
+```md
+- [ ] Old errand {canceled}
+- [ ] Passport {check} {canceled}
+```
+
+A restored item that is not a plain checkbox follows **Turn checklist items into tasks**, like any
+other checkbox. An older version of memrynote shows a canceled item as an open checkbox.
+
+## Moving a Block to Another Journal Day
+
+A checklist item you did not get to today can move to the day you will do it. Open the block menu
+of any block in a note or a journal day and choose **Move to journal day…**. A calendar opens
+beside the block:
+
+- **Today**, **Tomorrow** and **Next week** (seven days from today) move the block at once. The day
+  the block is already on is left out.
+- Or pick a day in the calendar and click **Move**. From a journal day the calendar starts on the
+  next day; from a note it starts on today. **Move** is off for the day the block is already on.
+
+The block goes to the end of that day's entry, with everything nested under it, its `{check}` and
+`{canceled}` markers, and its task lines. Tasks moved this way are linked to the new day. A day
+with no entry yet is created first from its journal template, so the block lands below the template.
+The block is added to the new day before it is removed from the old one: if the move fails, the
+block stays where it was. If you edit the block, or close its note, while the move is running, the
+block stays where it was too, the new day has the copy, and memrynote tells you so. A journal day
+open in another window shows the moved block right away, and anything you were typing there is
+kept above it. Blocks that hold an image or a file cannot be moved this way, as with
+**Move to…**.
+
 ## Deleting a Task You Wrote in a Note
 
 Deleting a task that came from a checklist line takes that line out of the note as well, so the note

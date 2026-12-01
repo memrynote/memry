@@ -601,12 +601,28 @@
       "duplicate": "Duplicera",
       "insertTemplate": "Infoga mall…",
       "moveTo": "Flytta till…",
+      "moveToJournalDay": "Flytta till journaldag…",
+      "cancelItem": "Avbryt punkt",
+      "restoreItem": "Återställ punkt",
+      "canceledItem": "Avbruten",
+      "movedAsCopy": "Blocket ändrades under flytten, så det finns nu på båda ställena.",
       "delete": "Radera",
       "comment": "Kommentera",
       "moveDialog": {
         "title": "Flytta block till anteckning",
         "searchPlaceholder": "Sök anteckningar…",
         "noResults": "Inga matchande anteckningar",
+        "failed": "Det gick inte att flytta blocket"
+      },
+      "moveToJournal": {
+        "title": "Flytta till journaldag",
+        "today": "Idag",
+        "tomorrow": "Imorgon",
+        "nextWeek": "Nästa vecka",
+        "calendarLabel": "Välj en dag",
+        "confirm": "Flytta",
+        "alreadyHere": "Blocket finns redan på den här dagen.",
+        "moved": "Flyttat till {day}",
         "failed": "Det gick inte att flytta blocket"
       }
     },
