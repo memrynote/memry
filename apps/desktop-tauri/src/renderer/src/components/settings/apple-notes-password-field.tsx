@@ -50,7 +50,10 @@ export function AppleNotesPasswordField({
     setError(null)
     try {
       const raw = await appleNotesService.checkUnlock({ sourcePath, password })
-      const verified = unwrapIpcResult(raw, t('import.dialog.appleNotes.password.checkError'))
+      const verified = unwrapIpcResult<AppleNotesCheckUnlockResult>(
+        raw,
+        t('import.dialog.appleNotes.password.checkError')
+      )
       setResult(verified)
       onPasswordChange(verified.unlocked > 0 ? password : null)
     } catch (err) {

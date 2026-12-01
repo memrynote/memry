@@ -12,6 +12,7 @@ import type {
   OneNoteAuthStatusResult,
   OneNoteImportOptionsInput,
   OneNoteNotebookDto,
+  OneNoteNotebooksResult,
   OneNoteSectionGroupDto
 } from '@memry/contracts/import-channels'
 import { Button } from '@/components/ui/button'
@@ -67,7 +68,10 @@ export function OneNoteImportPanel({ disabled, onStateChange }: OneNoteImportPan
     setIsLoadingNotebooks(true)
     setError(null)
     try {
-      const result = unwrap(await onenoteService.notebooks(), t('import.dialog.error'))
+      const result = unwrap<OneNoteNotebooksResult>(
+        await onenoteService.notebooks(),
+        t('import.dialog.error')
+      )
       if (!mountedRef.current) return
       setNotebooks(result.notebooks)
       // Preselect everything — the common case is "import my notebooks".
@@ -86,7 +90,7 @@ export function OneNoteImportPanel({ disabled, onStateChange }: OneNoteImportPan
       .status()
       .then((raw) => {
         if (!active) return
-        const result = unwrap(raw, t('import.dialog.error'))
+        const result = unwrap<OneNoteAuthStatusResult>(raw, t('import.dialog.error'))
         setStatus(result)
         if (result.connected) void loadNotebooks()
       })
@@ -124,7 +128,10 @@ export function OneNoteImportPanel({ disabled, onStateChange }: OneNoteImportPan
     setIsConnecting(true)
     setError(null)
     try {
-      const result = unwrap(await onenoteService.connect(), t('import.dialog.error'))
+      const result = unwrap<OneNoteAuthStatusResult>(
+        await onenoteService.connect(),
+        t('import.dialog.error')
+      )
       if (!mountedRef.current) return
       setStatus(result)
       void loadNotebooks()

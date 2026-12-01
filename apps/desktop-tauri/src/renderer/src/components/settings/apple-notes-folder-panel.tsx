@@ -71,7 +71,10 @@ export function AppleNotesFolderPanel({
         // A denied scan (macOS TCC) resolves as `{ success: false, error }`
         // rather than rejecting; unwrapped here so the handler's Full Disk
         // Access hint reaches the user instead of a property-access crash.
-        const result = unwrapIpcResult(raw, t('import.dialog.appleNotes.foldersError'))
+        const result = unwrapIpcResult<AppleNotesFoldersResult>(
+          raw,
+          t('import.dialog.appleNotes.foldersError')
+        )
         setTree(result)
         // Everything on by default — the common case is "import my notes".
         setSelected(new Set(allFolderIds(result)))
