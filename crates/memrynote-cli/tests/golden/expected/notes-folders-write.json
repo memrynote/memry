@@ -1,0 +1,346 @@
+{
+  "name": "notes-folders-write",
+  "steps": [
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "create",
+        "Alpha",
+        "--content",
+        "Hello [[World|there]] and **bold** words",
+        "--tag",
+        "Work",
+        "--tag",
+        "work",
+        "--tag",
+        "Home",
+        "--properties",
+        "{\"status\":\"draft\",\"n\":2}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"Hello [[World|there]] and **bold** words\\n\",\"tags\":[\"Work\",\"Home\"],\"properties\":{\"status\":\"draft\",\"n\":2},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":5,\"snippet\":\"Hello there and bold words\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "create",
+        "Beta",
+        "--folder",
+        "projects",
+        "--content",
+        "# Beta\n\n- one item"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id2>\",\n  \"path\": \"projects/Beta.md\",\n  \"title\": \"Beta\",\n  \"content\": \"# Beta\\n\\n- one item\\n\",\n  \"tags\": [],\n  \"properties\": {},\n  \"emoji\": null,\n  \"localOnly\": false,\n  \"createdAt\": \"<iso>\",\n  \"modifiedAt\": \"<iso>\",\n  \"journalDate\": null,\n  \"wordCount\": 5,\n  \"snippet\": \"Beta one item\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "get",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\n  \"id\": \"<id1>\",\n  \"path\": \"Alpha.md\",\n  \"title\": \"Alpha\",\n  \"content\": \"Hello [[World|there]] and **bold** words\\n\",\n  \"tags\": [\n    \"Work\",\n    \"Home\"\n  ],\n  \"properties\": {\n    \"status\": \"draft\",\n    \"n\": 2\n  },\n  \"emoji\": null,\n  \"localOnly\": false,\n  \"createdAt\": \"<iso>\",\n  \"modifiedAt\": \"<iso>\",\n  \"journalDate\": null,\n  \"wordCount\": 5,\n  \"snippet\": \"Hello there and bold words\"\n}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "get",
+        "notes/Alpha.md"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "get",
+        "nope"
+      ],
+      "exit": 0,
+      "stdout": "null\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "get"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note id or path\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"path\":\"projects/Beta.md\",\"title\":\"Beta\",\"content\":\"# Beta\\n\\n- one item\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":5,\"snippet\":\"Beta one item\"},{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"Hello [[World|there]] and **bold** words\\n\",\"tags\":[\"Work\",\"Home\"],\"properties\":{\"status\":\"draft\",\"n\":2},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":5,\"snippet\":\"Hello there and bold words\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "list",
+        "--folder",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"path\":\"projects/Beta.md\",\"title\":\"Beta\",\"content\":\"# Beta\\n\\n- one item\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":5,\"snippet\":\"Beta one item\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "list",
+        "--limit",
+        "1"
+      ],
+      "exit": 0,
+      "stdout": "[{\"id\":\"<id2>\",\"path\":\"projects/Beta.md\",\"title\":\"Beta\",\"content\":\"# Beta\\n\\n- one item\\n\",\"tags\":[],\"properties\":{},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":5,\"snippet\":\"Beta one item\"}]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "update",
+        "{a}",
+        "--append",
+        "more text"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"Hello [[World|there]] and **bold** words\\n\\nmore text\\n\",\"tags\":[\"Work\",\"Home\"],\"properties\":{\"status\":\"draft\",\"n\":2},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":7,\"snippet\":\"Hello there and bold words more text\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "update",
+        "{a}",
+        "--content",
+        "new body",
+        "--tag",
+        "Home",
+        "--tag",
+        "Extra",
+        "--properties",
+        "{\"status\":\"done\"}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Alpha.md\",\"title\":\"Alpha\",\"content\":\"new body\\n\",\"tags\":[\"Home\",\"Extra\"],\"properties\":{\"status\":\"done\"},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"new body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "update",
+        "nope",
+        "--content",
+        "x"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Note not found: nope\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "rename",
+        "{a}",
+        "Gamma"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"Gamma.md\",\"title\":\"Gamma\",\"content\":\"new body\\n\",\"tags\":[\"Home\",\"Extra\"],\"properties\":{\"status\":\"done\"},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"new body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "move",
+        "{a}",
+        "projects"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"projects/Gamma.md\",\"title\":\"Gamma\",\"content\":\"new body\\n\",\"tags\":[\"Home\",\"Extra\"],\"properties\":{\"status\":\"done\"},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"new body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "set-local-only",
+        "{a}"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"projects/Gamma.md\",\"title\":\"Gamma\",\"content\":\"new body\\n\",\"tags\":[\"Home\",\"Extra\"],\"properties\":{\"status\":\"done\"},\"emoji\":null,\"localOnly\":true,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"new body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "set-local-only",
+        "{a}",
+        "maybe"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "localOnly must be true or false\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "local-only-count"
+      ],
+      "exit": 0,
+      "stdout": "{\"count\":1}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "set-local-only",
+        "{a}",
+        "false"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"<id1>\",\"path\":\"projects/Gamma.md\",\"title\":\"Gamma\",\"content\":\"new body\\n\",\"tags\":[\"Home\",\"Extra\"],\"properties\":{\"status\":\"done\"},\"emoji\":null,\"localOnly\":false,\"createdAt\":\"<iso>\",\"modifiedAt\":\"<iso>\",\"journalDate\":null,\"wordCount\":2,\"snippet\":\"new body\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "delete",
+        "{a}"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a note\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "delete",
+        "{a}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "notes",
+        "delete",
+        "{a}",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":false}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "notes",
+        "create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing note title\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "create",
+        "archive/2026/"
+      ],
+      "exit": 0,
+      "stdout": "{\"path\":\"archive/2026\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "rename",
+        "archive/2026",
+        "archive/old"
+      ],
+      "exit": 0,
+      "stdout": "{\"path\":\"archive/old\"}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folders",
+        "list"
+      ],
+      "exit": 0,
+      "stdout": "[\n  {\n    \"path\": \"archive\"\n  },\n  {\n    \"path\": \"archive/old\"\n  },\n  {\n    \"path\": \"projects\"\n  }\n]\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folders",
+        "delete",
+        "archive"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Pass --yes to delete a folder\n"
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "delete",
+        "archive",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "--json",
+        "folders",
+        "delete",
+        "missing",
+        "--yes"
+      ],
+      "exit": 0,
+      "stdout": "{\"success\":true}\n",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "folders",
+        "create"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "Missing folder path\n"
+    }
+  ]
+}
