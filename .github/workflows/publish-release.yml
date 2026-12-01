@@ -321,6 +321,13 @@ jobs:
     # electron-rebuild fails. windows-2022 ships VS 2022, which node-gyp finds.
     runs-on: windows-2022
     timeout-minutes: 90
+    # Copy packages out of the pnpm store instead of hardlinking them. Some
+    # windows-2022 runners mount D: as ReFS, where realpathSync.native on a
+    # hardlinked node_modules file returns its D:\.pnpm-store path. Vite then
+    # resolves wxt/utils/* from the store, and the extension's `wxt prepare`
+    # postinstall fails the install.
+    env:
+      pnpm_config_package_import_method: copy
 
     steps:
       - name: Checkout
