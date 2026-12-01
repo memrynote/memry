@@ -54,6 +54,9 @@ use crate::telemetry::service::Service;
 const MAX_FILES: usize = 16;
 /// Larger than any pinned file (the audio weights are 189 MB).
 const MAX_FILE_SIZE: u64 = 2 << 30;
+/// The text group's weights, the file Electron's probe checks (`embeddingModelWeightsPath`,
+/// embeddings-constants.ts).
+const TEXT_WEIGHTS: &str = "onnx/model_q4.onnx_data";
 
 pub struct WorkerModel(Arc<Shared>);
 
@@ -181,6 +184,13 @@ impl ModelLoader for WorkerModel {
             shared: shared.clone(),
             recording: None,
         }))
+    }
+
+    fn downloaded(&self) -> bool {
+        let mut weights = self.0.cache.clone();
+        weights.extend(MODEL_REPO.split('/'));
+        weights.extend(TEXT_WEIGHTS.split('/'));
+        weights.is_file()
     }
 
     fn prepare_audio(&self, abort: &Abort) -> Result<(), String> {

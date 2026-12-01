@@ -113,8 +113,8 @@ fn the_model_status_counts_the_open_vaults_notes_with_a_vector() {
     assert_eq!(
         model_status(&f),
         json!({
-            "name": "EmbeddingGemma 2", "dimension": 256, "loaded": false, "loading": false,
-            "error": "Failed to load embedding model", "embeddingCount": 0
+            "name": "EmbeddingGemma 2", "dimension": 256, "loaded": false, "downloaded": false,
+            "loading": false, "error": "Failed to load embedding model", "embeddingCount": 0
         })
     );
 
@@ -124,8 +124,8 @@ fn the_model_status_counts_the_open_vaults_notes_with_a_vector() {
     assert_eq!(
         model_status(&f),
         json!({
-            "name": "EmbeddingGemma 2", "dimension": 256, "loaded": true, "loading": false,
-            "error": null, "embeddingCount": 1
+            "name": "EmbeddingGemma 2", "dimension": 256, "loaded": true, "downloaded": true,
+            "loading": false, "error": null, "embeddingCount": 1
         })
     );
 
