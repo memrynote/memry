@@ -114,6 +114,21 @@ struct NoteWidgetTests {
         #expect(NoteChoiceOptions.sections(file, matching: "plan").isEmpty)
     }
 
+    @Test("find matches Turkish dotted and dotless i in either case", arguments: [
+        ("Işık notları", "ışık"),
+        ("IŞIK", "ışık"),
+        ("ılık su", "ILIK"),
+        ("İstanbul", "istanbul")
+    ])
+    func findTurkish(title: String, find: String) {
+        var file = pinnedSnapshot
+        file.picker = NotesSnapshot.Picker(
+            favorites: [],
+            recent: [NotesSnapshot.Choice(id: "n1", title: title, emoji: nil)]
+        )
+        #expect(NoteChoiceOptions.sections(file, matching: find).map { $0.items.map(\.id) } == [["n1"]])
+    }
+
     @Test("each state draws its own card: unchosen, not loaded, ok, notPulled and missing")
     func states() throws {
         #expect(card(nil)?.message == "Choose a note")

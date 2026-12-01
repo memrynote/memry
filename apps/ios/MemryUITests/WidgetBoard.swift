@@ -127,7 +127,9 @@ struct WidgetBoard {
         tap(springboard.buttons["com.apple.springboardhome.application-shortcut-item.configure-widget"], "Edit Widget")
     }
 
-    /// Opens the option list of `parameter` in the open edit sheet.
+    /// Opens the option list of `parameter` in the open edit sheet. The row
+    /// must be unset: once it holds a choice, its button is labelled with the
+    /// chosen title instead of `parameter`.
     func showOptions(_ parameter: String) {
         tap(springboard.buttons[parameter], "the \(parameter) row")
     }

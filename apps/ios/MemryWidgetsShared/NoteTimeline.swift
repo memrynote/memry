@@ -57,13 +57,16 @@ struct NoteChoiceOptions: DynamicOptionsProvider {
 
     /// The picker's sections, each keeping the items whose shown title
     /// contains `find` ignoring case and diacritics. A nil or blank `find`
-    /// keeps every item.
+    /// keeps every item. Dotless `ı` counts as `i`, which neither option
+    /// folds, so Turkish `ışık` finds `IŞIK`.
     static func sections(_ file: NotesSnapshot?, matching find: String?) -> [NoteSourceOptions.Section] {
         guard let picker = file?.picker else { return [] }
-        let query = find?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let fold = { (text: String) in text.replacingOccurrences(of: "ı", with: "i") }
+        let query = fold(find?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         let items = { (choices: [NotesSnapshot.Choice]) in
             choices.map { NoteSourceOptions.Item(id: $0.id, title: NoteWidgetCopy.choiceTitle($0)) }.filter {
-                query.isEmpty || $0.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+                query.isEmpty || fold($0.title).range(of: query, options: options) != nil
             }
         }
         return [
