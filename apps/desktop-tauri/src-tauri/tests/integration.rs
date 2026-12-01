@@ -77,6 +77,8 @@ mod inbox_convert;
 mod inbox_crud;
 #[path = "inbox_file.rs"]
 mod inbox_file;
+#[path = "inbox_file_binary.rs"]
+mod inbox_file_binary;
 #[path = "inbox_link.rs"]
 mod inbox_link;
 #[path = "inbox_query.rs"]

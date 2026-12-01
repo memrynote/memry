@@ -535,6 +535,7 @@ mod embed;
 mod filed_note;
 mod filing;
 mod image;
+mod journal;
 mod link;
 mod link_file;
 mod queries;

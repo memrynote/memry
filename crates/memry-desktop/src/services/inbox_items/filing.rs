@@ -22,10 +22,9 @@
 //! filing.
 //!
 //! A file capture (image, voice, pdf, video) becomes a note as a text one when it is filed as a
-//! new note (`convertToNote` has no file branch). Filed into a folder, desktop moves its file
-//! there, and that port is the next stage: it answers `success: false` and stays as it is.
+//! new note (`convertToNote` has no file branch). Filed into a folder, its file is copied there
+//! and no note is made ([`super::link_file`]).
 
-use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use chrono::Local;
@@ -35,8 +34,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::batch::{BulkWritten, each, refused};
-use super::crud::{Written, Wrote, is_minted, message};
-use super::embed::Embedded;
+use super::crud::{Written, Wrote, message};
+use super::journal::{
+    Journaled, drop_journal, fresh_journal, journal_dir, read_journal, write_journal,
+};
 use super::{InboxItems, filed_note, units};
 use crate::notes::create::NewNoteFile;
 use crate::notes::error::NotesError;
@@ -44,23 +45,9 @@ use crate::notes::folders::on_disk;
 use crate::notes::read;
 use crate::notes::service::NotesService;
 use crate::session::OpenVault;
-use crate::vault::fs_atomic::atomic_write;
 
 /// The folder `handleFileAllStale` files into.
 pub const STALE_FOLDER: &str = "Unsorted";
-/// Compat contract: `.memry/inbox-filing/<capture id>.json` is a vault file other builds meet.
-/// It holds `{"noteId", "folder", "tags"}`, and since the link filing `"capture"` and, for a
-/// link filing, `"entry"`, `"linked"` and later `"pending"` ([`Journaled`]); an embed filing
-/// writes `"noteId"` (the note that owns the image), `"embedded"`, `"linked"` and `"pending"`,
-/// with no `folder`, so no filing takes it for a note it made; a file capture's link filing adds
-/// `"file"` to a link filing's fields, with `"noteId"` the first target and no `tags`. Fields are only ever added. A reader tolerates unknown fields, a journal without `folder`, `tags` or `capture`
-/// matches no target, so a retry makes a fresh note, and a link journal without `pending` takes
-/// a target holding `entry` as linked. It is
-/// device-local: never synced or exported, and skipped by Electron's watcher and the Tauri vault
-/// walk, which leave dot folders alone. The filing that wrote it deletes it once the capture is
-/// marked filed; archiving or deleting the capture, or a filing that finds it filed, deletes a
-/// journal a crash left behind.
-const JOURNAL_DIR: [&str; 2] = [".memry", "inbox-filing"];
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// One filing at a time: `inbox:file` and a bulk filing of the same capture would otherwise
@@ -172,79 +159,6 @@ pub fn check_bulk_file(input: &BulkFileInput) -> Result<(), String> {
     check_tags(input.tags.as_deref().unwrap_or_default())
 }
 
-/// `.memry/inbox-filing/<id>.json`, only through real folders inside the vault: a link there
-/// may lead out of it, which the vault config and activity refuse too. `Ok(None)` for an id
-/// outside the minted alphabet, or a missing folder when `create` is false.
-fn journal_path(vault: &Path, id: &str, create: bool) -> std::io::Result<Option<PathBuf>> {
-    if !is_minted(id) {
-        return Ok(None);
-    }
-    Ok(journal_dir(vault, create)?.map(|dir| dir.join(format!("{id}.json"))))
-}
-
-/// `.memry/inbox-filing`, as [`journal_path`] reaches it.
-fn journal_dir(vault: &Path, create: bool) -> std::io::Result<Option<PathBuf>> {
-    let mut dir = vault.to_path_buf();
-    for part in JOURNAL_DIR {
-        dir.push(part);
-        match std::fs::symlink_metadata(&dir) {
-            Ok(meta) if meta.is_dir() => {}
-            Ok(_) => {
-                return Err(std::io::Error::other(format!(
-                    "the vault's {part} is not a folder"
-                )));
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound && create => {
-                std::fs::create_dir(&dir)?;
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(Some(dir))
-}
-
-/// The note a filing made for a capture before it was marked filed, and the target it was for.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Journaled {
-    pub(super) note_id: String,
-    #[serde(default)]
-    pub(super) folder: Option<String>,
-    #[serde(default)]
-    pub(super) tags: Option<Vec<String>>,
-    /// The capture the note was made from ([`capture_print`]): a capture edited since makes a
-    /// fresh note.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) capture: Option<String>,
-    /// A link filing's line in each target note (`generateInboxCaptureEntry`), kept so a retry
-    /// adds the same line and finds it where it landed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) entry: Option<String>,
-    /// The target notes that hold `entry`, in the order they took it.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(super) linked: Vec<String>,
-    /// The last target an edit adding `entry` began on, with the copies of `entry` it held
-    /// then. Written with `entry` before the first edit and replaced before each next one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) pending: Option<Pending>,
-    /// An embed filing's saved image ([`Embedded`]); `note_id` is the note that owns it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) embedded: Option<Embedded>,
-    /// A file capture's link filing: its copy, vault-relative; `note_id` is the first target.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(super) file: Option<String>,
-}
-
-/// A target note a link filing's edit began on: a retry finds the line added only when the
-/// note holds more than `copies` copies of it, since an equal capture's line may be there.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct Pending {
-    pub(super) note_id: String,
-    pub(super) copies: usize,
-}
-
 /// What a filed capture's note is made from, as a hash: its type, text, source, files,
 /// metadata and tags.
 fn capture_print(item: &InboxItemRecord) -> String {
@@ -260,62 +174,6 @@ fn capture_print(item: &InboxItemRecord) -> String {
         item.tags,
     ]);
     hex::encode(Sha256::digest(made_from.to_string().as_bytes()))
-}
-
-pub(super) fn read_journal(vault: &Path, id: &str) -> Option<Journaled> {
-    let path = match journal_path(vault, id, false) {
-        Ok(path) => path?,
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filing journal is unreachable");
-            return None;
-        }
-    };
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filing journal is unreadable");
-            return None;
-        }
-    };
-    match serde_json::from_slice::<Journaled>(&bytes) {
-        Ok(journaled) => Some(journaled),
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filing journal does not parse");
-            None
-        }
-    }
-}
-
-pub(super) fn write_journal(
-    vault: &Path,
-    id: &str,
-    journaled: &Journaled,
-) -> Result<(), NotesError> {
-    let Some(path) = journal_path(vault, id, true)? else {
-        return Ok(());
-    };
-    let bytes = serde_json::to_vec(journaled).map_err(std::io::Error::other)?;
-    atomic_write(&path, &bytes).map_err(|error| NotesError::Io(std::io::Error::other(error)))
-}
-
-/// Deletes the capture's journal, once it is filed, archived or deleted.
-pub(super) fn drop_journal(vault: &Path, id: &str) {
-    let path = match journal_path(vault, id, false) {
-        Ok(Some(path)) => path,
-        Ok(None) => return,
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filing journal is unreachable");
-            return;
-        }
-    };
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            tracing::warn!(scope = "Inbox", %error, "a filed capture's journal stays on disk");
-        }
-    }
 }
 
 /// `[...new Set([...existing, ...tags, 'inbox'])]`.
@@ -413,7 +271,7 @@ impl InboxItems {
             folder: Some(folder.to_owned()),
             tags: Some(tags.to_vec()),
             capture: Some(capture_print(item)),
-            ..Journaled::default()
+            ..fresh_journal(&self.vault, &item.id)
         };
         let created = notes.create_reserving(open, note, &mut |note_id| {
             note_id.clone_into(&mut journaled.note_id);
@@ -490,8 +348,21 @@ impl InboxItems {
             Ok(item) => item,
             Err(error) => return refused(error),
         };
-        if item.is_binary && matches!(target, FileTarget::Folder { .. }) {
-            return refused("Filing a file capture is not available yet".to_owned());
+        if let (true, FileTarget::Folder { path, .. }) = (item.is_binary, &target) {
+            return match self.file_binary(notes, open, &item, path) {
+                Ok((filed_to, wrote)) => Written {
+                    // No `noteId`: no note is made.
+                    response: FileResponse {
+                        success: true,
+                        filed_to: Some(filed_to),
+                        note_id: None,
+                        error: None,
+                        fell_back_to_link: None,
+                    },
+                    wrote: Some(wrote),
+                },
+                Err(error) => refused(error),
+            };
         }
         let action = match target {
             FileTarget::Folder { .. } => "folder",

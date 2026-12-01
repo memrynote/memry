@@ -1,22 +1,24 @@
-//! Filing a file capture (image, voice, pdf, video) into notes as a link (`linkBinaryToNotes`,
-//! `inbox/filing.ts:1296`), reached through `inbox:file` with a `note` destination, and as the
-//! fallback of an embed the attachment store refuses (`filing.ts:1326-1332`).
+//! Filing a file capture (image, voice, pdf, video): into notes as a link (`linkBinaryToNotes`,
+//! `inbox/filing.ts:1296`), reached through `inbox:file` with a `note` destination and as the
+//! fallback of an embed the attachment store refuses (`filing.ts:1326-1332`), or into a folder
+//! (`fileBinaryToFolder`, `filing.ts:651`).
 //!
-//! The capture's file is copied into the filing's folder, else the first target note's folder
-//! (`filing.ts:1337-1347`), under its filed name (`getFiledBinaryFilename`) or the first free
-//! `<name>-<n>.<ext>` (`getUniqueFilePath`). The copy never replaces a file. Every target gains
-//! `- [[<name without extension>]] *(date)*` right under its `## Inbox Captures` heading, or
-//! under a new one at the end of its body, through the notes service's app edit as a text
-//! capture's line ([`super::link`]). Then the capture is marked filed as `linked` to the copy
-//! and its inbox files go. The vault watcher finds the copy as it finds any file added to the
-//! vault: it indexes it as a file note and queues its upload.
+//! A link filing copies the capture's file into the filing's folder, else the first target
+//! note's folder (`filing.ts:1337-1347`); a folder filing copies it into that folder and makes
+//! no note. The copy takes its filed name (`getFiledBinaryFilename`) or the first free
+//! `<name>-<n>.<ext>` (`getUniqueFilePath`), and never replaces a file. A link filing's every
+//! target gains `- [[<name without extension>]] *(date)*` right under its `## Inbox Captures`
+//! heading, or under a new one at the end of its body, through the notes service's app edit as
+//! a text capture's line ([`super::link`]). Then the capture is marked filed, as `linked` or
+//! `folder`, to the copy and its inbox files go. The vault watcher finds the copy as it finds
+//! any file added to the vault: it indexes it as a file note and queues its upload.
 //!
-//! A crash can fall between any two steps. The copy and its line are journaled right after the
-//! copy, so a retry into the same first target and folder links that copy rather than making
-//! another, and skips the targets that took the line, as a link filing does. A crash between the
-//! copy and the journal leaves a second copy at the next free name. Electron moved the file
-//! before it edited the targets; this copies it and removes the inbox file once filed, so a
-//! crash never leaves the capture without its file.
+//! A crash can fall between any two steps. The copy (and a link filing's line) is journaled
+//! right after the copy, so a retry into the same folder takes that copy rather than making
+//! another, and a link filing skips the targets that took the line. A crash between the copy
+//! and the journal leaves a second copy at the next free name. Electron moved the file before
+//! it edited the targets; this copies it and removes the inbox file once filed, so a crash
+//! never leaves the capture without its file.
 //!
 //! Two differences from Electron: the copy carries no tags (Electron wrote the filing's tags to
 //! its local index only, never synced), and a capture whose blob is already on the server is
@@ -30,9 +32,10 @@ use memry_core::api::inbox_records::InboxItemRecord;
 use super::InboxItems;
 use super::crud::{Wrote, message, remove_files};
 use super::embed::{filed_binary_filename, inbox_file, stem};
-use super::filing::{Journaled, drop_journal, read_journal, write_journal};
+use super::journal::{Journaled, drop_journal, fresh_journal, read_journal, write_journal};
 use super::link::Lines;
 use crate::attachments::extension;
+use crate::locks::Locks;
 use crate::notes::folders::{on_disk, vault_folder};
 use crate::notes::import_files::MAX_CANDIDATES;
 use crate::notes::service::NotesService;
@@ -60,20 +63,12 @@ impl InboxItems {
                 .rsplit_once('/')
                 .map_or("", |(dir, _)| dir)
                 .to_owned(),
-            folder => {
-                // `ensureFolderExists`.
-                if !on_disk(open, folder).map_err(|e| e.to_string())?.is_dir() {
-                    notes
-                        .create_folder(open, folder)
-                        .map_err(|e| e.to_string())?;
-                }
-                vault_folder(&open.path, folder).map_err(|e| e.to_string())?
-            }
+            folder => ensured(notes, open, folder)?,
         };
         let owner = &target_ids[0];
+        // A retry with another first target in the same folder takes the copy and its line too.
         let kept = read_journal(&self.vault, &item.id).filter(|journaled| {
-            &journaled.note_id == owner
-                && journaled.folder.as_deref() == Some(folder.as_str())
+            journaled.folder.as_deref() == Some(folder.as_str())
                 && journaled.entry.is_some()
                 && journaled
                     .file
@@ -94,7 +89,7 @@ impl InboxItems {
                     folder: Some(folder.clone()),
                     entry: Some(entry),
                     file: Some(file),
-                    ..Journaled::default()
+                    ..fresh_journal(&self.vault, &item.id)
                 };
                 write_journal(&self.vault, &item.id, &journaled).map_err(|e| e.to_string())?;
                 journaled
@@ -139,6 +134,77 @@ impl InboxItems {
             filed_action: "linked".to_owned(),
         })
     }
+}
+
+impl InboxItems {
+    /// `fileBinaryToFolder` of the file capture `item` into `folder` (`""`: the vault root):
+    /// its file copied there, filed as `folder` to the copy. Answers the copy's path and the
+    /// filing to publish, or the error to answer.
+    pub(super) fn file_binary(
+        &self,
+        notes: &NotesService,
+        open: &OpenVault,
+        item: &InboxItemRecord,
+        folder: &str,
+    ) -> Result<(String, Wrote), String> {
+        let source = inbox_file(&item.id, item.attachment_path.as_deref())
+            .ok_or_else(|| "No attachment found for this item".to_owned())?;
+        // `assertFolderWritable`, before anything is copied.
+        Locks::of(open)
+            .refuse_folder(folder)
+            .map_err(|e| e.to_string())?;
+        let folder = match folder {
+            "" => String::new(),
+            folder => ensured(notes, open, folder)?,
+        };
+        // A copy a crashed filing of this capture left in this folder, a link filing's too.
+        let kept = read_journal(&self.vault, &item.id)
+            .filter(|journaled| journaled.folder.as_deref() == Some(folder.as_str()))
+            .and_then(|journaled| journaled.file)
+            .filter(|file| self.vault.join(file).is_file());
+        let file = match kept {
+            Some(file) => file,
+            None => {
+                let name = filed_binary_filename(item, &Local::now());
+                let file = copy_free(&self.vault, &self.vault.join(source), &folder, &name)?;
+                let journaled = Journaled {
+                    folder: Some(folder),
+                    file: Some(file.clone()),
+                    ..fresh_journal(&self.vault, &item.id)
+                };
+                write_journal(&self.vault, &item.id, &journaled).map_err(|e| e.to_string())?;
+                file
+            }
+        };
+        let filed = self
+            .inbox
+            .mark_filed(item.id.clone(), file.clone(), "folder".to_owned());
+        if let Err(error) = filed {
+            // The journal keeps the copy, so filing again files it.
+            tracing::warn!(scope = "Inbox", %error, "a file was copied but it is not filed");
+            return Err(message(&error));
+        }
+        drop_journal(&self.vault, &item.id);
+        remove_files(&self.vault, &item.id);
+        self.reindex(&item.id);
+        tracing::info!(scope = "Inbox", "filed a file capture into a folder");
+        let wrote = Wrote::Filed {
+            id: item.id.clone(),
+            filed_to: file.clone(),
+            filed_action: "folder".to_owned(),
+        };
+        Ok((file, wrote))
+    }
+}
+
+/// `ensureFolderExists` of the vault folder `folder`; its plain spelling.
+fn ensured(notes: &NotesService, open: &OpenVault, folder: &str) -> Result<String, String> {
+    if !on_disk(open, folder).map_err(|e| e.to_string())?.is_dir() {
+        notes
+            .create_folder(open, folder)
+            .map_err(|e| e.to_string())?;
+    }
+    vault_folder(&open.path, folder).map_err(|e| e.to_string())
 }
 
 /// Copies `source` into `folder` as `name`, else the first free `<stem>-<n>.<ext>`
