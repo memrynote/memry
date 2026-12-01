@@ -52,7 +52,8 @@ pub const STALE_FOLDER: &str = "Unsorted";
 /// It holds `{"noteId", "folder", "tags"}`, and since the link filing `"capture"` and, for a
 /// link filing, `"entry"`, `"linked"` and later `"pending"` ([`Journaled`]); an embed filing
 /// writes `"noteId"` (the note that owns the image), `"embedded"`, `"linked"` and `"pending"`,
-/// with no `folder`, so no filing takes it for a note it made. Fields are only ever added. A reader tolerates unknown fields, a journal without `folder`, `tags` or `capture`
+/// with no `folder`, so no filing takes it for a note it made; a file capture's link filing adds
+/// `"file"` to a link filing's fields, with `"noteId"` the first target and no `tags`. Fields are only ever added. A reader tolerates unknown fields, a journal without `folder`, `tags` or `capture`
 /// matches no target, so a retry makes a fresh note, and a link journal without `pending` takes
 /// a target holding `entry` as linked. It is
 /// device-local: never synced or exported, and skipped by Electron's watcher and the Tauri vault
@@ -74,7 +75,7 @@ pub(super) fn one_filing() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// `FileResponse`: `filedTo` is `null` on a refusal.
+/// `FileResponse`: `filedTo` is `null` on a refusal; `fellBackToLink` only `true` or absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FileResponse {
@@ -86,6 +87,9 @@ pub struct FileResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub fell_back_to_link: Option<bool>,
 }
 
 impl FileResponse {
@@ -95,6 +99,7 @@ impl FileResponse {
             filed_to: None,
             note_id: None,
             error: Some(error.into()),
+            fell_back_to_link: None,
         }
     }
 }
@@ -226,6 +231,9 @@ pub(super) struct Journaled {
     /// An embed filing's saved image ([`Embedded`]); `note_id` is the note that owns it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) embedded: Option<Embedded>,
+    /// A file capture's link filing: its copy, vault-relative; `note_id` is the first target.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) file: Option<String>,
 }
 
 /// A target note a link filing's edit began on: a retry finds the line added only when the
@@ -517,6 +525,7 @@ impl InboxItems {
                 filed_to: Some(path.clone()),
                 note_id: Some(note_id),
                 error: None,
+                fell_back_to_link: None,
             },
             wrote: Some(Wrote::Filed {
                 id,
