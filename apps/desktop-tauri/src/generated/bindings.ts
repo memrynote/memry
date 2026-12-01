@@ -187,6 +187,20 @@ export const commands = {
 	calendarSubscribeIcs: (input: IcsSubscribeInput) => __TAURI_INVOKE<IcsMutationView>("calendar_subscribe_ics", { input }),
 	/**  `calendar:unsubscribe-ics`. */
 	calendarUnsubscribeIcs: (input: IcsSourceInput) => __TAURI_INVOKE<IcsMutationView>("calendar_unsubscribe_ics", { input }),
+	/**
+	 *  `calendar:get-provider-status` (`buildProviderStatus`), with the provider's capabilities when
+	 *  `includeCapabilities` asks and this OS offers it.
+	 */
+	calendarGetProviderStatus: (input: ProviderRequestInput) => __TAURI_INVOKE<ProviderStatus>("calendar_get_provider_status", { input }),
+	/**
+	 *  `calendar:list-provider-calendars`: CalDAV's writable calendars, Google's live list, and an
+	 *  empty list for any other provider.
+	 */
+	calendarListProviderCalendars: (input: ProviderCalendarsInput) => __TAURI_INVOKE<ProviderCalendars>("calendar_list_provider_calendars", { input }),
+	/**  `calendar:list-providers`: every provider this OS offers, in registration order. */
+	calendarListProviders: () => __TAURI_INVOKE<ProvidersView>("calendar_list_providers"),
+	/**  `calendar:set-default-provider-calendar` ([`provider_calendars::set_default`]). */
+	calendarSetDefaultProviderCalendar: (input: SetDefaultProviderInput) => __TAURI_INVOKE<SetDefaultView>("calendar_set_default_provider_calendar", { input }),
 	/**  `calendar:check-provider-writer-compat`. */
 	calendarCheckProviderWriterCompat: (input: WriterCompatInput) => __TAURI_INVOKE<WriterCompat>("calendar_check_provider_writer_compat", { input }),
 	/**  `calendar:connect-provider`. */
@@ -2002,6 +2016,9 @@ export type AuthFirstDevice = {
 	deviceId: string | null,
 };
 
+/**  `CalendarProviderAuthFlow`. */
+export type AuthFlow = "oauth2" | "basic" | "url" | "os-permission";
+
 export type AuthOAuthRetried = {
 	browserOpened: boolean,
 };
@@ -2811,6 +2828,21 @@ export type CanvasView = {
 	sha256: string | null,
 	unreadable?: boolean | null,
 } & CanvasSummaryView;
+
+/**  `CalendarProviderCapabilities`, its fields in the table's order. */
+export type Capabilities = {
+	supportsWrite: boolean,
+	supportsCreateCalendar: boolean,
+	supportsPush: boolean,
+	supportsMultiAccount: boolean,
+	requiresMemryAccount: boolean,
+	mirrorScope: Scope,
+	sourceScope: Scope,
+	platforms?: Platform[] | null,
+	incrementalMode: IncrementalMode,
+	authFlow: AuthFlow,
+	pollIntervalMs?: number | null,
+};
 
 /**  A caption button's rectangle in client coordinates, physical pixels. */
 export type CaptionRect = {
@@ -4243,6 +4275,9 @@ export type InboxUpdatedEvent = {
 	changes: InboxItemChanges,
 };
 
+/**  `CalendarProviderIncrementalMode`, the modes a shipped provider uses. */
+export type IncrementalMode = "sync-token" | "sync-collection" | "conditional-get" | "full";
+
 export type InheritedFieldsView = {
 	from: string,
 	fields: ResolvedFieldView[],
@@ -5266,6 +5301,9 @@ export type PlanChangeTarget = {
 
 export type PlanChangeTiming = "immediate" | "next_billing_period";
 
+/**  `CalendarProviderPlatform`: the `process.platform` values the app ships on. */
+export type Platform = "darwin" | "win32" | "linux";
+
 /**
  *  `no-billing-customer` is a `409`: the server has no billing customer for the account (never
  *  paid, webhook pending).
@@ -5646,12 +5684,40 @@ export type PropertyValueView = {
 	type: string,
 };
 
+/**  `ProviderCalendarDescriptorRecord`. */
+export type ProviderCalendar = {
+	id: string,
+	title: string,
+	timezone: string | null,
+	color: string | null,
+	isPrimary: boolean,
+};
+
+/**  `ListProviderCalendarsResponse`. */
+export type ProviderCalendars = {
+	provider: string,
+	calendars: ProviderCalendar[],
+	primary: ProviderCalendar | null,
+	currentDefaultId: string | null,
+};
+
+/**  `ListProviderCalendarsSchema`. */
+export type ProviderCalendarsInput = {
+	provider: string,
+};
+
 /**  `CalendarProviderConnectionSchema`. */
 export type ProviderConnectionInput = {
 	kind: "url",
 } & UrlConnectionInput | {
 	kind: "basic",
 } & BasicConnectionInput;
+
+/**  `CalendarProviderDescriptor`. */
+export type ProviderDescriptor = {
+	id: string,
+	capabilities: Capabilities,
+};
 
 /**  `CalendarProviderMutationResponse`. */
 export type ProviderMutationView = {
@@ -5671,15 +5737,21 @@ export type ProviderRequestInput = {
 	includeCapabilities?: boolean | null,
 };
 
-/**  `CalendarProviderStatus`, without `capabilities` (only `get-provider-status` attaches them). */
+/**  `CalendarProviderStatus`. Only `get-provider-status` attaches `capabilities`, on request. */
 export type ProviderStatus = {
 	provider: string,
+	capabilities?: Capabilities | null,
 	connected: boolean,
 	hasLocalAuth: boolean,
 	account: StatusAccount | null,
 	accounts: AccountStatus[],
 	calendars: CalendarCounts,
 	lastSyncedAt: string | null,
+};
+
+/**  `ListCalendarProvidersResponse`. */
+export type ProvidersView = {
+	providers: ProviderDescriptor[],
 };
 
 /**  `QuarantinedItemInfo`. */
@@ -6276,6 +6348,9 @@ export type SavedViewsView = {
 	fieldColumns: string[] | null,
 };
 
+/**  `CalendarProviderScope`. */
+export type Scope = "synced" | "device";
+
 /**  `SearchObjectsSchema`. */
 export type SearchObjectsInput = {
 	query: string,
@@ -6412,6 +6487,20 @@ export type SessionExpiredReason = "refresh_rejected";
 
 /**  What a set-cover call came to: `HomePageSetCoverResult`. */
 export type SetCoverOutcome = { status: "saved"; page: HomePageView } | { status: "failed"; reason: CoverFailure };
+
+/**  `SetDefaultProviderCalendarSchema`. */
+export type SetDefaultProviderInput = {
+	provider: string,
+	calendarId: string | null,
+	/**  The schema's default is `true`. */
+	markOnboardingComplete?: boolean | null,
+};
+
+/**  `SetDefaultProviderCalendarResponse`. */
+export type SetDefaultView = {
+	success: boolean,
+	error?: string | null,
+};
 
 /**
  *  A set's or a merge's answer (`SetPropertiesResponse` on success): the values as stored, and

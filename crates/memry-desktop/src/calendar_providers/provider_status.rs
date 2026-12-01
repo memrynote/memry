@@ -8,6 +8,7 @@ use memry_core::api::calendar_records::CalendarSourceRecord;
 use serde::Serialize;
 use serde_json::Value;
 
+use super::capabilities::Capabilities;
 use crate::calendar::views::{CalendarSourceKind, CalendarSourceSyncStatus, CalendarSourceView};
 
 /// `CalendarProviderAccountConnectionStatus` (`disconnected` is never built, as in Electron).
@@ -65,11 +66,14 @@ pub struct CalendarCounts {
     pub memry_managed: u32,
 }
 
-/// `CalendarProviderStatus`, without `capabilities` (only `get-provider-status` attaches them).
+/// `CalendarProviderStatus`. Only `get-provider-status` attaches `capabilities`, on request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderStatus {
     pub provider: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub capabilities: Option<Capabilities>,
     pub connected: bool,
     pub has_local_auth: bool,
     pub account: Option<StatusAccount>,
@@ -173,6 +177,7 @@ pub fn build(
         .map(str::to_owned);
     ProviderStatus {
         provider: provider.to_owned(),
+        capabilities: None,
         connected: !accounts.is_empty(),
         has_local_auth,
         account: accounts.first().map(|s| StatusAccount {

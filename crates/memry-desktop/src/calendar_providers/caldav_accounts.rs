@@ -8,6 +8,7 @@
 //! The first sync after connect and the device-local auth-failure marker belong to the sync pass
 //! (29e2), its only writer.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use memry_core::api::auth::ensure_device_identity;
@@ -17,14 +18,16 @@ use memry_core::api::errors::{AuthError, StorageError};
 use memry_core::domain::calendar_items::providers::CALDAV;
 use memry_core::domain::calendar_items::providers::caldav::{account_id, normalize_server_url};
 use memry_core::seams::secure_store::SecureStore;
+use serde_json::Value;
 use url::Url;
 use zeroize::Zeroizing;
 
 use super::caldav_discover::{self, AccountInfo, ConnectCode, classify};
-use super::caldav_sync::CaldavSync;
+use super::caldav_sync::{CaldavSync, SyncError};
 use super::caldav_transport::CaldavHttp;
 use super::credentials::{CredentialError, ProviderCredentials, SecretKind};
 use super::google_sync::OnCalendarChanged;
+use super::provider_calendars::{self, ProviderCalendars};
 use super::provider_status::{self, ProviderStatus};
 use super::writer_compat::{self, AccountDevices};
 use crate::error::{CoreError, FailureKind};
@@ -391,6 +394,45 @@ impl CaldavAccounts {
             provider_status::build(&provider, &sources, local_auth)
         })
         .await
+    }
+
+    /// `caldavCalendarProvider.listCalendars` ([`provider_calendars::caldav`]). An account takes
+    /// writes while this device holds its password and the server has not refused it
+    /// (`hasCaldavLocalAuth`).
+    pub async fn writable_calendars(
+        &self,
+        open: &OpenVault,
+    ) -> Result<ProviderCalendars, CaldavError> {
+        let calendar = self.calendar(open).await?;
+        let refused = self
+            .sync
+            .auth_failures(open)
+            .await
+            .map_err(|error| match error {
+                SyncError::Storage(error) => CaldavError::Storage(error),
+                SyncError::Auth(error) => CaldavError::Auth(error),
+                other => CaldavError::Task(other.to_string()),
+            })?;
+        let credentials = self.credentials.clone();
+        blocking(move || {
+            let sources = calendar.sources()?;
+            let writable = sources
+                .iter()
+                .filter(|s| s.provider == CALDAV && s.kind == "account")
+                .filter_map(|s| s.account_id.clone())
+                .filter(|account| {
+                    refused.get(account) != Some(&Value::Bool(true))
+                        && has_password(&credentials, account)
+                })
+                .collect::<HashSet<_>>();
+            let default_target = calendar.default_target()?;
+            Ok(provider_calendars::caldav(
+                &sources,
+                &writable,
+                default_target,
+            ))
+        })
+        .await?
     }
 
     /// The calendar under this device's identity, minted on a device that never signed in, as

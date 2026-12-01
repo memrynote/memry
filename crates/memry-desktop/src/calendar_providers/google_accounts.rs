@@ -235,6 +235,20 @@ impl GoogleAccounts {
         Ok(provider_status::build(PROVIDER, &sources, Some(&has_token)))
     }
 
+    /// The calendar list of the default account (`resolveDefaultGoogleAccountId`, the first live
+    /// account), live from Google; `None` with no account.
+    pub async fn default_account_calendars(
+        &self,
+        open: &OpenVault,
+    ) -> Result<Option<Vec<CalendarDescriptor>>, GoogleAccountError> {
+        let calendar = self.calendar(open).await?;
+        let Some(account) = self.account_ids(&calendar).await?.into_iter().next() else {
+            return Ok(None);
+        };
+        let client = GoogleCalendarClient::new(self.auth.clone(), &account)?;
+        Ok(Some(client.list_calendars().await?))
+    }
+
     /// `hasAnyGoogleCalendarLocalAuth`'s set: each live account this device holds a token for.
     pub async fn local_accounts(
         &self,
