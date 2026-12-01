@@ -62,29 +62,56 @@ struct NoteWidgetTests {
         #expect(read.value?.picker == nil && read.value?.pinned == nil && read.value?.vaultId == "vault-1")
     }
 
-    @Test("the kind and the parameter's name never change; an empty id is no choice")
+    @Test("the kind and the parameters' names never change; an empty id is no choice; find never moves the tile")
     func names() {
         #expect(WidgetKind.note == "memry.note")
         var intent = NoteConfigurationIntent()
+        #expect(intent.find == nil && intent.noteId == nil)
+        intent.find = "plan"
         #expect(intent.noteId == nil)
         intent.note = ""
         #expect(intent.noteId == nil)
         intent.note = "n1"
         #expect(intent.noteId == "n1")
         #expect(String(describing: NoteConfigurationIntent.self) == "NoteConfigurationIntent")
-        #expect(Mirror(reflecting: intent).children.map(\.label) == ["_note"])
+        #expect(Mirror(reflecting: intent).children.map(\.label) == ["_find", "_note"])
     }
 
     @Test("the options: Bookmarks, then Recent, each emoji and title; none with no picker")
     func options() {
-        let sections = NoteChoiceOptions.sections(pinnedSnapshot)
+        let sections = NoteChoiceOptions.sections(pinnedSnapshot, matching: nil)
         #expect(sections.map(\.title) == ["Bookmarks", "Recent"])
         #expect(sections.flatMap(\.items).map(\.id) == ["n1", "n2"])
         #expect(sections.flatMap(\.items).map(\.title) == ["🗓️ Plan", "Untitled"])
         var hidden = pinnedSnapshot
         hidden.picker = nil
-        #expect(NoteChoiceOptions.sections(hidden).isEmpty)
-        #expect(NoteChoiceOptions.sections(nil).isEmpty)
+        #expect(NoteChoiceOptions.sections(hidden, matching: nil).isEmpty)
+        #expect(NoteChoiceOptions.sections(nil, matching: nil).isEmpty)
+    }
+
+    @Test("find keeps the titles that contain it, ignoring case and diacritics, in order; blank finds everything")
+    func find() {
+        var file = pinnedSnapshot
+        file.picker = NotesSnapshot.Picker(
+            favorites: [NotesSnapshot.Choice(id: "n1", title: "Plan", emoji: "🗓️")],
+            recent: [
+                NotesSnapshot.Choice(id: "n4", title: "Café plans", emoji: nil),
+                NotesSnapshot.Choice(id: "n5", title: "Recipes", emoji: nil),
+                NotesSnapshot.Choice(id: "n2", title: "", emoji: nil)
+            ]
+        )
+        let ids = { (find: String?) in NoteChoiceOptions.sections(file, matching: find).map { $0.items.map(\.id) } }
+        #expect(ids("PLAN") == [["n1"], ["n4"]])
+        #expect(ids("cafe") == [["n4"]])
+        #expect(NoteChoiceOptions.sections(file, matching: "cafe").map(\.title) == ["Recent"])
+        #expect(ids(" recipe ") == [["n5"]])
+        #expect(ids("untitled") == [["n2"]])
+        #expect(ids("zzz").isEmpty)
+        for everything in [nil, "", "  "] {
+            #expect(ids(everything) == [["n1"], ["n4", "n5", "n2"]])
+        }
+        file.picker = nil
+        #expect(NoteChoiceOptions.sections(file, matching: "plan").isEmpty)
     }
 
     @Test("each state draws its own card: unchosen, not loaded, ok, notPulled and missing")

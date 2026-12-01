@@ -5,8 +5,8 @@ import WidgetKit
 // #4929. The Note widget's timeline: one entry now, then a stale entry seven
 // days after the app wrote the file. A pure function of `notes.json`, the
 // chosen note id and the date. The kind, the intent's type name and its
-// `note` parameter are stored by iOS for every placed widget and never
-// change.
+// `find` and `note` parameters are stored by iOS for every placed widget and
+// never change.
 
 extension WidgetKind {
     static let note = "memry.note"
@@ -14,10 +14,16 @@ extension WidgetKind {
 
 /// The Note widget's configuration. `note` is a note id, offered from the
 /// last `notes.json` (see `QuickActionIntents.swift` for why parameters are
-/// strings). No default: a new widget asks for a note.
+/// strings). No default: a new widget asks for a note. `find` (#6212) is
+/// text the user types to narrow the `note` picker, which is a menu with no
+/// search field on iOS 26.5; it never changes the tile, and a widget placed
+/// before it existed reads it as nil.
 struct NoteConfigurationIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Note"
     static let description = IntentDescription("Choose the note to show.")
+
+    @Parameter(title: "Find")
+    var find: String?
 
     @Parameter(title: "Note", optionsProvider: NoteChoiceOptions())
     var note: String?
@@ -30,13 +36,18 @@ struct NoteConfigurationIntent: WidgetConfigurationIntent {
 }
 
 /// The edit sheet's `note` picker: the bookmarked notes, then the recently
-/// changed ones, from the last `notes.json`. With the content switch off the
-/// file has no picker and the sheet offers nothing.
+/// changed ones, from the last `notes.json`, narrowed to the titles that
+/// contain the typed `find`. With the content switch off the file has no
+/// picker and the sheet offers nothing.
 struct NoteChoiceOptions: DynamicOptionsProvider {
     var store = WidgetSnapshotStore.shared
 
+    @IntentParameterDependency<NoteConfigurationIntent>(\.$find)
+    var intent
+
     func results() async throws -> ItemCollection<String> {
-        ItemCollection(sections: Self.sections(store.read(NotesSnapshot.self).value).map { section in
+        let file = store.read(NotesSnapshot.self).value
+        return ItemCollection(sections: Self.sections(file, matching: intent?.find).map { section in
             ItemSection(
                 LocalizedStringResource(stringLiteral: section.title ?? ""),
                 items: section.items.map { IntentItem($0.id, title: LocalizedStringResource(stringLiteral: $0.title)) }
@@ -44,14 +55,20 @@ struct NoteChoiceOptions: DynamicOptionsProvider {
         })
     }
 
-    static func sections(_ file: NotesSnapshot?) -> [NoteSourceOptions.Section] {
+    /// The picker's sections, each keeping the items whose shown title
+    /// contains `find` ignoring case and diacritics. A nil or blank `find`
+    /// keeps every item.
+    static func sections(_ file: NotesSnapshot?, matching find: String?) -> [NoteSourceOptions.Section] {
         guard let picker = file?.picker else { return [] }
-        let item = { (choice: NotesSnapshot.Choice) in
-            NoteSourceOptions.Item(id: choice.id, title: NoteWidgetCopy.choiceTitle(choice))
+        let query = find?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let items = { (choices: [NotesSnapshot.Choice]) in
+            choices.map { NoteSourceOptions.Item(id: $0.id, title: NoteWidgetCopy.choiceTitle($0)) }.filter {
+                query.isEmpty || $0.title.range(of: query, options: [.caseInsensitive, .diacriticInsensitive]) != nil
+            }
         }
         return [
-            NoteSourceOptions.Section(title: NotesWidgetCopy.bookmarks, items: picker.favorites.map(item)),
-            NoteSourceOptions.Section(title: NotesWidgetCopy.recent, items: picker.recent.map(item))
+            NoteSourceOptions.Section(title: NotesWidgetCopy.bookmarks, items: items(picker.favorites)),
+            NoteSourceOptions.Section(title: NotesWidgetCopy.recent, items: items(picker.recent))
         ].filter { !$0.items.isEmpty }
     }
 }
