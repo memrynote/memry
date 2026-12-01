@@ -11,7 +11,9 @@ use memry_core::api::auth::LocalDevice;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 
 use super::fake::{Rig, rig};
-use crate::seams::secure_store::{DEVICE_PUBLIC_FILE, DeviceIdentityStore};
+use crate::seams::secure_store::{
+    DEVICE_PUBLIC_FILE, DeviceIdentityStore, DevicePublicError, read_device_public,
+};
 
 const DSK: SecureStoreKey = SecureStoreKey::DeviceSigningKey;
 const OWN: &str = "com.memrynote.memry";
@@ -173,4 +175,47 @@ fn deleting_the_key_removes_its_public_half() {
 
     store.delete(DSK).unwrap();
     assert_eq!(w.public(), None);
+}
+
+#[test]
+fn the_file_reads_back_as_the_device_the_store_serves() {
+    let w = world();
+    w.put_keychain(&key(5));
+    let store = w.store();
+    store.get(DSK).unwrap();
+
+    assert_eq!(
+        read_device_public(w.dir.path()).unwrap(),
+        LocalDevice::from_store(&store).unwrap()
+    );
+}
+
+#[test]
+fn reading_a_profile_with_no_file_is_missing_and_writes_nothing() {
+    let w = world();
+    assert!(matches!(
+        read_device_public(w.dir.path()),
+        Err(DevicePublicError::Missing)
+    ));
+    assert!(w.entries().is_empty(), "the reader never mints or writes");
+}
+
+#[test]
+fn a_file_that_holds_no_key_is_malformed() {
+    let w = world();
+    for text in [
+        &b"not base64!\n"[..],
+        format!("{}\n", STANDARD.encode([1u8; 31])).as_bytes(),
+        &[0xFF, 0xFE][..],
+        b"",
+    ] {
+        std::fs::write(w.public_file(), text).unwrap();
+        assert!(
+            matches!(
+                read_device_public(w.dir.path()),
+                Err(DevicePublicError::Malformed)
+            ),
+            "{text:?}"
+        );
+    }
 }

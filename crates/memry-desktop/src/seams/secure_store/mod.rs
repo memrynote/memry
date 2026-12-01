@@ -52,7 +52,7 @@ pub use account::{KEYS, SERVICE, STORE_KEYS, account, device_account};
 pub use device_identity::{
     AdoptError, Adoption, DeviceIdentityStore, device_identity_missing, is_device_identity_missing,
 };
-pub use device_public::DEVICE_PUBLIC_FILE;
+pub use device_public::{DEVICE_PUBLIC_FILE, DevicePublicError, read as read_device_public};
 pub use generic::GenericSecrets;
 pub use keyring_backend::{Native, Store, StoreFactory};
 /// The Linux absent-check on its own, for the live test of a locked keyring.
