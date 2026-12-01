@@ -93,6 +93,12 @@ struct NotesSnapshot: WidgetSnapshotFile, Equatable {
     var gone: [String]
     /// Keyed by note id: every note `recent`, `favorites` and `lists` name.
     var notes: [String: Note]
+    /// #4929. The Note widget's edit sheet. Absent with the content switch
+    /// off, and in a file an older build wrote.
+    var picker: Picker?
+    /// #4929. One entry per note a placed Note widget is set to, keyed by
+    /// note id. Absent in a file an older build wrote.
+    var pinned: [String: Pinned]?
 }
 
 extension NotesSnapshot {

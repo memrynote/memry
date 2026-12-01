@@ -68,7 +68,7 @@ private func write(
         device: { WidgetDeviceSettings(features: .allOn, showContent: showContent) },
         reload: { _ in },
         now: { Date() },
-        placedNoteSources: { sources }
+        placed: { sources.map { WidgetPlacements.Placed(noteSources: $0) } }
     ).write()
     return group.store.read(NotesSnapshot.self).value
 }
@@ -234,7 +234,7 @@ struct NotesWidgetExporterTests {
         #expect(page(file, .folder(path: folderA))?.count == 2)
         #expect(page(file, .tag(name: tagName))?.count == 2)
         #expect(page(file, .folder(path: "Never made"))?.availability == .gone)
-        let unread = await WidgetPlacements.noteSources { throw CancellationError() }
+        let unread = await WidgetPlacements.read { throw CancellationError() }
         #expect(unread == nil)
     }
 }

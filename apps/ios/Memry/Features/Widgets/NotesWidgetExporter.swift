@@ -13,9 +13,10 @@ import WidgetKit
 // content switch on, because a list's key names its folder or tag.
 
 struct NotesWidgetExporter: WidgetSnapshotExporter {
-    let kinds = [WidgetKind.notes]
+    let kinds = [WidgetKind.notes, WidgetKind.note]
 
-    /// Note titles and folder and tag names, with the content switch on.
+    /// Note titles, excerpts and folder and tag names, with the content
+    /// switch on.
     let carriesContent = true
 
     func build(_ context: WidgetExportContext) throws -> NotesSnapshot {
@@ -59,7 +60,7 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
             }
         }
 
-        for source in context.noteSources where showContent {
+        for source in context.placed.noteSources where showContent {
             let listed: [NoteSummary]
             switch source {
             case .recent, .favorites: continue
@@ -80,6 +81,11 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
 
         Self.fill(
             &file, referenced: referenced, bookmarked: bookmarked, folderNames: folderNames, showContent: showContent
+        )
+        if showContent { file.picker = Self.picker(recent: recent, favorites: favorites.map(\.0), byId: byId) }
+        // Body reads last: the files before this one are written already.
+        file.pinned = Self.pinned(
+            context.placed.notes, reader: reader, byId: byId, folderNames: folderNames, showContent: showContent
         )
         return file
     }
@@ -115,21 +121,44 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
     }
 }
 
-/// #4928. What the app reads of the widgets a user placed.
+/// #4928, #4929. What the app reads of the widgets a user placed.
 enum WidgetPlacements {
-    /// The sources the placed Notes widgets are set to. Nil when WidgetKit
-    /// cannot say: the writer then keeps the sources the last file lists.
-    static func noteSources(
+    struct Placed: Equatable, Sendable {
+        /// The sources the placed Notes widgets are set to.
+        var noteSources: Set<NoteSource> = []
+        /// The note ids the placed Note widgets are set to.
+        var notes: Set<String> = []
+    }
+
+    /// What the placed Notes and Note widgets are set to. Nil when WidgetKit
+    /// cannot say: the writer then keeps what the last file holds.
+    static func read(
         _ read: @Sendable () async throws -> [WidgetInfo] = { try await WidgetCenter.shared.currentConfigurations() }
-    ) async -> Set<NoteSource>? {
+    ) async -> Placed? {
         do {
             let placed = try await read()
-            return Set(placed.filter { $0.kind == WidgetKind.notes }.compactMap {
-                $0.widgetConfigurationIntent(of: NotesConfigurationIntent.self)?.selection
-            })
+            return Placed(
+                noteSources: Set(placed.filter { $0.kind == WidgetKind.notes }.compactMap {
+                    $0.widgetConfigurationIntent(of: NotesConfigurationIntent.self)?.selection
+                }),
+                notes: Set(placed.filter { $0.kind == WidgetKind.note }.compactMap {
+                    $0.widgetConfigurationIntent(of: NoteConfigurationIntent.self)?.noteId
+                })
+            )
         } catch {
-            Log.storage.error("the placed Notes widgets could not be read", .code(ErrorMapping.userFacing(error).code))
+            Log.storage.error("the placed widgets could not be read", .code(ErrorMapping.userFacing(error).code))
             return nil
         }
+    }
+}
+
+extension WidgetPlacements.Placed {
+    /// What the last file of `vaultId` was written for.
+    init(_ last: NotesSnapshot?, vaultId: String) {
+        guard let last, last.vaultId == vaultId else {
+            self.init()
+            return
+        }
+        self.init(noteSources: last.placedSources, notes: Set(last.pinned.map { Array($0.keys) } ?? []))
     }
 }
