@@ -34,6 +34,7 @@ struct VaultCalendarScope<Content: View>: View {
     var body: some View {
         content()
             .environment(\.calendarStore, store)
+            .eventActivities(vault: vault, secureStore: secureStore, calendar: store)
             // The tasks store arrives a pass after the vault: rebuild once it does.
             .task(id: "\(vault.id())|\(tasks != nil)") { make() }
             // Another screen's sync pass (Tasks owns the vault's pass) also

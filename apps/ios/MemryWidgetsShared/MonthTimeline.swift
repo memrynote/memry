@@ -33,11 +33,6 @@ struct MonthPage: Equatable {
 
     var today: String { agenda.today }
 
-    /// The weeks of the grid, seven days each.
-    var weeks: [[String]] {
-        stride(from: 0, to: grid.count, by: 7).map { Array(grid[$0 ..< min($0 + 7, grid.count)]) }
-    }
-
     /// Whether `day` falls in today's month; the grid dims the others and
     /// marks none of them.
     func isInMonth(_ day: String) -> Bool {

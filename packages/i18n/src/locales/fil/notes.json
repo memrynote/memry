@@ -601,12 +601,28 @@
       "duplicate": "I-duplicate",
       "insertTemplate": "Ipasok ang template…",
       "moveTo": "Ilipat sa…",
+      "moveToJournalDay": "Ilipat sa araw ng journal…",
+      "cancelItem": "Kanselahin ang item",
+      "restoreItem": "Ibalik ang item",
+      "canceledItem": "Kinansela",
+      "movedAsCopy": "Nagbago ang block habang inililipat, kaya nasa dalawang lugar na ito ngayon.",
       "delete": "Tanggalin",
       "comment": "Magkomento",
       "moveDialog": {
         "title": "Ilipat ang block sa tala",
         "searchPlaceholder": "Maghanap ng mga tala…",
         "noResults": "Walang tumutugmang tala",
+        "failed": "Hindi mailipat ang block"
+      },
+      "moveToJournal": {
+        "title": "Ilipat sa araw ng journal",
+        "today": "Ngayong araw",
+        "tomorrow": "Bukas",
+        "nextWeek": "Sa susunod na linggo",
+        "calendarLabel": "Pumili ng araw",
+        "confirm": "Ilipat",
+        "alreadyHere": "Nasa araw na ito na ang block.",
+        "moved": "Inilipat sa {day}",
         "failed": "Hindi mailipat ang block"
       }
     },

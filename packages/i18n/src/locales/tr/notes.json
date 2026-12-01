@@ -601,12 +601,28 @@
       "duplicate": "Çoğalt",
       "insertTemplate": "Şablon ekle…",
       "moveTo": "Şuraya taşı…",
+      "moveToJournalDay": "Günlükte bir güne taşı…",
+      "cancelItem": "Öğeyi iptal et",
+      "restoreItem": "Öğeyi geri yükle",
+      "canceledItem": "İptal edildi",
+      "movedAsCopy": "Blok taşınırken değişti, bu yüzden artık iki yerde de duruyor.",
       "delete": "Sil",
       "comment": "Yorum ekle",
       "moveDialog": {
         "title": "Bloğu nota taşı",
         "searchPlaceholder": "Notlarda ara…",
         "noResults": "Eşleşen not yok",
+        "failed": "Blok taşınamadı"
+      },
+      "moveToJournal": {
+        "title": "Günlükte bir güne taşı",
+        "today": "Bugün",
+        "tomorrow": "Yarın",
+        "nextWeek": "Gelecek hafta",
+        "calendarLabel": "Bir gün seç",
+        "confirm": "Taşı",
+        "alreadyHere": "Blok zaten bu günde.",
+        "moved": "{day} gününe taşındı",
         "failed": "Blok taşınamadı"
       }
     },

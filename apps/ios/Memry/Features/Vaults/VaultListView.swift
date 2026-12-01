@@ -121,7 +121,7 @@ struct VaultListView: View {
             }
         }
         .semanticEmbedding(vault: vault)
-        .widgetSnapshots(vault: vault, secureStore: model.secureStore)
+        .widgetSnapshots(vault: vault, secureStore: model.secureStore, filler: filler)
     }
 
     private var selection: some View {

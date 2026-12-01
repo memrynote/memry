@@ -9,8 +9,9 @@
 //
 //   simulators   default: 'iPad Air 13-inch (M4)' 'iPad mini (A17 Pro)' 'iPhone 17'
 //   --plan PLAN  Unit or UI, the test plan the class runs in (default: UI)
-//   --class NAME TabletLayoutUITests (default), WidgetRenderTests (plan Unit)
-//                or WidgetPlacementUITests (plan UI)
+//   --class NAME TabletLayoutUITests (default), WidgetRenderTests and
+//                EventActivityRenderTests (plan Unit) or WidgetPlacementUITests
+//                (plan UI)
 //   --out DIR    default: apps/ios/build/screenshots/<timestamp>
 //   --test NAME  one test method only, such as testNote (repeatable)
 //   --boot       boot a simulator that is shut down, and shut it down again
@@ -62,6 +63,12 @@ const classes = {
     plan: 'Unit',
     pattern:
       /^[a-z0-9]+(?:-[a-z0-9]+)*-(?:small|medium|large|extra-large|circular|rectangular|inline)-[a-z0-9]+(?:-[a-z0-9]+)*-(?:light|dark|accented|vibrant|largest-type|redacted|privacy|luminance-reduced)$/,
+    widget: true
+  },
+  EventActivityRenderTests: {
+    plan: 'Unit',
+    pattern:
+      /^event-activity-(?:lock-screen|compact|minimal|expanded)-[a-z0-9]+(?:-[a-z0-9]+)*-(?:light|dark|largest-type|luminance-reduced|privacy|rtl)$/,
     widget: true
   },
   WidgetPlacementUITests: {
@@ -373,14 +380,14 @@ try {
   }
   const source = path.join(root, 'apps/ios', target, `${values.class}.swift`)
   if (!existsSync(source)) fail(`no ${values.class}.swift in ${target}`)
-  // The class's own file and every file of the target that extends it.
-  const folder = path.dirname(source)
-  const extensions = readdirSync(folder)
-    .filter((name) => name.endsWith('.swift') && name !== path.basename(source))
-    .map((name) => readFileSync(path.join(folder, name), 'utf8'))
-    .filter((text) => text.includes(`extension ${values.class} {`))
-  const declared = [readFileSync(source, 'utf8'), ...extensions].flatMap((text) =>
-    [...text.matchAll(/^\s*func (test\w+)\(/gm)].map((match) => match[1])
+  // The class's file and its `<class>+<topic>.swift` extensions.
+  const sources = [source].concat(
+    readdirSync(path.dirname(source))
+      .filter((file) => file.startsWith(`${values.class}+`) && file.endsWith('.swift'))
+      .map((file) => path.join(path.dirname(source), file))
+  )
+  const declared = sources.flatMap((file) =>
+    [...readFileSync(file, 'utf8').matchAll(/^\s*func (test\w+)\(/gm)].map((match) => match[1])
   )
   tests = values.test.length
     ? values.test.map((name) => `${target}/${values.class}/${name}`)

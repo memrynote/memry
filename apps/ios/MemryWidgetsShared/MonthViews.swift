@@ -69,7 +69,21 @@ struct MonthGrid: View {
     let page: MonthPage
 
     var body: some View {
-        let weeks = page.weeks
+        MonthGridLayout(grid: page.grid) { day, ring in
+            MonthDayCell(page: page, day: day, ring: ring)
+        }
+    }
+}
+
+/// The weeks of a month grid (`CalendarDates.monthGrid`) under the weekday
+/// initials, filling the space it gets; `cell` draws a day given the ring's
+/// diameter its number fits in. The Month and Journal widgets share it.
+struct MonthGridLayout<Cell: View>: View {
+    let grid: [String]
+    @ViewBuilder let cell: (String, CGFloat) -> Cell
+
+    var body: some View {
+        let weeks = CalendarDates.weeks(grid)
         // Past this size two digits no longer fit a day's column.
         GeometryReader { proxy in
             let header: CGFloat = 14
@@ -77,7 +91,7 @@ struct MonthGrid: View {
             let height = (proxy.size.height - header) / CGFloat(max(weeks.count, 1))
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
-                    ForEach(page.grid.prefix(7), id: \.self) { day in
+                    ForEach(grid.prefix(7), id: \.self) { day in
                         Text(MonthCopy.initial(day))
                             .font(Tokens.Calendar.weekdayLetter.font)
                             .foregroundStyle(Tokens.Text.tertiary.color)
@@ -88,7 +102,7 @@ struct MonthGrid: View {
                 ForEach(weeks, id: \.self) { week in
                     HStack(spacing: 0) {
                         ForEach(week, id: \.self) { day in
-                            MonthDayCell(page: page, day: day, ring: min(width - 2, height - 6, 26))
+                            cell(day, min(width - 2, height - 6, 26))
                                 .frame(width: width, height: height)
                         }
                     }

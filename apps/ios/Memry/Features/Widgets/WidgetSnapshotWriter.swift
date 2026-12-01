@@ -35,6 +35,8 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    /// #4932. The taps not applied yet, which the Tasks file draws.
+    var outbox = WidgetOutbox()
     /// #4928. The sources the placed Notes widgets are set to: the folder
     /// and tag lists are exported for these alone.
     var noteSources: Set<NoteSource> = []
@@ -178,8 +180,10 @@ final class WidgetSnapshotWriter {
     private func runOnce() async {
         guard files.generation == generation else { return }
         if let prepare { await prepare() }
+        let noteSources = await placedNoteSources()
         let context = WidgetExportContext(
-            vault: vault, secureStore: secureStore, device: device(), now: now(), noteSources: await placedNoteSources()
+            vault: vault, secureStore: secureStore, device: device(), now: now(), outbox: WidgetOutbox(files),
+            noteSources: noteSources
         )
         let exporters = exporters
         let files = files
@@ -212,6 +216,8 @@ enum WidgetSnapshots {
     /// the store's generation moved.
     static func clear(_ files: WidgetSnapshotStore = .shared) {
         defer { WidgetCenter.shared.reloadAllTimelines() }
+        // The Live Activity shows the same vault's event.
+        Task { await EventActivities.endAll() }
         let marker = files.failedClearMarker
         do {
             try files.clear()

@@ -288,6 +288,12 @@ final class WidgetPlacementUITests: XCTestCase {
         attachScreen("tasks-large-completed-on")
     }
 
+    /// Whether the tile draws a label starting with `prefix` within 30 s.
+    func waitForText(_ tile: XCUIElement, _ prefix: String) -> Bool {
+        tile.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+            .waitForExistence(timeout: 30)
+    }
+
     /// #4925. The large Up Next tile lists the seeded events of today that
     /// have not ended and those of tomorrow, in the day view's order (all-day
     /// first); a row opens the Calendar on its day with the event open.
@@ -351,6 +357,49 @@ final class WidgetPlacementUITests: XCTestCase {
         app.terminate()
     }
 
+    /// #4927. The small Journal tile shows the fixture's streak and today's
+    /// preview (`WidgetFixture.journal`: today and yesterday) and opens today.
+    func testJournalSmall() {
+        board.clearHomeScreen()
+        let tile = board.add("Journal", family: "Small")
+        assertSize(board.content(of: tile).size, "small")
+        XCTAssertTrue(waitForText(tile, "2-day streak"), "no streak: \(board.texts(in: tile))")
+        XCTAssertTrue(waitForText(tile, "Fixture journal today"), "no preview: \(board.texts(in: tile))")
+        attachScreen("journal-small-placed")
+        board.tap(tile, at: CGVector(dx: 0.5, dy: 0.5))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the tile did not open the app")
+        let page = app.descendants(matching: .any)["journal.day.page." + Self.dayKey(Date())]
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "the tile did not open today's page")
+        attachScreen("journal-small-today")
+        app.terminate()
+    }
+
+    /// #4927. The large Journal tile marks the fixture's days in the month
+    /// grid, and a day's cell opens that day's page.
+    func testJournalLarge() {
+        board.clearHomeScreen()
+        let tile = board.add("Journal", family: "Large")
+        assertSize(board.content(of: tile).size, "large")
+        let now = Date()
+        let todayCell = tile.links[Self.cellLabel(now) + ", entry"]
+        XCTAssertTrue(todayCell.waitForExistence(timeout: 30), "today has no entry: \(tile.links.count) links")
+        let streak = tile.links.matching(NSPredicate(format: "label CONTAINS %@", "2-day streak")).firstMatch
+        XCTAssertTrue(streak.exists, "no streak: \(tile.links.allElementsBoundByIndex.map(\.label))")
+        let yesterday = Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now
+        let sameMonth = Calendar.current.isDate(yesterday, equalTo: now, toGranularity: .month)
+        let target = sameMonth ? yesterday : Calendar.current.date(byAdding: .day, value: 1, to: now) ?? now
+        if sameMonth {
+            XCTAssertTrue(tile.links[Self.cellLabel(yesterday) + ", entry"].exists, "yesterday has no entry")
+        }
+        attachScreen("journal-large-placed")
+        tapLink(tile, labelPrefix: Self.cellLabel(target) + ",")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the cell did not open the app")
+        let page = app.descendants(matching: .any)["journal.day.page." + Self.dayKey(target)]
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "the cell did not open \(Self.dayKey(target))")
+        attachScreen("journal-large-day")
+        app.terminate()
+    }
+
     /// A Month cell's label without its count (`MonthCopy.cell`).
     private static func cellLabel(_ date: Date) -> String {
         date.formatted(.dateTime.weekday(.wide).month(.wide).day())
@@ -372,11 +421,81 @@ final class WidgetPlacementUITests: XCTestCase {
         return left.map(\.0) + ["Fixture holiday", "Fixture dentist"]
     }
 
+    static func dayKey(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+
     private static func title(_ label: String) -> String {
         label.components(separatedBy: ", ").first ?? label
+    }
+
+    /// Taps the tile's link whose label starts with `labelPrefix`.
+    func tapLink(_ tile: XCUIElement, labelPrefix: String) {
+        let link = tile.links.matching(NSPredicate(format: "label BEGINSWITH %@", labelPrefix)).firstMatch
+        XCTAssertTrue(
+            link.waitForExistence(timeout: 30),
+            "no \(labelPrefix) link in the tile: \(tile.links.allElementsBoundByIndex.map(\.label))"
+        )
+        let area = board.content(of: tile)
+        board.tap(tile, at: CGVector(
+            dx: (link.frame.midX - area.minX) / area.width, dy: (link.frame.midY - area.minY) / area.height
+        ))
     }
 
     /// The first of four tiles: top-leading in the small grid, leading in the
     /// medium row.
     private static let firstTile = CGVector(dx: 0.15, dy: 0.25)
+
+    /// Fails with the measured size when the table has no row for this
+    /// screen, so the next run can add it.
+    func assertSize(_ measured: CGSize, _ family: String) {
+        guard let expected = WidgetSizes.current[family] else {
+            XCTFail("no \(family) size for a \(WidgetSizes.screen) pt screen; the placed tile measures \(measured)")
+            return
+        }
+        XCTAssertEqual(measured.width, expected.width, accuracy: 1, "\(family) width")
+        XCTAssertEqual(measured.height, expected.height, accuracy: 1, "\(family) height")
+    }
+
+    func attachScreen(_ name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+}
+
+/// The families' drawn sizes as placed on iOS 26.5, keyed by the portrait
+/// screen in points. The iPhone row's small, medium, large and circular sizes are
+/// copied into `WidgetCanvas` in `MemryTests`; nothing compares the two
+/// tables, so change both together. The iPad rows differ on purpose:
+/// `WidgetCanvas` holds the canvas iPadOS draws at, this the scaled tile.
+enum WidgetSizes {
+    static var screen: String {
+        let bounds = XCUIApplication(bundleIdentifier: "com.apple.springboard").frame.size
+        return "\(Int(min(bounds.width, bounds.height)))x\(Int(max(bounds.width, bounds.height)))"
+    }
+
+    static var current: [String: CGSize] {
+        table[screen] ?? [:]
+    }
+
+    private static let table: [String: [String: CGSize]] = [
+        "402x874": [
+            "small": CGSize(width: 164.33, height: 164.33),
+            "medium": CGSize(width: 349.67, height: 164.33),
+            // #4923: a Tasks tile placed on iOS 26.5.
+            "large": CGSize(width: 349.67, height: 365),
+            "circular": CGSize(width: 72, height: 72)
+        ],
+        // iPad Air 13-inch (M4): iPadOS scales the 1024x1366 canvas down.
+        "1024x1366": [
+            "small": CGSize(width: 160, height: 160),
+            "medium": CGSize(width: 356, height: 160),
+            "circular": CGSize(width: 75.4, height: 75.4)
+        ]
+    ]
 }

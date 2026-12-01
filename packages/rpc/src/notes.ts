@@ -31,7 +31,9 @@ import type {
   NoteLinkMention,
   NoteLinkMentionResponse,
   UnlinkedMention,
-  NoteLinksChangedEvent
+  NoteLinksChangedEvent,
+  JournalAppend,
+  JournalAppended
 } from '../../contracts/src/notes-api.ts'
 import type { PlainChecklistsOption } from '../../contracts/src/plain-checklists.ts'
 import type { PropertyNoteUsage, PropertyUsage } from '../../contracts/src/properties-api.ts'
@@ -619,6 +621,10 @@ export const notesRpc = defineDomain({
     }),
     appendBlocks: defineMethod<(input: AppendBlocksInput) => Promise<AppendBlocksResponse>>({
       channel: NotesChannels.invoke.APPEND_BLOCKS,
+      params: ['input']
+    }),
+    appendBlocksToJournal: defineMethod<(input: JournalAppend) => Promise<JournalAppended>>({
+      channel: NotesChannels.invoke.APPEND_BLOCKS_TO_JOURNAL,
       params: ['input']
     }),
     list: defineMethod<(options?: NoteListOptions) => Promise<NoteListResponse>>({

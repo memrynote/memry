@@ -601,12 +601,28 @@
       "duplicate": "製作副本",
       "insertTemplate": "插入範本…",
       "moveTo": "移至…",
+      "moveToJournalDay": "移至日記的某一天…",
+      "cancelItem": "取消此項",
+      "restoreItem": "還原此項",
+      "canceledItem": "已取消",
+      "movedAsCopy": "移動過程中區塊有所變更，因此現在兩處都有。",
       "delete": "刪除",
       "comment": "留言",
       "moveDialog": {
         "title": "將區塊移至筆記",
         "searchPlaceholder": "搜尋筆記…",
         "noResults": "沒有符合的筆記",
+        "failed": "無法移動區塊"
+      },
+      "moveToJournal": {
+        "title": "移至日記的某一天",
+        "today": "今天",
+        "tomorrow": "明天",
+        "nextWeek": "下週",
+        "calendarLabel": "選擇日期",
+        "confirm": "移動",
+        "alreadyHere": "此區塊已在這一天。",
+        "moved": "已移至 {day}",
         "failed": "無法移動區塊"
       }
     },

@@ -87,7 +87,9 @@ final class WidgetRenderTests: XCTestCase {
             Pages.Render("no-snapshot", Pages.entry(.noSnapshot), [medium] + lock),
             Pages.Render("stale", Pages.entry(.stale), [medium, .accessoryRectangular]),
             Pages.Render("module-off", Pages.entry(.moduleOff(.tasks)), [medium, .accessoryRectangular]),
-            Pages.Render("sample", Pages.entry(.content(.sample(.today, today: Pages.today))), [medium])
+            Pages.Render("sample", Pages.entry(.content(.sample(.today, today: Pages.today))), [medium]),
+            // #4932: each circle without open subtasks is a checkbox.
+            Pages.Render("checkboxes", Pages.entry(.content(Pages.checkboxes())), [medium, .systemLarge])
         ]
         for render in renders {
             for family in render.families {
@@ -180,6 +182,16 @@ final class WidgetRenderTests: XCTestCase {
             for family in render.families {
                 let view = MonthWidgetView(family: family, entry: render.entry)
                 try renderWidget(view, kind: WidgetKind.month, family: family, state: render.state)
+            }
+        }
+    }
+
+    /// #4927. The Journal widget in every family and state.
+    func testJournal() throws {
+        for render in JournalRenderPages.renders {
+            for family in render.families {
+                let view = JournalWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.journal, family: family, state: render.state)
             }
         }
     }

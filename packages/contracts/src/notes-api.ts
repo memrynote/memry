@@ -546,6 +546,33 @@ export const NoteAppendBlocksSchema = z.object({
 })
 
 /**
+ * Append a slice of markdown to the end of a journal day's body, creating the
+ * day when it has none. The target half of "Move to journal day"; the source
+ * is named to refuse a move onto its own day and to rewrite note-relative refs.
+ */
+export const NoteAppendBlocksToJournalSchema = z.object({
+  sourceNoteId: z.string(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
+  markdown: z.string(),
+  /**
+   * The day's template, resolved by the renderer: main writes it above the
+   * block only when the day has no entry at the moment it appends.
+   */
+  seed: z
+    .object({
+      content: z.string(),
+      tags: z.array(z.string()).optional(),
+      properties: z.record(z.string(), z.unknown()).optional()
+    })
+    .optional()
+})
+
+export type JournalAppend = z.infer<typeof NoteAppendBlocksToJournalSchema>
+export type JournalDaySeed = NonNullable<JournalAppend['seed']>
+/** `entryId` is the day's entry, which moved task lines are relinked to. */
+export type JournalAppended = { success: boolean; entryId?: string; error?: string }
+
+/**
  * The notes a delete is about to remove: single notes by id, and folders by
  * path (every note under them). Main answers with the tasks those notes carry
  * as `{task:<id>}` lines, so the delete dialog can offer to delete them too.
