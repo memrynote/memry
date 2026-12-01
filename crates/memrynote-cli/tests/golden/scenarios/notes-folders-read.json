@@ -46,6 +46,21 @@
     },
     {
       "argv": ["--json", "notes", "local-only-count"]
+    },
+    {
+      "argv": ["notes"]
+    },
+    {
+      "argv": ["notes", "frob"]
+    },
+    {
+      "argv": ["--json", "notes", "frob"]
+    },
+    {
+      "argv": ["folders"]
+    },
+    {
+      "argv": ["folders", "frob"]
     }
   ]
 }

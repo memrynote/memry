@@ -18,6 +18,7 @@
 use rusqlite::{Connection, Row, params_from_iter, types::Value as SqlValue};
 
 use crate::api::errors::StorageError;
+use crate::domain::note_files;
 use crate::domain::notes::failed;
 use crate::domain::notes::names::parse_stored;
 
@@ -199,22 +200,52 @@ pub fn ids(conn: &Connection, folder: Option<&str>) -> Result<Vec<String>, Stora
 
 /// The live note `id`, when it has a file.
 pub fn by_id(conn: &Connection, id: &str) -> Result<Option<ListedNote>, StorageError> {
-    one(conn, "n.id = ?1", id)
+    one(conn, false, "n.id = ?1", id)
 }
 
 /// The live note whose file is at `path` (exactly as stored).
 pub fn by_path(conn: &Connection, path: &str) -> Result<Option<ListedNote>, StorageError> {
-    one(conn, "f.path = ?1", path)
+    one(conn, false, "f.path = ?1", path)
 }
 
-fn one(conn: &Connection, filter: &str, value: &str) -> Result<Option<ListedNote>, StorageError> {
-    let sql = format!(
-        "SELECT {COLUMNS}, {TAGS_COLUMN}, NULL FROM notes n JOIN note_files f ON f.note_id = n.id \
-         WHERE n.deleted_at IS NULL AND {filter}"
-    );
-    let mut statement = conn.prepare(&sql).map_err(failed)?;
+/// The live note or journal day `id`, when it has a file, listed as with `include_journals`.
+pub fn entry_by_id(conn: &Connection, id: &str) -> Result<Option<ListedNote>, StorageError> {
+    one(conn, true, "n.id = ?1", id)
+}
+
+/// The live note or journal day whose file is at `path` (exactly as stored), listed as with
+/// `include_journals`. Found by the file's id first: a path filter on the days' union would
+/// read every note and day.
+pub fn entry_by_path(conn: &Connection, path: &str) -> Result<Option<ListedNote>, StorageError> {
+    match note_files::by_path(conn, path)? {
+        Some(file) => entry_by_id(conn, &file.note_id),
+        None => Ok(None),
+    }
+}
+
+fn one(
+    conn: &Connection,
+    include_journals: bool,
+    filter: &str,
+    value: &str,
+) -> Result<Option<ListedNote>, StorageError> {
+    let mut statement = conn
+        .prepare(&one_sql(include_journals, filter))
+        .map_err(failed)?;
     let mut rows = statement.query_map([value], read).map_err(failed)?;
     rows.next().transpose().map_err(failed)
+}
+
+fn one_sql(include_journals: bool, filter: &str) -> String {
+    let (items, date) = if include_journals {
+        (WITH_DAYS, "n.date")
+    } else {
+        ("notes", "NULL")
+    };
+    format!(
+        "SELECT {COLUMNS}, {TAGS_COLUMN}, {date} FROM {items} n JOIN note_files f \
+         ON f.note_id = n.id WHERE n.deleted_at IS NULL AND {filter}"
+    )
 }
 
 fn read(row: &Row<'_>) -> rusqlite::Result<ListedNote> {
@@ -262,6 +293,22 @@ mod tests {
                 .map_err(failed)
         })
         .expect("plan")
+    }
+
+    // A lookup of one note or day searches its keys. A scan of a table would read every note,
+    // day or file in the vault per lookup; `SCAN n` reads the one-row union the keys found.
+    #[test]
+    fn an_entry_lookup_by_id_searches_by_its_key() {
+        let db = Db::open_in_memory().expect("open");
+        db.call_blocking(|conn| run(conn, DATA_MIGRATIONS))
+            .expect("migrate");
+        let sql = one_sql(true, "n.id = ?1");
+        let steps = plan(&db, &sql, &[SqlValue::Text("x".into())]);
+        let scans: Vec<&String> = steps
+            .iter()
+            .filter(|s| s.starts_with("SCAN") && *s != "SCAN n" && !s.starts_with("SCAN ("))
+            .collect();
+        assert!(scans.is_empty(), "{steps:#?}");
     }
 
     // A tag read that is not keyed by the listed note scans every tag in the vault once per
