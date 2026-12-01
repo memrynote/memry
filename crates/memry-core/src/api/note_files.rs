@@ -384,6 +384,20 @@ impl NoteFiles {
             .read_blocking(move |conn| note_list::by_path(conn, &path))
     }
 
+    /// The live note or journal day `id`, when it has a file ([`note_list::entry_by_id`]).
+    pub fn entry_by_id(&self, id: &str) -> Result<Option<ListedNote>, StorageError> {
+        let id = id.to_owned();
+        self.db
+            .read_blocking(move |conn| note_list::entry_by_id(conn, &id))
+    }
+
+    /// The live note or journal day whose file is at `path` ([`note_list::entry_by_path`]).
+    pub fn entry_by_path(&self, path: &str) -> Result<Option<ListedNote>, StorageError> {
+        let path = path.to_owned();
+        self.db
+            .read_blocking(move |conn| note_list::entry_by_path(conn, &path))
+    }
+
     /// The filed PDFs and images among `ids`, or every one ([`note_files::filed_text_files`]).
     pub fn filed_text_files(
         &self,

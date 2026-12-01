@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use memry_core::api::errors::SecureStoreError;
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_desktop::journal::write::NewDay;
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::local_only;
 use memry_desktop::session::{HeadlessWriterOpen, open_headless_writer_with_trash};
@@ -101,7 +102,13 @@ fn exists_and_the_local_only_count_read_the_notes_the_writer_made() {
         assert_eq!(alpha.path, "projects/Alpha.md");
         assert_eq!(beta.path, "notes/Beta.md");
         local_only::set(&w.open, &alpha.id, true, None).unwrap();
-        (alpha.id, beta.id)
+        let day = NewDay {
+            date: "2026-01-02".into(),
+            content: "day\n".into(),
+            ..NewDay::default()
+        };
+        let day = w.notes.create_day(&w.open, day).unwrap();
+        (alpha.id, beta.id, day.id)
     };
 
     // `getMetadata`: the id, then the path as given (normalized), with `.md`, under `notes/`
@@ -109,6 +116,13 @@ fn exists_and_the_local_only_count_read_the_notes_the_writer_made() {
     for (query, exists) in [
         (ids.0.as_str(), true),
         (ids.1.as_str(), true),
+        // A journal day is in `noteMetadata` too, by id and by path.
+        (ids.2.as_str(), true),
+        ("journal/2026-01-02.md", true),
+        ("journal/2026-01-02", true),
+        ("2026-01-02.md", true),
+        // `journal/2026-01-02`: the `journal/` candidate is not given `.md`.
+        ("2026-01-02", false),
         ("projects/Alpha.md", true),
         ("projects/Alpha", true),
         ("\\projects\\Alpha.md/", true),

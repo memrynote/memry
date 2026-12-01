@@ -1,6 +1,6 @@
 //! `folders list` (`runFolders`, `apps/cli/src/cli-commands-vault.ts:342-372`; `list` of
 //! `apps/cli/src/app-core/folders.ts:107-109`). `create`, `rename` and `delete` write through the
-//! headless writer and are not ported yet.
+//! headless writer and are not ported yet; anything else prints `runFolders`' usage.
 
 use std::path::Path;
 
@@ -8,9 +8,13 @@ use memry_desktop::vault::layout::{ATTACHMENTS_DIR, CANVAS_DIR};
 use serde_json::{Map, Value, json};
 
 use crate::context::VaultContext;
+use crate::notes::usage_names;
 use crate::output::print;
 use crate::parse::ParsedCli;
 use crate::{CliError, CliIo, CliResult, not_ported, vault};
+
+/// The usage error of `runFolders` (`cli-commands-vault.ts:371-374`).
+const USAGE: &str = "Usage: memrynote [--vault <path>] folders list|create|rename|delete|template";
 
 pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     match parsed.subcommand.as_deref() {
@@ -22,12 +26,14 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             print(io, parsed.json, Some(&Value::Array(listed)));
             Ok(())
         }
-        _ => Err(not_ported(parsed)),
+        Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
+        _ => Err(USAGE.into()),
     }
 }
 
 /// `listTreeFolders`: the vault's folders the desktop notes tree lists, depth first, each
-/// folder's entries in `readdir` order (libuv sorts them by byte value on Unix).
+/// folder's entries in `readdir` order: libuv sorts them by byte value on Unix and keeps the
+/// file system's order on Windows, the order `read_dir` gives there.
 fn tree_folders(vault: &VaultContext) -> Result<Vec<String>, CliError> {
     let listed = tree_filter(&vault::held_config(vault));
     let mut found = Vec::new();
@@ -88,6 +94,7 @@ fn walk(
             entries.push(entry.file_name());
         }
     }
+    #[cfg(not(windows))]
     entries.sort();
     for name in entries {
         if name.to_string_lossy().starts_with('.') {
