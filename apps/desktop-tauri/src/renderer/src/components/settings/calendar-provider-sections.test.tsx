@@ -214,6 +214,47 @@ describe('provider-aware Settings → Calendar shell (#1395)', () => {
     })
   })
 
+  it('Retry on a calendar in error retries that source and shows a failed retry', async () => {
+    const failing: CalendarSourceRecord = {
+      id: 'dav:work',
+      provider: 'read-only-dav',
+      kind: 'calendar',
+      accountId: 'read-only-dav-account',
+      remoteId: 'https://dav.example.com/work/',
+      title: 'Work',
+      timezone: null,
+      color: null,
+      isPrimary: false,
+      isSelected: true,
+      isMemryManaged: false,
+      syncCursor: null,
+      syncStatus: 'error',
+      lastSyncedAt: null,
+      lastError: 'offline',
+      metadata: null,
+      archivedAt: null,
+      syncedAt: null,
+      createdAt: '2026-09-24T08:00:00.000Z',
+      modifiedAt: '2026-09-24T08:00:00.000Z'
+    }
+    mocks.listSources.mockImplementation(async ({ provider }: { provider: string }) => ({
+      sources: provider === 'read-only-dav' ? [failing] : []
+    }))
+    mocks.retrySourceSync.mockResolvedValue({
+      success: false,
+      source: failing,
+      error: 'The server did not answer'
+    })
+    const user = userEvent.setup()
+    renderSections()
+    await expandProvider(user, 'read-only-dav')
+
+    const panel = await screen.findByTestId('calendar-provider-panel-read-only-dav')
+    await user.click(await within(panel).findByRole('button', { name: 'Retry now' }))
+    expect(mocks.retrySourceSync).toHaveBeenCalledWith({ sourceId: 'dav:work' })
+    expect(await within(panel).findByText('The server did not answer')).toBeInTheDocument()
+  })
+
   it('multi-account providers list accounts with Add account; single-connection ones do not', async () => {
     const user = userEvent.setup()
     renderSections()

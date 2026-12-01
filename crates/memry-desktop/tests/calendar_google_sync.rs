@@ -839,3 +839,58 @@ async fn a_manual_pass_asked_during_a_push_runs_after_it() {
     assert_eq!(listed_calendars(&rig), lists + 1, "the manual pass listed");
     assert_eq!(sent(&rig, "GET"), pulls + 1, "the manual pass pulled");
 }
+
+/// Retry now on a calendar in error (`retryGoogleSource`, `sync-service.ts`
+/// `syncGoogleCalendarSource`): that calendar's pull alone, with no calendar list and no other
+/// calendar, which clears its error and reports it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_pulls_one_calendar_in_error_and_clears_it() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let mine = calendar_source(&open, "Mine");
+    let calendar = open.vault.calendar(with_device_key()).unwrap();
+    let (writer, id) = (calendar.clone(), mine.id.clone());
+    tokio::task::spawn_blocking(move || writer.provider_source_failed(id, "offline"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(calendar_source(&open, "Mine").sync_status, "error");
+    let listed = rig.fake.seen("/calendar/v3/users/me/calendarList").len();
+    rig.quiet.store(true, Ordering::SeqCst);
+
+    rig.sync.retry_source(&open, &mine.id).await.unwrap();
+    let mine = calendar_source(&open, "Mine");
+    assert_eq!(mine.sync_status, "ok");
+    assert_eq!(mine.last_error, None);
+    assert_eq!(mine.sync_cursor.as_deref(), Some("sync-3"));
+    assert_eq!(rig.fake.seen(PRIMARY).len(), 1);
+    assert_eq!(
+        rig.fake.seen("/calendar/v3/users/me/calendarList").len(),
+        listed,
+        "a retry lists no calendars"
+    );
+    assert!(rig.fake.seen(WORK).is_empty());
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        vec![CalendarChange::Source(mine.id.clone())],
+        "a retry reports the calendar even when its answer listed no events"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_retry_marks_the_calendar_and_answers_the_failure() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let work = calendar_source(&open, "Work");
+
+    assert!(rig.sync.retry_source(&open, &work.id).await.is_err());
+    let work = calendar_source(&open, "Work");
+    assert_eq!(work.sync_status, "error");
+    assert!(work.last_error.is_some());
+    assert_eq!(rig.fake.seen(WORK).len(), 1);
+    assert!(rig.fake.seen(PRIMARY).is_empty());
+    assert_eq!(
+        *rig.changes.lock().unwrap(),
+        vec![CalendarChange::Source(work.id.clone())]
+    );
+}

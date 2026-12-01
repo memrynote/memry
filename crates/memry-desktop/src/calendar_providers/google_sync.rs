@@ -60,7 +60,7 @@ pub struct GoogleSync {
     /// manual pass asked during a push runs after it.
     running: tokio::sync::Mutex<()>,
     /// One pass or push sends at a time, so no queued item is written to Google twice.
-    sending: tokio::sync::Mutex<()>,
+    pub(super) sending: tokio::sync::Mutex<()>,
     on_changed: OnCalendarChanged,
 }
 
@@ -161,27 +161,8 @@ impl GoogleSync {
         }
         let mut first = None;
         for source in sources.iter().filter(|s| pulled(s, &local)) {
-            match self.sync_source(&calendar, source).await {
-                Ok(pulled) => {
-                    for id in pulled.events {
-                        (self.on_changed)(CalendarChange::Event(id));
-                    }
-                    if pulled.listed > 0 {
-                        (self.on_changed)(CalendarChange::Source(source.id.clone()));
-                    }
-                }
-                Err(error) => {
-                    tracing::warn!(
-                        scope = SCOPE,
-                        source = %source.id,
-                        "Google calendar sync failed; continuing with the other calendars: {error}"
-                    );
-                    let (writer, id, text) =
-                        (calendar.clone(), source.id.clone(), error.to_string());
-                    blocking(move || writer.provider_source_failed(id, &text)).await??;
-                    (self.on_changed)(CalendarChange::Source(source.id.clone()));
-                    first.get_or_insert(error);
-                }
+            if let Some(error) = self.pull_one(&calendar, source, false).await? {
+                first.get_or_insert(error);
             }
         }
         first.map_or(Ok(()), Err)

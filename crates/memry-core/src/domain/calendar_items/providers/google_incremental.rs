@@ -151,6 +151,8 @@ pub fn apply_listing(
             ("syncCursor", Change::Set(json!(cursor))),
             ("syncStatus", Change::Set(json!("ok"))),
             ("lastSyncedAt", Change::Set(json!(at))),
+            // `lastError: null` (`sync-service.ts:651`): a pull that landed clears the failure.
+            ("lastError", Change::Set(Value::Null)),
         ];
         Ok((changes, next, ()))
     })?;
