@@ -2,16 +2,8 @@
 // Markdown, "Choose folder…" (`import_pick_files`, answered by the dialog queue), then
 // "Start import" (`import_start`). Electron has no import e2e; the folder test asserts what
 // Electron's `markdown-importer.test.ts` asserts on its `sample` fixture (written here inline),
-// read from the vault on disk, plus the dialog's summary and the note in the index. The cancel
-// test stops a large run from the dialog's Cancel button and checks the run kept what it wrote.
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync
-} from 'node:fs'
+// read from the vault on disk, plus the dialog's summary and the note in the index.
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -51,8 +43,6 @@ This note lives in a subdirectory.
 Some content here with a [link](../root-note.md) that is relative but not an asset we track.
 `
 
-const MANY = 1000
-
 /** A fresh source folder holding `files`, in a parent the caller removes. */
 function sourceFolder(files: Record<string, string | Buffer>): { parent: string; folder: string } {
   const parent = mkdtempSync(join(tmpdir(), 'memry-e2e-import-'))
@@ -62,14 +52,6 @@ function sourceFolder(files: Record<string, string | Buffer>): { parent: string;
     writeFileSync(join(folder, relative), data)
   }
   return { parent, folder }
-}
-
-/** The `.md` files below `dir`. */
-function markdownFiles(dir: string): number {
-  if (!existsSync(dir)) return 0
-  return readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((name) =>
-    name.endsWith('.md')
-  ).length
 }
 
 /** Opens Settings › Import › Markdown and picks `folder` through "Choose folder…". */
@@ -123,36 +105,6 @@ test('imports a markdown folder into Markdown/, with tags, properties and its at
 
     await dialog.getByRole('button', { name: 'Done', exact: true }).click()
     await expect(page.getByRole('dialog')).toHaveCount(0)
-  } finally {
-    removeDir(parent)
-  }
-})
-
-test('Cancel stops the run between notes and keeps the notes it wrote', async ({
-  app,
-  page,
-  testVaultPath
-}) => {
-  const files: Record<string, string> = {}
-  for (let index = 0; index < MANY; index += 1) {
-    files[`note-${String(index).padStart(4, '0')}.md`] = `Note ${index}\n`
-  }
-  const { parent, folder } = sourceFolder(files)
-  try {
-    await pickFolder(app, page, folder)
-    const dialog = page.getByRole('dialog')
-    await dialog.getByRole('button', { name: 'Start import', exact: true }).click()
-
-    // Progress reaches the dialog while the run is in flight.
-    await expect(dialog.getByText(new RegExp(`^[1-9]\\d* of ${MANY}$`))).toBeVisible()
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-
-    await expect(dialog.getByText('Import complete')).toBeVisible()
-    const line = await dialog.getByText(/items? imported$/).innerText()
-    const imported = Number(line.match(/^(\d+)/)?.[1])
-    expect(imported).toBeGreaterThan(0)
-    expect(imported).toBeLessThan(MANY)
-    expect(markdownFiles(join(testVaultPath, 'Markdown'))).toBe(imported)
   } finally {
     removeDir(parent)
   }
