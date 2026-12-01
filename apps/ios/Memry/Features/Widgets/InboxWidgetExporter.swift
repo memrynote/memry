@@ -9,7 +9,7 @@ import MemryCore
 // app next runs `resurfaceDue()`, as it does on the screen.
 
 struct InboxWidgetExporter: WidgetSnapshotExporter {
-    let kinds = [WidgetKind.inbox]
+    let kinds = [WidgetKind.inbox, WidgetKind.today]
 
     /// Row titles, with the content switch on.
     let carriesContent = true

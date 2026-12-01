@@ -206,6 +206,17 @@ final class WidgetRenderTests: XCTestCase {
         }
     }
 
+    /// #4931. The Today widget in every family, each module off in turn and
+    /// every state.
+    func testToday() throws {
+        for render in TodayRenderPages.renders(try WidgetCanvas.current()) {
+            for family in render.families {
+                let view = TodayWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.today, family: family, state: render.state)
+            }
+        }
+    }
+
     /// #4928. The Notes widget in every family and state.
     func testNotes() throws {
         for render in NotesWidgetRenderPages.renders {
