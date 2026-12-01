@@ -1,4 +1,4 @@
-//! The session's open hook as the shell installs it ([`vault_migrator`], #3554 S1): a real
+//! The session's open hook as the shell installs it ([`DeferredImports::migrator`], #3554 S1): a real
 //! `Session` over a vault the first-launch run deferred.
 
 use super::*;
@@ -28,11 +28,18 @@ impl Shared {
 /// What the hook saw at each call: whether `.memry/core` existed.
 type Calls = Arc<Mutex<Vec<bool>>>;
 
-/// A session whose hook is the shell's [`vault_migrator`], wrapped only to record each call.
+/// A session whose hook is the shell's [`DeferredImports::migrator`], wrapped only to record
+/// each call.
 fn session(w: &World, telemetry: &Arc<Shared>) -> (Session, Calls) {
     let config = Arc::new(AppConfig::load(w.data.join("session-config.json")));
     let session = Session::new(VaultRegistry::new(config));
-    let migrate = vault_migrator(w.ctx(None).env, w.data.clone(), telemetry.clone(), None);
+    let migrate = DeferredImports {
+        env: w.ctx(None).env,
+        tauri_data_dir: w.data.clone(),
+        telemetry: telemetry.clone(),
+        crash_after: None,
+    }
+    .migrator();
     let calls = Calls::default();
     let seen = calls.clone();
     session.set_vault_migrator(Arc::new(move |path| {
@@ -149,7 +156,9 @@ fn a_refused_startup_open_keeps_the_vault_current() {
     let (session, _) = session(&w, &telemetry);
     session.open(&work, OpenSource::Select).unwrap();
     session.close();
-    session.set_vault_migrator(Arc::new(|_| Err("electron is running".to_owned())));
+    session.set_vault_migrator(Arc::new(|_| {
+        Err(SessionError::NotMigrated("electron is running".to_owned()))
+    }));
 
     let outcome = session.open_startup(&crate::launch_env::LaunchEnv::default());
 

@@ -923,6 +923,7 @@
         "openFolderDesc": "使用你現有的 Markdown 檔案資料夾。",
         "openFromSync": "從 Memrynote Sync 開啟",
         "openFromSyncDesc": "登入並從你的帳號下載儲存庫。",
+        "moveVaultNow": "立即移轉此保險庫",
         "back": "返回",
         "createTitle": "建立新的儲存庫",
         "createSubtitle": "儲存庫是一個存放 Markdown 檔案的資料夾。之後仍可移動它。",

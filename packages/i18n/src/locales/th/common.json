@@ -923,6 +923,7 @@
         "openFolderDesc": "ใช้โฟลเดอร์ไฟล์ Markdown ที่มีอยู่แล้ว",
         "openFromSync": "เปิดจาก Memrynote Sync",
         "openFromSyncDesc": "ลงชื่อเข้าใช้และดาวน์โหลดคลังข้อมูลจากบัญชี",
+        "moveVaultNow": "ย้ายห้องนิรภัยนี้ตอนนี้",
         "back": "ย้อนกลับ",
         "createTitle": "สร้างคลังข้อมูลใหม่",
         "createSubtitle": "คลังข้อมูลคือโฟลเดอร์ของไฟล์ Markdown ย้ายไปที่อื่นภายหลังได้",

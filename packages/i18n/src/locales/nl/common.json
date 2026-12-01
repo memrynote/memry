@@ -923,6 +923,7 @@
         "openFolderDesc": "Gebruik een map met Markdown-bestanden die je al hebt.",
         "openFromSync": "Openen vanuit Memrynote Sync",
         "openFromSyncDesc": "Log in en download een kluis uit je account.",
+        "moveVaultNow": "Deze kluis nu overzetten",
         "back": "Terug",
         "createTitle": "Nieuwe kluis maken",
         "createSubtitle": "Een kluis is een map met Markdown-bestanden. Je kunt die later verplaatsen.",

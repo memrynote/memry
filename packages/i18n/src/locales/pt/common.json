@@ -923,6 +923,7 @@
         "openFolderDesc": "Use uma pasta de arquivos Markdown que você já mantém.",
         "openFromSync": "Abrir do Memrynote Sync",
         "openFromSyncDesc": "Entre e baixe um cofre da sua conta.",
+        "moveVaultNow": "Transferir este cofre agora",
         "back": "Voltar",
         "createTitle": "Criar um novo cofre",
         "createSubtitle": "Um cofre é uma pasta de arquivos Markdown. Você pode movê-lo depois.",

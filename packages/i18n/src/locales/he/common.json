@@ -923,6 +923,7 @@
         "openFolderDesc": "שימוש בתיקייה של קובצי Markdown שכבר יש לך.",
         "openFromSync": "פתיחה מ-Memrynote Sync",
         "openFromSyncDesc": "התחברות והורדה של כספת מהחשבון שלך.",
+        "moveVaultNow": "העברת הכספת הזו עכשיו",
         "back": "חזרה",
         "createTitle": "יצירת כספת חדשה",
         "createSubtitle": "כספת היא תיקייה של קובצי Markdown. אפשר להעביר אותה מאוחר יותר.",

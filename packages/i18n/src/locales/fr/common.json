@@ -923,6 +923,7 @@
         "openFolderDesc": "Utilisez un dossier de fichiers Markdown que vous possédez déjà.",
         "openFromSync": "Ouvrir depuis Memrynote Sync",
         "openFromSyncDesc": "Connectez-vous et téléchargez un coffre depuis votre compte.",
+        "moveVaultNow": "Transférer ce coffre maintenant",
         "back": "Retour",
         "createTitle": "Créer un coffre",
         "createSubtitle": "Un coffre est un dossier de fichiers Markdown. Vous pourrez le déplacer plus tard.",

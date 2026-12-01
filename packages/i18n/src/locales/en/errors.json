@@ -28,6 +28,7 @@
     "settingsUnreadableDelete": "Folders can't be deleted while the vault settings file (.memry/config.json) can't be read. Fix that file, then try again.",
     "settingsUnreadableJournalDay": "Journal days can't be created while the vault settings file (.memry/config.json) can't be read. Fix that file, then try again.",
     "electronNotImported": "This vault holds data from the previous MemryNote app that hasn't been moved yet, so it can't open here. Start MemryNote on the computer where you used the previous app so it moves the vault, then copy or sync that folder here and open it again. If this vault syncs with your account, you can choose Open from Memrynote Sync instead.",
+    "electronNotMoved": "This vault holds data from the previous MemryNote app that hasn't been moved yet, so it can't open here. Move it now to open it in this app.",
     "electronReimportUnavailable": "This vault can't be re-imported: it already has notes, or its folder no longer holds data from the previous MemryNote app. Nothing was changed.",
     "electronReimportHeld": "This vault already has data in this app, so it can't be re-imported from this folder: re-importing would hide that data. Your files and data stay as they are."
   },

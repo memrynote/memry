@@ -923,6 +923,7 @@
         "openFolderDesc": "すでにある Markdown ファイルのフォルダーを使用します。",
         "openFromSync": "Memrynote Sync から開く",
         "openFromSyncDesc": "サインインして、アカウントから保管庫をダウンロードします。",
+        "moveVaultNow": "この保管庫を今すぐ移行",
         "back": "戻る",
         "createTitle": "新しい保管庫を作成",
         "createSubtitle": "保管庫は Markdown ファイルが入ったフォルダーです。後から移動できます。",

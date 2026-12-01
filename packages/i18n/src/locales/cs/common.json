@@ -923,6 +923,7 @@
         "openFolderDesc": "Použijte složku se soubory Markdown, které už máte.",
         "openFromSync": "Otevřít z Memrynote Sync",
         "openFromSyncDesc": "Přihlaste se a stáhněte trezor ze svého účtu.",
+        "moveVaultNow": "Přesunout tento trezor nyní",
         "back": "Zpět",
         "createTitle": "Vytvořit nový trezor",
         "createSubtitle": "Trezor je složka se soubory Markdown. Později ho můžete přesunout.",

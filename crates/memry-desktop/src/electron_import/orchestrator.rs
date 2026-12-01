@@ -2,7 +2,7 @@
 //! preflight, `app-state`, `secrets`, `vault`, `finish`, and [`migrate_vault`] imports a vault the
 //! run deferred when the session first opens it. The Tauri shell runs the first in its
 //! `Migration` startup stage and installs the second as the session's open hook
-//! ([`vault_migrator`]).
+//! ([`DeferredImports::migrator`]).
 //!
 //! **Resuming.** Every phase is a pure function of the untouched Electron data, and the report
 //! (`electron-import-report.json`) is saved after each one: a rerun after a crash skips the
@@ -30,7 +30,7 @@ pub mod reimport;
 mod secrets;
 mod vault;
 
-pub use self::deferred::{migrate_vault, move_vault, vault_migrator, wall_clock_ms};
+pub use self::deferred::{DeferredImports, migrate_vault, move_vault, wall_clock_ms};
 pub use self::error::RunError;
 
 use std::path::{Path, PathBuf};

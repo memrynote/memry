@@ -923,6 +923,7 @@
         "openFolderDesc": "Verwende einen Ordner mit Markdown-Dateien, die du bereits hast.",
         "openFromSync": "Aus Memrynote Sync öffnen",
         "openFromSyncDesc": "Melde dich an und lade einen Tresor aus deinem Konto herunter.",
+        "moveVaultNow": "Diesen Tresor jetzt übernehmen",
         "back": "Zurück",
         "createTitle": "Neuen Tresor erstellen",
         "createSubtitle": "Ein Tresor ist ein Ordner mit Markdown-Dateien. Du kannst ihn später verschieben.",

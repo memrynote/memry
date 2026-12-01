@@ -354,6 +354,16 @@ export function useVault() {
   )
 
   /**
+   * "Move this vault now" on the folder an open refused as not moved (`status.notMoved`): main
+   * imports it from the previous app and opens it, so this is a switch like `switchVault`.
+   */
+  const moveVault = useCallback(
+    (vaultPath: string): Promise<SelectVaultResponse> =>
+      runSwitch(vaultPath, { source: 'onboarding' }, () => vaultService.moveElectron(vaultPath)),
+    [runSwitch]
+  )
+
+  /**
    * Download an account vault into `parentPath` (default: main's choice) and
    * open it. Main closes the open vault, so this is a switch like
    * `switchVault`. The switch names the folder the download is expected to
@@ -463,6 +473,7 @@ export function useVault() {
     selectVault,
     closeVault,
     switchVault,
+    moveVault,
     downloadVault,
     createVault,
     updateConfig,
