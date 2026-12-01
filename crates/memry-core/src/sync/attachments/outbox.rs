@@ -44,7 +44,7 @@ pub struct UploadDrain {
     /// `STORAGE_FILE_TOO_LARGE`). They stay queued, as Electron's do.
     pub over_plan: Vec<PendingUpload>,
     /// Rows dropped because they can never upload: the file is gone, outside
-    /// the vault, empty or too large.
+    /// the vault, empty, too large, or a media file that holds text.
     pub dropped: Vec<DroppedUpload>,
     /// Rows kept untouched because the vault or the note's folder is away.
     pub unreachable: usize,
@@ -57,9 +57,20 @@ pub struct UploadDrain {
 pub struct DroppedUpload {
     pub row: PendingUpload,
     pub reason: String,
-    /// The file is over the size cap, which the user is told. Electron drops a deleted or empty
-    /// file silently (`attachment-outbox.ts:218-238`).
-    pub too_large: bool,
+    /// Why the uploader refused the file for good, which the user is told. `None` for a file
+    /// Electron drops silently: deleted, outside the vault or empty
+    /// (`attachment-outbox.ts:218-238`, `reportRefusedUpload`).
+    pub refusal: Option<Refusal>,
+}
+
+/// A refusal the user is told of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refusal {
+    /// The file is over the size cap.
+    TooLarge,
+    /// A media file that holds text ([`TransferError::TextInMediaFile`]), told with its reason
+    /// (`reportRefusedUpload`, `sync-activity.ts:56-66`).
+    TextInMediaFile,
 }
 
 enum Settled {
@@ -235,10 +246,15 @@ async fn upload_row(
             ..
         }))) => Ok(Settled::Revoked),
         Err(error @ TransferError::EmptyFile) => {
-            refuse_row(db, vault.clone(), row, error.to_string(), false).await
+            refuse_row(db, vault.clone(), row, error.to_string(), None).await
         }
         Err(error @ TransferError::TooLarge { .. }) => {
-            refuse_row(db, vault.clone(), row, error.to_string(), true).await
+            let refusal = Some(Refusal::TooLarge);
+            refuse_row(db, vault.clone(), row, error.to_string(), refusal).await
+        }
+        Err(error @ TransferError::TextInMediaFile) => {
+            let refusal = Some(Refusal::TextInMediaFile);
+            refuse_row(db, vault.clone(), row, error.to_string(), refusal).await
         }
         Err(error) => {
             let over_plan = is_over_plan(&error);
@@ -363,7 +379,7 @@ async fn drop_row(db: &Db, row: PendingUpload, reason: String) -> Result<Settled
     Ok(Settled::Dropped(DroppedUpload {
         row,
         reason,
-        too_large: false,
+        refusal: None,
     }))
 }
 
@@ -375,7 +391,7 @@ async fn refuse_row(
     vault: Arc<dyn VaultFiles>,
     row: PendingUpload,
     reason: String,
-    too_large: bool,
+    refusal: Option<Refusal>,
 ) -> Result<Settled, StorageError> {
     eprintln!(
         "memry-core: attachment upload of {} refused: {reason}",
@@ -387,6 +403,6 @@ async fn refuse_row(
     Ok(Settled::Dropped(DroppedUpload {
         row,
         reason,
-        too_large,
+        refusal,
     }))
 }
