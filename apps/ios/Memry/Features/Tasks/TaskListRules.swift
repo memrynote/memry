@@ -26,26 +26,30 @@ struct TaskListLayoutSection: Equatable {
 
 enum TaskListRules {
     /// The core question a view state asks.
-    static func query(_ view: TasksViewState, now: String, weekStartsOn: UInt32) -> TaskViewQuery {
+    static func query(
+        _ view: TasksViewState, now: Date, zone: TimeZone = .current, weekStartsOn: UInt32
+    ) -> TaskViewQuery {
         TaskViewQuery(
             tab: view.tab.rawValue,
             projectId: view.projectId,
             filtersJson: view.filters.json,
             sortJson: view.sort.json,
-            now: now,
+            now: TaskDates.queryInstant(now, zone: zone),
             weekStartsOn: weekStartsOn
         )
     }
 
     /// #4924. The project hub's question: every task of the project on All,
     /// in the core's default order, with no page filter.
-    static func projectQuery(_ projectId: String, now: String, weekStartsOn: UInt32) -> TaskViewQuery {
+    static func projectQuery(
+        _ projectId: String, now: Date, zone: TimeZone = .current, weekStartsOn: UInt32
+    ) -> TaskViewQuery {
         TaskViewQuery(
             tab: TasksTab.all.rawValue,
             projectId: projectId,
             filtersJson: nil,
             sortJson: TaskSortSpec().json,
-            now: now,
+            now: TaskDates.queryInstant(now, zone: zone),
             weekStartsOn: weekStartsOn
         )
     }

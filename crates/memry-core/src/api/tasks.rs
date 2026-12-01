@@ -15,7 +15,8 @@
 //! **Dates are the caller's.** "Now" for anything calendar-shaped (today, a
 //! completion's anchor day) is the shell's local wall clock as
 //! `YYYY-MM-DDTHH:MM:SS`; stored instants (`completedAt`, `createdAt`) are the
-//! core's UTC clock, as desktop writes them.
+//! core's UTC clock, as desktop writes them. A page query's `now` also carries
+//! the shell's UTC offset, which reads `completedAt` on the local day (#6189).
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -86,7 +87,8 @@ pub struct TaskViewQuery {
     pub filters_json: Option<String>,
     /// `{field, direction}` as JSON; `None` is due date ascending.
     pub sort_json: Option<String>,
-    /// The shell's local wall clock, `YYYY-MM-DDTHH:MM:SS`.
+    /// The shell's local wall clock and UTC offset,
+    /// `YYYY-MM-DDTHH:MM:SS±HH:MM`. Without an offset the clock reads as UTC.
     pub now: String,
     /// 0 Sunday, 1 Monday (the Calendar `weekStartDay` setting).
     pub week_starts_on: u32,
@@ -234,10 +236,36 @@ impl Tasks {
     }
 }
 
-fn parse_now(now: &str) -> Result<LocalDateTime, StorageError> {
-    LocalDateTime::parse(now).ok_or_else(|| StorageError::Invalid {
-        what: format!("`{now}` is not a local YYYY-MM-DDTHH:MM:SS instant"),
-    })
+/// A query's `now`: the local wall clock and its UTC offset in milliseconds.
+fn parse_now(now: &str) -> Result<(LocalDateTime, i64), StorageError> {
+    let (clock, offset_ms) = split_offset(now).unwrap_or((now, Some(0)));
+    offset_ms
+        .and_then(|offset_ms| Some((LocalDateTime::parse(clock)?, offset_ms)))
+        .ok_or_else(|| StorageError::Invalid {
+            what: format!("`{now}` is not a local YYYY-MM-DDTHH:MM:SS[±HH:MM] instant"),
+        })
+}
+
+/// Splits a trailing `±HH:MM` off `now`; `None` when there is none, and a
+/// `None` offset when it does not read.
+fn split_offset(now: &str) -> Option<(&str, Option<i64>)> {
+    let at = now.len().checked_sub(6)?;
+    let (clock, offset) = (now.get(..at)?, now.get(at..)?);
+    let sign = match offset.as_bytes()[0] {
+        b'+' => 1,
+        b'-' => -1,
+        _ => return None,
+    };
+    let (hours, minutes) = offset[1..].split_once(':')?;
+    let field = |text: &str| {
+        (text.len() == 2 && text.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| text.parse::<i64>().ok())
+            .flatten()
+    };
+    let offset_ms = field(hours)
+        .zip(field(minutes))
+        .map(|(hours, minutes)| sign * (hours * 60 + minutes) * 60_000);
+    Some((clock, offset_ms))
 }
 
 fn json_or(text: Option<&str>) -> Value {
@@ -321,7 +349,7 @@ impl PageTasks {
     }
 
     fn view(&self, query: &TaskViewQuery) -> Result<TaskViewResult, StorageError> {
-        let now = parse_now(&query.now)?;
+        let (now, utc_offset_ms) = parse_now(&query.now)?;
         let PageTasks {
             records,
             by_id,
@@ -409,7 +437,7 @@ impl PageTasks {
             Vec::new()
         } else {
             match query.tab.as_str() {
-                "today" => task_views::completed_today(&scoped_views, now),
+                "today" => task_views::completed_today(&scoped_views, now, utc_offset_ms),
                 "tomorrow" => {
                     task_views::completed_in_due_window(&scoped_views, DueWindow::Tomorrow, now)
                 }

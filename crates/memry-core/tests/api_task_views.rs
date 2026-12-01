@@ -20,6 +20,10 @@ const NOW: &str = "2026-01-14T12:00:00";
 const URGENT: &str = r#"{"priorities":["urgent"]}"#;
 
 fn vault() -> Vault {
+    vault_at().0
+}
+
+fn vault_at() -> (Vault, PathBuf) {
     let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
     let dir: PathBuf = std::env::temp_dir().join(format!(
         "memry-api-task-views-{}-{unique}",
@@ -27,7 +31,8 @@ fn vault() -> Vault {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("the scratch directory");
-    Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open")
+    let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
+    (vault, dir)
 }
 
 fn tasks(vault: &Vault) -> Arc<Tasks> {
@@ -203,4 +208,59 @@ fn a_filtered_lists_done_rows_are_the_completed_tasks_its_filter_matches() {
         .view(query("all", Some(&seeded.work), Some(URGENT), None))
         .expect("view");
     assert_eq!(scoped.done_ids, vec![seeded.urgent_done]);
+}
+
+/// #6189: `completedAt` is a UTC stamp, and the query's `now` carries the
+/// shell's offset. At 00:45 in Istanbul (UTC+3), a task done at 00:30 local
+/// (21:30 UTC the day before) is done today; one done at 23:00 local the day
+/// before (20:00 UTC) is not.
+#[test]
+fn done_today_is_the_shells_local_day() {
+    let (vault, dir) = vault_at();
+    let tasks = tasks(&vault);
+    let work = project(&tasks, "Night Work");
+    let after = task(&tasks, "After midnight", &work, Some("2026-01-15"), 0, None);
+    let before = task(
+        &tasks,
+        "Before midnight",
+        &work,
+        Some("2026-01-15"),
+        0,
+        None,
+    );
+    for id in [&after, &before] {
+        tasks
+            .complete(id.clone(), NOW.to_string())
+            .expect("complete");
+    }
+    let data = rusqlite::Connection::open(dir.join("data.db")).expect("data.db");
+    for (id, at) in [
+        (&after, "2026-01-14T21:30:00.000Z"),
+        (&before, "2026-01-14T20:00:00.000Z"),
+    ] {
+        data.execute(
+            "UPDATE sync_items SET payload = json_set(payload, '$.completedAt', ?1) WHERE item_id = ?2",
+            rusqlite::params![at, id],
+        )
+        .expect("stamp completedAt");
+    }
+
+    let today = TaskViewQuery {
+        now: "2026-01-15T00:45:00+03:00".to_string(),
+        ..query("today", None, None, None)
+    };
+    assert_eq!(
+        tasks.view(today).expect("view").done_ids,
+        vec![after.clone()]
+    );
+
+    let utc = TaskViewQuery {
+        now: "2026-01-14T21:45:00".to_string(),
+        ..query("today", None, None, None)
+    };
+    let mut done = tasks.view(utc).expect("view").done_ids;
+    done.sort();
+    let mut both = vec![before, after];
+    both.sort();
+    assert_eq!(done, both, "a bare clock reads as UTC");
 }

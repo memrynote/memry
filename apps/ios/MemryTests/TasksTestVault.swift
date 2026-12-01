@@ -92,4 +92,14 @@ struct TasksTestVault {
         ))
         return change.created.first ?? ""
     }
+
+    /// Completes `id` with its stored `completedAt` set to the UTC `instant`,
+    /// which the core would otherwise stamp with the wall clock.
+    func complete(_ id: String, at instant: String) throws {
+        _ = try tasks.complete(id: id, localNow: String(instant.prefix(19)))
+        try execute(
+            "UPDATE sync_items SET payload = json_set(payload, '$.completedAt', '\(instant)') WHERE item_id = '\(id)'",
+            in: directory.appendingPathComponent(VaultFiles.dataDatabaseName).path
+        )
+    }
 }

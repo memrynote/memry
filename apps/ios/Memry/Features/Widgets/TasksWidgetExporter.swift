@@ -126,7 +126,7 @@ private struct TaskListPlan {
         requests.append(Request(
             slot: slot,
             query: TaskListRules.projectQuery(
-                id, now: TaskDates.localInstant(now), weekStartsOn: TasksWidgetExporter.weekStartsOn
+                id, now: now, weekStartsOn: TasksWidgetExporter.weekStartsOn
             ),
             layout: { result in
                 TasksSnapshot.List(
@@ -148,7 +148,7 @@ private struct TaskListPlan {
         requests.append(Request(
             slot: slot,
             query: TaskListRules.query(
-                view, now: TaskDates.localInstant(now), weekStartsOn: TasksWidgetExporter.weekStartsOn
+                view, now: now, weekStartsOn: TasksWidgetExporter.weekStartsOn
             ),
             layout: { result in
                 let sections = TaskListRules.sections(

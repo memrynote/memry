@@ -165,16 +165,12 @@ struct TasksWidgetExporterTests {
     func completedTodayCounts() async throws {
         let vault = try TasksTestVault()
         defer { try? FileManager.default.removeItem(at: vault.directory) }
-        // The core stamps `completedAt` with its own wall clock, so the test's
-        // now is that stamp: the day the core counts the completion on, even
-        // when the test runs across midnight.
-        let created = Date()
+        // Done an hour before the reference noon, whatever the wall clock says.
+        let now = TasksTestVault.referenceNow
         let work = try vault.project("Widget Work")
-        _ = try vault.task("Still open", project: work, due: TaskDates.key(created))
-        let done = try vault.task("Done now", project: work, due: TaskDates.key(created))
-        _ = try vault.tasks.complete(id: done, localNow: TaskDates.localInstant(created))
-        let stamp = try #require(try vault.tasks.all().first { $0.id == done }?.completedAt)
-        let now = try Date(stamp, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        _ = try vault.task("Still open", project: work, due: TaskDates.key(now))
+        let done = try vault.task("Done now", project: work, due: TaskDates.key(now))
+        try vault.complete(done, at: now.addingTimeInterval(-3600).formatted(.iso8601))
 
         let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault, now: now))
         vault.store.clock = { now }

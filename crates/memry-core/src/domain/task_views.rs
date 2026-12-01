@@ -30,6 +30,8 @@
 //! `now` is the caller's local wall clock ([`LocalDateTime`]); this tier has no
 //! time zone. A stored due date is a date-only key (local midnight) or, from an
 //! older peer, a full timestamp, which is read as the wall clock it names.
+//! `completedAt` is a UTC stamp, so the Done-today rule takes the caller's UTC
+//! offset to read it on the caller's wall clock (#6189).
 //!
 //! ## A row that will not read is an error
 //!
@@ -306,11 +308,20 @@ pub fn completed_all(tasks: &[ViewTask]) -> Vec<&ViewTask> {
 }
 
 /// `getCompletedTodayTasks`: the Today tab's Done section, at any depth.
-pub fn completed_today(tasks: &[ViewTask], now: LocalDateTime) -> Vec<&ViewTask> {
+/// `utc_offset_ms` moves each UTC `completedAt` onto `now`'s wall clock, so a
+/// task done at 00:30 in Istanbul (21:30 UTC the day before) is done today.
+pub fn completed_today(
+    tasks: &[ViewTask],
+    now: LocalDateTime,
+    utc_offset_ms: i64,
+) -> Vec<&ViewTask> {
     let today = now.date();
     placed(tasks)
         .into_iter()
-        .filter(|task| task.completed_at.is_some_and(|at| at.date() == today))
+        .filter(|task| {
+            task.completed_at
+                .is_some_and(|at| LocalDateTime::from_ms(at.ms() + utc_offset_ms).date() == today)
+        })
         .collect()
 }
 

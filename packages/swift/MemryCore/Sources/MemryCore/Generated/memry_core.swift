@@ -27861,7 +27861,8 @@ public struct TaskViewQuery: Equatable, Hashable {
      */
     public var sortJson: String?
     /**
-     * The shell's local wall clock, `YYYY-MM-DDTHH:MM:SS`.
+     * The shell's local wall clock and UTC offset,
+     * `YYYY-MM-DDTHH:MM:SS±HH:MM`. Without an offset the clock reads as UTC.
      */
     public var now: String
     /**
@@ -27885,7 +27886,8 @@ public struct TaskViewQuery: Equatable, Hashable {
          * `{field, direction}` as JSON; `None` is due date ascending.
          */sortJson: String?, 
         /**
-         * The shell's local wall clock, `YYYY-MM-DDTHH:MM:SS`.
+         * The shell's local wall clock and UTC offset,
+         * `YYYY-MM-DDTHH:MM:SS±HH:MM`. Without an offset the clock reads as UTC.
          */now: String, 
         /**
          * 0 Sunday, 1 Monday (the Calendar `weekStartDay` setting).

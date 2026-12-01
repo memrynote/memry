@@ -176,7 +176,7 @@ pub fn task_due_windows_conformance(section_json: String) -> String {
                 "now": entry["now"],
                 "windows": window_map,
                 "completedInWindow": done_map,
-                "completedToday": ids(task_views::completed_today(&tasks, now)),
+                "completedToday": ids(task_views::completed_today(&tasks, now, 0)),
                 "completedAll": ids(task_views::completed_all(&tasks)),
                 "views": views,
                 "projects": projects,

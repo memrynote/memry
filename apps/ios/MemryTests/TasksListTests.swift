@@ -227,6 +227,25 @@ struct TasksListTests {
         #expect(vault.store.todayProgress?.total == 1)
     }
 
+    /// #6189: at 00:45 in Istanbul (UTC+3), a task done at 00:30 local, which
+    /// the core stamps 21:30 UTC the day before, counts as done today.
+    @Test func a_task_done_after_local_midnight_counts_on_todays_progress() async throws {
+        let vault = try TasksTestVault()
+        let project = try vault.project()
+        _ = try vault.task("[agent] still open", project: project, due: "2026-01-15")
+        let done = try vault.task("[agent] done after midnight", project: project, due: "2026-01-15")
+        try vault.complete(done, at: "2026-01-14T21:30:00.000Z")
+        let now = try Date("2026-01-14T21:45:00Z", strategy: .iso8601)
+        let istanbul = try #require(TimeZone(identifier: "Europe/Istanbul"))
+        vault.store.clock = { now }
+        vault.store.zone = { istanbul }
+
+        await vault.store.load()
+        await vault.store.selectTab(.today)
+        #expect(vault.store.todayProgress?.done == 1)
+        #expect(vault.store.todayProgress?.total == 2)
+    }
+
     @Test func kanban_shows_on_the_all_tab_only() async throws {
         let vault = try TasksTestVault()
         await vault.store.load()
