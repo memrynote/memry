@@ -9,15 +9,6 @@ import Testing
 // host runs no sync pass when it has nothing to check, and a snapshot written
 // before the host applies a tap still draws it.
 
-/// Holds `executor`'s queue until the returned closure runs.
-private func block(_ executor: CoreExecutor) async -> @Sendable () -> Void {
-    let gate = DispatchSemaphore(value: 0)
-    await withCheckedContinuation { (entered: CheckedContinuation<Void, Never>) in
-        Task.detached { try? await executor.run { entered.resume(); gate.wait() } }
-    }
-    return { gate.signal() }
-}
-
 @MainActor
 @Suite("Widget action host")
 struct WidgetActionHostTests {

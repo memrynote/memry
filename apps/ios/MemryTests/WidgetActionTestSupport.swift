@@ -32,8 +32,10 @@ func tapClock() -> Date {
 final class ScriptedPasses: VaultFilling, @unchecked Sendable {
     private(set) var passes = 0
     private let pull: () throws -> Void
+    private let firstSyncComplete: Bool
 
-    init(pull: @escaping () throws -> Void = {}) {
+    init(firstSyncComplete: Bool = true, pull: @escaping () throws -> Void = {}) {
+        self.firstSyncComplete = firstSyncComplete
         self.pull = pull
     }
 
@@ -43,7 +45,7 @@ final class ScriptedPasses: VaultFilling, @unchecked Sendable {
         return SyncPassSummary(pulled: 0, deleted: 0, bodies: 0, pushed: 0, rejected: 0, pending: 0)
     }
 
-    func isFirstSyncComplete() async throws -> Bool { true }
+    func isFirstSyncComplete() async throws -> Bool { firstSyncComplete }
     func firstSync(
         progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
     ) async throws -> FirstSyncSummary { .none }
@@ -58,7 +60,8 @@ func actionHost(
     _ group: TemporaryGroup,
     filler: (any VaultFilling)? = nil,
     executor: CoreExecutor = CoreExecutor(label: "widget-action-replay-tests"),
-    hold: ExchangeHold = .none
+    hold: ExchangeHold = .none,
+    now: @escaping @Sendable () -> Date = { Date().addingTimeInterval(60) }
 ) -> WidgetActionHost {
     WidgetActionHost(
         vaultId: "vault-test",
@@ -67,8 +70,17 @@ func actionHost(
         outbox: WidgetOutbox(group.store),
         executor: executor,
         hold: hold,
-        now: { Date().addingTimeInterval(60) }
+        now: now
     )
+}
+
+/// Holds `executor`'s queue until the returned closure runs.
+func block(_ executor: CoreExecutor) async -> @Sendable () -> Void {
+    let gate = DispatchSemaphore(value: 0)
+    await withCheckedContinuation { (entered: CheckedContinuation<Void, Never>) in
+        Task.detached { try? await executor.run { entered.resume(); gate.wait() } }
+    }
+    return { gate.signal() }
 }
 
 /// Holds whoever waits until ``release()``; later waiters pass at once.

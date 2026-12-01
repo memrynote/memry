@@ -61,6 +61,18 @@ private final class Holds: Sendable {
     }
 }
 
+/// Writes `tasks.json` from `vault` into `group`.
+@MainActor
+private func tasksWriter(_ vault: TasksTestVault, _ group: TemporaryGroup) -> WidgetSnapshotWriter {
+    WidgetSnapshotWriter(
+        vault: vault.vault, secureStore: TaskTestKeychain(),
+        exporters: [TasksWidgetExporter(defaultsSuite: vault.defaultsSuite)], files: group.store,
+        executor: CoreExecutor(label: "widget-action-route-tests"),
+        device: { WidgetDeviceSettings(features: .allOn, showContent: true) },
+        reload: { _ in }, now: { TasksTestVault.referenceNow }
+    )
+}
+
 @MainActor
 @Suite("Widget action route")
 struct WidgetActionRouteTests {
@@ -74,13 +86,7 @@ struct WidgetActionRouteTests {
         let passes = ScriptedPasses()
         let holds = Holds()
         var doneAtExport: Bool?
-        let writer = WidgetSnapshotWriter(
-            vault: vault.vault, secureStore: TaskTestKeychain(),
-            exporters: [TasksWidgetExporter(defaultsSuite: vault.defaultsSuite)], files: group.store,
-            executor: CoreExecutor(label: "widget-action-route-tests"),
-            device: { WidgetDeviceSettings(features: .allOn, showContent: true) },
-            reload: { _ in }, now: { TasksTestVault.referenceNow }
-        )
+        let writer = tasksWriter(vault, group)
         let session = FakeSession(host: actionHost(vault, group, filler: passes, hold: holds.hold)) {
             doneAtExport = try? vault.tasks.get(id: id)?.isDone
             await writer.write()
@@ -148,6 +154,44 @@ struct WidgetActionRouteTests {
         #expect(session.events == ["end"])
         #expect(outbox.pending().count == 1)
         #expect(try vault.tasks.get(id: id)?.isDone == false)
+    }
+
+    @Test("a deadline passing while the drain waits for the core queue still exports what it applied")
+    func deadlineDuringDrain() async throws {
+        let vault = try TasksTestVault()
+        let id = try vault.task("Water plants", project: vault.project(), due: "2026-01-14")
+        _ = try vault.tasks.setRepeat(id: id, rule: daily, repeatFrom: nil)
+        let group = try TemporaryGroup()
+        let outbox = WidgetOutbox(group.store)
+        try outbox.append(widgetTap(.completeTask, id))
+        let executor = CoreExecutor(label: "widget-action-route-tests")
+        let release = await block(executor)
+        let pulled = WidgetTestGate()
+        pulled.release()
+        let passes = GatedPasses(gate: pulled)
+        let (deadline, pass) = AsyncStream<Void>.makeStream()
+        // The drain reads the clock once it starts, after the pull: the
+        // deadline passes there, while the replay waits for the held queue.
+        let host = actionHost(vault, group, filler: passes, executor: executor) {
+            if passes.passes > 0 { pass.yield() }
+            return Date().addingTimeInterval(60)
+        }
+        let writer = tasksWriter(vault, group)
+        let session = FakeSession(host: host) { await writer.write() }
+        let route = WidgetActionRoute(
+            shell: { nil }, session: { session }, sleep: { _ in for await _ in deadline { return } }
+        )
+
+        #expect(await route.run() == false)
+        release()
+        await session.letGo()
+
+        #expect(session.events == ["export", "end"])
+        #expect(outbox.pending().isEmpty)
+        let file = try #require(group.store.read(TasksSnapshot.self).value)
+        #expect(file.tasks[id]?.isDone == true)
+        let next = file.tasks.values.first { $0.title == "Water plants" && !$0.isDone }
+        #expect(next?.dueDate == "2026-01-15")
     }
 
     @Test("with no vault to open the outbox is left as it is")

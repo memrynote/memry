@@ -41,11 +41,11 @@ jobs:
           workspaces: crates
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Select Xcode 27
+      - name: Select Xcode 27.2
         run: |
-          app=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$app" ]; then
-            echo "::error::No Xcode 27 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
+          app=/Applications/Xcode_27.2.app
+          if [ ! -d "$app" ]; then
+            echo "::error::No Xcode 27.2 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
             exit 1
           fi
           sudo xcode-select -s "$app"

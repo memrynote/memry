@@ -6,10 +6,11 @@ import MemryCore
 // makes it do on iOS 26.5 and 27 alike (#4933): through the shell's host when
 // the shell holds the vault, so the Tasks page refreshes; otherwise through
 // the last vault opened headlessly (#4934), which is replayed, exported to
-// `tasks.json` and let go. With no vault to open, the action waits in the
-// outbox for the next foreground. The system cancels `perform()` 30 s after
-// the tap (#4933), so the route returns at its deadline with the action
-// still pending; the widget already draws the tap from the patched file.
+// `tasks.json` and let go. With no vault to open, or one whose first sync has
+// not completed, the action waits in the outbox for the next foreground. The
+// system cancels `perform()` 30 s after the tap (#4933), so the route returns
+// at its deadline; an action whose drain had started still applies, and the
+// rest stay pending. The widget already draws the tap from the patched file.
 
 /// A vault opened for widget actions while the shell holds none, kept until
 /// ``end()``.
@@ -51,14 +52,16 @@ struct WidgetActionRoute {
         let ended = await Self.first(work, deadline: Self.deadline, sleep: sleep)
         if !ended {
             work.cancel()
-            Log.storage.notice("a widget action reached its deadline and waits in the outbox")
+            Log.storage.notice("a widget action reached its deadline, it waits in the outbox unless its drain started")
         }
         return ended
     }
 
     /// The headless path pulls first, as the shell's open does, so a tap is
     /// checked against what other devices changed since. Cancelled at the
-    /// deadline before its drain, it applies nothing and lets the vault go.
+    /// deadline before its drain, it applies nothing and lets the vault go. A
+    /// drain under way at the deadline still applies, and the export follows:
+    /// a repeating task's next occurrence reaches the widget only through it.
     private func apply() async {
         if let host = shell() {
             await host.applyWhenOpen()
@@ -71,7 +74,10 @@ struct WidgetActionRoute {
         guard !Task.isCancelled else { return session.end() }
         let host = session.host
         let drained = await host.open()
-        if drained.removed > 0, !Task.isCancelled { await session.export() }
+        if drained.removed > 0 {
+            if Task.isCancelled { Log.storage.notice("a widget action was applied late, past its deadline") }
+            await session.export()
+        }
         // The pass sending the write started in the drain; it runs on after
         // `perform()` returns and holds the vault until it ends.
         Task {
@@ -118,31 +124,82 @@ struct WidgetActionRoute {
 /// The last vault, opened with no shell for one widget action.
 @MainActor
 struct HeadlessWidgetActions: WidgetActionSession {
-    let opened: BackgroundVault
     let host: WidgetActionHost
+    private let vault: Vault
+    private let secureStore: any SecureStore
+    private let files: WidgetSnapshotStore
+    /// The store's generation before the vault opened. A clear since then
+    /// (sign-out, revocation, vault switch) means the snapshot no longer
+    /// describes this vault, so nothing is written over it.
+    private let generation: UInt64
+    private let executor: CoreExecutor
+    private let exporters: [any WidgetSnapshotExporter]
+    private let release: @MainActor () -> Void
 
     static func open() async -> HeadlessWidgetActions? {
+        let generation = WidgetSnapshotStore.shared.generation
         guard let opened = await AppComposition.shared.startup.backgroundVault() else { return nil }
+        return await open(
+            opened.vault, filler: opened.filler, secureStore: opened.secureStore, generation: generation,
+            release: opened.end
+        )
+    }
+
+    /// Nil, with the vault let go, while its first sync has not completed: a
+    /// tap is checked against a synced vault, so it waits for the shell's
+    /// open, which runs that sync first.
+    static func open(
+        _ vault: Vault,
+        filler: (any VaultFilling)?,
+        secureStore: any SecureStore,
+        generation: UInt64,
+        release: @escaping @MainActor () -> Void,
+        files: WidgetSnapshotStore = .shared,
+        executor: CoreExecutor = .shared,
+        exporters: [any WidgetSnapshotExporter] = [TasksWidgetExporter()]
+    ) async -> HeadlessWidgetActions? {
+        if let filler {
+            do {
+                guard try await filler.isFirstSyncComplete() else {
+                    Log.storage.info("the vault's first sync has not completed, a widget action waits in the outbox")
+                    release()
+                    return nil
+                }
+            } catch {
+                Log.sync.error("the first sync state was not read", .code(ErrorMapping.userFacing(error).code))
+                release()
+                return nil
+            }
+        }
         do {
             let host = try WidgetActionHost(
-                vaultId: opened.vault.id(),
-                tasks: opened.vault.tasks(store: opened.secureStore),
-                filler: opened.filler,
+                vaultId: vault.id(),
+                tasks: vault.tasks(store: secureStore),
+                filler: filler,
+                outbox: WidgetOutbox(files),
+                executor: executor,
                 hold: .application(named: "widget-action")
             )
-            return HeadlessWidgetActions(opened: opened, host: host)
+            return HeadlessWidgetActions(
+                host: host, vault: vault, secureStore: secureStore, files: files, generation: generation,
+                executor: executor, exporters: exporters, release: release
+            )
         } catch {
             Log.storage.error("the widget outbox has no host", .code(ErrorMapping.userFacing(error).code))
-            opened.end()
+            release()
             return nil
         }
     }
 
     func export() async {
+        guard files.generation == generation else {
+            Log.storage.notice("the widget snapshot was cleared since the vault opened, nothing is written")
+            return
+        }
         await WidgetSnapshotWriter(
-            vault: opened.vault, secureStore: opened.secureStore, exporters: [TasksWidgetExporter()]
+            vault: vault, secureStore: secureStore, exporters: exporters, files: files, executor: executor
         ).write()
     }
 
-    func end() { opened.end() }
+    func end() { release() }
 }
