@@ -49,21 +49,36 @@ test.describe('outside edit right after a write-back (#5605)', () => {
     // The user types, and the write-back writes the file.
     const before = (await getWritebackDebugById(app, note.id))?.performedCount ?? 0
     await typeAtEndOfFirstLine(page, ' Typed here.')
+    let scheduledAtWrite = -1
     await expect
       .poll(
-        async () =>
-          ((await getWritebackDebugById(app, note.id))?.performedCount ?? 0) > before &&
-          readFileSync(file, 'utf8').includes('First line. Typed here.'),
+        async () => {
+          const state = await getWritebackDebugById(app, note.id)
+          scheduledAtWrite = state?.scheduledCount ?? -1
+          return (
+            (state?.performedCount ?? 0) > before &&
+            state?.pending === false &&
+            readFileSync(file, 'utf8').includes('First line. Typed here.')
+          )
+        },
         { timeout: 20_000, intervals: [50] }
       )
       .toBe(true)
-    const writtenBackSeenAt = Date.now()
 
-    // Another program appends a line within a second of that write.
+    // Another program appends a line right after that write, with no write-back pending.
+    // Electron bounded the gap at 1 s, its watcher's drop window after an own write. The Tauri
+    // echo guard has no time window (`vault/watch/echo.rs`), so the order is the proof: nothing
+    // runs between the pass seen above and this write, instead of a wall-clock bound.
     writeFileSync(file, `${readFileSync(file, 'utf8')}\nOutside line.\n`)
-    expect(Date.now() - writtenBackSeenAt).toBeLessThan(1000)
 
-    await expect(editor).toContainText('Outside line.', { timeout: 2000 })
+    // The edit reaches the editor through the watcher alone: no write-back was scheduled since,
+    // so no second write-back cycle (and no "body wins" pass, which schedules one) brought it in,
+    // and the file still holds it. Electron bounded this at 2 s instead. A rescan runs only after
+    // a watcher error or burst, or every 10 min on Windows (`vault/watch/safety.rs`), so a
+    // dropped event fails here.
+    await expect(editor).toContainText('Outside line.')
+    expect((await getWritebackDebugById(app, note.id))?.scheduledCount).toBe(scheduledAtWrite)
+    expect(readFileSync(file, 'utf8')).toContain('Outside line.')
 
     // Typing again keeps both edits, in the editor and in the file.
     await typeAtEndOfFirstLine(page, ' And more.')
