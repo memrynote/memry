@@ -208,6 +208,9 @@ fn a_file_that_holds_no_key_is_malformed() {
         format!("{}\n", STANDARD.encode([1u8; 31])).as_bytes(),
         &[0xFF, 0xFE][..],
         b"",
+        format!("{}\n", STANDARD.encode([1u8; 32]))
+            .repeat(10)
+            .as_bytes(),
     ] {
         std::fs::write(w.public_file(), text).unwrap();
         assert!(

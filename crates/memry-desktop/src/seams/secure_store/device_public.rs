@@ -16,7 +16,7 @@
 //! proof that the key still exists: a sign-out can race a cached serve and leave it behind.
 
 use std::fs;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -64,10 +64,18 @@ pub enum DevicePublicError {
     Malformed,
 }
 
+/// The most [`read`] takes from the file.
+const MAX_READ: u64 = 256;
+
 /// The device whose public half [`publish`] left in `dir`. Writes nothing.
 pub fn read(dir: &Path) -> Result<LocalDevice, DevicePublicError> {
-    let text = match fs::read_to_string(dir.join(DEVICE_PUBLIC_FILE)) {
-        Ok(text) => text,
+    let mut text = String::new();
+    // A key is 45 bytes; more is read only far enough to refuse it.
+    let read = fs::File::open(dir.join(DEVICE_PUBLIC_FILE))
+        .and_then(|file| file.take(MAX_READ + 1).read_to_string(&mut text));
+    match read {
+        Ok(len) if len as u64 > MAX_READ => return Err(DevicePublicError::Malformed),
+        Ok(_) => {}
         Err(error) if error.kind() == ErrorKind::NotFound => {
             return Err(DevicePublicError::Missing);
         }
@@ -75,7 +83,7 @@ pub fn read(dir: &Path) -> Result<LocalDevice, DevicePublicError> {
             return Err(DevicePublicError::Malformed);
         }
         Err(error) => return Err(DevicePublicError::Unreadable(error)),
-    };
+    }
     let public = STANDARD
         .decode(text.trim_end())
         .map_err(|_| DevicePublicError::Malformed)?;
