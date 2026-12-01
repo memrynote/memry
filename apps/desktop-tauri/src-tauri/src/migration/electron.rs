@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use memry_desktop::e2e::E2eGate;
-use memry_desktop::electron_import::ProfileEnv;
 use memry_desktop::electron_import::orchestrator::marker::Marker;
 use memry_desktop::electron_import::orchestrator::{
     DeferredImports, FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent,
@@ -14,8 +13,8 @@ use memry_desktop::electron_import::orchestrator::{
 };
 use memry_desktop::electron_import::profile::{LEGACY_APP_NAME, PROFILE_DIR_VAR, locate_profile};
 use memry_desktop::electron_import::progress::ProgressSink;
-use memry_desktop::electron_import::secrets::{Guarded, OsKeySource, OsKeytar};
 use memry_desktop::electron_import::secrets_import::SecretsMode;
+use memry_desktop::electron_import::{HostOs, ProfileEnv};
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::paths::{AppPaths, DEVICE_VAR, device_id};
 use memry_desktop::registry::AppConfig;
@@ -25,7 +24,10 @@ use memry_desktop::telemetry::events::{Metrics, TelemetryEvent};
 use memry_desktop::telemetry::service::Service;
 use tauri::{AppHandle, Manager, Wry};
 
+use self::keys::{KeySources, test_safe_storage};
 use super::{Backend, LazyTelemetry, MigrationFailure, TelemetrySink};
+
+mod keys;
 
 pub struct ElectronBackend {
     /// `None`: nothing is imported on this launch.
@@ -36,10 +38,7 @@ pub struct ElectronBackend {
     device: Option<String>,
     gate: E2eGate,
     crash_after: Option<String>,
-    /// One per kind of source for the process, so a stuck prompt never stacks another on a
-    /// Try again (`secrets::timeout`).
-    key_source: Guarded<OsKeySource>,
-    keytar: Guarded<OsKeytar>,
+    keys: KeySources,
     /// One keychain worker for every run, so a write stuck at a prompt never overlaps the next
     /// Try again's writes.
     keyring: OnceLock<Arc<KeyringStore>>,
@@ -55,8 +54,7 @@ impl ElectronBackend {
             device: launch.get(DEVICE_VAR).map(str::to_owned),
             gate: E2eGate::from_env(&launch),
             crash_after: ImportContext::crash_after_from(&launch),
-            key_source: Guarded::new(OsKeySource),
-            keytar: Guarded::new(OsKeytar),
+            keys: KeySources::for_launch(&launch, cfg!(feature = "e2e")),
             keyring: OnceLock::new(),
         }
     }
@@ -69,6 +67,7 @@ pub(crate) fn launch_profile(launch: &LaunchEnv) -> Option<ProfileEnv> {
         launch,
         !tauri::is_dev(),
         &electron_app_dir.to_string_lossy(),
+        cfg!(feature = "e2e"),
     )
 }
 
@@ -77,14 +76,24 @@ pub(crate) fn launch_profile(launch: &LaunchEnv) -> Option<ProfileEnv> {
 /// device's own profile, `<appData>/@memry/desktop-<device>`: Electron skips
 /// `applyMemrynoteIdentity` for a device and suffixes its default userData with the device
 /// (`apps/desktop/src/main/index.ts` `resolveDeviceId` and the `if (deviceId)` block), so a dev
-/// or A/B/C run never imports the production `memrynote` profile.
-fn profile_env(launch: &LaunchEnv, packaged: bool, electron_app_dir: &str) -> Option<ProfileEnv> {
+/// or A/B/C run never imports the production `memrynote` profile. An e2e run given
+/// `TEST_SAFE_STORAGE_VAR` reads the profile as a macOS one: the e2e fixture's secrets are
+/// macOS `v10` ciphertexts under Chromium's mock keychain password, on every OS the suite runs.
+fn profile_env(
+    launch: &LaunchEnv,
+    packaged: bool,
+    electron_app_dir: &str,
+    e2e_build: bool,
+) -> Option<ProfileEnv> {
     // An empty value is no override (`ProfileEnv::from_host`), so it must not pass either.
     let override_set = launch.get(PROFILE_DIR_VAR).is_some_and(|v| !v.is_empty());
     if E2eGate::from_env(launch).is_open() && !override_set {
         return None;
     }
     let mut env = ProfileEnv::from_host(launch)?;
+    if test_safe_storage(launch, e2e_build).is_some() {
+        env.host = HostOs::MacOs;
+    }
     if !override_set && let Some(device) = device_id(launch, packaged, electron_app_dir) {
         if env.app_data.as_os_str().is_empty() {
             return None;
@@ -145,8 +154,8 @@ impl Backend for ElectronBackend {
             app_config: &self.config,
             keyring: &keyring,
             identity: &identity,
-            key_source: &self.key_source,
-            keytar: &self.keytar,
+            key_source: self.keys.key_source(),
+            keytar: self.keys.keytar(),
             secrets_mode: SecretsMode::Full,
         };
         match run_first_launch(&ctx, &input) {
@@ -278,14 +287,14 @@ mod tests {
     }
 
     fn located(launch: &LaunchEnv, packaged: bool) -> Option<PathBuf> {
-        let env = profile_env(launch, packaged, APP_DIR)?;
+        let env = profile_env(launch, packaged, APP_DIR, false)?;
         locate_profile(&env).unwrap().map(|profile| profile.dir)
     }
 
     #[test]
     fn a_device_run_never_reads_the_production_profile() {
         let home = tempfile::tempdir().unwrap();
-        let app_data = profile_env(&launch(home.path(), &[]), true, APP_DIR)
+        let app_data = profile_env(&launch(home.path(), &[]), true, APP_DIR, false)
             .unwrap()
             .app_data;
         let production = app_data.join("memrynote");
@@ -310,7 +319,7 @@ mod tests {
     #[test]
     fn a_device_run_reads_its_own_electron_profile() {
         let home = tempfile::tempdir().unwrap();
-        let app_data = profile_env(&launch(home.path(), &[]), true, APP_DIR)
+        let app_data = profile_env(&launch(home.path(), &[]), true, APP_DIR, false)
             .unwrap()
             .app_data;
         write_profile(&app_data.join("memrynote"));
@@ -346,7 +355,7 @@ mod tests {
                 (PROFILE_DIR_VAR, &chosen.to_string_lossy()),
             ],
         );
-        let env = profile_env(&launch, true, APP_DIR).unwrap();
+        let env = profile_env(&launch, true, APP_DIR, false).unwrap();
         assert_eq!(env.override_dir, Some(chosen));
     }
 
@@ -354,7 +363,7 @@ mod tests {
     fn an_e2e_run_reads_only_the_profile_dir_it_names() {
         let home = tempfile::tempdir().unwrap();
         write_profile(
-            &profile_env(&launch(home.path(), &[]), true, APP_DIR)
+            &profile_env(&launch(home.path(), &[]), true, APP_DIR, false)
                 .unwrap()
                 .app_data
                 .join("memrynote"),
@@ -364,7 +373,7 @@ mod tests {
             vec![(E2E_VAR, "1"), (PROFILE_DIR_VAR, "")],
         ] {
             assert!(
-                profile_env(&launch(home.path(), &vars), true, APP_DIR).is_none(),
+                profile_env(&launch(home.path(), &vars), true, APP_DIR, false).is_none(),
                 "{vars:?}"
             );
         }
@@ -373,7 +382,7 @@ mod tests {
             home.path(),
             &[(E2E_VAR, "1"), (PROFILE_DIR_VAR, &chosen.to_string_lossy())],
         );
-        let env = profile_env(&launch, true, APP_DIR).unwrap();
+        let env = profile_env(&launch, true, APP_DIR, false).unwrap();
         assert_eq!(env.override_dir, Some(chosen));
     }
 }
