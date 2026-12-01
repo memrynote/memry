@@ -601,12 +601,28 @@
       "duplicate": "Nhân bản",
       "insertTemplate": "Chèn mẫu…",
       "moveTo": "Di chuyển đến…",
+      "moveToJournalDay": "Chuyển đến ngày nhật ký…",
+      "cancelItem": "Hủy mục",
+      "restoreItem": "Khôi phục mục",
+      "canceledItem": "Đã hủy",
+      "movedAsCopy": "Khối đã thay đổi trong lúc chuyển, nên giờ nó có ở cả hai nơi.",
       "delete": "Xóa",
       "comment": "Bình luận",
       "moveDialog": {
         "title": "Di chuyển khối sang ghi chú",
         "searchPlaceholder": "Tìm kiếm ghi chú…",
         "noResults": "Không có ghi chú phù hợp",
+        "failed": "Không thể di chuyển khối"
+      },
+      "moveToJournal": {
+        "title": "Chuyển đến ngày nhật ký",
+        "today": "Hôm nay",
+        "tomorrow": "Ngày mai",
+        "nextWeek": "Tuần tới",
+        "calendarLabel": "Chọn ngày",
+        "confirm": "Di chuyển",
+        "alreadyHere": "Khối đã ở ngày này rồi.",
+        "moved": "Đã chuyển đến {day}",
         "failed": "Không thể di chuyển khối"
       }
     },

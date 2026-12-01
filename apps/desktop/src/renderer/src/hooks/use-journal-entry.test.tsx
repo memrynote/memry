@@ -332,7 +332,8 @@ describe('useJournalEntry dedicated hook', () => {
     act(() => {
       updated?.({ date: '2026-05-10', entry: externalEntry, source: 'external' })
     })
-    expect(result.current.externalUpdateCount).toBe(1)
+    // The created event above reloaded the editor too: another writer's body.
+    expect(result.current.externalUpdateCount).toBe(2)
     expect(result.current.isDirty).toBe(false)
 
     const localEntry = createMockJournalEntry({ date: '2026-05-10', content: 'local clean edit' })
@@ -381,6 +382,82 @@ describe('useJournalEntry dedicated hook', () => {
       deleted?.({ date: '2026-05-11' })
     })
     expect(queryClient.getQueryData(['journal', 'entries', '2026-05-11'])).toBeNull()
+  })
+
+  describe('another writer on the open day', () => {
+    // The journal editor of a day opened with no entry has no CRDT doc, so main's
+    // writes reach it only through this hook. A block moved here from another
+    // window must reload that editor, or its next keystroke saves the older
+    // body over the day.
+    let created: ((event: any) => void) | null = null
+    let updated: ((event: any) => void) | null = null
+
+    beforeEach(() => {
+      ;(window.api.journal.getEntry as ReturnType<typeof vi.fn>).mockResolvedValue(null)
+      ;(window.api.onJournalEntryCreated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+        created = cb
+        return vi.fn()
+      })
+      ;(window.api.onJournalEntryUpdated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+        updated = cb
+        return vi.fn()
+      })
+    })
+
+    it('reloads the editor with a block another window moved onto the empty day', async () => {
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+
+      const moved = createMockJournalEntry({ date: '2026-05-10', content: '- [ ] Moved' })
+      act(() => created?.({ date: '2026-05-10', entry: moved }))
+
+      expect(result.current.entry?.content).toBe('- [ ] Moved')
+      expect(result.current.externalUpdateCount).toBe(1)
+
+      // A second move lands on the day the editor still holds without a doc.
+      const again = createMockJournalEntry({
+        date: '2026-05-10',
+        content: '- [ ] Moved\n\n- [ ] Again'
+      })
+      act(() => updated?.({ date: '2026-05-10', entry: again }))
+      expect(result.current.externalUpdateCount).toBe(2)
+    })
+
+    it('keeps unsaved typing and the moved block when both land at once', async () => {
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+
+      act(() => result.current.updateContent('Typed'))
+      const moved = createMockJournalEntry({ date: '2026-05-10', content: '- [ ] Moved' })
+      act(() => created?.({ date: '2026-05-10', entry: moved }))
+
+      expect(result.current.entry?.content).toBe('Typed\n\n- [ ] Moved')
+      expect(result.current.externalUpdateCount).toBe(1)
+      await act(async () => {
+        await flushAllPendingSaves()
+      })
+      expect(window.api.journal.updateEntry).toHaveBeenLastCalledWith(
+        expect.objectContaining({ date: '2026-05-10', content: 'Typed\n\n- [ ] Moved' })
+      )
+    })
+
+    it('treats the echo of its own save as no change', async () => {
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+
+      act(() => result.current.updateContent('Typed'))
+      await act(async () => {
+        await flushAllPendingSaves()
+      })
+      act(() =>
+        created?.({
+          date: '2026-05-10',
+          entry: createMockJournalEntry({ date: '2026-05-10', content: 'Typed' })
+        })
+      )
+
+      expect(result.current.externalUpdateCount).toBe(0)
+    })
   })
 
   describe('leaving the vault', () => {

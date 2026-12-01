@@ -31,7 +31,9 @@ import type {
   NoteLinkMention,
   NoteLinkMentionResponse,
   UnlinkedMention,
-  NoteLinksChangedEvent
+  NoteLinksChangedEvent,
+  JournalAppend,
+  JournalAppended
 } from '../../contracts/src/notes-api.ts'
 import type { PlainChecklistsOption } from '../../contracts/src/plain-checklists.ts'
 import type { PropertyNoteUsage, PropertyUsage } from '../../contracts/src/properties-api.ts'
@@ -354,10 +356,6 @@ export interface AppendBlocksResponse {
   targetPath?: string
   error?: string
 }
-
-/** "Move to journal day": `entryId` is the day's entry, which moved task lines are relinked to. */
-export type JournalAppend = { sourceNoteId: string; date: string; markdown: string }
-export type JournalAppended = { success: boolean; entryId?: string; error?: string }
 
 /**
  * Notes a delete is about to remove: by id, and folders by path (every note

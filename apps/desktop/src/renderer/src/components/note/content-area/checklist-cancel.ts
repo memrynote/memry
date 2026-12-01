@@ -34,9 +34,25 @@ export function cancelShortcutLabel(): string {
   return isMac ? '⌘⇧X' : 'Ctrl+Shift+X'
 }
 
+// The physical X key, so the chord works on layouts whose X key types another
+// letter (Cyrillic, Greek, Hebrew).
 function isCancelChord(event: KeyboardEvent): boolean {
   const mod = isMac ? event.metaKey : event.ctrlKey
-  return mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'x'
+  return mod && event.shiftKey && !event.altKey && event.code === 'KeyX'
+}
+
+const CANCELED_BOX =
+  '.bn-block-content[data-content-type="checkListItem"][data-canceled="true"] input[type="checkbox"]'
+
+/**
+ * Names the canceled state on each canceled item's checkbox, which the strike
+ * through shows only to sighted users, and takes the name off a restored one.
+ */
+function labelCanceledBoxes(root: HTMLElement, label: string): void {
+  for (const box of root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')) {
+    if (box.matches(CANCELED_BOX)) box.setAttribute('aria-label', label)
+    else if (box.getAttribute('aria-label') === label) box.removeAttribute('aria-label')
+  }
 }
 
 /**
@@ -44,7 +60,7 @@ function isCancelChord(event: KeyboardEvent): boolean {
  * on a canceled item's box restores it. The click is caught in the capture
  * phase, ahead of the checkbox's own toggle, which `preventDefault` cancels.
  */
-export function createChecklistCancelPlugin(editor: any): Plugin {
+export function createChecklistCancelPlugin(editor: any, labels: { canceled: string }): Plugin {
   const onClick = (event: MouseEvent): void => {
     const box = event.target
     if (!(box instanceof HTMLInputElement) || box.type !== 'checkbox') return
@@ -68,7 +84,13 @@ export function createChecklistCancelPlugin(editor: any): Plugin {
     },
     view: (view) => {
       view.dom.addEventListener('click', onClick, true)
-      return { destroy: () => view.dom.removeEventListener('click', onClick, true) }
+      labelCanceledBoxes(view.dom, labels.canceled)
+      return {
+        update: (next, prev) => {
+          if (next.state.doc !== prev.doc) labelCanceledBoxes(next.dom, labels.canceled)
+        },
+        destroy: () => view.dom.removeEventListener('click', onClick, true)
+      }
     }
   })
 }

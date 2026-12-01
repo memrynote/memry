@@ -601,12 +601,28 @@
       "duplicate": "Megkettőzés",
       "insertTemplate": "Sablon beszúrása…",
       "moveTo": "Áthelyezés…",
+      "moveToJournalDay": "Áthelyezés naplónapra…",
+      "cancelItem": "Elem visszavonása",
+      "restoreItem": "Elem visszaállítása",
+      "canceledItem": "Visszavonva",
+      "movedAsCopy": "A blokk áthelyezés közben megváltozott, ezért most mindkét helyen megvan.",
       "delete": "Törlés",
       "comment": "Megjegyzés hozzáadása",
       "moveDialog": {
         "title": "Blokk áthelyezése jegyzetbe",
         "searchPlaceholder": "Jegyzetek keresése…",
         "noResults": "Nincs egyező jegyzet",
+        "failed": "Nem sikerült áthelyezni a blokkot"
+      },
+      "moveToJournal": {
+        "title": "Áthelyezés naplónapra",
+        "today": "Ma",
+        "tomorrow": "Holnap",
+        "nextWeek": "Jövő héten",
+        "calendarLabel": "Válassz napot",
+        "confirm": "Áthelyezés",
+        "alreadyHere": "A blokk már ezen a napon van.",
+        "moved": "Áthelyezve: {day}",
         "failed": "Nem sikerült áthelyezni a blokkot"
       }
     },

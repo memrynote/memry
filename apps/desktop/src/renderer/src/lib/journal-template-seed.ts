@@ -1,8 +1,8 @@
 /**
  * A journal day's first content from its template: random lines resolved,
  * tokens substituted. The journal page seeds an empty day it opens with this,
- * and "Move to journal day" seeds an empty target day before the moved block
- * lands, so the block goes below the template as on iOS
+ * and "Move to journal day" hands it to main for a target day with no entry,
+ * so the block goes below the template as on iOS
  * (`apps/ios/Memry/Features/Journal/JournalStore+Move.swift`).
  *
  * @module lib/journal-template-seed
@@ -58,23 +58,16 @@ export async function journalTemplateSeed(
 }
 
 /**
- * Creates `date`'s entry from its template when the day has no entry and a
- * template applies. Does nothing otherwise.
+ * The seed for `date` when the day has no entry and a template applies.
+ * Writes nothing: main uses it only if the day still has no entry when it
+ * writes (`appendToJournalEntry`).
  */
-export async function seedJournalDayFromTemplate(date: string): Promise<void> {
-  if (await journalService.getEntry(date)) return
+export async function journalDaySeed(date: string): Promise<AppliedJournalTemplate | undefined> {
+  if (await journalService.getEntry(date)) return undefined
   const settings = await window.api.settings.getJournalSettings()
   const templateId = resolveJournalTemplateId(settings, date)
-  if (!templateId) return
+  if (!templateId) return undefined
   const template = await getTemplate(templateId)
-  if (!template) return
-  const seed = await journalTemplateSeed(template, date)
-  // The day may have been written while the template resolved.
-  if (await journalService.getEntry(date)) return
-  await journalService.createEntry({
-    date,
-    content: seed.content,
-    tags: seed.tags,
-    properties: seed.properties
-  })
+  if (!template) return undefined
+  return journalTemplateSeed(template, date)
 }

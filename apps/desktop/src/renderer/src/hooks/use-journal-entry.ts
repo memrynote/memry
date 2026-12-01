@@ -474,8 +474,47 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
   // one, so its cached entry (the adjacent-day prefetch included) takes main's
   // write as is: "Move to journal day" writes tomorrow while today is open.
   useEffect(() => {
+    // Another writer's body for the open day: a block moved here from another
+    // window, another window's save. An editor opened on a day with no entry
+    // has no CRDT doc for its whole life (ContentArea `mountedWithoutNote`), so
+    // this is the only way the write reaches it; left alone, its next save
+    // puts its older body back over the day. The editor reloads
+    // (`externalUpdateCount`; a doc-bound editor ignores the reload, its doc
+    // already holds the write). Unsaved typing exists only in such an editor,
+    // and stays: an append (what a move writes) lands below it, and any other
+    // write loses to it as before.
+    const takeOtherWriter = (written: JournalEntry): void => {
+      if (isSavingRef.current) return
+      const key = journalKeys.entry(written.date)
+      const base = queryClient.getQueryData<JournalEntry | null>(key)?.content ?? ''
+      if (written.content === base) {
+        if (!isDirtyRef.current) queryClient.setQueryData(key, written)
+        return
+      }
+      const typed = pendingContentRef.current
+      if (typed === null) {
+        if (isDirtyRef.current) return
+        queryClient.setQueryData(key, written)
+        setExternalUpdateCount((c) => c + 1)
+        return
+      }
+      const head = base.trimEnd()
+      if (!written.content.startsWith(head)) {
+        log.warn(`Unsaved edits on ${written.date} will replace a write from elsewhere`)
+        return
+      }
+      const appended = written.content.slice(head.length).trim()
+      const content =
+        typed.trimEnd() && appended ? `${typed.trimEnd()}\n\n${appended}` : typed || appended
+      pendingContentRef.current = content
+      queryClient.setQueryData(key, { ...written, content })
+      setExternalUpdateCount((c) => c + 1)
+      void performSaveRef.current()
+    }
+
     const unsubscribeCreated = onJournalEntryCreated((event) => {
-      queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+      if (event.date === currentDateRef.current) takeOtherWriter(event.entry)
+      else queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
     })
 
     const unsubscribeUpdated = onJournalEntryUpdated((event) => {
@@ -486,16 +525,14 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- journal event payload carries an optional source tag outside the declared event type
       const isExternal = (event as { source?: string }).source === 'external'
 
-      if (!isExternal && isSavingRef.current) return
-
       if (isExternal) {
         queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
         setIsDirty(false)
         pendingContentRef.current = null
         pendingTagsRef.current = null
         setExternalUpdateCount((c) => c + 1)
-      } else if (!isDirtyRef.current) {
-        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+      } else {
+        takeOtherWriter(event.entry)
       }
     })
 

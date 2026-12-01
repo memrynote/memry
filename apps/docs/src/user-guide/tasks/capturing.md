@@ -336,8 +336,10 @@ checkbox.
 Sometimes an item on a list stops mattering, but you still want to see that it was there. Cancel it
 instead of deleting it: open the block menu (the handle beside the line) and choose **Cancel item**,
 or put the caret on the line and press `Cmd`+`Shift`+`X` (`Ctrl`+`Shift`+`X` on Windows and Linux).
-The item stays in the list, struck through and greyed out, and is never turned into a task.
-Canceling a ticked item clears its tick.
+The shortcut uses the X key wherever your keyboard layout puts it, so it also works on layouts
+whose X key types another letter. The item stays in the list, struck through and greyed out, and
+is never turned into a task; a screen reader reads its checkbox as "Canceled". Canceling a ticked
+item clears its tick.
 
 To bring it back, choose **Restore item** from the same menu, press the shortcut again, or click its
 box. Undo also puts it back.
@@ -368,7 +370,10 @@ The block goes to the end of that day's entry, with everything nested under it, 
 `{canceled}` markers, and its task lines. Tasks moved this way are linked to the new day. A day
 with no entry yet is created first from its journal template, so the block lands below the template.
 The block is added to the new day before it is removed from the old one: if the move fails, the
-block stays where it was. Blocks that hold an image or a file cannot be moved this way, as with
+block stays where it was. If you edit the block, or close its note, while the move is running, the
+block stays where it was too, the new day has the copy, and memrynote tells you so. A journal day
+open in another window shows the moved block right away, and anything you were typing there is
+kept above it. Blocks that hold an image or a file cannot be moved this way, as with
 **Move to…**.
 
 ## Deleting a Task You Wrote in a Note

@@ -29,7 +29,7 @@ beforeAll(() => {
 import { editorSchema } from './editor-schema'
 import { parseMarkdownPreservingBlanks, serializeBlocksPreservingBlanks } from './markdown-utils'
 import { normalizeNoteBlocks } from './normalize-note-blocks'
-import { toggleChecklistCanceled } from './checklist-cancel'
+import { createChecklistCancelPlugin, toggleChecklistCanceled } from './checklist-cancel'
 
 const editor = BlockNoteEditor.create({ schema: editorSchema, _headless: true } as never)
 const live = editor as unknown as {
@@ -69,5 +69,29 @@ describe('cancel a checklist item', () => {
     const id = await open('- Groceries')
     expect(toggleChecklistCanceled(editor, id)).toBe(false)
     expect(await save()).toBe('- Groceries')
+  })
+})
+
+describe('the cancel chord', () => {
+  // A Cyrillic layout types `ч` on the X key; the chord is the key, not the letter.
+  it.each([
+    ['x', 'KeyX'],
+    ['ч', 'KeyX']
+  ])('cancels the item under the caret for key %s on %s', async (key, code) => {
+    const id = await open('- [ ] Old errand')
+    ;(editor as unknown as { setTextCursorPosition: (id: string) => void }).setTextCursorPosition(
+      id
+    )
+    const plugin = createChecklistCancelPlugin(editor, { canceled: 'Canceled' })
+    const event = new KeyboardEvent('keydown', {
+      key,
+      code,
+      shiftKey: true,
+      metaKey: true,
+      ctrlKey: true
+    })
+
+    expect(plugin.props.handleKeyDown?.call(plugin, {} as never, event)).toBe(true)
+    expect(await save()).toBe('- [ ] Old errand {canceled}')
   })
 })

@@ -601,12 +601,28 @@
       "duplicate": "Duplikat",
       "insertTemplate": "Sisipkan templat…",
       "moveTo": "Pindahkan ke…",
+      "moveToJournalDay": "Pindahkan ke hari jurnal…",
+      "cancelItem": "Batalkan item",
+      "restoreItem": "Pulihkan item",
+      "canceledItem": "Dibatalkan",
+      "movedAsCopy": "Blok berubah saat dipindahkan, jadi kini ada di kedua tempat.",
       "delete": "Hapus",
       "comment": "Komentari",
       "moveDialog": {
         "title": "Pindahkan blok ke catatan",
         "searchPlaceholder": "Cari catatan…",
         "noResults": "Tidak ada catatan yang cocok",
+        "failed": "Tidak dapat memindahkan blok"
+      },
+      "moveToJournal": {
+        "title": "Pindahkan ke hari jurnal",
+        "today": "Hari ini",
+        "tomorrow": "Besok",
+        "nextWeek": "Minggu depan",
+        "calendarLabel": "Pilih hari",
+        "confirm": "Pindahkan",
+        "alreadyHere": "Blok sudah ada di hari ini.",
+        "moved": "Dipindahkan ke {day}",
         "failed": "Tidak dapat memindahkan blok"
       }
     },

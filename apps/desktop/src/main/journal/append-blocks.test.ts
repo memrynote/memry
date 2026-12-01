@@ -132,13 +132,20 @@ function removeTopLevelBlock(doc: Y.Doc, text: string): void {
   group.delete(index, 1)
 }
 
-async function moveBlock(sourceId: string, date: string): Promise<{ entryId: string }> {
+async function moveBlock(
+  sourceId: string,
+  date: string,
+  seed?: { content: string; tags?: string[] }
+): Promise<{ entryId: string }> {
   return invokeHandler(NotesChannels.invoke.APPEND_BLOCKS_TO_JOURNAL, {
     sourceNoteId: sourceId,
     date,
-    markdown: MOVED_LINES.join('\n')
+    markdown: MOVED_LINES.join('\n'),
+    ...(seed ? { seed } : {})
   })
 }
+
+const TEMPLATE = { content: '## Plan\n\n## Notes', tags: ['daily'] }
 
 describe('Move to journal day', () => {
   it('leaves the block, its children and its task line on the target day exactly once', async () => {
@@ -181,6 +188,32 @@ describe('Move to journal day', () => {
     const target = fs.readFileSync(dayFile(TARGET_DATE), 'utf8')
     expect(target).toContain(MOVED_LINES.join('\n'))
     expect(count(target, 'Pack bags')).toBe(1)
+  })
+
+  it('writes the template above the block on a day with no entry', async () => {
+    const source = await openSourceDay()
+
+    await moveBlock(source.id, TARGET_DATE, TEMPLATE)
+
+    const target = fs.readFileSync(dayFile(TARGET_DATE), 'utf8')
+    expect(target).toContain(`## Plan\n\n## Notes\n\n${MOVED_LINES.join('\n')}`)
+    expect(target).toMatch(/tags:\s*\n\s*- daily/)
+  })
+
+  it('keeps what a day holds when it was written after the renderer saw it empty', async () => {
+    const source = await openSourceDay()
+    // The renderer resolved the template for an empty day; this write landed
+    // before the append reached main.
+    await invokeHandler(JournalChannels.invoke.CREATE_ENTRY, {
+      date: TARGET_DATE,
+      content: 'Synced from the phone.'
+    })
+
+    await moveBlock(source.id, TARGET_DATE, TEMPLATE)
+
+    const target = fs.readFileSync(dayFile(TARGET_DATE), 'utf8')
+    expect(target).toContain(`Synced from the phone.\n\n${MOVED_LINES.join('\n')}`)
+    expect(target).not.toContain('## Plan')
   })
 
   it('refuses a move onto the day the block already lives on, writing nothing', async () => {

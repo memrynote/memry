@@ -601,12 +601,28 @@
       "duplicate": "Duplică",
       "insertTemplate": "Inserează un șablon…",
       "moveTo": "Mută în…",
+      "moveToJournalDay": "Mută într-o zi din jurnal…",
+      "cancelItem": "Anulează elementul",
+      "restoreItem": "Restabilește elementul",
+      "canceledItem": "Anulat",
+      "movedAsCopy": "Blocul s-a schimbat în timpul mutării, așa că acum se află în ambele locuri.",
       "delete": "Șterge",
       "comment": "Comentează",
       "moveDialog": {
         "title": "Mutați blocul într-o notiță",
         "searchPlaceholder": "Caută notițe…",
         "noResults": "Nicio notiță potrivită",
+        "failed": "Nu s-a putut muta blocul"
+      },
+      "moveToJournal": {
+        "title": "Mută într-o zi din jurnal",
+        "today": "Astăzi",
+        "tomorrow": "Mâine",
+        "nextWeek": "Săptămâna viitoare",
+        "calendarLabel": "Alege o zi",
+        "confirm": "Mută",
+        "alreadyHere": "Blocul este deja în această zi.",
+        "moved": "Mutat în {day}",
         "failed": "Nu s-a putut muta blocul"
       }
     },

@@ -601,12 +601,28 @@
       "duplicate": "ทำสำเนา",
       "insertTemplate": "แทรกเทมเพลต…",
       "moveTo": "ย้ายไปที่…",
+      "moveToJournalDay": "ย้ายไปยังวันในบันทึก…",
+      "cancelItem": "ยกเลิกรายการ",
+      "restoreItem": "คืนค่ารายการ",
+      "canceledItem": "ยกเลิกแล้ว",
+      "movedAsCopy": "บล็อกเปลี่ยนไประหว่างการย้าย จึงอยู่ทั้งสองที่แล้วตอนนี้",
       "delete": "ลบ",
       "comment": "แสดงความคิดเห็น",
       "moveDialog": {
         "title": "ย้ายบล็อกไปที่โน้ต",
         "searchPlaceholder": "ค้นหาโน้ต…",
         "noResults": "ไม่มีโน้ตที่ตรงกัน",
+        "failed": "ย้ายบล็อกไม่สำเร็จ"
+      },
+      "moveToJournal": {
+        "title": "ย้ายไปยังวันในบันทึก",
+        "today": "วันนี้",
+        "tomorrow": "พรุ่งนี้",
+        "nextWeek": "สัปดาห์หน้า",
+        "calendarLabel": "เลือกวัน",
+        "confirm": "ย้าย",
+        "alreadyHere": "บล็อกอยู่ในวันนี้อยู่แล้ว",
+        "moved": "ย้ายไปที่ {day} แล้ว",
         "failed": "ย้ายบล็อกไม่สำเร็จ"
       }
     },

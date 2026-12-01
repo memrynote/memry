@@ -12,6 +12,7 @@
  * @module journal/append-blocks
  */
 
+import type { JournalAppend } from '@memry/contracts/notes-api'
 import { rewriteNoteRefsForMove } from '@memry/editor-schema/note-refs'
 import { getNoteCacheById } from '@main/database/queries/notes'
 import { getIndexDatabase } from '../database'
@@ -19,22 +20,14 @@ import { getJournalRelativePath } from '../vault/journal'
 import { resolveJournalEntryId } from './create-entry'
 import { appendToJournalEntry } from './update-entry'
 
-export interface AppendBlocksToJournalInput {
-  sourceNoteId: string
-  /** ISO `YYYY-MM-DD`. */
-  date: string
-  markdown: string
-}
-
 /**
- * Appends `markdown` to the end of `date`'s entry and returns the entry id.
- * Throws, writing nothing, for an empty slice, an unknown source, or a move
- * onto the day the block already lives on.
+ * Appends `markdown` to the end of `date`'s entry and returns the entry id. A
+ * day with no entry is created from `seed` with the block below it. Throws,
+ * writing nothing, for an empty slice, an unknown source, or a move onto the
+ * day the block already lives on.
  */
-export async function appendBlocksToJournalDay(
-  input: AppendBlocksToJournalInput
-): Promise<{ entryId: string }> {
-  const { sourceNoteId, date, markdown } = input
+export async function appendBlocksToJournalDay(input: JournalAppend): Promise<{ entryId: string }> {
+  const { sourceNoteId, date, markdown, seed } = input
   if (!markdown.trim()) throw new Error('Nothing to append')
 
   const targetPath = getJournalRelativePath(date)
@@ -48,6 +41,6 @@ export async function appendBlocksToJournalDay(
   // may live in another one.
   const rewritten =
     rewriteNoteRefsForMove(markdown, source.path, targetPath, { sourceNoteId }) ?? markdown
-  const entry = await appendToJournalEntry(date, rewritten)
+  const entry = await appendToJournalEntry(date, rewritten, seed)
   return { entryId: entry.id }
 }

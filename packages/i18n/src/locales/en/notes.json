@@ -604,6 +604,8 @@
       "moveToJournalDay": "Move to journal day…",
       "cancelItem": "Cancel item",
       "restoreItem": "Restore item",
+      "canceledItem": "Canceled",
+      "movedAsCopy": "The block changed while it moved, so it is in both places now.",
       "delete": "Delete",
       "comment": "Comment",
       "moveDialog": {

@@ -10,7 +10,7 @@
 
 import { JournalChannels } from '@memry/contracts/ipc-channels'
 import type { JournalEntry, UpdateEntryInput } from '@memry/contracts/journal-api'
-import type { HeaderTagEdit } from '@memry/contracts/notes-api'
+import type { HeaderTagEdit, JournalDaySeed } from '@memry/contracts/notes-api'
 import { getCanonicalJournalByDate } from '@memry/domain-notes'
 import { broadcastToAllWindows } from '../lib/window-broadcast'
 import { createLogger } from '../lib/logger'
@@ -241,13 +241,19 @@ async function writeJournalUpdate(
 
 /**
  * Append `markdown` as a new paragraph at the end of `date`'s entry, creating
- * the entry when there is none.
+ * the entry when there is none. A created entry starts from `seed` (the day's
+ * template), decided here on the same read as the append, so a day written
+ * since the caller looked keeps what it holds.
  *
  * An editor open on the entry writes its doc to the file on a debounce, so
  * the file can trail the doc. Writing the doc out first keeps the append from
  * replacing the body with a file that misses the last keystrokes.
  */
-export async function appendToJournalEntry(date: string, markdown: string): Promise<JournalEntry> {
+export async function appendToJournalEntry(
+  date: string,
+  markdown: string,
+  seed?: JournalDaySeed
+): Promise<JournalEntry> {
   const text = markdown.trim()
   if (!text) throw new Error('Nothing to append')
 
@@ -255,6 +261,10 @@ export async function appendToJournalEntry(date: string, markdown: string): Prom
   if (doc) await writebackNow(resolveJournalEntryId(date), doc)
 
   const existing = await readJournalEntry(date)
-  const head = existing?.content.replace(/\s+$/, '') ?? ''
-  return updateJournalEntry({ date, content: head ? `${head}\n\n${text}` : text })
+  const start = existing ? null : seed
+  const head = (existing?.content ?? start?.content ?? '').replace(/\s+$/, '')
+  const content = head ? `${head}\n\n${text}` : text
+  return updateJournalEntry(
+    start ? { date, content, tags: start.tags, properties: start.properties } : { date, content }
+  )
 }

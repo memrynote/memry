@@ -553,8 +553,24 @@ export const NoteAppendBlocksSchema = z.object({
 export const NoteAppendBlocksToJournalSchema = z.object({
   sourceNoteId: z.string(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
-  markdown: z.string()
+  markdown: z.string(),
+  /**
+   * The day's template, resolved by the renderer: main writes it above the
+   * block only when the day has no entry at the moment it appends.
+   */
+  seed: z
+    .object({
+      content: z.string(),
+      tags: z.array(z.string()).optional(),
+      properties: z.record(z.string(), z.unknown()).optional()
+    })
+    .optional()
 })
+
+export type JournalAppend = z.infer<typeof NoteAppendBlocksToJournalSchema>
+export type JournalDaySeed = NonNullable<JournalAppend['seed']>
+/** `entryId` is the day's entry, which moved task lines are relinked to. */
+export type JournalAppended = { success: boolean; entryId?: string; error?: string }
 
 /**
  * The notes a delete is about to remove: single notes by id, and folders by
