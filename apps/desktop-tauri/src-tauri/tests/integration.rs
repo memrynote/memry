@@ -67,6 +67,8 @@ mod inbox_batch;
 mod inbox_calendar;
 #[path = "inbox_capture.rs"]
 mod inbox_capture;
+#[path = "inbox_capture_image.rs"]
+mod inbox_capture_image;
 #[path = "inbox_capture_voice.rs"]
 mod inbox_capture_voice;
 #[path = "inbox_convert.rs"]
@@ -151,6 +153,8 @@ mod tags;
 mod tags_pin;
 #[path = "tags_rename.rs"]
 mod tags_rename;
+#[path = "task_push.rs"]
+mod task_push;
 #[path = "terminal_shim.rs"]
 mod terminal_shim;
 #[path = "vault_config.rs"]

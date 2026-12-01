@@ -181,6 +181,7 @@
           "inbox_bulk_snooze",
           "inbox_bulk_tag",
           "inbox_capture_clip",
+          "inbox_capture_image",
           "inbox_capture_link",
           "inbox_capture_pdf",
           "inbox_capture_text",

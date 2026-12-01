@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use memry_core::api::errors::StorageError;
 use memry_core::api::inbox::Inbox;
 use memry_core::crypto::sodium;
 use memry_core::domain::inbox::ingest::{InboxArticle, InboxArticleFiles, InboxArticlePdf};
@@ -158,7 +159,8 @@ fn item_dir(vault: &Path, id: &str) -> PathBuf {
 
 /// `storeInboxAttachment`: the type and size checks of the inbox owner (`Inbox::check_file`),
 /// then `<6 random [0-9a-z]>-<sanitized name>.<ext of the MIME type>` in the item's folder.
-/// Returns the vault-relative path.
+/// Returns the vault-relative path; a refusal is Electron's text (`Unsupported file type: ...`,
+/// `File too large: ...`).
 pub fn store_attachment(
     vault: &Path,
     inbox: &Inbox,
@@ -169,7 +171,10 @@ pub fn store_attachment(
 ) -> Result<String, String> {
     inbox
         .check_file(mime.to_owned(), bytes.len() as u64)
-        .map_err(|e| e.to_string())?;
+        .map_err(|error| match error {
+            StorageError::Invalid { what } => what,
+            other => other.to_string(),
+        })?;
     let name = format!(
         "{}-{}.{}",
         prefix(),

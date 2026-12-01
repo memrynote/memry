@@ -75,6 +75,8 @@ pub(super) enum Command {
     SocketItems(Option<i64>, Vec<serde_json::Value>),
     /// The socket said this device is revoked.
     Revoked,
+    /// A push gave up on a note as too large to sync: its title, when known.
+    NoteTooLarge(Option<String>),
     Stop(oneshot::Sender<()>),
     FinalSnapshots(tokio::time::Instant, oneshot::Sender<()>),
 }

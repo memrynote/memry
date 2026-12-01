@@ -7,6 +7,7 @@ import type React from 'react'
 import { toast } from 'sonner'
 import type * as ReactQueryModule from '@tanstack/react-query'
 import type * as UseDisplayDensityModule from '@/hooks/use-display-density'
+import type * as InboxServiceModule from '@/services/inbox-service'
 
 const mocks = vi.hoisted(() => ({
   inboxState: {
@@ -29,7 +30,7 @@ const mocks = vi.hoisted(() => ({
   bulkFile: vi.fn(),
   bulkTag: vi.fn(),
   bulkSnooze: vi.fn(),
-  captureImage: vi.fn(),
+  invokeBinary: vi.fn(),
   openTab: vi.fn(),
   invalidateQueries: vi.fn(),
   detectClusters: vi.fn(),
@@ -115,16 +116,21 @@ vi.mock('@/hooks/use-inbox', () => ({
   })
 }))
 
-vi.mock('@/services/inbox-service', () => ({
-  inboxService: {
-    markViewed: vi.fn(),
-    snooze: mocks.snooze,
-    bulkFile: mocks.bulkFile,
-    bulkTag: mocks.bulkTag,
-    bulkSnooze: mocks.bulkSnooze,
-    captureImage: mocks.captureImage
+// A pasted or dropped image goes through the real service to the binary command (#6143).
+vi.mock('@/lib/ipc-binary', () => ({ invokeBinary: mocks.invokeBinary }))
+vi.mock('@/services/inbox-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof InboxServiceModule>()
+  return {
+    inboxService: {
+      markViewed: vi.fn(),
+      snooze: mocks.snooze,
+      bulkFile: mocks.bulkFile,
+      bulkTag: mocks.bulkTag,
+      bulkSnooze: mocks.bulkSnooze,
+      captureImage: actual.inboxService.captureImage
+    }
   }
-}))
+})
 
 vi.mock('@/hooks/use-inbox-reminders-panel', () => ({
   useInboxRemindersPanel: () => mocks.remindersPanel
@@ -408,7 +414,7 @@ describe('InboxListView', () => {
     mocks.bulkArchive.mockResolvedValue({ success: true })
     mocks.archiveWithUndo.mockResolvedValue(undefined)
     mocks.snooze.mockResolvedValue({ success: true })
-    mocks.captureImage.mockResolvedValue({ success: true })
+    mocks.invokeBinary.mockResolvedValue({ success: true, item: null })
     mocks.detectClusters.mockReturnValue({ items: [item], reason: 'same tag' })
     mocks.getClusterKey.mockReturnValue('cluster-1')
     mocks.isInputFocused.mockReturnValue(false)
@@ -779,14 +785,13 @@ describe('InboxListView', () => {
         }
       })
     })
-    expect(mocks.captureImage).toHaveBeenCalledWith({
-      data: expect.any(ArrayBuffer),
+    expect(mocks.invokeBinary).toHaveBeenCalledWith('inbox_capture_image', expect.any(Uint8Array), {
       filename: 'capture.png',
       mimeType: 'image/png'
     })
     expect(toast.error).toHaveBeenCalledWith('loading.unsupportedImageType')
 
-    mocks.captureImage.mockClear()
+    mocks.invokeBinary.mockClear()
     const pasteEvent = new Event('paste') as ClipboardEvent
     Object.defineProperty(pasteEvent, 'clipboardData', {
       value: {
@@ -804,7 +809,8 @@ describe('InboxListView', () => {
       window.dispatchEvent(pasteEvent)
     })
     expect(pasteEvent.preventDefault).toHaveBeenCalled()
-    expect(mocks.captureImage).toHaveBeenCalledTimes(1)
+    expect(mocks.invokeBinary).toHaveBeenCalledTimes(1)
+    expect(mocks.invokeBinary.mock.calls[0]?.[0]).toBe('inbox_capture_image')
 
     view.unmount()
   })
@@ -823,7 +829,11 @@ describe('InboxListView', () => {
     })
     expect(toast.error).toHaveBeenCalledWith('loading.imageTooLarge')
 
-    mocks.captureImage.mockResolvedValueOnce({ success: false, error: 'capture failed' })
+    mocks.invokeBinary.mockResolvedValueOnce({
+      success: false,
+      item: null,
+      error: 'File too large: 51MB exceeds limit of 50MB'
+    })
     const pngFile = new File(['png-data'], 'capture.png', { type: 'image/png' })
     Object.defineProperty(pngFile, 'arrayBuffer', {
       value: vi.fn(async () => new ArrayBuffer(8))
@@ -835,6 +845,6 @@ describe('InboxListView', () => {
         }
       })
     })
-    expect(toast.error).toHaveBeenCalledWith('capture failed')
+    expect(toast.error).toHaveBeenCalledWith('File too large: 51MB exceeds limit of 50MB')
   })
 })

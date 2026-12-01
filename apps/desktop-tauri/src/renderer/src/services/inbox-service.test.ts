@@ -194,17 +194,56 @@ describe('inbox-service', () => {
   })
 
   it('exposes the names with no Rust command directly from window.api.inbox', () => {
-    expect(inboxService.captureImage).toBe(api.inbox.captureImage)
     expect(inboxService.linkToNote).toBe(api.inbox.linkToNote)
   })
 
-  it('forwards an image capture to window.api.inbox', async () => {
-    const imageData = new ArrayBuffer(8)
-    await inboxService.captureImage({ data: imageData, filename: 'img.png', mimeType: 'image/png' })
-    expect(api.inbox.captureImage).toHaveBeenCalledWith({
-      data: imageData,
+  it('sends a pasted image as the raw body of inbox_capture_image', async () => {
+    const imageView = {
+      ...linkView,
+      id: 'image-1',
+      type: 'image',
+      title: 'img',
+      processingStatus: 'complete',
+      sourceUrl: null,
+      captureSource: 'inline'
+    }
+    invokeBinary.mockResolvedValueOnce({ success: true, item: imageView })
+    const png = new Uint8Array([137, 80, 78, 71]).buffer
+
+    const result = await inboxService.captureImage({
+      data: png,
       filename: 'img.png',
-      mimeType: 'image/png'
+      mimeType: 'image/png',
+      source: 'inline'
+    })
+
+    expect(result.success).toBe(true)
+    expect(result.item).toMatchObject({ id: 'image-1', type: 'image' })
+    expect(result.item?.createdAt).toEqual(new Date('2026-05-12T12:00:00.000Z'))
+    const [command, body, meta] = invokeBinary.mock.calls[0]
+    expect(command).toBe('inbox_capture_image')
+    expect(Array.from(body as Uint8Array)).toEqual([137, 80, 78, 71])
+    expect(meta).toEqual({ filename: 'img.png', mimeType: 'image/png', source: 'inline' })
+    expect(api.inbox.captureImage).not.toHaveBeenCalled()
+  })
+
+  it("answers an image capture's refusal with Electron's text", async () => {
+    invokeBinary.mockResolvedValueOnce({
+      success: false,
+      item: null,
+      error: 'File too large: 51MB exceeds limit of 50MB'
+    })
+
+    await expect(
+      inboxService.captureImage({
+        data: new ArrayBuffer(1),
+        filename: 'big.png',
+        mimeType: 'image/png'
+      })
+    ).resolves.toMatchObject({
+      success: false,
+      item: null,
+      error: 'File too large: 51MB exceeds limit of 50MB'
     })
   })
 
