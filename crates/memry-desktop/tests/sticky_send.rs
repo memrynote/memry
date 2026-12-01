@@ -360,7 +360,7 @@ fn journal_sends_at_once_each_keep_their_paragraph() {
             scope.spawn(move || {
                 for round in 0..5 {
                     w.notes
-                        .append_to_day(&w.open, DAY, &format!("t{thread} r{round}"))
+                        .append_to_day(&w.open, DAY, &format!("t{thread} r{round}"), None)
                         .unwrap();
                 }
             });

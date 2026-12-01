@@ -607,6 +607,11 @@
       "duplicate": "Dupliceren",
       "insertTemplate": "Sjabloon invoegen…",
       "moveTo": "Verplaatsen naar…",
+      "moveToJournalDay": "Verplaatsen naar journaaldag…",
+      "cancelItem": "Item annuleren",
+      "restoreItem": "Item herstellen",
+      "canceledItem": "Geannuleerd",
+      "movedAsCopy": "Het blok veranderde tijdens het verplaatsen en staat nu op beide plekken.",
       "delete": "Verwijderen",
       "comment": "Opmerking toevoegen",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Geen overeenkomende notities",
         "failed": "Kan het blok niet verplaatsen",
         "targetNotTaken": "Deze notitie is te groot of bevat tekst die de app niet kan opnemen, dus de blokken zijn gebleven waar ze waren."
+      },
+      "moveToJournal": {
+        "title": "Verplaatsen naar journaaldag",
+        "today": "Vandaag",
+        "tomorrow": "Morgen",
+        "nextWeek": "Volgende week",
+        "calendarLabel": "Kies een dag",
+        "confirm": "Verplaatsen",
+        "alreadyHere": "Het blok staat al op deze dag.",
+        "moved": "Verplaatst naar {day}",
+        "failed": "Kan het blok niet verplaatsen"
       }
     },
     "attachmentPicker": {

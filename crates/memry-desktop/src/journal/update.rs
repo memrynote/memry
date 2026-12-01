@@ -48,12 +48,13 @@ use memry_core::domain::journal::valid_date;
 use memry_core::domain::note_stats::header_tags as block_tags;
 use memry_core::domain::properties::RESERVED_DAY_KEYS;
 use memry_core::markdown::frontmatter::{
-    Eol, ParsedMarkdownNote, YamlMap, YamlValue, json_to_yaml, parse_markdown_note,
-    serialize_parsed_markdown_note, serialize_updated_note,
+    Eol, ParsedMarkdownNote, YamlMap, YamlValue, is_js_whitespace, json_to_yaml,
+    parse_markdown_note, serialize_parsed_markdown_note, serialize_updated_note,
 };
 use memry_core::markdown::shared::markdown_class::MarkdownClassThresholds;
 use serde_json::{Map, Value};
 
+use super::append_blocks::JournalDaySeed;
 use super::write::{NewDay, order_key};
 use super::{JournalEntryView, SCOPE, entry, is_reserved_day_key};
 use crate::notes::error::NotesError;
@@ -100,7 +101,7 @@ impl NotesService {
     ) -> Result<DayUpdated, NotesError> {
         let date = valid_date(&update.date)?.to_owned();
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, false)
+            self.update_day_now(open, &date, update, false, None)
         })
     }
 
@@ -108,12 +109,15 @@ impl NotesService {
     /// (the text with its trailing whitespace cut, a blank line, then `markdown`); a day with no
     /// file is made with it. The day's text is the one the save reads in its write turn, so a
     /// save or another append that lands first is kept. An editor's typing not written back yet
-    /// is the caller's to flush first. The caller sends non-blank text.
+    /// is the caller's to flush first. The caller sends non-blank text. A day with no entry when
+    /// the turn reads it starts from `seed` (its template's text, tags and properties) with the
+    /// markdown below it; a day written since the caller looked keeps what it holds.
     pub fn append_to_day(
         &self,
         open: &OpenVault,
         date: &str,
         markdown: &str,
+        seed: Option<JournalDaySeed>,
     ) -> Result<DayUpdated, NotesError> {
         let date = valid_date(date)?.to_owned();
         let update = DayUpdate {
@@ -122,7 +126,7 @@ impl NotesService {
             ..DayUpdate::default()
         };
         self.order.run(&order_key(&date), |_| {
-            self.update_day_now(open, &date, update, true)
+            self.update_day_now(open, &date, update, true, seed)
         })
     }
 
@@ -132,17 +136,38 @@ impl NotesService {
         date: &str,
         update: DayUpdate,
         append: bool,
+        seed: Option<JournalDaySeed>,
     ) -> Result<DayUpdated, NotesError> {
         let journal = open.vault.journal(self.store.clone())?;
         if entry(open, &journal, date)?.is_none() {
             // A live record with no file (made on another device) keeps its own fields and text
             // through the create; the update then goes over them as a save.
             let held = journal.stamp(date)?.is_some();
-            let day = NewDay {
-                date: date.to_owned(),
-                content: update.content.clone().unwrap_or_default(),
-                tags: next_tags(open, &[], &update)?,
-                properties: update.properties.clone().unwrap_or_default(),
+            let content = update.content.clone().unwrap_or_default();
+            let day = match seed.filter(|_| !held) {
+                // The template above the appended text, as `appendToJournalEntry` writes it.
+                Some(seed) => {
+                    let head = seed.content.trim_end_matches(is_js_whitespace);
+                    let seeded = DayUpdate {
+                        tags: seed.tags,
+                        ..update.clone()
+                    };
+                    NewDay {
+                        date: date.to_owned(),
+                        content: match head.is_empty() {
+                            true => content,
+                            false => format!("{head}\n\n{content}"),
+                        },
+                        tags: next_tags(open, &[], &seeded)?,
+                        properties: seed.properties.unwrap_or_default(),
+                    }
+                }
+                None => NewDay {
+                    date: date.to_owned(),
+                    content,
+                    tags: next_tags(open, &[], &update)?,
+                    properties: update.properties.clone().unwrap_or_default(),
+                },
             };
             let made = self.create_day_now(open, date, day, &mut || Ok(()))?;
             // A held text the user's differs from is kept as a version by that save.

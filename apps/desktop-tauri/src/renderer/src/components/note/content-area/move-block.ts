@@ -12,20 +12,29 @@
  */
 
 import { getI18n } from 'react-i18next'
-import { commands } from '../../../../../generated/bindings'
+import { commands, type Value } from '../../../../../generated/bindings'
 import { createLogger } from '@/lib/logger'
-import { seedJournalDayFromTemplate } from '@/lib/journal-template-seed'
+import { journalDaySeed } from '@/lib/journal-template-seed'
 import { notesService } from '@/services/notes-service'
 import { serializeBlocksPreservingBlanks } from './markdown-utils'
+import { beginBlockMove } from './moving-blocks'
 import { markTaskRemovalsHandled, relinkTaskNotes, taskIdsInBlocks } from './task-removal'
 
 const log = createLogger('MoveBlock')
 
 /**
+ * `moved`: the block is in the target and gone from here. `copied`: it reached
+ * the target, but changed or lost its editor while the append ran, so it stays
+ * here too. `nothing`: no block, an empty one, or one already moving.
+ */
+export type MoveOutcome = 'moved' | 'copied' | 'nothing'
+
+/**
  * Appends the block's markdown through `append`, which resolves to the id of
  * the note the block landed in, then removes the block and relinks its task
- * lines to that note. Returns false, touching nothing, for a missing or empty
- * block; rethrows `append`'s error with the block still in place.
+ * lines to that note. Rethrows `append`'s error with the block still in place.
+ * The block is removed only as the append saw it: an edit made while the
+ * append ran is not in the target, and removing the block would lose it.
  */
 export async function moveBlockOut(
   // oxlint-disable-next-line typescript/no-explicit-any -- the note editor's BlockNote schema generics; every caller holds it any-typed
@@ -33,28 +42,41 @@ export async function moveBlockOut(
   blockId: string,
   sourceNoteId: string,
   append: (markdown: string) => Promise<string>
-): Promise<boolean> {
+): Promise<MoveOutcome> {
   const block = editor.getBlock(blockId)
-  if (!block) return false
+  if (!block) return 'nothing'
+  const endMove = beginBlockMove(editor, blockId)
+  if (!endMove) return 'nothing'
+  // A mounted editor that unmounts during the append can no longer save the
+  // removal; a headless one (no view) never had a view to lose.
+  const closed = (): boolean => editor._tiptapEditor?.isDestroyed === true
+  const wasOpen = !closed()
+  try {
+    const snapshot = JSON.stringify(block)
+    // The canonical renderer serializer, so Memry's block markers (callout,
+    // bookmark, colors, `{check}`, `{canceled}`, `{task:<id>}`) survive the trip.
+    const markdown = await serializeBlocksPreservingBlanks(editor, [block])
+    if (!markdown.trim()) return 'nothing'
 
-  // The canonical renderer serializer, so Memry's block markers (callout,
-  // bookmark, colors, `{check}`, `{canceled}`, `{task:<id>}`) survive the trip.
-  const markdown = await serializeBlocksPreservingBlanks(editor, [block])
-  if (!markdown.trim()) return false
+    const targetNoteId = await append(markdown)
 
-  const targetNoteId = await append(markdown)
+    const current = wasOpen && closed() ? null : editor.getBlock(blockId)
+    if (!current || JSON.stringify(current) !== snapshot) return 'copied'
 
-  // The tasks moved with their lines: they belong to the target note now, so
-  // the removal here must neither delete them nor ask about them.
-  const movedTaskIds = taskIdsInBlocks([block])
-  markTaskRemovalsHandled(editor, movedTaskIds)
-  editor.removeBlocks([block])
-  for (const taskId of movedTaskIds) {
-    relinkTaskNotes(taskId, { unlink: sourceNoteId, link: targetNoteId }).catch((err: unknown) =>
-      log.warn('Failed to relink a moved task', { taskId, err })
-    )
+    // The tasks moved with their lines: they belong to the target note now, so
+    // the removal here must neither delete them nor ask about them.
+    const movedTaskIds = taskIdsInBlocks([current])
+    markTaskRemovalsHandled(editor, movedTaskIds)
+    editor.removeBlocks([current])
+    for (const taskId of movedTaskIds) {
+      relinkTaskNotes(taskId, { unlink: sourceNoteId, link: targetNoteId }).catch((err: unknown) =>
+        log.warn('Failed to relink a moved task', { taskId, err })
+      )
+    }
+    return 'moved'
+  } finally {
+    endMove()
   }
-  return true
 }
 
 /** "Move to": the block goes to the end of another note. */
@@ -64,7 +86,7 @@ export function moveBlockToNote(
   blockId: string,
   sourceNoteId: string,
   targetNoteId: string
-): Promise<boolean> {
+): Promise<MoveOutcome> {
   return moveBlockOut(editor, blockId, sourceNoteId, async (markdown) => {
     const result = await notesService.appendBlocks({ sourceNoteId, targetNoteId, markdown })
     if (!result?.success) {
@@ -80,9 +102,10 @@ export function moveBlockToNote(
 
 /**
  * "Move to journal day": the block goes to the end of `date`'s entry, through
- * the Rust journal owner, which creates the day when it has none. An empty day
- * is seeded from its template first, so the block lands below the template as
- * on iOS (`JournalStore+Move.swift`).
+ * the Rust journal owner, which creates the day when it has none. A day with
+ * no entry gets its template's text above the block, as on iOS
+ * (`JournalStore+Move.swift`); Rust writes that seed only if the day still has
+ * no entry when it appends, so a write that lands meanwhile is never replaced.
  */
 export function moveBlockToJournalDay(
   // oxlint-disable-next-line typescript/no-explicit-any -- see `moveBlockOut`
@@ -90,13 +113,24 @@ export function moveBlockToJournalDay(
   blockId: string,
   sourceNoteId: string,
   date: string
-): Promise<boolean> {
+): Promise<MoveOutcome> {
   return moveBlockOut(editor, blockId, sourceNoteId, async (markdown) => {
-    // A template that fails to apply costs the template, not the move.
-    await seedJournalDayFromTemplate(date).catch((err: unknown) =>
-      log.warn('Failed to seed the target journal day from its template', { date, err })
-    )
-    const entry = await commands.journalAppendBlocks({ sourceNoteId, date, markdown })
+    // A template that fails to resolve costs the template, not the move.
+    const seed = await journalDaySeed(date).catch((err: unknown) => {
+      log.warn('Failed to resolve the target journal day template', { date, err })
+      return undefined
+    })
+    const entry = await commands.journalAppendBlocks({
+      sourceNoteId,
+      date,
+      markdown,
+      seed: seed && {
+        content: seed.content,
+        tags: seed.tags,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- property values are the JSON the command carries as is
+        properties: seed.properties as Record<string, Value>
+      }
+    })
     return entry.id
   })
 }

@@ -806,50 +806,80 @@ export function useJournalEntry(date: string): UseJournalEntryResult {
   }, [date, lifecycle, vaultScope])
 
   // External update subscriptions. No editor holds a day other than the open
-  // one, so its cached entry (the adjacent-day prefetch included) takes main's
+  // one, so its cached entry (the adjacent-day prefetch included) takes an app
   // write as is: "Move to journal day" writes tomorrow while today is open.
   useEffect(() => {
+    // Another writer's body for the open day: a block moved here from another window, another
+    // page's save. An editor opened on a day with no entry has no CRDT doc for its whole life
+    // (ContentArea `mountedWithoutNote`), so this is the only way the write reaches it; left
+    // alone, its next save puts its older body back over the day. With nothing typed, the day is
+    // read back (`readDayAgain`: a late event of an older save of this page's reads the newest
+    // text) and the editor reloads; a doc-bound editor ignores the reload, its doc already holds
+    // the write. Unsaved typing stays: an append (what a move writes) lands below it and is
+    // saved with it, and any other write loses to it as before.
+    const takeOtherWriter = (written: JournalEntry): void => {
+      if (isSavingRef.current) return
+      const key = journalKeys.entry(written.date)
+      const base = queryClient.getQueryData<JournalEntry | null>(key)?.content ?? ''
+      const typed = pendingContentRef.current
+      if (typed === null) {
+        if (isDirtyRef.current) return
+        queryClient.setQueryData(key, written)
+        const held = editorTextRef.current
+        const shown = held?.date === written.date ? held.text : base
+        if (!sameText(written.content, shown)) readDayAgain(written.date)
+        return
+      }
+      // The echo of this page's last save: the typing since is newer.
+      if (sameText(written.content, base)) return
+      const head = base.trimEnd()
+      if (!written.content.startsWith(head)) {
+        log.warn(`Unsaved edits on ${written.date} will replace a write from elsewhere`)
+        return
+      }
+      const appended = written.content.slice(head.length).trim()
+      const content =
+        typed.trimEnd() && appended ? `${typed.trimEnd()}\n\n${appended}` : typed || appended
+      pendingContentRef.current = content
+      editorTextRef.current = { date: written.date, text: content }
+      queryClient.setQueryData(key, { ...written, content })
+      dayChangesRef.current += 1
+      setExternalUpdateCount((c) => c + 1)
+      void performSaveRef.current()
+    }
+
     const onCreated = (event: JournalEntryCreatedEvent): void => {
-      queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+      if (event.date === currentDateRef.current) takeOtherWriter(event.entry)
+      else queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
     }
 
     const onUpdated = (event: JournalEntryUpdatedEvent): void => {
-      if (event.date !== currentDateRef.current) {
-        queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-        return
-      }
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- journal event payload carries an optional source tag outside the declared event type
       const isExternal = (event as { source?: string }).source === 'external'
-
-      if (!isExternal && isSavingRef.current) return
-
-      if (event.date === currentDateRef.current) {
-        if (isExternal) {
-          // The day's save running may have written before this edit or after it: settled when
-          // it ends.
-          if (isSavingRef.current && savingRef.current?.date === event.date) {
-            outsideDuringSaveRef.current = event.date
-            return
-          }
-          // Edits not saved yet are the user's newest; they reached no file, so nothing else
-          // holds them. Their save writes over the outside edit, which the core keeps as a
-          // version (`app_edit.rs`), as a note's save does.
-          if (pendingContentRef.current !== null || pendingTagsRef.current !== null) return
-          queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-          editorTextRef.current = { date: event.date, text: event.entry.content }
-          dayChangesRef.current += 1
-          setExternalUpdateCount((c) => c + 1)
-        } else if (!isDirtyRef.current) {
-          queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
-          // Not this page's save, which has its reply: another page's, such as one unmounted
-          // during its save that saved the typing made during it after this page opened the day.
-          // A late event of an older save of its own reads the day's newest text back.
-          const held = editorTextRef.current
-          if (held?.date === event.date && !sameText(event.entry.content, held.text)) {
-            readDayAgain(event.date)
-          }
-        }
+      if (event.date !== currentDateRef.current) {
+        // An outside edit only marks the day stale (`useJournalChangeEvents`): opening it reads
+        // the file and reloads an editor shown from the cache.
+        if (!isExternal) queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+        return
       }
+      if (!isExternal) {
+        takeOtherWriter(event.entry)
+        return
+      }
+      // The day's save running may have written before this edit or after it: settled when it
+      // ends.
+      if (isSavingRef.current && savingRef.current?.date === event.date) {
+        outsideDuringSaveRef.current = event.date
+        return
+      }
+      // Edits not saved yet are the user's newest; they reached no file, so nothing else holds
+      // them. Their save writes over the outside edit, which the core keeps as a version
+      // (`app_edit.rs`), as a note's save does.
+      if (pendingContentRef.current !== null || pendingTagsRef.current !== null) return
+      queryClient.setQueryData(journalKeys.entry(event.date), event.entry)
+      editorTextRef.current = { date: event.date, text: event.entry.content }
+      dayChangesRef.current += 1
+      setExternalUpdateCount((c) => c + 1)
     }
 
     const onDeleted = (event: JournalEntryDeletedEvent): void => {

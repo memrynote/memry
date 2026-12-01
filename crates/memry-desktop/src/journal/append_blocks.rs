@@ -19,6 +19,7 @@ use memry_core::markdown::schema::blocks::note_refs::{
     NoteRefsOptions, rewrite_note_refs_for_move,
 };
 use serde::Deserialize;
+use serde_json::{Map, Value};
 
 use super::update::DayUpdated;
 use super::{SCOPE, day_path};
@@ -34,6 +35,20 @@ pub struct AppendBlocksToDayInput {
     /// `YYYY-MM-DD`
     pub date: String,
     pub markdown: String,
+    /// The day's template, resolved by the renderer: written above the block only when the day
+    /// has no entry at the moment it appends.
+    #[serde(default)]
+    pub seed: Option<JournalDaySeed>,
+}
+
+/// `JournalDaySeed` (`NoteAppendBlocksToJournalSchema.seed`).
+#[derive(Debug, Clone, Default, Deserialize, specta::Type)]
+pub struct JournalDaySeed {
+    pub content: String,
+    #[serde(default)]
+    pub tags: Option<Vec<String>>,
+    #[serde(default)]
+    pub properties: Option<Map<String, Value>>,
 }
 
 impl NotesService {
@@ -46,6 +61,7 @@ impl NotesService {
             source_note_id: source_id,
             date,
             markdown,
+            seed,
         } = input;
         if js_trim(&markdown).is_empty() {
             return Err(NotesError::InvalidAppend("there is nothing to move"));
@@ -74,7 +90,7 @@ impl NotesService {
         };
         let markdown = rewrite_note_refs_for_move(&markdown, &source.path, &target_path, options)
             .unwrap_or(markdown);
-        let updated = self.append_to_day(open, &date, &markdown)?;
+        let updated = self.append_to_day(open, &date, &markdown, seed)?;
         tracing::info!(
             scope = SCOPE,
             date,

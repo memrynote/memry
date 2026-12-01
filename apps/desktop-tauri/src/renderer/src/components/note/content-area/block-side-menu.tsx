@@ -65,6 +65,7 @@ import type { TemplateAnchor } from './insert-template'
 import { getBlockSelection, getMarqueeSelectedBlocks } from './marquee-block-registry'
 import { getCheckboxTaskActions } from './checkbox-task-actions'
 import { cancelShortcutLabel, toggleChecklistCanceled } from './checklist-cancel'
+import { isBlockMoving } from './moving-blocks'
 import { useTaskBlockDragData } from './task-block/task-block-drag'
 import type { ReviewSelection } from './types'
 import { TURN_INTO_TARGETS } from './turn-into-targets'
@@ -341,9 +342,11 @@ function DuplicateItem() {
 
 function MoveToItem({ onRequestMove }: { onRequestMove?: (blockId: string) => void }) {
   const { t } = useT('notes')
+  const editor = useBlockNoteEditor<any, any, any>()
   const block = useCurrentBlock()
 
-  if (!block || !onRequestMove) return null
+  // A block already on its way out stays until its move settles.
+  if (!block || !onRequestMove || isBlockMoving(editor, block.id)) return null
   // Moving an attachment-bearing block would break the embed on every other
   // device; the item is hidden rather than shown failing.
   if (carriesAttachment(block)) return null
@@ -363,10 +366,12 @@ function MoveToJournalItem({
   onRequestMoveToJournal?: (blockId: string) => void
 }) {
   const { t } = useT('notes')
+  const editor = useBlockNoteEditor<any, any, any>()
   const block = useCurrentBlock()
 
-  // Hidden on attachment blocks for the reason "Move to" is.
+  // Hidden on attachment blocks and on a block mid-move, as "Move to" is.
   if (!block || !onRequestMoveToJournal || carriesAttachment(block)) return null
+  if (isBlockMoving(editor, block.id)) return null
 
   return (
     <MenuItem

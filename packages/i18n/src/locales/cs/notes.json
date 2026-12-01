@@ -607,6 +607,11 @@
       "duplicate": "Duplikovat",
       "insertTemplate": "Vložit šablonu…",
       "moveTo": "Přesunout do…",
+      "moveToJournalDay": "Přesunout do dne deníku…",
+      "cancelItem": "Zrušit položku",
+      "restoreItem": "Obnovit položku",
+      "canceledItem": "Zrušeno",
+      "movedAsCopy": "Blok se během přesunu změnil, takže je teď na obou místech.",
       "delete": "Smazat",
       "comment": "Komentovat",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Žádné odpovídající poznámky",
         "failed": "Blok se nepodařilo přesunout",
         "targetNotTaken": "Tato poznámka je příliš velká nebo obsahuje text, který aplikace nezvládne, proto bloky zůstaly tam, kde byly."
+      },
+      "moveToJournal": {
+        "title": "Přesunout do dne deníku",
+        "today": "Dnes",
+        "tomorrow": "Zítra",
+        "nextWeek": "Příští týden",
+        "calendarLabel": "Vyberte den",
+        "confirm": "Přesunout",
+        "alreadyHere": "Blok už v tomto dni je.",
+        "moved": "Přesunuto do {day}",
+        "failed": "Blok se nepodařilo přesunout"
       }
     },
     "attachmentPicker": {

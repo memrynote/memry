@@ -2215,7 +2215,9 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       setMoveBlockId(null)
       if (!blockId || !noteId) return
       try {
-        await moveBlockToNote(editor, blockId, noteId, targetNoteId)
+        if ((await moveBlockToNote(editor, blockId, noteId, targetNoteId)) === 'copied') {
+          toast.warning(tRef.current('editor.blockMenu.movedAsCopy'))
+        }
       } catch (err) {
         toast.error(extractErrorMessage(err, tRef.current('editor.blockMenu.moveDialog.failed')))
       }
@@ -2248,10 +2250,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       const blockId = journalMove?.blockId
       if (!blockId || !noteId) return
       try {
-        if (await moveBlockToJournalDay(editor, blockId, noteId, date)) {
+        const outcome = await moveBlockToJournalDay(editor, blockId, noteId, date)
+        if (outcome === 'moved') {
           toast.success(
             tRef.current('editor.blockMenu.moveToJournal.moved', { day: journalDayLabel(date) })
           )
+        } else if (outcome === 'copied') {
+          toast.warning(tRef.current('editor.blockMenu.movedAsCopy'))
         }
       } catch (err) {
         toast.error(extractErrorMessage(err, tRef.current('editor.blockMenu.moveToJournal.failed')))
@@ -2262,7 +2267,14 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
   // ⌘⇧X cancels or restores the checklist item under the caret, and a click on
   // a canceled item's box restores it.
-  useEffect(() => registerEditorPlugin(editor, createChecklistCancelPlugin(editor)), [editor])
+  useEffect(
+    () =>
+      registerEditorPlugin(
+        editor,
+        createChecklistCancelPlugin(editor, { canceled: t('editor.blockMenu.canceledItem') })
+      ),
+    [editor, t]
+  )
 
   // ⌘D duplicates the block under the caret, matching the side menu's item.
   // Registered as a ProseMirror keymap plugin so it only fires inside the

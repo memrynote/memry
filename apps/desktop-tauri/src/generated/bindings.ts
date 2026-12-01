@@ -1871,6 +1871,11 @@ export type AppendBlocksToDayInput = {
 	/**  `YYYY-MM-DD` */
 	date: string,
 	markdown: string,
+	/**
+	 *  The day's template, resolved by the renderer: written above the block only when the day
+	 *  has no entry at the moment it appends.
+	 */
+	seed?: JournalDaySeed | null,
 };
 
 /**  What `notes:append-blocks` answers besides `success`. */
@@ -4254,6 +4259,13 @@ export type JournalCreateInput = {
 export type JournalCrossOutput = {
 	/**  How many of the days asked about became notes. */
 	crossed: number,
+};
+
+/**  `JournalDaySeed` (`NoteAppendBlocksToJournalSchema.seed`). */
+export type JournalDaySeed = {
+	content: string,
+	tags?: string[] | null,
+	properties?: { [key in string]: Value } | null,
 };
 
 /**  `DeleteEntryOutputSchema`. */

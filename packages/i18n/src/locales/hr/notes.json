@@ -607,6 +607,11 @@
       "duplicate": "Dupliciraj",
       "insertTemplate": "Umetni predložak…",
       "moveTo": "Premjesti u…",
+      "moveToJournalDay": "Premjesti u dan dnevnika…",
+      "cancelItem": "Otkaži stavku",
+      "restoreItem": "Vrati stavku",
+      "canceledItem": "Otkazano",
+      "movedAsCopy": "Blok se promijenio tijekom premještanja pa je sada na oba mjesta.",
       "delete": "Izbriši",
       "comment": "Komentiraj",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Nema odgovarajućih bilješki",
         "failed": "Nije moguće premjestiti blok",
         "targetNotTaken": "Ova bilješka je prevelika ili sadrži tekst koji aplikacija ne može preuzeti, pa su blokovi ostali tamo gdje su bili."
+      },
+      "moveToJournal": {
+        "title": "Premjesti u dan dnevnika",
+        "today": "Danas",
+        "tomorrow": "Sutra",
+        "nextWeek": "Sljedeći tjedan",
+        "calendarLabel": "Odaberite dan",
+        "confirm": "Premjesti",
+        "alreadyHere": "Blok je već na ovom danu.",
+        "moved": "Premješteno na {day}",
+        "failed": "Nije moguće premjestiti blok"
       }
     },
     "attachmentPicker": {

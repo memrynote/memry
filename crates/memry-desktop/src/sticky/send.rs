@@ -369,7 +369,7 @@ impl StickySend<'_> {
             return Err(SendError::JournalBusy);
         }
         let today = now.date().key();
-        let day = self.notes.append_to_day(self.open, &today, content)?;
+        let day = self.notes.append_to_day(self.open, &today, content, None)?;
         Ok((
             Sent {
                 target_id: today.clone(),

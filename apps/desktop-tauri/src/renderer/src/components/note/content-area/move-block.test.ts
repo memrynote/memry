@@ -59,11 +59,60 @@ describe('moveBlockOut', () => {
     expect(await save()).toBe(SOURCE)
   })
 
+  it('moves a block once when a second move of it starts mid-append', async () => {
+    await open(SOURCE)
+    const id = live.document[1].id
+    let land: (target: string) => void = () => {}
+    const append = vi.fn(() => new Promise<string>((resolve) => (land = resolve)))
+
+    const first = moveBlockOut(editor, id, 'src', append)
+    const second = moveBlockOut(editor, id, 'src', append)
+    await vi.waitFor(() => expect(append).toHaveBeenCalled())
+    land('target')
+
+    expect(await first).toBe('moved')
+    expect(await second).toBe('nothing')
+    expect(append).toHaveBeenCalledOnce()
+    expect(await save()).toBe('- [ ] Keep me')
+  })
+
+  it('keeps a block edited while its append was in flight, the target holding the copy', async () => {
+    await open(SOURCE)
+    const id = live.document[1].id
+    let land: (target: string) => void = () => {}
+    const append = vi.fn(() => new Promise<string>((resolve) => (land = resolve)))
+
+    const moving = moveBlockOut(editor, id, 'src', append)
+    await vi.waitFor(() => expect(append).toHaveBeenCalled())
+    editor.updateBlock(id, { content: 'Move me, edited' })
+    land('target')
+
+    expect(await moving).toBe('copied')
+    expect(await save()).toContain('Move me, edited')
+  })
+
+  it('touches nothing in an editor closed while the append was in flight', async () => {
+    const closing = BlockNoteEditor.create({ schema: editorSchema } as never)
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    closing.mount(el)
+    const doc = closing as unknown as typeof live
+    const parsed = await parseMarkdownPreservingBlanks(closing, SOURCE)
+    doc.replaceBlocks(doc.document, normalizeNoteBlocks(parsed, SOURCE))
+    const append = vi.fn(async () => {
+      closing.unmount()
+      return 'target'
+    })
+
+    expect(await moveBlockOut(closing, doc.document[1].id, 'src', append)).toBe('copied')
+    el.remove()
+  })
+
   it('removes the block, children included, once the append resolves', async () => {
     await open(SOURCE)
     const append = vi.fn().mockResolvedValue('target')
 
-    expect(await moveBlockOut(editor, live.document[1].id, 'src', append)).toBe(true)
+    expect(await moveBlockOut(editor, live.document[1].id, 'src', append)).toBe('moved')
 
     expect(append).toHaveBeenCalledWith('- [ ] Move me {canceled}\n  - [ ] Nested {check}')
     expect(await save()).toBe('- [ ] Keep me')

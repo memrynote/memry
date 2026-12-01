@@ -7,6 +7,8 @@
 //! | a block with nested children, a linked task and a canceled item | file and document once each, one push |
 //! | lands once on a day with no file                                |                                       |
 //! | a day with text takes the block after a blank line, once        | `appendToJournalEntry`                |
+//! | a day with no entry takes the template above the block          | the seed, decided in the day's turn   |
+//! | a day written after the renderer saw it empty keeps its text    | no template over a newer write        |
 //! | a move onto the source's own day is refused                     | `invalid_append`, nothing written     |
 //! | a missing source and nothing to move are refused                | `note_not_found`, `invalid_append`    |
 //!
@@ -18,7 +20,7 @@ use std::sync::Arc;
 use memry_core::crdt::blocks::Block;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::error::CoreError;
-use memry_desktop::journal::append_blocks::AppendBlocksToDayInput;
+use memry_desktop::journal::append_blocks::{AppendBlocksToDayInput, JournalDaySeed};
 use memry_desktop::journal::update::DayUpdated;
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::identity::NotesIdentity;
@@ -56,13 +58,36 @@ fn append(
     source: &str,
     markdown: &str,
 ) -> Result<DayUpdated, NotesError> {
+    append_seeded(e, notes, source, markdown, None)
+}
+
+fn append_seeded(
+    e: &Env,
+    notes: &NotesService,
+    source: &str,
+    markdown: &str,
+    seed: Option<JournalDaySeed>,
+) -> Result<DayUpdated, NotesError> {
     let open = e.session.current().unwrap();
     let input = AppendBlocksToDayInput {
         source_note_id: source.to_owned(),
         date: DAY.to_owned(),
         markdown: markdown.to_owned(),
+        seed,
     };
     notes.append_blocks_to_day(&open, input)
+}
+
+/// The day's template as the renderer resolves it for a day it saw with no entry.
+fn template() -> JournalDaySeed {
+    JournalDaySeed {
+        content: "## Plan\n\n## Notes\n".to_owned(),
+        tags: Some(vec!["daily".to_owned()]),
+        properties: Some(serde_json::Map::from_iter([(
+            "mood".to_owned(),
+            serde_json::Value::String("calm".to_owned()),
+        )])),
+    }
 }
 
 fn text(block: &Block) -> String {
@@ -186,6 +211,50 @@ fn a_day_with_text_takes_the_block_after_a_blank_line_once() {
     std::thread::sleep(vault_env::QUIET);
     e.drain();
     holds_the_block_once(&e, &id);
+}
+
+#[test]
+fn a_day_with_no_entry_takes_the_template_above_the_block() {
+    let (mut e, notes) = opened(&[("Source.md", SOURCE)]);
+    let source = id_at(&e, "Source.md");
+    e.drain();
+
+    let appended = append_seeded(&e, &notes, &source, MOVED, Some(template())).unwrap();
+    assert!(appended.created);
+    let file = e.read(DAY_FILE);
+    assert!(
+        file.contains(&format!("## Plan\n\n## Notes\n\n{MOVED}")),
+        "{file:?}"
+    );
+    assert!(file.contains("tags:\n  - daily\n"), "{file:?}");
+    assert!(file.contains("mood: calm\n"), "{file:?}");
+    assert_eq!(appended.entry.tags, vec!["daily".to_owned()]);
+    holds_the_block_once(&e, &appended.entry.id);
+}
+
+#[test]
+fn a_day_written_after_the_renderer_saw_it_empty_keeps_its_text() {
+    let (mut e, notes) = opened(&[("Source.md", SOURCE)]);
+    let source = id_at(&e, "Source.md");
+    e.drain();
+    // The renderer resolved the template for an empty day; this write landed before the append.
+    let open = e.session.current().unwrap();
+    notes
+        .append_to_day(&open, DAY, "Synced from the phone.", None)
+        .unwrap();
+
+    let appended = append_seeded(&e, &notes, &source, MOVED, Some(template())).unwrap();
+    assert!(!appended.created);
+    let file = e.read(DAY_FILE);
+    assert!(
+        file.contains(&format!("Synced from the phone.\n\n{MOVED}")),
+        "{file:?}"
+    );
+    assert!(!file.contains("## Plan"), "{file:?}");
+    // Nor the template's frontmatter: the day keeps its own tags and properties.
+    assert!(!file.contains("daily"), "{file:?}");
+    assert!(!file.contains("mood"), "{file:?}");
+    assert!(appended.entry.tags.is_empty(), "{:?}", appended.entry.tags);
 }
 
 #[test]
