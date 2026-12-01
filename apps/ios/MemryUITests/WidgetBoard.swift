@@ -58,8 +58,10 @@ struct WidgetBoard {
         search.tap()
         search.typeText(Self.appName)
         tap(springboard.cells[Self.appName].firstMatch, "the gallery's \(Self.appName) row")
+        // iPadOS 26.5 gives an extra large preview the value "Widget" alone.
+        let value = family == "Extra Large" ? "Widget" : "Widget, \(family)"
         let preview = springboard.buttons.matching(
-            NSPredicate(format: "label == %@ AND value == %@", "\(Self.appName), \(widget)", "Widget, \(family)")
+            NSPredicate(format: "label == %@ AND value == %@", "\(Self.appName), \(widget)", value)
         ).firstMatch
         // Each swipe shows the next preview; the app has more than 20.
         for _ in 0 ..< 32 where !preview.waitForExistence(timeout: 2) {
