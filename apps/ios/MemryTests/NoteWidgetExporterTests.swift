@@ -118,6 +118,73 @@ struct NoteWidgetExporterTests {
         #expect(edited.pinned?[short]?.excerpt?.contains("First line.") == true)
     }
 
+    @Test("a pinned 300 KB log note is read in under a second, with the content switch on and off")
+    func longLogNote() throws {
+        let vault = try PinVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        // Each `[` with no `]` after it costs the core's preview a scan to the
+        // end of the text: 10 s for the whole of this note (#6211).
+        let line = "\u{1B}[32mINFO\u{1B}[0m GET /api/v1/items?page=2 200 12ms "
+        let id = try vault.note("Server log", body: String(repeating: line, count: 300_000 / line.utf8.count))
+        let reader = try vault.vault.notes()
+        let byId = Dictionary(uniqueKeysWithValues: try reader.list().map { ($0.id, $0) })
+
+        for showContent in [true, false] {
+            // The read alone, off the writer's queues, so a loaded test host
+            // does not add its waits.
+            var pinned: [String: NotesSnapshot.Pinned] = [:]
+            let elapsed = ContinuousClock().measure {
+                pinned = NotesWidgetExporter.pinned(
+                    [id], reader: reader, byId: byId, folderNames: [:], showContent: showContent
+                )
+            }
+
+            #expect(elapsed < .seconds(1), "content \(showContent ? "on" : "off"): \(elapsed)")
+            #expect(pinned[id]?.state == .readable)
+            let excerpt = pinned[id]?.excerpt
+            #expect(showContent ? excerpt?.hasPrefix("\u{1B}[32mINFO") == true : excerpt == nil)
+        }
+    }
+
+    @Test("for notes of prose, links and CJK text the excerpt is the core's preview of the whole body")
+    func excerptMatchesWholeBodyPreview() {
+        let prose = "# Weekly review\n**Shipped** the [sync fix](https://memrynote.com/changelog) and "
+            + "talked to [[Ayşe Yılmaz|Ayşe]] about _widgets_. ![chart](chart.png) Next week: release notes. "
+        let texts = [
+            String(repeating: prose, count: 60),
+            String(repeating: "今日は湖まで歩いて戻ってきた。", count: 400),
+            String(repeating: "Straße café naïve résumé \u{1F44D}\u{1F3FD} ", count: 300),
+            "First line.\nSecond line...",
+            "Short"
+        ]
+        for text in texts {
+            #expect(NotesWidgetExporter.excerpt(of: text) == journalPreview(text: text), "\(text.prefix(20))")
+        }
+    }
+
+    @Test("an excerpt cut inside an emoji ends on the last whole character before the ellipsis")
+    func excerptEndsOnWholeCharacter() async throws {
+        let vault = try PinVault()
+        defer { try? FileManager.default.removeItem(at: vault.directory) }
+        let group = try TemporaryGroup()
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"
+        let bodies = [
+            String(repeating: "a", count: 99) + "\u{1F600}": String(repeating: "a", count: 99),
+            String(repeating: "c", count: 98) + family: String(repeating: "c", count: 98),
+            String(repeating: "d", count: 97) + family: String(repeating: "d", count: 97),
+            String(repeating: "e", count: 96) + family: String(repeating: "e", count: 96)
+        ]
+        var ids: [String: String] = [:]
+        for body in bodies.keys { ids[body] = try vault.note("Emoji", body: body + " tail") }
+
+        let file = try #require(await write(vault, to: group, pinned: Set(ids.values)))
+
+        for (body, kept) in bodies {
+            let excerpt = try #require(file.pinned?[ids[body] ?? ""]?.excerpt)
+            #expect(excerpt == kept + "...", "\(excerpt.unicodeScalars.suffix(6).map { String($0.value, radix: 16) })")
+        }
+    }
+
     @Test("a body not on this device is notPulled, a deleted note missing, and the two draw differently")
     func notPulledAndMissing() async throws {
         let vault = try PinVault()

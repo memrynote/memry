@@ -182,8 +182,8 @@ final class WidgetSnapshotWriter {
         if let prepare { await prepare() }
         // A failed read of the placed widgets keeps the lists and pinned
         // notes the last file of this vault holds.
-        let last = files.read(NotesSnapshot.self).value
-        let placed = await placed() ?? WidgetPlacements.Placed(last, vaultId: vault.id())
+        let placed = await placed()
+            ?? WidgetPlacements.Placed(files.read(NotesSnapshot.self).value, vaultId: vault.id())
         let context = WidgetExportContext(
             vault: vault, secureStore: secureStore, device: device(), now: now(), outbox: WidgetOutbox(files),
             placed: placed
