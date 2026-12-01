@@ -20,7 +20,7 @@ import MemryCore
 // widget's dots are the days the Calendar shows items on.
 
 struct CalendarWidgetExporter: WidgetSnapshotExporter {
-    let kinds = [WidgetKind.upNext, WidgetKind.month]
+    let kinds = [WidgetKind.upNext, WidgetKind.month, WidgetKind.today]
     /// Most items one day keeps.
     static let idLimit = 100
     /// The defaults suite the Calendar keeps its view state in; nil is the app's.
