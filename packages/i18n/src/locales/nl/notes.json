@@ -904,6 +904,8 @@
     "namePlaceholder": "Naam van eigenschap",
     "nameAria": "Naam van eigenschap",
     "typeSection": "Type",
+    "existingSection": "Bestaande eigenschappen",
+    "existingUsage": "{type} · op {count, plural, one {# notitie} other {# notities}}",
     "empty": "Leeg",
     "dragAria": "Sleep om de eigenschap opnieuw te rangschikken",
     "editName": "Naam van eigenschap bewerken",

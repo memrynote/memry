@@ -904,6 +904,8 @@
     "namePlaceholder": "ชื่อคุณสมบัติ",
     "nameAria": "ชื่อคุณสมบัติ",
     "typeSection": "ประเภท",
+    "existingSection": "พร็อพเพอร์ตีที่มีอยู่",
+    "existingUsage": "{type} · ใช้กับ {count, plural, other {โน้ต # รายการ}}",
     "empty": "ว่าง",
     "dragAria": "ลากเพื่อจัดลำดับคุณสมบัติ",
     "editName": "แก้ไขชื่อคุณสมบัติ",

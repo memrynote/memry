@@ -904,6 +904,8 @@
     "namePlaceholder": "שם המאפיין",
     "nameAria": "שם המאפיין",
     "typeSection": "סוג",
+    "existingSection": "מאפיינים קיימים",
+    "existingUsage": "{type} · על {count, plural, one {פתק אחד} other {# פתקים}}",
     "empty": "ריק",
     "dragAria": "גרירה לשינוי מיקום המאפיין",
     "editName": "עריכת שם המאפיין",

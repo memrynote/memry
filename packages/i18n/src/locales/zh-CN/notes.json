@@ -904,6 +904,8 @@
     "namePlaceholder": "属性名称",
     "nameAria": "属性名称",
     "typeSection": "类型",
+    "existingSection": "现有属性",
+    "existingUsage": "{type} · 用于 {count, plural, other {# 篇笔记}}",
     "empty": "空",
     "dragAria": "拖动以重新排序属性",
     "editName": "编辑属性名称",

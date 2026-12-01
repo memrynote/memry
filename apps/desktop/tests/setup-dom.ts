@@ -217,6 +217,10 @@ const createMockApi = () => ({
     set: vi.fn().mockResolvedValue({ success: true })
   },
 
+  folderView: {
+    getAvailableProperties: vi.fn().mockResolvedValue({ builtIn: [], properties: [] })
+  },
+
   // Tasks API
   tasks: {
     create: vi.fn().mockResolvedValue({ success: true, task: null }),

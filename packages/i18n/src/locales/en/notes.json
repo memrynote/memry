@@ -904,6 +904,8 @@
     "namePlaceholder": "Property name",
     "nameAria": "Property name",
     "typeSection": "Type",
+    "existingSection": "Existing properties",
+    "existingUsage": "{type} · on {count, plural, one {# note} other {# notes}}",
     "empty": "Empty",
     "dragAria": "Drag to reorder property",
     "editName": "Edit property name",

@@ -904,6 +904,8 @@
     "namePlaceholder": "Egenskapsnamn",
     "nameAria": "Egenskapsnamn",
     "typeSection": "Typ",
+    "existingSection": "Befintliga egenskaper",
+    "existingUsage": "{type} · på {count, plural, one {# anteckning} other {# anteckningar}}",
     "empty": "Tom",
     "dragAria": "Dra för att ordna om egenskap",
     "editName": "Redigera egenskapsnamn",

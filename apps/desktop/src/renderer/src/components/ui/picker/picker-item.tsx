@@ -78,6 +78,7 @@ export const PickerItem = React.forwardRef<HTMLButtonElement, PickerItemProps>(
           // rows, so the focused row carries the same tint hover uses — one
           // highlighted row, no ring to collide with the popover edge.
           'hover:bg-accent focus:outline-none focus-visible:bg-accent',
+          'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
           isSelected && !indicatorColor && 'bg-accent',
           destructive && 'text-destructive focus:text-destructive',
           className

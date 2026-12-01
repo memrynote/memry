@@ -14,7 +14,7 @@ import { useEditTagSchema } from '../use-tag-schemas'
 import { FIELD_TYPE_ICONS, NEW_FIELD_TYPE_ORDER, fieldTypeLabelKey } from './field-types'
 import { RelationFieldCard } from './RelationFieldCard'
 import { alternativeFieldName, findPropertyByName } from './settings-logic'
-import { useVaultProperties, type VaultProperty } from './use-vault-properties'
+import { useVaultProperties, type VaultProperty } from '@/hooks/use-vault-properties'
 
 interface AddFieldPopoverProps {
   tagKey: string
