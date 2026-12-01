@@ -95,6 +95,8 @@ mod sync_driver;
 mod sticky;
 // The desktop's and the command line's `Search` opens, kept apart for the line ceiling.
 mod desktop_search;
+// The local writers under a `LocalDevice`, for the command line (#3552).
+mod local_device;
 
 impl Vault {
     /// [`Vault::open`] with explicit [`OpenOptions`], for desktop. Not on the FFI surface.

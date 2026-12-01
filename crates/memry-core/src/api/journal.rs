@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, PropertyWriteError, StorageError};
 use crate::api::journal_records::{
     JournalDayRecord, JournalEditResult, JournalHeatmapEntry, JournalMonthDayRecord,
@@ -23,7 +24,6 @@ use crate::api::journal_records::{
 };
 use crate::crdt::body_edit::BlockEdit;
 use crate::crdt::errors::CrdtError;
-use crate::crypto::keys;
 use crate::domain::calendar::LocalDateTime;
 use crate::domain::journal;
 use crate::domain::journal_ops::{body, metadata, reads, seed, settings};
@@ -32,7 +32,7 @@ use crate::domain::note_meta::{self, WikiTargetMatch};
 use crate::domain::note_tasks;
 use crate::domain::reminders::{self, ReminderUpdate};
 use crate::domain::tasks;
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 pub use crate::domain::journal_ops::seed::SeedOutcome;
@@ -48,23 +48,19 @@ impl Journal {
     /// Built by [`crate::api::vault::Vault::journal`]. A write ticks this
     /// device's clock, so the identity is derived here, as `NotesWriter` does.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 }
 

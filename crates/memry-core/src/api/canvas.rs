@@ -7,10 +7,10 @@
 
 use std::sync::Arc;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, StorageError};
-use crate::crypto::keys;
 use crate::domain::canvas::{self, CanvasEdit, NewCanvas, SceneWrite, Updated};
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 /// One live canvas.
@@ -84,21 +84,21 @@ impl Canvases {
         vault_id: String,
         store: &Arc<dyn SecureStore>,
     ) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret.get(32..64).ok_or(AuthError::MalformedToken {
-            what: "device signing key is not 64 bytes".to_string(),
-        })?;
-        Ok(Self {
+        Ok(Self::for_device(
             db,
             vault_id,
-            device_id: keys::local_device_id_hex(public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault::canvases_for`], for a process that holds only the
+    /// public half of the device key.
+    pub(crate) fn for_device(db: Db, vault_id: String, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            vault_id,
+            device_id: device.device_id().to_owned(),
+        }
     }
 }
 

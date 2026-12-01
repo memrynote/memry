@@ -45,7 +45,7 @@ mod token;
 use machine::state_name;
 use sign_out_marker::SignOutMarker;
 
-pub use identity::ensure_device_identity;
+pub use identity::{LocalDevice, ensure_device_identity};
 pub use machine::{AuthEvent, AuthState, transition};
 pub use oauth::{AuthProvider, ProviderSignInOutcome, WebSignInOutcome};
 
