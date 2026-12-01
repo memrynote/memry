@@ -3,8 +3,8 @@
 //! made by the production sink (`memry_desktop::import::core_sink::CoreSink`). Progress goes to
 //! every window as `ImportProgressEvent` (`import:progress`), the last one `done` with the
 //! summary, which is also the answer. A cancel stops the importer between items; what it wrote
-//! stays, and the answer is the summary so far. A run that wrote a task or project row then
-//! asks sync for one push.
+//! stays, and the answer is the summary so far. A run that wrote a note, task or project row
+//! then asks sync for one push.
 //!
 //! `import:pick-files` returns what the user picked and grants it (`memry_desktop::import::source_paths::ImportGrants`, the owner
 //! `notes_import` and `onboarding` share, which also grants the Obsidian vaults detection found);
@@ -14,7 +14,6 @@
 
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 use memry_desktop::import::core_sink::CoreSink;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
@@ -125,12 +124,9 @@ pub(crate) fn announce_import_write<R: Runtime>(app: &AppHandle<R>, event: Impor
 }
 
 /// The open vault's sink and activity log. Every task write and reminder is announced as the
-/// `tasks:*` and `reminder:*` commands announce theirs ([`announce_import_write`]); a task or
-/// project write also sets `wrote_tasks`.
-fn target<R: Runtime>(
-    app: &AppHandle<R>,
-    wrote_tasks: Arc<AtomicBool>,
-) -> Result<RunTarget, CommandError> {
+/// `tasks:*` and `reminder:*` commands announce theirs ([`announce_import_write`]). The sink is
+/// also returned so the run's caller can ask it whether a row landed.
+fn target<R: Runtime>(app: &AppHandle<R>) -> Result<(RunTarget, Arc<CoreSink>), CommandError> {
     let open = open_vault(app)?;
     let notes = service(app)?;
     let store = app
@@ -149,18 +145,18 @@ fn target<R: Runtime>(
     let reminders = ReminderService::open(&open, store);
     let announcer = app.clone();
     let writes = ImportTaskWrites::new(tasks, reminders, move |event| {
-        if matches!(event, ImportWriteEvent::Task(_)) {
-            wrote_tasks.store(true, Ordering::Relaxed);
-        }
         announce_import_write(&announcer, event);
     });
-    Ok(RunTarget {
-        vault_root: open.path.clone(),
+    let vault_root = open.path.clone();
+    let sink = Arc::new(CoreSink::new(notes, open, writes));
+    let target = RunTarget {
+        vault_root,
         activity: app
             .try_state::<Arc<ActivityLog>>()
             .map(|log| log.inner().clone()),
-        sink: Arc::new(CoreSink::new(notes, open, writes)),
-    })
+        sink: sink.clone(),
+    };
+    Ok((target, sink))
 }
 
 /// `trackImportCompleted`.
@@ -267,11 +263,9 @@ pub async fn import_start<R: Runtime>(
         return Err(invalid("sourcePaths"));
     }
     let runner = runner(&app)?;
-    let wrote_tasks = Arc::new(AtomicBool::new(false));
-    let target = blocking("import_start", {
+    let (target, sink) = blocking("import_start", {
         let app = app.clone();
-        let wrote_tasks = Arc::clone(&wrote_tasks);
-        move || target(&app, wrote_tasks)
+        move || target(&app)
     })
     .await?;
     // A call the runner would refuse before reading takes no pick: no open vault (above), an
@@ -309,9 +303,9 @@ pub async fn import_start<R: Runtime>(
         broadcast(&emitter, ImportProgressEvent(snapshot));
     };
     let outcome = runner.run(request, target, progress).await;
-    // One push for the run's task rows, a cancelled or failed run's included, as Electron's queue
-    // asks on each row it enqueues (`runtime.ts:899`).
-    if wrote_tasks.load(Ordering::Relaxed) {
+    // One push for the run's note and task rows, a cancelled or failed run's included, as
+    // Electron's queue asks on each row it enqueues (`runtime.ts:899`).
+    if sink.wrote_rows() {
         request_push(&app);
     }
     // A run refused before it registered owns no cancel: the flag is another run's of this id.

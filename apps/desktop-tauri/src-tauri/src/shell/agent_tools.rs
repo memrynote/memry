@@ -58,7 +58,7 @@ impl<R: Runtime> NoteWriteEvents for Announce<R> {
         announce_import_write(&self.0, event);
     }
 
-    fn tasks_landed(&self) {
+    fn rows_landed(&self) {
         request_push(&self.0);
     }
 }

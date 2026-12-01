@@ -26,6 +26,7 @@ use super::blocking;
 use super::error::CommandError;
 use super::notes::service;
 use super::tags::open_vault;
+use super::tasks::request_push;
 use crate::events::{
     NoteTagsChangedEvent, PropertyDefinitionChangedEvent, TagsProgressEvent, TemplateCreatedEvent,
     broadcast,
@@ -94,6 +95,9 @@ pub async fn tags_edit_schema<R: Runtime>(
         // task holding the field: one push for the edit, as Electron's queue asks on each row it
         // enqueues (`tags/runtime-effects.ts:42`, `tags/schema/field-rename.ts:132`,
         // `sync/runtime.ts:899`).
+        if ran.tags_changed {
+            request_push(&app);
+        }
         Ok(ran.result)
     })
     .await
