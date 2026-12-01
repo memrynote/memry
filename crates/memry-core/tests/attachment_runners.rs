@@ -1128,7 +1128,7 @@ async fn an_upload_clears_its_queue_row_in_either_path_form() {
         let queued = queued.to_owned();
         let pending = with(&db, move |conn| {
             upload_queue::enqueue(conn, "n1", &queued, NOW)?;
-            record_uploaded(conn, "n1", rel, &queued, id, DEVICE, NOW)?;
+            record_uploaded(conn, "n1", rel, &queued, id, None, DEVICE, NOW)?;
             upload_queue::has_pending(conn, "n1", &queued)
         });
         assert!(!pending, "the {rel} row is cleared");

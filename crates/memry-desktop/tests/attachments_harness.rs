@@ -15,7 +15,8 @@
 //!
 //! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`. A file note
 //! pulled on a fresh desktop vault: `attachments_harness/fresh.rs`.
-//! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file.
+//! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file;
+//! [`upload_record`] holds its upload there while the file changes or a pull replaces it.
 
 #![cfg(feature = "harness")]
 
@@ -35,6 +36,8 @@ mod placement;
 mod replace;
 #[path = "attachments_harness/service.rs"]
 mod service;
+#[path = "attachments_harness/upload_record.rs"]
+mod upload_record;
 #[path = "vault_env/mod.rs"]
 mod vault_env;
 
@@ -61,7 +64,7 @@ use memry_core::seams::transport::{
 };
 use memry_core::storage::Db;
 use memry_core::sync::attachments::download::DownloadTarget;
-use memry_core::sync::attachments::records::record_uploaded;
+use memry_core::sync::attachments::records::{Recorded, record_uploaded};
 use memry_core::sync::attachments::store::upload_queue;
 use memry_core::sync::attachments::transfer::{AttachmentTransfer, TransferError};
 use memry_desktop::seams::transport::app_transport;
@@ -622,11 +625,12 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     assert_eq!(rows, 1, "the note's create row");
     let clock = a.clock_id.clone();
     let recorded = id.clone();
-    let referenced =
-        a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, &clock, 4))
-            .await
-            .unwrap();
-    assert!(referenced);
+    let referenced = a
+        .db
+        .call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, None, &clock, 4))
+        .await
+        .unwrap();
+    assert_eq!(referenced, Recorded::Referenced);
     assert_eq!(references(&a).await, ["from-a-peer".to_owned(), id.clone()]);
     // A record row supersedes the note's older one (`outbox::insert`): one row,
     // newer than the create, carries the new reference to every other device.
@@ -637,7 +641,7 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
 
     let clock = a.clock_id.clone();
     let recorded = id.clone();
-    a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, &clock, 5))
+    a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, None, &clock, 5))
         .await
         .unwrap();
     assert_eq!(references(&a).await, ["from-a-peer".to_owned(), id.clone()]);

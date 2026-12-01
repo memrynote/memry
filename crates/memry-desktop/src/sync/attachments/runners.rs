@@ -145,9 +145,10 @@ async fn redrive_uploads(inner: &Inner, live: &Live) {
             if drain.revoked {
                 tracing::warn!("attachment uploads stopped: this device is revoked");
             }
-            if drain.uploaded + drain.failed + drain.unreachable > 0 {
+            if drain.uploaded + drain.kept_off + drain.failed + drain.unreachable > 0 {
                 tracing::info!(
                     uploaded = drain.uploaded,
+                    kept_off = drain.kept_off,
                     failed = drain.failed,
                     unreachable = drain.unreachable,
                     "attachment upload re-drive"
