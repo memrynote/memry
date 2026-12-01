@@ -19,6 +19,7 @@ struct MemryWidgetsBundle: WidgetBundle {
         TodayWidget()
         EventLiveActivity()
         NotesWidget()
+        NoteWidget()
         MemryControls().body
     }
 }

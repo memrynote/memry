@@ -73,7 +73,7 @@ struct NotesWidgetTests {
         #expect(decoded.value == schemaOneSnapshot)
 
         let newer = schemaOne
-            .replacingOccurrences(of: #""schema":1,"#, with: #""schema":1,"pinned":["n1"],"#)
+            .replacingOccurrences(of: #""schema":1,"#, with: #""schema":1,"future":["n1"],"#)
             .replacingOccurrences(of: #""title":"Plan"}"#, with: #""title":"Plan","excerpt":"x"}"#)
         let read: SnapshotRead<NotesSnapshot> = WidgetSnapshotStore.decode(Data(newer.utf8))
         #expect(read.value == schemaOneSnapshot)
