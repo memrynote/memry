@@ -97,7 +97,7 @@ enum InboxTimeline {
             file,
             meta: meta,
             module: .inbox,
-            coversToday: { date < $0.staleAt },
+            at: date,
             // Inbox Zero is content: it still links into this vault.
             isEmpty: { _ in false }
         )

@@ -64,7 +64,7 @@ struct WidgetBoard {
             NSPredicate(format: "label == %@ AND value == %@", "\(Self.appName), \(widget)", value)
         ).firstMatch
         // Each swipe shows the next preview; the app has more than 20.
-        for _ in 0 ..< 32 where !preview.waitForExistence(timeout: 2) {
+        for _ in 0 ..< 56 where !preview.waitForExistence(timeout: 2) {
             springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(Self.appName), ")).firstMatch
                 .swipeLeft()
         }

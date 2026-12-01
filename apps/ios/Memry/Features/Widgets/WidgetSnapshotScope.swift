@@ -91,7 +91,8 @@ extension WidgetSnapshotWriter {
         TasksWidgetExporter(),
         CalendarWidgetExporter(),
         InboxWidgetExporter(),
-        JournalWidgetExporter()
+        JournalWidgetExporter(),
+        NotesWidgetExporter()
     ]
 }
 
