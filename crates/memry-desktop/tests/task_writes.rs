@@ -366,7 +366,7 @@ fn tasks_move_into_a_done_status_rolls_a_repeating_task() {
 }
 
 #[test]
-fn tasks_reorder_refuses_lists_of_different_lengths_and_sends_no_event() {
+fn tasks_reorder_refuses_lists_of_different_lengths_and_lists_each_reordered_id() {
     let f = Fixture::new();
     let a = f.task("A", None, &[]);
     f.pushed();
@@ -388,7 +388,14 @@ fn tasks_reorder_refuses_lists_of_different_lengths_and_sends_no_event() {
             positions: vec![7, 8],
         })
         .unwrap();
-    assert!(written.mutation.success && written.events.is_empty());
+    assert!(written.mutation.success);
+    assert_eq!(
+        written.events,
+        [
+            TaskEvent::Reordered(a.clone()),
+            TaskEvent::Reordered("missing".to_owned())
+        ]
+    );
     assert_eq!(f.view(&a).position, 7);
 }
 
