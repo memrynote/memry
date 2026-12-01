@@ -9,9 +9,11 @@ use serde_json::Value as Json;
 pub use super::super::pull::{SOCKET_ITEMS_MAX, SocketApplied};
 use super::SyncDriver;
 
-/// How long a frame waits for a running pass to release the gate (Electron's
-/// `SOCKET_APPLY_QUIESCENCE_TIMEOUT_MS`). Past it the items are dropped.
-pub const SOCKET_ITEMS_WAIT: Duration = Duration::from_secs(5);
+/// How long a frame waits for a running pass to release the gate. Past it the items are dropped.
+/// Electron waits 5 s (`SOCKET_APPLY_QUIESCENCE_TIMEOUT_MS`) for a page's transaction and a push
+/// in flight only; the pass gate is also held through a failing pull's retry ladder (2 + 4 + 8 s,
+/// `protocol::http::retry`), so this outlasts that ladder.
+pub const SOCKET_ITEMS_WAIT: Duration = Duration::from_secs(20);
 
 /// What one frame's items did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

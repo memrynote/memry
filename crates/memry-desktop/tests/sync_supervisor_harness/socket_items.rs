@@ -74,15 +74,21 @@ impl SocketListener for Opened {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_peer_write_applies_from_the_socket_frame_with_no_pull_delivering_it() {
-    let server = Server::start();
-    let a = Device::new(&server, 0);
+/// B, its pulls cut once `cut` is set, under a started supervisor with its socket open.
+struct CutB {
+    device: Device,
+    supervisor: memry_desktop::sync::supervisor::SyncSupervisor,
+    cut: Arc<AtomicBool>,
+    pulls: Arc<AtomicUsize>,
+    handshake: Arc<Mutex<Option<SocketRequest>>>,
+}
+
+async fn cut_b(server: &Server) -> CutB {
     let cut = Arc::new(AtomicBool::new(false));
     let pulls = Arc::new(AtomicUsize::new(0));
     let handshake = Arc::new(Mutex::new(None));
     let opened = Arc::new(AtomicBool::new(false));
-    let b = Device::over(&server, 1, |inner| {
+    let device = Device::over(server, 1, |inner| {
         Arc::new(CutPulls {
             inner,
             cut: Arc::clone(&cut),
@@ -91,17 +97,31 @@ async fn a_peer_write_applies_from_the_socket_frame_with_no_pull_delivering_it()
             opened: Arc::clone(&opened),
         })
     });
-    let driver_a = a.driver().await;
-
     let gate = Arc::new(SyncStartGate::default());
-    let supervisor = b.supervisor(&gate);
+    let supervisor = device.supervisor(&gate);
     gate.set_binding(VaultBinding::Bound);
     until("B's start pass", || {
         supervisor.status().last_sync_at.is_some()
     })
     .await;
     until("B's socket", || opened.load(Ordering::SeqCst)).await;
-    let headers = handshake
+    CutB {
+        device,
+        supervisor,
+        cut,
+        pulls,
+        handshake,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_peer_write_applies_from_the_socket_frame_with_no_pull_delivering_it() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let driver_a = a.driver().await;
+    let b = cut_b(&server).await;
+    let headers = b
+        .handshake
         .lock()
         .unwrap()
         .clone()
@@ -120,15 +140,37 @@ async fn a_peer_write_applies_from_the_socket_frame_with_no_pull_delivering_it()
     );
 
     // From here no pull of B's can deliver anything.
-    cut.store(true, Ordering::SeqCst);
+    b.cut.store(true, Ordering::SeqCst);
     a.write_note("From A");
     assert!(pass(&driver_a).await.pushed);
 
-    until("A's note on B from the frame", || b.notes() == 1).await;
+    until("A's note on B from the frame", || b.device.notes() == 1).await;
     until("the wake pull after the frame", || {
-        pulls.load(Ordering::SeqCst) > 0
+        b.pulls.load(Ordering::SeqCst) > 0
     })
     .await;
-    assert_eq!(b.outbox(), 0, "applying the frame queued nothing");
-    supervisor.stop().await;
+    assert_eq!(b.device.outbox(), 0, "applying the frame queued nothing");
+    b.supervisor.stop().await;
+}
+
+/// The pass gate is held through a failing pull's retry ladder (2 + 4 + 8 s): a frame that
+/// arrives meanwhile waits it out and applies, rather than being dropped as busy.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_frame_waits_out_a_pass_whose_pull_is_retrying() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let driver_a = a.driver().await;
+    let b = cut_b(&server).await;
+
+    b.cut.store(true, Ordering::SeqCst);
+    b.supervisor.request_push();
+    until("B's pass in its pull's retry ladder", || {
+        b.pulls.load(Ordering::SeqCst) > 0
+    })
+    .await;
+    a.write_note("From A");
+    assert!(pass(&driver_a).await.pushed);
+
+    until("A's note on B from the frame", || b.device.notes() == 1).await;
+    b.supervisor.stop().await;
 }
