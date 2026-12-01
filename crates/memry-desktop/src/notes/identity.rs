@@ -69,7 +69,6 @@ use std::sync::{Arc, Mutex, PoisonError};
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::domain::notes::identity::{Adopted, Deferral, FileNote, Moved, Removed};
 use memry_core::domain::notes::journal_day::FileDay;
-use memry_core::markdown::convert::EmbedResolver;
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::frontmatter::split_frontmatter_block;
 use memry_core::seams::secure_store::SecureStore;
@@ -341,58 +340,39 @@ impl NoteIdentity for NotesIdentity {
         let created_ms = created_ms(&ctx.root.join(file.path)).unwrap_or(file.modified_ms);
         let electron_db_beside = electron_db_beside(ctx.root);
         let (folder_path, title) = place(file.path);
+        if let Some(date) = journal.day_of(file.path) {
+            let declared = tags::of_block(split.block);
+            let tags = declared.clone().unwrap_or_default();
+            let day = FileDay {
+                path: file.path,
+                date: &date,
+                title,
+                folder_path,
+                body,
+                tags: &tags,
+                created_ms,
+                modified_ms: file.modified_ms,
+                properties: None,
+                aliases: None,
+                electron_db_beside,
+            };
+            return self.adopt_day(ctx, &writer, day, declared.as_deref(), file, text);
+        }
+        let note = FileNote {
+            path: file.path,
+            title,
+            folder_path,
+            body,
+            created_ms,
+            modified_ms: file.modified_ms,
+            properties: None,
+            aliases: None,
+            electron_db_beside,
+        };
         // Whether a reader is built only: the core decides in its transaction whether a note
         // claims a day's path. A note pulled in after this read makes the day file wait.
         let may_be_a_note = writer.may_be_a_note(title, folder_path)?;
-        let adopted = match journal.day_of(file.path) {
-            Some(date) => {
-                let declared = tags::of_block(split.block);
-                let tags = declared.clone().unwrap_or_default();
-                let day = FileDay {
-                    path: file.path,
-                    date: &date,
-                    title,
-                    folder_path,
-                    body,
-                    tags: &tags,
-                    created_ms,
-                    modified_ms: file.modified_ms,
-                    electron_db_beside,
-                };
-                let reader = if may_be_a_note || writer.may_be_a_day(&date)? {
-                    Some(self.reader(ctx, file.path, body)?)
-                } else {
-                    None
-                };
-                let (converter, embeds) = reader
-                    .as_ref()
-                    .map(|(converter, embeds)| (converter, embeds as &dyn EmbedResolver))
-                    .unzip();
-                let adopted = writer.adopt_day(day, converter, embeds);
-                if let (Ok(Adopted::Created(id) | Adopted::Existing(id)), Some(declared)) =
-                    (&adopted, &declared)
-                {
-                    tags::found(&writer, id, declared);
-                }
-                adopted
-            }
-            None => {
-                let note = FileNote {
-                    path: file.path,
-                    title,
-                    folder_path,
-                    body,
-                    created_ms,
-                    modified_ms: file.modified_ms,
-                    properties: None,
-                    aliases: None,
-                    electron_db_beside,
-                };
-                return self.adopt_note(ctx, &writer, note, may_be_a_note, file, text);
-            }
-        };
-        let adopted = adopted.map_err(|error| IdentityError::Other(error.to_string()))?;
-        self.found(ctx, &writer, adopted, file, text)
+        self.adopt_note(ctx, &writer, note, may_be_a_note, file, text)
     }
 
     fn may_be_new(&self, ctx: &IdentityCtx<'_>, files: &[Candidate<'_>]) -> Vec<bool> {

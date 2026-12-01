@@ -1,6 +1,6 @@
 //! What a vault file's frontmatter `aliases` give its record: on an edit outside the app (#5599),
-//! and when the tier first names the file in the open's walk (#5783): a new note's record is made
-//! with them ([`of_new_file`], #3547), any other takes them ([`found`]).
+//! and when the tier first names the file in the open's walk (#5783): a new note's or day's record
+//! is made with them ([`of_new_file`], #3547), any other takes them ([`found`]).
 //!
 //! Invariant: **the file owns a note's or a journal day's names**. Every edit of the file reaches
 //! the record's `aliases`: one in the app through `notes:edit-aliases` (`notes/aliases.rs`), one
@@ -32,8 +32,8 @@ fn of_file(file: &NoteFile) -> Option<Option<Vec<String>>> {
     declared(file.split().block)
 }
 
-/// The `aliases` a new note's record is made with ([`FileNote::aliases`]): `None` when the file
-/// declares none or its frontmatter does not read.
+/// The `aliases` a new note's or day's record is made with ([`FileNote::aliases`]): `None` when
+/// the file declares none or its frontmatter does not read.
 pub(super) fn of_new_file(file: &NoteFile) -> Option<Vec<String>> {
     of_file(file).flatten()
 }
