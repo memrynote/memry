@@ -17,14 +17,23 @@ struct MemryApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                // `memry://...` (#4919). Held until the vault shell exists,
-                // which may be after sign-in or unlock.
-                .onOpenURL { AppLinks.open($0) }
-                // Handoff from another device (#4381), held the same way.
-                .onContinueUserActivity(HandoffActivity.type) { HandoffLinks.shared.request($0) }
+            #if DEBUG
+            // A simulated refresh launch (#4936) opens no shell.
+            if SimulatedRefreshLaunch.isOn { Color.clear } else { root }
+            #else
+            root
+            #endif
         }
         .commands { MemryCommands() }
+    }
+
+    private var root: some View {
+        RootView()
+            // `memry://...` (#4919). Held until the vault shell exists,
+            // which may be after sign-in or unlock.
+            .onOpenURL { AppLinks.open($0) }
+            // Handoff from another device (#4381), held the same way.
+            .onContinueUserActivity(HandoffActivity.type) { HandoffLinks.shared.request($0) }
     }
 }
 
@@ -42,6 +51,9 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         CalendarBackgroundRefresh.register()
         SemanticBackgroundTask.register()
+        #if DEBUG
+        if SimulatedRefreshLaunch.isOn { SimulatedRefreshLaunch.start() }
+        #endif
         TelemetryLaunch.start()
         // No vault is open yet, signed in or out: a clear that failed runs again.
         WidgetSnapshots.retryFailedClear()

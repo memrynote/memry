@@ -69,10 +69,10 @@ struct CalendarBackgroundRefreshTests {
 @MainActor
 struct CalendarColdRefreshTests {
     @Test(.timeLimit(.minutes(1)))
-    func aColdLaunchWithNoVaultCompletesWithNoPass() async {
+    func aColdLaunchWithNoVaultCompletesWithNoPass() async throws {
         let task = FakeTaskRun()
         let asked = Mutex(0)
-        await CalendarBackgroundRefresh().run(task) {
+        await CalendarBackgroundRefresh(files: try TemporaryGroup().store).run(task) {
             asked.withLock { $0 += 1 }
             return nil
         }.value
@@ -81,14 +81,16 @@ struct CalendarColdRefreshTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func aColdLaunchRunsThePassOverTheHeadlessVault() async {
+    func aColdLaunchRunsThePassOverTheHeadlessVault() async throws {
         let fixture = OpenerFixture()
         fixture.snapshot.vaultOpened(fixture.summary)
         let filler = PassFiller()
         let background = fixture.background(mint: FixedMint(made: filler))
         let task = FakeTaskRun()
+        let group = try TemporaryGroup()
 
-        await CalendarBackgroundRefresh().run(task) { await background.open(state: .registered) }.value
+        await CalendarBackgroundRefresh(files: group.store, calendarOn: { true })
+            .run(task) { await background.open(state: .registered) }.value
 
         #expect(filler.passes >= 1)
         #expect(fixture.counting.calls == 1)
@@ -96,10 +98,10 @@ struct CalendarColdRefreshTests {
     }
 
     @Test(.timeLimit(.minutes(1)))
-    func expiryDuringTheHeadlessOpenCompletesTheTaskOnce() async {
+    func expiryDuringTheHeadlessOpenCompletesTheTaskOnce() async throws {
         let task = FakeTaskRun()
         let open = HeldPass()
-        let work = CalendarBackgroundRefresh().run(task) {
+        let work = CalendarBackgroundRefresh(files: try TemporaryGroup().store).run(task) {
             await open.run()
             return nil
         }
@@ -117,7 +119,7 @@ struct CalendarColdRefreshTests {
     /// An event deleted on another device while its activity is pending: the
     /// headless pass ends the activity, and requests none.
     @Test(.timeLimit(.minutes(1)))
-    func aColdLaunchEndsTheActivityOfAnEventNoLongerInTheVault() async {
+    func aColdLaunchEndsTheActivityOfAnEventNoLongerInTheVault() async throws {
         let fixture = OpenerFixture()
         fixture.snapshot.vaultOpened(fixture.summary)
         let background = fixture.background(mint: FixedMint(made: PassFiller()))
@@ -132,7 +134,8 @@ struct CalendarColdRefreshTests {
         center.live = [EventActivityRecord(id: "x", event: gone, phase: .pending)]
         let allOn = EventActivitySettings(isOn: true, lead: 15 * 60, allowed: true, calendarOn: true)
 
-        await CalendarBackgroundRefresh(activities: center, activitySettings: { allOn })
+        let group = try TemporaryGroup()
+        await CalendarBackgroundRefresh(activities: center, activitySettings: { allOn }, files: group.store)
             .run(FakeTaskRun()) { await background.open(state: .registered) }.value
 
         #expect(center.live.isEmpty)
@@ -167,6 +170,15 @@ struct CalendarColdRefreshTests {
         let refresh = CalendarBackgroundRefresh(activities: center, activitySettings: { allOn })
         refresh.store = store
         refresh.reconciler = scope
+        let group = try TemporaryGroup()
+        let shell = RefreshShell(
+            filler: opened.filler,
+            writer: WidgetSnapshotWriter(
+                vault: opened.vault, secureStore: opened.secureStore, exporters: [], files: group.store
+            ),
+            host: nil
+        )
+        refresh.shell = shell
         let task = FakeTaskRun()
 
         await refresh.run(task) { nil }.value

@@ -96,11 +96,14 @@ final class WidgetActionHost {
     /// pending there is nothing to check and no pass. Runs once per host. A
     /// caller cancelled during the pass (a widget action past its deadline,
     /// #4935) applies nothing: the actions wait for the next open.
+    ///
+    /// - Parameter passed: a sync pass of this vault just ran (a background
+    ///   refresh wake, #4936); it stands for the open's pass.
     @discardableResult
-    func open() async -> Drained {
+    func open(passed: Bool = false) async -> Drained {
         guard !opening else { return Drained() }
         opening = true
-        if let filler, outbox.pending(now: now()).contains(where: { $0.vaultId == vaultId }) {
+        if !passed, let filler, outbox.pending(now: now()).contains(where: { $0.vaultId == vaultId }) {
             do {
                 _ = try await filler.syncNow()
             } catch {
