@@ -5,15 +5,18 @@
 //! `attachment_upload_queue`. The queue rows are the only state an upload
 //! needs, so a drain cut off by a crash resumes from them.
 
-use std::io;
+use std::fs::File;
+use std::io::{self, Read};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use sha2::{Digest as _, Sha256};
 use tokio::sync::Semaphore;
 use tokio::task::JoinSet;
 
+use super::download::blocking;
 use super::queue::{VaultFiles, relative};
-use super::records::record_uploaded;
+use super::records::{self, Recorded, record_uploaded};
 use super::revival::live_notes;
 use super::store::upload_queue::{self, PendingUpload, STUCK_UPLOAD_ATTEMPTS};
 use super::transfer::{AttachmentTransfer, TransferError, now_ms};
@@ -29,6 +32,8 @@ pub const MAX_CONCURRENT_UPLOADS: usize = 3;
 #[derive(Debug, Default)]
 pub struct UploadDrain {
     pub uploaded: usize,
+    /// Uploads kept off their file note, which a peer replaced meanwhile.
+    pub kept_off: usize,
     /// Rows kept for a later pass (network, disk, or any other failure).
     pub failed: usize,
     /// Rows that reached [`STUCK_UPLOAD_ATTEMPTS`] on this pass, except those [`Self::over_plan`]
@@ -58,6 +63,7 @@ pub struct DroppedUpload {
 
 enum Settled {
     Uploaded,
+    KeptOff,
     Unreachable,
     Revoked,
     Failed {
@@ -109,6 +115,7 @@ pub async fn drain_uploads(
         })??;
         match settled {
             Settled::Uploaded => drained.uploaded += 1,
+            Settled::KeptOff => drained.kept_off += 1,
             Settled::Unreachable => drained.unreachable += 1,
             Settled::Revoked => drained.revoked = true,
             Settled::Failed { stuck, over_plan } => {
@@ -136,11 +143,15 @@ async fn upload_row(
     let Some(rel) = relative(vault.as_ref(), &row.disk_path) else {
         return drop_row(db, row, "the file is outside the vault".to_owned()).await;
     };
-    let owner = row.owner_id.clone();
-    let reusable = db
-        .call(move |conn| read_attachment_references(conn, &owner))
+    let (owner, path) = (row.owner_id.clone(), rel.clone());
+    let (reusable, own_file) = db
+        .call(move |conn| {
+            let reusable = read_attachment_references(conn, &owner)?;
+            Ok((reusable, records::own_file(conn, &owner, &path)?))
+        })
         .await?;
     let name = rel.rsplit('/').next().unwrap_or(&rel).to_owned();
+    let own = own_file.is_some();
     let on_progress = on_progress.as_ref();
     let mut result = upload_once(
         transfer,
@@ -148,6 +159,7 @@ async fn upload_row(
         &rel,
         &name,
         &reusable,
+        own,
         on_progress,
     )
     .await;
@@ -159,6 +171,7 @@ async fn upload_row(
             &rel,
             &name,
             &reusable,
+            own,
             on_progress,
         )
         .await;
@@ -167,7 +180,7 @@ async fn upload_row(
         Ok(attachment_id) => {
             let (owner, path, device) = (row.owner_id.clone(), rel.clone(), device_id.to_owned());
             let queued = row.disk_path.clone();
-            let referenced = db
+            let recorded = db
                 .call(move |conn| {
                     record_uploaded(
                         conn,
@@ -175,18 +188,29 @@ async fn upload_row(
                         &path,
                         &queued,
                         &attachment_id,
+                        own_file.as_ref(),
                         &device,
                         now_ms(),
                     )
                 })
                 .await?;
-            if !referenced {
-                eprintln!(
-                    "memry-core: uploaded attachment of {} has no live note to reference it",
-                    row.owner_id
-                );
+            match recorded {
+                Recorded::Referenced => Ok(Settled::Uploaded),
+                Recorded::NoNote => {
+                    eprintln!(
+                        "memry-core: uploaded attachment of {} has no live note to reference it",
+                        row.owner_id
+                    );
+                    Ok(Settled::Uploaded)
+                }
+                Recorded::Replaced => {
+                    eprintln!(
+                        "memry-core: an upload of {}'s file is kept off the note a peer replaced meanwhile",
+                        row.owner_id
+                    );
+                    Ok(Settled::KeptOff)
+                }
             }
-            Ok(Settled::Uploaded)
         }
         Err(TransferError::Io(error)) if error.kind() == io::ErrorKind::NotFound => {
             if file_is_deleted(db, vault.as_ref(), &row.owner_id).await? {
@@ -254,13 +278,40 @@ async fn upload_once(
     rel: &str,
     name: &str,
     reusable: &[String],
+    own_file: bool,
     on_progress: Option<&OnProgress>,
 ) -> Result<String, TransferError> {
     let file = vault.open(rel)?;
     let uploaded = transfer
         .upload_file(file, name, reusable, on_progress.cloned())
         .await?;
+    // `fileHoldsUpload` (`note-attachment-metadata.ts:72-97`): a file note's
+    // file that no longer holds the uploaded bytes changed after they were
+    // read, and the change goes up in their place. A file gone since holds no
+    // other bytes.
+    if own_file {
+        let file = match vault.open(rel) {
+            Ok(file) => file,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Ok(uploaded.attachment_id);
+            }
+            Err(error) => return Err(error.into()),
+        };
+        if blocking(move || hex_sha256_of(file)).await? != uploaded.manifest.checksum {
+            return Err(TransferError::FileChanged);
+        }
+    }
     Ok(uploaded.attachment_id)
+}
+
+fn hex_sha256_of(mut file: File) -> Result<String, TransferError> {
+    let (mut hasher, mut buffer) = (Sha256::new(), vec![0; 1 << 20]);
+    loop {
+        match file.read(&mut buffer)? {
+            0 => return Ok(hex::encode(hasher.finalize())),
+            read => hasher.update(&buffer[..read]),
+        }
+    }
 }
 
 /// The server's plan-limit refusal (`classifyError`'s `file_too_large`, `sync-errors.ts:176`).

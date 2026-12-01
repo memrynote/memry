@@ -10,10 +10,55 @@ use crate::api::errors::StorageError;
 use crate::domain::notes;
 use crate::storage::nested_tx;
 
+/// A file note's own file as its upload starts: the attachment the note
+/// names then.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnFile {
+    pub named: Option<String>,
+}
+
+/// What [`record_uploaded`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Recorded {
+    /// The id joined the note's `attachmentReferences`.
+    Referenced,
+    /// No live note owns the file (a canvas or home page records its own):
+    /// the file is recorded, and the reference will not sync from here.
+    NoNote,
+    /// A peer's record replaced the file note while its file uploaded: nothing
+    /// is recorded, and the queue row is dropped.
+    Replaced,
+}
+
+/// `path` as the own file of the live file note `owner_id`, or `None` for any
+/// other file, such as a markdown note's embed.
+pub fn own_file(
+    conn: &Connection,
+    owner_id: &str,
+    path: &str,
+) -> Result<Option<OwnFile>, StorageError> {
+    conn.query_row(
+        "SELECT n.attachment_id FROM notes n JOIN note_files f ON f.note_id = n.id
+         WHERE n.id = ?1 AND n.deleted_at IS NULL AND n.file_type != 'markdown' AND f.path = ?2",
+        params![owner_id, path],
+        |row| row.get(0),
+    )
+    .optional()
+    .map(|named| named.map(|named| OwnFile { named }))
+    .map_err(failed)
+}
+
 /// Records an upload of the vault file `path` (vault-relative) of `owner_id`
 /// that the server now holds as `attachment_id`, and drops its queue row,
 /// keyed `queued`: the path the row was queued under, vault-relative like
 /// `path`, or absolute in a row an earlier build queued.
+///
+/// `started` is the note's [`own_file`] when the upload started. When the
+/// note names another attachment now, a peer replaced the file while it
+/// uploaded, and the upload is kept off the note (`recordUploadedFile`,
+/// `note-attachment-metadata.ts:31-47`, `recordOnNote` `:122-133`): recorded,
+/// it would push over the replacement. The caller checks that the file still
+/// holds the uploaded bytes.
 ///
 /// When the owner is a live note, the id joins the note's
 /// `attachmentReferences` as a union, in one transaction with the note's
@@ -22,21 +67,25 @@ use crate::storage::nested_tx;
 /// the cleared download failure and the dropped queue row, in one more
 /// transaction. A crash between the two leaves the queue row; its retry finds
 /// the id among the note's references and reuses it.
-///
-/// Returns whether a note recorded the reference. `false` is an owner with no
-/// live note row (a canvas or home page records its own), which the caller
-/// logs: the reference will not sync from here.
+#[allow(clippy::too_many_arguments)]
 pub fn record_uploaded(
     conn: &Connection,
     owner_id: &str,
     path: &str,
     queued: &str,
     attachment_id: &str,
+    started: Option<&OwnFile>,
     device_id: &str,
     now_ms: i64,
-) -> Result<bool, StorageError> {
-    let referenced = note_is_live(conn, owner_id)?;
-    if referenced {
+) -> Result<Recorded, StorageError> {
+    let named = live_note_names(conn, owner_id)?;
+    if let (Some(started), Some(named)) = (started, &named)
+        && *named != started.named
+    {
+        upload_queue::clear(conn, owner_id, queued)?;
+        return Ok(Recorded::Replaced);
+    }
+    if named.is_some() {
         notes::add_attachment_reference(conn, owner_id, attachment_id, device_id, now_ms)?;
     }
     let transaction = nested_tx::begin(conn).map_err(failed)?;
@@ -44,7 +93,11 @@ pub fn record_uploaded(
     files::record(&transaction, owner_id, path, attachment_id, now_ms)?;
     upload_queue::clear(&transaction, owner_id, queued)?;
     transaction.commit().map_err(failed)?;
-    Ok(referenced)
+    Ok(if named.is_some() {
+        Recorded::Referenced
+    } else {
+        Recorded::NoNote
+    })
 }
 
 /// Records a download that landed at the vault file `path` of `owner_id`, so
@@ -75,28 +128,23 @@ pub fn own_file_lands(
     owner_id: &str,
     attachment_id: &str,
 ) -> Result<bool, StorageError> {
-    let named = conn
-        .query_row(
-            "SELECT attachment_id FROM notes WHERE id = ?1 AND deleted_at IS NULL",
-            params![owner_id],
-            |row| row.get::<_, Option<String>>(0),
-        )
-        .optional()
-        .map_err(failed)?;
-    Ok(match named {
+    Ok(match live_note_names(conn, owner_id)? {
         None => false,
         Some(named) => named.is_none_or(|named| named.is_empty() || named == attachment_id),
     })
 }
 
-fn note_is_live(conn: &Connection, note_id: &str) -> Result<bool, StorageError> {
+/// What the live note `note_id` names as its file, `None` when no live row.
+fn live_note_names(
+    conn: &Connection,
+    note_id: &str,
+) -> Result<Option<Option<String>>, StorageError> {
     conn.query_row(
-        "SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL",
+        "SELECT attachment_id FROM notes WHERE id = ?1 AND deleted_at IS NULL",
         params![note_id],
-        |_| Ok(()),
+        |row| row.get(0),
     )
     .optional()
-    .map(|row| row.is_some())
     .map_err(failed)
 }
 
