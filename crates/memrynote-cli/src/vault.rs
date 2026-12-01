@@ -38,12 +38,7 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             Ok(())
         }
         Some("config") => {
-            let file = config::read_map(&vault.root).unwrap_or_default();
-            print(
-                io,
-                parsed.json,
-                Some(&Value::Object(config_view(vault, &file))),
-            );
+            print(io, parsed.json, Some(&Value::Object(held_config(vault))));
             Ok(())
         }
         Some("update-config") => {
@@ -68,6 +63,11 @@ const DEFAULTS: [(&str, &str); 4] = [
     ("journalDateFormat", "YYYY-MM-DD"),
     ("attachmentsFolder", "attachments"),
 ];
+
+/// The config `createMemryApp` holds over the vault's file ([`config_view`]).
+pub fn held_config(vault: &VaultContext) -> Map<String, Value> {
+    config_view(vault, &config::read_map(&vault.root).unwrap_or_default())
+}
 
 /// The config `createMemryApp` holds (`ensureVaultLayout`, `apps/cli/src/app-core/paths.ts:209-247`)
 /// over `file`: `{ ...defaults without excludePatterns, ...file, excludePatterns, journalFolder
