@@ -105,7 +105,8 @@ struct UpNextWidgetView: View {
     /// Medium's trailing side: the rest of the next item's day.
     private func restOfNextDay(_ page: UpNextPage) -> UpNextDay {
         let day = page.next?.day ?? page.today
-        let rows = page.days.first { $0.date == day }?.rows.filter { $0.key != page.next?.key } ?? []
+        // With no `next` no day holds a row.
+        let rows = Array(page.nextFirst(on: day).dropFirst())
         return UpNextDay(date: day, rows: rows, count: rows.count)
     }
 

@@ -407,7 +407,7 @@ final class WidgetPlacementUITests: XCTestCase {
 
     /// The fixture's events (`WidgetFixture.events`) the widget lists at
     /// `now`: today's that have not ended, then tomorrow's, all-day first.
-    private static func upNextFixture(now: Date) -> [String] {
+    static func upNextFixture(now: Date) -> [String] {
         let midnight = Calendar.current.startOfDay(for: now)
         // Each title with the hour it ends at; nil for all day.
         let today: [(String, Double?)] = [
@@ -421,14 +421,14 @@ final class WidgetPlacementUITests: XCTestCase {
         return left.map(\.0) + ["Fixture holiday", "Fixture dentist"]
     }
 
-    private static func dayKey(_ date: Date) -> String {
+    static func dayKey(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: date)
     }
 
-    private static func title(_ label: String) -> String {
+    static func title(_ label: String) -> String {
         label.components(separatedBy: ", ").first ?? label
     }
 

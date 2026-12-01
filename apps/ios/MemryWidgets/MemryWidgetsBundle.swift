@@ -16,7 +16,10 @@ struct MemryWidgetsBundle: WidgetBundle {
         MonthWidget()
         InboxWidget()
         JournalWidget()
+        TodayWidget()
         EventLiveActivity()
+        NotesWidget()
+        NoteWidget()
         MemryControls().body
     }
 }

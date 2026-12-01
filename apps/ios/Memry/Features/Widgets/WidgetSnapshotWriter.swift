@@ -37,6 +37,9 @@ struct WidgetExportContext: Sendable {
     let now: Date
     /// #4932. The taps not applied yet, which the Tasks file draws.
     var outbox = WidgetOutbox()
+    /// #4928, #4929. What the placed Notes and Note widgets are set to: the
+    /// folder and tag lists and the pinned notes are exported for these alone.
+    var placed = WidgetPlacements.Placed()
 }
 
 /// Builds one snapshot file.
@@ -96,6 +99,7 @@ final class WidgetSnapshotWriter {
     private let device: @MainActor () -> WidgetDeviceSettings
     private let reload: @MainActor (String) -> Void
     private let now: @Sendable () -> Date
+    private let placed: @Sendable () async -> WidgetPlacements.Placed?
     private let sleep: @Sendable (Duration) async throws -> Void
 
     private var run: Task<Void, Never>?
@@ -115,6 +119,7 @@ final class WidgetSnapshotWriter {
         device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
         reload: @escaping @MainActor (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) },
         now: @escaping @Sendable () -> Date = { Date() },
+        placed: @escaping @Sendable () async -> WidgetPlacements.Placed? = { await WidgetPlacements.read() },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.vault = vault
@@ -126,6 +131,7 @@ final class WidgetSnapshotWriter {
         self.device = device
         self.reload = reload
         self.now = now
+        self.placed = placed
         self.sleep = sleep
     }
 
@@ -174,8 +180,13 @@ final class WidgetSnapshotWriter {
     private func runOnce() async {
         guard files.generation == generation else { return }
         if let prepare { await prepare() }
+        // A failed read of the placed widgets keeps the lists and pinned
+        // notes the last file of this vault holds.
+        let placed = await placed()
+            ?? WidgetPlacements.Placed(files.read(NotesSnapshot.self).value, vaultId: vault.id())
         let context = WidgetExportContext(
-            vault: vault, secureStore: secureStore, device: device(), now: now(), outbox: WidgetOutbox(files)
+            vault: vault, secureStore: secureStore, device: device(), now: now(), outbox: WidgetOutbox(files),
+            placed: placed
         )
         let exporters = exporters
         let files = files

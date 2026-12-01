@@ -209,7 +209,8 @@ private struct Seed {
 
     // MARK: Notes
 
-    /// Six notes in two folders, two of them favorites.
+    /// Six notes in two folders, two of them bookmarked, then today's
+    /// journal day bookmarked (#4928); one note tagged `fixture`.
     private func notes() throws {
         let writer = try vault.notesWriter(store: store)
         let folders = ["Fixture Projects", "Fixture Personal"]
@@ -222,12 +223,18 @@ private struct Seed {
             try writer.createFolder(path: folder, icon: nil)
             for title in titles {
                 let id = try writer.create(title: title, folderPath: folder)
-                let body = "\(title) body: the first lines a widget shows."
+                let body = "\(title) body: the first lines a widget shows. What comes after the first hundred "
+                    + "characters stays in the vault."
                 let edit = BlockEdit.insertParagraph(afterBlockId: nil, text: body, newBlockId: Self.newBlockId())
                 _ = try writer.editBlock(noteId: id, edit: edit)
                 if favorites.contains(title) { _ = try writer.toggleBookmark(itemType: "note", itemId: id) }
+                if title == "Fixture roadmap" { try writer.setTags(id: id, tags: ["fixture"]) }
             }
         }
+        guard let today = try vault.journal(store: store).entryId(date: todayKey) else {
+            throw FixtureError.noId("journal \(todayKey)")
+        }
+        _ = try writer.toggleBookmark(itemType: "journal", itemId: today)
     }
 
     // MARK: Inbox
