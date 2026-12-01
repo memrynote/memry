@@ -14,7 +14,8 @@
 //! | two downloads to one destination land it once                 | `DownloadQueue.keyOf`                  |
 //!
 //! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`. A file note
-//! pulled on a fresh desktop vault: `attachments_harness/fresh.rs`.
+//! pulled on a fresh desktop vault: `attachments_harness/fresh.rs`. The progress a transfer tells
+//! the renderer: `attachments_harness/progress.rs`.
 //! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file;
 //! [`upload_record`] holds its upload there while the file changes or a pull replaces it.
 
@@ -32,6 +33,8 @@ mod harness_server;
 mod landing;
 #[path = "attachments_harness/placement.rs"]
 mod placement;
+#[path = "attachments_harness/progress.rs"]
+mod progress;
 #[path = "attachments_harness/replace.rs"]
 mod replace;
 #[path = "attachments_harness/service.rs"]
@@ -297,7 +300,7 @@ impl Device {
         let uploaded = self
             .transfer()
             .await
-            .upload_file(file, name, reusable)
+            .upload_file(file, name, reusable, None)
             .await?;
         Ok(uploaded.attachment_id)
     }

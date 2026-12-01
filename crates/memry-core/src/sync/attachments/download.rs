@@ -31,6 +31,7 @@ use zeroize::Zeroizing;
 use super::presign::UrlWindow;
 use super::resume::{self, ResumePoint, ResumeState};
 use super::transfer::{AttachmentTransfer, TransferError, is_disk_full, now_ms};
+use super::upload::{OnProgress, Progress, TransferPhase, TransferProgress};
 use crate::api::errors::{ApiError, StorageError};
 use crate::protocol::attachment_manifest::{AttachmentChunkRef, AttachmentManifest};
 use crate::protocol::attachments::{
@@ -93,9 +94,12 @@ impl AttachmentTransfer {
         attachment_id: &str,
         target: DownloadTarget,
     ) -> Result<Downloaded, TransferError> {
-        self.download_landing(attachment_id, target, || async {
-            Ok(LandingDecision::Land)
-        })
+        self.download_landing(
+            attachment_id,
+            target,
+            || async { Ok(LandingDecision::Land) },
+            None,
+        )
         .await
     }
 
@@ -105,11 +109,32 @@ impl AttachmentTransfer {
     /// [`LandingDecision::Land`] discards them and fails [`TransferError::Superseded`]
     /// or [`TransferError::LocalChangeKept`]; an error keeps the verified
     /// partial, as a failed rename does.
+    ///
+    /// `on_progress` hears each chunk written, then the end (`downloadAttachment`'s
+    /// `emit`); a file already in place tells nothing.
     pub async fn download_landing<F, Fut>(
         &self,
         attachment_id: &str,
         target: DownloadTarget,
         lands: F,
+        on_progress: Option<OnProgress>,
+    ) -> Result<Downloaded, TransferError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<LandingDecision, StorageError>>,
+    {
+        let progress = Progress::new(on_progress);
+        let downloaded = self.download(attachment_id, target, lands, &progress).await;
+        progress.end(&downloaded);
+        downloaded
+    }
+
+    async fn download<F, Fut>(
+        &self,
+        attachment_id: &str,
+        target: DownloadTarget,
+        lands: F,
+        progress: &Progress,
     ) -> Result<Downloaded, TransferError>
     where
         F: FnOnce() -> Fut,
@@ -143,7 +168,7 @@ impl AttachmentTransfer {
 
         let (partial, state_path) = resume::partial_paths(&dest, attachment_id, self.sanitize);
         let landed = self
-            .land(&manifest, &file_key, &dest, &partial, &state_path)
+            .land(&manifest, &file_key, &dest, &partial, &state_path, progress)
             .await;
         let landing = match landed {
             Ok(landing) => landing,
@@ -210,6 +235,7 @@ impl AttachmentTransfer {
         dest: &Path,
         partial: &Path,
         state_path: &Path,
+        progress: &Progress,
     ) -> Result<Landing, TransferError> {
         let mut landing = blocking({
             let (dir, partial, state_path, manifest) = (
@@ -238,7 +264,16 @@ impl AttachmentTransfer {
             };
             let key = Zeroizing::new(file_key.to_vec());
             let chunk = chunk.clone();
+            let (chunks_completed, bytes_transferred) = (state.chunks_done, state.bytes_written);
             landing = blocking(move || append(landing, &framed, &key, &chunk, &state)).await?;
+            progress.tell(TransferProgress {
+                attachment_id: manifest.id.clone(),
+                phase: TransferPhase::Decrypting,
+                chunks_completed: u32::try_from(chunks_completed).unwrap_or(u32::MAX),
+                total_chunks: u32::try_from(chunks.len()).unwrap_or(u32::MAX),
+                bytes_transferred,
+                total_bytes: manifest.size,
+            });
         }
         Ok(landing)
     }

@@ -109,6 +109,7 @@ async fn redrive_uploads(inner: &Inner, live: &Live) {
         Arc::clone(&live.transfer),
         Arc::clone(&inner.vault),
         Arc::clone(&live.device_id),
+        Some(Arc::clone(&live.upload_progress)),
     )
     .await
     {

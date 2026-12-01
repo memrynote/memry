@@ -20,6 +20,7 @@ use super::records::{self, Recorded, record_uploaded};
 use super::revival::live_notes;
 use super::store::upload_queue::{self, PendingUpload, STUCK_UPLOAD_ATTEMPTS};
 use super::transfer::{AttachmentTransfer, TransferError, now_ms};
+use super::upload::OnProgress;
 use crate::api::errors::{ApiError, StorageError};
 use crate::domain::notes::read_attachment_references;
 use crate::protocol::attachments::AttachmentError;
@@ -74,12 +75,14 @@ enum Settled {
 
 /// Uploads every due row once, three at a time (`drainAttachmentOutbox`).
 /// Each row is settled in the database before the next pass can see it, so a
-/// drain cut off anywhere converges on the next one.
+/// drain cut off anywhere converges on the next one. `on_progress` hears every
+/// upload's steps (`registerOutboxUploader`'s broadcaster).
 pub async fn drain_uploads(
     db: Db,
     transfer: Arc<AttachmentTransfer>,
     vault: Arc<dyn VaultFiles>,
     device_id: Arc<str>,
+    on_progress: Option<OnProgress>,
 ) -> Result<UploadDrain, StorageError> {
     let due = db
         .call(|conn| upload_queue::list_due(conn, now_ms()))
@@ -92,12 +95,13 @@ pub async fn drain_uploads(
     for row in due {
         let (db, transfer, vault) = (db.clone(), transfer.clone(), vault.clone());
         let (device_id, slots, revoked) = (device_id.clone(), slots.clone(), revoked.clone());
+        let on_progress = on_progress.clone();
         tasks.spawn(async move {
             let _slot = slots.acquire_owned().await;
             if revoked.load(Ordering::SeqCst) {
                 return Ok(Settled::Revoked);
             }
-            let settled = upload_row(&db, &transfer, &vault, &device_id, row).await;
+            let settled = upload_row(&db, &transfer, &vault, &device_id, row, on_progress).await;
             if matches!(settled, Ok(Settled::Revoked)) {
                 revoked.store(true, Ordering::SeqCst);
             }
@@ -134,6 +138,7 @@ async fn upload_row(
     vault: &Arc<dyn VaultFiles>,
     device_id: &str,
     row: PendingUpload,
+    on_progress: Option<OnProgress>,
 ) -> Result<Settled, StorageError> {
     let Some(rel) = relative(vault.as_ref(), &row.disk_path) else {
         return drop_row(db, row, "the file is outside the vault".to_owned()).await;
@@ -147,10 +152,29 @@ async fn upload_row(
         .await?;
     let name = rel.rsplit('/').next().unwrap_or(&rel).to_owned();
     let own = own_file.is_some();
-    let mut result = upload_once(transfer, vault.as_ref(), &rel, &name, &reusable, own).await;
+    let on_progress = on_progress.as_ref();
+    let mut result = upload_once(
+        transfer,
+        vault.as_ref(),
+        &rel,
+        &name,
+        &reusable,
+        own,
+        on_progress,
+    )
+    .await;
     if matches!(result, Err(TransferError::FileChanged)) {
         // Nothing of the changed bytes left; the new bytes go up from the start.
-        result = upload_once(transfer, vault.as_ref(), &rel, &name, &reusable, own).await;
+        result = upload_once(
+            transfer,
+            vault.as_ref(),
+            &rel,
+            &name,
+            &reusable,
+            own,
+            on_progress,
+        )
+        .await;
     }
     match result {
         Ok(attachment_id) => {
@@ -255,9 +279,12 @@ async fn upload_once(
     name: &str,
     reusable: &[String],
     own_file: bool,
+    on_progress: Option<&OnProgress>,
 ) -> Result<String, TransferError> {
     let file = vault.open(rel)?;
-    let uploaded = transfer.upload_file(file, name, reusable).await?;
+    let uploaded = transfer
+        .upload_file(file, name, reusable, on_progress.cloned())
+        .await?;
     // `fileHoldsUpload` (`note-attachment-metadata.ts:72-97`): a file note's
     // file that no longer holds the uploaded bytes changed after they were
     // read, and the change goes up in their place. A file gone since holds no

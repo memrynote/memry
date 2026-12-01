@@ -10,13 +10,20 @@ const events = vi.hoisted(() => {
   })
   return {
     syncAttachmentMaterializedEvent: event('materialized'),
-    syncAttachmentUploadFailedEvent: event('failed')
+    syncAttachmentUploadFailedEvent: event('failed'),
+    syncUploadProgressEvent: event('upload'),
+    syncDownloadProgressEvent: event('download')
   }
 })
 
 vi.mock('../../../generated/bindings', () => ({ events }))
 
-import { onAttachmentMaterialized, onAttachmentUploadFailed } from './attachment-events'
+import {
+  onAttachmentMaterialized,
+  onAttachmentUploadFailed,
+  onDownloadProgress,
+  onUploadProgress
+} from './attachment-events'
 
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
@@ -34,5 +41,21 @@ describe('attachment events', () => {
 
     expect(materialized).toHaveBeenCalledWith({ noteId: 'n1' })
     expect(failed).toHaveBeenCalledWith(failure)
+  })
+
+  it('hands the renderer Electron’s progress payloads', async () => {
+    const uploaded = vi.fn()
+    const downloaded = vi.fn()
+    onUploadProgress(uploaded)
+    onDownloadProgress(downloaded)
+    await settled()
+
+    const upload = { attachmentId: 'a1', sessionId: '', progress: 33, status: 'encrypting' }
+    const download = { attachmentId: 'a2', progress: 100, status: 'completed' }
+    listeners.get('upload')?.({ payload: upload })
+    listeners.get('download')?.({ payload: download })
+
+    expect(uploaded).toHaveBeenCalledWith(upload)
+    expect(downloaded).toHaveBeenCalledWith(download)
   })
 })

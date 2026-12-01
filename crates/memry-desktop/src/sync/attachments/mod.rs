@@ -11,12 +11,14 @@
 
 mod own_file;
 mod placement;
+mod progress;
 mod runners;
 pub mod vault_files;
 
 pub(crate) use placement::place_after_write;
 #[cfg(test)]
 pub(crate) use placement::place_linked_downloads;
+pub use progress::progress_events;
 
 use std::collections::HashSet;
 use std::fmt::Display;
@@ -26,17 +28,18 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use memry_core::api::auth::AuthSession;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::storage::Db;
-use memry_core::sync::attachments::queue::{DownloadFn, DownloadQueue, VaultFiles};
+use memry_core::sync::attachments::queue::{DownloadFn, DownloadQueue, DownloadSource, VaultFiles};
 use memry_core::sync::attachments::revival;
 use memry_core::sync::attachments::store::download_failures;
 use memry_core::sync::attachments::transfer::AttachmentTransfer;
+use memry_core::sync::attachments::upload::OnProgress;
 use memry_core::sync::driver::{ApplyObserver, AttachmentDownload};
 use memry_core::sync::engine::PassReport;
 use memry_core::sync::state::SyncState;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 
-use crate::sync::events::OnSyncEvent;
+use crate::sync::events::{OnSyncEvent, SyncEvent};
 
 /// Whether background downloads run (`sync.attachmentAutoDownload`); on-demand downloads always
 /// do.
@@ -77,6 +80,8 @@ struct Live {
     device_id: Arc<str>,
     /// Gates the upload re-drive on a token and a device that is not revoked.
     session: Arc<AuthSession>,
+    /// Tells the renderer each upload's steps.
+    upload_progress: OnProgress,
     queue: Arc<DownloadQueue>,
     /// Wakes an upload re-drive (a revived note).
     uploads: Arc<Notify>,
@@ -140,14 +145,20 @@ impl AttachmentSync {
     pub fn start(&self, transfer: AttachmentTransfer, device_id: &str, session: Arc<AuthSession>) {
         self.stop();
         let transfer = Arc::new(transfer);
+        let on_event = &self.inner.on_event;
+        // Only a download a user waits on is told, as Electron's on-demand command alone passes
+        // its broadcaster (`sync-attachment-handlers.ts:527`).
+        let download_progress = progress_events(Arc::clone(on_event), SyncEvent::DownloadProgress);
         let download: DownloadFn = {
             let (transfer, inner) = (Arc::clone(&transfer), Arc::downgrade(&self.inner));
             Arc::new(move |request| {
                 let (transfer, inner) = (Arc::clone(&transfer), inner.clone());
+                let told = (request.source == DownloadSource::Interactive)
+                    .then(|| Arc::clone(&download_progress));
                 Box::pin(async move {
                     let (id, target) = (request.attachment_id.clone(), request.target.clone());
                     let lands = || own_file::landing(inner, request);
-                    transfer.download_landing(&id, target, lands).await
+                    transfer.download_landing(&id, target, lands, told).await
                 })
             })
         };
@@ -155,6 +166,7 @@ impl AttachmentSync {
             transfer,
             device_id: device_id.into(),
             session,
+            upload_progress: progress_events(Arc::clone(on_event), SyncEvent::UploadProgress),
             queue: Arc::new(DownloadQueue::new(download)),
             uploads: Arc::default(),
             reconnect: Arc::default(),

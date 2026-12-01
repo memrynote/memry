@@ -1,6 +1,8 @@
 import type {
   AttachmentMaterializedEvent,
-  AttachmentUploadFailedEvent
+  AttachmentUploadFailedEvent,
+  DownloadProgressEvent,
+  UploadProgressEvent
 } from '@memry/contracts/ipc-events'
 import { events } from '../../../generated/bindings'
 import { subscribeToEvent } from './tauri-event'
@@ -23,4 +25,17 @@ export function onAttachmentUploadFailed(
   callback: (event: AttachmentUploadFailedEvent) => void
 ): () => void {
   return subscribeToEvent(events.syncAttachmentUploadFailedEvent, callback)
+}
+
+/**
+ * `sync:upload-progress`: an attachment upload moved on, once per phase and whole percent of its
+ * chunks, then `completed` or `failed`.
+ */
+export function onUploadProgress(callback: (event: UploadProgressEvent) => void): () => void {
+  return subscribeToEvent(events.syncUploadProgressEvent, callback)
+}
+
+/** `sync:download-progress`: a download a user waits on moved on, as `onUploadProgress`. */
+export function onDownloadProgress(callback: (event: DownloadProgressEvent) => void): () => void {
+  return subscribeToEvent(events.syncDownloadProgressEvent, callback)
 }
