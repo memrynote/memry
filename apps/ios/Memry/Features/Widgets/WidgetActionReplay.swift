@@ -11,6 +11,13 @@ import MemryCore
 // action applied twice (the app stopped between the write and the removal of
 // its file) changes nothing the second time. A task changed since the tap
 // keeps that change.
+//
+// A limit of the stamps: the core merges a task field by field and keeps this
+// device's `modifiedAt` while it holds an unsent edit of the task. A complete
+// and reopen made on another device after the tap then leaves `modifiedAt`
+// older than the tap, and a complete tap applied after that pull completes
+// the task again. The window is a widget tap, an unsent local edit of the same
+// task, and a remote complete-and-reopen, all before the app opens the vault.
 
 enum WidgetActionReplay {
     /// Why an action was dropped without a write.
@@ -37,20 +44,36 @@ enum WidgetActionReplay {
 
     /// Applies `action` to the vault `tasks` writes. A throw is a core call
     /// that failed: the action stays for the next replay.
-    static func replay(_ action: WidgetAction, on tasks: any TasksProtocol) throws -> Outcome {
+    ///
+    /// `own` is the stamp the caller's own last replay of the task left
+    /// (`stamp(checkedBy:of:)` read after it). That write is not a change
+    /// since the tap: a reopen tapped while the complete before it waited for
+    /// the core queue is stamped earlier than the completion it reopens.
+    static func replay(_ action: WidgetAction, on tasks: any TasksProtocol, own: String? = nil) throws -> Outcome {
         guard let task = try tasks.get(id: action.taskId), task.archivedAt == nil else { return .dropped(.missing) }
+        let stamp = stamp(checkedBy: action.kind, of: task)
+        let changed = stamp != own && isAfter(stamp, action.createdAt)
         switch action.kind {
         case .completeTask:
             guard !task.isDone else { return .dropped(.alreadyThere) }
-            if isAfter(task.modifiedAt, action.createdAt) { return .dropped(.changedSinceTap) }
+            if changed { return .dropped(.changedSinceTap) }
             if try hasOpenSubtasks(task.id, tasks) { return .dropped(.openSubtasks) }
             return try .applied(tasks.complete(id: task.id, localNow: action.localNow).change)
         case .reopenTask:
             guard task.isDone else { return .dropped(.alreadyThere) }
             // Only a completion after the tap counts: the tap reopened the
             // completion the widget drew, and an edit since keeps it done.
-            if isAfter(task.completedAt, action.createdAt) { return .dropped(.changedSinceTap) }
+            if changed { return .dropped(.changedSinceTap) }
             return try .applied(tasks.uncomplete(id: task.id))
+        }
+    }
+
+    /// The stamp a tap of `kind` is checked against: a complete tap the
+    /// task's last edit, a reopen tap its completion.
+    static func stamp(checkedBy kind: WidgetAction.Kind, of task: TaskItem) -> String? {
+        switch kind {
+        case .completeTask: task.modifiedAt
+        case .reopenTask: task.completedAt
         }
     }
 

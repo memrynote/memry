@@ -10,69 +10,10 @@ import Testing
 // applies each task's last tap after the vault's first pull, for the open
 // vault only, keeping what failed and sending what it wrote.
 
-private let localNow = "2026-01-14T09:00:00"
-
-private func action(
-    _ kind: WidgetAction.Kind,
-    _ taskId: String,
-    vaultId: String = "vault-test",
-    at seconds: TimeInterval = 0,
-    localNow: String = localNow
-) -> WidgetAction {
-    WidgetAction(
-        vaultId: vaultId, createdAt: tapClock().addingTimeInterval(seconds), kind: kind,
-        taskId: taskId, localNow: localNow
-    )
-}
-
-/// Now, in whole milliseconds as an outbox file keeps it. The core stamps
-/// `modifiedAt` and `completedAt` from the system clock, so taps are real time.
-private func tapClock() -> Date {
-    Date(timeIntervalSince1970: (Date().timeIntervalSince1970 * 1000).rounded(.down) / 1000)
-}
-
 private let daily = RepeatRule(
     frequency: "daily", interval: 1, daysOfWeek: nil, monthlyType: nil, dayOfMonth: nil, weekOfMonth: nil,
     dayOfWeekForMonth: nil, endType: "never", endDate: nil, endCount: nil, completedCount: 0, createdAt: nil
 )
-
-/// A sync pass that runs `pull` (what other devices changed) and counts.
-private final class ScriptedPasses: VaultFilling, @unchecked Sendable {
-    private(set) var passes = 0
-    private let pull: () throws -> Void
-
-    init(pull: @escaping () throws -> Void = {}) {
-        self.pull = pull
-    }
-
-    func syncNow() async throws -> SyncPassSummary {
-        passes += 1
-        try pull()
-        return SyncPassSummary(pulled: 0, deleted: 0, bodies: 0, pushed: 0, rejected: 0, pending: 0)
-    }
-
-    func isFirstSyncComplete() async throws -> Bool { true }
-    func firstSync(
-        progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
-    ) async throws -> FirstSyncSummary { .none }
-    func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
-        BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
-    }
-}
-
-@MainActor
-private func host(
-    _ vault: TasksTestVault, _ group: TemporaryGroup, filler: (any VaultFilling)? = nil
-) -> WidgetActionHost {
-    WidgetActionHost(
-        vaultId: "vault-test",
-        tasks: vault.tasks,
-        filler: filler,
-        outbox: WidgetOutbox(group.store),
-        executor: CoreExecutor(label: "widget-action-replay-tests"),
-        now: { Date().addingTimeInterval(60) }
-    )
-}
 
 @MainActor
 @Suite("Widget action replay")
@@ -81,7 +22,7 @@ struct WidgetActionReplayTests {
     func completeOnce() throws {
         let vault = try TasksTestVault()
         let id = try vault.task("Call", project: vault.project(), due: "2026-01-14")
-        let tap = action(.completeTask, id)
+        let tap = widgetTap(.completeTask, id)
 
         let first = try WidgetActionReplay.replay(tap, on: vault.tasks)
         let completedAt = try vault.tasks.get(id: id)?.completedAt
@@ -101,7 +42,7 @@ struct WidgetActionReplayTests {
         let project = try vault.project()
         let id = try vault.task("Water plants", project: project, due: "2026-01-14")
         _ = try vault.tasks.setRepeat(id: id, rule: daily, repeatFrom: nil)
-        let tap = action(.completeTask, id)
+        let tap = widgetTap(.completeTask, id)
 
         _ = try WidgetActionReplay.replay(tap, on: vault.tasks)
         _ = try WidgetActionReplay.replay(tap, on: vault.tasks)
@@ -117,10 +58,10 @@ struct WidgetActionReplayTests {
     func reopen() throws {
         let vault = try TasksTestVault()
         let id = try vault.task("Call", project: vault.project())
-        #expect(try WidgetActionReplay.replay(action(.reopenTask, id), on: vault.tasks) == .dropped(.alreadyThere))
-        _ = try vault.tasks.complete(id: id, localNow: localNow)
+        #expect(try WidgetActionReplay.replay(widgetTap(.reopenTask, id), on: vault.tasks) == .dropped(.alreadyThere))
+        _ = try vault.tasks.complete(id: id, localNow: tapLocalNow)
 
-        let outcome = try WidgetActionReplay.replay(action(.reopenTask, id), on: vault.tasks)
+        let outcome = try WidgetActionReplay.replay(widgetTap(.reopenTask, id), on: vault.tasks)
 
         guard case .applied = outcome else { Issue.record("not applied: \(outcome)"); return }
         #expect(try vault.tasks.get(id: id)?.isDone == false)
@@ -130,8 +71,8 @@ struct WidgetActionReplayTests {
     func changedSinceCompleteTap() throws {
         let vault = try TasksTestVault()
         let id = try vault.task("Call", project: vault.project())
-        let tap = action(.completeTask, id, at: -1)
-        _ = try vault.tasks.complete(id: id, localNow: localNow)
+        let tap = widgetTap(.completeTask, id, at: -1)
+        _ = try vault.tasks.complete(id: id, localNow: tapLocalNow)
         _ = try vault.tasks.uncomplete(id: id)
 
         let outcome = try WidgetActionReplay.replay(tap, on: vault.tasks)
@@ -146,10 +87,10 @@ struct WidgetActionReplayTests {
         let project = try vault.project()
         let later = try vault.task("Call", project: project)
         let earlier = try vault.task("Draft", project: project)
-        _ = try vault.tasks.complete(id: earlier, localNow: localNow)
-        let reopenLater = action(.reopenTask, later, at: -1)
-        let reopenEarlier = action(.reopenTask, earlier)
-        _ = try vault.tasks.complete(id: later, localNow: localNow)
+        _ = try vault.tasks.complete(id: earlier, localNow: tapLocalNow)
+        let reopenLater = widgetTap(.reopenTask, later, at: -1)
+        let reopenEarlier = widgetTap(.reopenTask, earlier)
+        _ = try vault.tasks.complete(id: later, localNow: tapLocalNow)
         _ = try vault.tasks.setTitle(id: earlier, title: "Draft v2")
 
         #expect(try WidgetActionReplay.replay(reopenLater, on: vault.tasks) == .dropped(.changedSinceTap))
@@ -166,8 +107,8 @@ struct WidgetActionReplayTests {
         let id = try vault.task("Call", project: vault.project())
         _ = try vault.tasks.delete(id: id, promoteSubtasks: false)
 
-        #expect(try WidgetActionReplay.replay(action(.completeTask, id), on: vault.tasks) == .dropped(.missing))
-        #expect(try WidgetActionReplay.replay(action(.reopenTask, id), on: vault.tasks) == .dropped(.missing))
+        #expect(try WidgetActionReplay.replay(widgetTap(.completeTask, id), on: vault.tasks) == .dropped(.missing))
+        #expect(try WidgetActionReplay.replay(widgetTap(.reopenTask, id), on: vault.tasks) == .dropped(.missing))
         #expect(try vault.tasks.get(id: id) == nil)
     }
 
@@ -178,7 +119,7 @@ struct WidgetActionReplayTests {
         let parent = try vault.task("Plan trip", project: project)
         let child = try vault.task("Book flight", project: project, parent: parent)
 
-        let outcome = try WidgetActionReplay.replay(action(.completeTask, parent), on: vault.tasks)
+        let outcome = try WidgetActionReplay.replay(widgetTap(.completeTask, parent), on: vault.tasks)
 
         #expect(outcome == .dropped(.openSubtasks))
         #expect(try vault.tasks.get(id: parent)?.isDone == false)
@@ -191,11 +132,11 @@ struct WidgetActionReplayTests {
         let id = try vault.task("Call", project: vault.project())
         let group = try TemporaryGroup()
         let outbox = WidgetOutbox(group.store)
-        try outbox.append(action(.completeTask, id, at: 0))
-        try outbox.append(action(.reopenTask, id, at: 0.1))
-        try outbox.append(action(.completeTask, id, at: 0.2))
+        try outbox.append(widgetTap(.completeTask, id, at: 0))
+        try outbox.append(widgetTap(.reopenTask, id, at: 0.1))
+        try outbox.append(widgetTap(.completeTask, id, at: 0.2))
 
-        let drained = await host(vault, group).open()
+        let drained = await actionHost(vault, group).open()
 
         #expect(drained == .init(applied: 1, removed: 3))
         #expect(try vault.tasks.get(id: id)?.isDone == true)
@@ -208,11 +149,11 @@ struct WidgetActionReplayTests {
         let id = try vault.task("Call", project: vault.project())
         let group = try TemporaryGroup()
         let outbox = WidgetOutbox(group.store)
-        try outbox.append(action(.completeTask, id, at: 0))
-        try outbox.append(action(.reopenTask, id, at: 0.1))
+        try outbox.append(widgetTap(.completeTask, id, at: 0))
+        try outbox.append(widgetTap(.reopenTask, id, at: 0.1))
         let modifiedAt = try vault.tasks.get(id: id)?.modifiedAt
 
-        let drained = await host(vault, group).open()
+        let drained = await actionHost(vault, group).open()
 
         #expect(drained == .init(applied: 0, removed: 2))
         #expect(try vault.tasks.get(id: id)?.modifiedAt == modifiedAt)
@@ -225,13 +166,13 @@ struct WidgetActionReplayTests {
         let id = try vault.task("Call", project: vault.project())
         let group = try TemporaryGroup()
         let outbox = WidgetOutbox(group.store)
-        try outbox.append(action(.completeTask, id, at: -1))
+        try outbox.append(widgetTap(.completeTask, id, at: -1))
         // Another device completed and reopened the task after the tap.
         let passes = ScriptedPasses {
-            _ = try vault.tasks.complete(id: id, localNow: localNow)
+            _ = try vault.tasks.complete(id: id, localNow: tapLocalNow)
             _ = try vault.tasks.uncomplete(id: id)
         }
-        let host = host(vault, group, filler: passes)
+        let host = actionHost(vault, group, filler: passes)
 
         let early = await host.drain()
         #expect(early == .init())
@@ -250,13 +191,13 @@ struct WidgetActionReplayTests {
         let vault = try TasksTestVault()
         let id = try vault.task("Call", project: vault.project())
         let group = try TemporaryGroup()
-        let host = host(vault, group)
+        let host = actionHost(vault, group)
         var writes = 0
         host.requestWrite = { writes += 1 }
         await host.open()
         #expect(writes == 0)
         _ = try vault.tasks.delete(id: id, promoteSubtasks: false)
-        try WidgetOutbox(group.store).append(action(.completeTask, id))
+        try WidgetOutbox(group.store).append(widgetTap(.completeTask, id))
 
         let drained = await host.apply()
 
@@ -269,9 +210,9 @@ struct WidgetActionReplayTests {
         let vault = try TasksTestVault()
         let id = try vault.task("Call", project: vault.project())
         let group = try TemporaryGroup()
-        try WidgetOutbox(group.store).append(action(.completeTask, id))
+        try WidgetOutbox(group.store).append(widgetTap(.completeTask, id))
         let passes = ScriptedPasses()
-        let host = host(vault, group, filler: passes)
+        let host = actionHost(vault, group, filler: passes)
 
         let drained = await host.open()
         await host.pushing?.value
@@ -285,12 +226,12 @@ struct WidgetActionReplayTests {
         let vault = try TasksTestVault()
         let id = try vault.task("Call", project: vault.project())
         let group = try TemporaryGroup()
-        let tap = action(.completeTask, id)
+        let tap = widgetTap(.completeTask, id)
         try WidgetOutbox(group.store).append(tap)
         _ = try WidgetActionReplay.replay(tap, on: vault.tasks)
         let completedAt = try vault.tasks.get(id: id)?.completedAt
 
-        let drained = await host(vault, group).open()
+        let drained = await actionHost(vault, group).open()
 
         #expect(drained == .init(applied: 0, removed: 1))
         #expect(try vault.tasks.get(id: id)?.completedAt == completedAt)
@@ -305,14 +246,14 @@ struct WidgetActionReplayTests {
         let other = try vault.task("Draft", project: project)
         let group = try TemporaryGroup()
         let outbox = WidgetOutbox(group.store)
-        let earlier = action(.reopenTask, broken, at: 0)
+        let earlier = widgetTap(.reopenTask, broken, at: 0)
         try outbox.append(earlier)
         // The core refuses a malformed local clock.
-        let failing = action(.completeTask, broken, at: 1, localNow: "not a time")
+        let failing = widgetTap(.completeTask, broken, at: 1, localNow: "not a time")
         try outbox.append(failing)
-        try outbox.append(action(.completeTask, other, at: 2))
+        try outbox.append(widgetTap(.completeTask, other, at: 2))
 
-        let drained = await host(vault, group).open()
+        let drained = await actionHost(vault, group).open()
 
         #expect(drained == .init(applied: 1, removed: 1))
         #expect(try vault.tasks.get(id: other)?.isDone == true)
@@ -328,11 +269,11 @@ struct WidgetActionReplayTests {
         let old = try vault.task("Old", project: project)
         let group = try TemporaryGroup()
         let outbox = WidgetOutbox(group.store)
-        let foreign = action(.completeTask, mine, vaultId: "vault-other")
+        let foreign = widgetTap(.completeTask, mine, vaultId: "vault-other")
         try outbox.append(foreign)
-        try outbox.append(action(.completeTask, old, at: -8 * 24 * 3600))
+        try outbox.append(widgetTap(.completeTask, old, at: -8 * 24 * 3600))
 
-        let drained = await host(vault, group).open()
+        let drained = await actionHost(vault, group).open()
 
         #expect(drained == .init(applied: 0, removed: 1))
         #expect(try vault.tasks.get(id: mine)?.isDone == false)

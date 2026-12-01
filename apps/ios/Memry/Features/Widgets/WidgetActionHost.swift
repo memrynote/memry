@@ -46,6 +46,11 @@ final class WidgetActionHost {
     /// Actions settled whose file could not be removed: never applied again
     /// by this process.
     private var settled: Set<String> = []
+    /// Per task, the stamp this host's last replay left, which the next tap
+    /// of the other kind is checked against (`WidgetActionReplay.stamp`).
+    /// A tap made while that replay waited for the core queue is older than
+    /// its write and must not read it as a change since the tap.
+    private var own: [String: String] = [:]
 
     init(
         vaultId: String,
@@ -70,12 +75,13 @@ final class WidgetActionHost {
 
     /// The vault opened and its first sync is not running: one sync pass,
     /// then the outbox. A pass that fails (offline) still lets the outbox
-    /// apply against what this device has. Runs once per host.
+    /// apply against what this device has. With no action of this vault
+    /// pending there is nothing to check and no pass. Runs once per host.
     @discardableResult
     func open() async -> Drained {
         guard !opening else { return Drained() }
         opening = true
-        if let filler {
+        if let filler, outbox.pending(now: now()).contains(where: { $0.vaultId == vaultId }) {
             do {
                 _ = try await filler.syncNow()
             } catch {
@@ -135,9 +141,17 @@ final class WidgetActionHost {
         }
         let last = Dictionary(live.map { ($0.taskId, $0.id) }, uniquingKeysWith: { _, later in later })
         for action in live where last[action.taskId] == action.id {
-            let tasks = tasks
+            let (tasks, own) = (tasks, own[action.taskId])
             do {
-                let outcome = try await executor.run { try WidgetActionReplay.replay(action, on: tasks) }
+                let (outcome, stamp) = try await executor.run {
+                    let outcome = try WidgetActionReplay.replay(action, on: tasks, own: own)
+                    guard case .applied = outcome else { return (outcome, own) }
+                    let other: WidgetAction.Kind = action.kind == .completeTask ? .reopenTask : .completeTask
+                    return try (outcome, tasks.get(id: action.taskId).flatMap {
+                        WidgetActionReplay.stamp(checkedBy: other, of: $0)
+                    })
+                }
+                self.own[action.taskId] = stamp
                 if case let .applied(change) = outcome {
                     TasksTelemetry.track(change)
                     drained.applied += 1

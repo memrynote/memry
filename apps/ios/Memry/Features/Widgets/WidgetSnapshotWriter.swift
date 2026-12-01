@@ -35,6 +35,8 @@ struct WidgetExportContext: Sendable {
     let secureStore: any SecureStore
     let device: WidgetDeviceSettings
     let now: Date
+    /// #4932. The taps not applied yet, which the Tasks file draws.
+    var outbox = WidgetOutbox()
 }
 
 /// Builds one snapshot file.
@@ -172,7 +174,9 @@ final class WidgetSnapshotWriter {
     private func runOnce() async {
         guard files.generation == generation else { return }
         if let prepare { await prepare() }
-        let context = WidgetExportContext(vault: vault, secureStore: secureStore, device: device(), now: now())
+        let context = WidgetExportContext(
+            vault: vault, secureStore: secureStore, device: device(), now: now(), outbox: WidgetOutbox(files)
+        )
         let exporters = exporters
         let files = files
         let generation = generation
