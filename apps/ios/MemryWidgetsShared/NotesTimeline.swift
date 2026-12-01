@@ -60,6 +60,8 @@ struct NotesPage: Equatable {
         case notLoaded
         /// A folder or tag the vault no longer holds.
         case gone
+        /// A folder or tag with the content switch off: the file names none.
+        case contentHidden
     }
 
     let source: NoteSource
@@ -87,6 +89,7 @@ struct NotesPage: Equatable {
         switch availability {
         case .notLoaded: NotesWidgetCopy.notLoaded(source)
         case .gone: NotesWidgetCopy.gone(source)
+        case .contentHidden: NotesWidgetCopy.contentHidden(source)
         case .listed: isEmpty ? NotesWidgetCopy.empty(source) : nil
         }
     }
@@ -158,14 +161,16 @@ enum NotesTimeline {
                 showContent: showContent
             )
         case let .folder(path), let .tag(path):
-            let key = source.listKey(vaultId: file.vaultId) ?? ""
-            if file.gone.contains(key) { return make(.empty, .gone) }
-            guard let list = file.lists[key] else { return make(.empty, .notLoaded) }
+            guard showContent else { return make(.empty, .contentHidden) }
+            if file.gone.contains(source.id) { return make(.empty, .gone) }
+            guard let list = file.lists[source.id] else { return make(.empty, .notLoaded) }
             if case .folder = source {
                 let folder = file.folders?.first { $0.path == path }
                 return make(list, .listed, name: folder?.name, emoji: folder?.icon)
             }
-            return make(list, .listed, name: file.tags?.first { $0.name == path }?.name)
+            // The core names a tag by one of the spellings its notes use
+            // (`Work`, `work`); the widget keeps the one it was set to.
+            return make(list, .listed, name: path)
         }
     }
 

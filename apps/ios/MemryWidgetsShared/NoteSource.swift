@@ -1,5 +1,4 @@
 import AppIntents
-import CryptoKit
 import Foundation
 
 // #4928. What a Notes widget lists: the recently changed notes, the bookmarks,
@@ -41,19 +40,6 @@ enum NoteSource: Hashable, Sendable {
         case .favorites: Self.favoritesId
         case let .folder(path): Self.folderPrefix + path
         case let .tag(name): Self.tagPrefix + name
-        }
-    }
-
-    /// The key of a folder's or a tag's list in `notes.json`: a digest of the
-    /// vault and the id, so the file never holds a folder or tag name, even
-    /// with the content switch off. Nil for Recent and Bookmarks, which have
-    /// fields of their own.
-    func listKey(vaultId: String) -> String? {
-        switch self {
-        case .recent, .favorites: return nil
-        case .folder, .tag:
-            let digest = SHA256.hash(data: Data("\(vaultId)\n\(id)".utf8))
-            return digest.map { String(format: "%02x", $0) }.joined()
         }
     }
 }

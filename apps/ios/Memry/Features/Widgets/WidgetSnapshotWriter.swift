@@ -99,7 +99,7 @@ final class WidgetSnapshotWriter {
     private let device: @MainActor () -> WidgetDeviceSettings
     private let reload: @MainActor (String) -> Void
     private let now: @Sendable () -> Date
-    private let placedNoteSources: @Sendable () async -> Set<NoteSource>
+    private let placedNoteSources: @Sendable () async -> Set<NoteSource>?
     private let sleep: @Sendable (Duration) async throws -> Void
 
     private var run: Task<Void, Never>?
@@ -119,7 +119,7 @@ final class WidgetSnapshotWriter {
         device: @escaping @MainActor () -> WidgetDeviceSettings = { .current() },
         reload: @escaping @MainActor (String) -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: $0) },
         now: @escaping @Sendable () -> Date = { Date() },
-        placedNoteSources: @escaping @Sendable () async -> Set<NoteSource> = { await WidgetPlacements.noteSources() },
+        placedNoteSources: @escaping @Sendable () async -> Set<NoteSource>? = { await WidgetPlacements.noteSources() },
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.vault = vault
@@ -180,7 +180,8 @@ final class WidgetSnapshotWriter {
     private func runOnce() async {
         guard files.generation == generation else { return }
         if let prepare { await prepare() }
-        let noteSources = await placedNoteSources()
+        // A failed read of the placed widgets keeps the lists the last file holds.
+        let noteSources = await placedNoteSources() ?? files.read(NotesSnapshot.self).value?.placedSources ?? []
         let context = WidgetExportContext(
             vault: vault, secureStore: secureStore, device: device(), now: now(), outbox: WidgetOutbox(files),
             noteSources: noteSources

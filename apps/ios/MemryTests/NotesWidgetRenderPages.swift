@@ -79,7 +79,12 @@ enum NotesWidgetRenderPages {
             Render("empty-bookmarks", entry(.content(page(.favorites, count: 0, rows: 0))), [.systemMedium]),
             Render("not-loaded", entry(.content(page(folder, count: 0, rows: 0, availability: .notLoaded))), families),
             Render("gone", entry(.content(page(.tag(name: "x"), count: 0, rows: 0, availability: .gone))), families),
-            Render("hidden", entry(.content(page(folder, count: 12, showContent: false))), families),
+            Render("hidden", entry(.content(page(count: 12, showContent: false))), families),
+            Render(
+                "hidden-folder",
+                entry(.content(page(folder, count: 0, rows: 0, availability: .contentHidden, showContent: false))),
+                families
+            ),
             Render("no-snapshot", entry(.noSnapshot), [.systemMedium]),
             Render("stale", entry(.stale), [.systemSmall]),
             Render("sample", entry(.content(.sample(.recent))), [.systemMedium])

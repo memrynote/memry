@@ -84,11 +84,20 @@ struct NotesSnapshot: WidgetSnapshotFile, Equatable {
     /// Every tag. Absent with the content switch off.
     var tags: [Tag]?
     /// The folder and tag sources placed Notes widgets are set to, keyed by
-    /// `NoteSource.listKey`. Exported on demand: a source chosen since the
-    /// app last ran has none.
+    /// `NoteSource.id`. Exported on demand: a source chosen since the app
+    /// last ran has none. Empty with the content switch off, since an id
+    /// names its folder or tag.
     var lists: [String: List]
-    /// The keys of placed sources the vault no longer holds.
+    /// The ids of placed sources the vault no longer holds. Empty with the
+    /// content switch off.
     var gone: [String]
     /// Keyed by note id: every note `recent`, `favorites` and `lists` name.
     var notes: [String: Note]
+}
+
+extension NotesSnapshot {
+    /// The folder and tag sources this file was written for.
+    var placedSources: Set<NoteSource> {
+        Set((Array(lists.keys) + gone).map { NoteSource($0) })
+    }
 }

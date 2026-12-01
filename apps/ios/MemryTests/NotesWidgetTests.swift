@@ -10,8 +10,8 @@ import WidgetKit
 // snapshot and the date: one entry now, stale seven days after the write.
 
 private let written = Date(timeIntervalSince1970: 1_800_000_000)
-private let folderKey = NoteSource.folder(path: "Work").listKey(vaultId: "vault-1") ?? ""
-private let tagKey = NoteSource.tag(name: "ideas").listKey(vaultId: "vault-1") ?? ""
+private let folderKey = NoteSource.folder(path: "Work").id
+private let tagKey = NoteSource.tag(name: "ideas").id
 
 private let schemaOneSnapshot = NotesSnapshot(
     vaultId: "vault-1",
@@ -39,6 +39,11 @@ private func meta(vaultId: String = "vault-1", showContent: Bool = true) -> Snap
 
 private func page(_ entry: NotesEntry) -> NotesPage? {
     if case let .content(page) = entry.state { page } else { nil }
+}
+
+/// What `source` draws with the content switch off.
+private func hiddenPage(_ source: NoteSource) -> NotesPage? {
+    page(NotesTimeline.entry(source, file: .found(schemaOneSnapshot), meta: meta(showContent: false), at: written))
 }
 
 private func page(_ source: NoteSource, _ file: NotesSnapshot = schemaOneSnapshot) -> NotesPage? {
@@ -95,13 +100,28 @@ struct NotesWidgetTests {
         #expect(WidgetKind.notes == "memry.notes")
     }
 
-    @Test("a list key names neither the folder nor the tag, and differs per vault")
-    func listKeys() throws {
-        let key = try #require(NoteSource.folder(path: "Secret").listKey(vaultId: "v1"))
-        #expect(!key.contains("Secret"))
-        #expect(key != NoteSource.folder(path: "Secret").listKey(vaultId: "v2"))
-        #expect(key != NoteSource.tag(name: "Secret").listKey(vaultId: "v1"))
-        #expect(NoteSource.recent.listKey(vaultId: "v1") == nil)
+    @Test("content off: a folder or tag draws the content-hidden copy and no count; Recent keeps its count")
+    func contentHidden() throws {
+        for source in [NoteSource.folder(path: "Work"), .tag(name: "ideas"), .folder(path: "Home")] {
+            let hidden = try #require(hiddenPage(source))
+            #expect(hidden.availability == .contentHidden && hidden.isEmpty && hidden.rows.isEmpty)
+            #expect(hidden.message == NotesWidgetCopy.contentHidden(source))
+            #expect(hidden.summary == hidden.message)
+        }
+        #expect(hiddenPage(.recent)?.count == 2)
+    }
+
+    @Test("the age keeps room for the widest value it reaches before the file turns stale")
+    func widestAge() {
+        let now = written
+        let minuteOld = now.addingTimeInterval(-60)
+        let reserved = NotesWidgetRow.widestAge(NotesWidgetRow.age(since: minuteOld), since: minuteOld, now: now)
+        let later = [600.0, 3000, 36_000, 7 * 86_400].map {
+            NotesWidgetRow.age(since: minuteOld).format(now.addingTimeInterval($0))
+        }
+        for age in later {
+            #expect(reserved.characters.count >= age.characters.count, "\(String(age.characters)) does not fit")
+        }
     }
 
     @Test("the picker: Recent and Bookmarks, then Folders and Tags; the fixed two without a snapshot")

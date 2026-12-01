@@ -9,7 +9,8 @@ import WidgetKit
 // screen lists (`VaultOutline`) in the same order, a tag the notes of
 // `notesTagged`, and Bookmarks the bookmarks a widget can open, in the user's
 // order. Folder and tag lists are written only for the sources placed widgets
-// are set to, because a vault can hold hundreds of each.
+// are set to, because a vault can hold hundreds of each, and only with the
+// content switch on, because a list's key names its folder or tag.
 
 struct NotesWidgetExporter: WidgetSnapshotExporter {
     let kinds = [WidgetKind.notes]
@@ -58,21 +59,22 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
             }
         }
 
-        for source in context.noteSources {
-            guard let key = source.listKey(vaultId: vaultId) else { continue }
+        for source in context.noteSources where showContent {
             let listed: [NoteSummary]
             switch source {
             case .recent, .favorites: continue
             case let .folder(path):
-                guard folderNames[path] != nil else { file.gone.append(key); continue }
+                guard folderNames[path] != nil else { file.gone.append(source.id); continue }
                 listed = notes.filter { $0.folderPath == path }
             case let .tag(name):
-                guard tags.contains(where: { $0.name == name }) else { file.gone.append(key); continue }
+                // The core matches every spelling of the tag (`Work`, `work`),
+                // and a tag is there while a live note carries one.
                 listed = try reader.notesTagged(tag: name)
+                guard !listed.isEmpty else { file.gone.append(source.id); continue }
             }
             let sorted = order.sorted(listed)
             referenced += sorted.prefix(limit)
-            file.lists[key] = NotesSnapshot.List(ids: sorted.prefix(limit).map(\.id), count: sorted.count)
+            file.lists[source.id] = NotesSnapshot.List(ids: sorted.prefix(limit).map(\.id), count: sorted.count)
         }
         file.gone.sort()
 
@@ -115,17 +117,19 @@ struct NotesWidgetExporter: WidgetSnapshotExporter {
 
 /// #4928. What the app reads of the widgets a user placed.
 enum WidgetPlacements {
-    /// The sources the placed Notes widgets are set to. None when WidgetKit
-    /// cannot say: the widget then asks for the app.
-    static func noteSources() async -> Set<NoteSource> {
+    /// The sources the placed Notes widgets are set to. Nil when WidgetKit
+    /// cannot say: the writer then keeps the sources the last file lists.
+    static func noteSources(
+        _ read: @Sendable () async throws -> [WidgetInfo] = { try await WidgetCenter.shared.currentConfigurations() }
+    ) async -> Set<NoteSource>? {
         do {
-            let placed = try await WidgetCenter.shared.currentConfigurations()
+            let placed = try await read()
             return Set(placed.filter { $0.kind == WidgetKind.notes }.compactMap {
                 $0.widgetConfigurationIntent(of: NotesConfigurationIntent.self)?.selection
             })
         } catch {
             Log.storage.error("the placed Notes widgets could not be read", .code(ErrorMapping.userFacing(error).code))
-            return []
+            return nil
         }
     }
 }

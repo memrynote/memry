@@ -45,6 +45,11 @@ enum NotesWidgetCopy {
         return "This folder is no longer available"
     }
 
+    static func contentHidden(_ source: NoteSource) -> String {
+        if case .tag = source { return "Turn on Show Content in Widgets to see this tag" }
+        return "Turn on Show Content in Widgets to see this folder"
+    }
+
     /// What the count stands for, with the content switch off.
     static func count(_ count: Int, _ source: NoteSource) -> String {
         "\(count) " + unit(count, source)

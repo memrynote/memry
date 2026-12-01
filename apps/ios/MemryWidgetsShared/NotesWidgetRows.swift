@@ -48,12 +48,9 @@ struct NotesWidgetRow: View {
                 // Counts on by itself, so the one entry never shows a stale
                 // age. A date that counts on takes every width offered, and
                 // the placed tile cannot size one (fixedSize drew it blank), so
-                // it draws over today's value plus one digit's room.
-                let age = SystemFormatStyle.DateOffset.offset(
-                    to: modifiedAt, allowedFields: [.year, .month, .day, .hour, .minute], maxFieldCount: 1,
-                    sign: .never
-                )
-                Text(age.format(.now) + AttributedString("\u{2007}"))
+                // it draws over the widest age the entry reaches.
+                let age = Self.age(since: modifiedAt)
+                Text(Self.widestAge(age, since: modifiedAt, now: .now))
                     .hidden()
                     .overlay(alignment: .trailing) {
                         Text(.currentDate, format: age).lineLimit(1)
@@ -65,6 +62,31 @@ struct NotesWidgetRow: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    nonisolated static func age(since modifiedAt: Date) -> SystemFormatStyle.DateOffset {
+        .offset(
+            to: modifiedAt, allowedFields: [.year, .month, .day, .hour, .minute], maxFieldCount: 1, sign: .never
+        )
+    }
+
+    /// The longest age the row draws from `now` until the file turns stale:
+    /// the ends of that span, and the last value before each unit rolls over
+    /// ("59 minutes", "23 hours", the last day before a month, the last
+    /// month before a year).
+    nonisolated static func widestAge(
+        _ age: SystemFormatStyle.DateOffset, since modifiedAt: Date, now: Date
+    ) -> AttributedString {
+        let span = now ... now.addingTimeInterval(NotesSnapshot.lifetime)
+        let calendar = Calendar.current
+        let rollovers = [
+            modifiedAt.addingTimeInterval(59 * 60),
+            modifiedAt.addingTimeInterval(23 * 3600),
+            calendar.date(byAdding: .month, value: 1, to: modifiedAt)?.addingTimeInterval(-86_400),
+            calendar.date(byAdding: .year, value: 1, to: modifiedAt)?.addingTimeInterval(-86_400)
+        ].compactMap { $0 }
+        let ages = ([span.lowerBound, span.upperBound] + rollovers.filter(span.contains)).map(age.format)
+        return ages.max { $0.characters.count < $1.characters.count } ?? age.format(now)
     }
 
     @ViewBuilder private var icon: some View {

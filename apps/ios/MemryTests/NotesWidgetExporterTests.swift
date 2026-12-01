@@ -57,7 +57,7 @@ private func seed() throws -> SeededVault {
 
 @MainActor
 private func write(
-    _ seeded: SeededVault, to group: TemporaryGroup, sources: Set<NoteSource> = [], showContent: Bool = true
+    _ seeded: SeededVault, to group: TemporaryGroup, sources: Set<NoteSource>? = [], showContent: Bool = true
 ) async -> NotesSnapshot? {
     await WidgetSnapshotWriter(
         vault: seeded.vault,
@@ -183,20 +183,58 @@ struct NotesWidgetExporterTests {
         defer { try? FileManager.default.removeItem(at: seeded.directory) }
         let group = try TemporaryGroup()
 
-        let file = try #require(await write(
-            seeded, to: group, sources: [.folder(path: folderA), .tag(name: tagName)], showContent: false
-        ))
+        let sources: Set<NoteSource> = [.folder(path: folderA), .tag(name: tagName), .folder(path: "Never made")]
+        _ = try #require(await write(seeded, to: group, sources: sources))
+        let file = try #require(await write(seeded, to: group, sources: sources, showContent: false))
 
         let bytes = try Data(contentsOf: group.root.appendingPathComponent("widgets/\(NotesSnapshot.fileName)"))
         let text = try #require(String(bytes: bytes, encoding: .utf8))
-        for secret in ["Widget secret", "Widget other", tagName, "📁"] {
+        for secret in ["Widget secret", "Widget other", tagName, "📁", "Never made", "folder:", "tag:"] {
             #expect(!text.contains(secret), "notes.json holds \(secret)")
         }
-        #expect(file.folders == nil && file.tags == nil)
+        #expect(file.folders == nil && file.tags == nil && file.lists.isEmpty && file.gone.isEmpty)
         #expect(NoteSourceOptions.sections(file).map(\.title) == [nil])
         let hidden = try #require(page(file, .folder(path: folderA), showContent: false))
-        #expect(hidden.count == 3)
+        #expect(hidden.availability == .contentHidden && hidden.isEmpty)
         #expect(hidden.title == "Folder")
         #expect(page(file, .recent, showContent: false)?.count == 14)
+    }
+
+    @Test("a placed tag stays listed when another note spells it another way, under its own name")
+    func tagSpellings() async throws {
+        let seeded = try seed()
+        defer { try? FileManager.default.removeItem(at: seeded.directory) }
+        let group = try TemporaryGroup()
+        let writer = try seeded.writer
+        try writer.setTags(id: try #require(seeded.ids["Widget secret note 1"]), tags: ["ünal"])
+        let source = NoteSource.tag(name: "ünal")
+        #expect(try #require(await write(seeded, to: group, sources: [source])).lists[source.id]?.count == 1)
+
+        // The core now names the tag `Ünal`, the smaller spelling.
+        try writer.setTags(id: try #require(seeded.ids["Widget secret note 2"]), tags: ["Ünal"])
+        let file = try #require(await write(seeded, to: group, sources: [source]))
+
+        #expect(file.tags?.map(\.name).contains("ünal") == false)
+        let shown = try #require(page(file, source))
+        #expect(shown.availability == .listed && shown.count == 2)
+        #expect(shown.title == "#ünal")
+    }
+
+    @Test("a failed read of the placed widgets keeps the lists the last file holds")
+    func placementReadFailure() async throws {
+        let seeded = try seed()
+        defer { try? FileManager.default.removeItem(at: seeded.directory) }
+        let group = try TemporaryGroup()
+        let sources: Set<NoteSource> = [.folder(path: folderA), .tag(name: tagName), .folder(path: "Never made")]
+        _ = try #require(await write(seeded, to: group, sources: sources))
+        try seeded.writer.delete(id: try #require(seeded.ids["Widget secret note 1"]))
+
+        let file = try #require(await write(seeded, to: group, sources: nil))
+
+        #expect(page(file, .folder(path: folderA))?.count == 2)
+        #expect(page(file, .tag(name: tagName))?.count == 2)
+        #expect(page(file, .folder(path: "Never made"))?.availability == .gone)
+        let unread = await WidgetPlacements.noteSources { throw CancellationError() }
+        #expect(unread == nil)
     }
 }
