@@ -26,7 +26,7 @@ iOS lists Memry's widgets only after you have opened the app once since you inst
 | **Month**         | medium, large                            | none                | none                                         |
 | **Journal**       | small, medium, large                     | circular, inline    | none                                         |
 | **Notes**         | small, medium, large                     | none                | **Source**                                   |
-| **Note**          | small, medium, large                     | none                | **Note**                                     |
+| **Note**          | small, medium, large                     | none                | **Find**, **Note**                           |
 | **Inbox**         | small, medium, large                     | circular, inline    | **Type**                                     |
 | **Today**         | medium, large, extra large (iPad)        | none                | none                                         |
 | **Quick Actions** | small, medium                            | none                | **First**, **Second**, **Third**, **Fourth** |
@@ -67,6 +67,8 @@ A list of notes from one **Source**: **Recent** (the default), **Bookmarks**, a 
 ### Note
 
 One note you choose with **Note**: its icon, title and the start of its text. The list holds your bookmarked notes under **Bookmarks**, then up to 200 recent notes under **Recent**. To show a note that isn't in either list, bookmark it first. The whole tile opens the note.
+
+To narrow the list, type part of a title in **Find** in the edit sheet. Case and accents don't matter, and ı counts as i, so "ışık" finds "IŞIK". When no title matches, **Note** offers nothing to choose. What you typed stays in **Find** the next time you edit the widget, until you clear it. **Find** doesn't change the tile.
 
 The excerpt is at most 100 characters from the first 1,000 characters of the note. A note whose body hasn't downloaded to this device shows "Not on this iPhone yet". A deleted note shows "This note is no longer available".
 
@@ -143,6 +145,8 @@ The app writes the widgets' summary to a folder on the phone that the widgets ca
 - counts, dates, your module switches and ticks waiting to be applied.
 
 It never holds the text of a note beyond those excerpts, a reminder's note, an event's description, or your keys. The folder uses the same file protection as your vault, so it can't be read until you unlock the iPhone after a restart. iOS doesn't back it up. Signing out, revoking this device, or switching to another vault deletes it.
+
+What you type in a Note widget's **Find** isn't in that folder: iOS keeps it with the widget's settings, and the app never reads it.
 
 **Show Content in Widgets**, in **Settings → General**, controls the titles and excerpts. It is on by default. Turned off:
 
