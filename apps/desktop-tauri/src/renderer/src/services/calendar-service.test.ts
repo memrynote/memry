@@ -19,7 +19,8 @@ const commands = vi.hoisted(() => ({
   calendarCheckProviderWriterCompat: vi.fn(),
   calendarSubscribeIcs: vi.fn(),
   calendarRefreshIcs: vi.fn(),
-  calendarUnsubscribeIcs: vi.fn()
+  calendarUnsubscribeIcs: vi.fn(),
+  calendarRetrySourceSync: vi.fn()
 }))
 
 // The change event's last listener, for a test to send a payload through.
@@ -67,7 +68,8 @@ describe('calendar-service', () => {
         refreshProvider: vi.fn().mockResolvedValue({ success: true }),
         listGoogleCalendars: vi.fn().mockResolvedValue({ calendars: [] }),
         setDefaultGoogleCalendar: vi.fn().mockResolvedValue({ success: true }),
-        retryGoogleCalendarSourceSync: vi.fn().mockResolvedValue({ success: true })
+        retrySourceSync: vi.fn(),
+        retryGoogleCalendarSourceSync: vi.fn()
       }
     }
     Object.assign(window, { api })
@@ -155,15 +157,42 @@ describe('calendar-service', () => {
     await expect(setDefaultGoogleCalendar({ calendarId: 'primary' })).resolves.toEqual({
       success: true
     })
-    await expect(retryGoogleCalendarSourceSync({ sourceId: 'source-1' })).resolves.toEqual({
-      success: true
-    })
 
     expect(api.calendar.getProviderStatus).toHaveBeenCalledWith({ provider: 'google' })
     expect(api.calendar.listGoogleCalendars).toHaveBeenCalledWith({})
     expect(api.calendar.setDefaultGoogleCalendar).toHaveBeenCalledWith({ calendarId: 'primary' })
-    expect(api.calendar.retryGoogleCalendarSourceSync).toHaveBeenCalledWith({
-      sourceId: 'source-1'
+  })
+
+  it('retries one source through calendar_retry_source_sync, Google rows Google-only', async () => {
+    const SOURCE = { id: 'google-calendar:work', provider: 'google', syncStatus: 'ok' }
+    commands.calendarRetrySourceSync.mockResolvedValue({ success: true, source: SOURCE })
+
+    await expect(calendarService.retrySourceSync({ sourceId: 'caldav-1' })).resolves.toEqual({
+      success: true,
+      source: SOURCE
+    })
+    await expect(retryGoogleCalendarSourceSync({ sourceId: SOURCE.id })).resolves.toEqual({
+      success: true,
+      source: SOURCE
+    })
+    expect(commands.calendarRetrySourceSync).toHaveBeenNthCalledWith(1, { sourceId: 'caldav-1' })
+    expect(commands.calendarRetrySourceSync).toHaveBeenNthCalledWith(2, {
+      sourceId: SOURCE.id,
+      googleOnly: true
+    })
+    expect(api.calendar.retrySourceSync).not.toHaveBeenCalled()
+    expect(api.calendar.retryGoogleCalendarSourceSync).not.toHaveBeenCalled()
+  })
+
+  it('answers a retry that failed with the failure, thrown or answered', async () => {
+    const failed = { success: false, source: { id: 's-1', syncStatus: 'error' }, error: 'offline' }
+    commands.calendarRetrySourceSync.mockResolvedValueOnce(failed).mockRejectedValueOnce(refusal)
+
+    await expect(retryGoogleCalendarSourceSync({ sourceId: 's-1' })).resolves.toEqual(failed)
+    await expect(calendarService.retrySourceSync({ sourceId: 's-1' })).resolves.toEqual({
+      success: false,
+      source: null,
+      error: 'disk is full'
     })
   })
 

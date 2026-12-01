@@ -201,6 +201,12 @@ export const commands = {
 	 *  answers `sync_failed`. The answer carries no `source` until the source view lands (#4894).
 	 */
 	calendarRefreshProvider: (input: ProviderRequestInput) => __TAURI_INVOKE<ProviderMutationView>("calendar_refresh_provider", { input }),
+	/**
+	 *  `calendar:retry-source-sync` and `calendar:retry-google-source-sync`
+	 *  (`calendar-handlers.ts:579-605,632-655`): Retry now on one calendar in error, its pull now
+	 *  (`retrySource`). The failure, if any, is on the answer and on the row it answers.
+	 */
+	calendarRetrySourceSync: (input: RetrySourceInput) => __TAURI_INVOKE<CalendarSourceMutationView>("calendar_retry_source_sync", { input }),
 	/**  `canvasFolder:create`: a directory and its record under `parent` (`null` the root). */
 	canvasFolderCreate: (parent: string | null, name: string) => __TAURI_INVOKE<CanvasFolderMutationResponse>("canvas_folder_create", { parent, name }),
 	/**  `canvasFolder:delete`: one [`CanvasDeletedEvent`] per canvas it took, then the folder's. */
@@ -6130,6 +6136,15 @@ export type ResolvedTemplateView = {
 export type ResumeSyncResult = {
 	success: boolean,
 	pendingCount: number,
+};
+
+/**
+ *  `RetryCalendarSourceSyncSchema`. `googleOnly` is Google's settings rows
+ *  (`calendar:retry-google-source-sync`), which retry a Google calendar and nothing else.
+ */
+export type RetrySourceInput = {
+	sourceId: string,
+	googleOnly?: boolean | null,
 };
 
 /**  `AgentReviewTargetSchema` (`ipc-agent.ts:694`): the page that reviews a body edit in place. */
