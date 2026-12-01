@@ -27,7 +27,9 @@
     "settingsUnreadable": "Složky nelze přesouvat, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
     "settingsUnreadableDelete": "Složky nelze mazat, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
     "settingsUnreadableJournalDay": "Dny deníku nelze vytvářet, dokud nelze přečíst soubor nastavení trezoru (.memry/config.json). Opravte tento soubor a zkuste to znovu.",
-    "electronNotImported": "Tento trezor obsahuje data z předchozí aplikace MemryNote, která ještě nebyla přesunuta, proto ho zde nelze otevřít. Spusťte MemryNote na počítači, kde jste používali předchozí aplikaci, aby trezor přesunula, pak tuto složku zkopírujte nebo synchronizujte sem a otevřete ji znovu. Pokud se tento trezor synchronizuje s vaším účtem, můžete místo toho zvolit Otevřít z Memrynote Sync."
+    "electronNotImported": "Tento trezor obsahuje data z předchozí aplikace MemryNote, která ještě nebyla přesunuta, proto ho zde nelze otevřít. Spusťte MemryNote na počítači, kde jste používali předchozí aplikaci, aby trezor přesunula, pak tuto složku zkopírujte nebo synchronizujte sem a otevřete ji znovu. Pokud se tento trezor synchronizuje s vaším účtem, můžete místo toho zvolit Otevřít z Memrynote Sync.",
+    "electronReimportUnavailable": "Tento trezor nelze znovu importovat: už obsahuje poznámky, nebo jeho složka už neobsahuje data z předchozí aplikace MemryNote. Nic se nezměnilo.",
+    "electronReimportHeld": "Tento trezor už má data v této aplikaci, proto ho nelze znovu importovat z této složky: opětovný import by je skryl. Vaše soubory a data zůstanou beze změny."
   },
   "note": {
     "notFound": "Tato poznámka nebyla nalezena. Možná byla smazána.",
@@ -395,7 +397,8 @@
     "createFailed": "Nepodařilo se vytvořit šablonu",
     "updateFailed": "Nepodařilo se aktualizovat šablonu",
     "deleteFailed": "Nepodařilo se smazat šablonu",
-    "duplicateFailed": "Nepodařilo se duplikovat šablonu"
+    "duplicateFailed": "Nepodařilo se duplikovat šablonu",
+    "nameTaken": "Šablona s názvem „{name}“ již existuje. Zvolte jiný název."
   },
   "customIcon": {
     "unreadableImage": "Tento obrázek se nepodařilo načíst. Zkuste soubor PNG, JPG, GIF, WEBP nebo SVG.",

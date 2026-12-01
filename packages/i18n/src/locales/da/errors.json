@@ -27,7 +27,9 @@
     "settingsUnreadable": "Mapper kan ikke flyttes, mens boksens indstillingsfil (.memry/config.json) ikke kan læses. Ret filen, og prøv igen.",
     "settingsUnreadableDelete": "Mapper kan ikke slettes, mens boksens indstillingsfil (.memry/config.json) ikke kan læses. Ret filen, og prøv igen.",
     "settingsUnreadableJournalDay": "Journaldage kan ikke oprettes, mens boksens indstillingsfil (.memry/config.json) ikke kan læses. Ret filen, og prøv igen.",
-    "electronNotImported": "Denne boks indeholder data fra den tidligere MemryNote-app, som endnu ikke er flyttet, så den kan ikke åbnes her. Start MemryNote på den computer, hvor du brugte den tidligere app, så den flytter boksen, og kopiér eller synkroniser derefter mappen hertil, og åbn den igen. Hvis boksen synkroniseres med din konto, kan du i stedet vælge Åbn fra Memrynote Sync."
+    "electronNotImported": "Denne boks indeholder data fra den tidligere MemryNote-app, som endnu ikke er flyttet, så den kan ikke åbnes her. Start MemryNote på den computer, hvor du brugte den tidligere app, så den flytter boksen, og kopiér eller synkroniser derefter mappen hertil, og åbn den igen. Hvis boksen synkroniseres med din konto, kan du i stedet vælge Åbn fra Memrynote Sync.",
+    "electronReimportUnavailable": "Denne boks kan ikke genimporteres: den har allerede noter, eller dens mappe indeholder ikke længere data fra den tidligere MemryNote-app. Intet blev ændret.",
+    "electronReimportHeld": "Denne boks har allerede data i denne app, så den kan ikke genimporteres fra denne mappe: en genimport ville skjule dem. Dine filer og data forbliver, som de er."
   },
   "note": {
     "notFound": "Denne note kunne ikke findes. Den kan være blevet slettet.",
@@ -395,7 +397,8 @@
     "createFailed": "Kunne ikke oprette skabelonen",
     "updateFailed": "Kunne ikke opdatere skabelonen",
     "deleteFailed": "Kunne ikke slette skabelonen",
-    "duplicateFailed": "Kunne ikke duplikere skabelonen"
+    "duplicateFailed": "Kunne ikke duplikere skabelonen",
+    "nameTaken": "Der findes allerede en skabelon med navnet “{name}”. Vælg et andet navn."
   },
   "customIcon": {
     "unreadableImage": "Billedet kunne ikke læses. Prøv en PNG-, JPG-, GIF-, WEBP- eller SVG-fil.",

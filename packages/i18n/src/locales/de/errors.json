@@ -27,7 +27,9 @@
     "settingsUnreadable": "Ordner können nicht verschoben werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
     "settingsUnreadableDelete": "Ordner können nicht gelöscht werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
     "settingsUnreadableJournalDay": "Journaltage können nicht erstellt werden, solange die Einstellungsdatei des Tresors (.memry/config.json) nicht gelesen werden kann. Korrigiere diese Datei und versuche es erneut.",
-    "electronNotImported": "Dieser Tresor enthält Daten aus der vorherigen MemryNote-App, die noch nicht übernommen wurden, daher kann er hier nicht geöffnet werden. Starte MemryNote auf dem Computer, auf dem du die vorherige App verwendet hast, damit es den Tresor übernimmt. Kopiere oder synchronisiere den Ordner dann hierher und öffne ihn erneut. Wenn dieser Tresor mit deinem Konto synchronisiert wird, kannst du stattdessen „Aus Memrynote Sync öffnen“ wählen."
+    "electronNotImported": "Dieser Tresor enthält Daten aus der vorherigen MemryNote-App, die noch nicht übernommen wurden, daher kann er hier nicht geöffnet werden. Starte MemryNote auf dem Computer, auf dem du die vorherige App verwendet hast, damit es den Tresor übernimmt. Kopiere oder synchronisiere den Ordner dann hierher und öffne ihn erneut. Wenn dieser Tresor mit deinem Konto synchronisiert wird, kannst du stattdessen „Aus Memrynote Sync öffnen“ wählen.",
+    "electronReimportUnavailable": "Dieser Tresor kann nicht erneut importiert werden: Er enthält bereits Notizen, oder sein Ordner enthält keine Daten aus der vorherigen MemryNote-App mehr. Es wurde nichts geändert.",
+    "electronReimportHeld": "Dieser Tresor hat in dieser App bereits Daten, daher kann er nicht aus diesem Ordner erneut importiert werden: Ein erneuter Import würde sie ausblenden. Deine Dateien und Daten bleiben unverändert."
   },
   "note": {
     "notFound": "Diese Notiz konnte nicht gefunden werden. Möglicherweise wurde sie gelöscht.",
@@ -395,7 +397,8 @@
     "createFailed": "Die Vorlage konnte nicht erstellt werden",
     "updateFailed": "Die Vorlage konnte nicht aktualisiert werden",
     "deleteFailed": "Die Vorlage konnte nicht gelöscht werden",
-    "duplicateFailed": "Die Vorlage konnte nicht dupliziert werden"
+    "duplicateFailed": "Die Vorlage konnte nicht dupliziert werden",
+    "nameTaken": "Eine Vorlage mit dem Namen „{name}“ existiert bereits. Wähle einen anderen Namen."
   },
   "customIcon": {
     "unreadableImage": "Dieses Bild konnte nicht gelesen werden. Versuch es mit einer PNG-, JPG-, GIF-, WEBP- oder SVG-Datei.",

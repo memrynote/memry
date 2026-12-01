@@ -1698,7 +1698,11 @@
     "movesWaitHint": "Memry se zavřelo během přesouvání nebo přejmenování těchto poznámek a nepodařilo se mu to dokončit. Dokud se to nestane, nelze je přesunout ani přejmenovat. Memry to zkusí znovu při příštím otevření tohoto trezoru.",
     "journalDaysRenamed": "Některé záznamy deníku už nemají jako název datum",
     "journalDaysRenamedHint": "Tyto záznamy deníku byly přejmenovány mimo Memry, zatímco jejich složka čekala na nastavení složky deníku, takže jejich názvy už nejsou data. Zůstanou záznamy deníku, dokud je nepřejmenujete zpět. Převedením na poznámku se jeho záznam deníku odstraní na všech vašich zařízeních a text zůstane jako poznámka. Jeho štítky se nezachovají.",
-    "turnIntoNotes": "Převést na poznámky"
+    "turnIntoNotes": "Převést na poznámky",
+    "electronNotImported": "Vaše poznámky z předchozí aplikace MemryNote tu zatím nejsou",
+    "electronNotImportedHint": "Tato složka obsahuje data z předchozí aplikace MemryNote, která Memry nepřesunul, takže její soubory zatím nejsou poznámkami. Importujte ji znovu a vaše poznámky se vrátí. Vaše soubory zůstanou beze změny.",
+    "electronReimport": "Znovu importovat z této složky",
+    "electronReimported": "Poznámky byly znovu importovány z této složky"
   },
   "iosBeta": {
     "badge": "Novinka · TestFlight",

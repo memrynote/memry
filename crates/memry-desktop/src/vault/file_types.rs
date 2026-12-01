@@ -92,6 +92,17 @@ pub fn mime_of_extension(ext: &str) -> Option<&'static str> {
     entry(ext).map(|(_, _, m)| *m)
 }
 
+/// The extension a pulled file note's file gets: `getExtensionFromMimeType(mime) ??
+/// getDefaultExtension(fileType)` (`note-handler.ts:735-737`), the first extension of `mime`
+/// when it is one of `file_type`'s, else the type's first.
+pub fn extension_for(file_type: FileType, mime: Option<&str>) -> &'static str {
+    let of_type = |(_, kind, _): &&(&str, FileType, &str)| *kind == file_type;
+    let by_mime = mime.and_then(|mime| TABLE.iter().filter(of_type).find(|(_, _, m)| *m == mime));
+    by_mime
+        .or_else(|| TABLE.iter().find(of_type))
+        .map_or("bin", |(ext, _, _)| *ext)
+}
+
 /// `isSupportedPath`.
 pub fn is_supported_path(path: &str) -> bool {
     let ext = extension(path);

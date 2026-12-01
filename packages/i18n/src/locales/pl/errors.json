@@ -27,7 +27,9 @@
     "settingsUnreadable": "Nie można przenosić folderów, dopóki nie da się odczytać pliku ustawień sejfu (.memry/config.json). Napraw ten plik i spróbuj ponownie.",
     "settingsUnreadableDelete": "Nie można usuwać folderów, dopóki nie da się odczytać pliku ustawień sejfu (.memry/config.json). Napraw ten plik i spróbuj ponownie.",
     "settingsUnreadableJournalDay": "Nie można tworzyć dni dziennika, dopóki nie da się odczytać pliku ustawień sejfu (.memry/config.json). Napraw ten plik i spróbuj ponownie.",
-    "electronNotImported": "Ten sejf zawiera dane z poprzedniej aplikacji MemryNote, które nie zostały jeszcze przeniesione, więc nie można go tu otworzyć. Uruchom MemryNote na komputerze, na którym używałeś poprzedniej aplikacji, aby przeniosła sejf, a potem skopiuj lub zsynchronizuj ten folder tutaj i otwórz go ponownie. Jeśli ten sejf synchronizuje się z Twoim kontem, możesz zamiast tego wybrać Otwórz z Memrynote Sync."
+    "electronNotImported": "Ten sejf zawiera dane z poprzedniej aplikacji MemryNote, które nie zostały jeszcze przeniesione, więc nie można go tu otworzyć. Uruchom MemryNote na komputerze, na którym używałeś poprzedniej aplikacji, aby przeniosła sejf, a potem skopiuj lub zsynchronizuj ten folder tutaj i otwórz go ponownie. Jeśli ten sejf synchronizuje się z Twoim kontem, możesz zamiast tego wybrać Otwórz z Memrynote Sync.",
+    "electronReimportUnavailable": "Tego sejfu nie można ponownie zaimportować: ma już notatki albo jego folder nie zawiera już danych z poprzedniej aplikacji MemryNote. Nic nie zostało zmienione.",
+    "electronReimportHeld": "Ten sejf ma już dane w tej aplikacji, więc nie można go ponownie zaimportować z tego folderu: ponowny import by je ukrył. Twoje pliki i dane pozostają bez zmian."
   },
   "note": {
     "notFound": "Nie udało się znaleźć tej notatki. Być może została usunięta.",
@@ -395,7 +397,8 @@
     "createFailed": "Nie udało się utworzyć szablonu",
     "updateFailed": "Nie udało się zaktualizować szablonu",
     "deleteFailed": "Nie udało się usunąć szablonu",
-    "duplicateFailed": "Nie udało się zduplikować szablonu"
+    "duplicateFailed": "Nie udało się zduplikować szablonu",
+    "nameTaken": "Szablon o nazwie „{name}” już istnieje. Wybierz inną nazwę."
   },
   "customIcon": {
     "unreadableImage": "Nie udało się odczytać tego obrazu. Użyj pliku PNG, JPG, GIF, WEBP lub SVG.",

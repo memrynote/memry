@@ -1698,7 +1698,11 @@
     "movesWaitHint": "Memry tertutup semasa mengalihkan atau menamakan semula nota ini, dan tidak dapat menyelesaikannya. Nota ini tidak boleh dialihkan atau dinamakan semula sehingga ia selesai. Memry akan mencuba lagi apabila membuka bilik kebal ini kali seterusnya.",
     "journalDaysRenamed": "Sesetengah entri jurnal tidak lagi bernama tarikh",
     "journalDaysRenamedHint": "Entri jurnal ini dinamakan semula di luar Memry semasa foldernya menunggu tetapan folder jurnal, jadi namanya bukan tarikh lagi. Entri ini kekal sebagai entri jurnal sehingga anda menamakannya semula seperti asal. Menukar satu entri kepada nota akan memadam entri jurnalnya pada semua peranti anda dan menyimpan teksnya sebagai nota. Tegnya tidak dikekalkan.",
-    "turnIntoNotes": "Tukar kepada nota"
+    "turnIntoNotes": "Tukar kepada nota",
+    "electronNotImported": "Nota anda daripada apl MemryNote sebelumnya belum ada di sini",
+    "electronNotImportedHint": "Folder ini mengandungi data daripada apl MemryNote sebelumnya yang tidak dialihkan oleh Memry, jadi failnya belum menjadi nota. Import semula untuk mendapatkan kembali nota anda. Fail anda kekal seperti sedia ada.",
+    "electronReimport": "Import semula daripada folder ini",
+    "electronReimported": "Nota diimport semula daripada folder ini"
   },
   "iosBeta": {
     "badge": "Baharu · TestFlight",

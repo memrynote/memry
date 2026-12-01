@@ -256,6 +256,17 @@ fn part_row(row: &Row<'_>) -> rusqlite::Result<FileTextPart> {
     })
 }
 
+/// What a reader stores for a part it read: text over [`MAX_PART_TEXT_BYTES`] becomes an
+/// unreadable part, because [`save_part`] refuses it and a refused part would stop the job at
+/// that part on every pass. iOS's `AttachmentOCRPass.fitting` applies the same rule.
+pub fn fit_part(method: ExtractedTextMethod, text: String) -> (ExtractedTextMethod, String) {
+    if text.len() > MAX_PART_TEXT_BYTES {
+        (ExtractedTextMethod::Unreadable, String::new())
+    } else {
+        (method, text)
+    }
+}
+
 /// Upserts normalized text for a 1-based page/part.
 ///
 /// `ExtractedTextMethod::Unreadable` always stores an empty string so an

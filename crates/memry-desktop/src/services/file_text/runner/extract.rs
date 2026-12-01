@@ -8,7 +8,8 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 use memry_core::domain::file_text::{
-    ExtractedTextMethod, FileTextJob, FileTextJobStatus, normalize_extracted_text,
+    ExtractedTextMethod, FileTextJob, FileTextJobStatus, MAX_PART_TEXT_BYTES, fit_part,
+    normalize_extracted_text,
 };
 
 use super::{
@@ -33,8 +34,18 @@ struct PageText {
 
 impl PageText {
     fn read(method: ExtractedTextMethod, text: String) -> Self {
+        let bytes = text.len();
+        let (fitted, text) = fit_part(method, text);
+        if fitted != method {
+            tracing::warn!(
+                scope = "FileText",
+                bytes,
+                limit = MAX_PART_TEXT_BYTES,
+                "A page's text is over the part limit: saved as unreadable"
+            );
+        }
         Self {
-            method,
+            method: fitted,
             text,
             ocr_missing: false,
         }

@@ -25,6 +25,7 @@ mod open;
 pub mod projection;
 pub mod prompt;
 mod provision;
+mod reimport;
 mod repair;
 pub mod response;
 mod startup;

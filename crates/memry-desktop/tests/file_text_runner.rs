@@ -6,7 +6,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use memry_core::domain::file_text::{FileTextJobStatus, FileTextOwner, TextSource};
+use memry_core::domain::file_text::{
+    FileTextJobStatus, FileTextOwner, MAX_PART_TEXT_BYTES, TextSource,
+};
 use memry_desktop::services::file_text::{PdfPages, PdfReader};
 
 use crate::file_text_env::{Ft, ft_with, ft_without_ocr, own};
@@ -130,6 +132,40 @@ fn three_unreadable_pages_in_a_row_fail_the_job_and_stop_the_read() {
     let read_pages: Vec<u32> = reads.iter().map(|(_, page)| *page).collect();
     assert_eq!(read_pages, [1, 2, 2, 3, 3, 4, 4]);
     assert_eq!(f.pdf.opens.load(Ordering::SeqCst), 4);
+}
+
+/// A page over the core's part limit used to fail `save_part` on every pass, so its job stayed
+/// pending and the jobs after it never ran (REVIEW-6192).
+#[test]
+fn a_page_over_the_part_limit_is_unreadable_and_the_next_job_still_runs() {
+    let f = ft(&[("big.pdf", b"%PDF big"), ("small.pdf", b"%PDF small")]);
+    let huge = "a".repeat(MAX_PART_TEXT_BYTES + 1);
+    let mut files = f.pdf.pages.lock().unwrap();
+    files.insert(
+        "big.pdf".into(),
+        pages(&[Ok(&huge), Ok("after the big page")]),
+    );
+    files.insert("small.pdf".into(), pages(&[Ok("Quittung klein")]));
+    drop(files);
+    f.scanned();
+    let (big, small) = (f.id_of("big.pdf"), f.id_of("small.pdf"));
+    assert_eq!(f.settled_job(&own(&small)).status, FileTextJobStatus::Done);
+    assert_eq!(f.found("Quittung"), [small]);
+    let job = f.settled_job(&own(&big));
+    assert_eq!(
+        (job.status, job.page_count),
+        (FileTextJobStatus::Done, Some(2))
+    );
+    assert_eq!(f.text(&big), "after the big page");
+    let big_reads = f
+        .pdf
+        .reads
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name == "big.pdf")
+        .count();
+    assert_eq!(big_reads, 2);
 }
 
 #[test]
