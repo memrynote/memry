@@ -272,3 +272,90 @@ impl GenericSecrets for Secrets {
         Ok(())
     }
 }
+
+/// Answers `GET /sync/storage` with a breakdown, recording the paths it was asked.
+#[derive(Default)]
+struct StorageServer {
+    paths: Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl Transport for StorageServer {
+    async fn send(&self, request: HttpRequest) -> Result<HttpResponse, TransportError> {
+        self.paths.lock().unwrap().push(request.url.clone());
+        let body = json!({
+            "used": 1536, "limit": 4096,
+            "breakdown": { "notes": 1024, "attachments": 256, "crdt": 128, "other": 128 },
+        });
+        Ok(HttpResponse {
+            status: 200,
+            headers: HashMap::new(),
+            body: body.to_string().into_bytes(),
+        })
+    }
+
+    fn open_socket(
+        &self,
+        _request: SocketRequest,
+        _listener: Arc<dyn SocketListener>,
+    ) -> Result<Arc<dyn SocketHandle>, TransportError> {
+        Err(TransportError::Failed {
+            what: "no sockets".into(),
+        })
+    }
+}
+
+/// `sync_get_storage_breakdown` (`ipc/sync-core-handlers.ts:318-328`) through the IPC the storage
+/// bar calls: Electron's `StorageBreakdownResult`, and `null` with no request once
+/// `memry-config.json` caches an unpaid plan.
+#[test]
+fn the_storage_breakdown_reaches_the_renderer_in_electrons_shape() {
+    let commands = tauri_specta::Builder::new()
+        .error_handling(tauri_specta::ErrorHandlingMode::Throw)
+        .commands(collect_commands![
+            memry_tauri::commands::sync::sync_get_storage_breakdown::<MockRuntime>,
+        ]);
+    let mocked = Mocked::open(&[], commands);
+    let dir = tempfile::tempdir().unwrap();
+    let config = Arc::new(AppConfig::load(dir.path().join("memry-config.json")));
+    let server = Arc::new(StorageServer::default());
+    let account = AccountService::new(
+        server.clone(),
+        signed_in(),
+        "https://sync.test".into(),
+        device::descriptor("1.0.0"),
+        config.clone(),
+    )
+    .unwrap();
+    mocked.webview.manage(Arc::new(account));
+
+    let breakdown = mocked
+        .invoke("sync_get_storage_breakdown", json!({}))
+        .unwrap();
+    assert_eq!(
+        breakdown,
+        json!({
+            "used": 1536, "limit": 4096,
+            "breakdown": { "notes": 1024, "attachments": 256, "crdt": 128, "other": 128 },
+        })
+    );
+    assert_eq!(
+        *server.paths.lock().unwrap(),
+        ["https://sync.test/sync/storage"]
+    );
+
+    config
+        .update(|c| {
+            c.insert(
+                "sync".into(),
+                json!({ "entitlement": { "isPaid": false, "plan": "free", "status": "active" } }),
+            );
+            Ok::<_, memry_desktop::registry::ConfigError>(())
+        })
+        .unwrap();
+    let unpaid = mocked
+        .invoke("sync_get_storage_breakdown", json!({}))
+        .unwrap();
+    assert_eq!(unpaid, Value::Null);
+    assert_eq!(server.paths.lock().unwrap().len(), 1);
+}

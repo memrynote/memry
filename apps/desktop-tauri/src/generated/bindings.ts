@@ -892,6 +892,8 @@ export const commands = {
 	syncGetQueueSize: () => __TAURI_INVOKE<GetQueueSizeResult>("sync_get_queue_size"),
 	/**  `sync:get-status`. */
 	syncGetStatus: () => __TAURI_INVOKE<SyncStatus>("sync_get_status"),
+	/**  `sync:get-storage-breakdown`: `null` for a plan known to be unpaid or with no access token. */
+	syncGetStorageBreakdown: () => __TAURI_INVOKE<StorageBreakdown | null>("sync_get_storage_breakdown"),
 	/**  `sync:get-synced-settings`: `null` with no vault open. */
 	syncGetSyncedSettings: () => __TAURI_INVOKE<{ [key in string]: Value } | null>("sync_get_synced_settings"),
 	/**  `sync:get-unsent-notes`. */
@@ -6688,6 +6690,20 @@ export type StickyShortcutResult = {
 /**  `StickyWindowSession`: the draft the open sticky shows, none for a blank one. */
 export type StickyWindowSession = {
 	draftId: string | null,
+};
+
+/**  Electron's `StorageBreakdownResult` (`packages/contracts/src/ipc-sync-ops.ts`), in bytes. */
+export type StorageBreakdown = {
+	used: number,
+	limit: number,
+	breakdown: StorageCategories,
+};
+
+export type StorageCategories = {
+	notes: number,
+	attachments: number,
+	crdt: number,
+	other: number,
 };
 
 /**  `JournalStreak`, counted from this device's UTC date as Electron's `getJournalStreak`. */

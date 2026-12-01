@@ -20,6 +20,7 @@ pub mod otp_clipboard;
 mod recovery;
 mod repair;
 pub mod session_events;
+mod storage;
 pub mod sync_attach;
 mod teardown;
 pub mod vault_directory;
@@ -35,6 +36,7 @@ pub use linking::{LinkPoll, LinkScanned, LinkingQr, VaultChoice, dormant_vault_f
 pub use memry_core::protocol::auth::DeviceFormFactor;
 pub use oauth::{FirstDevice, OAUTH_ATTEMPT_TTL, OAuthEvent, OAuthStarted};
 pub use repair::KeyRepair;
+pub use storage::{StorageBreakdown, StorageCategories};
 pub use teardown::SignedOut;
 
 use std::sync::{Arc, Mutex};

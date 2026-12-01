@@ -35,7 +35,7 @@ function toStatus(status: SyncStatus): SyncStatusChangedEvent {
 /**
  * The open vault's sync over its Rust commands (`commands/sync.rs`), under the Electron
  * `window.api.syncOps` names. The account side (sign-out, vault binding, device key repair) is
- * `sync-account-service`; the storage breakdown (Step 18) is not ported yet.
+ * `sync-account-service`.
  */
 export const syncService = {
   getStatus: (): Promise<SyncStatusChangedEvent> => commands.syncGetStatus().then(toStatus),
@@ -65,7 +65,9 @@ export const syncService = {
 
   getNoteSyncState: (noteId: string) => commands.syncGetNoteSyncState({ noteId }),
 
-  getUnsentNotes: () => commands.syncGetUnsentNotes()
+  getUnsentNotes: () => commands.syncGetUnsentNotes(),
+
+  getStorageBreakdown: () => commands.syncGetStorageBreakdown()
 }
 
 /** `onListening` runs once the listener is live; a status sent before then reached nobody (#4270). */

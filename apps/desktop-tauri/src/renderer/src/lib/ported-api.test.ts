@@ -6,11 +6,14 @@ import { importService } from '../services/import-service'
 import { readwiseService } from '../services/readwise-service'
 import { settingsService } from '../services/settings-service'
 
-const syncGetStatus = vi.hoisted(() => vi.fn())
+const { syncGetStatus, syncGetStorageBreakdown } = vi.hoisted(() => ({
+  syncGetStatus: vi.fn(),
+  syncGetStorageBreakdown: vi.fn()
+}))
 
 vi.mock('../../../generated/bindings', async (importOriginal) => {
   const real = await importOriginal<typeof Bindings>()
-  return { ...real, commands: { ...real.commands, syncGetStatus } }
+  return { ...real, commands: { ...real.commands, syncGetStatus, syncGetStorageBreakdown } }
 })
 
 describe('installPortedApi', () => {
@@ -86,7 +89,10 @@ describe('installPortedApi', () => {
 
     await expect(syncOps.getStatus()).resolves.toMatchObject({ status: 'idle', pendingCount: 0 })
     expect(syncGetStatus).toHaveBeenCalledOnce()
-    for (const name of ['getStorageBreakdown', 'repairDeviceKeys', 'getQuarantinedItems']) {
+    syncGetStorageBreakdown.mockResolvedValue(null)
+    await expect(syncOps.getStorageBreakdown()).resolves.toBeNull()
+    expect(syncGetStorageBreakdown).toHaveBeenCalledOnce()
+    for (const name of ['repairDeviceKeys', 'getQuarantinedItems']) {
       await expect(syncOps[name]()).rejects.toMatchObject({ name: 'NotPortedError' })
     }
   })
