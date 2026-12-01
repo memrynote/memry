@@ -15,19 +15,19 @@ use tauri_specta::Event;
 use crate::inbox::{Fixture, opened, opened_with};
 use crate::inbox_batch::{captures, db, get, listen, queued, take};
 
-const ALPHA: &str =
+pub(crate) const ALPHA: &str =
     "---\ntags: [x]\n---\nAlpha body\n\n## Inbox Captures\n\n- [[Older]] *(2024-01-01)*\n";
 const BETA: &str = "Beta body\n";
 
-fn vault(f: &Fixture) -> PathBuf {
+pub(crate) fn vault(f: &Fixture) -> PathBuf {
     f.mocked.session().current().unwrap().path.clone()
 }
 
-fn read(f: &Fixture, rel: &str) -> String {
+pub(crate) fn read(f: &Fixture, rel: &str) -> String {
     std::fs::read_to_string(vault(f).join(rel)).unwrap()
 }
 
-fn id_at(f: &Fixture, rel: &str) -> String {
+pub(crate) fn id_at(f: &Fixture, rel: &str) -> String {
     f.mocked
         .session()
         .current()
@@ -40,20 +40,20 @@ fn id_at(f: &Fixture, rel: &str) -> String {
         .note_id
 }
 
-fn journal(f: &Fixture, id: &str) -> PathBuf {
+pub(crate) fn journal(f: &Fixture, id: &str) -> PathBuf {
     vault(f)
         .join(".memry/inbox-filing")
         .join(format!("{id}.json"))
 }
 
-fn link(f: &Fixture, id: &str, destination: Value) -> Value {
+pub(crate) fn link(f: &Fixture, id: &str, destination: Value) -> Value {
     f.ok(
         "inbox_file",
         json!({ "input": { "itemId": id, "destination": destination } }),
     )
 }
 
-fn notes(ids: &[&str]) -> Value {
+pub(crate) fn notes(ids: &[&str]) -> Value {
     json!({
         "type": "note",
         "path": "Captures",
@@ -61,12 +61,12 @@ fn notes(ids: &[&str]) -> Value {
     })
 }
 
-fn lines(text: &str, needle: &str) -> usize {
+pub(crate) fn lines(text: &str, needle: &str) -> usize {
     text.lines().filter(|line| line.contains(needle)).count()
 }
 
 /// Makes the filed mark fail after the links, as a crash between the steps leaves it.
-fn crash_filed_marks(f: &Fixture) {
+pub(crate) fn crash_filed_marks(f: &Fixture) {
     db(f, |conn| {
         conn.execute(
             "CREATE TRIGGER crash_mid_file BEFORE UPDATE OF filed_at ON inbox_items
@@ -78,13 +78,13 @@ fn crash_filed_marks(f: &Fixture) {
     });
 }
 
-fn heal_filed_marks(f: &Fixture) {
+pub(crate) fn heal_filed_marks(f: &Fixture) {
     db(f, |conn| {
         conn.execute("DROP TRIGGER crash_mid_file", []).map(drop)
     });
 }
 
-fn opened_with_targets() -> (Fixture, String, String) {
+pub(crate) fn opened_with_targets() -> (Fixture, String, String) {
     let f = opened_with(&[("Alpha.md", ALPHA), ("Beta.md", BETA)]);
     let (alpha, beta) = (id_at(&f, "Alpha.md"), id_at(&f, "Beta.md"));
     (f, alpha, beta)
@@ -149,8 +149,8 @@ fn a_capture_links_into_each_target_under_its_inbox_captures_heading() {
     assert!(!journal(&f, &id).exists());
 }
 
-/// `noteIds` and `noteId` are the shapes before `targets`; an empty list, a missing note, a
-/// staged note and a file capture refuse before anything is written.
+/// `noteIds` and `noteId` are the shapes before `targets`; an empty list and a missing note
+/// refuse before anything is written, a staged note's too.
 #[test]
 fn the_older_shapes_link_and_every_refusal_writes_nothing() {
     let (f, alpha, beta) = opened_with_targets();
@@ -181,9 +181,12 @@ fn the_older_shapes_link_and_every_refusal_writes_nothing() {
     let staged = link(
         &f,
         &ids[2],
-        json!({ "type": "note", "targets": [{ "kind": "note", "noteId": alpha }, { "kind": "new", "title": "Fresh" }] }),
+        json!({ "type": "note", "targets": [{ "kind": "note", "noteId": alpha }, { "kind": "new", "title": "Fresh" }, { "kind": "note", "noteId": "n-missing" }] }),
     );
-    assert_eq!(staged["success"], false, "{staged}");
+    assert_eq!(
+        staged["error"], "Target note not found: n-missing",
+        "{staged}"
+    );
     let untitled = f.invoke(
         "inbox_file",
         json!({ "input": { "itemId": ids[2], "destination": { "type": "note", "targets": [{ "kind": "new", "title": "" }] } } }),
@@ -195,6 +198,7 @@ fn the_older_shapes_link_and_every_refusal_writes_nothing() {
     assert_eq!(read(&f, "Alpha.md"), before_alpha);
     assert_eq!(read(&f, "Beta.md"), before_beta);
     assert!(!vault(&f).join("Captures").exists());
+    assert!(!vault(&f).join("Fresh.md").exists(), "no staged note");
     assert_eq!(get(&f, &ids[2])["filedAt"], Value::Null);
     assert!(!journal(&f, &ids[2]).exists());
 }
@@ -506,7 +510,7 @@ fn a_journal_left_after_the_filed_mark_goes_at_the_next_filing() {
 }
 
 /// Makes the text capture `id` an image capture of `name` holding `bytes`.
-fn as_image(f: &Fixture, id: &str, name: &str, bytes: &[u8]) {
+pub(crate) fn as_image(f: &Fixture, id: &str, name: &str, bytes: &[u8]) {
     let image = format!("attachments/inbox/{id}/{name}");
     std::fs::create_dir_all(vault(f).join(format!("attachments/inbox/{id}"))).unwrap();
     std::fs::write(vault(f).join(&image), bytes).unwrap();

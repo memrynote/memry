@@ -534,6 +534,7 @@ mod crud;
 mod embed;
 mod filed_note;
 mod filing;
+mod journal;
 mod link;
 mod link_file;
 mod queries;

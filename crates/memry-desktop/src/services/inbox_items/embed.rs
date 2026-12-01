@@ -30,7 +30,7 @@ use memry_core::markdown::frontmatter::{is_js_whitespace, js_trim};
 use serde::{Deserialize, Serialize};
 
 use super::crud::{Wrote, message, remove_files};
-use super::filing::{Journaled, drop_journal, read_journal, write_journal};
+use super::journal::{Journaled, drop_journal, fresh_journal, read_journal, write_journal};
 use super::link::Lines;
 use super::{InboxItems, filed_note};
 use crate::attachments::{self, AttachmentError, MAX_FILE_SIZE, extension, relative_ref};
@@ -86,7 +86,7 @@ impl InboxItems {
                 let journaled = Journaled {
                     note_id: owner.clone(),
                     embedded: Some(embedded.clone()),
-                    ..Journaled::default()
+                    ..fresh_journal(&self.vault, &item.id)
                 };
                 write_journal(&self.vault, &item.id, &journaled)
                     .map_err(|error| NotEmbedded::Failed(error.to_string()))?;
