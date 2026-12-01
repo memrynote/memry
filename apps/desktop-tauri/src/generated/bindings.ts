@@ -342,12 +342,35 @@ export const commands = {
 	 */
 	importPickFiles: (input: ImportPickFilesInput) => __TAURI_INVOKE<ImportPickFilesResult>("import_pick_files", { input }),
 	/**
+	 *  `import:preview`: what a run of the picked paths would import, nothing written, with no
+	 *  vault needed (`previewImport`; `ImportPreviewSchema` is `ImportStartSchema`). It reads only what `import_start` may read, and leaves the
+	 *  picks for that run (`ImportGrants::admits_preview`); any other path refuses the call with
+	 *  `import_path_refused`. An unknown importer, or one without a preview, rejects with
+	 *  Electron's message. `import_cancel` with the same `importId` stops it.
+	 */
+	importPreview: (input: ImportStartInput) => __TAURI_INVOKE<ImportPreview>("import_preview", { input }),
+	/**
 	 *  `import:start`: runs the import and answers its summary. A run that failed as a whole (an
 	 *  unknown importer, a folder that could not be listed) rejects with its message, as
 	 *  Electron's envelope carried it. A path the import picker did not return refuses the call with
 	 *  `import_path_refused`, and nothing is read.
 	 */
 	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
+	/**  `import:apple-notes:check-unlock`: refused as the folder scan is; the password is dropped. */
+	importAppleNotesCheckUnlock: (input: AppleNotesCheckUnlockInput) => __TAURI_INVOKE<Refused>("import_apple_notes_check_unlock", { input }),
+	/**  `import:apple-notes:folders`: refused, since this build cannot read an Apple Notes library. */
+	importAppleNotesFolders: (input: AppleNotesFoldersInput) => __TAURI_INVOKE<Refused>("import_apple_notes_folders", { input }),
+	/**  `import:onenote:connect`: `connectOneNote` without a client id refuses before any sign-in. */
+	importOnenoteConnect: () => __TAURI_INVOKE<Refused>("import_onenote_connect"),
+	/**
+	 *  `import:onenote:disconnect`: this build never signed in to Microsoft, so no token is held
+	 *  and nothing is left to forget.
+	 */
+	importOnenoteDisconnect: () => __TAURI_INVOKE<void>("import_onenote_disconnect"),
+	/**  `import:onenote:notebooks`: refused without a client id, before any request. */
+	importOnenoteNotebooks: () => __TAURI_INVOKE<Refused>("import_onenote_notebooks"),
+	/**  `import:onenote:status`: `getOneNoteAuthStatus` without a client id. */
+	importOnenoteStatus: () => __TAURI_INVOKE<OneNoteAuthStatus>("import_onenote_status"),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
 	importReadwiseAckErrorToast: () => __TAURI_INVOKE<boolean>("import_readwise_ack_error_toast"),
 	/**  `import:readwise:cancel`: stops the run in progress at its next book. */
@@ -1937,6 +1960,17 @@ export type AppendBlocksToDayInput = {
 export type AppendedBlocks = {
 	/**  The target's vault-relative path. */
 	targetPath: string,
+};
+
+/**  `AppleNotesCheckUnlockSchema`. The password is never stored or logged. */
+export type AppleNotesCheckUnlockInput = {
+	sourcePath: string,
+	password: string,
+};
+
+/**  `AppleNotesFoldersSchema`. */
+export type AppleNotesFoldersInput = {
+	sourcePath: string,
 };
 
 /**  `ApplyTemplateSchema`. */
@@ -5217,6 +5251,19 @@ export type OnboardingSources = {
 	installedApps: string[],
 };
 
+/**  `OneNoteAccountInfo`. */
+export type OneNoteAccountInfo = {
+	name: string,
+	email: string,
+};
+
+/**  `OneNoteAuthStatusResult`: `account` is `null` when no account is signed in. */
+export type OneNoteAuthStatus = {
+	configured: boolean,
+	connected: boolean,
+	account: OneNoteAccountInfo | null,
+};
+
 export type OpenSettingsResult = {
 	success: boolean,
 };
@@ -5840,6 +5887,12 @@ export type RefreshBillingInput = {
  *  the file (a frontmatter that does not parse, a document a markdown file cannot hold).
  */
 export type RefsKept = "changing" | "unreadable";
+
+/**
+ *  What a command of an importer this build lacks answers besides its refusal: nothing, so the
+ *  binding's answer is `never`.
+ */
+export type Refused = never;
 
 /**  `reindexEmbeddings`'s answer. `error` is the lane's English reason, as Electron answers it. */
 export type ReindexResult = {

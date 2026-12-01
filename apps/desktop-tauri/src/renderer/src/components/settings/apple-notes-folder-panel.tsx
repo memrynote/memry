@@ -24,6 +24,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Spinner } from '@/components/ui/spinner'
 import { extractErrorMessage, unwrapIpcResult } from '@/lib/ipc-error'
 import { AppleNotesPasswordField } from '@/components/settings/apple-notes-password-field'
+import { appleNotesService } from '@/services/import-sources-service'
 
 export interface AppleNotesPanelState {
   /** False while the tree loads or when the user cleared every folder. */
@@ -63,7 +64,7 @@ export function AppleNotesFolderPanel({
   // the loading/error state starts correct and is only written on resolution.
   useEffect(() => {
     let active = true
-    void window.api.import.appleNotes
+    void appleNotesService
       .folders({ sourcePath })
       .then((raw) => {
         if (!active) return

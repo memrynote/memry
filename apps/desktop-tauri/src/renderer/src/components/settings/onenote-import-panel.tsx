@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { LabeledCheckbox } from '@/components/ui/labeled-checkbox'
 import { extractErrorMessage, unwrapIpcResult as unwrap } from '@/lib/ipc-error'
+import { onenoteService } from '@/services/import-sources-service'
 
 export interface OneNotePanelState {
   /** True when an import can start (connected + at least one section picked). */
@@ -66,7 +67,7 @@ export function OneNoteImportPanel({ disabled, onStateChange }: OneNoteImportPan
     setIsLoadingNotebooks(true)
     setError(null)
     try {
-      const result = unwrap(await window.api.import.onenote.notebooks(), t('import.dialog.error'))
+      const result = unwrap(await onenoteService.notebooks(), t('import.dialog.error'))
       if (!mountedRef.current) return
       setNotebooks(result.notebooks)
       // Preselect everything — the common case is "import my notebooks".
@@ -81,7 +82,7 @@ export function OneNoteImportPanel({ disabled, onStateChange }: OneNoteImportPan
 
   useEffect(() => {
     let active = true
-    void window.api.import.onenote
+    void onenoteService
       .status()
       .then((raw) => {
         if (!active) return
@@ -123,7 +124,7 @@ export function OneNoteImportPanel({ disabled, onStateChange }: OneNoteImportPan
     setIsConnecting(true)
     setError(null)
     try {
-      const result = unwrap(await window.api.import.onenote.connect(), t('import.dialog.error'))
+      const result = unwrap(await onenoteService.connect(), t('import.dialog.error'))
       if (!mountedRef.current) return
       setStatus(result)
       void loadNotebooks()
@@ -138,7 +139,7 @@ export function OneNoteImportPanel({ disabled, onStateChange }: OneNoteImportPan
   const switchAccount = async () => {
     setError(null)
     try {
-      unwrap(await window.api.import.onenote.disconnect(), t('import.dialog.error'))
+      unwrap(await onenoteService.disconnect(), t('import.dialog.error'))
       if (!mountedRef.current) return
       setStatus({ configured: true, connected: false, account: null })
       setNotebooks(null)
