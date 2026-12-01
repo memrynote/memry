@@ -7,7 +7,7 @@ use memry_core::domain::note_list::ListedNote;
 use memry_core::markdown::frontmatter::{YamlMap, YamlValue, js_trim, parse_markdown_note};
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::frontmatter::{is_reserved_key, user_properties};
-use memry_desktop::notes::local_only;
+use memry_desktop::notes::local_only::{self, LocalOnlyError};
 use memry_desktop::notes::update::{HeaderTagEditInput, NoteUpdateInput};
 use memry_desktop::session::HeadlessWriter;
 use serde_json::{Map, Value, json};
@@ -17,7 +17,7 @@ use crate::note_record::{record, tags};
 use crate::notes::find;
 use crate::output::print;
 use crate::parse::ParsedCli;
-use crate::values::{parse_object_value, require_first};
+use crate::values::{js_number, parse_object_value, require_first};
 use crate::{CliError, CliIo, CliResult};
 
 pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
@@ -60,6 +60,7 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             let id = require_first(&parsed.positionals, "note id or path")?;
             let folder = parsed.positionals.get(1).map_or("", String::as_str);
             let row = existing(vault, id)?;
+            refuse_day(&row, "move", id)?;
             writer
                 .notes
                 .move_to_folder(&writer.open, &row.id, folder)
@@ -67,16 +68,22 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             reread(vault, &row.id)?
         }
         Some("set-local-only") => {
-            // `parseCliValue` gives a boolean for these two words only, before the note is named.
-            let local_only = match parsed.positionals.get(1).map_or("true", String::as_str) {
-                "true" => true,
-                "false" => false,
-                _ => return Err("localOnly must be true or false".into()),
-            };
+            // `parseCliValue` gives a boolean only for `JSON.parse`'s `true` and `false` (white
+            // space around them included) that `Number` does not read, before the note is named.
+            let value = parsed.positionals.get(1).map_or("true", String::as_str);
+            let local_only = (value.is_empty() || !js_number(value).is_finite())
+                .then(|| serde_json::from_str::<Value>(value).ok()?.as_bool())
+                .flatten()
+                .ok_or("localOnly must be true or false")?;
             let id = require_first(&parsed.positionals, "note id or path")?;
             let row = existing(vault, id)?;
-            local_only::set(&writer.open, &row.id, local_only, None)
-                .map_err(|error| CliError(error.to_string()))?;
+            refuse_day(&row, "set-local-only", id)?;
+            local_only::set(&writer.open, &row.id, local_only, None).map_err(
+                |error| match error {
+                    LocalOnlyError::Notes(error) => notes_error(error),
+                    error => CliError(error.to_string()),
+                },
+            )?;
             reread(vault, &row.id)?
         }
         Some("delete") => {
@@ -84,16 +91,23 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
                 return Err("Pass --yes to delete a note".into());
             }
             let id = require_first(&parsed.positionals, "note id or path")?;
+            // `--yes` is the user's word that a file the trash refuses goes for good, as the
+            // TypeScript CLI removed every file. A journal day goes as the app deletes one: its
+            // record is a journal item, not a note.
             let success = match find(&vault.vault, id)? {
-                Some(row) => {
-                    // `--yes` is the user's word that a file the trash refuses goes for good, as
-                    // the TypeScript CLI removed every file.
-                    writer
+                Some(row) => match &row.journal_date {
+                    Some(date) => writer
                         .notes
-                        .delete(&writer.open, &row.id, true)
-                        .map_err(notes_error)?;
-                    true
-                }
+                        .delete_day(&writer.open, date, true)
+                        .map_err(notes_error)?,
+                    None => {
+                        writer
+                            .notes
+                            .delete(&writer.open, &row.id, true)
+                            .map_err(notes_error)?;
+                        true
+                    }
+                },
                 None => false,
             };
             json!({ "success": success })
@@ -154,6 +168,13 @@ fn update(
     edit: Edit<'_>,
 ) -> Result<Value, CliError> {
     let row = existing(vault, id)?;
+    if edit.content.is_some()
+        || edit.append.is_some()
+        || edit.tags.is_some()
+        || edit.properties.is_some()
+    {
+        refuse_day(&row, "update", id)?;
+    }
     if let Some(title) = edit.title
         && !title.is_empty()
         && title != row.title
@@ -238,6 +259,18 @@ fn property_edit(frontmatter: &YamlMap, wanted: Map<String, Value>) -> Map<Strin
             .filter(|(name, value)| !is_reserved_key(name, value)),
     );
     changes
+}
+
+/// The app's journal writers go through its editor and key, which the command line never
+/// holds, so a journal day's edit, move or local-only change is refused before anything is
+/// written; the TypeScript wrote the day's file and row.
+fn refuse_day(row: &ListedNote, verb: &str, id: &str) -> Result<(), CliError> {
+    match row.journal_date {
+        Some(_) => Err(CliError(format!(
+            "Refusing to {verb} \"{id}\": it is a journal day, which the command line cannot change. Change it in MemryNote."
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// The note `id_or_path` names, or `updateNote`'s `Note not found` error.

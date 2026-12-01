@@ -106,6 +106,43 @@ fn a_cli_write_lands_once_and_the_next_app_open_takes_it_once() {
     assert_eq!(e.rows(), [(id, "Alpha.md".to_owned())], "one note, once");
 }
 
+/// A journal day deleted through the command line goes as the app deletes one: the file, the
+/// day's journal record (a tombstone for the other devices) and the row together, exit 0. The
+/// app's next open finds no day and makes none again.
+#[test]
+fn deleting_a_journal_day_removes_its_file_record_and_row_together() {
+    let mut e = vault_env::env(identity);
+    e.write("journal/2025-01-02.md", "A day\n");
+    e.open();
+    e.after_reconcile();
+    let live_day = |core: &memry_core::api::vault::Vault| {
+        core.db_handle()
+            .call_blocking(|conn| memry_core::domain::journal::live_entry(conn, "2025-01-02"))
+            .unwrap()
+    };
+    let day = live_day(&e.core()).expect("the open made the day");
+    assert_eq!(
+        e.rows(),
+        [(day.clone(), "journal/2025-01-02.md".to_owned())]
+    );
+    e.close();
+    let app_data = e.vault.with_extension("appdata");
+    publish_device(&app_data);
+
+    let deleted = cli(
+        &app_data,
+        &e.vault,
+        &["notes", "delete", "journal/2025-01-02", "--yes"],
+    );
+    assert_eq!(deleted, serde_json::json!({ "success": true }));
+    assert!(!e.vault.join("journal/2025-01-02.md").exists());
+
+    e.open();
+    e.after_reconcile();
+    assert_eq!(e.rows(), [], "no row");
+    assert_eq!(live_day(&e.core()), None, "the day's record is deleted");
+}
+
 #[derive(Default)]
 struct Captured {
     out: Vec<String>,
@@ -212,6 +249,107 @@ fn device_id_pub_is_read_from_the_app_data_folder_only() {
     let (exit, io) = run(&deps, &vault, &["--json", "notes", "create", "A"]);
     assert_eq!(exit, 0, "{:?}", io.err);
     assert!(vault.join("A.md").exists());
+}
+
+/// The app's journal writers need its editor and key, which the command line never has, so an
+/// edit, move or local-only change of a journal day is refused before anything is written; a
+/// title, which the TypeScript also kept off a day, changes nothing.
+#[test]
+fn a_journal_day_edit_is_refused_and_the_day_stays_as_it_was() {
+    let mut e = vault_env::env(identity);
+    e.write("journal/2025-01-02.md", "A day\n");
+    e.open();
+    e.after_reconcile();
+    e.close();
+    let app_data = e.vault.with_extension("appdata");
+    publish_device(&app_data);
+    let deps = deps(e.vault.parent().unwrap(), &app_data);
+    let day = "journal/2025-01-02";
+    let refused = |verb: &str| {
+        format!(
+            "Refusing to {verb} \"{day}\": it is a journal day, which the command line cannot change. Change it in MemryNote."
+        )
+    };
+    for (args, verb) in [
+        (&["notes", "update", day, "--content", "x"][..], "update"),
+        (&["notes", "update", day, "--tag", "t"][..], "update"),
+        (&["notes", "move", day, "elsewhere"][..], "move"),
+        (&["notes", "set-local-only", day][..], "set-local-only"),
+    ] {
+        let (exit, io) = run(&deps, &e.vault, args);
+        assert_eq!((exit, io.err.join("\n")), (1, refused(verb)), "{args:?}");
+    }
+    let (exit, io) = run(&deps, &e.vault, &["--json", "notes", "rename", day, "New"]);
+    assert_eq!(exit, 0, "{:?}", io.err);
+    assert_eq!(e.read("journal/2025-01-02.md"), "A day\n");
+    assert!(!e.vault.join("elsewhere").exists());
+}
+
+/// `set-local-only` takes the JSON forms of `true` and `false` that `parseCliValue` reads as
+/// booleans (white space around them), and nothing else.
+#[test]
+fn set_local_only_reads_its_value_as_parse_cli_value_does() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().join("appdata");
+    let vault = tmp.path().join("vault");
+    publish_device(&app_data);
+    let deps = deps(tmp.path(), &app_data);
+    let (exit, io) = run(&deps, &vault, &["--json", "notes", "create", "A"]);
+    assert_eq!(exit, 0, "{:?}", io.err);
+    for (value, local_only) in [(" true", true), ("false\n", false), ("\ttrue ", true)] {
+        let (exit, io) = run(
+            &deps,
+            &vault,
+            &["--json", "notes", "set-local-only", "A", value],
+        );
+        assert_eq!(exit, 0, "{value:?}: {:?}", io.err);
+        let note: Value = serde_json::from_str(&io.out.join("\n")).unwrap();
+        assert_eq!(note["localOnly"], local_only, "{value:?}");
+    }
+    for value in ["null", "1", " ", "yes"] {
+        let (exit, io) = run(&deps, &vault, &["notes", "set-local-only", "A", value]);
+        assert_eq!(
+            (exit, io.err.join("\n")),
+            (1, "localOnly must be true or false".to_owned()),
+            "{value:?}"
+        );
+    }
+}
+
+/// On a disk that answers a name in another case, `folders delete` of another spelling of a
+/// folder refuses as the TypeScript did and deletes nothing; a folder that is not there at all
+/// is still deleted (`fs.rm` with `force`).
+#[test]
+fn folders_delete_of_another_spelling_is_refused_on_a_case_blind_disk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let app_data = tmp.path().join("appdata");
+    let vault = tmp.path().join("vault");
+    publish_device(&app_data);
+    std::fs::create_dir_all(vault.join("SuperNotes")).unwrap();
+    std::fs::write(vault.join("SuperNotes/kept.txt"), "x").unwrap();
+    if !vault.join("supernotes").exists() {
+        return; // a case-sensitive disk has no other spelling of the folder
+    }
+    let deps = deps(tmp.path(), &app_data);
+    let (exit, io) = run(&deps, &vault, &["folders", "delete", "supernotes", "--yes"]);
+    assert_eq!(
+        (exit, io.err.join("\n")),
+        (
+            1,
+            "Refusing to delete folder \"supernotes\": the disk spells it differently, so it would delete another folder with all of its notes. Pass the path exactly as \"memrynote folders list\" prints it.".to_owned()
+        )
+    );
+    assert!(io.out.is_empty());
+    assert!(vault.join("SuperNotes/kept.txt").exists());
+
+    let (exit, io) = run(
+        &deps,
+        &vault,
+        &["--json", "folders", "delete", "gone", "--yes"],
+    );
+    assert_eq!(exit, 0, "{:?}", io.err);
+    let printed: Value = serde_json::from_str(&io.out.join("\n")).unwrap();
+    assert_eq!(printed, serde_json::json!({ "success": true }));
 }
 
 /// A folder the list cannot read fails it with Node's words for the error, as the TypeScript

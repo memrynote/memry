@@ -47,5 +47,12 @@
     "rust": "The same sentence and exit 1, with the app's config reader's reason inside the parentheses (the system's words for a read error, `not valid JSON: <serde message>`). `not a JSON object` and an `excludePatterns` that is not a list read the same as the TypeScript (golden scenarios folders-config-unusable, folders-config-patterns).",
     "approval": "#3552 Low from 6a (handoff comment 7311656653); the reason text belongs to memry_desktop::vault::config, the owner of the file.",
     "test": "crates/memrynote-cli/tests/notes_write.rs folders_list_fails_on_an_unreadable_folder_or_config_as_the_typescript_does"
+  },
+  {
+    "case": "`notes update` (with --content, --append, --tag or --properties), `notes move` and `notes set-local-only` on a journal day",
+    "typescript": "Wrote the day's file and its noteMetadata row like a note's: the body, tags and properties, a move into another folder, and the localOnly flag (apps/cli/src/app-core/notes.ts:354-431, 442-470, 558-565).",
+    "rust": "Exits 1 with `Refusing to <update|move|set-local-only> \"<id>\": it is a journal day, which the command line cannot change. Change it in MemryNote.` before anything is written. A title alone changes nothing, as in the TypeScript. `notes delete <day> --yes` deletes the day through the app's day delete (NotesService::delete_day: the body kept as a version, the file, the journal tombstone, the row).",
+    "approval": "REVIEW-6265 Low 3: the app's journal writers (journal/update.rs) go through its editor save and the key store, which the headless writer never holds; the app's note writers read notes only. Fail closed until a headless day writer exists.",
+    "test": "crates/memrynote-cli/tests/notes_write.rs a_journal_day_edit_is_refused_and_the_day_stays_as_it_was, deleting_a_journal_day_removes_its_file_record_and_row_together"
   }
 ]

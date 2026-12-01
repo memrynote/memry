@@ -68,7 +68,15 @@ fn write(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliRes
             let folder = require_first(&parsed.positionals, "folder path")?;
             match notes.delete_folder(open, folder) {
                 // `fs.rm(..., { force: true })`: a folder that is not there is deleted.
-                Ok(()) | Err(NotesError::FolderNotFound) => {}
+                Ok(()) => {}
+                Err(NotesError::FolderNotFound)
+                    if !vault.root.join(normalize_path(folder)).exists() => {}
+                // There under another spelling, as a case-blind disk answers it (#5648).
+                Err(NotesError::FolderNotFound) => {
+                    return Err(CliError(format!(
+                        "Refusing to delete folder \"{folder}\": the disk spells it differently, so it would delete another folder with all of its notes. Pass the path exactly as \"memrynote folders list\" prints it."
+                    )));
+                }
                 Err(error) => return Err(notes_error(error)),
             }
             json!({ "success": true })
