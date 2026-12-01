@@ -118,7 +118,13 @@ async fn pump(
         tokio::select! {
             command = outbound.recv() => match command {
                 Some(Outbound::Send(payload)) => {
-                    if let Err(error) = writer.send(Message::Binary(payload.into())).await {
+                    // §9.6: the core's frames (`ping`, `auth`) are text, and Cloudflare answers
+                    // only the text `ping` with `pong`; a binary one goes unanswered.
+                    let message = match String::from_utf8(payload) {
+                        Ok(text) => Message::Text(text.into()),
+                        Err(bytes) => Message::Binary(bytes.into_bytes().into()),
+                    };
+                    if let Err(error) = writer.send(message).await {
                         listener.on_error(socket_failure(&error));
                         break;
                     }
