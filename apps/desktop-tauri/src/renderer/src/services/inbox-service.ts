@@ -284,6 +284,11 @@ export function onInboxFiled(callback: (event: InboxFiledEvent) => void): () => 
   return subscribeToEvent(events.inboxFiledEvent, callback)
 }
 
+/** A `memry://open?item=<id>` link or a clicked inbox notification asked to show `itemId`. */
+export function onInboxOpenItem(callback: (itemId: string) => void): () => void {
+  return subscribeToEvent(events.inboxOpenItemEvent, (event) => callback(event.itemId))
+}
+
 /** A capture was snoozed until `snoozeUntil`, the instant as the caller sent it. */
 export function onInboxSnoozed(callback: (event: InboxSnoozedEvent) => void): () => void {
   return subscribeToEvent(events.inboxSnoozedEvent, callback)
