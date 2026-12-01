@@ -68,7 +68,7 @@ impl NotesService {
     ) -> Result<(), NotesError> {
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
         let Some(row) = lane.files().by_id(note_id)? else {
             return Err(NotesError::NotFound(note_id.to_owned()));

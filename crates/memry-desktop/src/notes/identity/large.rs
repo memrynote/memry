@@ -83,6 +83,6 @@ pub(super) fn left(
     let writer = identity.writer(ctx)?;
     writer.large_file_left(note_id)?;
     let owes_file = aliases::found(&writer, note_id, file, Some(modified_ms));
-    properties::found(&writer, ctx, identity.store.clone(), note_id, file)?;
+    properties::found(&writer, ctx, &identity.device, note_id, file)?;
     Ok(owes_file)
 }

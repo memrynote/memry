@@ -6,11 +6,16 @@
 mod device_key;
 mod vault_env;
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use memry_core::api::auth::LocalDevice;
+use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::agent_update::BodyMerge;
 use memry_desktop::notes::create::NewNoteFile;
@@ -19,6 +24,7 @@ use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::local_only;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::notes::update::{HeaderTagEditInput, NoteUpdateInput};
+use memry_desktop::seams::secure_store::{DEVICE_PUBLIC_FILE, read_device_public};
 use memry_desktop::session::{
     HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, open_headless,
     open_headless_writer_with_trash,
@@ -50,8 +56,30 @@ fn note(title: &str, content: &str) -> NewNoteFile {
     }
 }
 
+/// The app's device, as `device-id.pub` names it.
+fn app_device() -> LocalDevice {
+    LocalDevice::from_store(with_device_key().as_ref()).unwrap()
+}
+
+/// The profile the child reads `device-id.pub` from, beside the vault.
+fn profile_of(root: &Path) -> PathBuf {
+    root.with_extension("profile")
+}
+
+/// Leaves `device-id.pub` as the app does: the public half of [`with_device_key`]'s key.
+fn publish_device(root: &Path) {
+    let (public, _) = sodium::sign_seed_keypair(&[7u8; 32]).unwrap();
+    let profile = profile_of(root);
+    std::fs::create_dir_all(&profile).unwrap();
+    let text = format!("{}\n", STANDARD.encode(public));
+    std::fs::write(profile.join(DEVICE_PUBLIC_FILE), text).unwrap();
+}
+
+/// The headless writer as the command line opens it: under the device `device-id.pub` names,
+/// with no key in the process.
 fn writer(root: &Path) -> HeadlessWriter {
-    match open_headless_writer_with_trash(root, with_device_key(), remove) {
+    let device = read_device_public(&profile_of(root)).expect("device-id.pub");
+    match open_headless_writer_with_trash(root, device, remove) {
         Ok(HeadlessWriterOpen::Opened(writer)) => writer,
         Ok(HeadlessWriterOpen::Refused(_)) => panic!("the open was refused"),
         Err(error) => panic!("the open failed: {error}"),
@@ -96,6 +124,7 @@ fn child_process() {
             w.notes.move_to_folder(&w.open, &a.id, "Proj").unwrap();
             local_only::set(&w.open, kept, true, None).unwrap();
             w.notes.delete(&w.open, gone, true).unwrap();
+            assert!(!w.open.vault.has_editor(), "no editor is built");
             println!("\nIDS {} {}", a.id, b.id);
         }
         // A create and an update while the app runs.
@@ -140,6 +169,7 @@ fn child_process() {
                     "appended line\n".into(),
                 )
                 .unwrap();
+            assert!(!w.open.vault.has_editor(), "no editor is built");
             println!("\nIDS {}", made.id);
         }
         // A create cut off before its file is written, or once it is.
@@ -162,6 +192,7 @@ fn child_process() {
 }
 
 fn run_child(root: &Path, mode: &str) -> Output {
+    publish_device(root);
     Command::new(std::env::current_exe().expect("test binary"))
         .args([
             "--exact",
@@ -201,6 +232,25 @@ fn document_rows(root: &Path) -> i64 {
         |row| row.get(0),
     )
     .unwrap()
+}
+
+/// Every device a clock of these notes' records names.
+fn clock_devices(root: &Path, ids: &[&str]) -> BTreeSet<String> {
+    let conn = rusqlite::Connection::open(root.join(".memry/core/data.db")).unwrap();
+    let mut devices = BTreeSet::new();
+    for id in ids {
+        let clock: String = conn
+            .query_row(
+                "SELECT clock FROM sync_items WHERE item_type = 'note' AND item_id = ?1",
+                [id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let clock: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(&clock).unwrap();
+        devices.extend(clock.keys().cloned());
+    }
+    devices
 }
 
 fn app_notes(e: &Env) -> Arc<NotesService> {
@@ -243,6 +293,8 @@ fn with_the_app_closed_the_cli_writes_files_only_and_the_app_takes_each_once() {
 
     let ids = ids(&out);
     assert_eq!(document_rows(&e.vault), before, "no document update");
+    let written = clock_devices(&e.vault, &[&ids[0], &ids[1], &kept]);
+    assert_eq!(written, [app_device().device_id().to_owned()].into());
     let (a, b) = (&ids[0], &ids[1]);
     e.open();
     e.after_reconcile();
@@ -378,6 +430,7 @@ fn an_edit_of_a_note_whose_document_holds_a_body_is_refused() {
             [&id],
         )
         .unwrap();
+    publish_device(&e.vault);
     let w = writer(&e.vault);
 
     let updated = w.notes.update(&w.open, set_body(&id, "other\n"));
@@ -412,7 +465,7 @@ fn a_vault_whose_rows_cannot_be_locked_is_refused() {
     drop(open_headless(dir.path()).unwrap());
     std::fs::create_dir(dir.path().join(".memry/core/rows.lock")).unwrap();
 
-    let opened = open_headless_writer_with_trash(dir.path(), with_device_key(), remove);
+    let opened = open_headless_writer_with_trash(dir.path(), app_device(), remove);
 
     assert!(matches!(
         opened,

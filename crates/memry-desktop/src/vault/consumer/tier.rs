@@ -21,6 +21,7 @@ use crate::vault::app_edit::OwnFiles;
 use crate::vault::app_move::{finish_interrupted, follow_interrupted};
 use crate::vault::config::applied_exclude_patterns;
 use crate::vault::config::settings::JournalFollow;
+use crate::vault::device::Device;
 use crate::vault::journal_rename::{JournalVault, finish_journal_change};
 #[cfg(test)]
 use crate::vault::watch::HoldFn;
@@ -49,8 +50,10 @@ pub type CanvasGone = Arc<dyn Fn(&OpenVault, &str) + Send + Sync>;
 pub(super) type OpenCanvasGone = Arc<dyn Fn(&str) + Send + Sync>;
 
 pub struct VaultTier {
-    /// Holds the device key the feed writes under.
+    /// Holds the device key, for the app's paths; a headless tier's holds none.
     store: Arc<dyn SecureStore>,
+    /// The device the tier's writes tick clocks under ([`Device`]).
+    device: Device,
     sink: BodySink,
     rows: Arc<RowOwner>,
     /// Open with the vault, whether or not its watcher starts; the consumer records what the
@@ -141,12 +144,13 @@ impl VaultTier {
     }
 
     pub fn new(store: Arc<dyn SecureStore>) -> Arc<Self> {
-        Self::built(store, BodySink::App)
+        Self::built(store.clone(), Device::Store(store), BodySink::App)
     }
 
-    fn built(store: Arc<dyn SecureStore>, sink: BodySink) -> Arc<Self> {
+    fn built(store: Arc<dyn SecureStore>, device: Device, sink: BodySink) -> Arc<Self> {
         Arc::new(Self {
             store,
+            device,
             sink,
             rows: RowOwner::new(),
             activity: ActivityLog::new(),

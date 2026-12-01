@@ -1,46 +1,19 @@
 //! `notes exists|local-only-count` over notes the headless writer made in a real vault: the
 //! golden scenarios cannot make one until `notes create` is ported.
 
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
 
-use memry_core::api::errors::SecureStoreError;
+use memry_core::api::auth::LocalDevice;
 use memry_core::crypto::sodium;
-use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::local_only;
 use memry_desktop::session::{HeadlessWriterOpen, open_headless_writer_with_trash};
 use memrynote_cli::{CliDeps, CliIo, run_cli};
 
-#[derive(Default)]
-struct MemoryStore(Mutex<HashMap<SecureStoreKey, Vec<u8>>>);
-
-impl SecureStore for MemoryStore {
-    fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
-        Ok(self.0.lock().unwrap().get(&key).cloned())
-    }
-    fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
-        self.0.lock().unwrap().insert(key, value);
-        Ok(())
-    }
-    fn delete(&self, key: SecureStoreKey) -> Result<(), SecureStoreError> {
-        self.0.lock().unwrap().remove(&key);
-        Ok(())
-    }
-    fn clear(&self) -> Result<(), SecureStoreError> {
-        self.0.lock().unwrap().clear();
-        Ok(())
-    }
-}
-
-fn with_device_key() -> Arc<dyn SecureStore> {
-    let store = MemoryStore::default();
-    let (_, secret) = sodium::sign_seed_keypair(&[7u8; 32]).unwrap();
-    store
-        .set(SecureStoreKey::DeviceSigningKey, secret.to_vec())
-        .unwrap();
-    Arc::new(store)
+/// The device `device-id.pub` names: the public half of the app's key.
+fn device() -> LocalDevice {
+    let (public, _) = sodium::sign_seed_keypair(&[7u8; 32]).unwrap();
+    LocalDevice::from_public_key(&public).unwrap()
 }
 
 fn remove(path: &Path) -> Result<(), String> {
@@ -86,7 +59,7 @@ fn exists_and_the_local_only_count_read_the_notes_the_writer_made() {
 
     let ids = {
         let HeadlessWriterOpen::Opened(w) =
-            open_headless_writer_with_trash(&vault, with_device_key(), remove).unwrap()
+            open_headless_writer_with_trash(&vault, device(), remove).unwrap()
         else {
             panic!("the open was refused");
         };

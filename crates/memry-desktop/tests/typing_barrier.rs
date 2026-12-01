@@ -9,7 +9,6 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use memry_core::crdt::BODY_FRAGMENT;
-use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::editor::{BARRIER, EditorHost, RELEASE, Subscriber};
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::write_order::WriteOrder;
@@ -28,7 +27,6 @@ const OUTSIDE: &str = "edited outside\n";
 
 struct Served {
     e: Env,
-    store: Arc<dyn SecureStore>,
     host: Arc<EditorHost>,
     id: String,
 }
@@ -52,7 +50,7 @@ fn served() -> Served {
     // The watcher is live, and the OS's reports from before its watch are read, before the test
     // edits the file.
     e.watcher_live();
-    Served { e, store, host, id }
+    Served { e, host, id }
 }
 
 /// A window's copy of the note, and the frames its channel received.
@@ -294,7 +292,7 @@ fn the_apps_own_write_read_as_a_change_holds_no_typing() {
         row.indexed_at
     };
     let open = s.e.session.current().unwrap();
-    let edit = AppEdit::new(&s.e.tier, &s.store, &open).unwrap();
+    let edit = AppEdit::new(&s.e.tier, &open).unwrap();
     let tagged = "---\ntags:\n  - car\n---\nreported words\n";
     // The app records its write, then `between` runs with the new file not yet at the note's
     // path, so the watcher cannot have looked at it: the record goes there, past the echo
@@ -345,7 +343,7 @@ fn a_save_while_the_consumer_waits_for_the_typing_keeps_the_typing() {
     let main = s.open("main");
     let typed = main.type_text(" and more");
     let open = s.e.session.current().unwrap();
-    let edit = AppEdit::new(&s.e.tier, &s.store, &open).unwrap();
+    let edit = AppEdit::new(&s.e.tier, &open).unwrap();
     let saved = "first words and more\n";
     std::thread::scope(|scope| {
         let answered = scope.spawn(|| {
