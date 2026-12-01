@@ -94,6 +94,11 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     let event_app = app.clone();
     let list_app = app.clone();
     let canvas_app = app.clone();
+    // Managed by the vault boot, a stage before this one.
+    let tier = app
+        .try_state::<Arc<VaultTier>>()
+        .map(|tier| tier.inner().clone());
+    let activity = tier.as_ref().map(|tier| tier.activity());
     let wiring = Arc::new(SyncWiring {
         runtime,
         account,
@@ -104,6 +109,10 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         keychain_recovered,
         telemetry: services::telemetry(app),
         on_status: Arc::new(move |status| {
+            // `runtime.ts:212`: the activity log keeps a note too large to sync.
+            if let Some(activity) = &activity {
+                activity.record_sync_status(status);
+            }
             broadcast(&status_app, SyncStatusChangedEvent(status.clone()));
         }),
         on_event: Arc::new(move |event| broadcast_sync_event(&event_app, event)),
@@ -112,10 +121,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
             broadcast(&binding_app, SyncVaultBindingChangedEvent(state.into()));
         }),
         on_vault_list_changed: Arc::new(move || broadcast(&list_app, VaultListChangedEvent)),
-        // Managed by the vault boot, a stage before this one.
-        tier: app
-            .try_state::<Arc<VaultTier>>()
-            .map(|tier| tier.inner().clone()),
+        tier,
         on_canvas: Arc::new(move |synced| match synced {
             CanvasSynced::Created(canvas) => broadcast(&canvas_app, CanvasCreatedEvent { canvas }),
             CanvasSynced::Updated(canvas) => broadcast(&canvas_app, CanvasUpdatedEvent { canvas }),
