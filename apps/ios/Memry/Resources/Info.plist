@@ -65,6 +65,8 @@
 	<string>Memry uses the camera to link this device to your vault with a QR code, scan documents and text, and take photos for your notes, journal, and inbox.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Memry records the voice memos you capture to your inbox.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>NSUserActivityTypes</key>
 	<array>
 		<string>com.memrynote.app.open-item</string>

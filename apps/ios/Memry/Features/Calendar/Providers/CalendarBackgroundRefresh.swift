@@ -17,6 +17,23 @@ final class CalendarBackgroundRefresh {
 
     /// The open vault's calendar; nil until a vault opens this launch.
     weak var store: CalendarStore?
+    /// #4938. The open vault's Live Activity reconciler.
+    weak var reconciler: EventActivityReconciler?
+
+    /// #4938. The Live Activity seams of the headless pass.
+    private let activities: any EventActivityCenter
+    private let activitySettings: @MainActor () -> EventActivitySettings
+    /// The next event's lead time while the running event's activity waits
+    /// for it: the next wake is asked for no later than then.
+    private var handOffAt: Date?
+
+    init(
+        activities: any EventActivityCenter = SystemEventActivities(),
+        activitySettings: @escaping @MainActor () -> EventActivitySettings = { .current() }
+    ) {
+        self.activities = activities
+        self.activitySettings = activitySettings
+    }
 
     /// Before launch finishes (`BGTaskScheduler` rejects later registrations).
     nonisolated static func register() {
@@ -30,15 +47,29 @@ final class CalendarBackgroundRefresh {
         }
     }
 
-    /// Asks for the next wake; iOS decides when (not before 15 minutes).
+    /// Asks for the next wake; iOS decides when (not before 15 minutes, or
+    /// the Live Activity's hand-over time when that comes first).
     func schedule() {
         let request = BGAppRefreshTaskRequest(identifier: Self.identifier)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        request.earliestBeginDate = Self.earliestBegin(now: Date(), handOff: handOffAt)
         do {
             try BGTaskScheduler.shared.submit(request)
         } catch {
             Log.sync.notice("a background calendar refresh could not be scheduled", .code("calendar.bg.schedule"))
         }
+    }
+
+    /// #4938. A reconcile set or cleared the Live Activity's hand-over time.
+    func wake(at date: Date?) {
+        guard date != handOffAt else { return }
+        handOffAt = date
+        if date != nil { schedule() }
+    }
+
+    nonisolated static func earliestBegin(now: Date, handOff: Date?) -> Date {
+        let poll = now.addingTimeInterval(15 * 60)
+        guard let handOff, handOff > now else { return poll }
+        return min(poll, handOff)
     }
 
     /// One pass over the open vault's calendar. With no vault open in this
@@ -58,13 +89,32 @@ final class CalendarBackgroundRefresh {
     ) -> Task<Void, Never> {
         schedule()
         let shown = store
+        let activities = activities
+        let activitySettings = activitySettings
         return Self.drive(task) {
-            if let shown { return await Self.pass(shown) }
+            if let shown {
+                await Self.pass(shown)
+                // #4938: the vault's activities are reconciled, requesting
+                // none, before the task completes. With no reconciler, those
+                // of events that are over leave the Lock Screen.
+                let reconcile = self.reconciler?.background(
+                    center: activities, settings: activitySettings, wake: { self.wake(at: $0) }
+                )
+                guard let reconcile else { return await EventActivities.endEnded(at: Date()) }
+                return await reconcile.request().value
+            }
             guard let opened = await background() else { return }
             defer { opened.end() }
             // An expiry during the open already completed the task.
             guard !Task.isCancelled, let store = Self.headless(opened) else { return }
             await Self.pass(store)
+            // #4938: no vault scope runs here. Activities of events that
+            // ended, changed or went away elsewhere are ended or updated.
+            let read = EventActivityReconciler.read(vault: opened.vault, secureStore: opened.secureStore)
+            await EventActivityReconciler(
+                read: read, center: activities, settings: activitySettings, mayRequest: false,
+                wake: { self.wake(at: $0) }
+            ).request().value
         }
     }
 

@@ -82,6 +82,9 @@ final class LocalSettings {
         askEveryTime = defaults.object(forKey: Key.ask) as? Bool ?? true
         journalShowTasks = defaults.object(forKey: Key.journalTasks) as? Bool ?? true
         widgetContent = defaults.object(forKey: Key.widgetContent) as? Bool ?? true
+        calendarLiveActivity = defaults.object(forKey: Key.liveActivity) as? Bool ?? false
+        calendarLiveActivityLead = Self.leads.contains(defaults.integer(forKey: Key.liveActivityLead))
+            ? defaults.integer(forKey: Key.liveActivityLead) : 15
         journalShowStats = defaults.object(forKey: Key.journalStats) as? Bool ?? false
         journalFolder = defaults.string(forKey: Key.journalFolder) ?? "journal"
         journalDateFormat = defaults.string(forKey: Key.journalDate) ?? "YYYY-MM-DD"
@@ -118,6 +121,22 @@ final class LocalSettings {
     var widgetContent: Bool {
         didSet { defaults.set(widgetContent, forKey: Key.widgetContent); Self.trackChanged("widgets.showContent") }
     }
+    /// "Live Activity for the next event" (#4938), off until the user turns
+    /// it on.
+    var calendarLiveActivity: Bool {
+        didSet {
+            defaults.set(calendarLiveActivity, forKey: Key.liveActivity)
+            Self.trackChanged("calendar.liveActivity")
+        }
+    }
+    /// Minutes before the event its Live Activity starts: one of `leads`.
+    var calendarLiveActivityLead: Int {
+        didSet {
+            defaults.set(calendarLiveActivityLead, forKey: Key.liveActivityLead)
+            Self.trackChanged("calendar.liveActivityLead")
+        }
+    }
+    static let leads = [5, 15, 30]
     var journalShowStats: Bool { didSet { defaults.set(journalShowStats, forKey: Key.journalStats); Self.trackChanged("journal.showStatsFooter") } }
     var journalFolder: String { didSet { defaults.set(journalFolder, forKey: Key.journalFolder); Self.trackChanged("journal.folder") } }
     var journalDateFormat: String { didSet { defaults.set(journalDateFormat, forKey: Key.journalDate); Self.trackChanged("journal.dateFormat") } }
@@ -175,6 +194,8 @@ final class LocalSettings {
         static let ask = "settings.inbox.askEveryTime"
         static let journalTasks = "settings.journal.showTasks"
         static let widgetContent = "settings.widgets.showContent"
+        static let liveActivity = "settings.calendar.liveActivity"
+        static let liveActivityLead = "settings.calendar.liveActivityLead"
         static let journalStats = "settings.journal.showStatsFooter"
         static let journalFolder = "settings.journal.folder"
         static let journalDate = "settings.journal.dateFormat"
