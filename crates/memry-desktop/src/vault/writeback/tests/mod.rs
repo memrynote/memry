@@ -139,6 +139,8 @@ impl Fixture {
             tags: &tags,
             created_ms: 0,
             modified_ms: 0,
+            properties: None,
+            aliases: None,
             electron_db_beside: false,
         };
         let Adopted::Created(id) = self.writer.adopt_day(day, None, None).unwrap() else {

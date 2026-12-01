@@ -29,16 +29,20 @@
 //!
 //! A date the record cannot hold (`2025-02-31`, which Electron's file names allow) defers.
 //!
-//! A new or revived day takes the file's frontmatter `tags` onto its record, in the same
-//! transaction, as Electron seeds a found day's document with them (`declaredTags`,
-//! `vault/ingest-backfill.ts`). A body `#tag` is not one: the record's tags are the ones the
-//! file declares. A day the file was already (`Existing`) keeps its record's tags.
+//! A new or revived day takes the file's frontmatter `tags`, `aliases` and property values onto
+//! its record in the write that makes it, so a new day keeps its file's dates (#3547), as
+//! Electron seeds a found day's document with its tags (`declaredTags`,
+//! `vault/ingest-backfill.ts`) and caches the rest with the file's times (`syncNoteToCache`).
+//! A body `#tag` is not one: the record's tags are the ones the file declares. A day the file
+//! was already (`Existing`) keeps its record's tags, and takes its names and values from the
+//! caller, as a matched note does.
 //!
 //! Notes and days share one body feed (chapter 07 §7.1): [`body_owner`] is how the feed and the
 //! write-back tell a note's body from a day's. A day's kept versions are titled by its date;
 //! Electron titles them by the file name, which differs for a format like `YYYY-MM-DD dddd`.
 
 use rusqlite::{Connection, OptionalExtension as _, params};
+use serde_json::{Map, Value};
 
 use super::identity::{
     Adopted, Deferral, Evidence, body_says, claimed, mints_beside_electron, unfiled_notes,
@@ -69,6 +73,12 @@ pub struct FileDay<'a> {
     pub body: &'a str,
     /// The frontmatter's `tags` (`extractTags`): a new or revived day takes them.
     pub tags: &'a [String],
+    /// The frontmatter's property values as a record stores them: a new or revived day takes
+    /// those it lacks, and they become its baseline; `None` when the frontmatter does not read
+    /// as a map.
+    pub properties: Option<&'a Map<String, Value>>,
+    /// The frontmatter's `aliases`: a new or revived day takes them; `None` without the key.
+    pub aliases: Option<&'a [String]>,
     /// When the file was created, for a new entry's `createdAt`.
     pub created_ms: i64,
     /// When the file was last modified, for a new entry's `modifiedAt`.
@@ -118,7 +128,7 @@ pub fn adopt_day(
     let carried = |ms: i64| if iso(ms).is_ok() { ms } else { now_ms };
     let dates = (carried(file.created_ms), carried(file.modified_ms));
     let opened = journal::open_day_dated_in(&tx, date, device_id, now_ms, dates)?;
-    metadata::tag_found_day_in(&tx, &opened, file.tags, device_id, now_ms)?;
+    metadata::found_day_in(&tx, &opened, file, device_id, now_ms)?;
     tx.commit().map_err(failed)?;
     Ok(Adopted::Created(opened.id))
 }
