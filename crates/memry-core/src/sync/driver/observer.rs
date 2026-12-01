@@ -145,6 +145,20 @@ pub trait ApplyObserver: Send + Sync {
     /// A row held corrupt was refetched and applied (desktop's
     /// `ItemRecoveredEvent`). Its page's `records_applied` told it too.
     fn item_recovered(&self, _record: &AppliedRecord) {}
+
+    /// A push parked or retired `item` as too large to sync.
+    fn too_large_to_push(&self, _item: &TooLargeToPush) {}
+}
+
+/// An item a push gave up on as too large to sync: a body whose snapshot is
+/// over the cap, parked until its next edit, or a record over the seal cap,
+/// retired (§A.2). It names the item and changes nothing the push does, for
+/// desktop's `note_too_large` status (Electron's `emitNoteTooLarge`,
+/// `runtime.ts:230`, and `reportItemTooLarge`, `push-coordinator.ts:812`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TooLargeToPush {
+    pub item_type: String,
+    pub item_id: String,
 }
 
 /// A pulled record marked corrupt. `warning` when its bad signature counted
@@ -267,6 +281,17 @@ impl Observers {
                     observer.item_recovered(record)
                 });
             }
+        })
+        .await;
+    }
+
+    /// Tells every observer that a push gave up on `item` as too large, on
+    /// `spawn_blocking`.
+    pub async fn too_large(&self, item: TooLargeToPush) {
+        self.each("too_large", move |observer| {
+            guarded(observer, "too_large_to_push", 1, || {
+                observer.too_large_to_push(&item)
+            });
         })
         .await;
     }

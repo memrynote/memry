@@ -32,6 +32,8 @@ mod pass;
 mod paused;
 #[path = "run_loop_realtime.rs"]
 mod realtime;
+#[path = "run_loop_too_large.rs"]
+mod too_large;
 
 use pass::PassDone;
 use realtime::{KeychainWait, SocketTask};
@@ -334,6 +336,7 @@ impl Loop {
             Command::Wake(cursor) => self.request(Trigger::Hint { cursor }),
             Command::SocketItems(cursor, items) => self.socket_items(cursor, items),
             Command::Revoked => self.latch(SyncErrorCategory::DeviceRevoked),
+            Command::NoteTooLarge(title) => self.note_too_large(title),
             Command::FinalSnapshots(deadline, reply) => self.final_snapshots(deadline, reply).await,
             Command::Stop(_) => unreachable!("handled by the loop"),
         }

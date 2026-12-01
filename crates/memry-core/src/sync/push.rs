@@ -176,6 +176,8 @@ pub struct PushCoordinator {
     ceiling: AtomicUsize,
     halvings: AtomicUsize,
     pre_push: pre_push_hook::PrePushHooks,
+    /// Told each item parked or retired as too large ([`Self::with_observers`]).
+    observers: Option<Arc<super::driver::Observers>>,
 }
 
 impl PushCoordinator {
@@ -201,6 +203,7 @@ impl PushCoordinator {
             ceiling: AtomicUsize::new(PUSH_BATCH_SIZE),
             halvings: AtomicUsize::new(0),
             pre_push: Default::default(),
+            observers: None,
         }
     }
 
@@ -337,7 +340,14 @@ impl PushCoordinator {
                     sealed.push(json);
                     sent.push(item);
                 }
-                Err(error) => self.retire(&item, error.to_string(), report).await?,
+                Err(error) => {
+                    let too_large = matches!(error, EnvelopeError::ItemTooLarge { .. });
+                    self.retire(&item, error.to_string(), report).await?;
+                    if too_large {
+                        self.tell_too_large(&item.row.item_type, &item.row.item_id)
+                            .await;
+                    }
+                }
             }
         }
         if sealed.is_empty() {
