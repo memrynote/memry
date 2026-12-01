@@ -27,7 +27,9 @@
     "settingsUnreadable": "Kasa ayarları dosyası (.memry/config.json) okunamadığı sürece klasörler taşınamaz. Dosyayı düzeltip yeniden deneyin.",
     "settingsUnreadableDelete": "Kasa ayarları dosyası (.memry/config.json) okunamadığı sürece klasörler silinemez. Dosyayı düzeltip yeniden deneyin.",
     "settingsUnreadableJournalDay": "Kasa ayarları dosyası (.memry/config.json) okunamadığı sürece günlük günleri oluşturulamaz. Dosyayı düzeltip yeniden deneyin.",
-    "electronNotImported": "Bu kasa, önceki MemryNote uygulamasından henüz taşınmamış veriler içeriyor, bu yüzden burada açılamıyor. Kasayı taşıması için önceki uygulamayı kullandığın bilgisayarda MemryNote'u başlat, sonra o klasörü buraya kopyala veya eşitle ve yeniden aç. Bu kasa hesabınla eşitleniyorsa bunun yerine Memrynote Sync'ten aç seçeneğini kullanabilirsin."
+    "electronNotImported": "Bu kasa, önceki MemryNote uygulamasından henüz taşınmamış veriler içeriyor, bu yüzden burada açılamıyor. Kasayı taşıması için önceki uygulamayı kullandığın bilgisayarda MemryNote'u başlat, sonra o klasörü buraya kopyala veya eşitle ve yeniden aç. Bu kasa hesabınla eşitleniyorsa bunun yerine Memrynote Sync'ten aç seçeneğini kullanabilirsin.",
+    "electronReimportUnavailable": "Bu kasa yeniden içe aktarılamıyor: zaten notları var ya da klasörü artık önceki MemryNote uygulamasından veri içermiyor. Hiçbir şey değiştirilmedi.",
+    "electronReimportHeld": "Bu kasanın bu uygulamada zaten verileri var, bu yüzden bu klasörden yeniden içe aktarılamaz: yeniden içe aktarmak o verileri gizler. Dosyaların ve verilerin olduğu gibi kalır."
   },
   "note": {
     "notFound": "Bu not bulunamadı. Silinmiş olabilir.",

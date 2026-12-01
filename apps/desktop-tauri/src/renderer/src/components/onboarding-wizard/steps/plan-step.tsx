@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useAuth } from '@/contexts/auth-context'
 import { Loader2, Lock } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
+import { hasActivePaidSync } from '@/lib/paid-sync'
 import { cn } from '@/lib/utils'
 import { commands, type BillingStatusResult } from '../../../../../generated/bindings'
 import type { PlanCadence, PlanId } from '../wizard-model'
@@ -32,11 +33,8 @@ const PLANS: PlanId[] = ['plus', 'pro', 'believer']
 const BADGE: Partial<Record<PlanId, string>> = { pro: 'popular', believer: 'founding' }
 
 function paidPlanOf(result: BillingStatusResult): PlanId | null {
-  if (!('plan' in result)) return null
-  const { plan, status: state, expiresAt } = result
-  // `expiresAt` is epoch seconds (the server's `parseTimestamp`).
-  const active = state === 'active' && (expiresAt === null || expiresAt * 1000 > Date.now())
-  return active ? (PLANS.find((id) => id === plan) ?? null) : null
+  if (!('plan' in result) || !hasActivePaidSync(result)) return null
+  return PLANS.find((id) => id === result.plan) ?? null
 }
 
 export function PlanStep({ state, dispatch }: StepProps): React.JSX.Element {

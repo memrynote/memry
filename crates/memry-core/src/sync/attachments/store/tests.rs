@@ -249,6 +249,25 @@ fn a_reason_no_build_writes_restarts_the_count() {
     });
 }
 
+/// An owed download is due at once with no attempt spent, its first failure backs off one
+/// minute, and owing it again leaves a failure's window alone.
+#[test]
+fn an_owed_download_is_due_now_and_never_resets_a_failure() {
+    let (_dir, db) = vault();
+    with(&db, |conn| {
+        failures::owe(conn, "n1", "a1", 30)?;
+        assert!(failures::may_attempt(conn, "n1", "a1", 30)?);
+        let open = failures::list_redrivable(conn, 30, 10)?;
+        assert_eq!((open.len(), open[0].attempts), (1, 0));
+        let failure =
+            failures::record_failure(conn, "n1", "a1", FailureReason::Transient, "503", 30)?;
+        assert_eq!(failure.attempts, 1);
+        failures::owe(conn, "n1", "a1", 40)?;
+        assert!(!failures::may_attempt(conn, "n1", "a1", 40)?);
+        Ok(())
+    });
+}
+
 #[test]
 fn the_redrive_lists_open_windows_oldest_first() {
     let (_dir, db) = vault();

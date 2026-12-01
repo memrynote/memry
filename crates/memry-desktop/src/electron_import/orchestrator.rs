@@ -26,6 +26,7 @@ mod deferred;
 mod error;
 pub mod marker;
 pub mod preflight;
+pub mod reimport;
 mod secrets;
 mod vault;
 

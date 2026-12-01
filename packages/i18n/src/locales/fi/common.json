@@ -1698,7 +1698,11 @@
     "movesWaitHint": "Memry sulkeutui siirtäessään tai nimetessään uudelleen näitä muistiinpanoja, eikä saanut työtä valmiiksi. Niitä ei voi siirtää tai nimetä uudelleen ennen kuin se on valmis. Memry yrittää uudelleen, kun tämä holvi avataan seuraavan kerran.",
     "journalDaysRenamed": "Joidenkin päiväkirjamerkintöjen nimi ei ole enää päivämäärä",
     "journalDaysRenamedHint": "Nämä päiväkirjamerkinnät nimettiin uudelleen Memryn ulkopuolella, kun niiden kansio odotti päiväkirjakansion asetusta, joten niiden nimet eivät ole enää päivämääriä. Ne pysyvät päiväkirjamerkintöinä, kunnes palautat niiden nimet. Kun muutat merkinnän muistiinpanoksi, se poistuu päiväkirjasta kaikilla laitteillasi ja sen teksti säilyy muistiinpanona. Sen tunnisteita ei säilytetä.",
-    "turnIntoNotes": "Muuta muistiinpanoiksi"
+    "turnIntoNotes": "Muuta muistiinpanoiksi",
+    "electronNotImported": "Edellisen MemryNote-sovelluksen muistiinpanosi eivät ole vielä täällä",
+    "electronNotImportedHint": "Tässä kansiossa on edellisen MemryNote-sovelluksen tietoja, joita Memry ei siirtänyt, joten sen tiedostot eivät ole vielä muistiinpanoja. Tuo se uudelleen, niin saat muistiinpanosi takaisin. Tiedostosi pysyvät ennallaan.",
+    "electronReimport": "Tuo uudelleen tästä kansiosta",
+    "electronReimported": "Muistiinpanot tuotiin uudelleen tästä kansiosta"
   },
   "iosBeta": {
     "badge": "Uutta · TestFlight",

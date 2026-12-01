@@ -107,6 +107,16 @@ export const commands = {
 	 *  none selected) and takes that conversation's deltas and tool calls over `channel`.
 	 */
 	agentSetStreamTarget: (conversationId: string | null, channel: Channel<StreamEvent>) => __TAURI_INVOKE<AgentOk>("agent_set_stream_target", { conversationId, channel }),
+	/**
+	 *  `agent_mcp:get_status`: the running server's URL, bearer and tool count, empty without a
+	 *  vault.
+	 */
+	agentMcpGetStatus: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_get_status"),
+	/**
+	 *  `agent_mcp:rotate_token`: mints a new bearer and returns the status with it. Fails as
+	 *  Electron's does without a vault (`No vault is open`) or without a running server.
+	 */
+	agentMcpRotateToken: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_rotate_token"),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -1081,6 +1091,11 @@ export const commands = {
 	 */
 	vaultNoticesRestoreKept: (noteId: string) => __TAURI_INVOKE<null>("vault_notices_restore_kept", { noteId }),
 	/**
+	 *  Re-imports the open vault from its folder and opens it again. Refused when no vault is open
+	 *  or its core is not the empty Electron one; a failed import leaves the vault as it was, open.
+	 */
+	vaultReimportElectron: () => __TAURI_INVOKE<null>("vault_reimport_electron"),
+	/**
 	 *  Generates the sandbox vault when it is missing, left over from another app version, or
 	 *  `reset`, and resolves to its path. Switching into it stays `vault_switch`.
 	 */
@@ -1701,6 +1716,17 @@ export type AgentLocalProviderSettingsUpdate = {
 
 /**  `AgentLocalThinking`: `off` asks a thinking model to answer without thinking. */
 export type AgentLocalThinking = "default" | "off";
+
+/**
+ *  Electron's `AgentMcpStatus` (`@memry/contracts/agent-mcp-channels`): the base URL (clients
+ *  post to `<url>/mcp`), the bearer, and the number of tools the server lists. All empty while
+ *  no server runs.
+ */
+export type AgentMcpStatus = {
+	url: string | null,
+	token: string | null,
+	toolCount: number,
+};
 
 /**  `message_upserted`: the message was appended or rewritten. */
 export type AgentMessageUpsertedEvent = {
@@ -7730,9 +7756,14 @@ export type VaultMergeTarget = {
  *    again. Electron would have crossed each into a note; here they stay days until the user
  *    renames them back or turns them into notes (`journal::cross`). `path` is the file's,
  *    absolute.
+ *  - `electronNotImported`: the vault's core is the empty one an earlier build created over
+ *    Electron's data on a machine with nothing to import it from (#6138), so no file is a note.
+ *    Its action re-imports the vault from its folder
+ *    (`electron_import::orchestrator::reimport`), unless `createdHere`: the core holds rows
+ *    the user made or queued there, which a re-import would hide, so it offers none.
  *  - `more` says a list notice had more items than [`LISTED`].
  */
-export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean };
+export type VaultNotice = { kind: "configUnreadable"; path: string } | { kind: "watchLimit" } | { kind: "undecidedFiles"; paths: string[]; more: boolean } | { kind: "keptRemovals"; notes: KeptRemoval[]; more: boolean } | { kind: "journalDaysHeld"; folders: string[] } | { kind: "journalChangeWaits"; from: string; to: string; holds: ChangeHold } | { kind: "movesWait"; notes: WaitingMove[]; more: boolean } | { kind: "journalDaysRenamed"; days: RenamedDay[]; more: boolean } | { kind: "electronNotImported"; createdHere: boolean };
 
 /**  The open vault's notices, as a window reads them. */
 export type VaultNoticeList = {

@@ -317,6 +317,14 @@ pub(super) async fn eager_download(inner: &Arc<Inner>, live: &Live, wanted: Atta
     let root = inner.vault.root().to_owned();
     let (owner, id) = (wanted.owner_id.clone(), wanted.attachment_id.clone());
     let own_file = wanted.own_file;
+    // A file note pulled here first has no row naming its file: the vault names it first, as
+    // Electron's pull does before it asks (`note-handler.ts:734-777`, #6139).
+    if let Some(rows) = own_file.then(|| inner.file_note_rows.get()).flatten() {
+        let (rows, note) = (Arc::clone(rows), owner.clone());
+        if let Err(error) = tokio::task::spawn_blocking(move || rows(&note)).await {
+            tracing::warn!(owner_id = %owner, %error, "a file note's row was not recorded");
+        }
+    }
     let decided = inner
         .db
         .call(move |conn| {

@@ -11,10 +11,12 @@
 # (debug took ~23-26 min and e2e ~29 min, mostly in pnpm disk I/O and cold Rust build on the runner's
 # single drive); both run on the 6-hourly post-merge schedule and under `full-ci`.
 # linux-x64 and windows-x64 split their single-device e2e specs into 8 LPT-balanced shards
-# (`MEMRY_E2E_SHARD`) plus a dedicated parallel `multi: true` leg for `test:e2e:multi`, all sharing
-# one per-OS e2e build.
+# (`MEMRY_E2E_SHARD`), macos-arm64 into 4, each plus a dedicated parallel `multi: true` leg for
+# `test:e2e:multi`, all sharing one per-OS e2e build. macOS runs 2 apps on its 3-vCPU runner: its 171
+# specs took 75-77 min in one job (run 46405473795), past the 90-min limit with the build; 4 shards
+# keep each near 20 min of specs.
 [
-  {platform: "macos-arm64", os: "macos-15", triple: "aarch64-apple-darwin", on: ($macos == "true"), pr: $mac},
+  {platform: "macos-arm64", os: "macos-15", triple: "aarch64-apple-darwin", on: ($macos == "true"), pr: $mac, shards: 4},
   {platform: "macos-x64", os: "macos-15-intel", triple: "x86_64-apple-darwin", on: ($intel == "true"), pr: "none"},
   {platform: "windows-x64", os: "windows-2022", triple: "x86_64-pc-windows-msvc", on: true, pr: $win, shards: 8},
   {platform: "windows-arm64", os: "windows-11-arm", triple: "aarch64-pc-windows-msvc", on: true, pr: "none"},

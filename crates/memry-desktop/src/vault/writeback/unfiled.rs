@@ -54,7 +54,8 @@ impl Pass {
         }
         let unfiled = match self.vault.note_files().unfiled(note_id) {
             Ok(Some(unfiled)) => unfiled,
-            Ok(None) => return Outcome::Kept(Keep::NoRow),
+            // A file note's file is the attachment download's to write; its row is named here.
+            Ok(None) => return self.file_note_row(lane, note_id),
             Err(error) => return Outcome::Failed(format!("the unfiled record: {error}")),
         };
         let (rel, skeleton) = match self.first_file(lane, &unfiled) {
@@ -160,13 +161,14 @@ impl Pass {
                     .as_deref()
                     .filter(|folder| !folder.is_empty());
                 // A read error may pass (a folder's permissions, a busy disk): tried again.
-                let rel = free_path(lane, root, root, &unfiled.title, folder).map_err(|error| {
-                    let reason = format!("no path for the note: {error}");
-                    match error {
-                        NotesError::Io(_) => Outcome::Failed(reason),
-                        _ => Outcome::Broken(reason),
-                    }
-                })?;
+                let rel =
+                    free_path(lane, root, root, &unfiled.title, "md", folder).map_err(|error| {
+                        let reason = format!("no path for the note: {error}");
+                        match error {
+                            NotesError::Io(_) => Outcome::Failed(reason),
+                            _ => Outcome::Broken(reason),
+                        }
+                    })?;
                 let mut frontmatter = new_file_frontmatter(&unfiled.tags, &unfiled.properties);
                 with_aliases(
                     &mut frontmatter,

@@ -142,6 +142,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
     ));
     tier.register(session);
     notices.register(session);
+    memry_desktop::electron_import::orchestrator::reimport::register_notice(&notices, session);
     forward_notice_changes(app.clone(), notices.subscribe());
     app.manage(notices);
     let reporter = app.clone();

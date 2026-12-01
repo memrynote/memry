@@ -39,6 +39,16 @@ const NANOID_ALPHABET: &[u8; 64] =
     b"useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict";
 const NANOID_LEN: usize = 21;
 
+/// The Inbox [`ensure_inbox`] seeds.
+pub(super) const INBOX_SEED: NewProject<'static> = NewProject {
+    id: Some(INBOX_ID),
+    name: "Inbox",
+    description: Some("Quick capture for tasks"),
+    color: None,
+    icon: Some("📥"),
+    statuses: None,
+};
+
 /// What a new project carries (`ProjectCreateInput`).
 #[derive(Debug, Clone, Copy)]
 pub struct NewProject<'a> {
@@ -130,7 +140,7 @@ fn insert(
 }
 
 /// A new project's payload, validated, without its position and clocks.
-fn new_payload(
+pub(super) fn new_payload(
     project: &NewProject<'_>,
     id: &str,
     is_inbox: bool,
@@ -191,6 +201,8 @@ fn first_clocks(device_id: &str) -> Result<(Value, Value), StorageError> {
 /// seed no pull replaced its clock and queues it ([`seed_unclocked`]), as
 /// desktop's `seedUnclocked` does, so every device still meets on the one id.
 /// Returns whether it wrote one.
+///
+/// [`super::inbox_is_seed`] tells whether the Inbox is still this seed.
 pub fn ensure_inbox(conn: &Connection, now_ms: i64) -> Result<bool, StorageError> {
     let tx = nested_tx::begin(conn).map_err(failed)?;
     let exists: bool = tx
@@ -204,15 +216,7 @@ pub fn ensure_inbox(conn: &Connection, now_ms: i64) -> Result<bool, StorageError
     if exists {
         return Ok(false);
     }
-    let inbox = NewProject {
-        id: Some(INBOX_ID),
-        name: "Inbox",
-        description: Some("Quick capture for tasks"),
-        color: None,
-        icon: Some("📥"),
-        statuses: None,
-    };
-    let mut payload = new_payload(&inbox, INBOX_ID, true, Names::Checked, now_ms)?;
+    let mut payload = new_payload(&INBOX_SEED, INBOX_ID, true, Names::Checked, now_ms)?;
     payload.insert("position".to_owned(), json!(next_position(&tx)?));
     insert_local(&tx, ITEM_TYPE, INBOX_ID, payload, now_ms)?;
     tx.commit().map_err(failed)?;

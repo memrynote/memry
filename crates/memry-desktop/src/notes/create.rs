@@ -75,7 +75,7 @@ use crate::vault::embeds::Resolved;
 use crate::vault::file_types::FileType;
 use crate::vault::hash::content_hash;
 use crate::vault::note_file::{NoteFileError, large_file_class, record_large_file, write_new_note};
-use crate::vault::paths::{generate_note_path, resolve_vault_file, unique_candidates};
+use crate::vault::paths::{generate_file_path, resolve_vault_file, unique_candidates};
 use crate::vault::watch::EchoGuard;
 
 /// Names tried before a create gives up: `<title>.md`, then `<title> 1.md` up to this.
@@ -223,7 +223,7 @@ impl NotesService {
             Some(_) => root.to_path_buf(),
             None => root.join(read_vault_config(root).default_note_folder),
         };
-        let rel = free_path(&lane, root, &notes_dir, &note.title, folder)?;
+        let rel = free_path(&lane, root, &notes_dir, &note.title, "md", folder)?;
         let folder = rel.rsplit_once('/').map(|(folder, _)| folder);
         // The folder the file lands in, the default note folder too (`assertFolderWritable` and
         // Electron's file guard on the new path), as the disk spells it: `ARCHIVE` names a
@@ -399,8 +399,8 @@ fn new_note_view(id: String, path: String, note: NewNoteFile, output: &str) -> N
     view
 }
 
-/// The first name for the note `title` in `folder` under `notes_dir` that no note holds and
-/// nothing stands at, vault-relative with `/`. The folder is resolved through links and must
+/// The first name for the note `title` with `extension` in `folder` under `notes_dir` that no
+/// note holds and nothing stands at, vault-relative with `/`. The folder is resolved through links and must
 /// stay inside the vault; at the name, any entry takes it: a file, a folder, a link, a
 /// dangling one included. A local create and a pulled note's first file both name it so.
 pub(crate) fn free_path(
@@ -408,9 +408,10 @@ pub(crate) fn free_path(
     root: &Path,
     notes_dir: &Path,
     title: &str,
+    extension: &str,
     folder: Option<&str>,
 ) -> Result<String, NotesError> {
-    let base = generate_note_path(notes_dir, title, folder);
+    let base = generate_file_path(notes_dir, title, extension, folder);
     let Some(base_rel) = vault_relative(root, &base) else {
         return Err(NotesError::Outside);
     };
