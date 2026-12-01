@@ -180,6 +180,7 @@ import {
 import { clearPendingInstallMarker, isPendingInstallInFlight } from './updater-install-guard'
 import { appUserModelIdOverride } from './windows-install-layout'
 import { startOcrLanguages } from './file-text/ocr-languages'
+import { trustSystemCertificates } from './lib/system-ca'
 import {
   applyGpuCrashGuard,
   enableSoftwareWebglFallback,
@@ -1676,6 +1677,9 @@ const appReady = app.whenReady().then(async () => {
   // to the first frame, and all of it landed between window creation and reveal.
   onceWindowShown('updater', initializeUpdater)
   onceWindowShown('ocr-languages', startOcrLanguages)
+  // Reading the OS store blocks the main thread for 100-250 ms on macOS, and
+  // nothing before the first frame needs a root that only the OS trusts.
+  onceWindowShown('system-ca', trustSystemCertificates)
 
   // Open the last vault and start schedulers concurrently with renderer load.
   // The renderer subscribes to vault status events and updates automatically.
