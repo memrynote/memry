@@ -1,0 +1,81 @@
+// Electron's `quick-capture.e2e.ts` (Step 27, #3544). `triggerQuickCaptureShortcutForE2E` is
+// `e2e_fire_global_capture`, the handler a press of the shortcut runs, and the window it opens is
+// the WebDriver window `quick-capture`. `getQuickCaptureShortcutRegistrationForE2E` is
+// `e2e_global_shortcut_state`, which reports the shortcut held but not that the fallback was tried.
+import { invokeTest } from '../../harness/invoke-test'
+import type { TauriApp } from '../../harness/tauri-lifecycle'
+import { test, expect } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
+import { ready, uniqueLabel } from '../tasks/task-specs'
+import type { InboxItem } from './inbox-specs'
+
+const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+const PLACEHOLDER = 'Capture anything...'
+
+interface WindowSwitcher {
+  switchToWindow(handle: string): Promise<void>
+}
+
+interface ShortcutState {
+  configured: string | null
+  fallback: boolean
+  presses: number
+}
+
+async function quickCaptureShown(app: TauriApp): Promise<boolean> {
+  const windows = await invokeTest<{ label: string; visible: boolean }[]>(app, 'e2e_windows')
+  return windows.some((window) => window.label === 'quick-capture' && window.visible)
+}
+
+test.describe('Quick Capture E2E', () => {
+  test('opens the global-shortcut window and submits text to Inbox', async ({ app, page }) => {
+    await ready(page)
+
+    // Electron's `shortcut: 'CommandOrControl+Shift+Space'`: with no configured binding, the
+    // fallback is the shortcut. Its `fallbackAttempted` is the skipped case below.
+    await expect
+      .poll(
+        async () => (await invokeTest<ShortcutState>(app, 'e2e_global_shortcut_state')).configured
+      )
+      .toBeNull()
+
+    await invokeTest(app, 'e2e_fire_global_capture')
+    await expect.poll(() => quickCaptureShown(app)).toBe(true)
+    const windows = app.executor as unknown as WindowSwitcher
+    await windows.switchToWindow('quick-capture')
+    await expect(page.getByPlaceholder(PLACEHOLDER)).toBeVisible()
+    // The window fills the input from the clipboard, then focuses it: a fill before that is lost.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (placeholder) => document.activeElement?.getAttribute('placeholder') === placeholder,
+          PLACEHOLDER
+        )
+      )
+      .toBe(true)
+
+    const content = uniqueLabel('Quick Capture Inbox')
+    await page.getByPlaceholder(PLACEHOLDER).fill(content)
+    await page.keyboard.press(`${MOD}+Enter`)
+
+    // The quick capture window closes once it has captured; the main window reads the Inbox.
+    await windows.switchToWindow('main')
+    await expect
+      .poll(
+        async () => {
+          const result = await invoke<{ items: InboxItem[] }>(page, 'inbox_list', {
+            input: { limit: 20 }
+          })
+          return result.items.some(
+            (item) => item.title.includes(content) || item.content?.includes(content)
+          )
+        },
+        { timeout: 20_000 }
+      )
+      .toBe(true)
+  })
+
+  // Electron polls `fallbackAttempted: true`. `e2e_global_shortcut_state` answers only whether the
+  // fallback is held, which another app of a parallel run can take on a shared desktop.
+  test.skip('the fallback shortcut registration is attempted (needs fallbackAttempted in e2e_global_shortcut_state)', () => {})
+})
