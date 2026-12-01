@@ -3787,7 +3787,10 @@ export type IcsSubscribeInput = {
 	title?: string | null,
 };
 
-/**  `imageMode`. */
+/**
+ *  `imageMode`: how a filing into notes takes an image capture. Electron's `undefined` is
+ *  `link`.
+ */
 export type ImageMode = "embed" | "link";
 
 /**  `ImpactQuery`. */
