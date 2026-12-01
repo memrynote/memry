@@ -22,6 +22,10 @@ final class VaultSearchIndex {
     /// Reindexes that brought the index up to date. A screen reading the index
     /// re-reads when this moves.
     private(set) var completed = 0
+    /// Reindexes that finished, which `completed` also counts. The attachment
+    /// text indexer runs after each (#5980); its own flushes move only
+    /// `completed`, so they never schedule it again.
+    private(set) var reindexed = 0
     /// Why the last reindex failed, `nil` once one succeeds. The index still
     /// answers, from before the failure.
     private(set) var failure: UserFacingError?
@@ -68,6 +72,12 @@ final class VaultSearchIndex {
         await task.value
     }
 
+    /// Text read out of an attachment landed in the index with its owner's
+    /// row already refreshed: screens re-read, nothing reindexes.
+    func attachmentTextLanded() {
+        completed += 1
+    }
+
     /// Waits for a scheduled reindex and the one in flight. For tests.
     func settle() async {
         await scheduled?.value
@@ -92,7 +102,10 @@ final class VaultSearchIndex {
         // In the same main-actor turn as the last check of `again`, so a
         // request arriving now starts a new reindex instead of joining this one.
         running = nil
-        if succeeded { completed += 1 }
+        if succeeded {
+            reindexed += 1
+            completed += 1
+        }
     }
 }
 

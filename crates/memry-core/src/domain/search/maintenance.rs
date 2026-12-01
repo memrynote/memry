@@ -33,9 +33,9 @@ use crate::api::errors::StorageError;
 use crate::crdt::blocks::extract_blocks;
 use crate::crdt::update_log::LOCAL_NAMESPACE_PREFIX;
 use crate::domain::body_tags;
-#[cfg(feature = "markdown")]
-use crate::domain::file_text;
+use crate::domain::file_text::{self, FileTextOwner};
 use crate::domain::wiki_target::WikiNames;
+use crate::storage::nested_tx;
 use crate::storage::repositories::projectors::{strings, text};
 
 use super::body_cache::{body_document, body_text, crdt_failed};
@@ -215,6 +215,15 @@ fn index_note_rows(
     Ok(())
 }
 
+/// Joins an item's own body text with any extracted attachment text.
+pub(super) fn join_content(body: String, extracted: String) -> String {
+    match (body.is_empty(), extracted.is_empty()) {
+        (_, true) => body,
+        (true, false) => extracted,
+        (false, false) => format!("{body}\n\n{extracted}"),
+    }
+}
+
 /// A note's searchable `content`: its body, then the text read out of its files
 /// (`extracted_text`). A filed PDF or image has no body, so its content is the
 /// text alone, as Electron's `withAttachmentText` and `syncExtractedTextEntry`
@@ -226,18 +235,13 @@ fn note_content(
     now_ms: i64,
 ) -> Result<String, StorageError> {
     let body = body_text(data, id, now_ms)?;
-    // iOS reads no file text, so its index holds none.
-    #[cfg(not(feature = "markdown"))]
-    let _ = index;
-    #[cfg(not(feature = "markdown"))]
-    let extracted = String::new();
-    #[cfg(feature = "markdown")]
-    let extracted = file_text::extracted_text_for_note(index, id)?;
-    Ok(match (body.is_empty(), extracted.is_empty()) {
-        (_, true) => body,
-        (true, false) => extracted,
-        (false, false) => format!("{body}\n\n{extracted}"),
-    })
+    let owner = FileTextOwner::note(id);
+    let extracted = if file_text::validate_owner(&owner).is_ok() {
+        file_text::extracted_text_for(index, &owner)?
+    } else {
+        String::new()
+    };
+    Ok(join_content(body, extracted))
 }
 
 /// Rewrites the `content` of one note's `fts_notes` row after the text read out
@@ -302,6 +306,30 @@ pub fn refresh_note_text(
         )
         .map_err(failed)?;
     Ok(true)
+}
+
+/// Refreshes one note or journal day's `fts_notes` row in place without
+/// moving `index_meta` watermarks, so newly extracted attachment text becomes
+/// searchable immediately without waiting for a full vault reindex.
+pub fn refresh_note_fts(
+    data: &Connection,
+    index: &Connection,
+    id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    file_text::validate_owner(&FileTextOwner::note(id))?;
+    let tx = nested_tx::begin(index).map_err(failed)?;
+    tx.execute("DELETE FROM fts_notes WHERE id = ?1", params![id])
+        .map_err(failed)?;
+    if let NoteRow::Live { title, tags } = note_row(data, id)? {
+        let content = note_content(data, &tx, id, now_ms)?;
+        tx.execute(
+            "INSERT INTO fts_notes (id, title, content, tags) VALUES (?1, ?2, ?3, ?4)",
+            params![id, title, content, tags.join(" ")],
+        )
+        .map_err(failed)?;
+    }
+    tx.commit().map_err(failed)
 }
 
 /// Projects one note's outgoing wiki links into `note_links` (N800).

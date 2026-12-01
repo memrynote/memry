@@ -94,6 +94,7 @@ The magnifier at the top of every main screen opens the same search over the who
 - Opening a note or a journal day from search opens Find with your query already in it and scrolls to the first match.
 - With an empty field, **Recent** lists the items you last opened from search, each with the query that found it. **Clear** empties the list. The list stays on this iPhone and does not sync.
 - Search keeps up with sync. A note edited on another device shows up in results that are already open once the change arrives. If the index could not be updated, a **Search may be out of date** row with **Retry** appears at the top.
+- Search finds the words inside the PDFs and images in your notes, journal days and Inbox captures, offline. See [Search scans offline](/user-guide/lens#search-scans-offline).
 
 ## Semantic Search
 

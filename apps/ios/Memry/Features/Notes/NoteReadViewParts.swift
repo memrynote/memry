@@ -164,6 +164,7 @@ struct NoteMissingNotice: View {
             Text("It may have been deleted, or this device has no record of it.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("note.missing")
     }
 }
 
@@ -251,6 +252,8 @@ struct NotePageLoad: ViewModifier {
                     }
                 }
                 await model.open()
+                // Opened to scan text into (#6120): the camera opens at the body's end.
+                await editor?.scanIfOpenedToScan(in: model.blocks) { await model.reload() }
                 reportOpen()
                 // After the body and its bindings are on screen, not before: the
                 // placeholders are what FR-045 asks to be visible first, and a

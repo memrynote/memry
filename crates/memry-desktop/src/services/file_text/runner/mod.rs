@@ -53,7 +53,7 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
-use memry_core::domain::file_text::{FileTextJob, OWN_FILE, TextSource};
+use memry_core::domain::file_text::{FileTextJob, FileTextOwner, OWN_FILE, TextSource};
 
 use super::PdfReader;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
@@ -193,10 +193,7 @@ fn attachment_kind(name: &str) -> Option<TextKind> {
 
 fn attachment(note_id: &str, name: &str) -> TextFile {
     TextFile {
-        of: TextSource {
-            note_id: note_id.to_owned(),
-            source: name.to_owned(),
-        },
+        of: TextSource::new(FileTextOwner::note(note_id), name),
         path: format!("{ATTACHMENTS_DIR}/{note_id}/{name}"),
         kind: attachment_kind(name).unwrap_or(TextKind::Image),
     }
@@ -205,13 +202,10 @@ fn attachment(note_id: &str, name: &str) -> TextFile {
 /// The file a job reads: the note's own (`note_path`, `note_type`) or an attachment of it.
 fn file_of(job: &FileTextJob, note_path: &str, note_type: &str) -> TextFile {
     if job.source != OWN_FILE {
-        return attachment(&job.note_id, &job.source);
+        return attachment(job.owner.id(), &job.source);
     }
     TextFile {
-        of: TextSource {
-            note_id: job.note_id.clone(),
-            source: OWN_FILE.to_owned(),
-        },
+        of: TextSource::new(job.owner.clone(), OWN_FILE.to_owned()),
         path: note_path.to_owned(),
         kind: match note_type {
             "image" => TextKind::Image,
@@ -377,7 +371,7 @@ impl FileTextRunner {
             .deps
             .vault
             .note_files()
-            .by_id(&job.note_id)
+            .by_id(job.owner.id())
             .map_err(text)?
         {
             // Electron's join to `note_cache` hid the jobs of a gone note (REVIEW-4618). The
@@ -385,7 +379,7 @@ impl FileTextRunner {
             None => self
                 .deps
                 .search
-                .delete_notes_file_text(vec![job.note_id.clone()])
+                .delete_notes_file_text(vec![job.owner.storage_key()])
                 .map_err(text)?,
             Some(note) => self.extract(&file_of(&job, &note.path, &note.file_type), &job)?,
         }
@@ -440,7 +434,7 @@ impl FileTextRunner {
         let job = self
             .deps
             .search
-            .file_text_job(file.of.clone())
+            .file_text_job(file.of.owner.clone(), file.of.source.clone())
             .map_err(text)?;
         Ok(job.is_some_and(|job| job.signature == signature))
     }
@@ -448,7 +442,7 @@ impl FileTextRunner {
     /// Checked between pages only once the note was flagged, which for an attachment is every
     /// edit of its note: only new bytes stop the read.
     fn rewritten_since(&self, file: &TextFile, signature: &str, path: &Path) -> bool {
-        if !self.lock().changed.contains(&file.of.note_id) {
+        if !self.lock().changed.contains(file.of.owner.id()) {
             return false;
         }
         file_signature(path).is_none_or(|current| current.signature != signature)

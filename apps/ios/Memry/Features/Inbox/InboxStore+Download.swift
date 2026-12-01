@@ -1,3 +1,4 @@
+import Foundation
 import MemryCore
 
 // #5644. The background Inbox pass takes the observed path whatever the
@@ -32,6 +33,7 @@ extension InboxStore {
                 // An upload in the pass reaches other devices only with a sync.
                 if pass.uploaded > 0 { requestSync?() }
                 inboxFilesDownloaded()
+                NotificationCenter.default.post(name: AttachmentOCRIndexer.attachmentLanded, object: nil)
             }
             fileDownloads[item.id] = nil
         } catch {

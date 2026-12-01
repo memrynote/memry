@@ -37,6 +37,19 @@ final class EditorFocusMemory {
     /// Seam for tests.
     var now: () -> Date = Date.init
     private var caret: Caret?
+    /// A note opened to scan text into (#6120): its page puts the caret at
+    /// the body's end and starts the camera there, and its title does not
+    /// take the caret first. Until a block takes the caret (`forget`), or
+    /// the page has tried the scan (`scanTried`).
+    private(set) var scanNoteId: String?
+
+    func scanTextOnOpen(_ noteId: String) {
+        scanNoteId = noteId
+    }
+
+    func scanTried(_ noteId: String) {
+        if scanNoteId == noteId { scanNoteId = nil }
+    }
 
     func remember(noteId: String, blockId: String, selection: NSRange, writes: Task<Void, Never>?) {
         caret = Caret(noteId: noteId, blockId: blockId, selection: selection, writes: writes, left: now())
@@ -58,14 +71,16 @@ final class EditorFocusMemory {
     }
 
     /// A new note's title takes the caret when it appears, unless one of the
-    /// note's blocks is about to take back the caret it had.
+    /// note's blocks is about to take back the caret it had, or to scan text.
     func titleMayAutofocus(_ noteId: String) -> Bool {
-        caret(in: noteId) == nil
+        caret(in: noteId) == nil && scanNoteId != noteId
     }
 
-    /// The caret went where the user put it: nothing is restored over it.
+    /// The caret went where the user put it: nothing is restored over it,
+    /// and no scan starts.
     func forget() {
         caret = nil
+        scanNoteId = nil
     }
 }
 

@@ -35,8 +35,14 @@ final class AuthStartup {
     /// stream must not be taken here; `ShellState` now owns the hub and hands
     /// this object only a `CoreEventEmitter`, so the rule is held by what this
     /// type can reach rather than by a comment.
-    private let emitter: CoreEventEmitter
-    private let executor = CoreExecutor.shared
+    let emitter: CoreEventEmitter
+    let executor = CoreExecutor.shared
+
+    /// #4934. Every vault this process opens, the shell's and a background
+    /// entry's, so one vault has one handle and one filler.
+    let vaultHandles: SharedVaultOpener
+    /// The restore in flight, which a second ``begin()`` waits for.
+    private var beginning: Task<Void, Never>?
 
     /// T152's dependency. **No longer a gap.**
     ///
@@ -86,7 +92,8 @@ final class AuthStartup {
     private var google: GoogleSignInFlow?
 
     private let transportConfiguration: URLSessionConfiguration
-    private let keychainItems: any KeychainItemStore
+    let keychainItems: any KeychainItemStore
+    let vaultFiles: VaultFiles
 
     /// - Parameters:
     ///   - emitter: the app root's hub emitter. **Required, with no default**:
@@ -98,6 +105,8 @@ final class AuthStartup {
     ///     passes the default.
     ///   - keychainItems: substitutes `SecItem*` **under** the real
     ///     `Keychain`. Production passes the default.
+    ///   - vaultFiles: the vault directories, for a test that must not touch
+    ///     the app's own. Production passes nothing.
     ///
     /// The last two exist so that the genuine launch path — this object, the
     /// real composition, the real seams — is what a test drives, rather than a
@@ -107,13 +116,29 @@ final class AuthStartup {
         emitter: CoreEventEmitter,
         keyMaterial: (any AccountKeyMaterialSource)? = nil,
         transportConfiguration: URLSessionConfiguration = URLSessionTransport.defaultConfiguration(),
-        keychainItems: any KeychainItemStore = SystemKeychainItemStore()
+        keychainItems: any KeychainItemStore = SystemKeychainItemStore(),
+        vaultFiles: VaultFiles? = nil
     ) {
         self.emitter = emitter
+        let vaultFiles = vaultFiles ?? VaultFiles(emitter: emitter)
+        self.vaultFiles = vaultFiles
         keyMaterialOverride = keyMaterial
         self.keyMaterial = keyMaterial
         self.transportConfiguration = transportConfiguration
         self.keychainItems = keychainItems
+        let secureStore = Keychain(emitter: emitter, items: keychainItems)
+        var inner: any VaultOpening = IdentityEnsuringOpener(
+            inner: CoreVaultOpener(files: vaultFiles, executor: .shared), secureStore: secureStore, executor: .shared
+        )
+        #if DEBUG
+        // `-MEMRY_WIDGET_FIXTURE YES` (#4921): the widget proofs' seeded vault.
+        // Invariant: it wraps the local opener UNDER #6108's SharedVaultOpener,
+        // never outside it; WidgetPlacementUITests.setUp fails without the seed.
+        if WidgetFixture.isRequested {
+            inner = WidgetFixtureOpener(inner: inner, secureStore: secureStore, executor: .shared)
+        }
+        #endif
+        vaultHandles = SharedVaultOpener(inner: inner, files: vaultFiles)
     }
 
     /// The unlock screen for a device the core reports as registered.
@@ -166,67 +191,6 @@ final class AuthStartup {
         )
     }
 
-    /// T155. The vault picker for an account that is unlocked.
-    ///
-    /// `nil` before the session exists, which is the same rule
-    /// ``unlockModel(for:)`` follows: no session, no account, nothing to list.
-    /// The opener is built here rather than inside the view model so that the
-    /// production graph — the real `VaultFiles`, the process's one executor,
-    /// the core's own registry read — is what the screen runs on.
-    ///
-    /// **T237.** The mint is what closes spec-defect 136. Without it the
-    /// screen opens a local database that nothing has ever filled and reports
-    /// "no notes" against an account holding ninety-four; with it, the browse
-    /// surface sits on the far side of `VaultSync.firstSync`.
-    func vaultModel(for state: AuthState) -> VaultSelectionViewModel? {
-        guard state == .registered, let session else { return nil }
-        let local = LocalVaultStore()
-        let secureStore = Keychain(emitter: emitter, items: keychainItems)
-        let content = coreSession.map { LocalVaultContent(files: VaultFiles(emitter: emitter), session: $0, executor: executor) }
-        return VaultSelectionViewModel(
-            // The free path's vault joins the account here, as a vault of its
-            // own, and stays listed and local while the account cannot take it.
-            registry: AttachingVaultRegistry(
-                inner: CoreVaultRegistry(session: session) { [emitter, keychainItems] in
-                    // A read that throws is a locked phone, and the list then
-                    // shows placeholders rather than failing.
-                    try? Keychain(emitter: emitter, items: keychainItems).get(key: .masterKey)
-                },
-                attach: LocalVaultAttach(session: session, store: local) { try await content?.isEmpty($0) ?? false }
-            ),
-            opener: IdentityEnsuringOpener(
-                inner: CoreVaultOpener(files: VaultFiles(emitter: emitter), executor: executor),
-                secureStore: secureStore,
-                executor: executor
-            ),
-            mint: coreSession.map {
-                LocalSeedingMint(inner: CoreVaultFillerMint(session: $0, executor: executor), store: local, executor: executor)
-            },
-            // Phase 3's writes: the core derives this device's identity from
-            // the signing key here, so a browse screen built without it can
-            // read the vault but never write to it.
-            secureStore: secureStore,
-            session: session,
-            syncable: { !local.isUnattached($0) }
-        )
-    }
-
-    /// The free path: the local vault, with no session, no filler and so no
-    /// sync pass or socket. Writes still need a device identity, which the
-    /// opener mints before the vault opens.
-    func localVaultModel() -> VaultSelectionViewModel {
-        let secureStore = Keychain(emitter: emitter, items: keychainItems)
-        return VaultSelectionViewModel(
-            registry: LocalVaultRegistry(store: LocalVaultStore()),
-            opener: IdentityEnsuringOpener(
-                inner: CoreVaultOpener(files: VaultFiles(emitter: emitter), executor: executor),
-                secureStore: secureStore,
-                executor: executor
-            ),
-            secureStore: secureStore
-        )
-    }
-
     /// Whether this device has nothing left to unlock — T155's half of the
     /// question T152 left open.
     ///
@@ -270,6 +234,8 @@ final class AuthStartup {
     private func sessionExpired() {
         guard let session, case let .ready(model) = phase, model.state == .registered else { return }
         Log.auth.notice("the session expired, sign-in is required")
+        // The shell drops its vault model on leaving `registered`.
+        vaultHandles.releaseAll()
         publish(session.state())
     }
 
@@ -280,8 +246,17 @@ final class AuthStartup {
         return await account.revocationDetected()
     }
 
+    /// Restores the session once. The shell's launch and a background entry
+    /// both call this, and a second caller waits for the first one's answer.
     func begin() async {
+        if let beginning { return await beginning.value }
         guard case .starting = phase else { return }
+        let beginning = Task { await resolve() }
+        self.beginning = beginning
+        await beginning.value
+    }
+
+    private func resolve() async {
         switch SyncEnvironment.current {
         case let .misconfigured(fault):
             let mapped = fault.userFacing
@@ -344,7 +319,7 @@ final class AuthStartup {
             account = AccountViewModel(
                 service: SignOutService(
                     session: session,
-                    content: VaultContentRemover(files: VaultFiles(emitter: emitter)) {
+                    content: VaultContentRemover(files: vaultFiles) {
                         // An unattached local vault survives the sign-out; an
                         // attached one is an account vault and goes with it.
                         let local = LocalVaultStore()
@@ -354,7 +329,12 @@ final class AuthStartup {
                     },
                     executor: executor
                 ),
-                publish: { [weak self] state in self?.publish(state) }
+                // A sign-out or a revocation: no vault handle outlives the
+                // content the wipe just removed.
+                publish: { [weak self] state in
+                    self?.vaultHandles.releaseAll()
+                    self?.publish(state)
+                }
             )
             let watched = RevocationWatch(session: session) { [weak self] in
                 await self?.sessionExpired()

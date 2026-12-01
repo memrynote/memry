@@ -31,9 +31,9 @@ pub(crate) mod desktop_records;
 pub mod embedding_input;
 #[cfg(feature = "markdown")]
 pub mod external_feed;
-// Desktop's attachment text; iOS reads no file text.
-#[cfg(feature = "markdown")]
 pub mod file_text;
+pub mod file_text_attachments;
+// Desktop's page and attachment reads of file text.
 #[cfg(feature = "markdown")]
 pub mod file_text_reads;
 // The desktop note fold cache; iOS folds no note.

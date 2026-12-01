@@ -355,9 +355,9 @@ fn assert_read_by_ocr<P: PdfReader>(f: &Ft<P>, rel: &str) -> String {
         .extracted_parts(of.clone(), Some(ExtractedTextMethod::Ocr))
         .unwrap();
     assert_eq!(ocr.into_iter().collect::<Vec<_>>(), [1], "{rel}");
-    let text = f.text(&of.note_id);
+    let text = f.text(of.owner.id());
     assert_eq!(text, FIXTURE_TEXT, "{rel}");
-    of.note_id
+    of.owner.id().to_owned()
 }
 
 #[test]
@@ -402,14 +402,14 @@ fn an_image_failed_without_ocr_is_read_by_the_next_version_with_ocr() {
         (job.status, job.error.as_deref(), job.app_version.as_str()),
         (FileTextJobStatus::Failed, Some("OCR unavailable"), "0.9.0")
     );
-    assert_eq!(f.text(&of.note_id), "");
+    assert_eq!(f.text(of.owner.id()), "");
 
     let data = tempfile::tempdir().unwrap();
     let f = f.restart(real_ocr(&worker, data.path()), "1.0.0");
     f.scanned();
-    assert_eq!(assert_read_by_ocr(&f, "scan.png"), of.note_id);
+    assert_eq!(assert_read_by_ocr(&f, "scan.png"), of.owner.id());
     assert_eq!(f.job(&of).unwrap().app_version, "1.0.0");
-    assert_eq!(f.found("Heron"), [of.note_id]);
+    assert_eq!(f.found("Heron"), [of.owner.id().to_owned()]);
 }
 
 /// Measurements for #3542 box 75, printed and never asserted (a timing bound is not a test, and

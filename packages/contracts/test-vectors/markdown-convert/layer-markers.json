@@ -4,7 +4,7 @@
     "oracle": "apps/desktop/scripts/markdown-oracle (Electron converter run in place; gray-matter 4.0.3, js-yaml 3.15.1)",
     "note": "Function-level cases of the marker layers of packages/shared (block-markers, block-colors, inline-colors, task-block, plain-checkbox, obsidian-tasks, link-card-marker).",
     "yamlJsonEncoding": "Numbers that JSON cannot carry are {\"$num\": \"NaN\"|\"Infinity\"|\"-Infinity\"|\"-0\"}, a Date is {\"$date\": ISO}, a Buffer is {\"$bin\": base64}, a map with a \"$\"-prefixed key is wrapped as {\"$map\": {...}}. Key order is Object.keys order.",
-    "caseCount": 3320
+    "caseCount": 3336
   },
   "cases": [
     {
@@ -99756,6 +99756,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -99792,6 +99793,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -99870,6 +99872,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -99906,6 +99909,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -100709,6 +100713,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -100727,6 +100732,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -100745,6 +100751,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -100781,6 +100788,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -100799,6 +100807,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -100817,6 +100826,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -100895,6 +100905,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -100912,6 +100923,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -100930,6 +100942,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -100968,6 +100981,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -100985,6 +100999,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -101003,6 +101018,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -101083,6 +101099,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101119,6 +101136,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101197,6 +101215,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101240,6 +101259,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101325,6 +101345,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101363,6 +101384,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101443,6 +101465,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101495,6 +101518,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101589,6 +101613,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101625,6 +101650,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101826,6 +101852,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -101878,6 +101905,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -108835,6 +108863,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -108871,6 +108900,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -108949,6 +108979,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -108997,6 +109028,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -109087,6 +109119,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -109123,6 +109156,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -109201,6 +109235,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -109219,6 +109254,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -109255,6 +109291,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -109273,6 +109310,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -109340,6 +109378,238 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
+          "- [ ] Old errand {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": false,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Old errand {canceled}",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0105",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdownNoSource",
+        "args": [
+          "- [ ] Old errand {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": false,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Old errand {canceled}",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0105",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.serializeTreesFromMarkdown",
+        "args": [
+          "- [ ] Old errand {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0105",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.scanTaskCheckboxStates",
+        "args": [
+          "- [ ] Old errand {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0105",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.stripTaskBlockSuffixes",
+        "args": [
+          "- [ ] Old errand {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": "- [ ] Old errand {canceled}"
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0106",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
+          "- [ ] Passport {check} {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": false,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Passport {check} {canceled}",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0106",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdownNoSource",
+        "args": [
+          "- [ ] Passport {check} {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": false,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Passport {check} {canceled}",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0106",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.serializeTreesFromMarkdown",
+        "args": [
+          "- [ ] Passport {check} {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0106",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.scanTaskCheckboxStates",
+        "args": [
+          "- [ ] Passport {check} {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0106",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.stripTaskBlockSuffixes",
+        "args": [
+          "- [ ] Passport {check} {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": "- [ ] Passport {check} {canceled}"
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0107",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
           "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n> [!info]\n> Heads up\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
@@ -109384,7 +109654,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0106",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0108",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -109428,7 +109698,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0106",
+      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0108",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdownNoSource",
@@ -109472,7 +109742,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0106",
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0108",
       "op": "fn",
       "input": {
         "fn": "taskBlock.serializeTreesFromMarkdown",
@@ -109490,7 +109760,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0106",
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0108",
       "op": "fn",
       "input": {
         "fn": "taskBlock.scanTaskCheckboxStates",
@@ -109509,7 +109779,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0106",
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0108",
       "op": "fn",
       "input": {
         "fn": "taskBlock.stripTaskBlockSuffixes",
@@ -109523,7 +109793,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0107",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0109",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -109557,7 +109827,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0108",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0110",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -109604,7 +109874,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0109",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0111",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -109651,7 +109921,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0110",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0112",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -109667,6 +109937,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -109703,7 +109974,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0110",
+      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0112",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdownNoSource",
@@ -109719,6 +109990,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -109755,7 +110027,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0110",
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0112",
       "op": "fn",
       "input": {
         "fn": "taskBlock.serializeTreesFromMarkdown",
@@ -109769,7 +110041,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0110",
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0112",
       "op": "fn",
       "input": {
         "fn": "taskBlock.scanTaskCheckboxStates",
@@ -109783,7 +110055,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0110",
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0112",
       "op": "fn",
       "input": {
         "fn": "taskBlock.stripTaskBlockSuffixes",
@@ -109797,7 +110069,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0111",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0113",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -109863,7 +110135,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0112",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0114",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -109928,12 +110200,12 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0113",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0115",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "```js\nconst a = 1\n```"
+          "```mermaid\ngraph TD  \n  A --> B\n```"
         ]
       },
       "expected": {
@@ -109941,14 +110213,12 @@
         "output": {
           "blocks": [
             {
-              "type": "codeBlock",
-              "props": {
-                "language": "js"
-              },
+              "type": "diagram",
+              "props": {},
               "content": [
                 {
                   "styles": {},
-                  "text": "const a = 1",
+                  "text": "graph TD  \n  A --> B",
                   "type": "text"
                 }
               ],
@@ -109960,12 +110230,12 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0114",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0116",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "![photo](<attachments/a b.png>)"
+          "1. ![photo.png](attachments/photo.png)"
         ]
       },
       "expected": {
@@ -109973,17 +110243,28 @@
         "output": {
           "blocks": [
             {
-              "type": "image",
+              "type": "numberedListItem",
               "props": {
                 "backgroundColor": "default",
-                "caption": "",
-                "name": "photo",
-                "showPreview": true,
                 "textAlignment": "left",
-                "url": "attachments/a b.png"
+                "textColor": "default"
               },
-              "content": null,
-              "children": []
+              "content": [],
+              "children": [
+                {
+                  "type": "image",
+                  "props": {
+                    "backgroundColor": "default",
+                    "caption": "",
+                    "name": "photo.png",
+                    "showPreview": true,
+                    "textAlignment": "left",
+                    "url": "attachments/photo.png"
+                  },
+                  "content": null,
+                  "children": []
+                }
+              ]
             }
           ],
           "didChange": false
@@ -109991,7 +110272,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0115",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0117",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110025,7 +110306,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0116",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0118",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110059,7 +110340,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0117",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0119",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110093,7 +110374,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0118",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0120",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110127,7 +110408,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0119",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0121",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110155,7 +110436,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0120",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0122",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110205,7 +110486,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0121",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0123",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110316,7 +110597,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0122",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0124",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110362,7 +110643,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0123",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0125",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110390,7 +110671,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0124",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0126",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110424,7 +110705,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0125",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0127",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110460,12 +110741,12 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0126",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0128",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "**[a *b*](https://e.com) c**"
+          "**`a` x `c`**"
         ]
       },
       "expected": {
@@ -110481,31 +110762,24 @@
               },
               "content": [
                 {
-                  "content": [
-                    {
-                      "styles": {
-                        "bold": true
-                      },
-                      "text": "a ",
-                      "type": "text"
-                    },
-                    {
-                      "styles": {
-                        "bold": true,
-                        "italic": true
-                      },
-                      "text": "b",
-                      "type": "text"
-                    }
-                  ],
-                  "href": "https://e.com",
-                  "type": "link"
+                  "styles": {
+                    "code": true
+                  },
+                  "text": "a",
+                  "type": "text"
                 },
                 {
                   "styles": {
                     "bold": true
                   },
-                  "text": " c",
+                  "text": " x ",
+                  "type": "text"
+                },
+                {
+                  "styles": {
+                    "code": true
+                  },
+                  "text": "c",
                   "type": "text"
                 }
               ],
@@ -110517,7 +110791,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0127",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0129",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -110558,194 +110832,12 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0128",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
-          "- [ ] a  \n  b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "checkListItem",
-              "props": {
-                "backgroundColor": "default",
-                "checked": false,
-                "plain": false,
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "a",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "b",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0128",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdownNoSource",
-        "args": [
-          "- [ ] a  \n  b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "checkListItem",
-              "props": {
-                "backgroundColor": "default",
-                "checked": false,
-                "plain": false,
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "a",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "b",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0128",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.serializeTreesFromMarkdown",
-        "args": [
-          "- [ ] a  \n  b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": []
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0128",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.scanTaskCheckboxStates",
-        "args": [
-          "- [ ] a  \n  b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": []
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0128",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.stripTaskBlockSuffixes",
-        "args": [
-          "- [ ] a  \n  b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": "- [ ] a  \n  b"
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0129",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
-          "[`a`](u)"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {
-                    "code": true
-                  },
-                  "text": "a",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
       "id": "task-block/fn/task-block-normalize-from-markdown-src-0130",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "- [ ] [a\nb](u)"
+          "- [ ] a  \n  b"
         ]
       },
       "expected": {
@@ -110756,6 +110848,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -110764,7 +110857,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "[a",
+                  "text": "a",
                   "type": "text"
                 }
               ],
@@ -110780,7 +110873,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "b](u)",
+                  "text": "b",
                   "type": "text"
                 }
               ],
@@ -110797,6 +110890,148 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdownNoSource",
         "args": [
+          "- [ ] a  \n  b"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": false,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "a",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "b",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0130",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.serializeTreesFromMarkdown",
+        "args": [
+          "- [ ] a  \n  b"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0130",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.scanTaskCheckboxStates",
+        "args": [
+          "- [ ] a  \n  b"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0130",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.stripTaskBlockSuffixes",
+        "args": [
+          "- [ ] a  \n  b"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": "- [ ] a  \n  b"
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0131",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
+          "[**a**  \nb](u)"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "content": [
+                    {
+                      "styles": {
+                        "bold": true
+                      },
+                      "text": "a\n",
+                      "type": "text"
+                    },
+                    {
+                      "styles": {},
+                      "text": " b",
+                      "type": "text"
+                    }
+                  ],
+                  "href": "u",
+                  "type": "link"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0132",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
           "- [ ] [a\nb](u)"
         ]
       },
@@ -110808,6 +111043,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -110844,7 +111080,60 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0130",
+      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0132",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdownNoSource",
+        "args": [
+          "- [ ] [a\nb](u)"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": false,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "[a",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "b](u)",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0132",
       "op": "fn",
       "input": {
         "fn": "taskBlock.serializeTreesFromMarkdown",
@@ -110858,7 +111147,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0130",
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0132",
       "op": "fn",
       "input": {
         "fn": "taskBlock.scanTaskCheckboxStates",
@@ -110872,7 +111161,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0130",
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0132",
       "op": "fn",
       "input": {
         "fn": "taskBlock.stripTaskBlockSuffixes",
@@ -110886,12 +111175,12 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0131",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0133",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "[a](<u (y)>)"
+          "[a](u (t))"
         ]
       },
       "expected": {
@@ -110914,7 +111203,7 @@
                       "type": "text"
                     }
                   ],
-                  "href": "u (y)",
+                  "href": "u",
                   "type": "link"
                 }
               ],
@@ -110926,7 +111215,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0132",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0134",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -111009,7 +111298,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0133",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0135",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -111092,7 +111381,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0134",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0136",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -111168,7 +111457,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0135",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0137",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -111279,7 +111568,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0136",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0138",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -111355,7 +111644,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0137",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0139",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -111460,7 +111749,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0138",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0140",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -111536,7 +111825,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0139",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0141",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -111612,332 +111901,12 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0140",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
-          "- [ ]\n- [x]\n- b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "bulletListItem",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "[ ]",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "bulletListItem",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "[x]",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "bulletListItem",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "b",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0140",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdownNoSource",
-        "args": [
-          "- [ ]\n- [x]\n- b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "bulletListItem",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "[ ]",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "bulletListItem",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "[x]",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "bulletListItem",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "b",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0140",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.serializeTreesFromMarkdown",
-        "args": [
-          "- [ ]\n- [x]\n- b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": []
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0140",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.scanTaskCheckboxStates",
-        "args": [
-          "- [ ]\n- [x]\n- b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": []
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0140",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.stripTaskBlockSuffixes",
-        "args": [
-          "- [ ]\n- [x]\n- b"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": "- [ ]\n- [x]\n- b"
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0141",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
-          "# H\n- [ ]"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "heading",
-              "props": {
-                "backgroundColor": "default",
-                "isToggleable": false,
-                "level": 1,
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "H",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "bulletListItem",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "[ ]",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0141",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdownNoSource",
-        "args": [
-          "# H\n- [ ]"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "heading",
-              "props": {
-                "backgroundColor": "default",
-                "isToggleable": false,
-                "level": 1,
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "H",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "bulletListItem",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "[ ]",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0141",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.serializeTreesFromMarkdown",
-        "args": [
-          "# H\n- [ ]"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": []
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0141",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.scanTaskCheckboxStates",
-        "args": [
-          "# H\n- [ ]"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": []
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0141",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.stripTaskBlockSuffixes",
-        "args": [
-          "# H\n- [ ]"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": "# H\n- [ ]"
-      }
-    },
-    {
       "id": "task-block/fn/task-block-normalize-from-markdown-src-0142",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "one\n- [x]"
+          "- [ ]\n- [x]\n- b"
         ]
       },
       "expected": {
@@ -111945,7 +111914,7 @@
         "output": {
           "blocks": [
             {
-              "type": "paragraph",
+              "type": "bulletListItem",
               "props": {
                 "backgroundColor": "default",
                 "textAlignment": "left",
@@ -111954,7 +111923,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "one",
+                  "text": "[ ]",
                   "type": "text"
                 }
               ],
@@ -111971,6 +111940,22 @@
                 {
                   "styles": {},
                   "text": "[x]",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "b",
                   "type": "text"
                 }
               ],
@@ -111987,7 +111972,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdownNoSource",
         "args": [
-          "one\n- [x]"
+          "- [ ]\n- [x]\n- b"
         ]
       },
       "expected": {
@@ -111995,7 +111980,7 @@
         "output": {
           "blocks": [
             {
-              "type": "paragraph",
+              "type": "bulletListItem",
               "props": {
                 "backgroundColor": "default",
                 "textAlignment": "left",
@@ -112004,7 +111989,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "one",
+                  "text": "[ ]",
                   "type": "text"
                 }
               ],
@@ -112025,6 +112010,22 @@
                 }
               ],
               "children": []
+            },
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "b",
+                  "type": "text"
+                }
+              ],
+              "children": []
             }
           ],
           "didChange": false
@@ -112037,7 +112038,7 @@
       "input": {
         "fn": "taskBlock.serializeTreesFromMarkdown",
         "args": [
-          "one\n- [x]"
+          "- [ ]\n- [x]\n- b"
         ]
       },
       "expected": {
@@ -112051,7 +112052,7 @@
       "input": {
         "fn": "taskBlock.scanTaskCheckboxStates",
         "args": [
-          "one\n- [x]"
+          "- [ ]\n- [x]\n- b"
         ]
       },
       "expected": {
@@ -112065,12 +112066,12 @@
       "input": {
         "fn": "taskBlock.stripTaskBlockSuffixes",
         "args": [
-          "one\n- [x]"
+          "- [ ]\n- [x]\n- b"
         ]
       },
       "expected": {
         "status": "ok",
-        "output": "one\n- [x]"
+        "output": "- [ ]\n- [x]\n- b"
       }
     },
     {
@@ -112079,7 +112080,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "> q\n- [ ]"
+          "# H\n- [ ]"
         ]
       },
       "expected": {
@@ -112087,15 +112088,18 @@
         "output": {
           "blocks": [
             {
-              "type": "quote",
+              "type": "heading",
               "props": {
                 "backgroundColor": "default",
+                "isToggleable": false,
+                "level": 1,
+                "textAlignment": "left",
                 "textColor": "default"
               },
               "content": [
                 {
                   "styles": {},
-                  "text": "q",
+                  "text": "H",
                   "type": "text"
                 }
               ],
@@ -112128,6 +112132,242 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdownNoSource",
         "args": [
+          "# H\n- [ ]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "heading",
+              "props": {
+                "backgroundColor": "default",
+                "isToggleable": false,
+                "level": 1,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "H",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "[ ]",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0143",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.serializeTreesFromMarkdown",
+        "args": [
+          "# H\n- [ ]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0143",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.scanTaskCheckboxStates",
+        "args": [
+          "# H\n- [ ]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0143",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.stripTaskBlockSuffixes",
+        "args": [
+          "# H\n- [ ]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": "# H\n- [ ]"
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0144",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
+          "one\n- [x]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "one",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "[x]",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0144",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdownNoSource",
+        "args": [
+          "one\n- [x]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "one",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "[x]",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0144",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.serializeTreesFromMarkdown",
+        "args": [
+          "one\n- [x]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0144",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.scanTaskCheckboxStates",
+        "args": [
+          "one\n- [x]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0144",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.stripTaskBlockSuffixes",
+        "args": [
+          "one\n- [x]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": "one\n- [x]"
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0145",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
           "> q\n- [ ]"
         ]
       },
@@ -112172,7 +112412,56 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0143",
+      "id": "task-block/fn/task-block-normalize-from-markdown-no-source-src-0145",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdownNoSource",
+        "args": [
+          "> q\n- [ ]"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "quote",
+              "props": {
+                "backgroundColor": "default",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "q",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "[ ]",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-serialize-trees-from-markdown-src-0145",
       "op": "fn",
       "input": {
         "fn": "taskBlock.serializeTreesFromMarkdown",
@@ -112186,7 +112475,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0143",
+      "id": "task-block/fn/task-block-scan-task-checkbox-states-src-0145",
       "op": "fn",
       "input": {
         "fn": "taskBlock.scanTaskCheckboxStates",
@@ -112200,7 +112489,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0143",
+      "id": "task-block/fn/task-block-strip-task-block-suffixes-src-0145",
       "op": "fn",
       "input": {
         "fn": "taskBlock.stripTaskBlockSuffixes",
@@ -112214,7 +112503,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0144",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0146",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -112284,7 +112573,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0145",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0147",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -112332,7 +112621,53 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0146",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0148",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
+          "a `c``c` d"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "a ",
+                  "type": "text"
+                },
+                {
+                  "styles": {
+                    "code": true
+                  },
+                  "text": "c``c",
+                  "type": "text"
+                },
+                {
+                  "styles": {},
+                  "text": " d",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0149",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -112410,7 +112745,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0147",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0150",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -112444,7 +112779,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0148",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0151",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -112493,7 +112828,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0149",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0152",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -112527,7 +112862,7 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0150",
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0153",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
@@ -112577,114 +112912,12 @@
       }
     },
     {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0151",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
-          "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%27za%20)) tail."
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%27za%20)) tail.",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0152",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
-          "Fuzz ((date:eyJhbmNob3JJZCI6In7;MTlfMD4xXz8iLCJkYXRlSVNPIjoiMjAyNi0wOC0xNFQwOTowMDowMC4wMDBaIiwiaGFzVGltZSI6ZmFsc2UsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiYXQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail."
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "Fuzz ((date:eyJhbmNob3JJZCI6In7;MTlfMD4xXz8iLCJkYXRlSVNPIjoiMjAyNi0wOC0xNFQwOTowMDowMC4wMDBaIiwiaGFzVGltZSI6ZmFsc2UsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiYXQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail.",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0153",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
-          "Fuzz ((date:eyJhbmNob3JJZCI6ImIwYj8tJjwm;zAtIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiMWQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail."
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "Fuzz ((date:eyJhbmNob3JJZCI6ImIwYj8tJjwm;zAtIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiMWQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail.",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
       "id": "task-block/fn/task-block-normalize-from-markdown-src-0154",
       "op": "fn",
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "> [!todo]\n> z.bb!1a!09日日1;\n> ;c9日c0,日 c\n> 1? é,99é0?:z;"
+          "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2Fac9bbcb%25z1)) tail."
         ]
       },
       "expected": {
@@ -112692,15 +112925,16 @@
         "output": {
           "blocks": [
             {
-              "type": "quote",
+              "type": "paragraph",
               "props": {
                 "backgroundColor": "default",
+                "textAlignment": "left",
                 "textColor": "default"
               },
               "content": [
                 {
                   "styles": {},
-                  "text": "[!todo]\n z.bb!1a!09日日1;\n ;c9日c0,日 c\n 1? é,99é0?:z;",
+                  "text": "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2Fac9bbcb%25z1)) tail.",
                   "type": "text"
                 }
               ],
@@ -112717,7 +112951,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "$$\ny9+a0}09_&_a{_0}^\n^9=&91}=1_{azc\n^x\\bb-za-z1& 0+\\+x1 xy}\n$$"
+          "Fuzz ((date:eyJhbmNob3JJZCI6IiY,,yIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjpmYWxzZSwiZGF0ZUZvcm1hdCI6ImZ1bGwiLCJyZW1pbmQiOiIxZCIsInRpbWVGb3JtYXQiOiJzeXN0ZW0ifQ)) tail."
         ]
       },
       "expected": {
@@ -112734,31 +112968,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "$$\n y9+a0}09",
-                  "type": "text"
-                },
-                {
-                  "styles": {
-                    "italic": true
-                  },
-                  "text": "&",
-                  "type": "text"
-                },
-                {
-                  "styles": {},
-                  "text": "a{",
-                  "type": "text"
-                },
-                {
-                  "styles": {
-                    "italic": true
-                  },
-                  "text": "0}^\n ^9=&91}=1",
-                  "type": "text"
-                },
-                {
-                  "styles": {},
-                  "text": "{azc\n ^x\\bb-za-z1& 0++x1 xy}\n $$",
+                  "text": "Fuzz ((date:eyJhbmNob3JJZCI6IiY,,yIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjpmYWxzZSwiZGF0ZUZvcm1hdCI6ImZ1bGwiLCJyZW1pbmQiOiIxZCIsInRpbWVGb3JtYXQiOiJzeXN0ZW0ifQ)) tail.",
                   "type": "text"
                 }
               ],
@@ -112775,7 +112985,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "<details data-memry-toggle open>\n<summary>?</summary>\n\n```ts\nconst x = 30\n```\n\n</details>"
+          "Fuzz ((date:eyJhbmNob3JJZCI6IvthMTz7LT8t;3ox;y0tYyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoiZnVsbCIsInJlbWluZCI6IjF3IiwidGltZUZvcm1hdCI6InN5c3RlbSJ9)) tail."
         ]
       },
       "expected": {
@@ -112792,21 +113002,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "?",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "codeBlock",
-              "props": {
-                "language": "ts"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "const x = 30",
+                  "text": "Fuzz ((date:eyJhbmNob3JJZCI6IvthMTz7LT8t;3ox;y0tYyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoiZnVsbCIsInJlbWluZCI6IjF3IiwidGltZUZvcm1hdCI6InN5c3RlbSJ9)) tail.",
                   "type": "text"
                 }
               ],
@@ -112823,7 +113019,40 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "..1,,!:: ((mention:https%3A%2F%2Ffuzz.example%2F90%2900%20a%20c191)) 1,?ca日0?ba;b\n\n\n0bz.zz a b?.日b9z., ((date:eyJhbmNob3JJZCI6Ij4xXzz7MCIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))\n\n\n?:; b!! ((date:eyJhbmNob3JJZCI6Ijl,evsxPyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))"
+          "> [!info]\n> bc9a;b;;z\n> ?a1,19;é;"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "quote",
+              "props": {
+                "backgroundColor": "default",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "[!info]\n bc9a;b;;z\n ?a1,19;é;",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0158",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
+          "$$\nb +az0}xz\n$$"
         ]
       },
       "expected": {
@@ -112840,7 +113069,135 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "..1,,!:: ((mention:https%3A%2F%2Ffuzz.example%2F90%2900%20a%20c191)) 1,?ca日0?ba;b",
+                  "text": "$$\n b +az0}xz\n $$",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0159",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
+          "<details data-memry-toggle>\n<summary>9b1?</summary>\n\n```ts\nconst x = 49\n```\n\n</details>"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "9b1?",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "ts"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "const x = 49",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0160",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
+          "- 1,!c? !?\n- bbbz日!..!1ééz1:0b?a\n\n\n> [!example]\n> b日9z;日01\n> é日;,?;cbé.z,!0c ,bé\n> ,\n\n\n> [!quote]\n> c,;é1c 日\n> ;!b!b!\n> ?c1é?;é é:::?z;90\n\n\n0 ((date:eyJhbmNob3JJZCI6In5,;19,PyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "1,!c? !?",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "bbbz日!..!1ééz1:0b?a",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "quote",
+              "props": {
+                "backgroundColor": "default",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "[!example]\n b日9z;日01\n é日;,?;cbé.z,!0c ,bé\n ,",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "quote",
+              "props": {
+                "backgroundColor": "default",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "[!quote]\n c,;é1c 日\n ;!b!b!\n ?c1é?;é é:::?z;90",
                   "type": "text"
                 }
               ],
@@ -112856,23 +113213,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "0bz.zz a b?.日b9z., ((date:eyJhbmNob3JJZCI6Ij4xXzz7MCIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "?:; b!! ((date:eyJhbmNob3JJZCI6Ijl,evsxPyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))",
+                  "text": "0 ((date:eyJhbmNob3JJZCI6In5,;19,PyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))",
                   "type": "text"
                 }
               ],
@@ -113803,6 +114144,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": false,
                   "textAlignment": "left",
@@ -113825,6 +114167,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -113861,6 +114204,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": false,
                   "textAlignment": "left",
@@ -113883,6 +114227,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -114249,6 +114594,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114267,6 +114613,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114285,6 +114632,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": true,
                   "plain": true,
                   "textAlignment": "left",
@@ -114307,6 +114655,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -114330,6 +114679,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -114353,6 +114703,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": true,
                 "textAlignment": "left",
@@ -114394,6 +114745,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114411,6 +114763,7 @@
                     "type": "checkListItem",
                     "props": {
                       "backgroundColor": "default",
+                      "canceled": false,
                       "checked": false,
                       "plain": true,
                       "textAlignment": "left",
@@ -114429,6 +114782,7 @@
                     "type": "checkListItem",
                     "props": {
                       "backgroundColor": "default",
+                      "canceled": false,
                       "checked": false,
                       "plain": false,
                       "textAlignment": "left",
@@ -114453,6 +114807,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -114475,6 +114830,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": true,
                     "textAlignment": "left",
@@ -114498,6 +114854,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -114536,6 +114893,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114552,6 +114910,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -114588,6 +114947,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114612,6 +114972,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -114655,6 +115016,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114679,6 +115041,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -114722,6 +115085,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114755,6 +115119,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -114807,6 +115172,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114829,6 +115195,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -114928,6 +115295,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -114966,6 +115334,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -118019,6 +118388,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -118041,6 +118411,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -118082,6 +118453,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": true,
                   "plain": true,
                   "textAlignment": "left",
@@ -118116,6 +118488,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": true,
                 "textAlignment": "left",
@@ -118169,6 +118542,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -118185,6 +118559,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -118221,6 +118596,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": true,
                   "textAlignment": "left",
@@ -118239,6 +118615,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": false,
                   "textAlignment": "left",
@@ -118261,6 +118638,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": true,
                 "textAlignment": "left",
@@ -118284,6 +118662,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -118303,7 +118682,137 @@
       }
     },
     {
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0105",
+      "op": "fn",
+      "input": {
+        "fn": "plainCheckbox.pipelineFromMarkdown",
+        "args": [
+          "- [ ] Old errand {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "plain": {
+            "blocks": [
+              {
+                "type": "checkListItem",
+                "props": {
+                  "backgroundColor": "default",
+                  "canceled": true,
+                  "checked": false,
+                  "plain": false,
+                  "textAlignment": "left",
+                  "textColor": "default"
+                },
+                "content": [
+                  {
+                    "styles": {},
+                    "text": "Old errand",
+                    "type": "text"
+                  }
+                ],
+                "children": []
+              }
+            ],
+            "didChange": true
+          },
+          "withMarkers": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": true,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Old errand",
+                  "type": "text"
+                },
+                {
+                  "type": "text",
+                  "text": " {canceled}",
+                  "styles": {}
+                }
+              ],
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0106",
+      "op": "fn",
+      "input": {
+        "fn": "plainCheckbox.pipelineFromMarkdown",
+        "args": [
+          "- [ ] Passport {check} {canceled}"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "plain": {
+            "blocks": [
+              {
+                "type": "checkListItem",
+                "props": {
+                  "backgroundColor": "default",
+                  "canceled": true,
+                  "checked": false,
+                  "plain": true,
+                  "textAlignment": "left",
+                  "textColor": "default"
+                },
+                "content": [
+                  {
+                    "styles": {},
+                    "text": "Passport",
+                    "type": "text"
+                  }
+                ],
+                "children": []
+              }
+            ],
+            "didChange": true
+          },
+          "withMarkers": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": true,
+                "checked": false,
+                "plain": true,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Passport",
+                  "type": "text"
+                },
+                {
+                  "type": "text",
+                  "text": " {check} {canceled}",
+                  "styles": {}
+                }
+              ],
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0108",
       "op": "fn",
       "input": {
         "fn": "plainCheckbox.pipelineFromMarkdown",
@@ -118377,7 +118886,7 @@
       }
     },
     {
-      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0110",
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0112",
       "op": "fn",
       "input": {
         "fn": "plainCheckbox.pipelineFromMarkdown",
@@ -118394,6 +118903,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": false,
                   "textAlignment": "left",
@@ -118432,6 +118942,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -118467,7 +118978,7 @@
       }
     },
     {
-      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0128",
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0130",
       "op": "fn",
       "input": {
         "fn": "plainCheckbox.pipelineFromMarkdown",
@@ -118484,6 +118995,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": false,
                   "textAlignment": "left",
@@ -118522,6 +119034,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -118557,7 +119070,7 @@
       }
     },
     {
-      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0130",
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0132",
       "op": "fn",
       "input": {
         "fn": "plainCheckbox.pipelineFromMarkdown",
@@ -118574,6 +119087,7 @@
                 "type": "checkListItem",
                 "props": {
                   "backgroundColor": "default",
+                  "canceled": false,
                   "checked": false,
                   "plain": false,
                   "textAlignment": "left",
@@ -118612,6 +119126,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -118647,7 +119162,7 @@
       }
     },
     {
-      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0140",
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0142",
       "op": "fn",
       "input": {
         "fn": "plainCheckbox.pipelineFromMarkdown",
@@ -118765,7 +119280,7 @@
       }
     },
     {
-      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0141",
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0143",
       "op": "fn",
       "input": {
         "fn": "plainCheckbox.pipelineFromMarkdown",
@@ -118855,7 +119370,7 @@
       }
     },
     {
-      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0142",
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0144",
       "op": "fn",
       "input": {
         "fn": "plainCheckbox.pipelineFromMarkdown",
@@ -118941,7 +119456,7 @@
       }
     },
     {
-      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0143",
+      "id": "plain-checkbox/fn/plain-checkbox-pipeline-from-markdown-src-0145",
       "op": "fn",
       "input": {
         "fn": "plainCheckbox.pipelineFromMarkdown",
@@ -119045,6 +119560,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119065,6 +119581,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119136,6 +119653,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -119154,6 +119672,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119174,6 +119693,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -119192,6 +119712,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119263,6 +119784,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119290,6 +119812,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119368,6 +119891,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119400,6 +119924,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119483,6 +120008,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119503,6 +120029,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119574,6 +120101,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119591,6 +120119,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -119608,6 +120137,7 @@
                       "type": "checkListItem",
                       "props": {
                         "backgroundColor": "default",
+                        "canceled": false,
                         "checked": false,
                         "plain": false,
                         "textAlignment": "left",
@@ -119632,6 +120162,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119649,6 +120180,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -119666,6 +120198,7 @@
                       "type": "checkListItem",
                       "props": {
                         "backgroundColor": "default",
+                        "canceled": false,
                         "checked": false,
                         "plain": false,
                         "textAlignment": "left",
@@ -119741,6 +120274,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119758,6 +120292,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -119776,6 +120311,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -119793,6 +120329,7 @@
                       "type": "checkListItem",
                       "props": {
                         "backgroundColor": "default",
+                        "canceled": false,
                         "checked": false,
                         "plain": false,
                         "textAlignment": "left",
@@ -119817,6 +120354,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119834,6 +120372,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -119852,6 +120391,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -119869,6 +120409,7 @@
                       "type": "checkListItem",
                       "props": {
                         "backgroundColor": "default",
+                        "canceled": false,
                         "checked": false,
                         "plain": false,
                         "textAlignment": "left",
@@ -119944,6 +120485,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -119961,6 +120503,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -119979,6 +120522,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -120001,6 +120545,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120018,6 +120563,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -120036,6 +120582,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -120109,6 +120656,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120127,6 +120675,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120144,6 +120693,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -120166,6 +120716,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120184,6 +120735,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120201,6 +120753,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -120274,6 +120827,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120308,6 +120862,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120328,6 +120883,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120362,6 +120918,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120448,6 +121005,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -120485,6 +121043,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -120558,6 +121117,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120578,6 +121138,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120649,6 +121210,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120667,6 +121229,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -120687,6 +121250,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120705,6 +121269,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -120776,6 +121341,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120796,6 +121362,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120867,6 +121434,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120887,6 +121455,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120958,6 +121527,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -120978,6 +121548,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121049,6 +121620,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121081,6 +121653,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121101,6 +121674,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121133,6 +121707,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121204,6 +121779,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121224,6 +121800,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121295,6 +121872,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121315,6 +121893,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121471,6 +122050,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121491,6 +122071,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121562,6 +122143,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121580,6 +122162,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121600,6 +122183,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121618,6 +122202,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121689,6 +122274,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121707,6 +122293,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121725,6 +122312,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -121745,6 +122333,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121763,6 +122352,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121781,6 +122371,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -121852,6 +122443,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121869,6 +122461,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -121887,6 +122480,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -121909,6 +122503,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -121926,6 +122521,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -121944,6 +122540,7 @@
                   "type": "checkListItem",
                   "props": {
                     "backgroundColor": "default",
+                    "canceled": false,
                     "checked": false,
                     "plain": false,
                     "textAlignment": "left",
@@ -122017,6 +122614,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122037,6 +122635,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122108,6 +122707,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122135,6 +122735,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122213,6 +122814,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122235,6 +122837,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122308,6 +122911,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122344,6 +122948,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122431,6 +123036,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122451,6 +123057,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122522,6 +123129,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122542,6 +123150,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122629,6 +123238,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -122665,6 +123275,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -127112,6 +127723,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -127144,6 +127756,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -128706,7 +129319,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n> [!info]\n> Heads up\n\n<!-- memry:block-nesting-level=0 -->"
+          "- [ ] Old errand {canceled}"
         ]
       },
       "expected": {
@@ -128720,7 +129333,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n- [ ] a task {task:t1}\n\n<!-- memry:block-nesting-level=0 -->"
+          "- [ ] Passport {check} {canceled}"
         ]
       },
       "expected": {
@@ -128734,7 +129347,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n<!-- file:{\"url\":\"memry-file://local/v/a/x.pdf\",\"name\":\"x.pdf\",\"size\":1234,\"mimeType\":\"application/pdf\"} -->\n\n<!-- memry:block-nesting-level=0 -->"
+          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n> [!info]\n> Heads up\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -128748,7 +129361,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n![embed](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\n<!-- memry:block-nesting-level=0 -->"
+          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n- [ ] a task {task:t1}\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -128762,7 +129375,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n![bookmark](https://example.com/a)\n\n<!-- memry:block-nesting-level=0 -->"
+          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n<!-- file:{\"url\":\"memry-file://local/v/a/x.pdf\",\"name\":\"x.pdf\",\"size\":1234,\"mimeType\":\"application/pdf\"} -->\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -128776,7 +129389,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- [ ] t\n\n  $$\n  x\n  $$"
+          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n![embed](https://www.youtube.com/watch?v=dQw4w9WgXcQ)\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -128790,7 +129403,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n$$\nx\n$$\n\npara\n\n<!-- memry:block-nesting-level=0 -->"
+          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n![bookmark](https://example.com/a)\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -128804,7 +129417,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n> [!info]\n> c\n\n- sub\n\n<!-- memry:block-nesting-level=0 -->"
+          "- [ ] t\n\n  $$\n  x\n  $$"
         ]
       },
       "expected": {
@@ -128818,7 +129431,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "```js\nconst a = 1\n```"
+          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n$$\nx\n$$\n\npara\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -128832,7 +129445,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "![photo](<attachments/a b.png>)"
+          "- parent\n\n<!-- memry:block-nesting-level=1 -->\n\n> [!info]\n> c\n\n- sub\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -128846,7 +129459,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<!-- hidden [[Alpha]] -->\n\nText"
+          "```mermaid\ngraph TD  \n  A --> B\n```"
         ]
       },
       "expected": {
@@ -128860,7 +129473,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<!-- hidden [[Alpha]] -->\n# Heading"
+          "1. ![photo.png](attachments/photo.png)"
         ]
       },
       "expected": {
@@ -128874,7 +129487,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Line to edit.\n<!-- under it [[Gamma]] -->"
+          "<!-- hidden [[Alpha]] -->\n\nText"
         ]
       },
       "expected": {
@@ -128888,7 +129501,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Before <!-- inline [[Delta]] --> after"
+          "<!-- hidden [[Alpha]] -->\n# Heading"
         ]
       },
       "expected": {
@@ -128902,7 +129515,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<!--\nDraft [[Epsilon]]\n\n## Inside\n\n```js\nconst x = 1\n```\n-->\n\nText"
+          "Line to edit.\n<!-- under it [[Gamma]] -->"
         ]
       },
       "expected": {
@@ -128916,7 +129529,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- item <!-- li -->\n- two"
+          "Before <!-- inline [[Delta]] --> after"
         ]
       },
       "expected": {
@@ -128930,7 +129543,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| a             | b |\n| ------------- | - |\n| 1 <!-- td --> | 2 |"
+          "<!--\nDraft [[Epsilon]]\n\n## Inside\n\n```js\nconst x = 1\n```\n-->\n\nText"
         ]
       },
       "expected": {
@@ -128944,7 +129557,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Use `<!-- x -->` here."
+          "- item <!-- li -->\n- two"
         ]
       },
       "expected": {
@@ -128958,7 +129571,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<!-- never closes\nmore [[F]]"
+          "| a             | b |\n| ------------- | - |\n| 1 <!-- td --> | 2 |"
         ]
       },
       "expected": {
@@ -128972,7 +129585,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Top\n\n<!-- open\n\n# Heading"
+          "Use `<!-- x -->` here."
         ]
       },
       "expected": {
@@ -128986,7 +129599,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "**a <!-- b [[Alpha]] --> c**"
+          "<!-- never closes\nmore [[F]]"
         ]
       },
       "expected": {
@@ -129000,7 +129613,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "**[a *b*](https://e.com) c**"
+          "Top\n\n<!-- open\n\n# Heading"
         ]
       },
       "expected": {
@@ -129014,7 +129627,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "**a**<br><!-- b --> c"
+          "**a <!-- b [[Alpha]] --> c**"
         ]
       },
       "expected": {
@@ -129028,7 +129641,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- [ ] a  \n  b"
+          "**`a` x `c`**"
         ]
       },
       "expected": {
@@ -129042,7 +129655,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "[`a`](u)"
+          "**a**<br><!-- b --> c"
         ]
       },
       "expected": {
@@ -129056,7 +129669,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- [ ] [a\nb](u)"
+          "- [ ] a  \n  b"
         ]
       },
       "expected": {
@@ -129070,7 +129683,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "[a](<u (y)>)"
+          "[**a**  \nb](u)"
         ]
       },
       "expected": {
@@ -129084,7 +129697,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| h        |\n| -------- |\n| `a  b` c |"
+          "- [ ] [a\nb](u)"
         ]
       },
       "expected": {
@@ -129098,7 +129711,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| h      |\n| ------ |\n| `x ` b |"
+          "[a](u (t))"
         ]
       },
       "expected": {
@@ -129112,7 +129725,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| --- |\n|---|\n| 1 | 2 |"
+          "| h        |\n| -------- |\n| `a  b` c |"
         ]
       },
       "expected": {
@@ -129126,7 +129739,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| a              | b |\n| -------------- | - |\n| <!-- `x|y` --> | 2 |"
+          "| h      |\n| ------ |\n| `x ` b |"
         ]
       },
       "expected": {
@@ -129140,7 +129753,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| h      |\n| ------ |\n| x<br>y |"
+          "| --- |\n|---|\n| 1 | 2 |"
         ]
       },
       "expected": {
@@ -129154,7 +129767,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| a   |     |\n| --- | --- |\n| \\`n | m\\` |"
+          "| a              | b |\n| -------------- | - |\n| <!-- `x|y` --> | 2 |"
         ]
       },
       "expected": {
@@ -129168,7 +129781,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| a |\n|---|\n| \\`n|m\\` |"
+          "| h      |\n| ------ |\n| x<br>y |"
         ]
       },
       "expected": {
@@ -129182,7 +129795,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| h       |\n| ------- |\n| \\*x\\* y |"
+          "| a   |     |\n| --- | --- |\n| \\`n | m\\` |"
         ]
       },
       "expected": {
@@ -129196,7 +129809,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- [ ]\n- [x]\n- b"
+          "| a |\n|---|\n| \\`n|m\\` |"
         ]
       },
       "expected": {
@@ -129210,7 +129823,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "# H\n- [ ]"
+          "| h       |\n| ------- |\n| \\*x\\* y |"
         ]
       },
       "expected": {
@@ -129224,7 +129837,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "one\n- [x]"
+          "- [ ]\n- [x]\n- b"
         ]
       },
       "expected": {
@@ -129238,7 +129851,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "> q\n- [ ]"
+          "# H\n- [ ]"
         ]
       },
       "expected": {
@@ -129252,7 +129865,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| a     |\n| ----- |\n| [](u) |"
+          "one\n- [x]"
         ]
       },
       "expected": {
@@ -129266,7 +129879,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "- a\n\n<!-- memry:block-nesting-level=1 -->\n\n~~~`b`\nc\n~~~\n\n<!-- memry:block-nesting-level=0 -->"
+          "> q\n- [ ]"
         ]
       },
       "expected": {
@@ -129280,7 +129893,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| h |\n| --- |\n| `a``\\|b` |"
+          "| a     |\n| ----- |\n| [](u) |"
         ]
       },
       "expected": {
@@ -129294,7 +129907,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "a_b_c and 5 * 3 and [[_draft]]"
+          "- a\n\n<!-- memry:block-nesting-level=1 -->\n\n~~~`b`\nc\n~~~\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -129308,7 +129921,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "**[l](https://example.com) <!-- b --> c**"
+          "a `c``c` d"
         ]
       },
       "expected": {
@@ -129322,7 +129935,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Tail %% [[Topic]] secret %% end."
+          "| h |\n| --- |\n| `a``\\|b` |"
         ]
       },
       "expected": {
@@ -129336,7 +129949,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "%%\nblock [[Other]] secret\n%%\n\nText"
+          "a_b_c and 5 * 3 and [[_draft]]"
         ]
       },
       "expected": {
@@ -129350,7 +129963,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%27za%20)) tail."
+          "**[l](https://example.com) <!-- b --> c**"
         ]
       },
       "expected": {
@@ -129364,7 +129977,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Fuzz ((date:eyJhbmNob3JJZCI6In7;MTlfMD4xXz8iLCJkYXRlSVNPIjoiMjAyNi0wOC0xNFQwOTowMDowMC4wMDBaIiwiaGFzVGltZSI6ZmFsc2UsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiYXQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail."
+          "Tail %% [[Topic]] secret %% end."
         ]
       },
       "expected": {
@@ -129378,7 +129991,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Fuzz ((date:eyJhbmNob3JJZCI6ImIwYj8tJjwm;zAtIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiMWQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail."
+          "%%\nblock [[Other]] secret\n%%\n\nText"
         ]
       },
       "expected": {
@@ -129392,7 +130005,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "> [!todo]\n> z.bb!1a!09日日1;\n> ;c9日c0,日 c\n> 1? é,99é0?:z;"
+          "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2Fac9bbcb%25z1)) tail."
         ]
       },
       "expected": {
@@ -129406,7 +130019,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "$$\ny9+a0}09_&_a{_0}^\n^9=&91}=1_{azc\n^x\\bb-za-z1& 0+\\+x1 xy}\n$$"
+          "Fuzz ((date:eyJhbmNob3JJZCI6IiY,,yIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjpmYWxzZSwiZGF0ZUZvcm1hdCI6ImZ1bGwiLCJyZW1pbmQiOiIxZCIsInRpbWVGb3JtYXQiOiJzeXN0ZW0ifQ)) tail."
         ]
       },
       "expected": {
@@ -129420,7 +130033,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<details data-memry-toggle open>\n<summary>?</summary>\n\n```ts\nconst x = 30\n```\n\n</details>"
+          "Fuzz ((date:eyJhbmNob3JJZCI6IvthMTz7LT8t;3ox;y0tYyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoiZnVsbCIsInJlbWluZCI6IjF3IiwidGltZUZvcm1hdCI6InN5c3RlbSJ9)) tail."
         ]
       },
       "expected": {
@@ -129434,7 +130047,49 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "..1,,!:: ((mention:https%3A%2F%2Ffuzz.example%2F90%2900%20a%20c191)) 1,?ca日0?ba;b\n\n\n0bz.zz a b?.日b9z., ((date:eyJhbmNob3JJZCI6Ij4xXzz7MCIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))\n\n\n?:; b!! ((date:eyJhbmNob3JJZCI6Ijl,evsxPyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))"
+          "> [!info]\n> bc9a;b;;z\n> ?a1,19;é;"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "block-markers/fn/block-markers-lines-from-markdown-src-0158",
+      "op": "fn",
+      "input": {
+        "fn": "blockMarkers.linesFromMarkdown",
+        "args": [
+          "$$\nb +az0}xz\n$$"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "block-markers/fn/block-markers-lines-from-markdown-src-0159",
+      "op": "fn",
+      "input": {
+        "fn": "blockMarkers.linesFromMarkdown",
+        "args": [
+          "<details data-memry-toggle>\n<summary>9b1?</summary>\n\n```ts\nconst x = 49\n```\n\n</details>"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": []
+      }
+    },
+    {
+      "id": "block-markers/fn/block-markers-lines-from-markdown-src-0160",
+      "op": "fn",
+      "input": {
+        "fn": "blockMarkers.linesFromMarkdown",
+        "args": [
+          "- 1,!c? !?\n- bbbz日!..!1ééz1:0b?a\n\n\n> [!example]\n> b日9z;日01\n> é日;,?;cbé.z,!0c ,bé\n> ,\n\n\n> [!quote]\n> c,;é1c 日\n> ;!b!b!\n> ?c1é?;é é:::?z;90\n\n\n0 ((date:eyJhbmNob3JJZCI6In5,;19,PyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))"
         ]
       },
       "expected": {

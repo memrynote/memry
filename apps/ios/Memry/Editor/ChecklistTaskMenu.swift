@@ -13,18 +13,24 @@
 
 import SwiftUI
 
-/// Adds the task actions to one checklist item, when the screen can write.
+/// Adds the checklist and task actions to one checklist item, when the screen can write.
 struct ChecklistTaskMenu: ViewModifier {
     /// The item's block id; `nil` draws the item without actions.
     let blockId: String?
+    var isCanceled = false
+    var session: EditorSession?
 
     @Environment(\.noteTasks) private var actions
 
     func body(content: Content) -> some View {
-        if let blockId, let actions, hasAny(actions) {
+        let canConvert = !isCanceled && actions?.convert != nil
+        let canCancel = session != nil
+        let canMoveJournal = blockId.flatMap { id in session?.canMoveBlockToJournal(id) } ?? false
+        let hasNest = actions?.indent != nil || actions?.outdent != nil
+        if let blockId, canConvert || canCancel || canMoveJournal || hasNest {
             content
                 .contextMenu {
-                    if let convert = actions.convert {
+                    if canConvert, let convert = actions?.convert {
                         Button {
                             convert(blockId)
                         } label: {
@@ -32,14 +38,33 @@ struct ChecklistTaskMenu: ViewModifier {
                         }
                         .accessibilityIdentifier("tasks.noteChecklist.convert")
                     }
-                    if let indent = actions.indent {
+                    if let session {
+                        Button {
+                            session.toggleChecklistCanceled(blockId)
+                        } label: {
+                            Label(
+                                isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem,
+                                systemImage: isCanceled ? "arrow.uturn.backward.circle" : "xmark.circle"
+                            )
+                        }
+                        .accessibilityIdentifier("tasks.noteChecklist.cancel")
+                        if canMoveJournal {
+                            Button {
+                                session.requestMoveToJournal(blockId)
+                            } label: {
+                                Label(TasksCopy.moveToJournalDay, systemImage: "calendar")
+                            }
+                            .accessibilityIdentifier("tasks.noteChecklist.moveToJournal")
+                        }
+                    }
+                    if let indent = actions?.indent {
                         Button {
                             indent(blockId)
                         } label: {
                             Label(TasksCopy.indentLine, systemImage: "increase.indent")
                         }
                     }
-                    if let outdent = actions.outdent {
+                    if let outdent = actions?.outdent {
                         Button {
                             outdent(blockId)
                         } label: {
@@ -48,24 +73,28 @@ struct ChecklistTaskMenu: ViewModifier {
                     }
                 }
                 .accessibilityActions {
-                    if let convert = actions.convert {
+                    if canConvert, let convert = actions?.convert {
                         Button(TasksCopy.convertToTask) { convert(blockId) }
                     }
-                    if let indent = actions.indent {
+                    if let session {
+                        Button(isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem) {
+                            session.toggleChecklistCanceled(blockId)
+                        }
+                        if canMoveJournal {
+                            Button(TasksCopy.moveToJournalDay) { session.requestMoveToJournal(blockId) }
+                        }
+                    }
+                    if let indent = actions?.indent {
                         Button(TasksCopy.indentLine) { indent(blockId) }
                     }
-                    if let outdent = actions.outdent {
+                    if let outdent = actions?.outdent {
                         Button(TasksCopy.outdentLine) { outdent(blockId) }
                     }
                 }
-                .disabled(actions.isBusy(blockId))
+                .disabled(actions?.isBusy(blockId) ?? false)
                 .accessibilityIdentifier("tasks.noteChecklist.item")
         } else {
             content
         }
-    }
-
-    private func hasAny(_ actions: NoteTaskBridge) -> Bool {
-        actions.convert != nil || actions.indent != nil || actions.outdent != nil
     }
 }

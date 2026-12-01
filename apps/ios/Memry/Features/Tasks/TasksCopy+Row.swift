@@ -15,14 +15,11 @@ extension TasksCopy {
 
     // MARK: Path (`subtaskTree.openPath`)
 
-    static let pathSeparator = " › "
     static func rowOpenPath(_ path: String) -> String { "Open \(path)" }
 
     // MARK: Move menu (`componentsTasksDragDropMoveMenu`)
 
     static let rowReschedule = "Reschedule"
-    static let rowToday = "Today"
-    static let rowTomorrow = "Tomorrow"
     static let rowNextWeek = "Next week"
     static let rowRemoveDate = "Remove date"
     static let rowMoveToProject = "Move to project"
@@ -76,11 +73,7 @@ extension TasksCopy {
     static func rowProject(_ name: String) -> String { "Project: \(name)" }
     static func tagLabel(_ tag: String) -> String { "Tag \(tag)" }
     /// `formatDueDate`'s "Yesterday".
-    static let dueYesterday = "Yesterday"
     static func rowPriority(_ value: Int64) -> String { "Priority: \(priorityLabel(value))" }
     static func rowTags(_ tags: [String]) -> String { "Tags: \(tags.joined(separator: ", "))" }
 
-    static func rowDue(_ label: TaskDueLabel) -> String {
-        label.tone == .overdue ? "Overdue, due \(label.text)" : "Due \(label.text)"
-    }
 }

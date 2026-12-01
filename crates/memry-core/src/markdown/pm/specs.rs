@@ -80,6 +80,7 @@ pub static NODE_SPECS: &[NodeSpec] = &[
             attr("textAlignment", Default::Str("left")),
             attr("checked", Default::Bool(false)),
             attr("plain", Default::Bool(false)),
+            attr("canceled", Default::Bool(false)),
         ],
         ..NodeSpec::BASE
     },

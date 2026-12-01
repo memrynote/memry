@@ -1,5 +1,5 @@
-//! Index migration 0010 (`file_text`) on a real `index.db` an earlier build left at
-//! version 9: it opens in place, keeps its rows and gains Electron's tables.
+//! Index migration 0004 (`file_text`) on a real `index.db` an earlier build left at
+//! version 3: it opens in place, keeps its rows and gains Electron's tables.
 
 use rusqlite::Connection;
 
@@ -14,20 +14,20 @@ fn failed(err: rusqlite::Error) -> StorageError {
     }
 }
 
-/// An `index.db` file at version 9 with a note's stats and property refs in it.
-fn index_at_version_nine(path: &std::path::Path, extra: &str) {
+/// An `index.db` file at version 3 with an inbox capture's search row in it.
+fn index_at_version_three(path: &std::path::Path, extra: &str) {
     let db = Db::open_with(path, Profile::Index).expect("open");
     db.call_blocking(|conn| {
-        run_atomic(conn, &INDEX_MIGRATIONS[..9])?;
+        run_atomic(conn, &INDEX_MIGRATIONS[..3])?;
         conn.execute_batch(
             "INSERT INTO index_meta (key, value) VALUES ('data.user_version', '30');
-             INSERT INTO property_refs (source_id, name, target_type, target_id)
-               VALUES ('n1', 'project', 'note', 'n2');",
+             INSERT INTO fts_inbox (id, title, content, transcription, source_title)
+               VALUES ('c1', 'Osprey', '', '', '');",
         )
         .map_err(failed)?;
         conn.execute_batch(extra).map_err(failed)
     })
-    .expect("seed version 9");
+    .expect("seed version 3");
 }
 
 /// `PRAGMA table_info`: (name, type, notnull, default, pk position).
@@ -70,10 +70,10 @@ fn col(
 }
 
 #[test]
-fn a_version_9_index_opens_in_place_and_gains_electrons_file_text_tables() {
+fn a_version_3_index_opens_in_place_and_gains_electrons_file_text_tables() {
     let dir = temp_dir("index-file-text");
     let path = dir.path().join("index.db");
-    index_at_version_nine(&path, "");
+    index_at_version_three(&path, "");
 
     let opened = open_or_rebuild(&path).expect("open");
     assert!(opened.rebuild_reason.is_none(), "migrated, not rebuilt");
@@ -82,7 +82,7 @@ fn a_version_9_index_opens_in_place_and_gains_electrons_file_text_tables() {
         .db
         .call_blocking(|conn| {
             assert_eq!(user_version(conn)?, latest_version(INDEX_MIGRATIONS));
-            assert_eq!(count(conn, "SELECT COUNT(*) FROM property_refs"), 1);
+            assert_eq!(count(conn, "SELECT COUNT(*) FROM fts_inbox"), 1);
             assert_eq!(count(conn, "SELECT COUNT(*) FROM index_meta"), 1);
 
             // `0023_extracted_text.sql` and `0024_file_text_ocr_languages.sql`, column for column.
@@ -127,8 +127,8 @@ fn a_version_9_index_opens_in_place_and_gains_electrons_file_text_tables() {
 fn an_index_that_already_holds_the_tables_keeps_their_rows() {
     let dir = temp_dir("index-file-text-held");
     let path = dir.path().join("index.db");
-    // A file that holds the tables at version 9, as one copied from Electron's index would.
-    index_at_version_nine(
+    // A file that holds the tables at version 3, as one copied from Electron's index would.
+    index_at_version_three(
         &path,
         "CREATE TABLE extracted_text (note_id TEXT NOT NULL, source TEXT DEFAULT '' NOT NULL,
            part INTEGER NOT NULL, method TEXT NOT NULL, text TEXT NOT NULL,

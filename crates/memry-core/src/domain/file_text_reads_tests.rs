@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::file_text::{ExtractedTextMethod, save_part};
+use crate::domain::file_text::{ExtractedTextMethod, FileTextOwner, save_part};
 use crate::storage::Db;
 use crate::storage::migrations::{INDEX_MIGRATIONS, run};
 
@@ -11,10 +11,7 @@ fn index() -> Db {
 }
 
 fn save(conn: &Connection, source: &str, part: u32, text: &str) {
-    let of = TextSource {
-        note_id: "n1".into(),
-        source: source.into(),
-    };
+    let of = TextSource::new(FileTextOwner::note("n1"), source);
     save_part(conn, &of, part, ExtractedTextMethod::PdfText, text).expect("save");
 }
 
@@ -48,10 +45,7 @@ fn pages_stop_before_the_one_past_the_budget_and_name_it_next() {
             assert_eq!(pages(&found), [(1, "aa")]);
             assert_eq!(next, Some(3));
 
-            let own = TextSource {
-                note_id: "n1".into(),
-                source: OWN_FILE.into(),
-            };
+            let own = TextSource::new(FileTextOwner::note("n1"), OWN_FILE);
             assert_eq!(count_parts(conn, &own).expect("count"), 4);
             Ok(())
         })

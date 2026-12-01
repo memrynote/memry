@@ -54,8 +54,9 @@ protocol VaultSearching: Sendable {
 /// The production searcher: the core's own `Search`, over the shell's serial
 /// core queue.
 struct CoreVaultSearch: VaultSearching {
-    private let search: Search
-    private let executor: CoreExecutor
+    /// Shared with the attachment text indexer (`AttachmentOCRStore.swift`).
+    let search: Search
+    let executor: CoreExecutor
 
     /// - Throws: when `index.db` can be neither opened nor rebuilt. The caller
     ///   then has no search, which is a smaller failure than a browse screen

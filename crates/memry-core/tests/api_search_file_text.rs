@@ -10,7 +10,7 @@
 //! this index gives today is lost.
 
 use memry_core::api::search::Search;
-use memry_core::domain::file_text::{ExtractedTextMethod, OWN_FILE, TextSource};
+use memry_core::domain::file_text::{ExtractedTextMethod, FileTextOwner, OWN_FILE, TextSource};
 use memry_core::domain::search::MatchKind;
 use memry_core::storage::Db;
 use std::cell::RefCell;
@@ -22,15 +22,18 @@ use rusqlite::{Connection, params};
 use crate::api_search::{vault, write_note};
 
 fn source(note_id: &str, source: &str) -> TextSource {
-    TextSource {
-        note_id: note_id.into(),
-        source: source.into(),
-    }
+    TextSource::new(FileTextOwner::note(note_id), source)
 }
 
 fn save(search: &Search, of: TextSource, text: &str) {
     search
-        .save_extracted_part(of, 1, ExtractedTextMethod::PdfText, text.into())
+        .save_extracted_text_part(
+            of.owner.clone(),
+            of.source.clone(),
+            1,
+            ExtractedTextMethod::PdfText,
+            text.into(),
+        )
         .expect("save the part");
 }
 
@@ -121,7 +124,7 @@ fn refreshing_one_note_picks_up_text_saved_after_its_reindex() {
     assert_eq!(found(&search, "hotels"), ["n1"], "the body is kept");
 
     search
-        .delete_text_source(source("n1", "receipt.pdf"))
+        .delete_file_text_source(FileTextOwner::note("n1"), "receipt.pdf".into())
         .expect("delete the text");
     search.refresh_note_text("n1").expect("the refresh");
     assert!(found(&search, "kardamom").is_empty());

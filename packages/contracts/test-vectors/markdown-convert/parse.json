@@ -4,7 +4,7 @@
     "oracle": "apps/desktop/scripts/markdown-oracle (Electron converter run in place; gray-matter 4.0.3, js-yaml 3.15.1)",
     "note": "BlockNote markdown parse (markdownToHtml then HTMLToBlocks) as canonical block JSON, without the memry layers. memryLayerNoop says whether blocknote-converter.ts markdownToBlocks returns the same blocks; where it is false, the memry layers of a later stage change the result.",
     "yamlJsonEncoding": "Numbers that JSON cannot carry are {\"$num\": \"NaN\"|\"Infinity\"|\"-Infinity\"|\"-0\"}, a Date is {\"$date\": ISO}, a Buffer is {\"$bin\": base64}, a map with a \"$\"-prefixed key is wrapped as {\"$map\": {...}}. Key order is Object.keys order.",
-    "caseCount": 1023
+    "caseCount": 1025
   },
   "cases": [
     {
@@ -2951,6 +2951,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -2984,6 +2985,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -3017,6 +3019,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -3081,6 +3084,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -3114,6 +3118,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -3163,6 +3168,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17048,6 +17054,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17485,6 +17492,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17525,6 +17533,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17574,6 +17583,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -17619,6 +17629,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17664,6 +17675,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17697,6 +17709,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": true,
                 "plain": false,
                 "textAlignment": "left",
@@ -17742,6 +17755,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17775,6 +17789,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17793,6 +17808,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -17802,6 +17818,74 @@
                 {
                   "styles": {},
                   "text": "Book flights",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-canceled-checkbox",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "- [ ] Old errand {canceled}"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": false,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Old errand {canceled}",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "memryLayerNoop": true
+        }
+      }
+    },
+    {
+      "id": "bn-parse/bn-parse/rt-plain-canceled-checkbox",
+      "op": "bn-parse",
+      "input": {
+        "markdown": "- [ ] Passport {check} {canceled}"
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "checkListItem",
+              "props": {
+                "backgroundColor": "default",
+                "canceled": false,
+                "checked": false,
+                "plain": false,
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "Passport {check} {canceled}",
                   "type": "text"
                 }
               ],
@@ -17888,6 +17972,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -18183,6 +18268,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -23365,6 +23451,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",
@@ -24389,6 +24476,7 @@
               "type": "checkListItem",
               "props": {
                 "backgroundColor": "default",
+                "canceled": false,
                 "checked": false,
                 "plain": false,
                 "textAlignment": "left",

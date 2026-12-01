@@ -133,7 +133,8 @@ struct JournalDayPage: View {
                     openTag: nil,
                     brokenLink: $brokenLink,
                     emptyBody: { preview in emptyBody(preview, model: model) },
-                    keepsEmptyBody: model.handingOff
+                    keepsEmptyBody: model.handingOff,
+                    currentJournalDate: date
                 )
             }
             .modifier(NotePageEnvironment(model: model.read, taskBridge: taskBridge))

@@ -19,6 +19,9 @@ struct NotesCreateButton: View {
     let newFolder: () -> Void
     /// `nil` hides "From template" (no templates, or no way to write one).
     var fromTemplate: (() -> Void)?
+    /// Lens (#5981): `nil` hides each scan.
+    var scanDocument: (() -> Void)?
+    var scanText: (() -> Void)?
     /// In the split view's list column toolbar (`DESIGN.md` › Tablet, D4):
     /// `square.and.pencil`, drawn by the toolbar rather than as a glass disc.
     var inToolbar = false
@@ -35,6 +38,18 @@ struct NotesCreateButton: View {
             if let fromTemplate {
                 Button(NotesCreateCopy.fromTemplate, systemImage: "doc.on.doc") { usedMenu(fromTemplate) }
                     .accessibilityIdentifier("notes.create.template")
+            }
+            Section {
+                if let scanDocument {
+                    Button(LensEntryCopy.scanDocument, systemImage: LensEntryCopy.scanDocumentSymbol) {
+                        usedMenu(scanDocument)
+                    }
+                        .accessibilityIdentifier("notes.create.scanDocument")
+                }
+                if let scanText {
+                    Button(LensEntryCopy.scanText, systemImage: LensEntryCopy.scanTextSymbol) { usedMenu(scanText) }
+                        .accessibilityIdentifier("notes.create.scanText")
+                }
             }
         } label: {
             if inToolbar {
@@ -63,6 +78,8 @@ struct NotesCreateButton: View {
             if let fromTemplate {
                 Button(NotesCreateCopy.fromTemplate) { usedMenu(fromTemplate) }
             }
+            if let scanDocument { Button(LensEntryCopy.scanDocument) { usedMenu(scanDocument) } }
+            if let scanText { Button(LensEntryCopy.scanText) { usedMenu(scanText) } }
         }
         .accessibilityIdentifier("notes.addButton")
     }
@@ -116,6 +133,7 @@ private struct NotesCreateControl: ViewModifier {
     @State private var isNamingFolder = false
     @State private var draftFolderName = ""
     @State private var isPickingTemplate = false
+    @Environment(\.openLens) private var openLens
 
     func body(content: Content) -> some View {
         content
@@ -163,8 +181,26 @@ private struct NotesCreateControl: ViewModifier {
                 isNamingFolder = true
             },
             fromTemplate: { isPickingTemplate = true },
+            scanDocument: openLens.map { open in { open(.document(newNote, from: .notes)) } },
+            scanText: CameraTextCapture.isAvailable ? { scanIntoNewNote() } : nil,
             inToolbar: inToolbar
         )
+    }
+
+    /// Scan text (#6120): a new note, opened with the system's camera
+    /// input at its body (`EditorFocusMemory.scanTextOnOpen`).
+    private func scanIntoNewNote() {
+        Task {
+            guard let id = await model.createNote(in: folderPath) else { return }
+            EditorFocusMemory.shared.scanTextOnOpen(id)
+            split?.created(id)
+            open(id)
+        }
+    }
+
+    /// A scan's new note, where this list's "+" makes one.
+    private var newNote: LensDestination {
+        .newNote(title: "", folderPath: folderPath)
     }
 }
 
@@ -187,7 +223,7 @@ enum NotesCreateCopy {
     static let newNote = "New note"
     static let newFolder = "New folder"
     static let fromTemplate = "From template…"
-    static let holdHint = "Hold for a new folder or a note from a template"
+    static let holdHint = "Hold for a new folder, a note from a template, or a scan"
     static let tipTitle = "Hold + for more"
     static let tipMessage = "Make a folder, or start a note from a template."
 }
@@ -200,13 +236,28 @@ enum NotesCreateCopy {
 final class NotesLinks {
     static let shared = NotesLinks()
     private(set) var pending: String?
+    /// `memry://notes` asked the Notes stack to pop back to the list root.
+    private(set) var popToRootRequested = false
     @ObservationIgnored private let seeds: NewNoteSeeds
 
     init(seeds: NewNoteSeeds = .shared) {
         self.seeds = seeds
     }
 
-    func open(_ id: String) { pending = id }
+    func open(_ id: String) {
+        popToRootRequested = false
+        pending = id
+    }
+
+    func openRoot() {
+        pending = nil
+        popToRootRequested = true
+    }
+
+    func takePopToRoot() -> Bool {
+        defer { popToRootRequested = false }
+        return popToRootRequested
+    }
 
     func take() -> String? {
         defer { pending = nil }
@@ -244,6 +295,18 @@ final class NotesLinks {
     private func dropNewNote() {
         newNoteRequested = false
         keys = nil
+    }
+
+    /// ⇧⌘T asked the Notes page for a new note to scan text into (#6120).
+    private(set) var scanTextRequested = false
+
+    func requestScanText() {
+        scanTextRequested = true
+    }
+
+    func takeScanText() -> Bool {
+        defer { scanTextRequested = false }
+        return scanTextRequested
     }
 
     func takeNewNote() -> NewNoteKeys? {

@@ -7,8 +7,10 @@ This directory owns the native iOS app, a SwiftUI shell over the Rust core in [c
 - The shell holds screens, navigation, platform integrations, and thin adapters. Sync, crypto, CRDT, storage, auth, and domain rules live in the core and arrive through `import MemryCore` (`packages/swift/MemryCore`). When a screen needs a decision the core does not expose, add a core API instead of Swift logic.
 - `Memry/Seams` implements the core's platform traits, including `Transport`, `TransportHTTP`, `TransportSocket`, and `Keychain`. Network calls go through these transports. `check:architecture` flags `URLSession` anywhere else in `Memry/`.
 - `Memry/App` holds the app lifecycle and composition root, `Memry/Core` holds events, the executor, logging, and error mapping, `Memry/Features` holds the feature modules, `Memry/Editor` holds note editing, and `Memry/Design` holds tokens and shared UI. `MemryShare` is the share extension.
+- `MemryWidgets` is the widget extension (`com.memrynote.app.widgets`). It holds only what WidgetKit must find there: the `WidgetBundle`, each widget's configuration and its provider. A provider returns what a function in `MemryWidgetsShared` computes. The extension links neither `MemryCore` nor any networking, and never opens the vault.
+- `MemryWidgetsShared` compiles into both `Memry` and `MemryWidgets`, so `MemryTests` reaches it. It holds entry views, timeline functions, intents and widget copy. `Memry/App/AppLink.swift` and `Memry/Design/Tokens.swift` also compile into `MemryWidgets`, through an exception set in the project. A widget parameter is a `String?` with no default value, and a `DynamicOptionsProvider` lists its options as raw values. `nil` and any unknown value map to the slot's default. Custom `AppEnum` and `AppEntity` parameters do not resolve on iOS 26.5 with the Xcode 27.2 SDK, so the `String` type is permanent, and pickers store stable id strings. iOS stores the widget kind, the intent type name, each parameter's name and `String` type, and its raw values for every placed widget, so none of them ever change.
 - Generated code is regenerated, never hand-edited. The Swift bindings come from `crates/memry-core/build-xcframework.sh`. `Memry/Resources/BlockRender.bundle` (KaTeX, mermaid) and `Whiteboard.bundle` (Excalidraw) come from `scripts/generate-block-render.mjs` and `scripts/generate-whiteboard.mjs`, which copy the versions desktop resolves.
-- The root `scripts/check-line-ceilings.mjs` caps each file in `Memry/Features` at 400 lines. Split a file at the ceiling before adding to it.
+- The root `scripts/check-line-ceilings.mjs` caps each file in `Memry/Features`, `MemryWidgets` and `MemryWidgetsShared` at 400 lines. Split a file at the ceiling before adding to it.
 
 ## Build and simulators
 
@@ -52,8 +54,23 @@ node apps/ios/scripts/screenshot-matrix.mjs --boot --test testNote 'iPad Air 13-
 - It writes `<out>/<simulator slug>/<variant>/<screen>-<orientation>.png`, where the slug is the simulator's name in lower case with each run of other characters as a dash (`ipad-air-13-inch-m4`). The default `<out>` is `apps/ios/build/screenshots/<timestamp>`. `--out` picks the folder, and each `--test` limits the run to one test method.
 - Every simulator must be booted already: the script fails on a shut-down one, because another agent may be using it, and on one that is Booting or Shutting Down. `--boot` lets it boot a shut-down simulator and shut it down again, so pass it only for your own tagged simulators. A simulator that was booted before the run stays booted.
 - Every simulator gets a light pass at the default text size. The first one also gets a dark pass and a pass at the largest Dynamic Type size. Each simulator gets its own appearance and text size back when its runs end, also after a failed run and after SIGINT, SIGTERM or SIGHUP, which stop the run with exit code 128 plus the signal number (130 for Ctrl-C) and start no further variant.
-- Each simulator must be signed in to the staging test account first. The script fails when a test skips or fails, when the attachments cannot be exported, or when the result bundle holds fewer tests than the class declares. The run's `xcodebuild.log` and `result.xcresult` sit next to its screenshots.
+- For `TabletLayoutUITests`, each simulator must be signed in to the staging test account first. The widget classes need the opposite, below. The script fails when a test skips or fails, when the attachments cannot be exported, or when the result bundle holds fewer tests than the class declares. The run's `xcodebuild.log` and `result.xcresult` sit next to its screenshots.
 - XCUITest cannot resize the app's window, so Split View and Stage Manager widths stay a manual check.
+
+### Widgets
+
+Prove a widget or control with the same script, on your own tagged simulators only (`iPhone 17 <tag>`, `iPad Air 13-inch (M4) <tag>`). A placed widget stays on the simulator, so the script refuses the widget classes on a simulator named after its device type, and they get the light pass only. The widget classes need a fresh, signed-out install: the fixture vault below is a local vault, and signing that simulator in to the staging test account attaches it, with every `Fixture ...` item, to the shared account. Never sign a fixture simulator in; erase it or use a new tagged one.
+
+```bash
+node apps/ios/scripts/screenshot-matrix.mjs --plan Unit --class WidgetRenderTests --boot 'iPhone 17 <tag>'
+node apps/ios/scripts/screenshot-matrix.mjs --plan UI --class WidgetPlacementUITests --boot 'iPhone 17 <tag>'
+```
+
+- `WidgetRenderTests` renders each kind, family and state at the family's size in eight variants (`light`, `dark`, `accented`, `vibrant`, `largest-type`, `redacted` for the placeholder, `privacy` for a locked device where only `privacySensitive()` views redact, `luminance-reduced`) and attaches `<kind>-<family>-<state>-<variant>`. Open every PNG with `read`. A new widget adds one test per kind there through `renderWidget`, and a new screen adds its row to `WidgetCanvas` in `MemryTests/WidgetRender.swift`.
+- `WidgetPlacementUITests` places the widget on the Home Screen and the Lock Screen, checks the tile's size against `WidgetSizes`, edits its configuration and taps through to the app from a terminated process. It runs only from `TestPlans/Widgets.xctestplan` with `MEMRY_WIDGET_SIMULATOR=1`, which the script sets; the `UI` plan skips it. Each test clears the app's widgets from page 1 and adds its tile there, so page 1 must have room for it. Its setUp opens Tasks and fails without the seeded `Fixture urgent call`. One Home Screen test takes about five minutes, because SpringBoard waits to go idle before a tap. Its steps live in `MemryUITests/WidgetBoard.swift`, which also adds and taps Control Center controls.
+- An attachment name outside the class's pattern fails the run and names the file.
+- `-MEMRY_WIDGET_FIXTURE YES`, Debug builds only, starts a fresh install on a local vault seeded once by `Memry/Features/Widgets/Debug/WidgetFixture.swift`: tasks, events, journal days, notes and inbox items, each titled `Fixture ...` and dated relative to the first launch. It never writes into a local vault it did not create. Extend that file when a widget needs more data.
+- A simulator cannot prove a tinted or clear Home Screen, StandBy, CarPlay, the Action button, a locked device, or the widget's refresh budget. Those stay device checks (#4946). Its date is the host's and cannot be pinned.
 
 Test gotchas:
 
@@ -74,6 +91,7 @@ Test gotchas:
 - A `List` that reorders with `onMove` cannot own a multi-selection (`List(selection:)` with a `Set`). The list then turns every drag into a drag session and never calls `onMove`. Keep the selection in the view.
 - Observe `scenePhase` at the vault scope, not inside a tab. A hidden tab's views miss scene changes.
 - iOS stores notification text in plaintext outside the vault. A task title may go in a notification title. Note and reminder text never goes in a notification body (R12 in `specs/002-native-foundation-ios/research.md`).
+- The app group container is plaintext outside the vault. It holds only the widget snapshot (`<group>/widgets`, written through `WidgetSnapshotStore`) and the share queue. With the widget content switch (`settings.widgets.showContent`) off, the snapshot carries no titles or excerpts. The widget extension reads that snapshot and nothing else: no vault database, no keychain, no Rust core. Sign-out and a vault switch clear the snapshot first.
 
 ## Design
 

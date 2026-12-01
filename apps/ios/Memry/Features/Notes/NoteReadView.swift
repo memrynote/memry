@@ -88,7 +88,7 @@ struct NoteReadView: View {
         )
         _editorModel = State(
             initialValue: NoteEditorViewModel(
-                noteId: route.id, editor: editor, notes: writer, notifications: notifications
+                noteId: route.id, editor: editor, notes: writer, vaultEditor: editor, notifications: notifications
             )
         )
         _metadataModel = State(
@@ -131,9 +131,7 @@ struct NoteReadView: View {
             initialValue: NoteTaskActions(noteId: model.route.id, tasks: noteTasks)
         )
         _model = State(initialValue: model)
-        _composer = State(
-            initialValue: NoteAttachmentComposer(noteId: model.route.id, filler: model.filler)
-        )
+        _composer = State(initialValue: NoteAttachmentComposer(noteId: model.route.id, filler: model.filler))
         // A fresh session counts writes from 0 while `model` may keep a
         // `blocksGeneration` from an earlier page's session (#4738). The
         // stamp only holds back a read older than a row's own write, and
@@ -141,7 +139,8 @@ struct NoteReadView: View {
         // `loadBlocks` stamps from this session from its next read on.
         _editorModel = State(
             initialValue: NoteEditorViewModel(
-                noteId: model.route.id, editor: editor, notes: writer, notifications: notifications
+                noteId: model.route.id, editor: editor, notes: writer, vaultEditor: editor,
+                notifications: notifications
             )
         )
         _metadataModel = State(
@@ -330,6 +329,7 @@ struct NoteReadView: View {
         }
         .restoresScroll(scrollKey)
         .environment(\.appLifecycle, editorModel.notifications)
+        .accessibilityIdentifier("note.read")
         .modifier(NotePageDrop(session: editorModel.session))
         .modifier(NoteHeadingScroll(heading: model.route.heading, blocks: model.blocks, jump: $outlineJump))
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }

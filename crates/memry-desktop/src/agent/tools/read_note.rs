@@ -2,7 +2,7 @@
 //! `tools/read-tools.ts`. A markdown note answers its body and fields, plus the text read from
 //! its attachments; a filed PDF or image answers the text read from it, a page range at a time.
 
-use memry_core::domain::file_text::{FileTextJobStatus, OWN_FILE, TextSource};
+use memry_core::domain::file_text::{FileTextJobStatus, FileTextOwner, OWN_FILE, TextSource};
 use serde_json::{Map, Value, json};
 
 use super::read_notes::folder_of;
@@ -125,11 +125,11 @@ fn insert_icon(reply: &mut Map<String, Value>, icon: Option<String>) {
 
 /// `extractedTextReply`: the job's state and the pages from `from_page` on.
 fn extracted_text(open: &OpenVault, id: &str, from_page: u32) -> Result<Value, ToolError> {
-    let own = TextSource {
-        note_id: id.to_owned(),
-        source: OWN_FILE.to_owned(),
-    };
-    let job = open.search.file_text_job(own.clone()).map_err(internal)?;
+    let own = TextSource::new(FileTextOwner::note(id), OWN_FILE);
+    let job = open
+        .search
+        .file_text_job(own.owner.clone(), own.source.clone())
+        .map_err(internal)?;
     let pages_read = open.search.extracted_part_count(own).map_err(internal)?;
     let (pages, next_page) = open
         .search

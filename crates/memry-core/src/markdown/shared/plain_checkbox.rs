@@ -1,38 +1,62 @@
 //! Port of `packages/shared/src/plain-checkbox.ts`: a `- [ ] Passport {check}`
-//! line stays a checkbox and is never converted to a task. The trailing
-//! `{check}` marker is the `plain` prop of a `checkListItem` block.
+//! line stays a checkbox and is never converted to a task, and a
+//! `- [ ] Old errand {canceled}` line is a checkbox canceled without being
+//! deleted (#5989). The trailing `{check}` and `{canceled}` markers are the
+//! `plain` and `canceled` props of a `checkListItem` block.
 
 use serde_json::{Value as Json, json};
 
 use super::block_colors::js_value::{js_trim_end, prop, spread_all};
 
 pub const PLAIN_CHECKBOX_MARKER: &str = "{check}";
+pub const CANCELED_CHECKBOX_MARKER: &str = "{canceled}";
 
-/// The block's inline content without a trailing marker, or `None` when the
-/// last run does not end with one. Only the last run is read.
-fn strip_marker(content: &Json) -> Option<Vec<Json>> {
+/// `stripMarkers`: the block's inline content without its trailing `{check}`
+/// and `{canceled}` markers, in either order, and which of them it had; `None`
+/// when the last run ends with neither. Only the last run is read.
+fn strip_markers(content: &Json) -> Option<(Vec<Json>, bool, bool)> {
     let runs = content.as_array()?;
     let last = runs.last()?;
     if prop(last, "type").and_then(Json::as_str) != Some("text") {
         return None;
     }
-    let text = prop(last, "text")?.as_str()?;
-    let trimmed = js_trim_end(text);
-    let before = js_trim_end(trimmed.strip_suffix(PLAIN_CHECKBOX_MARKER)?);
+    let mut rest = js_trim_end(prop(last, "text")?.as_str()?);
+    let (mut plain, mut canceled) = (false, false);
+    loop {
+        if !canceled && let Some(before) = rest.strip_suffix(CANCELED_CHECKBOX_MARKER) {
+            canceled = true;
+            rest = js_trim_end(before);
+            continue;
+        }
+        if !plain && let Some(before) = rest.strip_suffix(PLAIN_CHECKBOX_MARKER) {
+            plain = true;
+            rest = js_trim_end(before);
+            continue;
+        }
+        break;
+    }
+    if !plain && !canceled {
+        return None;
+    }
     let mut next: Vec<Json> = runs[..runs.len() - 1].to_vec();
-    if !before.is_empty() {
+    if !rest.is_empty() {
         let mut run = last.clone();
         if let Some(map) = run.as_object_mut() {
-            map.insert("text".to_owned(), json!(before));
+            map.insert("text".to_owned(), json!(rest));
         }
         next.push(run);
     }
-    Some(next)
+    Some((next, plain, canceled))
 }
 
-/// True when a plain checkbox's line text ends with the marker.
+/// True when a plain checkbox's line text ends with `{check}`, optionally
+/// followed by `{canceled}`.
 pub fn has_plain_checkbox_marker(text: &str) -> bool {
-    js_trim_end(text).ends_with(PLAIN_CHECKBOX_MARKER)
+    let trimmed = js_trim_end(text);
+    let without_canceled = trimmed
+        .strip_suffix(CANCELED_CHECKBOX_MARKER)
+        .map_or(trimmed, js_trim_end);
+    without_canceled.ends_with(PLAIN_CHECKBOX_MARKER)
 }
 
 fn has_children(block: &Json) -> bool {
@@ -45,18 +69,23 @@ fn is_type(block: &Json, name: &str) -> bool {
     prop(block, "type").and_then(Json::as_str) == Some(name)
 }
 
-/// Parse side: every `checkListItem` whose line ends with the marker loses it
-/// from its text and gains `plain: true`, at every depth. Returns whether
-/// anything changed.
+/// Parse side: every `checkListItem` whose line ends with `{check}` and/or
+/// `{canceled}` loses the markers from its text and gains `plain: true` and/or
+/// `canceled: true`, at every depth. Returns whether anything changed.
 pub fn normalize_plain_checkboxes(blocks: &mut [Json]) -> bool {
     let mut did_change = false;
     for block in blocks {
         if is_type(block, "checkListItem")
-            && let Some(content) = prop(block, "content").and_then(strip_marker)
+            && let Some((content, plain, canceled)) = prop(block, "content").and_then(strip_markers)
         {
             let props = block.get("props").cloned().unwrap_or(Json::Null);
             let mut merged = spread_all(&[&props]);
-            merged.insert("plain".to_owned(), Json::Bool(true));
+            if plain {
+                merged.insert("plain".to_owned(), Json::Bool(true));
+            }
+            if canceled {
+                merged.insert("canceled".to_owned(), Json::Bool(true));
+            }
             if let Some(map) = block.as_object_mut() {
                 map.insert("content".to_owned(), Json::Array(content));
                 map.insert("props".to_owned(), Json::Object(merged));
@@ -73,24 +102,36 @@ pub fn normalize_plain_checkboxes(blocks: &mut [Json]) -> bool {
     did_change
 }
 
-/// Serialize side: every plain `checkListItem` gets the marker as a last,
-/// unstyled run, so the line is written `- [ ] Passport {check}`.
+/// Serialize side: every plain and/or canceled `checkListItem` gets its
+/// markers as a last, unstyled run, so the line is written
+/// `- [ ] Passport {check}`, `- [ ] Old errand {canceled}` or
+/// `- [ ] Passport {check} {canceled}`.
 pub fn with_plain_checkbox_markers(blocks: &mut [Json]) {
     for block in blocks {
-        if is_type(block, "checkListItem")
-            && prop(block, "props")
-                .and_then(|props| prop(props, "plain"))
-                .is_some_and(|plain| plain == &Json::Bool(true))
-        {
+        let flag = |name: &str| {
+            prop(block, "props")
+                .and_then(|props| prop(props, name))
+                .is_some_and(|value| value == &Json::Bool(true))
+        };
+        let (plain, canceled) = (flag("plain"), flag("canceled"));
+        if is_type(block, "checkListItem") && (plain || canceled) {
             let mut content = block
                 .get("content")
                 .and_then(Json::as_array)
                 .cloned()
                 .unwrap_or_default();
+            let tokens: Vec<&str> = [
+                plain.then_some(PLAIN_CHECKBOX_MARKER),
+                canceled.then_some(CANCELED_CHECKBOX_MARKER),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            let suffix = tokens.join(" ");
             let marker = if content.is_empty() {
-                PLAIN_CHECKBOX_MARKER.to_owned()
+                suffix
             } else {
-                format!(" {PLAIN_CHECKBOX_MARKER}")
+                format!(" {suffix}")
             };
             content.push(json!({"type": "text", "text": marker, "styles": {}}));
             if let Some(map) = block.as_object_mut() {
@@ -119,5 +160,29 @@ mod tests {
         assert_eq!(blocks[0]["props"], json!({"checked": false, "plain": true}));
         with_plain_checkbox_markers(&mut blocks);
         assert_eq!(blocks[0]["content"][1]["text"], json!(" {check}"));
+    }
+
+    #[test]
+    fn both_markers_in_either_order_round_trip_through_plain_and_canceled() {
+        for text in ["Passport {check} {canceled}", "Passport {canceled}{check} "] {
+            let mut blocks = vec![json!({
+                "type": "checkListItem", "props": {"checked": false},
+                "content": [{"type": "text", "text": text, "styles": {}}]
+            })];
+            assert!(normalize_plain_checkboxes(&mut blocks), "{text}");
+            assert_eq!(
+                blocks[0]["props"],
+                json!({"checked": false, "plain": true, "canceled": true}),
+                "{text}"
+            );
+            assert_eq!(blocks[0]["content"][0]["text"], json!("Passport"), "{text}");
+            with_plain_checkbox_markers(&mut blocks);
+            assert_eq!(
+                blocks[0]["content"][1]["text"],
+                json!(" {check} {canceled}")
+            );
+        }
+        assert!(has_plain_checkbox_marker("Passport {check} {canceled}"));
+        assert!(!has_plain_checkbox_marker("Old errand {canceled}"));
     }
 }

@@ -134,10 +134,7 @@ impl Dbs {
 
     /// Part `part` of the text read out of `source` (`""`: the note's own file).
     fn read(&self, id: &'static str, source: &'static str, part: u32, text: &'static str) {
-        let of = TextSource {
-            note_id: id.to_owned(),
-            source: source.to_owned(),
-        };
+        let of = TextSource::new(FileTextOwner::note(id), source);
         self.index(move |conn| save_part(conn, &of, part, ExtractedTextMethod::Ocr, text));
     }
 
@@ -222,7 +219,7 @@ fn a_note_is_owed_until_its_vectors_were_built_with_the_text_read_now() {
     d.index(move |conn| store(conn, "n1", hash.as_deref(), "One", &[v(3.0)], &v(3.0)));
     assert!(d.owed().is_empty());
 
-    // Parts join as `extracted_text_for_note` joins them.
+    // Parts join as `extracted_text_for` joins them.
     d.read("n1", "a.pdf", 2, "page two");
     let hash = embedded_hash(Some("aaaa0001"), "page two\n\nsecond read");
     assert_eq!(d.embeddable_note("n1").and_then(|n| n.content_hash), hash);

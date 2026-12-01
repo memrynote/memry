@@ -26,6 +26,8 @@ mod agent_envelope_vectors;
 mod agent_records_sync;
 #[path = "api_attachment_fetch.rs"]
 mod api_attachment_fetch;
+#[path = "api_file_text_search.rs"]
+mod api_file_text_search;
 #[path = "api_inbox.rs"]
 mod api_inbox;
 #[path = "api_inbox_attachments.rs"]

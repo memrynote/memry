@@ -27,6 +27,12 @@ final class ScriptedSeedJournal: JournalProtocol, @unchecked Sendable {
         return try answer(date)
     }
 
+    func appendBlockSnapshot(date: String, snapshot: String) throws -> JournalEditResult {
+        try base.appendBlockSnapshot(date: date, snapshot: snapshot)
+    }
+    func blockSnapshot(date: String, blockId: String) throws -> String? {
+        try base.blockSnapshot(date: date, blockId: blockId)
+    }
     func clearProperty(date: String, name: String) throws { try base.clearProperty(date: date, name: name) }
     func day(date: String) throws -> JournalDayRecord? { try base.day(date: date) }
     func daysWithEntries(from: String, to: String) throws -> [String] { try base.daysWithEntries(from: from, to: to) }

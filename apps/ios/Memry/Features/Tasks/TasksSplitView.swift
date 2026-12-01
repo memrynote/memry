@@ -52,6 +52,7 @@ struct TasksSplitView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .onChange(of: store.showsKanban, initial: true) { _, board in router.setTasksBoard(board) }
         .onGeometryChange(for: Bool.self) { $0.size.width >= Self.threeColumnWidth } action: {
             holdsThreeColumns = $0
         }

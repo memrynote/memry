@@ -9,9 +9,9 @@
 -- edit or rename whose event never reached the embedding lane (a close, a missed
 -- fact, a change made while the app was closed) is embedded on the next open.
 --
--- Not in Electron's index: a table of its own, rather than a column on 0008's
+-- Not in Electron's index: a table of its own, rather than a column on 0009's
 -- Electron-shaped `note_embedding_state`, because `ALTER TABLE ... ADD COLUMN`
--- has no `IF NOT EXISTS` (data 0022 explains the re-run). An index from an
+-- has no `IF NOT EXISTS` (data 0024 explains the re-run). An index from an
 -- earlier build has vectors and no rows here, so every note is owed once and its
 -- old vectors keep answering until new ones replace them. Derived and per
 -- device, never synced. `IF NOT EXISTS`: a re-run keeps the rows.
