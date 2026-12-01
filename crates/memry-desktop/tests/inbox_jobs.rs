@@ -18,6 +18,7 @@ use memry_core::domain::inbox::jobs::{InboxJobStatus, InboxJobType};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::storage::repositories::sync_items;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
+use memry_desktop::services::inbox_items::{InboxItemView, InboxItems};
 use memry_desktop::services::inbox_jobs::{
     InboxJobNotice, InboxJobs, ItemChanges, PARSE_DEADLINE, PARSE_TIMED_OUT,
 };
@@ -220,6 +221,15 @@ impl World {
             .expect("get")
             .expect("item")
     }
+}
+
+/// The capture as `inbox:get` answers it to the renderer.
+pub(crate) fn view(open: &OpenVault, id: &str) -> InboxItemView {
+    InboxItems::open(open, with_device_key())
+        .expect("items")
+        .get(id.to_owned())
+        .expect("get")
+        .expect("item")
 }
 
 pub(crate) fn metadata(item: &InboxItemRecord) -> Value {

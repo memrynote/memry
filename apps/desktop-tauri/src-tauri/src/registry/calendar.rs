@@ -16,6 +16,7 @@ macro_rules! calendar_sources {
             crate::commands::calendar_providers::calendar_disconnect_provider,
             crate::commands::calendar_providers::calendar_discover_provider_calendars,
             crate::commands::calendar_providers::calendar_refresh_provider,
+            crate::commands::calendar_providers::calendar_retry_source_sync,
         ] $($chain)*)
     };
     (events $($chain:tt)*) => {

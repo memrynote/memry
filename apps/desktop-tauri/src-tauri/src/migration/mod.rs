@@ -16,6 +16,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
+use memry_desktop::electron_import::orchestrator::RunError;
 use memry_desktop::electron_import::progress::{ProgressSink, ProgressUpdate};
 use memry_desktop::electron_import::report::REPORT_FILE;
 use memry_desktop::i18n::{self, Arg, Args};
@@ -39,6 +40,18 @@ use status::{MigrationState, MigrationStatus};
 pub struct MigrationFailure {
     pub check: String,
     pub details: String,
+    /// The journal day files the check's advice names (`RunError::day_files`), else empty.
+    pub day_files: Vec<String>,
+}
+
+impl From<&RunError> for MigrationFailure {
+    fn from(error: &RunError) -> Self {
+        Self {
+            check: error.check(),
+            details: error.to_string(),
+            day_files: error.day_files(),
+        }
+    }
 }
 
 /// The import of the Electron install.
@@ -214,6 +227,7 @@ impl Migration {
                 Err(MigrationFailure {
                     check: "panic".to_owned(),
                     details: "the import stopped unexpectedly".to_owned(),
+                    day_files: Vec::new(),
                 })
             });
         match outcome {

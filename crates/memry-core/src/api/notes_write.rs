@@ -7,9 +7,10 @@
 //! into one object would mean either a read surface that cannot be built
 //! without the keychain, or a write surface that invents a device id.
 //!
-//! **The device id is derived here, not passed in.** It is
-//! `local_device_id_hex(signing public key)` (chapter 01 §1.5), read through
-//! the shell's own secure store. A shell that computed it would be a second
+//! **The device id is derived in the core, not passed in.** It is
+//! `local_device_id_hex(signing public key)` (chapter 01 §1.5), derived by
+//! [`LocalDevice`] from the shell's own secure store, or from the public half a
+//! process without the key holds. A shell that computed the id would be a second
 //! place the derivation lives, and two places is how two devices end up sharing
 //! one clock entry.
 //!
@@ -27,10 +28,11 @@ use std::sync::Arc;
 
 mod bookmark_writes;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::{AuthError, PropertyWriteError, StorageError};
 use crate::crdt::body_edit::BlockEdit;
 use crate::crdt::errors::CrdtError;
-use crate::crypto::{keys, sodium};
+use crate::crypto::sodium;
 use crate::domain::body_write;
 use crate::domain::bookmarks;
 use crate::domain::calendar::LocalDateTime;
@@ -39,7 +41,7 @@ use crate::domain::notes::{self, NewNote};
 use crate::domain::properties;
 use crate::domain::tasks;
 use crate::domain::templates;
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 use serde_json::Value;
 
@@ -61,25 +63,19 @@ impl NotesWriter {
     /// Built by [`crate::api::vault::Vault::notes_writer`], which is the only
     /// caller that has the database this writes to.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    // Not a write failure and not an empty vault: this device has
-                    // never registered, and registering is what mints the key.
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     /// A new note id: 128 bits of libsodium randomness, hex.

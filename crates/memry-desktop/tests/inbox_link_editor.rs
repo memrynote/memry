@@ -69,7 +69,16 @@ impl Vault {
             note_id: target.to_owned(),
         }];
         self.items
-            .link(&self.notes, &open, id.to_owned(), targets, "", &[], false)
+            .link(
+                &self.notes,
+                &open,
+                id.to_owned(),
+                targets,
+                "",
+                &[],
+                false,
+                None,
+            )
             .response
     }
 

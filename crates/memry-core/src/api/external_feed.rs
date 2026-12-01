@@ -7,14 +7,14 @@
 
 use std::sync::Arc;
 
+use crate::api::auth::LocalDevice;
 use crate::api::errors::AuthError;
 use crate::crdt::body_writes;
 use crate::crdt::errors::CrdtError;
-use crate::crypto::keys;
 use crate::domain::external_feed::{self, AppRead, FeedInput, FeedOutcome, FirstBody};
 use crate::domain::note_files::LogMark;
 use crate::markdown::convert::api::Converter;
-use crate::seams::secure_store::{SecureStore, SecureStoreKey};
+use crate::seams::secure_store::SecureStore;
 use crate::storage::Db;
 
 pub struct ExternalFeed {
@@ -28,23 +28,19 @@ impl ExternalFeed {
     /// [`crate::api::notes_write::NotesWriter`] does, and fails the same way
     /// rather than write under a borrowed one.
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
-        let secret =
-            store
-                .get(SecureStoreKey::DeviceSigningKey)?
-                .ok_or(AuthError::MalformedToken {
-                    what: "this device has no signing key, so it has no identity to write under"
-                        .to_string(),
-                })?;
-        let public = secret
-            .get(32..64)
-            .ok_or(AuthError::MalformedToken {
-                what: "device signing key is not 64 bytes".to_string(),
-            })?
-            .to_vec();
-        Ok(Self {
+        Ok(Self::for_device(
             db,
-            device_id: keys::local_device_id_hex(&public)?,
-        })
+            &LocalDevice::from_store(store.as_ref())?,
+        ))
+    }
+
+    /// Built by [`crate::api::vault::Vault`]'s `_for` accessors, for a process that holds only
+    /// the public half of the device key.
+    pub(crate) fn for_device(db: Db, device: &LocalDevice) -> Self {
+        Self {
+            db,
+            device_id: device.device_id().to_owned(),
+        }
     }
 
     /// Makes `input.markdown` the body of the note. See

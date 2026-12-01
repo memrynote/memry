@@ -83,6 +83,39 @@ impl Loop {
         });
     }
 
+    /// A frame's items (chapter 09 §9.13), applied by the open driver after the previous frame's,
+    /// then the frame's wake. The wake waits for the apply, so a wake pass that holds the gate
+    /// through a failing pull never starves it; a merge's push-back asks for a push. A frame
+    /// that reaches its turn after a stop applies nothing; the stop waits for the one applying.
+    pub(super) fn socket_items(&mut self, cursor: Option<i64>, items: Vec<serde_json::Value>) {
+        let driver = self
+            .driver
+            .clone()
+            .filter(|_| !self.paused && self.blocked().is_none());
+        let previous = self.socket_items.take();
+        let commands = self.commands.clone();
+        let stopping = self.stopping.clone();
+        self.socket_items = Some(tokio::spawn(async move {
+            if let Some(previous) = previous {
+                let _ = previous.await;
+            }
+            let pushes_back = match driver.filter(|_| !*stopping.borrow()) {
+                Some(driver) => {
+                    let outcome = driver.apply_socket_items(cursor, items).await;
+                    tracing::debug!(?outcome, "socket items");
+                    outcome.pushes_back()
+                }
+                None => false,
+            };
+            if let Some(commands) = commands.upgrade() {
+                if pushes_back {
+                    let _ = commands.send(Command::RequestPush);
+                }
+                let _ = commands.send(Command::Wake(cursor));
+            }
+        }));
+    }
+
     pub(super) fn stop_socket(&mut self) {
         if let Some(task) = self.realtime.take() {
             // Stopped, not aborted: the run closes its connection on the way out.

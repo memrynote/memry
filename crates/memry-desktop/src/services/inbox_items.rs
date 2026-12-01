@@ -105,8 +105,7 @@ pub struct InboxItemView {
     pub viewed_at: Option<String>,
     pub archived_at: Option<String>,
     pub processing_status: String,
-    /// The core keeps no processing error on the row; a job's error reaches the renderer as
-    /// `InboxProcessingErrorEvent`.
+    /// Why the last metadata or transcription job failed.
     pub processing_error: Option<String>,
     pub metadata: Option<Value>,
     pub attachment_path: Option<String>,
@@ -260,7 +259,6 @@ impl ItemShape<'_> {
             viewed_at: record.viewed_at_ms.map(iso),
             archived_at: record.archived_at_ms.map(iso),
             processing_status: status(record.processing_status),
-            processing_error: None,
             id: record.id,
             item_type: record.item_type,
             title: record.title,
@@ -272,6 +270,7 @@ impl ItemShape<'_> {
             thumbnail_path: record.thumbnail_path,
             transcription: record.transcription,
             transcription_status: record.transcription_status,
+            processing_error: record.processing_error,
             source_url: record.source_url,
             source_title: record.source_title,
             capture_source: record.capture_source,
@@ -532,9 +531,11 @@ mod batch;
 mod capture;
 mod convert;
 mod crud;
+mod embed;
 mod filed_note;
 mod filing;
 mod link;
+mod link_file;
 mod queries;
 mod snooze;
 mod suggest;
@@ -556,7 +557,7 @@ pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
     check_bulk_file, check_tags,
 };
-pub use link::FilingTarget;
+pub use link::{FilingTarget, ImageMode};
 pub use queries::{
     CapturePatternView, FilingHistoryEntryView, FilingHistoryInput, FilingHistoryResponse,
     InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,

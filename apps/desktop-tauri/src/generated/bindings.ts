@@ -201,6 +201,12 @@ export const commands = {
 	 *  answers `sync_failed`. The answer carries no `source` until the source view lands (#4894).
 	 */
 	calendarRefreshProvider: (input: ProviderRequestInput) => __TAURI_INVOKE<ProviderMutationView>("calendar_refresh_provider", { input }),
+	/**
+	 *  `calendar:retry-source-sync` and `calendar:retry-google-source-sync`
+	 *  (`calendar-handlers.ts:579-605,632-655`): Retry now on one calendar in error, its pull now
+	 *  (`retrySource`). The failure, if any, is on the answer and on the row it answers.
+	 */
+	calendarRetrySourceSync: (input: RetrySourceInput) => __TAURI_INVOKE<CalendarSourceMutationView>("calendar_retry_source_sync", { input }),
 	/**  `canvasFolder:create`: a directory and its record under `parent` (`null` the root). */
 	canvasFolderCreate: (parent: string | null, name: string) => __TAURI_INVOKE<CanvasFolderMutationResponse>("canvas_folder_create", { parent, name }),
 	/**  `canvasFolder:delete`: one [`CanvasDeletedEvent`] per canvas it took, then the folder's. */
@@ -3377,12 +3383,13 @@ export type FileItemInput = {
 	plainChecklists?: boolean | null,
 };
 
-/**  `FileResponse`: `filedTo` is `null` on a refusal. */
+/**  `FileResponse`: `filedTo` is `null` on a refusal; `fellBackToLink` only `true` or absent. */
 export type FileResponse = {
 	success: boolean,
 	filedTo: string | null,
 	noteId?: string | null,
 	error?: string | null,
+	fellBackToLink?: boolean | null,
 };
 
 export type FileType = "markdown" | "pdf" | "image" | "audio" | "video";
@@ -3787,7 +3794,10 @@ export type IcsSubscribeInput = {
 	title?: string | null,
 };
 
-/**  `imageMode`. */
+/**
+ *  `imageMode`: how a filing into notes takes an image capture. Electron's `undefined` is
+ *  `link`.
+ */
 export type ImageMode = "embed" | "link";
 
 /**  `ImpactQuery`. */
@@ -4002,10 +4012,7 @@ export type InboxItemView = {
 	viewedAt: string | null,
 	archivedAt: string | null,
 	processingStatus: string,
-	/**
-	 *  The core keeps no processing error on the row; a job's error reaches the renderer as
-	 *  `InboxProcessingErrorEvent`.
-	 */
+	/**  Why the last metadata or transcription job failed. */
 	processingError: string | null,
 	metadata: Value | null,
 	attachmentPath: string | null,
@@ -6129,6 +6136,15 @@ export type ResolvedTemplateView = {
 export type ResumeSyncResult = {
 	success: boolean,
 	pendingCount: number,
+};
+
+/**
+ *  `RetryCalendarSourceSyncSchema`. `googleOnly` is Google's settings rows
+ *  (`calendar:retry-google-source-sync`), which retry a Google calendar and nothing else.
+ */
+export type RetrySourceInput = {
+	sourceId: string,
+	googleOnly?: boolean | null,
 };
 
 /**  `AgentReviewTargetSchema` (`ipc-agent.ts:694`): the page that reviews a body edit in place. */

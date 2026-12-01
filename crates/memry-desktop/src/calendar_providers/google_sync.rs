@@ -60,7 +60,7 @@ pub struct GoogleSync {
     /// manual pass asked during a push runs after it.
     running: tokio::sync::Mutex<()>,
     /// One pass or push sends at a time, so no queued item is written to Google twice.
-    sending: tokio::sync::Mutex<()>,
+    pub(super) sending: tokio::sync::Mutex<()>,
     on_changed: OnCalendarChanged,
 }
 
@@ -161,27 +161,8 @@ impl GoogleSync {
         }
         let mut first = None;
         for source in sources.iter().filter(|s| pulled(s, &local)) {
-            match self.sync_source(&calendar, source).await {
-                Ok(pulled) => {
-                    for id in pulled.events {
-                        (self.on_changed)(CalendarChange::Event(id));
-                    }
-                    if pulled.listed > 0 {
-                        (self.on_changed)(CalendarChange::Source(source.id.clone()));
-                    }
-                }
-                Err(error) => {
-                    tracing::warn!(
-                        scope = SCOPE,
-                        source = %source.id,
-                        "Google calendar sync failed; continuing with the other calendars: {error}"
-                    );
-                    let (writer, id, text) =
-                        (calendar.clone(), source.id.clone(), error.to_string());
-                    blocking(move || writer.provider_source_failed(id, &text)).await??;
-                    (self.on_changed)(CalendarChange::Source(source.id.clone()));
-                    first.get_or_insert(error);
-                }
+            if let Some(error) = self.pull_one(&calendar, source, false).await? {
+                first.get_or_insert(error);
             }
         }
         first.map_or(Ok(()), Err)
@@ -293,8 +274,12 @@ impl GoogleRunner {
         &self.sync
     }
 
-    /// Starts with every open and stops with every close.
+    /// Starts with every open and stops with every close; a socket calendar hint asks for a pass.
     pub fn register(self: &Arc<Self>) {
+        let runner = self.clone();
+        self.session.on_calendar_hint(Arc::new(move |_| {
+            runner.pull_soon();
+        }));
         let runner = self.clone();
         self.session.on_open(
             "calendar-google-runner",
@@ -411,8 +396,8 @@ impl GoogleRunner {
                 tokio::pin!(woken);
                 woken.as_mut().enable();
                 waiting.store(true, Ordering::SeqCst);
-                // Read after `idle` is set: a local change that found the task busy is pushed now.
-                if !owing.load(Ordering::SeqCst) {
+                // Read after `idle` is set: a change or a hint that found the task busy runs now.
+                if !owing.load(Ordering::SeqCst) && !asked.load(Ordering::SeqCst) {
                     tokio::select! {
                         () = token.cancelled() => break,
                         () = tokio::time::sleep_until(next_whole) => {}
@@ -478,12 +463,23 @@ impl GoogleRunner {
     /// task polling (no account connected here) nothing is scheduled; the change stays queued for
     /// the next pass.
     pub fn push_soon(&self) -> Triggered {
+        self.soon(|running| &running.owed)
+    }
+
+    /// A `calendar_changes_available` frame (`engine.ts:1122`): a whole pass now, or right after
+    /// the one that runs (it may have listed the calendar before the change); a burst coalesces
+    /// into one. No cooldown; with no task polling (no account here) nothing is scheduled.
+    pub fn pull_soon(&self) -> Triggered {
+        self.soon(|running| &running.whole)
+    }
+
+    fn soon(&self, flag: fn(&Running) -> &AtomicBool) -> Triggered {
         let state = lock(&self.state);
         let Some(running) = state.running.as_ref().filter(|running| running.alive()) else {
             return Triggered::NotPolling;
         };
         // Set before `idle` is read; the task reads it after setting `idle`, so one side sees it.
-        running.owed.store(true, Ordering::SeqCst);
+        flag(running).store(true, Ordering::SeqCst);
         if !running.idle.load(Ordering::SeqCst) {
             return Triggered::Busy;
         }

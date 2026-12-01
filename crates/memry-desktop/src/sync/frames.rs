@@ -1,5 +1,6 @@
 //! The realtime socket's frames (chapter 09 §9.5), turned into what the supervisor does. Every
-//! frame is advisory: a hint wakes a pass, it never carries the change itself (§9.11).
+//! frame is advisory: a hint wakes a pass (§9.11), and the items a `changes_available` carries
+//! (§9.13) are applied before that wake, never in its place.
 
 use std::sync::Arc;
 
@@ -14,14 +15,21 @@ use super::supervisor::Command;
 pub(super) enum Route {
     /// Run the engine's wake past `cursor`.
     Wake(Option<i64>),
+    /// Apply a frame's socket items, then wake past `cursor`.
+    Items(Option<i64>, Vec<serde_json::Value>),
     /// The server says this device is revoked (`engine.ts` `error` arm).
     Revoked,
     Signal(AuthSignal),
+    /// The session's calendar hint hook, with the changed calendar's source id.
+    Calendar(String),
     Nothing,
 }
 
 pub(super) fn route(hint: Hint) -> Route {
     match hint {
+        Hint::ChangesAvailable { cursor, items, .. } if !items.is_empty() => {
+            Route::Items(cursor, items)
+        }
         Hint::ChangesAvailable { cursor, .. } => Route::Wake(cursor),
         // The pass reads the note-body feed, which serves every body row above the applied
         // cursor; the frame's cursor only skips a wake this device already applied (#2421).
@@ -45,11 +53,8 @@ pub(super) fn route(hint: Hint) -> Route {
             tracing::warn!(?code, ?message, "the sync socket reported an error");
             Route::Nothing
         }
-        // Calendar sync is not ported yet; it polls on its own schedule.
-        Hint::CalendarChangesAvailable { source_id } => {
-            tracing::debug!(%source_id, "calendar changes available");
-            Route::Nothing
-        }
+        // `engine.ts:1122` `calendarSyncOneSource`: the calendar runner pulls; sync does nothing.
+        Hint::CalendarChangesAvailable { source_id } => Route::Calendar(source_id),
         Hint::AuthOk { exp } => {
             tracing::debug!(?exp, "the sync socket re-authenticated");
             Route::Nothing
@@ -68,8 +73,10 @@ impl HintSink for FrameSink {
     fn hint(&self, hint: Hint) {
         let command = match route(hint) {
             Route::Wake(cursor) => Command::Wake(cursor),
+            Route::Items(cursor, items) => Command::SocketItems(cursor, items),
             Route::Revoked => Command::Revoked,
             Route::Signal(signal) => return self.signals.send(signal),
+            Route::Calendar(source_id) => return self.signals.calendar_hint(&source_id),
             Route::Nothing => return,
         };
         if let Some(commands) = self.commands.upgrade() {
@@ -95,6 +102,15 @@ mod tests {
             Route::Wake(Some(7))
         );
         assert_eq!(frame(r#"{"type":"changes_available"}"#), Route::Wake(None));
+        // §9.13: items are applied before the wake; an empty list is a plain wake.
+        assert_eq!(
+            frame(r#"{"type":"changes_available","payload":{"cursor":7,"items":[{"id":"a"}]}}"#),
+            Route::Items(Some(7), vec![serde_json::json!({"id": "a"})])
+        );
+        assert_eq!(
+            frame(r#"{"type":"changes_available","payload":{"cursor":7,"items":[]}}"#),
+            Route::Wake(Some(7))
+        );
         assert_eq!(
             frame(r#"{"type":"crdt_updated","payload":{"noteId":"n1","cursor":9}}"#),
             Route::Wake(Some(9))
@@ -123,9 +139,12 @@ mod tests {
             frame(r#"{"type":"error","payload":{"code":"AUTH_DEVICE_REVOKED"}}"#),
             Route::Revoked
         );
+        assert_eq!(
+            frame(r#"{"type":"calendar_changes_available","payload":{"sourceId":"c"}}"#),
+            Route::Calendar("c".into())
+        );
         for quiet in [
             r#"{"type":"error","payload":{"code":"WS_RATE_LIMITED"}}"#,
-            r#"{"type":"calendar_changes_available","payload":{"sourceId":"c"}}"#,
             r#"{"type":"auth_ok","payload":{"exp":1}}"#,
             r#"{"type":"something_new"}"#,
         ] {

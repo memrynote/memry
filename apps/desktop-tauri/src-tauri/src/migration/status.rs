@@ -106,11 +106,17 @@ fn percent(update: &ProgressUpdate) -> u8 {
 }
 
 pub fn failed(locale: &str, failure: &MigrationFailure) -> MigrationStatus {
+    // `{file}` of the journal day advice; the other messages have no placeholder for it.
+    let files = Arg::from(failure.day_files.join(", ").as_str());
     let mut status = MigrationStatus::new(
         MigrationState::Failed,
         0,
         text(locale, "system:migration.failed.title"),
-        text(locale, failure_body(&failure.check)),
+        i18n::t(
+            locale,
+            failure_body(&failure.check),
+            &Args::from([("file".to_owned(), files)]),
+        ),
     );
     status.note = Some(text(locale, "system:migration.failed.note"));
     status.check_line = Some(i18n::t(
@@ -139,6 +145,8 @@ fn failure_body(check: &str) -> &'static str {
         "core-file-exists" => "system:migration.failed.coreFileExists",
         "malformed-row" => "system:migration.failed.malformedRow",
         "delete-without-device" => "system:migration.failed.deleteWithoutDevice",
+        "unreadable-journal-day" => "system:migration.failed.unreadableJournalDay",
+        "undrained-journal-day" => "system:migration.failed.undrainedJournalDay",
         "secrets:device_key_mismatch" => "system:migration.failed.deviceKeyMismatch",
         "secrets:KeyVerifierMismatch" => "system:migration.failed.keyVerifierMismatch",
         // A sign-in this app made before the import (the boot pause blocks one during it).
@@ -171,6 +179,11 @@ pub fn page_slots(locale: &str) -> Vec<(&'static str, String)> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
+    use memry_desktop::electron_import::ImportError;
+    use memry_desktop::electron_import::orchestrator::RunError;
+
     use super::*;
 
     fn update(phase: Phase, current: u32, total: u32) -> ProgressUpdate {
@@ -211,6 +224,7 @@ mod tests {
         let failure = MigrationFailure {
             check: "secrets:unreadable".to_owned(),
             details: "the safe storage key is missing".to_owned(),
+            day_files: Vec::new(),
         };
         let status = failed("en", &failure);
         assert_eq!(status.check.as_deref(), Some("secrets:unreadable"));
@@ -244,6 +258,8 @@ mod tests {
             "core-file-exists",
             "malformed-row",
             "delete-without-device",
+            "unreadable-journal-day",
+            "undrained-journal-day",
             "secrets:device_key_mismatch",
             "secrets:KeyVerifierMismatch",
             "secrets:target-occupied",
@@ -270,6 +286,8 @@ mod tests {
             "core-file-exists",
             "malformed-row",
             "delete-without-device",
+            "unreadable-journal-day",
+            "undrained-journal-day",
             "secrets:device_key_mismatch",
             "secrets:KeyVerifierMismatch",
             "secrets:target-occupied",
@@ -287,6 +305,7 @@ mod tests {
         let failure = MigrationFailure {
             check: "not-ready".to_owned(),
             details: "cannot move this vault's tasks yet".to_owned(),
+            day_files: Vec::new(),
         };
         let status = failed("en", &failure);
         assert_eq!(
@@ -296,6 +315,44 @@ mod tests {
         );
         assert_eq!(status.state, MigrationState::Failed);
         assert_eq!(page_slots("en")[0], ("retry", "Try again".to_owned()));
+    }
+
+    /// A journal day refusal gets its own check and advice that names the day file in its
+    /// vault, so the user knows which file to fix or which day to let sync.
+    #[test]
+    fn a_journal_day_refusal_names_its_day_file() {
+        let vault = |source| RunError::Vault {
+            vault: "/vaults/Home".to_owned(),
+            source,
+        };
+        let file = Path::new("/vaults/Home")
+            .join("journal")
+            .join("2026-02-01.md")
+            .display()
+            .to_string();
+        let cases = [
+            (
+                ImportError::UnreadableJournalDay {
+                    day_files: vec!["journal/2026-02-01.md".to_owned()],
+                },
+                "unreadable-journal-day",
+                "system:migration.failed.unreadableJournalDay",
+            ),
+            (
+                ImportError::UndrainedJournalDay {
+                    foreign_ids: vec!["f".to_owned()],
+                    day_files: vec!["journal/2026-02-01.md".to_owned()],
+                },
+                "undrained-journal-day",
+                "system:migration.failed.undrainedJournalDay",
+            ),
+        ];
+        for (source, check, key) in cases {
+            let status = failed("en", &MigrationFailure::from(&vault(source)));
+            assert_eq!(status.check.as_deref(), Some(check));
+            assert!(status.body.contains(&file), "{check}: {}", status.body);
+            assert_eq!(failure_body(check), key);
+        }
     }
 
     #[test]

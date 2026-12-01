@@ -58,6 +58,10 @@
 //! its file alone. A crash after the keychain delete leaves the marker: the next read reports the
 //! key missing instead of minting one.
 //!
+//! **Public half.** Every read that serves the key also leaves its public half in
+//! `<profile>/device-id.pub` ([`super::device_public`]), for the command line, which never reads
+//! the keychain; a delete removes it first.
+//!
 //! The first read of a launch waits for the keychain (at most its 5 s deadline, then `Locked`),
 //! and that read happens before the first paint (`startup_state` reads the general settings).
 
@@ -71,6 +75,7 @@ use memry_core::api::errors::SecureStoreError;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use zeroize::Zeroizing;
 
+use super::device_public::{publish, unpublish};
 use super::worker::Op;
 use super::{KeyringStore, SERVICE};
 use crate::vault::fs_atomic::atomic_write;
@@ -135,6 +140,8 @@ pub struct DeviceIdentityStore {
     work: Mutex<()>,
     /// The keychain refused the move for a reason other than a lock: not tried again this run.
     move_refused: AtomicBool,
+    /// `device-id.pub` could not be written and that was logged.
+    public_warned: AtomicBool,
 }
 
 fn failed(what: impl Into<String>) -> SecureStoreError {
@@ -185,6 +192,7 @@ impl DeviceIdentityStore {
             cache: Mutex::new(None),
             work: Mutex::new(()),
             move_refused: AtomicBool::new(false),
+            public_warned: AtomicBool::new(false),
         }
     }
 
@@ -342,6 +350,23 @@ impl DeviceIdentityStore {
         lock(&self.cache).clone()
     }
 
+    /// The key a read serves: the cache, else the keychain or the file.
+    fn serve(&self) -> Result<Option<Key>, SecureStoreError> {
+        if let Some(known) = self.cached() {
+            return Ok(Some(known));
+        }
+        let _work = lock(&self.work);
+        if let Some(known) = self.cached() {
+            return Ok(Some(known));
+        }
+        Ok(self.read()?.map(|(key, in_keychain)| {
+            if in_keychain {
+                self.remember(Some(key.clone()));
+            }
+            key
+        }))
+    }
+
     fn remember(&self, key: Option<Key>) {
         *lock(&self.cache) = key;
     }
@@ -406,19 +431,11 @@ impl SecureStore for DeviceIdentityStore {
         if key != DSK {
             return self.keyring.get(key);
         }
-        if let Some(known) = self.cached() {
-            return Ok(Some(known.to_vec()));
+        let served = self.serve()?;
+        if let Some(key) = &served {
+            publish(&self.dir, key, &self.public_warned);
         }
-        let _work = lock(&self.work);
-        if let Some(known) = self.cached() {
-            return Ok(Some(known.to_vec()));
-        }
-        Ok(self.read()?.map(|(key, in_keychain)| {
-            if in_keychain {
-                self.remember(Some(key.clone()));
-            }
-            key.to_vec()
-        }))
+        Ok(served.map(|key| key.to_vec()))
     }
 
     fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
@@ -465,6 +482,8 @@ impl SecureStore for DeviceIdentityStore {
         let local = |path: PathBuf, what: &str| {
             remove(&path).map_err(|error| failed(format!("{what} could not be removed: {error}")))
         };
+        unpublish(&self.dir)
+            .map_err(|error| failed(format!("`device-id.pub` could not be removed: {error}")))?;
         local(self.legacy_path(), "`device-key`")?;
         match self.keychain_delete() {
             Ok(()) => {}
