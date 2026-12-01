@@ -308,3 +308,78 @@ async fn the_probe_child_asks_the_server_directly() {
     let base = std::env::var(PROBE_TARGET).unwrap();
     assert!(local_server_answers(&base).await);
 }
+
+/// A CLI on a PATH of its own whose `--version` runs `version` (a shell line).
+#[cfg(unix)]
+fn fake_cli(bin: &Path, name: &str, version: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let path = bin.join(name);
+    fs::write(
+        &path,
+        format!("#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then {version}; fi\n"),
+    )
+    .unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn detect_agents_reads_each_cli_on_path_and_the_model_servers() {
+    install_crypto();
+    let bin = tempfile::tempdir().unwrap();
+    fake_cli(bin.path(), "claude", "echo '2.1.5 (Claude Code)'");
+    // Codex prints its version on stderr, and this one is older than Electron's floor.
+    fake_cli(bin.path(), "codex", "echo 'codex-cli 0.129.9' >&2");
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_base = format!("http://{}/v1", closed.local_addr().unwrap());
+    drop(closed);
+    let (lm_studio, _requests) = serve("200 OK").await;
+
+    let found = detect_agents(bin.path().as_os_str(), &[&closed_base, &lm_studio]).await;
+
+    assert_eq!(
+        serde_json::to_value(&found).unwrap(),
+        serde_json::json!([
+            { "backend": "claude_cli", "state": "found", "version": "2.1.5" },
+            { "backend": "codex_cli", "state": "outdated", "version": "0.129.9" },
+            { "backend": "antigravity_cli", "state": "missing", "version": null },
+            { "backend": "local_openai_compatible", "state": "found", "version": null },
+        ])
+    );
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_cli_without_a_readable_version_is_outdated() {
+    install_crypto();
+    let bin = tempfile::tempdir().unwrap();
+    fake_cli(bin.path(), "agy", "echo 'agy dev build'");
+
+    let found = detect_agents(bin.path().as_os_str(), &[]).await;
+
+    assert_eq!(found[2].backend, AgentBackendId::AntigravityCli);
+    assert_eq!(found[2].state, OnboardingAgentState::Outdated);
+    assert_eq!(found[2].version, None);
+}
+
+#[tokio::test]
+async fn nothing_on_path_and_no_server_is_missing_and_not_running() {
+    install_crypto();
+    let empty = tempfile::tempdir().unwrap();
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_base = format!("http://{}/v1", closed.local_addr().unwrap());
+    drop(closed);
+
+    let found = detect_agents(empty.path().as_os_str(), &[&closed_base]).await;
+
+    let states: Vec<_> = found.iter().map(|status| status.state).collect();
+    assert_eq!(
+        states,
+        [
+            OnboardingAgentState::Missing,
+            OnboardingAgentState::Missing,
+            OnboardingAgentState::Missing,
+            OnboardingAgentState::NotRunning,
+        ]
+    );
+}
