@@ -45,6 +45,7 @@ pub mod progress;
 mod refusals;
 mod repairs;
 mod snapshots;
+pub mod socket_items;
 
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};

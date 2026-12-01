@@ -505,17 +505,13 @@ fn a_journal_left_after_the_filed_mark_goes_at_the_next_filing() {
     assert!(!journal(&f, &ids[0]).exists());
 }
 
-/// An image capture filed into notes with `imageMode: "embed"` (#6142) becomes the first
-/// note's attachment and an image in each target; without it, it still refuses.
-#[test]
-fn an_image_capture_filed_with_embed_is_embedded_in_its_targets() {
-    let (f, alpha, beta) = opened_with_targets();
-    let id = captures(&f, 1).remove(0);
-    let image = format!("attachments/inbox/{id}/photo.png");
-    std::fs::create_dir_all(vault(&f).join(format!("attachments/inbox/{id}"))).unwrap();
-    std::fs::write(vault(&f).join(&image), b"png").unwrap();
-    let row = id.clone();
-    db(&f, move |conn| {
+/// Makes the text capture `id` an image capture of `name` holding `bytes`.
+fn as_image(f: &Fixture, id: &str, name: &str, bytes: &[u8]) {
+    let image = format!("attachments/inbox/{id}/{name}");
+    std::fs::create_dir_all(vault(f).join(format!("attachments/inbox/{id}"))).unwrap();
+    std::fs::write(vault(f).join(&image), bytes).unwrap();
+    let row = id.to_owned();
+    db(f, move |conn| {
         conn.execute(
             "UPDATE sync_items SET payload = json_set(payload, '$.type', 'image',
                '$.attachmentPath', ?1)
@@ -525,10 +521,16 @@ fn an_image_capture_filed_with_embed_is_embedded_in_its_targets() {
         conn.execute("UPDATE inbox_items SET type = 'image' WHERE id = ?1", [row])
             .map(drop)
     });
-    let destination = notes(&[&alpha, &beta]);
+}
 
-    let linked = link(&f, &id, destination.clone());
-    assert_eq!(linked["success"], false, "{linked}");
+/// An image capture filed into notes with `imageMode: "embed"` (#6142) becomes the first
+/// note's attachment and an image in each target.
+#[test]
+fn an_image_capture_filed_with_embed_is_embedded_in_its_targets() {
+    let (f, alpha, beta) = opened_with_targets();
+    let id = captures(&f, 1).remove(0);
+    as_image(&f, &id, "photo.png", b"png");
+    let destination = notes(&[&alpha, &beta]);
 
     let embedded = f.ok(
         "inbox_file",
@@ -546,4 +548,45 @@ fn an_image_capture_filed_with_embed_is_embedded_in_its_targets() {
     assert_eq!(lines(&read(&f, "Alpha.md"), &format!("]({filed_to})")), 1);
     assert_eq!(lines(&read(&f, "Beta.md"), &format!("]({filed_to})")), 1);
     assert!(!journal(&f, &id).exists());
+}
+
+/// A file capture filed into notes is copied into the filing's folder and linked from each
+/// target (`linkBinaryToNotes`); an image the attachment store refuses is linked so too and
+/// answers `fellBackToLink`, which the renderer's warning reads.
+#[test]
+fn a_file_capture_is_linked_into_its_targets_and_a_refused_embed_reports_the_fallback() {
+    let (f, alpha, beta) = opened_with_targets();
+    let ids = captures(&f, 2);
+    as_image(&f, &ids[0], "scan.png", b"png");
+    as_image(&f, &ids[1], "photo.tiff", b"tiff");
+    let destination = notes(&[&alpha, &beta]);
+
+    let linked = link(&f, &ids[0], destination.clone());
+    let fell_back = f.ok(
+        "inbox_file",
+        json!({ "input": { "itemId": ids[1], "destination": destination, "imageMode": "embed" } }),
+    );
+
+    assert_eq!(
+        linked,
+        json!({ "success": true, "filedTo": alpha, "noteId": alpha })
+    );
+    assert_eq!(
+        fell_back,
+        json!({ "success": true, "filedTo": alpha, "noteId": alpha, "fellBackToLink": true })
+    );
+    // `getFiledBinaryFilename`: the capture's title with its file's extension.
+    for (id, file, title) in [
+        (&ids[0], "Captures/bulk capture 0.png", "bulk capture 0"),
+        (&ids[1], "Captures/bulk capture 1.tiff", "bulk capture 1"),
+    ] {
+        assert_eq!(get(&f, id)["filedTo"], file);
+        assert_eq!(get(&f, id)["filedAction"], "linked");
+        assert!(vault(&f).join(file).is_file(), "{file}");
+        assert!(!vault(&f).join(format!("attachments/inbox/{id}")).exists());
+        let line = format!("- [[{title}]] *(");
+        assert_eq!(lines(&read(&f, "Alpha.md"), &line), 1);
+        assert_eq!(lines(&read(&f, "Beta.md"), &line), 1);
+    }
+    assert!(!vault(&f).join(format!("attachments/{alpha}")).exists());
 }

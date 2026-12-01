@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use memry_core::api::inbox::Inbox;
 use memry_desktop::agent::mcp::{CallContext, ToolRegistry};
 use memry_desktop::agent::tools::DesktopToolHost;
 use serde_json::{Value, json};
@@ -14,6 +15,7 @@ use crate::vault_settings::opened_noticing;
 struct App {
     _e: Env,
     registry: ToolRegistry,
+    inbox: Arc<Inbox>,
     note_id: String,
     link_id: String,
 }
@@ -37,6 +39,7 @@ fn app() -> App {
     App {
         _e: e,
         registry: ToolRegistry::new(Arc::new(host)),
+        inbox,
         note_id,
         link_id,
     }
@@ -120,6 +123,17 @@ async fn get_inbox_item_answers_the_full_item_or_null() {
         .ok("vault_get_inbox_item", json!({ "id": app.link_id }))
         .await;
     assert!(viewed["viewedAt"].is_string(), "{viewed}");
+    assert_eq!(viewed["processingError"], Value::Null);
+
+    let url = "https://x.com/someone/status/1";
+    app.inbox
+        .fail_link(app.link_id.clone(), url.into(), "HTTP 500".into())
+        .unwrap();
+    let failed = app
+        .ok("vault_get_inbox_item", json!({ "id": app.link_id }))
+        .await;
+    assert_eq!(failed["processingStatus"], json!("failed"));
+    assert_eq!(failed["processingError"], json!("HTTP 500"));
 
     let none = app
         .ok("vault_get_inbox_item", json!({ "id": "nope" }))

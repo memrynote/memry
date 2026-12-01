@@ -19,7 +19,7 @@ use memry_desktop::session::OpenVault;
 use serde_json::json;
 
 use crate::device_key::with_device_key;
-use crate::inbox_jobs::{World, world};
+use crate::inbox_jobs::{World, view, world};
 use crate::voice_service::{no_progress, service, settings};
 
 const WAV: &[u8] = b"RIFF\x24\0\0\0WAVEfmt ";
@@ -197,6 +197,7 @@ fn a_failed_transcription_keeps_the_memo_and_a_retry_transcribes_it() {
         error.contains("unknown transcription language xx"),
         "{error}"
     );
+    assert_eq!(view(&open, &id).processing_error, Some(error));
     audio(v.w.vault_dir(), &memo);
 
     let retried = v.w.runtime.block_on(v.voice.retry_transcription(
@@ -210,6 +211,7 @@ fn a_failed_transcription_keeps_the_memo_and_a_retry_transcribes_it() {
     let memo = item(&open, &id);
     assert_eq!(memo.transcription_status.as_deref(), Some("complete"));
     assert_eq!(memo.transcription, retried.transcription);
+    assert_eq!(view(&open, &id).processing_error, None);
     audio(v.w.vault_dir(), &memo);
 }
 

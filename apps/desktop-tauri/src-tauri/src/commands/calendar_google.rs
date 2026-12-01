@@ -16,11 +16,13 @@ use memry_desktop::calendar_providers::google_sync::{
     self, CalendarChange, GoogleRunner, GoogleSync, OnCalendarChanged, Trigger,
 };
 use memry_desktop::config::RuntimeConfig;
+use memry_desktop::error::CoreError;
 use memry_desktop::launch_env::LaunchEnv;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::paths::DEVICE_VAR;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::session::{OpenVault, Session};
+use memry_desktop::telemetry::diagnostics::Failure;
 use memry_desktop::telemetry::events::Metrics;
 use memry_desktop::telemetry::service::Service;
 use tauri::{AppHandle, Manager, Runtime, Wry};
@@ -274,6 +276,38 @@ pub(super) async fn refresh(
         Err(error) => return Err(thrown(COMMAND, &error)),
     };
     answer(COMMAND, &accounts, open, error).await
+}
+
+/// `retryGoogleSource` (`google-provider.ts:347-371`): that calendar's pull now. A failure is
+/// written to the row by the pull, tracked as `trackMainError('calendar', 'google_source_retry')`
+/// and answered as its text: a refused Google call in the app's locale, anything else as is.
+pub(super) async fn retry(
+    app: &AppHandle<Wry>,
+    open: &OpenVault,
+    source_id: &str,
+) -> Result<Option<String>, CommandError> {
+    let Some(runner) = runner(app) else {
+        return Err(CommandError::new(
+            ErrorKind::Internal,
+            "calendar_providers_unavailable",
+            "calendar providers cannot run: no Google Calendar runner",
+        ));
+    };
+    let Err(error) = runner.sync().retry_source(open, source_id).await else {
+        return Ok(None);
+    };
+    tracing::warn!(
+        scope = SCOPE,
+        "Google Calendar source retry sync failed: {error}"
+    );
+    if let Some(telemetry) = services::telemetry(app) {
+        let failure = Failure::new(Some(error.kind_and_code().1), error.to_string());
+        telemetry.track_main_error("calendar", "google_source_retry", &failure);
+    }
+    Ok(Some(match error {
+        GoogleAccountError::Google(error) => user_text(app, &error),
+        other => other.to_string(),
+    }))
 }
 
 /// Sign-out (`session-teardown.ts:61-75`, `teardownSession('logout')`): stop, forget every

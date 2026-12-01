@@ -228,6 +228,11 @@ impl SyncEngine {
         self.gate.lock().await
     }
 
+    /// The pull loop every pass walks.
+    pub(crate) fn pull_loop(&self) -> &PullLoop {
+        &self.pull
+    }
+
     pub fn state(&self) -> SyncState {
         *self
             .state

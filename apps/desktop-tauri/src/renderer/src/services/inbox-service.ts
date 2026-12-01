@@ -147,12 +147,16 @@ function withError<T extends { error?: string | null }>({
 }
 
 /**
- * Electron's `FileResponse`: absent `noteId` and `error` stay absent. The command has no
- * `fellBackToLink` (an image filed as a link after an embed was asked), so it is never set.
+ * Electron's `FileResponse`: absent `noteId` and `error` stay absent; `fellBackToLink` (an image
+ * filed as a link after an embed was asked) comes through as the command answers it.
  */
 function toFileResponse(view: FileResponseView): FileResponse {
-  const { noteId, ...answer } = withError(view)
-  return noteId ? { ...answer, noteId } : answer
+  const { noteId, fellBackToLink, ...answer } = withError(view)
+  return {
+    ...answer,
+    ...(noteId ? { noteId } : {}),
+    ...(fellBackToLink ? { fellBackToLink } : {})
+  }
 }
 
 /**

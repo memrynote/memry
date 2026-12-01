@@ -42,7 +42,7 @@ fn a_fresh_data_database_reaches_the_latest_version() {
     let version = db
         .call_blocking(|conn| user_version(conn))
         .expect("user_version");
-    assert_eq!(version, 49);
+    assert_eq!(version, 50);
 
     let names = table_names(&db);
     // Source of record, §A.2.
@@ -346,6 +346,38 @@ fn a_database_at_0047_gains_calendar_device_calendars_at_0048() {
             .iter()
             .any(|n| n == "calendar_device_calendars")
     );
+}
+
+#[test]
+fn a_database_at_0049_gains_the_inbox_processing_error_at_0050() {
+    let db = Db::open_in_memory().expect("open");
+    let view_columns = |db: &Db| {
+        db.call_blocking(|conn| {
+            let failed = |err: rusqlite::Error| StorageError::Failed {
+                what: err.to_string(),
+            };
+            let mut statement = conn
+                .prepare("SELECT name FROM pragma_table_info('inbox_view')")
+                .map_err(failed)?;
+            let names = statement
+                .query_map([], |row| row.get::<_, String>(0))
+                .map_err(failed)?;
+            names.collect::<Result<Vec<_>, _>>().map_err(failed)
+        })
+        .expect("columns")
+    };
+    db.call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..49]))
+        .expect("migrate to 49");
+    assert!(!view_columns(&db).iter().any(|n| n == "processing_error"));
+
+    let version = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..50]))
+        .expect("step forward");
+
+    assert_eq!(version, 50);
+    let columns = view_columns(&db);
+    assert!(columns.iter().any(|n| n == "processing_error"));
+    assert!(columns.iter().any(|n| n == "attachment_id"), "{columns:?}");
 }
 
 #[test]

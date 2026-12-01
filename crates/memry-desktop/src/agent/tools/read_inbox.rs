@@ -148,8 +148,7 @@ fn get(
             .as_deref()
             .filter(|status| !status.is_empty())
             .unwrap_or("complete"),
-        // Electron keeps a job's last error on the row; the shared inbox has no such column.
-        "processingError": Value::Null,
+        "processingError": record.processing_error,
         "metadata": metadata(&record),
         "attachmentPath": record.attachment_path,
         "attachmentUrl": url(&record.attachment_path),

@@ -1,10 +1,12 @@
 //! The realtime hint client, chapter 09, over the `Transport` seam's
 //! `open_socket`.
 //!
-//! **The socket is never a data path.** Every frame it delivers is a hint that
-//! the client should run its ordinary pull (chapters 05 and 07); nothing is
-//! ever applied from one. That is why [`Hint`] carries ids and nothing else,
-//! and why [`HintSink`] is the whole of this module's output. A
+//! **The socket is never the data path of record.** Every frame it delivers is
+//! a hint that the client should run its ordinary pull (chapters 05 and 07).
+//! A client that opts in ([`RealtimeClient::with_socket_items`], §9.13) also
+//! gets the committed rows on a `changes_available`; they are advisory, never
+//! move the cursor, and the pull still runs. [`HintSink`] is the whole of this
+//! module's output. A
 //! `changes_available` frame's `cursor` is carried only as a skip filter for
 //! [`crate::sync::engine::SyncEngine::wake`] (#2290): §9.11 says in as many
 //! words that **a client MUST NOT use the broadcast's cursor as its own**.
@@ -43,7 +45,9 @@ use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use crate::api::errors::TransportError;
-use crate::protocol::http::{AUTHORIZATION_HEADER, ClientIdentity, TokenProvider, VAULT_ID_HEADER};
+use crate::protocol::http::{
+    AUTHORIZATION_HEADER, ClientIdentity, SYNC_TYPES_HEADER, TokenProvider, VAULT_ID_HEADER,
+};
 use crate::seams::transport::{SocketHandle, SocketListener, SocketRequest, Transport};
 
 pub use super::socket_frame::{Hint, parse_frame};
@@ -54,6 +58,9 @@ pub const SOCKET_PATH: &str = "/sync/ws";
 /// §9.2: absent is `426 SYNC_VERSION_INCOMPATIBLE`, so this header is not
 /// optional the way the HTTP client's identity header set can look.
 pub const APP_VERSION_HEADER: &str = "x-app-version";
+/// §9.13: `1` opts the socket in to socket items; any other value or absence
+/// means hint-only frames.
+pub const SOCKET_ITEMS_HEADER: &str = "x-memry-socket-items";
 
 /// §9.6, `PING_INTERVAL_MS`.
 pub const PING_INTERVAL_MS: u64 = 25_000;
@@ -141,6 +148,8 @@ pub struct RealtimeClient {
     url: String,
     identity: ClientIdentity,
     vault_id: Option<String>,
+    /// §9.13's opt-in: the `X-Memry-Sync-Types` value the socket declares.
+    socket_items: Option<String>,
     tokens: Arc<dyn TokenProvider>,
     sink: Arc<dyn HintSink>,
     inner: Arc<Mutex<Inner>>,
@@ -188,6 +197,7 @@ impl RealtimeClient {
             url: socket_url(base_url),
             identity,
             vault_id: None,
+            socket_items: None,
             tokens,
             sink,
             inner: Arc::new(Mutex::new(Inner::default())),
@@ -199,6 +209,14 @@ impl RealtimeClient {
     /// because every broadcast is filtered by the socket's attached vault.
     pub fn with_vault(mut self, vault_id: &str) -> Self {
         self.vault_id = Some(vault_id.to_owned());
+        self
+    }
+
+    /// §9.13: opts the socket in to socket items for `sync_types`, the
+    /// `X-Memry-Sync-Types` value HTTP declares, so a frame never carries a
+    /// type a pull would not. Only a client that applies them opts in.
+    pub fn with_socket_items(mut self, sync_types: String) -> Self {
+        self.socket_items = Some(sync_types);
         self
     }
 
@@ -391,6 +409,10 @@ impl RealtimeClient {
         );
         if let Some(vault_id) = &self.vault_id {
             headers.insert(VAULT_ID_HEADER.to_owned(), vault_id.clone());
+        }
+        if let Some(sync_types) = &self.socket_items {
+            headers.insert(SOCKET_ITEMS_HEADER.to_owned(), "1".to_owned());
+            headers.insert(SYNC_TYPES_HEADER.to_owned(), sync_types.clone());
         }
         SocketRequest {
             url: self.url.clone(),
