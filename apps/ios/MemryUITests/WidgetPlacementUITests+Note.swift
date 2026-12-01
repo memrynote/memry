@@ -5,9 +5,40 @@ import XCTest
 // lists the seeded bookmarks first (a `String` parameter's options are a menu
 // with no search field on iOS 26.5, #4929), the chosen note waits for the app and then shows its title and the
 // start of its text, a rename in the app reaches the tile, the tile opens the
-// note from a terminated app, and deleting the note says so.
+// note from a terminated app, and deleting the note says so. #6212: text
+// typed into Find narrows the Note options.
 extension WidgetPlacementUITests {
     private static let chosen = "Fixture travel ideas"
+
+    /// Text typed into Find narrows the Note options to the titles holding
+    /// it, whatever its case. It finds a note `testNoteSmall` does not choose:
+    /// a note a placed tile showed stays in `notes.json`, and that test needs
+    /// its note not loaded yet.
+    func testNoteFind() {
+        let found = "Fixture recipes"
+        board.clearHomeScreen()
+        let tile = board.add("Note", family: "Small")
+        board.openEditor(tile)
+        board.type("RECIPE", into: "Find")
+        board.showOptions("Note")
+        XCTAssertTrue(board.showsOption(found), "the Note options have no \(found)")
+        for name in ["Bookmarks", "Fixture roadmap", "Fixture reading list", Self.chosen] {
+            XCTAssertFalse(
+                board.springboard.descendants(matching: .any)[name].firstMatch.exists,
+                "Find RECIPE still offers \(name)"
+            )
+        }
+        attachScreen("note-small-find")
+        board.pick(found, parameter: "Note")
+
+        // Opening and leaving the app writes the placed note: the found one.
+        app.launch()
+        XCTAssertTrue(app.buttons["Notes"].firstMatch.waitForExistence(timeout: 60))
+        XCUIDevice.shared.press(.home)
+        board.showFirstPage()
+        XCTAssertTrue(waitForText(tile, found), "the tile has no title: \(board.texts(in: tile))")
+        attachScreen("note-small-found")
+    }
 
     func testNoteSmall() {
         board.clearHomeScreen()
