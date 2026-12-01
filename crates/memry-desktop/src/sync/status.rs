@@ -35,6 +35,9 @@ pub struct SyncStatus {
     pub error_category: Option<SyncErrorCategory>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offline_since: Option<i64>,
+    /// The title of the note a `note_too_large` status names.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_note_title: Option<String>,
     /// Past every gate: this install syncs (`sync-eligibility.ts`). Not on the wire; the note
     /// sync state reads it.
     #[serde(skip)]
@@ -128,7 +131,22 @@ pub fn derive(facts: &StatusFacts) -> SyncStatus {
         offline_since: (status == V::Offline)
             .then_some(facts.offline_since)
             .flatten(),
+        error_note_title: None,
         sync_eligible: facts.gate == GateDecision::Start,
+    }
+}
+
+/// Electron's one-shot status for a note a push gave up on as too large to sync, naming it when
+/// its title is known (`emitNoteTooLarge`, `runtime.ts:230-250`; `reportItemTooLarge`,
+/// `push-coordinator.ts:812-838`). Sent once over `current`, never kept as the loop's status.
+pub fn note_too_large(current: &SyncStatus, title: Option<String>) -> SyncStatus {
+    SyncStatus {
+        status: SyncStatusValue::Error,
+        error: Some("A note is too large to sync".to_owned()),
+        error_category: Some(SyncErrorCategory::NoteTooLarge),
+        offline_since: None,
+        error_note_title: title.filter(|title| !title.is_empty()),
+        ..current.clone()
     }
 }
 
@@ -262,5 +280,32 @@ mod tests {
             idle,
             serde_json::json!({"status": "idle", "lastSyncAt": 5, "pendingCount": 2})
         );
+    }
+
+    #[test]
+    fn a_note_too_large_status_names_the_note_and_leaves_out_an_empty_title() {
+        let syncing = derive(&StatusFacts {
+            syncing: true,
+            ..started()
+        });
+        assert_eq!(
+            serde_json::to_value(note_too_large(&syncing, Some("Server log dump".into()))).unwrap(),
+            serde_json::json!({
+                "status": "error",
+                "lastSyncAt": 5,
+                "pendingCount": 2,
+                "error": "A note is too large to sync",
+                "errorCategory": "note_too_large",
+                "errorNoteTitle": "Server log dump",
+            })
+        );
+        for title in [None, Some(String::new())] {
+            let unnamed = note_too_large(&syncing, title);
+            assert_eq!(
+                unnamed.error_category,
+                Some(SyncErrorCategory::NoteTooLarge)
+            );
+            assert_eq!(unnamed.error_note_title, None);
+        }
     }
 }

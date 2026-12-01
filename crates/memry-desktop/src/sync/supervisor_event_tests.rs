@@ -6,12 +6,15 @@ use std::time::Duration;
 
 use memry_core::api::errors::{ApiError, SyncError, TransportError};
 use memry_core::sync::driver::progress::{InitialSyncPhase, InitialSyncProgress};
-use memry_core::sync::driver::{AppliedOutcome, AppliedRecord, CorruptItem, SecurityWarning};
+use memry_core::sync::driver::{
+    AppliedOutcome, AppliedRecord, CorruptItem, SecurityWarning, TooLargeToPush,
+};
 use tokio::time::sleep;
 
+use super::super::error_category::SyncErrorCategory;
 use super::super::events::{ItemOperation, PulledItem, SyncEvent};
 use super::super::result::SyncNowBlockedReason;
-use super::super::status::SyncStatusValue;
+use super::super::status::{SyncStatus, SyncStatusValue};
 use super::rig::{Rig, lock, settle};
 
 fn record(item_id: &str, outcome: AppliedOutcome) -> AppliedRecord {
@@ -36,7 +39,11 @@ async fn the_drivers_feed_tells_synced_corrupt_recovered_and_quarantined_records
     let (result, ()) = tokio::join!(supervisor.sync_now(), settle());
     assert!(result.success, "{result:?}");
     let observers = lock(&rig.backend.driver.observers).clone();
-    assert_eq!(observers.len(), 1, "one observer for the driver's life");
+    assert_eq!(
+        observers.len(),
+        2,
+        "one set of observers for the driver's life"
+    );
 
     observers[0].records_applied(&[
         record("t1", AppliedOutcome::Created),
@@ -203,6 +210,62 @@ async fn a_push_that_empties_the_queue_tells_queue_cleared() {
     let (result, ()) = tokio::join!(supervisor.sync_now(), settle());
     assert!(result.success, "{result:?}");
     assert!(lock(&rig.sync_events).is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_note_too_large_to_push_is_a_one_shot_error_status_that_names_it() {
+    let rig = Rig::new();
+    let supervisor = rig.start().await;
+    let (result, ()) = tokio::join!(supervisor.sync_now(), settle());
+    assert!(result.success, "{result:?}");
+    rig.db
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO notes (id, title) VALUES ('n1', 'Server log dump')",
+                [],
+            )
+            .map(drop)
+            .map_err(|error| memry_core::api::errors::StorageError::Failed {
+                what: error.to_string(),
+            })
+        })
+        .unwrap();
+    let too_large = Arc::clone(&lock(&rig.backend.driver.observers)[1]);
+    let tell = |item_type: &str| {
+        lock(&rig.events).clear();
+        too_large.too_large_to_push(&TooLargeToPush {
+            item_type: item_type.into(),
+            item_id: "n1".into(),
+        });
+    };
+
+    tell("note");
+    settle().await;
+    let told: Vec<SyncStatus> = lock(&rig.events).iter().map(|(_, s)| s.clone()).collect();
+    let [named] = told.as_slice() else {
+        panic!("{told:?}")
+    };
+    assert_eq!(named.status, SyncStatusValue::Error);
+    assert_eq!(named.error_category, Some(SyncErrorCategory::NoteTooLarge));
+    assert_eq!(named.error_note_title.as_deref(), Some("Server log dump"));
+    assert_eq!(
+        supervisor.status().status,
+        SyncStatusValue::Idle,
+        "not kept"
+    );
+
+    tell("journal");
+    settle().await;
+    let told = lock(&rig.events).clone();
+    assert!(
+        matches!(told.as_slice(), [(_, unnamed)] if unnamed.error_note_title.is_none()
+            && unnamed.error_category == Some(SyncErrorCategory::NoteTooLarge)),
+        "{told:?}"
+    );
+
+    tell("task");
+    settle().await;
+    assert!(lock(&rig.events).is_empty(), "only notes and journals");
 }
 
 #[tokio::test(start_paused = true)]

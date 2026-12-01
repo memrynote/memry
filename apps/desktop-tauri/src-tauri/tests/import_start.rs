@@ -13,7 +13,9 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::inbox::counted_passes;
 use crate::support::{Mocked, invoke_on};
+use crate::task_push::one_push;
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_desktop::import::Registry;
@@ -561,4 +563,21 @@ fn a_refused_duplicate_run_leaves_the_first_runs_cancel_to_its_telemetry() {
     assert_eq!(completed[0].result.as_deref(), Some("canceled"));
     f.start_with(f.source.path())
         .expect("the refused duplicate took no pick");
+}
+
+/// Electron's queue asks for a push on every row an import enqueues (`runtime.ts:899`), at most
+/// one per 300 ms window (`push-coordinator.ts:610`); here the run asks once after its last
+/// write, so its tasks leave the device now instead of at the next 60 s tick (#6234).
+#[test]
+fn an_import_that_wrote_tasks_requests_one_push() {
+    let f = opened(&[]);
+    f.source_file("a.md", "- [ ] one\n- [ ] two\n");
+    f.source_file("b.md", "- [ ] three\n");
+    let passes = counted_passes(&f.mocked);
+
+    let summary = f.start().expect("the run");
+
+    assert_eq!(summary["imported"], 2, "{summary}");
+    assert_eq!(f.task_ids(false).len(), 3);
+    one_push(&passes, 1, "the import");
 }
