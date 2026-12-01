@@ -1,0 +1,221 @@
+//! A file note's own upload names its bytes (#6222), with two devices on the real Worker. A's
+//! upload re-drive sends the file of a new file note, and the note's `attachmentId` becomes the
+//! uploaded id, as Electron's `recordOnNote` (`note-attachment-metadata.ts:122-133`) sets it. B
+//! pulls the note and lands its file. A later edit of the file on B goes up on B's next re-drive,
+//! as Electron's watcher queues it (`handleNonMarkdownFileChange` -> `onSaved`,
+//! `vault/watcher.ts:1521-1564`), and A receives the new bytes. A file that holds the bytes its
+//! note names is not offered again, nor one whose modification time is ahead of the clock.
+
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use memry_core::api::errors::StorageError;
+use memry_core::domain::notes;
+use memry_core::storage::repositories::{Change, sync_items};
+use memry_core::sync::attachments::backfill::backfill;
+use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
+use serde_json::Value;
+
+use super::landing::{NOTE, PATH, Passes, named, own_file};
+use super::service::{on, recorded, start, sync_of, until};
+use super::{Device, MIB, Server, content};
+
+/// A new PDF note on `device` that names no attachment yet, indexed at [`PATH`] as the vault
+/// tier would.
+async fn file_note(device: &Device) {
+    let clock = device.clock_id.clone();
+    device
+        .db
+        .call(move |conn| {
+            let note = notes::NewNote {
+                id: NOTE,
+                title: "Scan",
+                folder_path: Some("Scans"),
+                content: "",
+                tags: &[],
+                properties: None,
+                emoji: None,
+            };
+            notes::create(conn, &note, &clock, 1)?;
+            sync_items::apply_local_edit(
+                conn,
+                "note",
+                NOTE,
+                &[
+                    ("fileType", Change::set("pdf")),
+                    ("mimeType", Change::set("application/pdf")),
+                ],
+                1,
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    file_row(device).await;
+}
+
+/// The note's `note_files` row: the attachments harness has no vault tier.
+async fn file_row(device: &Device) {
+    device
+        .db
+        .call(|conn| {
+            conn.execute(
+                "INSERT INTO note_files (note_id, path, file_type, indexed_at)
+                 VALUES (?1, ?2, 'pdf', 0)",
+                [NOTE, PATH],
+            )
+            .map(drop)
+            .map_err(|error| StorageError::Failed {
+                what: error.to_string(),
+            })
+        })
+        .await
+        .unwrap();
+}
+
+/// The ids `device`'s uploads started, in order.
+fn started(device: &Device) -> Vec<String> {
+    device
+        .wire
+        .sent()
+        .iter()
+        .filter(|sent| sent.path == "/sync/attachments/upload/initiate")
+        .map(|sent| {
+            serde_json::from_slice::<Value>(&sent.body).unwrap()["attachmentId"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect()
+}
+
+/// The id the note names once it names one other than `old`.
+async fn names_other_than(device: &Device, old: Option<String>) -> String {
+    until(device, "the note names the uploaded file", move |conn| {
+        let named: Option<String> = conn
+            .query_row(
+                "SELECT attachment_id FROM notes WHERE id = ?1",
+                [NOTE],
+                |row| row.get(0),
+            )
+            .unwrap();
+        named.filter(|named| Some(named) != old.as_ref())
+    })
+    .await
+}
+
+/// What a backfill pass of `device` queues now.
+async fn offered(device: &Device) -> usize {
+    let vault = Arc::new(DesktopVaultFiles::new(device.vault.clone()));
+    backfill(&device.db, vault).await.unwrap().queued
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_note_names_its_own_upload_and_a_pulled_notes_edit_reaches_the_other_device() {
+    let server = Server::start();
+    let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+    let passes = (Passes::of(&a).await, Passes::of(&b).await);
+    let first = content(MIB, 91);
+    a.write(PATH, &first);
+    file_note(&a).await;
+    let sync_a = sync_of(&a, &on());
+    start(&a, &sync_a).await;
+
+    let id = names_other_than(&a, None).await;
+    assert_eq!(
+        started(&a),
+        std::slice::from_ref(&id),
+        "the note names its upload"
+    );
+    assert_eq!(
+        until(&a, "A records its upload", recorded(NOTE, id.clone())).await,
+        PATH
+    );
+    let references =
+        a.db.call(|conn| notes::read_attachment_references(conn, NOTE))
+            .await
+            .unwrap();
+    assert_eq!(references, std::slice::from_ref(&id));
+    assert_eq!(
+        offered(&a).await,
+        0,
+        "the uploaded file is not offered again"
+    );
+
+    passes.0.run().await;
+    passes.1.run().await;
+    assert_eq!(named(&b).await, Some(Some(id.clone())), "B pulled the note");
+    file_row(&b).await;
+    let sync_b = sync_of(&b, &on());
+    start(&b, &sync_b).await;
+    sync_b.observer().attachment_download_needed(&own_file(&id));
+    assert_eq!(
+        until(&b, "B lands the file", recorded(NOTE, id.clone())).await,
+        PATH
+    );
+    assert!(std::fs::read(b.vault.join(PATH)).unwrap() == first);
+    assert_eq!(offered(&b).await, 0, "a landed file is not offered");
+
+    // An edit after the landing's record: its modification time is past the record's.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let edit = content(MIB, 93);
+    b.write(PATH, &edit);
+    sync_b.stop();
+    let restarted = sync_of(&b, &on());
+    start(&b, &restarted).await;
+
+    let edited = names_other_than(&b, Some(id.clone())).await;
+    assert_eq!(
+        started(&b),
+        std::slice::from_ref(&edited),
+        "B's edit went up once"
+    );
+    until(&b, "B records its upload", recorded(NOTE, edited.clone())).await;
+    assert_eq!(
+        offered(&b).await,
+        0,
+        "the uploaded edit is not offered again"
+    );
+
+    passes.1.run().await;
+    passes.0.run().await;
+    assert_eq!(
+        named(&a).await,
+        Some(Some(edited.clone())),
+        "A pulled the edit"
+    );
+    sync_a
+        .observer()
+        .attachment_download_needed(&own_file(&edited));
+    until(&a, "A lands the edit", recorded(NOTE, edited.clone())).await;
+    assert!(
+        std::fs::read(a.vault.join(PATH)).unwrap() == edit,
+        "A holds B's edit"
+    );
+    assert_eq!(offered(&a).await, 0, "the landed edit is not offered");
+    assert_eq!(started(&a), [id], "A sent nothing more");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_dated_ahead_goes_up_once() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let file = a.write(PATH, &content(MIB, 95));
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(SystemTime::now() + Duration::from_secs(3600))
+        .unwrap();
+    file_note(&a).await;
+    let sync = sync_of(&a, &on());
+    start(&a, &sync).await;
+
+    let id = names_other_than(&a, None).await;
+    until(&a, "A records its upload", recorded(NOTE, id)).await;
+    assert_eq!(
+        offered(&a).await,
+        0,
+        "a file modified after the clock's now is not offered again"
+    );
+}

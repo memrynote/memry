@@ -12,6 +12,7 @@
 //! reaches this module.
 
 use std::collections::BTreeSet;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -80,6 +81,34 @@ pub fn record(
     )
     .map(|_| ())
     .map_err(failed)
+}
+
+/// Whether the file at `path` of `owner_id`, modified at `modified`, still
+/// holds the bytes a row records there under an attachment id: not modified
+/// after the row was written. `None` when no such row records it; an unknown
+/// modification time reads as changed.
+pub fn holds_recorded(
+    conn: &Connection,
+    owner_id: &str,
+    path: &str,
+    modified: Option<SystemTime>,
+) -> Result<Option<bool>, StorageError> {
+    let recorded_at: Option<i64> = conn
+        .query_row(
+            "SELECT recorded_at FROM attachment_files
+             WHERE note_id = ?1 AND path = ?2 AND attachment_id IS NOT NULL",
+            params![owner_id, path],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    Ok(recorded_at.map(|at| modified_ms(modified).is_some_and(|modified| modified <= at)))
+}
+
+/// A modification time in the unit of `recorded_at`, Unix milliseconds.
+pub fn modified_ms(modified: Option<SystemTime>) -> Option<i64> {
+    let since = modified?.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(since.as_millis()).ok()
 }
 
 /// Counts an older note's files as known (`countNoteFiles`): one row with no

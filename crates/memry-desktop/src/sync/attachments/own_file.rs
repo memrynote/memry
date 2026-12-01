@@ -17,11 +17,10 @@ use memry_core::sync::attachments::download::{DownloadTarget, LandingDecision};
 use memry_core::sync::attachments::queue::{self, DownloadRequest, SeenFile};
 use memry_core::sync::attachments::records;
 use memry_core::sync::attachments::store::{files, upload_queue};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 
 use super::Inner;
-use super::runners::failed;
 
 /// What the decision saw at the file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,22 +68,8 @@ pub(super) fn decide(
     if files::path_of(conn, owner_id, attachment_id)?.as_deref() == Some(rel) {
         return Ok(None);
     }
-    let recorded_at: Option<i64> = conn
-        .query_row(
-            "SELECT recorded_at FROM attachment_files
-             WHERE note_id = ?1 AND path = ?2 AND attachment_id IS NOT NULL",
-            params![owner_id, rel],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(failed)?;
-    let modified = metadata
-        .modified()
-        .ok()
-        .and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok())
-        .and_then(|since| i64::try_from(since.as_millis()).ok());
-    let unchanged = recorded_at.is_some_and(|at| modified.is_some_and(|modified| modified <= at));
-    if !unchanged || pending(conn, owner_id, rel, file)? {
+    let unchanged = files::holds_recorded(conn, owner_id, rel, metadata.modified().ok())?;
+    if unchanged != Some(true) || pending(conn, owner_id, rel, file)? {
         tracing::warn!(
             owner_id,
             attachment_id,

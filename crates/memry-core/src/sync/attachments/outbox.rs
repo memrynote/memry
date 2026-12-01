@@ -18,6 +18,7 @@ use super::download::blocking;
 use super::queue::{VaultFiles, relative};
 use super::records::{self, Recorded, record_uploaded};
 use super::revival::live_notes;
+use super::store::files;
 use super::store::upload_queue::{self, PendingUpload, STUCK_UPLOAD_ATTEMPTS};
 use super::transfer::{AttachmentTransfer, TransferError, now_ms};
 use super::upload::OnProgress;
@@ -177,7 +178,7 @@ async fn upload_row(
         .await;
     }
     match result {
-        Ok(attachment_id) => {
+        Ok((attachment_id, recorded_at)) => {
             let (owner, path, device) = (row.owner_id.clone(), rel.clone(), device_id.to_owned());
             let queued = row.disk_path.clone();
             let recorded = db
@@ -190,7 +191,7 @@ async fn upload_row(
                         &attachment_id,
                         own_file.as_ref(),
                         &device,
-                        now_ms(),
+                        recorded_at,
                     )
                 })
                 .await?;
@@ -280,7 +281,7 @@ async fn upload_once(
     reusable: &[String],
     own_file: bool,
     on_progress: Option<&OnProgress>,
-) -> Result<String, TransferError> {
+) -> Result<(String, i64), TransferError> {
     let file = vault.open(rel)?;
     let uploaded = transfer
         .upload_file(file, name, reusable, on_progress.cloned())
@@ -288,20 +289,26 @@ async fn upload_once(
     // `fileHoldsUpload` (`note-attachment-metadata.ts:72-97`): a file note's
     // file that no longer holds the uploaded bytes changed after they were
     // read, and the change goes up in their place. A file gone since holds no
-    // other bytes.
+    // other bytes. The record dates from this read (`record_uploaded`).
     if own_file {
+        let read_at = now_ms();
         let file = match vault.open(rel) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(uploaded.attachment_id);
+                return Ok((uploaded.attachment_id, read_at));
             }
             Err(error) => return Err(error.into()),
         };
+        let modified = files::modified_ms(file.metadata()?.modified().ok());
         if blocking(move || hex_sha256_of(file)).await? != uploaded.manifest.checksum {
             return Err(TransferError::FileChanged);
         }
+        return Ok((
+            uploaded.attachment_id,
+            modified.map_or(read_at, |at| at.max(read_at)),
+        ));
     }
-    Ok(uploaded.attachment_id)
+    Ok((uploaded.attachment_id, now_ms()))
 }
 
 fn hex_sha256_of(mut file: File) -> Result<String, TransferError> {

@@ -18,6 +18,8 @@
 //! the renderer: `attachments_harness/progress.rs`.
 //! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file;
 //! [`upload_record`] holds its upload there while the file changes or a pull replaces it.
+//! [`own_upload`]: a file note names its own upload, and an edit of a pulled one reaches the other
+//! device.
 
 #![cfg(feature = "harness")]
 
@@ -31,6 +33,8 @@ mod fresh;
 mod harness_server;
 #[path = "attachments_harness/landing.rs"]
 mod landing;
+#[path = "attachments_harness/own_upload.rs"]
+mod own_upload;
 #[path = "attachments_harness/placement.rs"]
 mod placement;
 #[path = "attachments_harness/progress.rs"]
