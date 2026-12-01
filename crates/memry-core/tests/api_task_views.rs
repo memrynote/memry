@@ -9,10 +9,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use http_fakes::FakeSecureStore;
 use memry_core::api::projects::ProjectDraft;
-use memry_core::api::tasks::{TaskViewQuery, Tasks};
+use memry_core::api::tasks::{TaskDayBounds, TaskViewQuery, Tasks};
 use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::api::vault::Vault;
 use memry_core::crypto::sodium;
+use memry_core::domain::calendar::LocalDateTime;
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 
 static SCRATCH: AtomicU64 = AtomicU64::new(0);
@@ -20,6 +21,10 @@ const NOW: &str = "2026-01-14T12:00:00";
 const URGENT: &str = r#"{"priorities":["urgent"]}"#;
 
 fn vault() -> Vault {
+    vault_at().0
+}
+
+fn vault_at() -> (Vault, PathBuf) {
     let unique = SCRATCH.fetch_add(1, Ordering::Relaxed);
     let dir: PathBuf = std::env::temp_dir().join(format!(
         "memry-api-task-views-{}-{unique}",
@@ -27,7 +32,8 @@ fn vault() -> Vault {
     ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("the scratch directory");
-    Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open")
+    let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
+    (vault, dir)
 }
 
 fn tasks(vault: &Vault) -> Arc<Tasks> {
@@ -92,6 +98,7 @@ fn query(
         filters_json: filters.map(str::to_string),
         sort_json: sort.map(str::to_string),
         now: NOW.to_string(),
+        today: None,
         week_starts_on: 1,
     }
 }
@@ -203,4 +210,124 @@ fn a_filtered_lists_done_rows_are_the_completed_tasks_its_filter_matches() {
         .view(query("all", Some(&seeded.work), Some(URGENT), None))
         .expect("view");
     assert_eq!(scoped.done_ids, vec![seeded.urgent_done]);
+}
+
+/// One local day around a clock change: the shell's wall clock at query time,
+/// the day's bounds as UTC instants, and completions at the day's first
+/// instant, just after local midnight, and just before it.
+struct LocalDay {
+    zone: &'static str,
+    now: &'static str,
+    start: &'static str,
+    end: &'static str,
+    after_midnight: &'static str,
+    before_midnight: &'static str,
+}
+
+const DST_DAYS: [LocalDay; 7] = [
+    LocalDay {
+        zone: "berlin_fall_back_0030_counts",
+        now: "2026-10-25T12:00:00",
+        start: "2026-10-24T22:00:00.000Z",
+        end: "2026-10-25T23:00:00.000Z",
+        after_midnight: "2026-10-24T22:30:00.000Z",
+        before_midnight: "2026-10-24T21:30:00.000Z",
+    },
+    LocalDay {
+        zone: "berlin_spring_eve_2330_is_yesterday",
+        now: "2026-03-29T12:00:00",
+        start: "2026-03-28T23:00:00.000Z",
+        end: "2026-03-29T22:00:00.000Z",
+        after_midnight: "2026-03-28T23:30:00.000Z",
+        before_midnight: "2026-03-28T22:30:00.000Z",
+    },
+    LocalDay {
+        zone: "new_york_spring_eve_2330_is_yesterday",
+        now: "2026-03-08T12:00:00",
+        start: "2026-03-08T05:00:00.000Z",
+        end: "2026-03-09T04:00:00.000Z",
+        after_midnight: "2026-03-08T05:30:00.000Z",
+        before_midnight: "2026-03-08T04:30:00.000Z",
+    },
+    LocalDay {
+        zone: "new_york_fall_back_0030_counts",
+        now: "2026-11-01T12:00:00",
+        start: "2026-11-01T04:00:00.000Z",
+        end: "2026-11-02T05:00:00.000Z",
+        after_midnight: "2026-11-01T04:30:00.000Z",
+        before_midnight: "2026-11-01T03:30:00.000Z",
+    },
+    // Chile springs forward at midnight: 09-06 starts at 01:00 -03.
+    LocalDay {
+        zone: "santiago_spring_eve_2330_is_yesterday",
+        now: "2026-09-06T12:00:00",
+        start: "2026-09-06T04:00:00.000Z",
+        end: "2026-09-07T03:00:00.000Z",
+        after_midnight: "2026-09-06T04:30:00.000Z",
+        before_midnight: "2026-09-06T03:30:00.000Z",
+    },
+    // Chile falls back at the end of 04-04: 23:30 -04 is after the change.
+    LocalDay {
+        zone: "santiago_fall_back_0030_counts",
+        now: "2026-04-04T23:30:00",
+        start: "2026-04-04T03:00:00.000Z",
+        end: "2026-04-05T04:00:00.000Z",
+        after_midnight: "2026-04-04T03:30:00.000Z",
+        before_midnight: "2026-04-04T02:30:00.000Z",
+    },
+    LocalDay {
+        zone: "istanbul_0030_counts",
+        now: "2026-01-15T00:45:00",
+        start: "2026-01-14T21:00:00.000Z",
+        end: "2026-01-15T21:00:00.000Z",
+        after_midnight: "2026-01-14T21:30:00.000Z",
+        before_midnight: "2026-01-14T20:00:00.000Z",
+    },
+];
+
+fn utc_ms(instant: &str) -> i64 {
+    LocalDateTime::parse(instant).expect("an instant").ms()
+}
+
+/// #6189: `completedAt` is a UTC stamp, and the Today tab's Done section is
+/// the shell's local day, `[start, end)`, whose bounds the shell computes. A day with a clock
+/// change is 23 or 25 hours long, so no single offset reads it right.
+#[test]
+fn done_today_is_the_shells_local_day_across_clock_changes() {
+    let (vault, dir) = vault_at();
+    let tasks = tasks(&vault);
+    let data = rusqlite::Connection::open(dir.join("data.db")).expect("data.db");
+    let mut wrong = Vec::new();
+    for day in &DST_DAYS {
+        let scope = project(&tasks, day.zone);
+        let done = [day.start, day.after_midnight, day.before_midnight, day.end].map(|at| {
+            let id = task(&tasks, at, &scope, None, 0, None);
+            tasks
+                .complete(id.clone(), day.now.to_string())
+                .expect("complete");
+            data.execute(
+                "UPDATE sync_items SET payload = json_set(payload, '$.completedAt', ?1) WHERE item_id = ?2",
+                rusqlite::params![at, id],
+            )
+            .expect("stamp completedAt");
+            id
+        });
+
+        let today = TaskViewQuery {
+            now: day.now.to_string(),
+            today: Some(TaskDayBounds {
+                start_ms: utc_ms(day.start),
+                end_ms: utc_ms(day.end),
+            }),
+            ..query("today", Some(&scope), None, None)
+        };
+        let mut done_ids = tasks.view(today).expect("view").done_ids;
+        done_ids.sort();
+        let mut expected = vec![done[0].clone(), done[1].clone()];
+        expected.sort();
+        if done_ids != expected {
+            wrong.push(day.zone);
+        }
+    }
+    assert!(wrong.is_empty(), "wrong Done today: {wrong:?}");
 }

@@ -139,7 +139,10 @@ fn due_windows_views_and_counts_match_the_committed_vectors() {
         }
         check(
             "completedToday".into(),
-            ids(task_views::completed_today(&tasks, now)),
+            ids(task_views::completed_today(
+                &tasks,
+                task_views::utc_day(now),
+            )),
             expected_ids(&at["completedToday"]),
         );
         check(
