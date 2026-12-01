@@ -147,14 +147,9 @@ extension TasksStore {
     /// The core's due groups for the page, keyed by task id: the page query
     /// with a due-date sort, so the buckets are the core's (`groupByDueDate`).
     func kanbanLoadDueBuckets() async -> [String: String] {
-        let query = TaskViewQuery(
-            tab: state.tab.rawValue,
-            projectId: state.projectId,
-            filtersJson: state.filters.json,
-            sortJson: TaskSortSpec(field: "dueDate", direction: "asc").json,
-            now: localNow(),
-            weekStartsOn: weekStartsOn
-        )
+        var view = state
+        view.sort = TaskSortSpec(field: "dueDate", direction: "asc")
+        let query = TaskListRules.query(view, now: clock(), zone: zone(), weekStartsOn: weekStartsOn)
         guard let answer = await read({ try $0.view(query: query) }) else { return [:] }
         var buckets: [String: String] = [:]
         for group in answer.groups {

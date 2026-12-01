@@ -99,8 +99,9 @@ final class TasksStore {
     /// Where the page keeps its view state and manual orders.
     let defaults: UserDefaults
     private let stateKey: String
-    /// The shell's clock, injectable for tests.
+    /// The shell's clock and zone, injectable for tests.
     var clock: @Sendable () -> Date = { Date() }
+    var zone: @Sendable () -> TimeZone = { .current }
     /// Calendar `weekStartDay`: 0 Sunday, 1 Monday (desktop's default).
     var weekStartsOn: UInt32 = 1
     /// Asks the open vault's widget writer for a write: the Tasks widget
@@ -181,7 +182,7 @@ final class TasksStore {
     /// Asks the core for the current tab/scope/filter/sort.
     func query() async throws {
         let core = core
-        let query = TaskListRules.query(state, now: localNow(), weekStartsOn: weekStartsOn)
+        let query = TaskListRules.query(state, now: clock(), zone: zone(), weekStartsOn: weekStartsOn)
         result = try await executor.run { try core.view(query: query) }
     }
 
@@ -340,12 +341,12 @@ final class TasksStore {
     /// The shell's local wall clock, `YYYY-MM-DDTHH:MM:SS`, as every core
     /// calendar question takes it.
     func localNow() -> String {
-        TaskDates.localInstant(clock())
+        TaskDates.localInstant(clock(), zone: zone())
     }
 
     /// Today's `YYYY-MM-DD` in the user's zone.
     func today() -> String {
-        TaskDates.key(clock())
+        TaskDates.key(clock(), zone: zone())
     }
 
     // MARK: Errors

@@ -30,6 +30,8 @@
 //! `now` is the caller's local wall clock ([`LocalDateTime`]); this tier has no
 //! time zone. A stored due date is a date-only key (local midnight) or, from an
 //! older peer, a full timestamp, which is read as the wall clock it names.
+//! `completedAt` is a UTC stamp, so the Done-today rule takes the caller's
+//! local day as a UTC range, which the caller's calendar draws (#6189).
 //!
 //! ## A row that will not read is an error
 //!
@@ -37,6 +39,7 @@
 //! a task the user is told does not exist (FR-032's rule, generalised).
 
 use std::collections::HashSet;
+use std::ops::Range;
 
 use rusqlite::{Connection, params};
 
@@ -306,12 +309,20 @@ pub fn completed_all(tasks: &[ViewTask]) -> Vec<&ViewTask> {
 }
 
 /// `getCompletedTodayTasks`: the Today tab's Done section, at any depth.
-pub fn completed_today(tasks: &[ViewTask], now: LocalDateTime) -> Vec<&ViewTask> {
-    let today = now.date();
+/// `today` is the caller's local day as UTC epoch ms, `[start, end)`, so a
+/// task done at 00:30 in Istanbul (21:30 UTC the day before) is done today.
+pub fn completed_today(tasks: &[ViewTask], today: Range<i64>) -> Vec<&ViewTask> {
     placed(tasks)
         .into_iter()
-        .filter(|task| task.completed_at.is_some_and(|at| at.date() == today))
+        .filter(|task| task.completed_at.is_some_and(|at| today.contains(&at.ms())))
         .collect()
+}
+
+/// `now`'s date as a UTC day, for a caller with no zone (the conformance
+/// vectors run under `TZ=UTC`).
+pub fn utc_day(now: LocalDateTime) -> Range<i64> {
+    let date = now.date();
+    date.start_ms()..date.add_days(1).start_ms()
 }
 
 /// The Archived tab: every archived task (the archived scope feeds the raw
