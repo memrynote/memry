@@ -64,7 +64,10 @@ enum TodayPart<Value> {
 
 /// What one entry draws.
 struct TodayPage {
-    /// The entry's local day, which the header names.
+    /// The day the header names: the calendar part's, else the journal
+    /// part's, else the entry's local day. After a change of zone the
+    /// events, their count and the streak keep the days their files were cut
+    /// in, so the header names theirs.
     let today: String
     let vaultId: String
     let tasks: TodayPart<TasksPage>
@@ -129,16 +132,18 @@ enum TodayTimeline {
             return TodayEntry(date: date, page: nil, relevance: TimelineEntryRelevance(score: 0))
         }
         let tasks = TasksTimeline.entry(.tab(.today), file: files.tasks, meta: meta, at: date, zone: zone)
-        let events = UpNextTimeline.entry(file: files.calendar, meta: meta, at: date, zone: zone)
+        let upNext = UpNextTimeline.entry(file: files.calendar, meta: meta, at: date, zone: zone)
+        let events = TodayPart(upNext.state)
+        let journal = TodayPart(JournalTimeline.entry(file: files.journal, meta: meta, at: date, zone: zone).state)
         let page = TodayPage(
-            today: TaskDates.key(date, zone: zone),
+            today: events.value?.today ?? journal.value?.today ?? TaskDates.key(date, zone: zone),
             vaultId: vault.vaultId,
             tasks: TodayPart(tasks.state),
-            events: TodayPart(events.state),
+            events: events,
             inbox: TodayPart(InboxTimeline.entry(.all, file: files.inbox, meta: meta, at: date).state),
-            journal: TodayPart(JournalTimeline.entry(file: files.journal, meta: meta, at: date, zone: zone).state)
+            journal: journal
         )
-        let score = max(tasks.relevance?.score ?? 0, events.relevance?.score ?? 0)
+        let score = max(tasks.relevance?.score ?? 0, upNext.relevance?.score ?? 0)
         return TodayEntry(date: date, page: page, relevance: TimelineEntryRelevance(score: score))
     }
 

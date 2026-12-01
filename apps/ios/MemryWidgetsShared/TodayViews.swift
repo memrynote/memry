@@ -8,8 +8,10 @@ import WidgetKit
 // Rows are the Up Next and Tasks widgets' rows. A part whose module is off is
 // not drawn and the others take its space; a part whose file is missing or
 // stale says "Open Memry to update" in its place. Every row, section header
-// and footer part is a `Link` that carries the vault, and so is the caption
-// of a part with no rows. The widget sets no `widgetURL`: on a placed Month
+// and footer part is a `Link` that carries the vault, and so are the caption
+// of a part with no rows and the header (the Today list). Behind them a link
+// fills each section (its page) and the tile (the Today list), so a tap in a
+// gap opens the vault too. The widget sets no `widgetURL`: on a placed Month
 // tile one opened after a row's link (#4926). The view takes its family as a
 // parameter, because `widgetFamily` has no public setter.
 
@@ -34,12 +36,12 @@ struct TodayWidgetView: View {
 
     private func content(_ page: TodayPage) -> some View {
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            TodayHeader(page: page)
+            TodayHeader(page: page, url: page.url(.tasks(.tab(.today))))
             switch family {
             case .systemMedium:
-                HStack(alignment: .top, spacing: Tokens.Space.inset) { sections(page) }
+                sideBySide(page)
             case .systemExtraLarge:
-                HStack(alignment: .top, spacing: Tokens.Space.inset) { sections(page) }
+                sideBySide(page)
                 footer(page)
             default:
                 stacked(page)
@@ -47,6 +49,7 @@ struct TodayWidgetView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { TodayGapLink(url: page.url(.tasks(.tab(.today)))) }
     }
 
     @ViewBuilder private func sections(_ page: TodayPage) -> some View {
@@ -76,6 +79,20 @@ struct TodayWidgetView: View {
         }
     }
 
+    /// Medium and extra large: the sections side by side, each an equal
+    /// share of the width, fixed for the same reason as `stacked`'s heights.
+    /// Two flexible columns cost extra large ~1.9 s an entry, ~90 s for a
+    /// crowded timeline (`TodayRenderBudgetTests`).
+    private func sideBySide(_ page: TodayPage) -> some View {
+        let count = CGFloat([page.events.isOn, page.tasks.isOn].filter(\.self).count)
+        return GeometryReader { proxy in
+            let width = count > 0 ? (proxy.size.width - Tokens.Space.inset * (count - 1)) / count : 0
+            HStack(alignment: .top, spacing: Tokens.Space.inset) {
+                sections(page).frame(width: max(width, 0), height: proxy.size.height, alignment: .topLeading)
+            }
+        }
+    }
+
     @ViewBuilder private func footer(_ page: TodayPage) -> some View {
         if page.inbox.isOn || page.journal.isOn {
             TodayFooter(page: page)
@@ -94,16 +111,31 @@ struct TodayWidgetView: View {
     }
 }
 
-/// The day's weekday and date over "3 tasks due today · 2 events".
+/// The day's weekday and date over "3 tasks due today · 2 events", a link
+/// to the Today list.
 struct TodayHeader: View {
     let page: TodayPage
+    let url: URL
 
     var body: some View {
+        Link(destination: url) { lines }
+            // The link is the element, so VoiceOver and SpringBoard read the
+            // header as a link.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(.isLink)
+    }
+
+    private var summary: String? { WidgetCopy.todaySummary(tasks: page.openTasks, events: page.eventsToday) }
+
+    private var label: String { [TodayWidgetCopy.date(page.today), summary].compactMap(\.self).joined(separator: ", ") }
+
+    private var lines: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(TodayWidgetCopy.date(page.today))
                 .font(Tokens.Typography.label.font.weight(.semibold))
                 .foregroundStyle(Tokens.Text.primary.color)
-            if let summary = WidgetCopy.todaySummary(tasks: page.openTasks, events: page.eventsToday) {
+            if let summary {
                 Text(summary)
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
@@ -112,7 +144,7 @@ struct TodayHeader: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -128,7 +160,9 @@ struct TodayEventsSection: View {
             TodaySectionHeader(module: .calendar, url: url)
             switch part {
             case let .content(page):
-                let rows = Array(page.todayRows.prefix(limit))
+                // Medium's two rows start with Up Next's next, as Up Next's
+                // medium does; the others list the day in the day view's order.
+                let rows = page.todayRows(limit: limit, nextFirst: isCompact)
                 if rows.isEmpty {
                     TodayCaptionLink(text: UpNextCopy.noEventsToday, url: url)
                 } else {
@@ -142,6 +176,7 @@ struct TodayEventsSection: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { TodayGapLink(url: url) }
     }
 }
 
@@ -169,6 +204,7 @@ struct TodayTasksSection: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { TodayGapLink(url: url) }
     }
 }
 
@@ -250,5 +286,18 @@ struct TodayCaptionLink: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(text)
         .accessibilityAddTraits(.isLink)
+    }
+}
+
+/// A link with nothing drawn, behind a section or the tile: a tap in a gap
+/// opens `url`, and a row's link in front still takes its own taps.
+struct TodayGapLink: View {
+    let url: URL
+
+    var body: some View {
+        Link(destination: url) {
+            Color.clear.contentShape(Rectangle())
+        }
+        .accessibilityHidden(true)
     }
 }

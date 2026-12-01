@@ -3,7 +3,9 @@ import XCTest
 // #4931. The Today widget on the seeded vault (`WidgetFixture`): the large
 // tile lists today's events as Up Next lists them and the Today list as the
 // Tasks page lists it, and each section header, row and footer part opens
-// its page or item. With Calendar off the tasks section fills the tile.
+// its page or item; the header and a gap open the Today list. With Calendar
+// off the tasks section fills the tile. On an iPad the extra large tile draws
+// inside chronod's `getTimeline` budget.
 // `WidgetPlacementUITests` is at its body length, so the Today tests live in
 // this extension.
 
@@ -22,9 +24,10 @@ extension WidgetPlacementUITests {
         attachScreen("today-large-placed")
         XCTAssertTrue(found, "no Today task: \(board.texts(in: tile))")
         let texts = board.texts(in: tile)
+        let header = tile.links.matching(NSPredicate(format: "label BEGINSWITH %@", Self.headerDate)).firstMatch
         XCTAssertTrue(
-            texts.contains { $0.contains("tasks due today · ") && $0.contains("event") },
-            "no summary in \(texts)"
+            header.label.contains("tasks due today · ") && header.label.contains("event"),
+            "no summary in the header link: \(tile.links.allElementsBoundByIndex.map(\.label))"
         )
         let rows = texts.filter { $0.hasPrefix("Fixture ") }.map(Self.title)
         let events = rows.filter(Self.eventTitles.contains)
@@ -58,7 +61,44 @@ extension WidgetPlacementUITests {
         XCTAssertEqual(app.descendants(matching: .any)["calendar.sheet.title"].value as? String, events[0])
         open(tile, "Inbox", opens: "inbox.list", attachment: "inbox")
         open(tile, "Journal", opens: "journal.day.page." + Self.dayKey(Date()), attachment: "journal")
+        open(tile, Self.headerDate, opens: "tasks.list", attachment: "header")
+        openFooterGap(tile)
         app.terminate()
+    }
+
+    /// iPad only: the extra large tile draws its sections side by side, and
+    /// chronod logs no watchdog violation for it (checked from the host).
+    func testTodayExtraLarge() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else {
+            throw XCTSkip("Extra large is an iPad family: run on an iPad simulator.")
+        }
+        board.clearHomeScreen()
+        let tile = board.add("Today", family: "Extra Large")
+        let found = waitForText(tile, "Fixture overdue report")
+        attachScreen("today-extra-large-placed")
+        XCTAssertTrue(found, "no Today task: \(board.texts(in: tile))")
+        let rows = board.texts(in: tile).filter { $0.hasPrefix("Fixture ") }.map(Self.title)
+        XCTAssertFalse(rows.filter(Self.eventTitles.contains).isEmpty, "no event row in \(rows)")
+    }
+
+    /// The header link's label starts with the day it names.
+    private static var headerDate: String {
+        Date().formatted(.dateTime.weekday(.wide).month(.wide).day())
+    }
+
+    /// Taps the footer between the Inbox and Journal parts, a gap the tile's
+    /// own link fills, and waits for the Today list.
+    private func openFooterGap(_ tile: XCUIElement) {
+        app.terminate()
+        board.showFirstPage()
+        let inbox = tile.links.matching(NSPredicate(format: "label BEGINSWITH %@", "Inbox")).firstMatch
+        XCTAssertTrue(inbox.waitForExistence(timeout: 30), "no Inbox link in the tile")
+        let area = board.content(of: tile)
+        board.tap(tile, at: CGVector(dx: 0.5, dy: (inbox.frame.midY - area.minY) / area.height))
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "the footer's gap did not open the app")
+        let list = app.descendants(matching: .any)["tasks.list"]
+        XCTAssertTrue(list.waitForExistence(timeout: 30), "the footer's gap did not open the Today list")
+        attachScreen("today-large-gap")
     }
 
     /// With Calendar off the medium tile draws no events section, the tasks

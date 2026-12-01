@@ -231,4 +231,89 @@ struct TodayTimelineTests {
         let later = TodayTimeline.entry(files(tasks: tasks([14: 0])), meta: meta(), at: at(14, 12, 30), zone: zone)
         #expect(later.relevance?.score == 0.4)
     }
+
+    @Test("medium's two events start with Up Next's next, past all-day items and stays")
+    func mediumNext() throws {
+        let read = files(calendar: .found(calendar(
+            [
+                "holiday": CalendarSnapshot.Item(
+                    title: "H", startAt: at(14, 0), endAt: at(15, 0), isAllDay: true, color: nil, kind: "event"
+                ),
+                "hotel": timed(at(13, 15), at(16, 11)),
+                "meeting": timed(at(14, 13), at(14, 14)),
+                "call": timed(at(14, 15), at(14, 16))
+            ],
+            days: [14: ["holiday", "hotel", "meeting", "call"]]
+        )))
+        let page = try #require(TodayTimeline.entry(read, meta: meta(), at: at(14, 10), zone: zone).page)
+        let events = try #require(page.events.value)
+        #expect(events.next?.id == "meeting")
+        #expect(events.todayRows(limit: 2, nextFirst: true).map(\.id) == ["meeting", "holiday"])
+        // Large and extra large list the day in the day view's order.
+        #expect(events.todayRows(limit: 6, nextFirst: false).map(\.id)
+            == ["holiday", "hotel", "meeting", "call"])
+    }
+
+    @Test("after a change of zone the header names the calendar's day, as the events and the streak do")
+    func zoneChangeHeader() throws {
+        let tokyo = TimeZone(identifier: "Asia/Tokyo") ?? .gmt
+        let losAngeles = TimeZone(identifier: "America/Los_Angeles") ?? .gmt
+        // Cut in Tokyo; 08:00 on the 14th in Los Angeles is 01:00 on the 15th there.
+        let events = calendar(["c": timed(at(15, 9, in: tokyo), at(15, 10, in: tokyo))], days: [15: ["c"]])
+        var shifted = events
+        for index in shifted.days.indices { shifted.days[index].startAt = at(14 + index, 0, in: tokyo) }
+        let now = at(14, 8, in: losAngeles)
+        let page = try #require(
+            TodayTimeline.entry(files(calendar: .found(shifted)), meta: meta(), at: now, zone: losAngeles).page
+        )
+        #expect(page.events.value?.today == key(15))
+        #expect(page.today == key(15))
+        #expect(page.eventsToday == 1)
+
+        let calendarOff = WidgetMeta.Features(inbox: true, journal: true, tasks: true, calendar: false)
+        let noEvents = try #require(
+            TodayTimeline.entry(files(), meta: meta(calendarOff), at: now, zone: losAngeles).page
+        )
+        #expect(noEvents.today == key(14))
+    }
+
+    @Test("a DST day that starts at 01:00 gets its own entry, every part on the new day")
+    func daylightSaving() throws {
+        // Santiago skips 2026-09-06 00:00: the day starts at 01:00.
+        let santiago = TimeZone(identifier: "America/Santiago") ?? .gmt
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = santiago
+        func start(_ day: Int) -> Date {
+            gregorian.startOfDay(for: gregorian.date(from: DateComponents(year: 2026, month: 9, day: day, hour: 12))
+                ?? .distantPast)
+        }
+        func day(_ day: Int) -> String { String(format: "2026-09-%02d", day) }
+        let list = TasksSnapshot.List(rows: [], overdue: 0, openCount: 0, done: [], doneCount: 0, total: 0)
+        let read = TodayFiles(
+            tasks: .found(TasksSnapshot(
+                vaultId: "vault-1", writtenAt: start(5),
+                days: (5 ... 11).map { TasksSnapshot.Day(date: day($0), lists: ["today": list]) },
+                lists: [:], tasks: [:]
+            )),
+            calendar: .found(CalendarSnapshot(
+                vaultId: "vault-1", writtenAt: start(5),
+                days: (5 ... 11).map { CalendarSnapshot.Day(date: day($0), items: [], startAt: start($0)) }, items: [:]
+            )),
+            inbox: .found(inbox),
+            journal: .found(JournalSnapshot(
+                vaultId: "vault-1", writtenAt: start(5),
+                days: (5 ... 11).map { JournalSnapshot.Day(date: day($0), startAt: start($0), streak: 1, longest: 1) },
+                entries: [:]
+            ))
+        )
+        #expect(start(7).timeIntervalSince(start(6)) == 23 * 3600)
+        let evening = start(5).addingTimeInterval(20 * 3600)
+        let timeline = TodayTimeline.timeline(read, meta: meta(), now: evening, zone: santiago)
+        #expect(timeline.entries.contains { $0.date == start(6) })
+        let sixth = try page(timeline, at: start(6))
+        #expect(sixth.today == day(6) && sixth.events.value?.today == day(6) && sixth.journal.value?.today == day(6))
+        #expect(sixth.tasks.value?.today == day(6))
+        let fifth = try page(timeline, at: start(6).addingTimeInterval(-1))
+        #expect(fifth.today == day(5))
+    }
 }

@@ -106,6 +106,21 @@ struct UpNextPage: Equatable {
     /// Today's items not over, `next` among them when it is today's.
     var todayRows: [UpNextRow] { days.first { $0.date == today }?.rows ?? [] }
 
+    /// `day`'s items not over, `next` first when it falls on `day`, then
+    /// the rest in the day view's order. Up Next's medium draws `next` and
+    /// the rest of its day from it, Today's medium the first two of today.
+    func nextFirst(on day: String) -> [UpNextRow] {
+        let rows = days.first { $0.date == day }?.rows ?? []
+        guard let next, next.day == day else { return rows }
+        return [next] + rows.filter { $0.key != next.key }
+    }
+
+    /// Today's first `limit` items not over: `nextFirst` puts `next` ahead
+    /// of the rest when it is today's, so a short list never hides it.
+    func todayRows(limit: Int, nextFirst: Bool) -> [UpNextRow] {
+        Array((nextFirst ? self.nextFirst(on: today) : todayRows).prefix(limit))
+    }
+
     /// Today's items besides `next`.
     var restOfToday: [UpNextRow] { todayRows.filter { $0.key != next?.key } }
 
