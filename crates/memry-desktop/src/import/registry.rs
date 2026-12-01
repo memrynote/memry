@@ -3,11 +3,14 @@
 use std::cmp::Ordering;
 use std::sync::Arc;
 
-use super::{ImportError, Importer, ImporterMeta};
+use super::{FileSpec, ImportError, Importer, ImporterMeta};
 
 #[derive(Default)]
 pub struct Registry {
     importers: Vec<Arc<dyn Importer>>,
+    /// Listed importers whose runs go through their own commands, never through the runner:
+    /// Readwise (`import_readwise_*`).
+    own_commands: Vec<ImporterMeta>,
 }
 
 impl Registry {
@@ -37,6 +40,7 @@ impl Registry {
                 .register(importer)
                 .expect("built-in importer ids are distinct");
         }
+        registry.own_commands.push(readwise_meta());
         registry
     }
 
@@ -60,8 +64,24 @@ impl Registry {
     /// case second.
     pub fn list_meta(&self) -> Vec<ImporterMeta> {
         let mut metas: Vec<ImporterMeta> = self.importers.iter().map(|i| i.meta()).collect();
+        metas.extend(self.own_commands.iter().cloned());
         metas.sort_by(|a, b| by_name(&a.name, &b.name));
         metas
+    }
+}
+
+/// `readwiseImporter` (`readwise/readwise-importer.ts:76-85`): an account to connect, no files.
+fn readwise_meta() -> ImporterMeta {
+    ImporterMeta {
+        id: "readwise".to_owned(),
+        name: "Readwise".to_owned(),
+        description_key: "import.sources.readwise".to_owned(),
+        file_spec: FileSpec {
+            label: "Readwise".to_owned(),
+            ..FileSpec::default()
+        },
+        supports_preview: true,
+        account_based: true,
     }
 }
 
@@ -69,4 +89,135 @@ fn by_name(a: &str, b: &str) -> Ordering {
     a.to_lowercase()
         .cmp(&b.to_lowercase())
         .then_with(|| b.cmp(a))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::Registry;
+
+    fn row(id: &str, name: &str, file_spec: Value, preview: bool, account: bool) -> Value {
+        json!({
+            "id": id,
+            "name": name,
+            "descriptionKey": format!("import.sources.{id}"),
+            "fileSpec": file_spec,
+            "supportsPreview": preview,
+            "accountBased": account,
+        })
+    }
+
+    fn files(label: &str, extensions: &[&str]) -> Value {
+        json!({ "label": label, "extensions": extensions, "allowMultiple": true })
+    }
+
+    /// Electron's `listImporterMeta()` on this OS (`register-builtins.ts` and each importer's
+    /// fields), less the importers this build has not ported: Notion, Apple Notes (macOS) and
+    /// OneNote (a build with a OneNote client id).
+    #[test]
+    fn the_catalog_is_electrons_list_of_the_ported_importers() {
+        let mut noteplan = json!({
+            "label": "NotePlan folder",
+            "extensions": [],
+            "allowMultiple": false,
+            "directory": true,
+            "folderHintKey": "import.dialog.noteplanFolderHint",
+            "message": "Select your NotePlan folder \u{2014} either the app\u{2019}s data folder \
+                        or one of its Backups copies.",
+        });
+        if cfg!(target_os = "macos") {
+            let home = std::env::home_dir().unwrap();
+            noteplan["defaultPath"] = json!(
+                home.join(
+                    "Library/Containers/co.noteplan.NotePlan3/Data/Library/Application Support/\
+                     co.noteplan.NotePlan3"
+                )
+                .to_string_lossy()
+            );
+        }
+        let mut markdown = files("Markdown files", &["md", "markdown"]);
+        markdown["allowDirectory"] = json!(true);
+        let account =
+            |label: &str| json!({ "label": label, "extensions": [], "allowMultiple": false });
+        let expected = json!([
+            row(
+                "apple-journal",
+                "Apple Journal",
+                files("Apple Journal export", &["html", "htm"]),
+                false,
+                false
+            ),
+            row(
+                "bear",
+                "Bear",
+                files("Bear export", &["bear2bk", "zip"]),
+                false,
+                false
+            ),
+            row("csv", "CSV", files("CSV files", &["csv"]), true, false),
+            row(
+                "evernote",
+                "Evernote",
+                files("Evernote export", &["enex"]),
+                false,
+                false
+            ),
+            row(
+                "google-keep",
+                "Google Keep",
+                files("Google Keep export", &["json", "zip"]),
+                false,
+                false
+            ),
+            row(
+                "html",
+                "HTML",
+                files("HTML files", &["html", "htm"]),
+                false,
+                false
+            ),
+            row("markdown", "Markdown", markdown, false, false),
+            row("noteplan", "NotePlan", noteplan, false, false),
+            row(
+                "raindrop",
+                "Raindrop",
+                files("Raindrop CSV export", &["csv"]),
+                true,
+                false
+            ),
+            row("readwise", "Readwise", account("Readwise"), true, true),
+            row(
+                "roam",
+                "Roam",
+                files("Roam JSON export", &["json"]),
+                false,
+                false
+            ),
+            row(
+                "ticktick",
+                "TickTick",
+                files("TickTick CSV backup", &["csv"]),
+                true,
+                false
+            ),
+            row(
+                "todoist",
+                "Todoist",
+                files("Todoist CSV export", &["csv"]),
+                true,
+                false
+            ),
+        ]);
+
+        let listed = serde_json::to_value(Registry::builtin().list_meta()).unwrap();
+
+        assert_eq!(listed, expected);
+    }
+
+    /// Readwise runs through its own commands (`import_readwise_*`): it is listed, never run.
+    #[test]
+    fn readwise_is_listed_but_not_a_runner_importer() {
+        assert!(Registry::builtin().get("readwise").is_none());
+    }
 }

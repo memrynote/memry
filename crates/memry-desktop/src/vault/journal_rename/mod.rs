@@ -229,7 +229,7 @@ pub fn move_journal_days_checked(
         }
     };
     let days_only = match source.folder != target.folder {
-        true => match at.vault.notes_writer(at.tier.store()) {
+        true => match at.tier.device().notes_writer(at.vault) {
             Ok(writer) => Some(writer),
             Err(error) => {
                 tracing::error!(scope = SCOPE, "no journal day moved: {error}");

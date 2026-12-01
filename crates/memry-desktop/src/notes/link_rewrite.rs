@@ -153,7 +153,7 @@ impl NotesService {
         to: &Named,
     ) -> Option<Refused> {
         let held = Precondition::HeldAt(&from.path);
-        let rewritten = AppEdit::new(&self.tier, &self.store, open)
+        let rewritten = AppEdit::new(&self.tier, open)
             .map_err(NotesError::from)
             .and_then(|edit| {
                 #[cfg(feature = "test-hooks")]
@@ -228,7 +228,7 @@ impl NotesService {
         if sources.is_empty() {
             return;
         }
-        let edit = match AppEdit::new(&self.tier, &self.store, open) {
+        let edit = match AppEdit::new(&self.tier, open) {
             Ok(edit) => edit,
             Err(error) => {
                 return tracing::warn!(
@@ -248,7 +248,7 @@ impl NotesService {
                 .any(|target| target.id != note_id))
         };
         let types = self.definition_types(open);
-        let writer = match open.vault.notes_writer(self.store.clone()) {
+        let writer = match self.tier.device().notes_writer(&open.vault) {
             Ok(writer) => writer,
             Err(error) => {
                 return tracing::warn!(

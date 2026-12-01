@@ -29,6 +29,7 @@ use super::{BATCH, BATCH_BYTES, Backfilled, IndexError, IndexProgress};
 use crate::notes::properties::{file_properties, read_definition_types};
 use crate::session::OpenVault;
 use crate::sync::first_sync_running::FirstSyncRunning;
+use crate::vault::device::Device;
 use crate::vault::note_file::{NoteFileError, large_by_size, large_file_class, read_note};
 
 /// One open vault's index. A note's journal day is its record's, which the core reads when it
@@ -114,11 +115,13 @@ impl Indexer {
     /// The definitions' types. Their failure fails the pass, which is owed again: no row is
     /// typed without them.
     fn types(&self) -> Result<HashMap<String, String>, IndexError> {
-        read_definition_types(&self.root, &self.vault, self.store.clone()).map_err(|error| {
-            IndexError::Storage(StorageError::Failed {
-                what: format!("the property definitions did not read: {error}"),
-            })
-        })
+        read_definition_types(&self.root, &self.vault, &Device::Store(self.store.clone())).map_err(
+            |error| {
+                IndexError::Storage(StorageError::Failed {
+                    what: format!("the property definitions did not read: {error}"),
+                })
+            },
+        )
     }
 
     /// The definitions as they are, and the notes whose rows were typed with others.

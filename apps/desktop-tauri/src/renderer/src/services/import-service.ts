@@ -1,4 +1,5 @@
 import type {
+  ImporterMeta,
   ImportCancelInput,
   ImportPickFilesInput,
   ImportPickFilesResult,
@@ -15,12 +16,15 @@ import { subscribeToEvent } from './tauri-event'
 const log = createLogger('ImportService')
 
 /**
- * An import run (`import:pick-files`, `import:start`, `import:cancel`, `import:progress` of
- * Electron's `ipc/import-handlers.ts`) over the `import_pick_files`, `import_start` and
- * `import_cancel` commands. A run reads only what the picker returned. Rust leaves a missing
+ * The importer catalog and an import run (`import:list`, `import:pick-files`, `import:start`,
+ * `import:cancel`, `import:progress` of Electron's `ipc/import-handlers.ts`) over the
+ * `import_list`, `import_pick_files`, `import_start` and `import_cancel` commands. A run reads only what the picker returned. Rust leaves a missing
  * field out of the payload, never `null`, so the summary and progress keep the contract's shapes.
  */
 export const importService = {
+  list: async (): Promise<ImporterMeta[]> =>
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the optional `fileSpec` fields differ (`| null`), and Rust omits a None field
+    (await commands.importList()) as ImporterMeta[],
   /** Never rejects: a failed picker answers Electron's `{ success: false, error }`. */
   pickFiles: async (
     input: ImportPickFilesInput

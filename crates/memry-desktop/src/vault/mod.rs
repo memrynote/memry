@@ -14,6 +14,7 @@ pub mod app_move;
 pub mod config;
 pub mod consumer;
 pub mod covers;
+pub mod device;
 pub mod embeds;
 pub mod empty_folder;
 pub mod file_move;

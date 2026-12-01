@@ -127,7 +127,7 @@ pub struct ImportInput {
 }
 
 /// `ImporterMeta.fileSpec`: what the picker offers.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct FileSpec {
     pub label: String,
@@ -148,7 +148,7 @@ pub struct FileSpec {
 }
 
 /// `ImporterMeta`: one row of the Settings import catalog.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ImporterMeta {
     pub id: String,
