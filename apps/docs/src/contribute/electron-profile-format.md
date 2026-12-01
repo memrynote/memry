@@ -123,6 +123,42 @@ The Electron app keeps each vault's databases in `<vault>/.memry/`. The Tauri ap
 - `vault_db/source.rs` copies `data.db` and `index.db` with their `-wal` and `-journal` byte for byte (not `-shm`: the first connection to the copy rebuilds it from the WAL), opens and checks the copy, and writes it out once more through the SQLite online backup API, which folds the WAL into one file. A missing `data.db` or `index.db` is an error, because an Electron vault always has both.
 - `vault_evidence.rs` reads a copy of `data.db` and its `-wal` for the values the secrets phase checks against: the vault uuid, the local vault key verifier, the current device's id and registered public key, and whether the inline AI row holds a key the user must enter again.
 
+## How the first-launch migration runs
+
+`electron_import::orchestrator::run_first_launch` (`orchestrator.rs`) runs the readers above in a fixed order. The Tauri shell calls it from its `Migration` startup stage (`apps/desktop-tauri/src-tauri/src/migration/`), before telemetry starts and before any vault opens. The boot waits while the preboot window shows the progress. Electron has no such import, so this run is the only place where the Electron app's data moves.
+
+A launch migrates when the Tauri data dir has no `electron-import.json` and an Electron profile with a `memry-config.json` or a `secure-secrets.json` exists. Without such a profile the launch is a fresh install. With the marker file, an earlier run finished and nothing runs again.
+
+The run has these steps:
+
+1. Preflight (`orchestrator/preflight.rs`) checks that no running Electron holds the profile, that the `data.db` of every vault to import has the schema the table map reads, and that the disk has room for the copies. It writes nothing.
+2. `app-state` carries the files of the next section.
+3. `secrets` (`orchestrator/secrets.rs`) runs `secrets_import.rs`, which copies the decrypted secrets into this app's keychain services.
+4. `vault` imports the vaults of the Electron config. `vault_prep.rs` plans them. Then for each vault it digests the vault tree, replays the bulk-apply journal and folds the Yjs store, and the database import stages the vault and checks it (`orchestrator/vault.rs`). Every vault is staged and checked before the first one installs its `.memry/core`, so a failed run leaves no vault imported.
+5. `finish` saves the report, writes `electron-import.json` and removes the scratch directory.
+
+The plan (`vault_prep::Disposition`) decides what happens to each vault. The sandbox vault `<profile>/Sandbox` is never imported. A second entry that names the same folder under another path string (a trailing slash, another letter case, another Unicode normalization) is imported once, under the first entry. A vault whose `data.db` SQLite refuses is not imported. A vault is deferred when its folder is missing or unreachable, when it has no `data.db`, or when its `data.db` cannot be copied now. `migrate_vault` (`orchestrator/deferred.rs`) imports a deferred vault when the session first opens it. A vault whose CRDT store another planned vault also resolves to is deferred too, but it is never imported, and opening it fails with an error that names every path of the group.
+
+The report `electron-import-report.json` is saved after every phase. A rerun after a crash skips the phases the report holds, so the app-state phase is never applied again over changes the user made since. A rerun after a failure runs `app-state` and `secrets` again and first removes the sync secrets the failed run copied, because the user may have gone back to the Electron app in between. An installed vault is kept only while its Electron `data.db` has the fingerprint the import read, otherwise it is imported again.
+
+Any error stops the run. The report's `failure` names the failing check (`orchestrator/error.rs`), `electron-import.json` stays unwritten, and the Electron data stays as it is. The preboot window shows the check with Try again (`migration_retry`) and Show details (`migration_open_report`, which reveals the report in the file manager). Telemetry records `migration_started` after the app-state phase, then `migration_completed` or `migration_failed` with the check as its error code.
+
+`electron-import.json` (`orchestrator/marker.rs`) is `{version: 1, completedAt, electronProfile, vaults: [{path, vaultUuid, status, ...}], legacyStoreReadBy?}`. Every field is additive, and a field this build does not know is written back unchanged. `migrate_vault` reads the marker alone to learn what became of a vault.
+
+A build before #6147 opened an Electron vault that was copied or file-synced to a machine without an Electron profile by creating an empty `.memry/core`. That vault shows no notes. `orchestrator/reimport.rs` detects this state, the open shows the `electronNotImported` notice, and Re-import from this folder (`vault_reimport_electron`) moves the empty core aside to `.memry/core-empty-electron` and imports the folder's Electron `data.db`, `index.db` and vault files. It reads no Electron profile. It runs only while the empty core holds no row the user made and nothing queued for the server; otherwise the notice says why the vault cannot be re-imported.
+
+The tests of the run:
+
+```bash
+cd crates
+cargo test -p memry-desktop --test electron_first_launch          # the run over the profile fixture, with crash points
+cargo test -p memry-desktop --test electron_vault_import          # the vault database import, with crash points
+cargo test -p memry-desktop --lib electron_import::orchestrator   # the run over real Electron databases
+cargo test -p memry-tauri --lib migration                         # the shell's migration stage
+```
+
+An e2e build with an open gate replaces the import with a scripted one when `MEMRY_E2E_MIGRATION` is set (`apps/desktop-tauri/src-tauri/src/e2e/migration.rs`): `done`, `fail:<check>`, `hold:<phase>:<current>:<total>` or `notice`. A rehearsal on a copy of a real profile points the run at the copy with `MEMRY_ELECTRON_PROFILE_DIR` and at a temp data dir with `MEMRY_APP_DATA_DIR`.
+
 ## What the app-state phase carries
 
 `electron_import::app_state::import_app_state` (`app_state.rs`, with the copies in `app_state/copy.rs`) is the first phase of the first-launch migration. It reads every input below and fails before its first write when one is corrupt or unreadable, then writes only the Tauri data dir, each file whole (temp file and rename). The model and OCR copies run first and `memry-config.json` last, so a write failure in a large copy (a full disk) leaves no state file. It reads the profile only, so a failure or a crash reruns it from the start with the same result, and a second run changes nothing.
