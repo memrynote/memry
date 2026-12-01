@@ -99,7 +99,7 @@ where
     .await
 }
 
-/// The renderer event of one task write's `event`.
+/// The renderer event of one task write's `event`; `taskReordered` sends no `tasks:*` event.
 pub fn announce_event<R: Runtime>(app: &AppHandle<R>, event: &TaskEvent) {
     match event {
         TaskEvent::Created(id) => broadcast(app, TaskCreatedEvent { id: id.clone() }),
@@ -111,6 +111,7 @@ pub fn announce_event<R: Runtime>(app: &AppHandle<R>, event: &TaskEvent) {
         TaskEvent::ProjectCreated(id) => broadcast(app, ProjectCreatedEvent { id: id.clone() }),
         TaskEvent::ProjectUpdated(id) => broadcast(app, ProjectUpdatedEvent { id: id.clone() }),
         TaskEvent::ProjectDeleted(id) => broadcast(app, ProjectDeletedEvent { id: id.clone() }),
+        TaskEvent::Reordered(_) => {}
     }
 }
 

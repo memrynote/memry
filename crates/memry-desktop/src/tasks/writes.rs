@@ -191,14 +191,23 @@ impl TasksService {
         })
     }
 
-    /// `tasks:reorder`. Lists of different lengths write nothing and answer Electron's
-    /// fallback key. It sends no renderer event, as Electron's `taskReordered` sends none.
+    /// `tasks:reorder`: a `taskReordered` for each id, as `reorderTasks` publishes them. Lists
+    /// of different lengths write nothing and answer Electron's fallback key.
     pub fn reorder(&self, input: TaskReorderInput) -> Result<TaskWritten<TaskAck>, StorageError> {
         if input.task_ids.len() != input.positions.len() {
             return Ok(TaskWritten::quiet(TaskAck::refused(REORDER_FAILED)));
         }
+        let events = input
+            .task_ids
+            .iter()
+            .cloned()
+            .map(TaskEvent::Reordered)
+            .collect();
         self.store.reorder(input.task_ids, input.positions)?;
-        Ok(TaskWritten::quiet(TaskAck::ok()))
+        Ok(TaskWritten {
+            mutation: TaskAck::ok(),
+            events,
+        })
     }
 
     /// `tasks:duplicate`: "Copy of" the task, then a copy of each direct subtask under it.

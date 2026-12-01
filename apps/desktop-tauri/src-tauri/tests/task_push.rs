@@ -32,6 +32,7 @@ fn opened() -> (Mocked, tempfile::TempDir) {
             memry_tauri::commands::task_projects::tasks_project_create::<MockRuntime>,
             memry_tauri::commands::task_projects::tasks_project_update::<MockRuntime>,
             memry_tauri::commands::task_writes::tasks_create::<MockRuntime>,
+            memry_tauri::commands::task_writes::tasks_reorder::<MockRuntime>,
             memry_tauri::commands::tasks::tasks_update::<MockRuntime>,
             memry_tauri::commands::tasks::tasks_status_create::<MockRuntime>,
         ]);
@@ -107,4 +108,11 @@ fn task_project_and_status_writes_each_request_one_push() {
         json!({ "projectId": project, "name": "Blooming" }),
     );
     one_push(&passes, 3, "the status create");
+
+    landed(
+        &mocked,
+        "tasks_reorder",
+        json!({ "taskIds": [task], "positions": [5] }),
+    );
+    one_push(&passes, 4, "the task reorder");
 }
