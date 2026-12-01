@@ -85,14 +85,6 @@ enum EventActivities {
             await activity.end(nil, dismissalPolicy: .immediate)
         }
     }
-
-    /// A background refresh: ends each activity whose event is over. It
-    /// requests none, because only a foreground app may.
-    static func endEnded(at now: Date) async {
-        for activity in Activity<EventActivityAttributes>.activities where activity.content.state.endAt <= now {
-            await activity.end(nil, dismissalPolicy: .immediate)
-        }
-    }
 }
 
 extension EventActivitySettings {

@@ -161,7 +161,7 @@ struct HeadlessWidgetActions: WidgetActionSession {
         if let filler {
             do {
                 guard try await filler.isFirstSyncComplete() else {
-                    Log.storage.info("the vault's first sync has not completed, a widget action waits in the outbox")
+                    Log.storage.info("the vault's first sync has not completed, it is not opened in the background")
                     release()
                     return nil
                 }
