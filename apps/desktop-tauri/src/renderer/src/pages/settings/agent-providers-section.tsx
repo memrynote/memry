@@ -100,7 +100,7 @@ export function AgentProvidersSection({
     let cancelled = false
     void Promise.all([
       commands.agentGetLocalProviderSettings(),
-      window.api.agent.getPreferences()
+      commands.agentGetPreferences()
     ]).then(([nextSettings, nextPreferences]) => {
       if (cancelled) return
       setSettings(nextSettings)
@@ -197,7 +197,7 @@ export function AgentProvidersSection({
 
   const changeToolApprovalMode = useCallback(async (toolApprovalMode: AgentToolApprovalMode) => {
     setPreferences((current) => (current ? { ...current, toolApprovalMode } : current))
-    const saved = await window.api.agent.setPreferences({ toolApprovalMode })
+    const saved = await commands.agentSetPreferences({ toolApprovalMode })
     setPreferences(saved)
     // Security-relevant preference: enum value only, never free text.
     void trackTelemetry('setting_changed', {
@@ -220,7 +220,7 @@ export function AgentProvidersSection({
 
   const changeAccessMode = useCallback(async (accessMode: AgentAccessMode) => {
     setPreferences((current) => (current ? { ...current, accessMode } : current))
-    const saved = await window.api.agent.setPreferences({ accessMode })
+    const saved = await commands.agentSetPreferences({ accessMode })
     setPreferences(saved)
     void trackTelemetry('setting_changed', {
       surface: 'settings',

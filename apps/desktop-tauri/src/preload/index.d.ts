@@ -33,8 +33,6 @@ import type {
   AgentBackendId,
   AgentBackendModelList,
   AgentBackendModelListRequest,
-  AgentPreferences,
-  AgentPreferencesUpdate,
   AgentToolGrants,
   AlwaysAllowScope,
   ApproveToolRequest,
@@ -1384,8 +1382,6 @@ interface AgentClientAPI {
   clearMemory: () => Promise<{ ok: boolean }>
   getBackendStatuses: () => Promise<BackendStatusesResponse>
   listBackendModels: (input: AgentBackendModelListRequest) => Promise<AgentBackendModelList>
-  getPreferences: () => Promise<AgentPreferences>
-  setPreferences: (input: AgentPreferencesUpdate) => Promise<AgentPreferences>
   acceptDisclosure: () => Promise<{ accepted: boolean }>
   getDisclosureState: () => Promise<{ accepted: boolean }>
   getWindowId: () => Promise<{ windowId: string | null }>
