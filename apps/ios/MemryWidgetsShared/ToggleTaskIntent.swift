@@ -7,15 +7,22 @@ import WidgetKit
 // outbox, then draws it in `tasks.json`, then hands the outbox to the app's
 // action host when it runs in the app process. The type name and the
 // parameter names are stored with every placed widget and never change.
+// #4935: `perform()` runs in the app. Xcode 27 writes the `.main` target into
+// the intent's static metadata, which iOS 26.5 honours too (#4933), so every
+// OS takes the same path; the extension's copy never runs it.
 
 /// Completes (`done`) or reopens a task from a widget.
 struct ToggleTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Toggle Task"
     static let isDiscoverable = false
 
-    /// Set by the app at launch: applies the open vault's outbox. The
-    /// extension has none, and the app applies the action when it next runs.
+    /// Set by the app at launch: applies the outbox, and returns by its
+    /// deadline. The extension has none, and the app applies the action when
+    /// it next runs.
     @MainActor static var host: (@MainActor () async -> Void)?
+
+    @available(iOS 27.0, *)
+    static var allowedExecutionTargets: IntentExecutionTargets { .main }
 
     @Parameter(title: "Task")
     var taskId: String

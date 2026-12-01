@@ -18,7 +18,11 @@ permissions:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    # Xcode 27 (#4935): `ToggleTaskIntent.allowedExecutionTargets` is an iOS 27
+    # SDK symbol, and its `.main` target is what runs a widget checkbox in the
+    # app. The macos-26 image has Xcode 26 only; the xcode-27 image carries
+    # Xcode 27.0 to 27.2 and the iOS 27.2 SDK.
+    runs-on: xcode-27
     timeout-minutes: 60
 
     steps:
@@ -37,11 +41,11 @@ jobs:
           workspaces: crates
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - name: Select Xcode 26
+      - name: Select Xcode 27.2
         run: |
-          app=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$app" ]; then
-            echo "::error::No Xcode 26 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
+          app=/Applications/Xcode_27.2.app
+          if [ ! -d "$app" ]; then
+            echo "::error::No Xcode 27.2 on this runner. Found: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
             exit 1
           fi
           sudo xcode-select -s "$app"
