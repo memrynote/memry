@@ -20,7 +20,11 @@ import {
   onVaultRecoveryNeeded,
   syncAccountService
 } from '@/services/sync-account-service'
-import { onAttachmentUploadFailed } from '@/services/attachment-events'
+import {
+  onAttachmentUploadFailed,
+  onDownloadProgress,
+  onUploadProgress
+} from '@/services/attachment-events'
 import {
   onCertificatePinFailed,
   onClockSkewWarning,
@@ -442,7 +446,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onUploadProgress((event) => {
+      onUploadProgress((event) => {
         if (cancelled) return
         dispatch({
           type: 'UPLOAD_PROGRESS',
@@ -454,7 +458,7 @@ export function SyncProvider({ children }: SyncProviderProps): React.JSX.Element
     )
 
     cleanups.push(
-      window.api.onDownloadProgress((event) => {
+      onDownloadProgress((event) => {
         if (cancelled) return
         dispatch({
           type: 'DOWNLOAD_PROGRESS',

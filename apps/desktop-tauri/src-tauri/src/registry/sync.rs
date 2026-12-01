@@ -23,6 +23,7 @@ macro_rules! sync {
             crate::events::SyncAttachmentUploadFailedEvent,
             crate::events::SyncCertificatePinFailedEvent,
             crate::events::SyncClockSkewWarningEvent,
+            crate::events::SyncDownloadProgressEvent,
             crate::events::SyncInitialSyncProgressEvent,
             crate::events::SyncItemCorruptEvent,
             crate::events::SyncItemRecoveredEvent,
@@ -30,6 +31,7 @@ macro_rules! sync {
             crate::events::SyncQueueClearedEvent,
             crate::events::SyncSecurityWarningEvent,
             crate::events::SyncStatusChangedEvent,
+            crate::events::SyncUploadProgressEvent,
         ] $($chain)*)
     };
 }

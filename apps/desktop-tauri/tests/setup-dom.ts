@@ -639,6 +639,8 @@ vi.mock('../src/generated/bindings', () => {
       customIconsUpdatedEvent: { listen: async () => () => undefined },
       // Pulled pages (services/sync-service.ts); the domain services compose it with their events.
       syncItemSyncedEvent: { listen: async () => () => undefined },
+      syncUploadProgressEvent: event(() => api().onUploadProgress ?? (() => () => {})),
+      syncDownloadProgressEvent: event(() => api().onDownloadProgress ?? (() => () => {})),
       vaultNoticesChangedEvent: { listen: async () => () => undefined },
       ocrLanguagesChangedEvent: { listen: async () => () => undefined },
       aiEmbeddingProgressEvent: { listen: async () => () => undefined },
