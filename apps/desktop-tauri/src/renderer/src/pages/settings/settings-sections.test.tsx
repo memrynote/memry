@@ -9,6 +9,8 @@ import { EditorSettings } from './editor-section'
 import { JournalSettings } from './journal-section'
 import { toast } from 'sonner'
 import type * as Bindings from '../../../../generated/bindings'
+import { installPortedApi, type PortedApiHost } from '@/lib/ported-api'
+import type * as SyncServiceModule from '@/services/sync-service'
 
 const localProvider = vi.hoisted(() => ({
   agentGetLocalProviderSettings: vi.fn(),
@@ -32,9 +34,13 @@ const terminal = vi.hoisted(() => ({
   settingsUninstallTerminalCommand: vi.fn(),
   settingsSetTerminalCommandDefaultVault: vi.fn()
 }))
+const storage = vi.hoisted(() => ({ syncGetStorageBreakdown: vi.fn() }))
 vi.mock('../../../../generated/bindings', async (importOriginal) => {
   const actual = await importOriginal<typeof Bindings>()
-  return { ...actual, commands: { ...actual.commands, ...localProvider, ...billing, ...terminal } }
+  return {
+    ...actual,
+    commands: { ...actual.commands, ...localProvider, ...billing, ...terminal, ...storage }
+  }
 })
 
 const mocks = vi.hoisted(() => ({
@@ -317,9 +323,16 @@ vi.mock('@/contexts/auth-context', () => ({
   })
 }))
 
-vi.mock('@/services/sync-service', () => ({
-  syncService: { getUnsentNotes: vi.fn().mockResolvedValue({ total: 0, notes: [] }) }
-}))
+vi.mock('@/services/sync-service', async (importOriginal) => {
+  const actual = await importOriginal<typeof SyncServiceModule>()
+  return {
+    ...actual,
+    syncService: {
+      ...actual.syncService,
+      getUnsentNotes: vi.fn().mockResolvedValue({ total: 0, notes: [] })
+    }
+  }
+})
 
 vi.mock('@/contexts/sync-context', () => ({
   useSync: () => mocks.syncContext
@@ -482,6 +495,17 @@ function installLocalProviderCommands() {
   })
 }
 
+function portedSyncOps(): typeof window.api.syncOps {
+  storage.syncGetStorageBreakdown.mockResolvedValue({
+    used: 1536,
+    limit: 4096,
+    breakdown: { notes: 1024, attachments: 256, crdt: 128, other: 128 }
+  })
+  const host: PortedApiHost = {}
+  installPortedApi(host)
+  return (host.api as typeof window.api).syncOps
+}
+
 function installWindowApi() {
   installLocalProviderCommands()
   const agentPreferences = {
@@ -509,13 +533,8 @@ function installWindowApi() {
       getToolGrants: vi.fn().mockResolvedValue({ tools: [] }),
       setPreferences: vi.fn(async (input) => ({ ...agentPreferences, ...input }))
     } as unknown as typeof window.api.agent,
-    syncOps: {
-      getStorageBreakdown: vi.fn().mockResolvedValue({
-        used: 1536,
-        limit: 4096,
-        breakdown: { notes: 1024, attachments: 256, crdt: 128, other: 128 }
-      })
-    } as unknown as typeof window.api.syncOps,
+    // As the app installs it: the ported domain over the generated bindings.
+    syncOps: portedSyncOps(),
     settings: {
       ...window.api.settings,
       getSyncSettings: vi.fn().mockResolvedValue({
@@ -617,7 +636,12 @@ describe('settings section coverage', () => {
     rerender(<AccountSettings />)
     expect(await screen.findByText('kaan@example.com')).toBeInTheDocument()
     expect((await screen.findAllByText('account.billing.plans.free')).length).toBeGreaterThan(0)
-    expect(screen.getByText(/account.storage.used/)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        `account.storage.used ${JSON.stringify({ used: '1.5 KB', limit: '4.0 KB' })}`
+      )
+    ).toBeInTheDocument()
+    expect(storage.syncGetStorageBreakdown).toHaveBeenCalled()
     expect(screen.getByText('account.community.prompt')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'account.community.star' })).toHaveAttribute(
       'href',
