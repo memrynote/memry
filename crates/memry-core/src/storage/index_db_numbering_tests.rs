@@ -94,11 +94,30 @@ fn file_text_rows(db: &Db) -> i64 {
     .expect("extracted_text is there")
 }
 
-/// An index at `list[..old]`, with one `extracted_text` row when the list created the table.
+fn kept_rows(db: &Db) -> i64 {
+    db.call_blocking(|conn| {
+        conn.query_row(
+            "SELECT COUNT(*) FROM index_meta WHERE key = 'kept'",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(|err| StorageError::Failed {
+            what: err.to_string(),
+        })
+    })
+    .expect("index_meta is there")
+}
+
+/// An index at `list[..old]` with one `index_meta` row, and one `extracted_text` row when the
+/// list created the table.
 fn index_at(path: &Path, list: &[migrations::Migration], old: usize) {
     let db = Db::open_with(path, Profile::Index).expect("open");
     db.call_blocking(|conn| {
         migrations::run_atomic(conn, &list[..old])?;
+        conn.execute_batch("INSERT INTO index_meta (key, value) VALUES ('kept', 'v')")
+            .map_err(|err| StorageError::Failed {
+                what: err.to_string(),
+            })?;
         if list[..old].iter().any(|m| m.name == "file_text") {
             conn.execute_batch(
                 "INSERT INTO extracted_text (note_id, source, part, method, text)
@@ -144,9 +163,10 @@ fn an_index_at_mains_file_text_migrates_in_place_with_its_rows() {
 }
 
 /// feat/tauri-v2 builds before #6112 ran their own 4..9 (`note_stats` .. `property_refs`, now
-/// 5..10) and created `file_text` at 10. A file one of them left at 4..9 never created
-/// `extracted_text`, so it is rebuilt; one at 10..13 holds what this list's 10..13 hold and
-/// migrates in place with its rows. Either way it ends with a fresh file's schema.
+/// 5..10) and created `file_text` at 10. A file one of them left at 4..9 lacks only
+/// `extracted_text`, so it is repaired in place: 0004 runs, the counter moves up by one, and it
+/// migrates on with its rows. One at 10..13 holds what this list's 10..13 hold and migrates in
+/// place with its rows. Either way it ends with a fresh file's schema.
 #[test]
 fn an_index_feat_numbered_before_file_text_moved_to_4_opens() {
     let mut feat: Vec<migrations::Migration> = INDEX_MIGRATIONS
@@ -191,24 +211,17 @@ fn an_index_feat_numbered_before_file_text_moved_to_4_opens() {
 
         let opened = open_or_rebuild(&path).expect("open");
 
-        if old < 10 {
-            assert!(
-                opened
-                    .rebuild_reason
-                    .as_deref()
-                    .is_some_and(|reason| reason.contains("extracted_text")),
-                "old {old}: {:?}",
-                opened.rebuild_reason
-            );
-            assert_eq!(file_text_rows(&opened.db), 0, "old {old}");
-        } else {
-            assert!(
-                opened.rebuild_reason.is_none(),
-                "old {old}: {:?}",
-                opened.rebuild_reason
-            );
-            assert_eq!(file_text_rows(&opened.db), 1, "old {old}");
-        }
+        assert!(
+            opened.rebuild_reason.is_none(),
+            "old {old}: {:?}",
+            opened.rebuild_reason
+        );
+        assert_eq!(kept_rows(&opened.db), 1, "old {old}");
+        assert_eq!(
+            file_text_rows(&opened.db),
+            i64::from(old >= 10),
+            "old {old}"
+        );
         assert_eq!(
             opened
                 .db

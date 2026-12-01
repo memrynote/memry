@@ -13,9 +13,10 @@
 //! - the file's counter is past one of main's migrations an earlier
 //!   feat/tauri-v2 numbering gave its own number, and it lacks the table that
 //!   migration creates ([`MAIN_TABLES`]): a file numbered before #4438 left at
-//!   3..6 has no `fts_inbox`, and one numbered before #6112 left at 4..9 has no
-//!   `extracted_text` (that numbering created it at 10). Every inbox pass, or
-//!   every file text read, would fail on it, and the index is derived.
+//!   3..6 has no `fts_inbox`. Every inbox pass would fail on it, and the index
+//!   is derived. A file numbered before #6112 left at 4..9 has no
+//!   `extracted_text` either, but it lacks nothing else, so it is repaired in
+//!   place instead ([`FEAT_BEFORE_FILE_TEXT`]) and keeps its embeddings.
 //!
 //! A **lower** `user_version` is none of them. It migrates in place through the
 //! hand-written, additive [`INDEX_MIGRATIONS`], each with its `user_version`
@@ -38,20 +39,32 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 
 use crate::api::errors::StorageError;
 use crate::storage::connection::{Db, Profile};
 use crate::storage::guard::{self, is_damage};
 use crate::storage::migrations::{self, INDEX_MIGRATIONS};
-use crate::storage::quarantine;
+use crate::storage::{nested_tx, quarantine};
 
 /// main's index migrations an earlier feat/tauri-v2 numbering gave its own
 /// number, each by its version and a table only it creates: 0003 `fts_inbox`
 /// (#4438) and 0004 `extracted_text` (#6112). A file whose counter is at or past
-/// one of them and lacks its table came from that numbering and is rebuilt. No
-/// migration drops either table.
+/// one of them and lacks its table came from that numbering and is rebuilt,
+/// unless [`FEAT_BEFORE_FILE_TEXT`] repairs it. No migration drops either table.
 pub(super) const MAIN_TABLES: [(u32, &str); 2] = [(3, "fts_inbox"), (4, "extracted_text")];
+
+/// The counters a feat/tauri-v2 build between #4438 and #6112 left: it ran its
+/// own 4..9 (`note_stats` .. `property_refs`, now 5..10) where main's 0004
+/// `file_text` sits, and created `extracted_text` at its own 10. Such a file
+/// holds `fts_inbox` and this list's 1..3 and 5..=found+1, and lacks only 0004,
+/// whose statements are all `IF NOT EXISTS`. So it is repaired, not rebuilt: 0004
+/// runs and the counter moves to found + 1 in one transaction, then the file
+/// migrates on and keeps every row, the vec0 embeddings among them, which cost
+/// hours of re-embedding. At 10 or later that numbering had created the table, so
+/// a file there without it is rebuilt.
+const FEAT_BEFORE_FILE_TEXT: RangeInclusive<u32> = 4..=9;
 
 /// Quarantined copies kept per kind. One: the index is derived, and a pile of
 /// multi-hundred-megabyte copies is a disk hazard.
@@ -199,13 +212,34 @@ fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
                 ),
             }));
         }
+        let mut found = found;
         for (version, table) in MAIN_TABLES {
-            if found >= version && !has_table(conn, table)? {
-                return Ok(Some(Rebuild {
-                    label: "old",
-                    reason: format!("{table} is missing at user_version {found}"),
-                }));
+            if found < version || has_table(conn, table)? {
+                continue;
             }
+            if version == 4 && FEAT_BEFORE_FILE_TEXT.contains(&found) {
+                match insert_file_text(conn, found) {
+                    Ok(repaired) => {
+                        found = repaired;
+                        continue;
+                    }
+                    Err(err) if is_migration_defect(&err) => {
+                        return Ok(Some(Rebuild {
+                            label: "old",
+                            reason: format!("{table} could not be added at {found}: {err}"),
+                        }));
+                    }
+                    Err(err) => {
+                        return Err(StorageError::Failed {
+                            what: format!("{table} could not be added at {found}: {err}"),
+                        });
+                    }
+                }
+            }
+            return Ok(Some(Rebuild {
+                label: "old",
+                reason: format!("{table} is missing at user_version {found}"),
+            }));
         }
         if found < expected
             && let Err(failure) = migrations::run_atomic(conn, INDEX_MIGRATIONS)
@@ -235,6 +269,22 @@ fn inspect(path: &Path) -> Result<Result<Db, Rebuild>, StorageError> {
         None => Ok(db),
         Some(rebuild) => Err(rebuild),
     })
+}
+
+/// Runs 0004 on a file of the [`FEAT_BEFORE_FILE_TEXT`] numbering and moves its
+/// counter from `found` to `found + 1`, and returns the counter. Under the write
+/// lock it reads the counter again: a second connection that got there first has
+/// repaired, or migrated past, the file, and it is left as it is.
+fn insert_file_text(conn: &rusqlite::Connection, found: u32) -> Result<u32, rusqlite::Error> {
+    let tx = nested_tx::begin(conn)?;
+    let current = tx.query_row("PRAGMA user_version", [], |row| row.get::<_, u32>(0))?;
+    if current != found {
+        return Ok(current);
+    }
+    tx.execute_batch(INDEX_MIGRATIONS[3].sql)?;
+    tx.execute_batch(&format!("PRAGMA user_version = {}", found + 1))?;
+    tx.commit()?;
+    Ok(found + 1)
 }
 
 fn has_table(conn: &rusqlite::Connection, table: &str) -> Result<bool, StorageError> {
