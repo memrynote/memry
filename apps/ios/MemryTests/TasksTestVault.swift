@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import SQLite3
 import Synchronization
 
 @testable import Memry
@@ -93,13 +94,26 @@ struct TasksTestVault {
         return change.created.first ?? ""
     }
 
-    /// Completes `id` with its stored `completedAt` set to the UTC `instant`,
-    /// which the core would otherwise stamp with the wall clock.
-    func complete(_ id: String, at instant: String) throws {
-        _ = try tasks.complete(id: id, localNow: String(instant.prefix(19)))
-        try execute(
-            "UPDATE sync_items SET payload = json_set(payload, '$.completedAt', '\(instant)') WHERE item_id = '\(id)'",
-            in: directory.appendingPathComponent(VaultFiles.dataDatabaseName).path
-        )
+    /// Completes `id` at `instant` in `zone`: the core's write on the local
+    /// clock then, with the stored `completedAt` set to `instant`, which the
+    /// core would otherwise stamp with the wall clock.
+    func complete(_ id: String, at instant: Date, zone: TimeZone = .current) throws {
+        _ = try tasks.complete(id: id, localNow: TaskDates.localInstant(instant, zone: zone))
+        var handle: OpaquePointer?
+        let path = directory.appendingPathComponent(VaultFiles.dataDatabaseName).path
+        guard sqlite3_open(path, &handle) == SQLITE_OK else { throw CocoaError(.fileReadUnknown) }
+        defer { sqlite3_close(handle) }
+        var statement: OpaquePointer?
+        let sql = "UPDATE sync_items SET payload = json_set(payload, '$.completedAt', ?1) WHERE item_id = ?2"
+        guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        defer { sqlite3_finalize(statement) }
+        let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
+        guard sqlite3_bind_text(statement, 1, TaskDates.iso(instant), -1, transient) == SQLITE_OK,
+              sqlite3_bind_text(statement, 2, id, -1, transient) == SQLITE_OK,
+              sqlite3_step(statement) == SQLITE_DONE,
+              sqlite3_changes(handle) == 1
+        else { throw CocoaError(.fileWriteUnknown) }
     }
 }

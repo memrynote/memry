@@ -34,7 +34,8 @@ enum TaskListRules {
             projectId: view.projectId,
             filtersJson: view.filters.json,
             sortJson: view.sort.json,
-            now: TaskDates.queryInstant(now, zone: zone),
+            now: TaskDates.localInstant(now, zone: zone),
+            today: today(now, zone: zone),
             weekStartsOn: weekStartsOn
         )
     }
@@ -49,9 +50,21 @@ enum TaskListRules {
             projectId: projectId,
             filtersJson: nil,
             sortJson: TaskSortSpec().json,
-            now: TaskDates.queryInstant(now, zone: zone),
+            now: TaskDates.localInstant(now, zone: zone),
+            today: today(now, zone: zone),
             weekStartsOn: weekStartsOn
         )
+    }
+
+    /// #6189. Today in `zone` as UTC instants, `[start, end)`, the range the
+    /// core reads `completedAt` in. A day with a clock change is 23 or 25
+    /// hours long, so only the calendar draws it.
+    static func today(_ now: Date, zone: TimeZone) -> TaskDayBounds? {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        guard let day = calendar.dateInterval(of: .day, for: now) else { return nil }
+        let epochMs = { (date: Date) in Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+        return TaskDayBounds(startMs: epochMs(day.start), endMs: epochMs(day.end))
     }
 
     /// #4924. The project hub's top-level rows of `ids`, in order: each task

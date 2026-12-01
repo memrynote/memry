@@ -98,13 +98,6 @@ enum TaskDates {
         formatter("yyyy-MM-dd'T'HH:mm:ss", zone: zone).string(from: date)
     }
 
-    /// A Tasks-page query's `now`: the wall clock in `zone` with its UTC
-    /// offset, `YYYY-MM-DDTHH:MM:SS±HH:MM`. The core reads the UTC
-    /// `completedAt` on that day (#6189).
-    static func queryInstant(_ date: Date, zone: TimeZone = .current) -> String {
-        formatter("yyyy-MM-dd'T'HH:mm:ssxxx", zone: zone).string(from: date)
-    }
-
     /// The `YYYY-MM-DD` of `date` in `zone`.
     static func key(_ date: Date, zone: TimeZone = .current) -> String {
         formatter("yyyy-MM-dd", zone: zone).string(from: date)

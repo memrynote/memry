@@ -170,7 +170,7 @@ struct TasksWidgetExporterTests {
         let work = try vault.project("Widget Work")
         _ = try vault.task("Still open", project: work, due: TaskDates.key(now))
         let done = try vault.task("Done now", project: work, due: TaskDates.key(now))
-        try vault.complete(done, at: now.addingTimeInterval(-3600).formatted(.iso8601))
+        try vault.complete(done, at: now.addingTimeInterval(-3600))
 
         let file = try TasksWidgetExporter(defaultsSuite: vault.defaultsSuite).build(context(vault, now: now))
         vault.store.clock = { now }
