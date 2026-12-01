@@ -11246,7 +11246,8 @@ public protocol TasksProtocol: AnyObject, Sendable {
      * in the resolved project (a parent task line's, else the note's, else the
      * default, else the Inbox), then rewrites the line into a task block.
      * Returns the new task's id, or `nil` when the block is not a convertible
-     * checkbox.
+     * checkbox. A plain checkbox converts here, as desktop's context menu
+     * converts it.
      */
     func convertChecklistItem(noteId: String, blockId: String, localNow: String) throws  -> String?
     
@@ -12056,7 +12057,8 @@ open func addTaskReminder(taskId: String, remindAt: String, title: String?, note
      * in the resolved project (a parent task line's, else the note's, else the
      * default, else the Inbox), then rewrites the line into a task block.
      * Returns the new task's id, or `nil` when the block is not a convertible
-     * checkbox.
+     * checkbox. A plain checkbox converts here, as desktop's context menu
+     * converts it.
      */
 open func convertChecklistItem(noteId: String, blockId: String, localNow: String)throws  -> String?  {
     return try  FfiConverterOptionString.lift(try rustCallWithError(FfiConverterTypeStorageError_lift) {
@@ -40780,7 +40782,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_tasks_add_task_reminder() != 10964) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_tasks_convert_checklist_item() != 574) {
+    if (uniffi_memry_core_checksum_method_tasks_convert_checklist_item() != 55172) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_tasks_convert_typed_checklist_item() != 11246) {

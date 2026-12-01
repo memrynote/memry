@@ -32,7 +32,7 @@ struct ChecklistTaskMenu: ViewModifier {
                 .contextMenu {
                     if canConvert, let convert = actions?.convert {
                         Button {
-                            convert(blockId)
+                            Task { await convert(blockId) }
                         } label: {
                             Label(TasksCopy.convertToTask, systemImage: "checkmark.circle.badge.plus")
                         }
@@ -74,7 +74,7 @@ struct ChecklistTaskMenu: ViewModifier {
                 }
                 .accessibilityActions {
                     if canConvert, let convert = actions?.convert {
-                        Button(TasksCopy.convertToTask) { convert(blockId) }
+                        Button(TasksCopy.convertToTask) { Task { await convert(blockId) } }
                     }
                     if let session {
                         Button(isCanceled ? TasksCopy.restoreChecklistItem : TasksCopy.cancelChecklistItem) {

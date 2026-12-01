@@ -161,59 +161,66 @@ pub fn checkbox_flip(blocks: &[Block], edit: &BlockEdit) -> Option<TaskCheckboxF
     })
 }
 
-/// The conversion for one block, when it is a checkbox desktop would convert.
+/// The conversion for one block, when the user asks for it: desktop's context
+/// menu (`ContentArea.tsx`, `convertCheckboxToTask`), which converts a plain
+/// checkbox too.
 ///
-/// `None` for anything else: not a `checkListItem`, a checkbox already carrying
-/// a `{task:<id>}` suffix (a persisted task — converting it would mint a
-/// duplicate), one with nothing typed on it yet (desktop #2271), or one the
-/// user keeps as a plain checkbox (`plain` prop).
+/// `None` for anything else: not a `checkListItem`, a canceled checkbox, one
+/// already carrying a `{task:<id>}` suffix (a persisted task — converting it
+/// would mint a duplicate), or one with nothing typed on it yet (desktop
+/// #2271).
 pub fn checklist_conversion(blocks: &[Block], block_id: &str) -> Option<ChecklistConversion> {
-    conversion_candidates(blocks)
-        .into_iter()
-        .find(|candidate| candidate.block_id == block_id)
+    let tree = Tree::of(blocks);
+    let index = blocks
+        .iter()
+        .position(|block| block.id.as_deref() == Some(block_id))?;
+    conversion_at(&tree, index)
 }
 
-/// Every checkbox desktop's editor would convert, in document order.
+/// Every checkbox desktop's editor would convert on its own, in document
+/// order.
 ///
-/// Desktop converts them as the user types (`analyzeTaskIntents`); a shell
-/// that wants the same behaviour converts each of these.
+/// Desktop converts them as the user types (`analyzeTaskIntents`), which
+/// skips a checkbox the user keeps plain (`plain` prop,
+/// `editor-schema/src/blocks/plain-checkbox.ts`); a shell that wants the same
+/// behaviour converts each of these.
 pub fn conversion_candidates(blocks: &[Block]) -> Vec<ChecklistConversion> {
     let tree = Tree::of(blocks);
-    let mut candidates = Vec::new();
-    for (index, block) in blocks.iter().enumerate() {
-        if block.kind != CHECK_LIST_ITEM {
-            continue;
-        }
-        let Some(block_id) = block.id.clone() else {
-            continue;
-        };
-        // Kept as a checkbox on purpose, or canceled without deleting
-        // (`editor-schema/src/blocks/plain-checkbox.ts`).
-        if prop(block, "plain").as_deref() == Some("true")
-            || prop(block, "canceled").as_deref() == Some("true")
-        {
-            continue;
-        }
-        let text = typed_text(block);
-        // Wider than desktop's `hasTaskSuffix`, deliberately: without the
-        // Obsidian field parser a suffix followed by plugin fields cannot be
-        // told from one followed by prose, and converting a line that already
-        // names a task mints a duplicate of it.
-        if mentions_task_suffix(&text) {
-            continue;
-        }
-        let text = text.trim();
-        if text.is_empty() {
-            continue;
-        }
-        candidates.push(ChecklistConversion {
-            block_id,
-            text: text.to_owned(),
-            checked: prop(block, "checked").as_deref() == Some("true"),
-            parent_task_id: tree.subtask_parent(index),
-        });
+    (0..blocks.len())
+        .filter(|&index| {
+            blocks
+                .get(index)
+                .is_some_and(|block| prop(block, "plain").as_deref() != Some("true"))
+        })
+        .filter_map(|index| conversion_at(&tree, index))
+        .collect()
+}
+
+fn conversion_at(tree: &Tree<'_>, index: usize) -> Option<ChecklistConversion> {
+    let block = tree.blocks.get(index)?;
+    // Canceled without deleting is never a task.
+    if block.kind != CHECK_LIST_ITEM || prop(block, "canceled").as_deref() == Some("true") {
+        return None;
     }
-    candidates
+    let block_id = block.id.clone()?;
+    let text = typed_text(block);
+    // Wider than desktop's `hasTaskSuffix`, deliberately: without the
+    // Obsidian field parser a suffix followed by plugin fields cannot be
+    // told from one followed by prose, and converting a line that already
+    // names a task mints a duplicate of it.
+    if mentions_task_suffix(&text) {
+        return None;
+    }
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    Some(ChecklistConversion {
+        block_id,
+        text: text.to_owned(),
+        checked: prop(block, "checked").as_deref() == Some("true"),
+        parent_task_id: tree.subtask_parent(index),
+    })
 }
 
 /// The `taskBlock`s whose stored `parentTaskId` disagrees with their place.
@@ -276,6 +283,17 @@ pub fn detect_checkbox_flip(
         return Ok(None);
     }
     Ok(reads::note_blocks(conn, note_id)?.and_then(|blocks| checkbox_flip(&blocks, edit)))
+}
+
+/// [`checklist_conversion`] against one note's current body; `None` when the
+/// note is not here or the block does not convert.
+pub fn read_checklist_conversion(
+    conn: &Connection,
+    note_id: &str,
+    block_id: &str,
+) -> Result<Option<ChecklistConversion>, CrdtError> {
+    Ok(reads::note_blocks(conn, note_id)?
+        .and_then(|blocks| checklist_conversion(&blocks, block_id)))
 }
 
 /// Every [`conversion_candidates`] entry of one note's current body; `None`

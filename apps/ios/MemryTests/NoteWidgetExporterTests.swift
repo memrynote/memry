@@ -244,7 +244,7 @@ struct NoteWidgetExporterTests {
         let page = BrowseSort.modifiedNewest.sorted(try vault.vault.notes().list()).prefix(200).map(\.id)
         #expect(picker.recent.map(\.id) == page.filter { $0 != ids[0] && $0 != ids[202] })
         #expect(file.pinned?.isEmpty == true)
-        let sections = NoteChoiceOptions.sections(file)
+        let sections = NoteChoiceOptions.sections(file, matching: nil)
         #expect(sections.map(\.title) == ["Bookmarks", "Recent"])
         #expect(sections[0].items.map(\.title) == ["Note 1", "Note 203"])
     }
@@ -267,7 +267,8 @@ struct NoteWidgetExporterTests {
             #expect(!text.contains(leak), "notes.json holds \(leak)")
         }
         #expect(file.picker == nil && file.pinned?[id]?.state == .readable)
-        #expect(NoteChoiceOptions.sections(file).isEmpty)
+        #expect(NoteChoiceOptions.sections(file, matching: nil).isEmpty)
+        #expect(NoteChoiceOptions.sections(file, matching: secret).isEmpty)
         let hidden = try #require(card(group, id))
         #expect(hidden.heading == "Note" && hidden.detail == nil && hidden.title == nil)
         #expect(card(group, nil)?.message == "Turn on Show Content in Widgets to choose a note")
