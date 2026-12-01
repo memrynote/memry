@@ -204,6 +204,8 @@ enum WidgetSnapshots {
     /// the store's generation moved.
     static func clear(_ files: WidgetSnapshotStore = .shared) {
         defer { WidgetCenter.shared.reloadAllTimelines() }
+        // The Live Activity shows the same vault's event.
+        Task { await EventActivities.endAll() }
         let marker = files.failedClearMarker
         do {
             try files.clear()

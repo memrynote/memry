@@ -1,3 +1,4 @@
+import Foundation
 import MemryCore
 import Synchronization
 import Testing
@@ -40,6 +41,18 @@ struct CalendarBackgroundRefreshTests {
         pass.finish()
         await work.value
         #expect(task.completions == [false])
+    }
+
+    /// #4938. The Live Activity's hand-over time pulls the next wake in, so
+    /// a reconcile comes near it; a later or past one leaves the poll.
+    @Test func theHandOverTimeBringsTheNextWakeForward() {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let poll = now.addingTimeInterval(15 * 60)
+        let soon = now.addingTimeInterval(5 * 60)
+        #expect(CalendarBackgroundRefresh.earliestBegin(now: now, handOff: soon) == soon)
+        #expect(CalendarBackgroundRefresh.earliestBegin(now: now, handOff: now.addingTimeInterval(3600)) == poll)
+        #expect(CalendarBackgroundRefresh.earliestBegin(now: now, handOff: now.addingTimeInterval(-60)) == poll)
+        #expect(CalendarBackgroundRefresh.earliestBegin(now: now, handOff: nil) == poll)
     }
 
     @Test(.timeLimit(.minutes(1)))
@@ -99,5 +112,67 @@ struct CalendarColdRefreshTests {
         open.finish()
         await work.value
         #expect(task.completions == [false])
+    }
+
+    /// An event deleted on another device while its activity is pending: the
+    /// headless pass ends the activity, and requests none.
+    @Test(.timeLimit(.minutes(1)))
+    func aColdLaunchEndsTheActivityOfAnEventNoLongerInTheVault() async {
+        let fixture = OpenerFixture()
+        fixture.snapshot.vaultOpened(fixture.summary)
+        let background = fixture.background(mint: FixedMint(made: PassFiller()))
+        let center = FakeActivityCenter()
+        let gone = EventActivityEvent(
+            attributes: EventActivityAttributes(vaultId: fixture.summary.id, eventId: "gone"),
+            state: .init(
+                title: "Gone", startAt: Date().addingTimeInterval(3600), endAt: Date().addingTimeInterval(5400),
+                colorHex: nil
+            )
+        )
+        center.live = [EventActivityRecord(id: "x", event: gone, phase: .pending)]
+        let allOn = EventActivitySettings(isOn: true, lead: 15 * 60, allowed: true, calendarOn: true)
+
+        await CalendarBackgroundRefresh(activities: center, activitySettings: { allOn })
+            .run(FakeTaskRun()) { await background.open(state: .registered) }.value
+
+        #expect(center.live.isEmpty)
+        #expect(center.requests.isEmpty)
+    }
+    /// VERIFY-6183. A wake with the vault already open (the lead-time wake)
+    /// reconciles before the task completes: the activity of an event gone
+    /// from the vault ends, and none is requested.
+    @Test(.timeLimit(.minutes(1)))
+    func aWakeWithTheVaultOpenReconcilesBeforeTheTaskCompletes() async throws {
+        let fixture = OpenerFixture()
+        fixture.snapshot.vaultOpened(fixture.summary)
+        let background = fixture.background(mint: FixedMint(made: PassFiller()))
+        let opened = try #require(await background.open(state: .registered))
+        defer { opened.end() }
+        let calendar = try opened.vault.calendar(store: opened.secureStore)
+        let store = CalendarStore(core: calendar, vaultId: opened.vault.id(), filler: opened.filler, tasks: nil)
+        let allOn = EventActivitySettings(isOn: true, lead: 15 * 60, allowed: true, calendarOn: true)
+        let scope = EventActivityReconciler(
+            read: EventActivityReconciler.read(vault: opened.vault, secureStore: opened.secureStore),
+            center: FakeActivityCenter(), settings: { allOn }, wake: { _ in }
+        )
+        let center = FakeActivityCenter()
+        let gone = EventActivityEvent(
+            attributes: EventActivityAttributes(vaultId: fixture.summary.id, eventId: "gone"),
+            state: .init(
+                title: "Gone", startAt: Date().addingTimeInterval(3600), endAt: Date().addingTimeInterval(5400),
+                colorHex: nil
+            )
+        )
+        center.live = [EventActivityRecord(id: "x", event: gone, phase: .pending)]
+        let refresh = CalendarBackgroundRefresh(activities: center, activitySettings: { allOn })
+        refresh.store = store
+        refresh.reconciler = scope
+        let task = FakeTaskRun()
+
+        await refresh.run(task) { nil }.value
+
+        #expect(center.live.isEmpty)
+        #expect(center.requests.isEmpty)
+        #expect(task.completions == [true])
     }
 }
