@@ -31,6 +31,8 @@ mod events;
 mod fresh;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "attachments_harness/inbox.rs"]
+mod inbox;
 #[path = "attachments_harness/landing.rs"]
 mod landing;
 #[path = "attachments_harness/own_upload.rs"]
