@@ -1,4 +1,4 @@
--- data.db, migration 0050: what a recorded attachment file looked like on disk
+-- data.db, migration 0051: what a recorded attachment file looked like on disk
 -- when its `attachment_files` row was written (#6222). `stamp` is the file's
 -- inode (unix) or creation time (Windows), size and modification time in
 -- nanoseconds, the identity Electron reads in `fileIdentity`
