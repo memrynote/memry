@@ -159,10 +159,7 @@ impl Backend for ElectronBackend {
                 tracing::info!(scope = "Migration", outcome, "first-launch run finished");
                 Ok(())
             }
-            Err(error) => Err(MigrationFailure {
-                check: error.check(),
-                details: error.to_string(),
-            }),
+            Err(error) => Err(MigrationFailure::from(&error)),
         }
     }
 
