@@ -164,8 +164,8 @@ fn reload(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) -> tauri::Result<()
     window.reload()
 }
 
-/// What the sticky and the edge tab share: a hidden, frameless, always-on-top page of the app on
-/// `route`, with no taskbar entry, painted only where its card is.
+/// What the sticky, its edge tab and quick capture share: a hidden, frameless, always-on-top page
+/// of the app on `route`, with no taskbar entry and no shadow unless the caller adds one.
 pub(super) fn floating_page<'a>(
     app: &'a AppHandle<Wry>,
     label: &str,
@@ -204,12 +204,12 @@ pub(super) fn floating_page<'a>(
         &origins,
         &scripts::init_script(globals),
     ));
-    webview_profile(surface(builder), app)
+    webview_profile(builder, app)
 }
 
 /// Transparent, so only the card paints. A Linux display without a compositor cannot blend a
 /// transparent window and would show black: there the window paints the card's paper colour.
-fn surface(
+pub(super) fn surface(
     builder: WebviewWindowBuilder<'_, Wry, AppHandle<Wry>>,
 ) -> WebviewWindowBuilder<'_, Wry, AppHandle<Wry>> {
     #[cfg(target_os = "linux")]
@@ -231,7 +231,7 @@ fn surface(
 }
 
 fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
-    let window = floating_page(app, LABEL, "sticky")
+    let window = surface(floating_page(app, LABEL, "sticky"))
         .title("Sticky")
         .inner_size(WIDTH, INITIAL_HEIGHT)
         // Not at first paint: on Windows a hidden transparent window never paints, so the

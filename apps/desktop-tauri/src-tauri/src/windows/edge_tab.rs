@@ -238,7 +238,7 @@ fn place(window: &WebviewWindow<Wry>, state: &TabState) -> tauri::Result<()> {
 }
 
 fn build(app: &AppHandle<Wry>) -> tauri::Result<()> {
-    let window = sticky::floating_page(app, LABEL, "sticky-tab")
+    let window = sticky::surface(sticky::floating_page(app, LABEL, "sticky-tab"))
         .title("Sticky drafts")
         .focused(false)
         .focusable(false)
