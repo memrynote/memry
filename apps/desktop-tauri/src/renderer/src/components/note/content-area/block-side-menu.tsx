@@ -3,7 +3,8 @@
  *
  * BlockNote's stock drag-handle menu carries two items (Delete, Colors). This
  * one adds the rest of the Notion-shaped set: Turn into, Duplicate, Move to and
- * Comment. It is built ON TOP of the default items rather than replacing them,
+ * Comment, plus Cancel item on a checklist item and Move to journal day. It is
+ * built ON TOP of the default items rather than replacing them,
  * so `RemoveBlockItem` / `BlockColorsItem` keep their behaviour, their markdown
  * round-trip and their `data-test` hooks.
  *
@@ -37,14 +38,17 @@ import type { BlockNoteEditor } from '@blocknote/core'
 import { toast } from 'sonner'
 import {
   ArrowRight,
+  Calendar,
   CheckSquare,
   Clipboard,
   Copy,
   LayoutTemplate,
   MessageCircle,
   Palette,
+  RotateCcw,
   Trash2,
-  Type
+  Type,
+  XCircle
 } from '@/lib/icons'
 import { useT } from '@memry/i18n/renderer'
 import { isMac } from '@/lib/shortcut-catalog'
@@ -60,6 +64,8 @@ import { getEditorSelectionFromState, getProseMirrorState } from './review-forma
 import type { TemplateAnchor } from './insert-template'
 import { getBlockSelection, getMarqueeSelectedBlocks } from './marquee-block-registry'
 import { getCheckboxTaskActions } from './checkbox-task-actions'
+import { cancelShortcutLabel, toggleChecklistCanceled } from './checklist-cancel'
+import { isBlockMoving } from './moving-blocks'
 import { useTaskBlockDragData } from './task-block/task-block-drag'
 import type { ReviewSelection } from './types'
 import { TURN_INTO_TARGETS } from './turn-into-targets'
@@ -273,6 +279,25 @@ function TaskToCheckboxItem() {
   )
 }
 
+/** Cancel a checklist item without deleting it, or restore a canceled one. */
+function CancelChecklistItem() {
+  const { t } = useT('notes')
+  const editor = useBlockNoteEditor<any, any, any>()
+  const block = useCurrentBlock()
+
+  if (block?.type !== 'checkListItem' || !editor.isEditable) return null
+  const canceled = block.props?.canceled === true
+
+  return (
+    <MenuItem
+      icon={canceled ? <RotateCcw size={16} /> : <XCircle size={16} />}
+      label={t(canceled ? 'editor.blockMenu.restoreItem' : 'editor.blockMenu.cancelItem')}
+      shortcut={cancelShortcutLabel()}
+      onClick={() => toggleChecklistCanceled(editor, block.id)}
+    />
+  )
+}
+
 function CopyItem() {
   const { t } = useT('notes')
   const editor = useBlockNoteEditor<any, any, any>()
@@ -317,9 +342,11 @@ function DuplicateItem() {
 
 function MoveToItem({ onRequestMove }: { onRequestMove?: (blockId: string) => void }) {
   const { t } = useT('notes')
+  const editor = useBlockNoteEditor<any, any, any>()
   const block = useCurrentBlock()
 
-  if (!block || !onRequestMove) return null
+  // A block already on its way out stays until its move settles.
+  if (!block || !onRequestMove || isBlockMoving(editor, block.id)) return null
   // Moving an attachment-bearing block would break the embed on every other
   // device; the item is hidden rather than shown failing.
   if (carriesAttachment(block)) return null
@@ -329,6 +356,28 @@ function MoveToItem({ onRequestMove }: { onRequestMove?: (blockId: string) => vo
       icon={<ArrowRight size={16} />}
       label={t('editor.blockMenu.moveTo')}
       onClick={() => onRequestMove(block.id)}
+    />
+  )
+}
+
+function MoveToJournalItem({
+  onRequestMoveToJournal
+}: {
+  onRequestMoveToJournal?: (blockId: string) => void
+}) {
+  const { t } = useT('notes')
+  const editor = useBlockNoteEditor<any, any, any>()
+  const block = useCurrentBlock()
+
+  // Hidden on attachment blocks and on a block mid-move, as "Move to" is.
+  if (!block || !onRequestMoveToJournal || carriesAttachment(block)) return null
+  if (isBlockMoving(editor, block.id)) return null
+
+  return (
+    <MenuItem
+      icon={<Calendar size={16} />}
+      label={t('editor.blockMenu.moveToJournalDay')}
+      onClick={() => onRequestMoveToJournal(block.id)}
     />
   )
 }
@@ -416,6 +465,8 @@ export interface BlockSideMenuProps {
   onAddComment?: (selection: ReviewSelection) => void
   /** Opens the "move block to another note" picker for the given block. */
   onRequestMove?: (blockId: string) => void
+  /** Opens the "move block to a journal day" calendar for the given block. */
+  onRequestMoveToJournal?: (blockId: string) => void
   onRequestInsertTemplate?: (anchor: TemplateAnchor) => void
 }
 
@@ -433,6 +484,7 @@ interface BlockSideMenuControllerProps extends BlockSideMenuProps {
 export function BlockSideMenuController({
   onAddComment,
   onRequestMove,
+  onRequestMoveToJournal,
   onRequestInsertTemplate,
   floatingUIOptions
 }: BlockSideMenuControllerProps) {
@@ -444,10 +496,11 @@ export function BlockSideMenuController({
       <MemryDragHandleMenu
         onAddComment={onAddComment}
         onRequestMove={onRequestMove}
+        onRequestMoveToJournal={onRequestMoveToJournal}
         onRequestInsertTemplate={onRequestInsertTemplate}
       />
     ),
-    [onAddComment, onRequestMove, onRequestInsertTemplate]
+    [onAddComment, onRequestMove, onRequestMoveToJournal, onRequestInsertTemplate]
   )
 
   const sideMenu = useMemo<FC>(
@@ -495,6 +548,7 @@ function MemrySideMenu({ dragHandleMenu }: { dragHandleMenu: FC }) {
 function MemryDragHandleMenu({
   onAddComment,
   onRequestMove,
+  onRequestMoveToJournal,
   onRequestInsertTemplate
 }: BlockSideMenuProps) {
   const { t } = useT('notes')
@@ -504,6 +558,7 @@ function MemryDragHandleMenu({
     <Components.Generic.Menu.Dropdown className="bn-menu-dropdown bn-drag-handle-menu">
       <TurnIntoItem />
       <TaskToCheckboxItem />
+      <CancelChecklistItem />
       {/* Stock item: owns the block colour props, their markdown marker and the
           `text-color-*` test hooks. The label stays BlockNote's "Colors" so the
           existing drag-handle E2E keeps matching it. */}
@@ -518,6 +573,7 @@ function MemryDragHandleMenu({
       <DuplicateItem />
       <InsertTemplateItem onRequestInsertTemplate={onRequestInsertTemplate} />
       <MoveToItem onRequestMove={onRequestMove} />
+      <MoveToJournalItem onRequestMoveToJournal={onRequestMoveToJournal} />
       <PortalToBlockItem />
       <HideInPortalItem />
       <GuardedRemoveBlockItem>

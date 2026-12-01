@@ -607,6 +607,11 @@
       "duplicate": "Monista",
       "insertTemplate": "Lisää pohja…",
       "moveTo": "Siirrä…",
+      "moveToJournalDay": "Siirrä päiväkirjan päivään…",
+      "cancelItem": "Peru kohde",
+      "restoreItem": "Palauta kohde",
+      "canceledItem": "Peruttu",
+      "movedAsCopy": "Lohko muuttui siirron aikana, joten se on nyt molemmissa paikoissa.",
       "delete": "Poista",
       "comment": "Kommentoi",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Ei vastaavia muistiinpanoja",
         "failed": "Lohkon siirtäminen epäonnistui",
         "targetNotTaken": "Tämä muistiinpano on liian suuri tai sisältää tekstiä, jota sovellus ei voi vastaanottaa, joten lohkot jäivät paikoilleen."
+      },
+      "moveToJournal": {
+        "title": "Siirrä päiväkirjan päivään",
+        "today": "Tänään",
+        "tomorrow": "Huomenna",
+        "nextWeek": "Ensi viikolla",
+        "calendarLabel": "Valitse päivä",
+        "confirm": "Siirrä",
+        "alreadyHere": "Lohko on jo tässä päivässä.",
+        "moved": "Siirretty: {day}",
+        "failed": "Lohkon siirtäminen epäonnistui"
       }
     },
     "attachmentPicker": {

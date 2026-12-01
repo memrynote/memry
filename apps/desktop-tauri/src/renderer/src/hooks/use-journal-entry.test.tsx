@@ -486,6 +486,36 @@ describe('useJournalEntry dedicated hook', () => {
     expect(queryClient.getQueryData(['journal', 'entries', '2026-05-10'])).toBeNull()
   })
 
+  it('keeps another day current when main writes it, so opening it shows the write', async () => {
+    // A block moved to tomorrow while today is open: main writes tomorrow, and
+    // the adjacent-day prefetch already cached it as having no entry.
+    let updated: ((event: any) => void) | null = null
+    let deleted: ((event: any) => void) | null = null
+    ;(window.api.onJournalEntryUpdated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+      updated = cb
+      return vi.fn()
+    })
+    ;(window.api.onJournalEntryDeleted as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+      deleted = cb
+      return vi.fn()
+    })
+
+    const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+    await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+    queryClient.setQueryData(['journal', 'entries', '2026-05-11'], null)
+
+    const moved = createMockJournalEntry({ date: '2026-05-11', content: '- [ ] Moved' })
+    act(() => {
+      updated?.({ date: '2026-05-11', entry: moved })
+    })
+    expect(queryClient.getQueryData(['journal', 'entries', '2026-05-11'])).toEqual(moved)
+
+    act(() => {
+      deleted?.({ date: '2026-05-11' })
+    })
+    expect(queryClient.getQueryData(['journal', 'entries', '2026-05-11'])).toBeNull()
+  })
+
   // #4206: a Turn into notes flushes the day's typing, then deletes the day. Typing made between
   // the two reached no file; the day's delete event must not drop it.
   it('saves typing the day holds when the day is deleted, unless this page deleted it', async () => {
@@ -884,6 +914,155 @@ describe('useJournalEntry dedicated hook', () => {
     expect(updateEntry).toHaveBeenLastCalledWith({
       date: '2026-05-10',
       content: 'Typed on the day opened again'
+    })
+  })
+
+  describe('another writer on the open day', () => {
+    // The journal editor of a day opened with no entry has no CRDT doc (ContentArea
+    // `mountedWithoutNote`), so Rust's writes reach it only through this hook. A block moved here
+    // from another window must reload that editor, or its next keystroke saves the older body
+    // over the day.
+    let created: ((event: any) => void) | null = null
+    let updated: ((event: any) => void) | null = null
+    const getEntry = (): ReturnType<typeof vi.fn> =>
+      window.api.journal.getEntry as ReturnType<typeof vi.fn>
+
+    beforeEach(() => {
+      getEntry().mockResolvedValue(null)
+      ;(window.api.onJournalEntryCreated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+        created = cb
+        return vi.fn()
+      })
+      ;(window.api.onJournalEntryUpdated as ReturnType<typeof vi.fn>).mockImplementation((cb) => {
+        updated = cb
+        return vi.fn()
+      })
+    })
+
+    it('reloads the editor with a block another window moved onto the empty day', async () => {
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+
+      const moved = createMockJournalEntry({ date: '2026-05-10', content: '- [ ] Moved' })
+      getEntry().mockResolvedValue(moved)
+      act(() => created?.({ date: '2026-05-10', entry: moved }))
+
+      await waitFor(() => expect(result.current.externalUpdateCount).toBe(1))
+      expect(result.current.entry?.content).toBe('- [ ] Moved')
+
+      // A second move lands on the day the editor still holds without a doc.
+      const again = createMockJournalEntry({
+        date: '2026-05-10',
+        content: '- [ ] Moved\n\n- [ ] Again'
+      })
+      getEntry().mockResolvedValue(again)
+      act(() => updated?.({ date: '2026-05-10', entry: again }))
+      await waitFor(() => expect(result.current.externalUpdateCount).toBe(2))
+      expect(result.current.entry?.content).toBe('- [ ] Moved\n\n- [ ] Again')
+    })
+
+    it('keeps unsaved typing and the moved block when both land at once', async () => {
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+
+      act(() => result.current.updateContent('Typed'))
+      const moved = createMockJournalEntry({ date: '2026-05-10', content: '- [ ] Moved' })
+      act(() => created?.({ date: '2026-05-10', entry: moved }))
+
+      expect(result.current.entry?.content).toBe('Typed\n\n- [ ] Moved')
+      expect(result.current.externalUpdateCount).toBe(1)
+      await act(async () => {
+        await flushAllPendingSaves()
+      })
+      expect(window.api.journal.updateEntry).toHaveBeenLastCalledWith(
+        expect.objectContaining({ date: '2026-05-10', content: 'Typed\n\n- [ ] Moved' })
+      )
+    })
+
+    it('reads the day again when a block moved onto it while its first save ran', async () => {
+      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      let answer: (entry: unknown) => void = () => {}
+      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
+      updateEntry.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+
+      act(() => result.current.updateContent('Typed'))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(updateEntry).toHaveBeenCalledTimes(1)
+      // The save wrote first; the move appended after it, and told the page before the save's
+      // reply came.
+      const moved = createMockJournalEntry({
+        date: '2026-05-10',
+        content: 'Typed\n\n- [ ] Moved'
+      })
+      getEntry().mockResolvedValue(moved)
+      act(() => created?.({ date: '2026-05-10', entry: moved }))
+      await act(async () => {
+        answer(createMockJournalEntry({ date: '2026-05-10', content: 'Typed' }))
+        for (let i = 0; i < 20; i++) await Promise.resolve()
+      })
+
+      await waitFor(() => expect(result.current.externalUpdateCount).toBe(1))
+      expect(result.current.entry?.content).toBe('Typed\n\n- [ ] Moved')
+    })
+
+    it('keeps a moved block when typing is reported while the day is read again', async () => {
+      const updateEntry = window.api.journal.updateEntry as ReturnType<typeof vi.fn>
+      getEntry().mockResolvedValue(
+        createMockJournalEntry({ date: '2026-05-10', content: 'Morning' })
+      )
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+      await act(async () => {
+        for (let i = 0; i < 20; i++) await Promise.resolve()
+      })
+
+      const moved = createMockJournalEntry({
+        date: '2026-05-10',
+        content: 'Morning\n\n- [ ] Moved'
+      })
+      let answer: (entry: unknown) => void = () => {}
+      // oxlint-disable-next-line typescript/no-misused-promises -- mockImplementation is typed as a void-returning callback; resolving a Promise is what the mocked IPC method does
+      getEntry().mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      act(() => updated?.({ date: '2026-05-10', entry: moved }))
+      // The editor reports typing made on the text it showed before the read lands.
+      act(() => result.current.updateContent('Morning typed'))
+      await act(async () => {
+        answer(moved)
+        for (let i = 0; i < 20; i++) await Promise.resolve()
+      })
+      await act(async () => {
+        await flushAllPendingSaves()
+      })
+
+      expect(updateEntry).toHaveBeenLastCalledWith(
+        expect.objectContaining({ date: '2026-05-10', content: 'Morning typed\n\n- [ ] Moved' })
+      )
+      expect(result.current.entry?.content).toBe('Morning typed\n\n- [ ] Moved')
+    })
+
+    it('treats the echo of its own save as no change', async () => {
+      const { result } = renderHook(() => useJournalEntry('2026-05-10'), { wrapper })
+      await waitFor(() => expect(result.current.loadedForDate).toBe('2026-05-10'))
+
+      act(() => result.current.updateContent('Typed'))
+      await act(async () => {
+        await flushAllPendingSaves()
+      })
+      act(() =>
+        created?.({
+          date: '2026-05-10',
+          entry: createMockJournalEntry({ date: '2026-05-10', content: 'Typed' })
+        })
+      )
+      await act(async () => {
+        await vi.runOnlyPendingTimersAsync()
+      })
+
+      expect(result.current.externalUpdateCount).toBe(0)
     })
   })
 

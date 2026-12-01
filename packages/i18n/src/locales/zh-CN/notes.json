@@ -607,6 +607,11 @@
       "duplicate": "创建副本",
       "insertTemplate": "插入模板…",
       "moveTo": "移动到…",
+      "moveToJournalDay": "移动到日记的某一天…",
+      "cancelItem": "取消此项",
+      "restoreItem": "恢复此项",
+      "canceledItem": "已取消",
+      "movedAsCopy": "移动过程中块发生了变化，因此现在两处都有。",
       "delete": "删除",
       "comment": "评论",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "没有匹配的笔记",
         "failed": "无法移动块",
         "targetNotTaken": "此笔记过大，或包含应用无法接收的文本，因此这些块保留在原处。"
+      },
+      "moveToJournal": {
+        "title": "移动到日记的某一天",
+        "today": "今天",
+        "tomorrow": "明天",
+        "nextWeek": "下周",
+        "calendarLabel": "选择日期",
+        "confirm": "移动",
+        "alreadyHere": "该块已在这一天。",
+        "moved": "已移动到 {day}",
+        "failed": "无法移动块"
       }
     },
     "attachmentPicker": {

@@ -9,6 +9,7 @@
 use std::sync::Arc;
 
 use memry_desktop::journal::JournalEntryView;
+use memry_desktop::journal::append_blocks::AppendBlocksToDayInput;
 use memry_desktop::journal::calendar::{
     self, HeatmapEntryView, MonthEntryView, MonthStatsView, StreakView,
 };
@@ -222,6 +223,25 @@ pub async fn journal_update_entry<R: Runtime>(
         let service = notes::service(&app)?;
         landed(&app, &open, rewrites_file, || {
             service.update_day(&open, update)
+        })
+    })
+    .await
+}
+
+/// A block moved from the block side menu onto a journal day (`notes:append-blocks-to-journal`):
+/// appended to the day, which is made when it has no file, and told as an update is. The
+/// renderer removes the block from its source only once this answers.
+#[tauri::command]
+#[specta::specta]
+pub async fn journal_append_blocks<R: Runtime>(
+    app: AppHandle<R>,
+    input: AppendBlocksToDayInput,
+) -> Result<JournalEntryView, CommandError> {
+    blocking("journal_append_blocks", move || {
+        let open = notes::open_vault(&app)?;
+        let service = notes::service(&app)?;
+        landed(&app, &open, true, || {
+            service.append_blocks_to_day(&open, input)
         })
     })
     .await

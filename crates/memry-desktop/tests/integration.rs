@@ -317,6 +317,8 @@ mod indexer_reindex_coalesce;
 mod indexer_scan;
 #[path = "ios_beta_join.rs"]
 mod ios_beta_join;
+#[path = "journal_append_blocks.rs"]
+mod journal_append_blocks;
 #[path = "journal_calendar.rs"]
 mod journal_calendar;
 #[path = "journal_change.rs"]

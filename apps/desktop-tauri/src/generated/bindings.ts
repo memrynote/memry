@@ -381,6 +381,12 @@ export const commands = {
 	/**  With the account's token when signed in. */
 	iosBetaJoin: (input: IosBetaJoinInput) => __TAURI_INVOKE<IosBetaJoinResult>("ios_beta_join", { input }),
 	/**
+	 *  A block moved from the block side menu onto a journal day (`notes:append-blocks-to-journal`):
+	 *  appended to the day, which is made when it has no file, and told as an update is. The
+	 *  renderer removes the block from its source only once this answers.
+	 */
+	journalAppendBlocks: (input: AppendBlocksToDayInput) => __TAURI_INVOKE<JournalEntryView>("journal_append_blocks", { input }),
+	/**
 	 *  The day made on its first write; a day that has a file is answered as it is. A journal
 	 *  setting that followed its folder first (moved outside the app, or by a folder move a crash
 	 *  cut short) is heard by every window ([`announce_followed`]).
@@ -1889,6 +1895,19 @@ export type AppendBlocksInput = {
 	sourceNoteId: string,
 	targetNoteId: string,
 	markdown: string,
+};
+
+/**  `AppendBlocksToJournalInput`. */
+export type AppendBlocksToDayInput = {
+	sourceNoteId: string,
+	/**  `YYYY-MM-DD` */
+	date: string,
+	markdown: string,
+	/**
+	 *  The day's template, resolved by the renderer: written above the block only when the day
+	 *  has no entry at the moment it appends.
+	 */
+	seed?: JournalDaySeed | null,
 };
 
 /**  What `notes:append-blocks` answers besides `success`. */
@@ -4272,6 +4291,13 @@ export type JournalCreateInput = {
 export type JournalCrossOutput = {
 	/**  How many of the days asked about became notes. */
 	crossed: number,
+};
+
+/**  `JournalDaySeed` (`NoteAppendBlocksToJournalSchema.seed`). */
+export type JournalDaySeed = {
+	content: string,
+	tags?: string[] | null,
+	properties?: { [key in string]: Value } | null,
 };
 
 /**  `DeleteEntryOutputSchema`. */

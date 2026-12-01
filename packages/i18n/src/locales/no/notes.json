@@ -607,6 +607,11 @@
       "duplicate": "Dupliser",
       "insertTemplate": "Sett inn mal …",
       "moveTo": "Flytt til …",
+      "moveToJournalDay": "Flytt til journaldag…",
+      "cancelItem": "Avbryt punkt",
+      "restoreItem": "Gjenopprett punkt",
+      "canceledItem": "Avbrutt",
+      "movedAsCopy": "Blokken endret seg under flyttingen, så den finnes nå begge steder.",
       "delete": "Slett",
       "comment": "Kommenter",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "Ingen samsvarende notater",
         "failed": "Kunne ikke flytte blokken",
         "targetNotTaken": "Dette notatet er for stort eller har tekst appen ikke kan ta imot, så blokkene ble værende der de var."
+      },
+      "moveToJournal": {
+        "title": "Flytt til journaldag",
+        "today": "I dag",
+        "tomorrow": "I morgen",
+        "nextWeek": "Neste uke",
+        "calendarLabel": "Velg en dag",
+        "confirm": "Flytt",
+        "alreadyHere": "Blokken er allerede på denne dagen.",
+        "moved": "Flyttet til {day}",
+        "failed": "Kunne ikke flytte blokken"
       }
     },
     "attachmentPicker": {

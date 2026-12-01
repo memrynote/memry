@@ -607,6 +607,11 @@
       "duplicate": "שכפול",
       "insertTemplate": "הוספת תבנית…",
       "moveTo": "העברה אל…",
+      "moveToJournalDay": "העברה ליום ביומן…",
+      "cancelItem": "ביטול פריט",
+      "restoreItem": "שחזור פריט",
+      "canceledItem": "בוטל",
+      "movedAsCopy": "הבלוק השתנה בזמן ההעברה, ולכן הוא נמצא עכשיו בשני המקומות.",
       "delete": "מחיקה",
       "comment": "הוספת הערה",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "אין פתקים תואמים",
         "failed": "העברת הבלוק נכשלה",
         "targetNotTaken": "הפתק הזה גדול מדי או מכיל טקסט שהאפליקציה לא יכולה לקלוט, ולכן הבלוקים נשארו במקומם."
+      },
+      "moveToJournal": {
+        "title": "העברה ליום ביומן",
+        "today": "היום",
+        "tomorrow": "מחר",
+        "nextWeek": "בשבוע הבא",
+        "calendarLabel": "בחירת יום",
+        "confirm": "העברה",
+        "alreadyHere": "הבלוק כבר נמצא ביום הזה.",
+        "moved": "הועבר אל {day}",
+        "failed": "העברת הבלוק נכשלה"
       }
     },
     "attachmentPicker": {

@@ -607,6 +607,11 @@
       "duplicate": "Duplicate",
       "insertTemplate": "Insert template…",
       "moveTo": "Move to…",
+      "moveToJournalDay": "Move to journal day…",
+      "cancelItem": "Cancel item",
+      "restoreItem": "Restore item",
+      "canceledItem": "Canceled",
+      "movedAsCopy": "The block changed while it moved, so it is in both places now.",
       "delete": "Delete",
       "comment": "Comment",
       "moveDialog": {
@@ -615,6 +620,17 @@
         "noResults": "No matching notes",
         "failed": "Could not move the block",
         "targetNotTaken": "This note is too large or has text the app can't take in, so the blocks stayed where they were."
+      },
+      "moveToJournal": {
+        "title": "Move to journal day",
+        "today": "Today",
+        "tomorrow": "Tomorrow",
+        "nextWeek": "Next week",
+        "calendarLabel": "Pick a day",
+        "confirm": "Move",
+        "alreadyHere": "The block is already on this day.",
+        "moved": "Moved to {day}",
+        "failed": "Could not move the block"
       }
     },
     "attachmentPicker": {

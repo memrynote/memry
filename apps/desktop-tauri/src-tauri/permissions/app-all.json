@@ -217,6 +217,7 @@
           "inbox_unsnooze",
           "inbox_update",
           "ios_beta_join",
+          "journal_append_blocks",
           "journal_create_entry",
           "journal_cross_into_notes",
           "journal_delete_entry",
