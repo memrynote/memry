@@ -160,6 +160,7 @@ function unifiedSidebar() {
             },
             { text: 'Search', link: '/user-guide/search' },
             { text: 'Scanning on iPhone & iPad', link: '/user-guide/lens' },
+            { text: 'Widgets on iPhone', link: '/user-guide/iphone-widgets' },
             { text: 'Command Palette', link: '/user-guide/command-palette' },
             { text: 'Command Line', link: '/user-guide/cli' },
             { text: 'Templates', link: '/user-guide/templates' },

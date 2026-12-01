@@ -57,6 +57,10 @@ Open **More → Journal**, or **Journal Settings** from a day's **…** menu. Yo
 
 Templates and the per-weekday choices are shared with the desktop.
 
+## Widgets
+
+The Journal widget shows your streak and today's entry on the Home Screen and Lock Screen, and the Today's Journal control opens today's page. See [Widgets on iPhone](/user-guide/iphone-widgets).
+
 ## What is different from the desktop
 
 - **Tags and properties are read-only on a journal day.** Desktop releases up to 2026.919.1 empty a journal day's file on disk when another device changes only its tags or properties. Until a desktop release with the fix is out, the phone shows them but does not change them. Edit them on your computer.
