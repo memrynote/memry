@@ -5027,6 +5027,17 @@ public protocol JournalProtocol: AnyObject, Sendable {
     func month(year: Int64, month: UInt32, today: String) throws  -> JournalMonthRecord
     
     /**
+     * Makes the `((date:…))` and `((mention:…))` tokens the day's body holds
+     * as text its date and link mention nodes, as
+     * [`crate::api::notes_write::NotesWriter::promote_mention_tokens`] does
+     * for a note. Never creates or revives the day.
+     *
+     * - Returns: whether the body changed. `false` when the day has no live
+     * entry, or no token to promote, which writes nothing.
+     */
+    func promoteDayMentionTokens(date: String) throws  -> Bool
+    
+    /**
      * The day's reminders, every status, sorted by time.
      */
     func reminders(date: String) throws  -> [JournalReminder]
@@ -5310,6 +5321,25 @@ open func month(year: Int64, month: UInt32, today: String)throws  -> JournalMont
         FfiConverterInt64.lower(year),
         FfiConverterUInt32.lower(month),
         FfiConverterString.lower(today),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Makes the `((date:…))` and `((mention:…))` tokens the day's body holds
+     * as text its date and link mention nodes, as
+     * [`crate::api::notes_write::NotesWriter::promote_mention_tokens`] does
+     * for a note. Never creates or revives the day.
+     *
+     * - Returns: whether the body changed. `false` when the day has no live
+     * entry, or no token to promote, which writes nothing.
+     */
+open func promoteDayMentionTokens(date: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_journal_promote_day_mention_tokens(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(date),uniffiCallStatus
     )
 })
 }
@@ -6754,6 +6784,18 @@ public protocol NotesWriterProtocol: AnyObject, Sendable {
     func moveToFolder(id: String, folderPath: String?) throws 
     
     /**
+     * Makes the `((date:…))` and `((mention:…))` tokens the note's body holds
+     * as text its date and link mention nodes, as desktop's editor does on
+     * open (chapter 12 §12.1.1.1): a body an older desktop seeded keeps them
+     * as text until something promotes them. Call it when the note opens.
+     *
+     * - Returns: whether the body changed. `false` when this vault holds no
+     * live note by that id, or when the body has no token to promote, which
+     * writes nothing.
+     */
+    func promoteMentionTokens(noteId: String) throws  -> Bool
+    
+    /**
      * Retitles a note.
      *
      * The title is a field, so it merges per field: a rename here and an edit
@@ -7159,6 +7201,26 @@ open func moveToFolder(id: String, folderPath: String?)throws   {try rustCallWit
         FfiConverterOptionString.lower(folderPath),uniffiCallStatus
     )
 }
+}
+    
+    /**
+     * Makes the `((date:…))` and `((mention:…))` tokens the note's body holds
+     * as text its date and link mention nodes, as desktop's editor does on
+     * open (chapter 12 §12.1.1.1): a body an older desktop seeded keeps them
+     * as text until something promotes them. Call it when the note opens.
+     *
+     * - Returns: whether the body changed. `false` when this vault holds no
+     * live note by that id, or when the body has no token to promote, which
+     * writes nothing.
+     */
+open func promoteMentionTokens(noteId: String)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeCrdtError_lift) {
+        uniffiCallStatus in
+    uniffi_memry_core_fn_method_noteswriter_promote_mention_tokens(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(noteId),uniffiCallStatus
+    )
+})
 }
     
     /**
@@ -14632,8 +14694,9 @@ public protocol VaultSyncProtocol: AnyObject, Sendable {
      * metered policy and the bounded queue apply unchanged and large
      * prefetch on cellular stays opt-in per item.
      *
-     * One failure never stops the walk: it is counted and the row stays
-     * missing for the next call.
+     * One failure never stops the walk: it is counted by reason, and the
+     * attachment is asked for again when its next attempt is due, a day after
+     * a 404 and minutes after a blip (`attachment_download_failures`).
      */
     func redriveAttachments(reachable: Reachable) async throws  -> AttachmentRedriveSummary
     
@@ -14986,8 +15049,9 @@ open func fetchNoteManifests(noteId: String)async throws  -> UInt32  {
      * metered policy and the bounded queue apply unchanged and large
      * prefetch on cellular stays opt-in per item.
      *
-     * One failure never stops the walk: it is counted and the row stays
-     * missing for the next call.
+     * One failure never stops the walk: it is counted by reason, and the
+     * attachment is asked for again when its next attempt is due, a day after
+     * a 404 and minutes after a blip (`attachment_download_failures`).
      */
 open func redriveAttachments(reachable: Reachable)async throws  -> AttachmentRedriveSummary  {
     return
@@ -15767,6 +15831,63 @@ public func FfiConverterTypeAttachmentManifest_lower(_ value: AttachmentManifest
 
 
 /**
+ * How many of one re-drive's downloads failed for one reason.
+ */
+public struct AttachmentRedriveFailure: Equatable, Hashable {
+    public var reason: AttachmentFailureReason
+    public var count: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(reason: AttachmentFailureReason, count: UInt32) {
+        self.reason = reason
+        self.count = count
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension AttachmentRedriveFailure: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAttachmentRedriveFailure: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AttachmentRedriveFailure {
+        return
+            try AttachmentRedriveFailure(
+                reason: FfiConverterTypeAttachmentFailureReason.read(from: &buf), 
+                count: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: AttachmentRedriveFailure, into buf: inout [UInt8]) {
+        FfiConverterTypeAttachmentFailureReason.write(value.reason, into: &buf)
+        FfiConverterUInt32.write(value.count, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttachmentRedriveFailure_lift(_ buf: RustBuffer) throws -> AttachmentRedriveFailure {
+    return try FfiConverterTypeAttachmentRedriveFailure.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttachmentRedriveFailure_lower(_ value: AttachmentRedriveFailure) -> RustBuffer {
+    return FfiConverterTypeAttachmentRedriveFailure.lower(value)
+}
+
+
+/**
  * What one re-drive did.
  */
 public struct AttachmentRedriveSummary: Equatable, Hashable {
@@ -15776,13 +15897,18 @@ public struct AttachmentRedriveSummary: Equatable, Hashable {
      */
     public var deferred: UInt32
     /**
-     * Failed this time; still missing, so the next re-drive asks again.
+     * Failed this time; still missing, and asked for again when its next
+     * attempt is due.
      */
     public var failed: UInt32
     /**
      * Missing attachments past this call's batch, left for the next one.
      */
     public var remaining: UInt32
+    /**
+     * Why the `failed` ones failed, one entry per reason.
+     */
+    public var failures: [AttachmentRedriveFailure]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -15791,15 +15917,20 @@ public struct AttachmentRedriveSummary: Equatable, Hashable {
          * Held back by the metered policy (FR-045). Not a failure.
          */deferred: UInt32, 
         /**
-         * Failed this time; still missing, so the next re-drive asks again.
+         * Failed this time; still missing, and asked for again when its next
+         * attempt is due.
          */failed: UInt32, 
         /**
          * Missing attachments past this call's batch, left for the next one.
-         */remaining: UInt32) {
+         */remaining: UInt32, 
+        /**
+         * Why the `failed` ones failed, one entry per reason.
+         */failures: [AttachmentRedriveFailure] = []) {
         self.downloaded = downloaded
         self.deferred = deferred
         self.failed = failed
         self.remaining = remaining
+        self.failures = failures
     }
 
     
@@ -15821,7 +15952,8 @@ public struct FfiConverterTypeAttachmentRedriveSummary: FfiConverterRustBuffer {
                 downloaded: FfiConverterUInt32.read(from: &buf), 
                 deferred: FfiConverterUInt32.read(from: &buf), 
                 failed: FfiConverterUInt32.read(from: &buf), 
-                remaining: FfiConverterUInt32.read(from: &buf)
+                remaining: FfiConverterUInt32.read(from: &buf), 
+                failures: FfiConverterSequenceTypeAttachmentRedriveFailure.read(from: &buf)
         )
     }
 
@@ -15830,6 +15962,7 @@ public struct FfiConverterTypeAttachmentRedriveSummary: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.deferred, into: &buf)
         FfiConverterUInt32.write(value.failed, into: &buf)
         FfiConverterUInt32.write(value.remaining, into: &buf)
+        FfiConverterSequenceTypeAttachmentRedriveFailure.write(value.failures, into: &buf)
     }
 }
 
@@ -29995,6 +30128,158 @@ public func FfiConverterTypeApproverStatus_lower(_ value: ApproverStatus) -> Rus
 
 
 /**
+ * Why one download failed, as a stable code a shell can log.
+ */
+
+public enum AttachmentFailureReason: Equatable, Hashable {
+    
+    /**
+     * The server answered 404 or 410 for the manifest or a chunk.
+     */
+    case notFound
+    /**
+     * The manifest's signer could not be placed, or its signature failed.
+     */
+    case unverified
+    /**
+     * The manifest or the bytes did not open or did not match.
+     */
+    case corrupt
+    /**
+     * The server asked this device to slow down.
+     */
+    case rateLimited
+    /**
+     * A 5xx or a response that would not parse.
+     */
+    case server
+    /**
+     * Any other refusal: a 4xx, an expired session, a revoked device.
+     */
+    case refused
+    /**
+     * No connection: the request never got an answer.
+     */
+    case network
+    /**
+     * The secure store would not hand over the key.
+     */
+    case keyStore
+    /**
+     * The local database or disk failed.
+     */
+    case storage
+    case other
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension AttachmentFailureReason: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeAttachmentFailureReason: FfiConverterRustBuffer {
+    typealias SwiftType = AttachmentFailureReason
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> AttachmentFailureReason {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .notFound
+        
+        case 2: return .unverified
+        
+        case 3: return .corrupt
+        
+        case 4: return .rateLimited
+        
+        case 5: return .server
+        
+        case 6: return .refused
+        
+        case 7: return .network
+        
+        case 8: return .keyStore
+        
+        case 9: return .storage
+        
+        case 10: return .other
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: AttachmentFailureReason, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .notFound:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .unverified:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .corrupt:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .rateLimited:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .server:
+            writeInt(&buf, Int32(5))
+        
+        
+        case .refused:
+            writeInt(&buf, Int32(6))
+        
+        
+        case .network:
+            writeInt(&buf, Int32(7))
+        
+        
+        case .keyStore:
+            writeInt(&buf, Int32(8))
+        
+        
+        case .storage:
+            writeInt(&buf, Int32(9))
+        
+        
+        case .other:
+            writeInt(&buf, Int32(10))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttachmentFailureReason_lift(_ buf: RustBuffer) throws -> AttachmentFailureReason {
+    return try FfiConverterTypeAttachmentFailureReason.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeAttachmentFailureReason_lower(_ value: AttachmentFailureReason) -> RustBuffer {
+    return FfiConverterTypeAttachmentFailureReason.lower(value)
+}
+
+
+
+/**
  * Why the server refused an owed upload (#5532).
  */
 
@@ -37566,6 +37851,31 @@ fileprivate struct FfiConverterSequenceTypeAttachmentChunkRef: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeAttachmentRedriveFailure: FfiConverterRustBuffer {
+    typealias SwiftType = [AttachmentRedriveFailure]
+
+    public static func write(_ value: [AttachmentRedriveFailure], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeAttachmentRedriveFailure.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [AttachmentRedriveFailure] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [AttachmentRedriveFailure]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeAttachmentRedriveFailure.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeBacklink: FfiConverterRustBuffer {
     typealias SwiftType = [Backlink]
 
@@ -40493,43 +40803,43 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_authsession_vaults() != 30010) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_mark_revoked() != 32053) {
+    if (uniffi_memry_core_checksum_method_authsession_mark_revoked() != 28804) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_refresh() != 15955) {
+    if (uniffi_memry_core_checksum_method_authsession_refresh() != 11026) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_register_device() != 11111) {
+    if (uniffi_memry_core_checksum_method_authsession_register_device() != 12437) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_renew_setup_token() != 52922) {
+    if (uniffi_memry_core_checksum_method_authsession_renew_setup_token() != 16027) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_request_email_code() != 33229) {
+    if (uniffi_memry_core_checksum_method_authsession_request_email_code() != 10492) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_resend_email_code() != 10169) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_sign_out() != 11383) {
+    if (uniffi_memry_core_checksum_method_authsession_sign_out() != 49629) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_state() != 9316) {
+    if (uniffi_memry_core_checksum_method_authsession_state() != 29155) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_verify_email_code() != 49057) {
+    if (uniffi_memry_core_checksum_method_authsession_verify_email_code() != 11338) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_abandon_provider_sign_in() != 26731) {
+    if (uniffi_memry_core_checksum_method_authsession_abandon_provider_sign_in() != 6630) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_begin_provider_sign_in() != 25627) {
+    if (uniffi_memry_core_checksum_method_authsession_begin_provider_sign_in() != 44730) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_complete_provider_sign_in() != 35896) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_authsession_restore() != 16335) {
+    if (uniffi_memry_core_checksum_method_authsession_restore() != 7035) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_authsession_billing_portal_url() != 59389) {
@@ -40886,6 +41196,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_journal_month() != 19432) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_memry_core_checksum_method_journal_promote_day_mention_tokens() != 63771) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_memry_core_checksum_method_journal_reminders() != 4961) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -41061,6 +41374,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_noteswriter_move_to_folder() != 52953) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_memry_core_checksum_method_noteswriter_promote_mention_tokens() != 10486) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_noteswriter_rename() != 25883) {
@@ -41240,7 +41556,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_memry_core_checksum_method_vaultsync_fetch_note_manifests() != 9013) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_memry_core_checksum_method_vaultsync_redrive_attachments() != 2191) {
+    if (uniffi_memry_core_checksum_method_vaultsync_redrive_attachments() != 31394) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_memry_core_checksum_method_vaultsync_detach_attachment() != 19928) {

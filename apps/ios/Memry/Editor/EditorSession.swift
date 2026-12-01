@@ -211,6 +211,13 @@ final class EditorSession {
     /// Where the lifecycle notifications are heard. A seam for tests: the
     /// app-wide center reaches every editor of every suite running in parallel (#5484).
     @ObservationIgnored private nonisolated let notifications: NotificationCenter
+    /// The keys UIKit last reported: whether they are this app's, and on
+    /// which screen (#4344).
+    @ObservationIgnored private var keys: (local: Bool, screen: UIScreen?)?
+    /// The caret's line was in view as the keys began to move (`revealCaret`).
+    @ObservationIgnored private var caretShownBeforeKeys = true
+    /// A block took the caret and its line has not been revealed yet.
+    @ObservationIgnored private var revealPending = false
     @ObservationIgnored private var leaving: AnyCancellable?
     /// Background tasks held until their resign's writes land. Each resign
     /// ends only its own, so a later resign's write stays protected.
@@ -234,6 +241,7 @@ final class EditorSession {
                 let screen = note.object as? UIScreen
                 let isLocal = note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false
                 MainActor.assumeIsolated {
+                    self?.keys = (isLocal, screen)
                     // #4344: a keyboard on another screen, or another app's
                     // on this one (Split View, Stage Manager), says nothing
                     // about this window's.
@@ -252,9 +260,23 @@ final class EditorSession {
             }
         }
         let moves = [UIResponder.keyboardWillChangeFrameNotification, UIResponder.keyboardDidChangeFrameNotification]
-        keyboardObservers += moves.map {
-            NotificationCenter.default.addObserver(forName: $0, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.syncToolbar() }
+        keyboardObservers += moves.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                let screen = note.object as? UIScreen
+                let isLocal = note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.syncToolbar()
+                    self.placeToolbar()
+                    self.keys = (isLocal, screen)
+                    // #4344, as for the keys showing: only this window's keys.
+                    guard isLocal, self.panel == .none, let screen, screen === self.field?.textView.window?.windowScene?.screen
+                    else { return }
+                    guard name == UIResponder.keyboardDidChangeFrameNotification else {
+                        return self.caretShownBeforeKeys = self.caretLineShown()
+                    }
+                    DispatchQueue.main.async { [weak self] in self?.revealCaret(afterKeysMoved: true) }
+                }
             }
         }
         // #2820: typing is committed when editing ends, and leaving the app
@@ -300,6 +322,65 @@ final class EditorSession {
         coveredWatch = watch
     }
 
+    /// Scrolls the page until the line with the caret clears the toolbar.
+    /// The reveals UIKit runs for each keyboard change leave the line under
+    /// the toolbar or the keys: on an iPad mini in landscape, a new note's
+    /// first line after Return in the title. This one runs after them, a turn
+    /// later: one of them still reveals the title's caret. The page's bottom
+    /// inset counts the keys and, once UIKit has sized it, the toolbar too.
+    /// Only a line inside the page that the toolbar or the keys cover moves.
+    /// After the keys move, only a line that was in view as they began to,
+    /// or one a block took the caret on and not yet revealed: a page the
+    /// user scrolled away from the caret stays where it is as the keys
+    /// change.
+    private func revealCaret(afterKeysMoved: Bool) {
+        guard accessory.window != nil, let (page, line) = caretLine() else { return }
+        let wanted = !afterKeysMoved || caretShownBeforeKeys || revealPending
+        revealPending = false
+        let toolbarTop = accessory.convert(accessory.bounds, to: page).minY
+        let insets = page.adjustedContentInset
+        let inside = page.bounds.inset(by: UIEdgeInsets(top: insets.top, left: 0, bottom: 0, right: 0))
+        guard wanted, inside.minY <= line.minY, line.maxY <= inside.maxY, line.maxY > toolbarTop else { return }
+        var shown = line
+        shown.size.height += max(0, page.bounds.maxY - insets.bottom - toolbarTop)
+        page.scrollRectToVisible(shown, animated: true)
+    }
+
+    /// The caret's line clears the page's top inset, the keys and the
+    /// toolbar. Without a caret line to read, it counts as shown.
+    private func caretLineShown() -> Bool {
+        guard let (page, line) = caretLine() else { return true }
+        let insets = page.adjustedContentInset
+        var bottom = page.bounds.maxY - insets.bottom
+        if accessory.window != nil { bottom = min(bottom, accessory.convert(accessory.bounds, to: page).minY) }
+        return line.minY >= page.bounds.minY + insets.top && line.maxY <= bottom
+    }
+
+    /// The page holding the caret, and the caret's line in it.
+    private func caretLine() -> (page: UIScrollView, line: CGRect)? {
+        guard let textView = field?.textView, textView.isFirstResponder,
+              let caret = textView.selectedTextRange?.end, let page = Self.page(holding: textView)
+        else { return nil }
+        return (page, textView.convert(textView.caretRect(for: caret), to: page))
+    }
+
+    /// The vertically scrolling page `view` sits in.
+    static func page(holding view: UIView) -> UIScrollView? {
+        var ancestor = view.superview
+        while let candidate = ancestor {
+            if let page = candidate as? UIScrollView,
+               page.alwaysBounceVertical || page.contentSize.height > page.bounds.height { return page }
+            ancestor = candidate.superview
+        }
+        return nil
+    }
+
+    /// The keys UIKit last reported are this app's, on `field`'s screen. Yes
+    /// before any report: a hardware keyboard may send none.
+    private func keysAreHere(for field: BlockField) -> Bool {
+        keys.map { $0.local && $0.screen === field.textView.window?.windowScene?.screen } ?? true
+    }
+
     private func stopWatchingCover() {
         coveredWatch?.invalidate()
         coveredWatch = nil
@@ -333,7 +414,14 @@ final class EditorSession {
 
     // MARK: Input views
 
-    @ObservationIgnored lazy var accessory: UIView = floatingAccessory(EditorKeyboardToolbar(session: self))
+    @ObservationIgnored lazy var accessory: AccessoryStrip = floatingAccessory(EditorKeyboardToolbar(session: self))
+    /// Held here: an interaction holds its delegate weakly.
+    @ObservationIgnored private lazy var toolbarDrop = ToolbarNoteDrop(session: self)
+    /// The page takes a note dropped off its lines (`NotePageDrop`); the
+    /// journal keeps its line-only drop.
+    @ObservationIgnored var takesPageDrops = false
+    /// Notes dropped for a line that has not taken the caret yet.
+    @ObservationIgnored var pendingDrop: PendingNoteDrop?
     @ObservationIgnored private lazy var panelView: UIInputView = host(EditorPanelView(session: self), height: keyboardHeight)
 
     private func host<Content: View>(_ content: Content, height: CGFloat?) -> UIInputView {
@@ -370,19 +458,26 @@ final class EditorSession {
     /// redraw, which reloads the input views: the main thread never rested,
     /// and the menu took no tap. Auto Layout sizes the view from its content,
     /// which says when its height changes, as when a `[[` menu opens.
-    private func floatingAccessory<Content: View>(_ content: Content) -> UIView {
+    private func floatingAccessory<Content: View>(_ content: Content) -> AccessoryStrip {
         weak var hosted: UIView?
+        weak var strip: AccessoryStrip?
         let view = UIHostingConfiguration {
             content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in
                 hosted?.invalidateIntrinsicContentSize()
+                strip?.invalidateIntrinsicContentSize()
             }
         }
         .margins(.all, 0)
         .makeContentView()
         hosted = view
+        // The strip as a whole, padding included, for UI tests.
+        view.accessibilityIdentifier = "editor.keyboardToolbar"
         view.backgroundColor = .clear
         view.translatesAutoresizingMaskIntoConstraints = false
-        return view
+        let accessory = AccessoryStrip(toolbar: view)
+        accessory.addInteraction(UIDropInteraction(delegate: toolbarDrop))
+        strip = accessory
+        return accessory
     }
 
     nonisolated(unsafe) private static var hostingKey: UInt8 = 0
@@ -492,6 +587,14 @@ final class EditorSession {
         if let field {
             focusMemory.forget()
             self.field = field
+            placeToolbar()
+            placePendingDrop(in: field)
+            // With the keys already up, as after Return in the title, the
+            // keys do not move and no keyboard change reveals the line.
+            if panel == .none, keysAreHere(for: field) {
+                revealPending = true
+                DispatchQueue.main.async { [weak self] in self?.revealCaret(afterKeysMoved: false) }
+            }
             readFocusedBlock(of: field)
             selectionChanged(in: field)
         } else {

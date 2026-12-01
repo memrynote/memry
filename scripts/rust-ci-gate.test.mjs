@@ -276,7 +276,17 @@ describe('Rust CI gate', () => {
       assert.match(built, /--archive-file "\$RUNNER_TEMP\/nextest-archive\.tar\.zst"/)
       assert.match(
         archive,
-        /name: nextest-archive-\$\{\{ matrix\.os \}\}\n {10}path: \$\{\{ runner\.temp \}\}\/nextest-archive\.tar\.zst\n/
+        /name: nextest-archive-\$\{\{ matrix\.os \}\}\n {10}path: \|\n {12}\$\{\{ runner\.temp \}\}\/nextest-archive\.tar\.zst\n {12}\$\{\{ runner\.temp \}\}\/nextest-archive\.workspace\n/
+      )
+      // memry-tauri sits outside crates/, so `--workspace-remap` leaves its cwd on the build
+      // runner's checkout path, which can be on another drive on Windows.
+      assert.match(
+        archive,
+        /echo "\$GITHUB_WORKSPACE" > "\$RUNNER_TEMP\/nextest-archive\.workspace"/
+      )
+      assert.match(
+        job('test-partitions-linux'),
+        /New-Item -ItemType Junction -Path \$built -Target \$env:GITHUB_WORKSPACE/
       )
       // A merge group runs no partition of the suite in lint-and-test.
       assert.doesNotMatch(lintAndTest, /--partition/)

@@ -17,7 +17,9 @@ use crate::markdown::schema::blocks::embeds::{
 use crate::markdown::schema::blocks::file::{is_file_block_line, parse_file_block_marker};
 use crate::markdown::schema::blocks::item_children::lift_item_child_runs;
 use crate::markdown::schema::blocks::math::read_math_run;
-use crate::markdown::schema::blocks::toggle::{ToggleContentSegment, split_markdown_by_toggles};
+use crate::markdown::schema::blocks::toggle::{
+    ToggleContentSegment, restore_details_markup, split_markdown_by_toggles,
+};
 use crate::markdown::schema::callout_types::CalloutTypes;
 use crate::markdown::schema::columns::{
     ColumnContentSegment, build_column_list_block, column_settings_for,
@@ -40,6 +42,7 @@ use crate::markdown::shared::html_comments::{
     decode_html_comment_tokens, encode_html_comment_token, mask_html_comments,
 };
 use crate::markdown::shared::inline_colors::{apply_inline_color_tokens, mask_inline_color_spans};
+use crate::markdown::shared::markdown_code::LegacyReading;
 use crate::markdown::shared::markdown_fences::FenceTracker;
 
 /// Everything `markdownToBlocks` reads besides the markdown.
@@ -54,6 +57,10 @@ pub struct BodyParser<'a> {
     /// blocks did, for a source one of them recorded
     /// (`MarkdownSourceRecord.losslessBlocks`, `legacyBlocks` in the TypeScript).
     pub lossless_blocks: bool,
+    /// False reads raw HTML as builds before it stayed text did, for a source
+    /// one of them recorded (`MarkdownSourceRecord.literalHtml`, `legacyHtml`
+    /// in the TypeScript).
+    pub literal_html: bool,
 }
 
 fn empty_paragraph() -> Json {
@@ -154,16 +161,16 @@ fn with_marker_images(blocks: &mut [Json]) {
     }
 }
 
-/// `withCommentBytes`: every HTML comment token left in a string of the
-/// blocks, as the comment's bytes. The parse turns tokens in text into
-/// `htmlComment` nodes, but one inside an image's alt or address, a link's
-/// address or a `$$` block lands in a prop, and the token's word is drawn per
-/// process.
-fn with_comment_bytes(value: &mut Json) {
+/// `withMaskedBytes`: every HTML comment token and hidden `<details>` markup
+/// left in a string of the blocks, as the bytes it stands for. The parse turns
+/// tokens in text into `htmlComment` nodes, but one inside an image's alt or
+/// address, a link's address or a `$$` block lands in a prop, and so does the
+/// markup a `$$` block holds. The token's word is drawn per process.
+fn with_masked_bytes(value: &mut Json) {
     match value {
-        Json::String(text) => *text = decode_html_comment_tokens(text),
-        Json::Array(items) => items.iter_mut().for_each(with_comment_bytes),
-        Json::Object(map) => map.values_mut().for_each(with_comment_bytes),
+        Json::String(text) => *text = restore_details_markup(&decode_html_comment_tokens(text)),
+        Json::Array(items) => items.iter_mut().for_each(with_masked_bytes),
+        Json::Object(map) => map.values_mut().for_each(with_masked_bytes),
         _ => {}
     }
 }
@@ -175,6 +182,7 @@ impl BodyParser<'_> {
             markdown,
             self.html_comments,
             self.lossless_blocks,
+            self.literal_html,
         )?)
     }
 
@@ -197,15 +205,25 @@ impl BodyParser<'_> {
         // HTML comments come off before anything splits the note into lines, so a
         // multi-line comment holding blank lines or a fence stays one comment.
         let masked = if self.html_comments {
-            mask_html_comments(markdown, self.lossless_blocks)
+            mask_html_comments(
+                markdown,
+                LegacyReading {
+                    tables: !self.lossless_blocks,
+                    html: !self.literal_html,
+                },
+            )
         } else {
             markdown.to_owned()
         };
         let with_embeds = self.resolve_embeds(&masked, note_path);
-        let colored = mask_inline_color_spans(&separate_block_images(&with_embeds));
+        let legacy = LegacyReading {
+            tables: false,
+            html: !self.literal_html,
+        };
+        let colored = mask_inline_color_spans(&separate_block_images(&with_embeds), legacy);
         let blocks = self.parse_masked_markdown(&colored.text, false)?;
-        let mut blocks = apply_inline_color_tokens(&blocks, &colored.spans);
-        blocks.iter_mut().for_each(with_comment_bytes);
+        let mut blocks = apply_inline_color_tokens(&blocks, &colored.spans, legacy);
+        blocks.iter_mut().for_each(with_masked_bytes);
         Ok(blocks)
     }
 

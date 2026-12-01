@@ -57018,7 +57018,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "text": ":MEMRYICCABCDEFGHIJKL;MEMRYICOABCDEFGHIJKL0:x:MEMRYICCABCDEFGHIJKL;:MEMRYICCABCDEFGHIJKL;",
+          "text": "</span>MEMRYICOABCDEFGHIJKL0:x:MEMRYICCABCDEFGHIJKL;</span>",
           "spans": [
             {
               "styles": {
@@ -57354,7 +57354,7 @@
       "expected": {
         "status": "ok",
         "output": {
-          "text": "<span style=\":MEMRYICCABCDEFGHIJKL;\">x:MEMRYICCABCDEFGHIJKL;MEMRYICOABCDEFGHIJKL0:y:MEMRYICCABCDEFGHIJKL;",
+          "text": "<span style=\"</span>\">x</span>MEMRYICOABCDEFGHIJKL0:y:MEMRYICCABCDEFGHIJKL;",
           "spans": [
             {
               "styles": {
@@ -68466,7 +68466,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "a <span style=\"color:red\">b</span> c"
+        "output": "a MEMRYICO0:b:MEMRYICC; c"
       }
     },
     {
@@ -68494,7 +68494,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "a <span style=\"color:red\">b</span> c"
+        "output": "a MEMRYICO0:b:MEMRYICC; c"
       }
     },
     {
@@ -68518,7 +68518,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "a xb:MEMRYICC; c"
+        "output": "a MEMRYICO0:b:MEMRYICC; c"
       }
     },
     {
@@ -68542,7 +68542,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "a MEMRYICO0:b$$ c"
+        "output": "a MEMRYICO0:b:MEMRYICC; c"
       }
     },
     {
@@ -68562,7 +68562,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "a- -M-E-M-R-Y-I-C-O-0-:-b-:-M-E-M-R-Y-I-C-C-;- -c"
+        "output": "a MEMRYICO0:b:MEMRYICC; c"
       }
     },
     {
@@ -68645,7 +68645,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "<span style=\"color:red\">MEMRYICO1:x</span></span>"
+        "output": "MEMRYICO0:MEMRYICO1:x:MEMRYICC;:MEMRYICC;"
       }
     },
     {
@@ -68673,7 +68673,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "<span style=\"color:red\"><span style=\"a\">x</span></span>"
+        "output": "MEMRYICO0:MEMRYICO1:x:MEMRYICC;:MEMRYICC;"
       }
     },
     {
@@ -68697,7 +68697,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "xxx:MEMRYICC;:MEMRYICC;"
+        "output": "MEMRYICO0:MEMRYICO1:x:MEMRYICC;:MEMRYICC;"
       }
     },
     {
@@ -68721,7 +68721,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "MEMRYICO0:$&$1x$$$$"
+        "output": "MEMRYICO0:MEMRYICO1:x:MEMRYICC;:MEMRYICC;"
       }
     },
     {
@@ -68741,7 +68741,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "M-E-M-R-Y-I-C-O-0-:-M-E-M-R-Y-I-C-O-1-:-x-:-M-E-M-R-Y-I-C-C-;-:-M-E-M-R-Y-I-C-C-;"
+        "output": "MEMRYICO0:MEMRYICO1:x:MEMRYICC;:MEMRYICC;"
       }
     },
     {
@@ -68765,7 +68765,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "MEMRYICO0:MEMRYICO1:y:MEMRYICC;:MEMRYICC;"
+        "output": "MEMRYICO0:MEMRYICO1:x:MEMRYICC;:MEMRYICC;"
       }
     },
     {
@@ -68785,7 +68785,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "MEMRYICO0:é😀x:MEMRYICC;:MEMRYICC;"
+        "output": "MEMRYICO0:MEMRYICO1:x:MEMRYICC;:MEMRYICC;"
       }
     },
     {
@@ -68920,7 +68920,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "n-o- -t-o-k-e-n-s"
+        "output": "no tokens"
       }
     },
     {
@@ -69182,7 +69182,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "<span style=\"color:red\">"
+        "output": "MEMRYICO0:"
       }
     },
     {
@@ -69210,7 +69210,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "<span style=\"color:red\">"
+        "output": "MEMRYICO0:"
       }
     },
     {
@@ -69234,7 +69234,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "x"
+        "output": "MEMRYICO0:"
       }
     },
     {
@@ -69278,7 +69278,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "M-E-M-R-Y-I-C-O-0-:"
+        "output": "MEMRYICO0:"
       }
     },
     {
@@ -69361,7 +69361,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "</span>"
+        "output": ":MEMRYICC;"
       }
     },
     {
@@ -69389,7 +69389,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "</span>"
+        "output": ":MEMRYICC;"
       }
     },
     {
@@ -69437,7 +69437,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "$$"
+        "output": ":MEMRYICC;"
       }
     },
     {
@@ -69457,7 +69457,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": ":-M-E-M-R-Y-I-C-C-;"
+        "output": ":MEMRYICC;"
       }
     },
     {
@@ -69636,7 +69636,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "M-E-M-R-Y-I-C-O-1-0-:-y"
+        "output": "MEMRYICO10:y"
       }
     },
     {
@@ -69700,7 +69700,7 @@
       },
       "expected": {
         "status": "ok",
-        "output": "a-b-c"
+        "output": "abc"
       }
     },
     {
@@ -106327,7 +106327,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "> \\[!tip]-"
+          "> [!NOTE]\n> A GitHub alert"
         ]
       },
       "expected": {
@@ -106343,7 +106343,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "[!tip]-",
+                  "text": "[!NOTE]\n A GitHub alert",
                   "type": "text"
                 }
               ],
@@ -106850,7 +106850,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "<details data-memry-toggle>\n<summary>Summary</summary>\n\nOne\n\nTwo\n\n</details>"
+          "<details data-memry-toggle>\n<summary>Summary</summary>\n\nBody line\n\n</details>"
         ]
       },
       "expected": {
@@ -106883,23 +106883,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "One",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "Two",
+                  "text": "Body line",
                   "type": "text"
                 }
               ],
@@ -107183,29 +107167,13 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "<details data-memry-toggle>\n<summary>ends\\</summary>\n\nBody"
+          "Body\n\n</details>"
         ]
       },
       "expected": {
         "status": "ok",
         "output": {
           "blocks": [
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "ends\\",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
             {
               "type": "paragraph",
               "props": {
@@ -109965,7 +109933,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "Before\n\n![whiteboard](memry://canvas/V1StGXR8_Z5jdHi6B-myT)\n\nAfter"
+          "```js\nconst a = 1\n```"
         ]
       },
       "expected": {
@@ -109973,45 +109941,14 @@
         "output": {
           "blocks": [
             {
-              "type": "paragraph",
+              "type": "codeBlock",
               "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
+                "language": "js"
               },
               "content": [
                 {
                   "styles": {},
-                  "text": "Before",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "image",
-              "props": {
-                "backgroundColor": "default",
-                "caption": "",
-                "name": "whiteboard",
-                "showPreview": true,
-                "textAlignment": "left",
-                "url": "memry://canvas/V1StGXR8_Z5jdHi6B-myT"
-              },
-              "content": null,
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "After",
+                  "text": "const a = 1",
                   "type": "text"
                 }
               ],
@@ -110028,7 +109965,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "--- start-multi-column: r1\n```column-settings\nNumber of Columns: 2\n```\n\nLeft\n\n--- end-column ---\n\nRight\n\n--- end-multi-column"
+          "![photo](<attachments/a b.png>)"
         ]
       },
       "expected": {
@@ -110036,97 +109973,16 @@
         "output": {
           "blocks": [
             {
-              "type": "paragraph",
+              "type": "image",
               "props": {
                 "backgroundColor": "default",
+                "caption": "",
+                "name": "photo",
+                "showPreview": true,
                 "textAlignment": "left",
-                "textColor": "default"
+                "url": "attachments/a b.png"
               },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "--- start-multi-column: r1",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "codeBlock",
-              "props": {
-                "language": "column-settings"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "Number of Columns: 2",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "Left",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "--- end-column ---",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "Right",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "--- end-multi-column",
-                  "type": "text"
-                }
-              ],
+              "content": null,
               "children": []
             }
           ],
@@ -110609,6 +110465,63 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
+          "**[a *b*](https://e.com) c**"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "paragraph",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "content": [
+                    {
+                      "styles": {
+                        "bold": true
+                      },
+                      "text": "a ",
+                      "type": "text"
+                    },
+                    {
+                      "styles": {
+                        "bold": true,
+                        "italic": true
+                      },
+                      "text": "b",
+                      "type": "text"
+                    }
+                  ],
+                  "href": "https://e.com",
+                  "type": "link"
+                },
+                {
+                  "styles": {
+                    "bold": true
+                  },
+                  "text": " c",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0127",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
           "**a**<br><!-- b --> c"
         ]
       },
@@ -110634,40 +110547,6 @@
                 {
                   "styles": {},
                   "text": " c",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0127",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
-          "a<br>c"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "a\nc",
                   "type": "text"
                 }
               ],
@@ -110830,7 +110709,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "[`a` b](u)"
+          "[`a`](u)"
         ]
       },
       "expected": {
@@ -110851,17 +110730,6 @@
                   },
                   "text": "a",
                   "type": "text"
-                },
-                {
-                  "content": [
-                    {
-                      "styles": {},
-                      "text": " b",
-                      "type": "text"
-                    }
-                  ],
-                  "href": "u",
-                  "type": "link"
                 }
               ],
               "children": []
@@ -111023,7 +110891,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "[a](u\\ y)"
+          "[a](<u (y)>)"
         ]
       },
       "expected": {
@@ -111046,7 +110914,7 @@
                       "type": "text"
                     }
                   ],
-                  "href": "u\\ y",
+                  "href": "u (y)",
                   "type": "link"
                 }
               ],
@@ -112351,56 +112219,6 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "#\n\nb"
-        ]
-      },
-      "expected": {
-        "status": "ok",
-        "output": {
-          "blocks": [
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "#",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            },
-            {
-              "type": "paragraph",
-              "props": {
-                "backgroundColor": "default",
-                "textAlignment": "left",
-                "textColor": "default"
-              },
-              "content": [
-                {
-                  "styles": {},
-                  "text": "b",
-                  "type": "text"
-                }
-              ],
-              "children": []
-            }
-          ],
-          "didChange": false
-        }
-      }
-    },
-    {
-      "id": "task-block/fn/task-block-normalize-from-markdown-src-0145",
-      "op": "fn",
-      "input": {
-        "fn": "taskBlock.normalizeFromMarkdown",
-        "args": [
           "| a     |\n| ----- |\n| [](u) |"
         ]
       },
@@ -112458,6 +112276,54 @@
                 ],
                 "type": "tableContent"
               },
+              "children": []
+            }
+          ],
+          "didChange": false
+        }
+      }
+    },
+    {
+      "id": "task-block/fn/task-block-normalize-from-markdown-src-0145",
+      "op": "fn",
+      "input": {
+        "fn": "taskBlock.normalizeFromMarkdown",
+        "args": [
+          "- a\n\n<!-- memry:block-nesting-level=1 -->\n\n~~~`b`\nc\n~~~\n\n<!-- memry:block-nesting-level=0 -->"
+        ]
+      },
+      "expected": {
+        "status": "ok",
+        "output": {
+          "blocks": [
+            {
+              "type": "bulletListItem",
+              "props": {
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "a",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "`b`"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "c",
+                  "type": "text"
+                }
+              ],
               "children": []
             }
           ],
@@ -112716,7 +112582,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%5F%3Dz%2A%289%2Ab%29%23%E6%97%A5%2A%C3%A9%7E%28%5Fa%28ac%27)) tail."
+          "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%27za%20)) tail."
         ]
       },
       "expected": {
@@ -112733,7 +112599,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%5F%3Dz%2A%289%2Ab%29%23%E6%97%A5%2A%C3%A9%7E%28%5Fa%28ac%27)) tail.",
+                  "text": "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%27za%20)) tail.",
                   "type": "text"
                 }
               ],
@@ -112750,7 +112616,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "Fuzz ((date:eyJhbmNob3JJZCI6In5,MCY8IiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOmZhbHNlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiIxdyIsInRpbWVGb3JtYXQiOiJzeXN0ZW0ifQ)) tail."
+          "Fuzz ((date:eyJhbmNob3JJZCI6In7;MTlfMD4xXz8iLCJkYXRlSVNPIjoiMjAyNi0wOC0xNFQwOTowMDowMC4wMDBaIiwiaGFzVGltZSI6ZmFsc2UsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiYXQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail."
         ]
       },
       "expected": {
@@ -112767,7 +112633,7 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "Fuzz ((date:eyJhbmNob3JJZCI6In5,MCY8IiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOmZhbHNlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiIxdyIsInRpbWVGb3JtYXQiOiJzeXN0ZW0ifQ)) tail.",
+                  "text": "Fuzz ((date:eyJhbmNob3JJZCI6In7;MTlfMD4xXz8iLCJkYXRlSVNPIjoiMjAyNi0wOC0xNFQwOTowMDowMC4wMDBaIiwiaGFzVGltZSI6ZmFsc2UsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiYXQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail.",
                   "type": "text"
                 }
               ],
@@ -112784,7 +112650,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "> [!warning]\n> z.a ?a日;!é.;zc\n> é9 ,0:1.zaa"
+          "Fuzz ((date:eyJhbmNob3JJZCI6ImIwYj8tJjwm;zAtIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiMWQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail."
         ]
       },
       "expected": {
@@ -112792,15 +112658,16 @@
         "output": {
           "blocks": [
             {
-              "type": "quote",
+              "type": "paragraph",
               "props": {
                 "backgroundColor": "default",
+                "textAlignment": "left",
                 "textColor": "default"
               },
               "content": [
                 {
                   "styles": {},
-                  "text": "[!warning]\n z.a ?a日;!é.;zc\n é9 ,0:1.zaa",
+                  "text": "Fuzz ((date:eyJhbmNob3JJZCI6ImIwYj8tJjwm;zAtIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiMWQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail.",
                   "type": "text"
                 }
               ],
@@ -112817,7 +112684,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "$$\n=-ax\\={{_}z=^-zb_ab1\n1x+}zx&0&1\\&9{^z0\ny\n$$"
+          "> [!todo]\n> z.bb!1a!09日日1;\n> ;c9日c0,日 c\n> 1? é,99é0?:z;"
         ]
       },
       "expected": {
@@ -112825,28 +112692,15 @@
         "output": {
           "blocks": [
             {
-              "type": "paragraph",
+              "type": "quote",
               "props": {
                 "backgroundColor": "default",
-                "textAlignment": "left",
                 "textColor": "default"
               },
               "content": [
                 {
                   "styles": {},
-                  "text": "$$\n =-ax\\={{",
-                  "type": "text"
-                },
-                {
-                  "styles": {
-                    "italic": true
-                  },
-                  "text": "}z=^-zb",
-                  "type": "text"
-                },
-                {
-                  "styles": {},
-                  "text": "ab1\n 1x+}zx&0&1\\&9{^z0\n y\n $$",
+                  "text": "[!todo]\n z.bb!1a!09日日1;\n ;c9日c0,日 c\n 1? é,99é0?:z;",
                   "type": "text"
                 }
               ],
@@ -112863,7 +112717,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "<details data-memry-toggle open>\n<summary>;?1, 日b?;é !</summary>\n</details>"
+          "$$\ny9+a0}09_&_a{_0}^\n^9=&91}=1_{azc\n^x\\bb-za-z1& 0+\\+x1 xy}\n$$"
         ]
       },
       "expected": {
@@ -112880,7 +112734,31 @@
               "content": [
                 {
                   "styles": {},
-                  "text": ";?1, 日b?;é !",
+                  "text": "$$\n y9+a0}09",
+                  "type": "text"
+                },
+                {
+                  "styles": {
+                    "italic": true
+                  },
+                  "text": "&",
+                  "type": "text"
+                },
+                {
+                  "styles": {},
+                  "text": "a{",
+                  "type": "text"
+                },
+                {
+                  "styles": {
+                    "italic": true
+                  },
+                  "text": "0}^\n ^9=&91}=1",
+                  "type": "text"
+                },
+                {
+                  "styles": {},
+                  "text": "{azc\n ^x\\bb-za-z1& 0++x1 xy}\n $$",
                   "type": "text"
                 }
               ],
@@ -112897,7 +112775,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "<details data-memry-toggle open>\n<summary>zc0?b日0b?a01zz 0!</summary>\n</details>"
+          "<details data-memry-toggle open>\n<summary>?</summary>\n\n```ts\nconst x = 30\n```\n\n</details>"
         ]
       },
       "expected": {
@@ -112914,7 +112792,21 @@
               "content": [
                 {
                   "styles": {},
-                  "text": "zc0?b日0b?a01zz 0!",
+                  "text": "?",
+                  "type": "text"
+                }
+              ],
+              "children": []
+            },
+            {
+              "type": "codeBlock",
+              "props": {
+                "language": "ts"
+              },
+              "content": [
+                {
+                  "styles": {},
+                  "text": "const x = 30",
                   "type": "text"
                 }
               ],
@@ -112931,7 +112823,7 @@
       "input": {
         "fn": "taskBlock.normalizeFromMarkdown",
         "args": [
-          "> [!tip]\n> zé,\n\n\n<details data-memry-toggle open>\n<summary>.z .10 ;1.b:!0?ab</summary>\n\n```ts\nconst x = 32\n```\n\n</details>"
+          "..1,,!:: ((mention:https%3A%2F%2Ffuzz.example%2F90%2900%20a%20c191)) 1,?ca日0?ba;b\n\n\n0bz.zz a b?.日b9z., ((date:eyJhbmNob3JJZCI6Ij4xXzz7MCIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))\n\n\n?:; b!! ((date:eyJhbmNob3JJZCI6Ijl,evsxPyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))"
         ]
       },
       "expected": {
@@ -112939,15 +112831,16 @@
         "output": {
           "blocks": [
             {
-              "type": "quote",
+              "type": "paragraph",
               "props": {
                 "backgroundColor": "default",
+                "textAlignment": "left",
                 "textColor": "default"
               },
               "content": [
                 {
                   "styles": {},
-                  "text": "[!tip]\n zé,",
+                  "text": "..1,,!:: ((mention:https%3A%2F%2Ffuzz.example%2F90%2900%20a%20c191)) 1,?ca日0?ba;b",
                   "type": "text"
                 }
               ],
@@ -112963,21 +112856,23 @@
               "content": [
                 {
                   "styles": {},
-                  "text": ".z .10 ;1.b:!0?ab",
+                  "text": "0bz.zz a b?.日b9z., ((date:eyJhbmNob3JJZCI6Ij4xXzz7MCIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))",
                   "type": "text"
                 }
               ],
               "children": []
             },
             {
-              "type": "codeBlock",
+              "type": "paragraph",
               "props": {
-                "language": "ts"
+                "backgroundColor": "default",
+                "textAlignment": "left",
+                "textColor": "default"
               },
               "content": [
                 {
                   "styles": {},
-                  "text": "const x = 32",
+                  "text": "?:; b!! ((date:eyJhbmNob3JJZCI6Ijl,evsxPyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))",
                   "type": "text"
                 }
               ],
@@ -128223,7 +128118,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "> \\[!tip]-"
+          "> [!NOTE]\n> A GitHub alert"
         ]
       },
       "expected": {
@@ -128335,7 +128230,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<details data-memry-toggle>\n<summary>Summary</summary>\n\nOne\n\nTwo\n\n</details>"
+          "<details data-memry-toggle>\n<summary>Summary</summary>\n\nBody line\n\n</details>"
         ]
       },
       "expected": {
@@ -128405,7 +128300,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<details data-memry-toggle>\n<summary>ends\\</summary>\n\nBody"
+          "Body\n\n</details>"
         ]
       },
       "expected": {
@@ -128923,7 +128818,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Before\n\n![whiteboard](memry://canvas/V1StGXR8_Z5jdHi6B-myT)\n\nAfter"
+          "```js\nconst a = 1\n```"
         ]
       },
       "expected": {
@@ -128937,7 +128832,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "--- start-multi-column: r1\n```column-settings\nNumber of Columns: 2\n```\n\nLeft\n\n--- end-column ---\n\nRight\n\n--- end-multi-column"
+          "![photo](<attachments/a b.png>)"
         ]
       },
       "expected": {
@@ -129105,7 +129000,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "**a**<br><!-- b --> c"
+          "**[a *b*](https://e.com) c**"
         ]
       },
       "expected": {
@@ -129119,7 +129014,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "a<br>c"
+          "**a**<br><!-- b --> c"
         ]
       },
       "expected": {
@@ -129147,7 +129042,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "[`a` b](u)"
+          "[`a`](u)"
         ]
       },
       "expected": {
@@ -129175,7 +129070,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "[a](u\\ y)"
+          "[a](<u (y)>)"
         ]
       },
       "expected": {
@@ -129357,7 +129252,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "#\n\nb"
+          "| a     |\n| ----- |\n| [](u) |"
         ]
       },
       "expected": {
@@ -129371,7 +129266,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "| a     |\n| ----- |\n| [](u) |"
+          "- a\n\n<!-- memry:block-nesting-level=1 -->\n\n~~~`b`\nc\n~~~\n\n<!-- memry:block-nesting-level=0 -->"
         ]
       },
       "expected": {
@@ -129455,7 +129350,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%5F%3Dz%2A%289%2Ab%29%23%E6%97%A5%2A%C3%A9%7E%28%5Fa%28ac%27)) tail."
+          "Fuzz ((mention:https%3A%2F%2Ffuzz.example%2F%27za%20)) tail."
         ]
       },
       "expected": {
@@ -129469,7 +129364,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "Fuzz ((date:eyJhbmNob3JJZCI6In5,MCY8IiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOmZhbHNlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiIxdyIsInRpbWVGb3JtYXQiOiJzeXN0ZW0ifQ)) tail."
+          "Fuzz ((date:eyJhbmNob3JJZCI6In7;MTlfMD4xXz8iLCJkYXRlSVNPIjoiMjAyNi0wOC0xNFQwOTowMDowMC4wMDBaIiwiaGFzVGltZSI6ZmFsc2UsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiYXQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail."
         ]
       },
       "expected": {
@@ -129483,7 +129378,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "> [!warning]\n> z.a ?a日;!é.;zc\n> é9 ,0:1.zaa"
+          "Fuzz ((date:eyJhbmNob3JJZCI6ImIwYj8tJjwm;zAtIiwiZGF0ZUlTTyI6IjIwMjYtMDgtMTRUMDk6MDA6MDAuMDAwWiIsImhhc1RpbWUiOnRydWUsImRhdGVGb3JtYXQiOiJmdWxsIiwicmVtaW5kIjoiMWQiLCJ0aW1lRm9ybWF0Ijoic3lzdGVtIn0)) tail."
         ]
       },
       "expected": {
@@ -129497,7 +129392,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "$$\n=-ax\\={{_}z=^-zb_ab1\n1x+}zx&0&1\\&9{^z0\ny\n$$"
+          "> [!todo]\n> z.bb!1a!09日日1;\n> ;c9日c0,日 c\n> 1? é,99é0?:z;"
         ]
       },
       "expected": {
@@ -129511,7 +129406,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<details data-memry-toggle open>\n<summary>;?1, 日b?;é !</summary>\n</details>"
+          "$$\ny9+a0}09_&_a{_0}^\n^9=&91}=1_{azc\n^x\\bb-za-z1& 0+\\+x1 xy}\n$$"
         ]
       },
       "expected": {
@@ -129525,7 +129420,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "<details data-memry-toggle open>\n<summary>zc0?b日0b?a01zz 0!</summary>\n</details>"
+          "<details data-memry-toggle open>\n<summary>?</summary>\n\n```ts\nconst x = 30\n```\n\n</details>"
         ]
       },
       "expected": {
@@ -129539,7 +129434,7 @@
       "input": {
         "fn": "blockMarkers.linesFromMarkdown",
         "args": [
-          "> [!tip]\n> zé,\n\n\n<details data-memry-toggle open>\n<summary>.z .10 ;1.b:!0?ab</summary>\n\n```ts\nconst x = 32\n```\n\n</details>"
+          "..1,,!:: ((mention:https%3A%2F%2Ffuzz.example%2F90%2900%20a%20c191)) 1,?ca日0?ba;b\n\n\n0bz.zz a b?.日b9z., ((date:eyJhbmNob3JJZCI6Ij4xXzz7MCIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))\n\n\n?:; b!! ((date:eyJhbmNob3JJZCI6Ijl,evsxPyIsImRhdGVJU08iOiIyMDI2LTA4LTE0VDA5OjAwOjAwLjAwMFoiLCJoYXNUaW1lIjp0cnVlLCJkYXRlRm9ybWF0IjoicmVsYXRpdmUiLCJyZW1pbmQiOiJub25lIiwidGltZUZvcm1hdCI6InN5c3RlbSJ9))"
         ]
       },
       "expected": {

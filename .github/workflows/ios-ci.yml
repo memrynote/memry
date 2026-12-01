@@ -1,0 +1,50 @@
+# Lightweight static checks for iOS changes (no macOS runner, no pnpm install).
+# Keeps iOS-only PRs fast while still enforcing the iOS-specific repo invariants:
+#   - 400-line ceiling on apps/ios/Memry/Features/**/*.swift
+#   - no URLSession outside apps/ios/Memry/Seams/
+name: iOS CI
+
+on:
+  pull_request:
+    paths:
+      - 'apps/ios/**'
+      - 'scripts/check-line-ceilings.mjs'
+      - 'scripts/check-architecture-boundaries.js'
+      - '.github/workflows/ios-ci.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/ios/**'
+      - 'scripts/check-line-ceilings.mjs'
+      - 'scripts/check-architecture-boundaries.js'
+      - '.github/workflows/ios-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: iOS static checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - name: Line ceilings
+        run: node scripts/check-line-ceilings.mjs
+
+      - name: Architecture boundaries
+        run: node scripts/check-architecture-boundaries.js

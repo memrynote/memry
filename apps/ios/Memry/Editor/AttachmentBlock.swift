@@ -125,17 +125,39 @@ struct AttachmentPayload: Equatable {
         )
     }
 
-    /// Scanned pages as one PDF, one page per scan at the scan's own size.
-    static func scan(_ pages: [UIImage], at date: Date = .now) -> AttachmentPayload? {
-        guard let first = pages.first else { return nil }
-        let renderer = UIGraphicsPDFRenderer(bounds: CGRect(origin: .zero, size: first.size))
-        let data = renderer.pdfData { context in
-            for page in pages {
-                context.beginPage(withBounds: CGRect(origin: .zero, size: page.size), pageInfo: [:])
-                page.draw(in: CGRect(origin: .zero, size: page.size))
-            }
+    /// Scanned pages as one compressed PDF, optionally embedding an invisible
+    /// OCR text layer aligned over each page.
+    static func scan(
+        _ pages: [UIImage],
+        ocrPages: [LensOCRPage] = [],
+        at date: Date = .now
+    ) -> AttachmentPayload? {
+        guard let data = SearchablePDFBuilder.build(pages: pages, ocrPages: ocrPages) else {
+            return nil
         }
         let name = NoteAttachmentComposer.capturedName("scan", at: date, extension: "pdf")
         return AttachmentPayload(filename: name, mimeType: "application/pdf", bytes: data)
+    }
+
+    /// Scanned pages as a searchable PDF with precomputed Vision OCR results.
+    static func searchableScan(
+        _ pages: [UIImage],
+        ocr: LensOCRDocument,
+        at date: Date = .now
+    ) -> AttachmentPayload? {
+        scan(pages, ocrPages: ocr.pages, at: date)
+    }
+
+    /// Runs on-device OCR and builds a searchable PDF off the main actor.
+    static func searchableScan(
+        _ pages: [UIImage],
+        at date: Date = .now,
+        recognizer: any LensTextRecognizing = VisionLensOCR()
+    ) async -> AttachmentPayload? {
+        guard let built = await SearchablePDFBuilder.build(pages: pages, recognizer: recognizer) else {
+            return nil
+        }
+        let name = NoteAttachmentComposer.capturedName("scan", at: date, extension: "pdf")
+        return AttachmentPayload(filename: name, mimeType: "application/pdf", bytes: built.data)
     }
 }

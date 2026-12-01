@@ -34,6 +34,8 @@ mod api_inbox_attachments;
 mod api_inbox_suggest;
 #[path = "api_journal.rs"]
 mod api_journal;
+#[path = "api_mention_tokens.rs"]
+mod api_mention_tokens;
 #[path = "api_note_attachment_queue.rs"]
 mod api_note_attachment_queue;
 #[path = "api_note_full_width.rs"]
@@ -455,6 +457,8 @@ mod markdown_depth_untrusted;
 mod markdown_doc_edit_vectors;
 #[path = "markdown_doc_vectors.rs"]
 mod markdown_doc_vectors;
+#[path = "markdown_escaped_tags.rs"]
+mod markdown_escaped_tags;
 #[path = "markdown_fail_closed.rs"]
 mod markdown_fail_closed;
 #[path = "markdown_frontmatter_edit.rs"]
@@ -479,12 +483,30 @@ mod markdown_memry_parse_vectors;
 mod markdown_pm_vectors;
 #[path = "markdown_seed_corpus_vectors.rs"]
 mod markdown_seed_corpus_vectors;
+#[path = "markdown_seed_desktop_shapes.rs"]
+mod markdown_seed_desktop_shapes;
+#[path = "markdown_seed_details_lines.rs"]
+mod markdown_seed_details_lines;
+#[path = "markdown_seed_escaped_tags.rs"]
+mod markdown_seed_escaped_tags;
 #[path = "markdown_seed_limits.rs"]
 mod markdown_seed_limits;
+#[path = "markdown_seed_mask_leaks.rs"]
+mod markdown_seed_mask_leaks;
+#[path = "markdown_seed_nesting.rs"]
+mod markdown_seed_nesting;
+#[path = "markdown_seed_open_tags.rs"]
+mod markdown_seed_open_tags;
+#[path = "markdown_seed_raw_html.rs"]
+mod markdown_seed_raw_html;
+#[path = "markdown_seed_tag_comments.rs"]
+mod markdown_seed_tag_comments;
 #[path = "markdown_seed_vectors.rs"]
 mod markdown_seed_vectors;
 #[path = "markdown_serialize_vectors.rs"]
 mod markdown_serialize_vectors;
+#[path = "markdown_stale_mask_tokens.rs"]
+mod markdown_stale_mask_tokens;
 #[path = "markdown_yxml_vectors.rs"]
 mod markdown_yxml_vectors;
 #[path = "mention_mask_untrusted.rs"]

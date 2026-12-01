@@ -261,7 +261,120 @@ final class NotesSplitUITests: XCTestCase {
             matches(NSPredicate(format: "value BEGINSWITH %@", "\u{FFFC}"), block),
             "the drop left no link: \(block.value as? String ?? "")"
         )
+        assertUndoTakesBackTheLink(block)
         deleteNotes([source, target])
+    }
+
+    /// The whole page takes a dropped note, not only the line under the
+    /// finger: a drop beside the lines links at the caret.
+    func testANoteDroppedBesideTheLinesLinksAtTheCaret() throws {
+        try openNotes()
+        let target = "[agent] \(run) beside"
+        let source = "[agent] \(run) page"
+        makeNote(target)
+        let block = makeNote(source)
+        // The page's margin, level with the line and clear of its text view.
+        let margin = block.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: -10, dy: 0))
+        row(target).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 1,
+            thenDragTo: margin,
+            withVelocity: .slow,
+            thenHoldForDuration: 1
+        )
+        attach("dropped-beside-the-lines")
+        XCTAssertTrue(
+            matches(NSPredicate(format: "value BEGINSWITH %@", "\u{FFFC}"), block),
+            "a drop beside the lines left no link: \(block.value as? String ?? "")"
+        )
+        assertUndoTakesBackTheLink(block)
+        deleteNotes([source, target])
+    }
+
+    /// With the keys up, a list row level with the keyboard toolbar, beside
+    /// it, opens its note: the toolbar's strip ran across the window and
+    /// took the tap.
+    func testAListRowBesideTheKeyboardToolbarOpensItsNote() throws {
+        try openNotes()
+        var titles: [String] = []
+        var beside: String?
+        // Enough rows that one sits level with the toolbar.
+        for index in 1 ... 16 where beside == nil {
+            // Two digits: `row` matches by CONTAINS, and "row 1" is in "row 10".
+            let title = "[agent] \(run) row \(String(format: "%02d", index))"
+            makeNote(title)
+            titles.append(title)
+            XCTAssertTrue(keyboardToolbar.waitForExistence(timeout: 10), "the body has no keyboard toolbar")
+            let toolbar = keyboardToolbar.frame
+            beside = titles.dropLast().first { title in
+                let frame = row(title).frame
+                return toolbar.minY + 4 < frame.midY && frame.midY < toolbar.maxY - 4
+            }
+        }
+        let target = try XCTUnwrap(beside, "no list row came level with the keyboard toolbar")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "the keys are down")
+        attach("row-beside-toolbar")
+
+        row(target).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(page(target).waitForExistence(timeout: 10), "the row beside the keyboard toolbar did not open its note")
+        deleteNotes(titles)
+    }
+
+    /// A property added while the body holds the caret takes the caret, as
+    /// on desktop, and shows above the keys and the keyboard toolbar. On an
+    /// iPad mini in landscape the new row landed under the toolbar, where a
+    /// tap reached the toolbar and not the field.
+    func testANewPropertyTakesTheCaretAboveTheKeyboardToolbar() throws {
+        try openNotes()
+        let title = "[agent] \(run) new property"
+        makeNote(title)
+        XCTAssertTrue(keyboardToolbar.waitForExistence(timeout: 10), "the body has no keyboard toolbar")
+        let addProperty = app.buttons["Add a property"].firstMatch
+        XCTAssertTrue(addProperty.waitForExistence(timeout: 10))
+        addProperty.tap()
+        let name = app.textFields["Property name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("status")
+        app.buttons["Text"].firstMatch.tap()
+        let value = app.textFields["status"].firstMatch
+        XCTAssertTrue(value.waitForExistence(timeout: 10), "the property has no field")
+        XCTAssertTrue(matches(NSPredicate(format: "hasKeyboardFocus == true"), value), "the new property did not take the caret")
+        attach("new-property")
+        XCTAssertTrue(
+            waitUntilShown(value),
+            "the new property at \(value.frame) is under the keyboard toolbar at \(keyboardToolbar.frame)"
+        )
+        deleteNotes([title])
+    }
+
+    /// The line the caret lands on stays above the keyboard and its toolbar.
+    /// On an iPad mini in landscape the on-screen keys and the toolbar take
+    /// the window's lower two thirds, a new note's first line included.
+    func testTheCaretLineStaysAboveTheKeyboardToolbar() throws {
+        try openNotes()
+        let title = "[agent] \(run) caret"
+        let block = makeNote(title)
+        XCTAssertTrue(matches(NSPredicate(format: "hasKeyboardFocus == true"), block), "Return in the title did not move to the body")
+        let toolbar = keyboardToolbar
+        XCTAssertTrue(toolbar.waitForExistence(timeout: 10), "the body has no keyboard toolbar")
+        attach("caret-line")
+        XCTAssertLessThanOrEqual(block.frame.maxY, toolbar.frame.minY, "the line with the caret is under the keyboard toolbar")
+
+        // Lines typed past the keys scroll up with the caret.
+        for line in 1...12 {
+            app.typeText("Line \(line)\n")
+            let typed = app.textViews.matching(NSPredicate(
+                format: "identifier BEGINSWITH 'note.block.' AND value == %@", "Line \(line)"
+            )).firstMatch
+            XCTAssertTrue(typed.waitForExistence(timeout: 10), "line \(line) did not get its own block")
+        }
+        let caret = app.textViews.matching(NSPredicate(
+            format: "identifier BEGINSWITH 'note.block.' AND hasKeyboardFocus == true"
+        )).firstMatch
+        XCTAssertTrue(caret.waitForExistence(timeout: 10), "no block holds the caret")
+        attach("caret-line-typed")
+        XCTAssertLessThanOrEqual(caret.frame.maxY, toolbar.frame.minY, "the line typed last is under the keyboard toolbar")
+        deleteNotes([title])
     }
 
     /// #4377: a wiki link's menu opens its note beside the linking one, each
@@ -507,7 +620,7 @@ final class NotesSplitUITests: XCTestCase {
         let farEntry = outlineEntry("\(run) far")
         XCTAssertTrue(farEntry.waitForExistence(timeout: 15), "the outline does not list the far heading")
         farEntry.tap()
-        XCTAssertTrue(far.wait(for: \.isHittable, toEqual: true, timeout: 5), "the outline did not scroll to the far heading")
+        XCTAssertTrue(waitUntilShown(far), "the outline did not scroll to the far heading")
         attach("inspector-outline-far")
 
         // A rotation there and back brings the rail back alone: the list
@@ -553,7 +666,7 @@ final class NotesSplitUITests: XCTestCase {
         XCTAssertTrue(list.isHittable, "picking a note collapsed the list the user brought back")
         // The open note deleted, then another picked: the note goes from
         // none to one beside the rail.
-        deleteNotes([first])
+        swipeToDelete(first)
         row(second).tap()
         XCTAssertTrue(page(second).waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 1)
@@ -820,6 +933,17 @@ final class NotesSplitUITests: XCTestCase {
 
     // MARK: Helpers
 
+    /// ⌘Z takes a dropped link back out of `block`.
+    private func assertUndoTakesBackTheLink(_ block: XCUIElement, line: UInt = #line) {
+        app.primeCommandKeys()
+        app.typeKey("z", modifierFlags: .command)
+        XCTAssertTrue(
+            matches(NSPredicate(format: "NOT (value CONTAINS %@)", "\u{FFFC}"), block),
+            "⌘Z left the dropped link: \(block.value as? String ?? "")",
+            line: line
+        )
+    }
+
     private var inspectorToggle: XCUIElement { app.buttons["note.inspector.toggle"].firstMatch }
 
     /// Opens the note inspector; skips where the window cannot hold it.
@@ -847,6 +971,40 @@ final class NotesSplitUITests: XCTestCase {
     /// A heading block in the note body.
     private func heading(_ text: String) -> XCUIElement {
         app.textViews.matching(NSPredicate(format: "identifier BEGINSWITH 'note.block.' AND value CONTAINS %@", text)).firstMatch
+    }
+
+    /// The editor's keyboard toolbar: its strip, padding included.
+    private var keyboardToolbar: XCUIElement {
+        app.descendants(matching: .any)["editor.keyboardToolbar"].firstMatch
+    }
+
+    /// Waits up to 5 s for `element` to sit inside the window, below the
+    /// navigation bar over its column and above the keyboard toolbar and the
+    /// on-screen keys. After the outline scrolls the page to the note's last
+    /// heading on a simulator with the software keyboard up, `isHittable`
+    /// throws "Activation point invalid" for every block on screen, a heading in
+    /// plain view included, so visibility is read off the frame.
+    private func waitUntilShown(_ element: XCUIElement) -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        repeat {
+            if element.exists {
+                let frame = element.frame
+                let window = app.windows.firstMatch.frame
+                var top = window.minY
+                var bottom = window.maxY
+                for bar in app.navigationBars.allElementsBoundByIndex
+                where bar.frame.minX < frame.maxX && frame.minX < bar.frame.maxX {
+                    top = max(top, bar.frame.maxY)
+                }
+                for cover in [keyboardToolbar, app.keyboards.firstMatch] where cover.exists {
+                    bottom = min(bottom, cover.frame.minY)
+                }
+                if !frame.isEmpty, frame.minY >= top, frame.maxY <= bottom,
+                   frame.minX >= window.minX, frame.maxX <= window.maxX { return true }
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < deadline
+        return false
     }
 
     /// The page menu's Full width row, the menu left open.
@@ -939,9 +1097,11 @@ final class NotesSplitUITests: XCTestCase {
         pane.textViews.matching(NSPredicate(format: "identifier BEGINSWITH 'note.block.'")).firstMatch
     }
 
-    /// A note list row by title.
+    /// A note list row by title, not the open note's backlink to it.
     private func row(_ title: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        app.buttons.matching(NSPredicate(
+            format: "label CONTAINS %@ AND NOT (identifier BEGINSWITH 'note.backlink.')", title
+        )).firstMatch
     }
 
     /// The detail column showing `title`.
@@ -997,15 +1157,34 @@ final class NotesSplitUITests: XCTestCase {
         XCTAssertTrue(row(title).waitForExistence(timeout: 10), "the new note has no row in the list")
     }
 
+    /// Deletes from a fresh launch, so no block holds the caret and the
+    /// swipe's touch brings no on-screen keyboard up over the question. A
+    /// relaunch that cannot reach the list fails the test, never skips it.
     private func deleteNotes(_ titles: [String]) {
-        for title in titles {
-            let row = row(title)
-            XCTAssertTrue(row.waitForExistence(timeout: 10), "no row for \(title)")
-            row.press(forDuration: 1)
-            app.buttons["Delete note"].tap()
-            app.buttons["Delete"].firstMatch.tap()
-            XCTAssertTrue(row.waitForNonExistence(timeout: 10))
+        app.terminate()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        do {
+            try openNotes()
+        } catch {
+            return XCTFail("cleanup could not reopen Notes to delete \(titles): \(error)")
         }
+        titles.forEach(swipeToDelete)
+    }
+
+    /// Deletes by the row's swipe. The row's context menu cost two of
+    /// XCTest's 60 s idle waits per note, and at times took no tap on
+    /// Delete note: on the iPadOS 26 simulator an open context menu never
+    /// reports its animations done, Photos' own included.
+    private func swipeToDelete(_ title: String) {
+        let row = row(title)
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "no row for \(title)")
+        row.swipeLeft()
+        let question = app.sheets["Delete this note?"]
+        // A swipe across a narrow list runs its Delete action itself.
+        if !question.waitForExistence(timeout: 2) { app.buttons["trash"].firstMatch.tap() }
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "Delete asked nothing")
+        question.buttons["Delete"].tap()
+        XCTAssertTrue(row.waitForNonExistence(timeout: 10))
     }
 
     private func attach(_ name: String) {

@@ -43,6 +43,8 @@ The setup replaces the sidebar tour, so the tour does not run afterwards.
 
 With **Sync across my devices**, setup asks for your email and a six-digit code, then shows a new account's 24-word recovery phrase and asks for three of its words back (see [Recovery Phrase](#recovery-phrase)). If the email already has an account, setup switches to unlocking that account on this computer instead.
 
+A new account's email also joins the memrynote mailing list for product updates and beta news. Every one of those emails has an unsubscribe link. See the [privacy policy](https://memrynote.com/privacy).
+
 Next comes the plan: Plus, Pro or Believer, monthly or yearly. **Continue to checkout** opens the payment page in your browser with that plan already chosen. Setup waits for the payment and moves on by itself once it goes through, and **Continue without sync for now** on that waiting screen leaves it. **Not now, keep notes on this Mac** (**Not now, keep notes on this computer** on Windows and Linux), below the plans, continues without a plan: everything stays on this computer, and the Ready screen offers **Choose a plan** to go back. Plans and prices are on [memrynote.com/pricing](https://memrynote.com/pricing?utm_source=docs&utm_medium=referral&utm_campaign=first_run).
 
 ## Signing In on Another Computer

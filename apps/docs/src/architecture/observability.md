@@ -189,9 +189,22 @@ On iOS (`apps/ios/Memry/Core/Telemetry/`), the shell builds and queues the batch
 Rust core sends it (`AuthSession.sendTelemetry`), so the access token never leaves the core. Only
 Release builds report by default; a Debug build opts in with the `--telemetry` launch argument,
 and the unit-test host never reports. The user's switch is Settings → General → Share Anonymous
-Usage Metrics. Error- and fault-level `Log` lines become `app_error_seen`, and MetricKit's crash
-diagnostics become `app_crashed` on the next launch, coded by Mach exception and signal
-(`EXC_BAD_ACCESS:SIGSEGV`). Symbolicated stacks stay in TestFlight and Xcode Organizer.
+Usage Metrics. The batch's `appVersion` is the marketing version plus the build number
+(`0.1.0+1017`), since every TestFlight build shares one marketing version, so a new build emits
+`app_update_installed` with the previous value as `from_version`. Error- and fault-level `Log`
+lines become `app_error_seen`, and MetricKit's crash
+diagnostics become `app_crashed` on the next launch, coded by Mach exception and signal, then
+the termination namespace and code when MetricKit gives one
+(`EXC_CRASH:SIGKILL:FRONTBOARD:0x8badf00d`). A hang becomes `app_error_seen` with the code
+`APP_HANG`. Both carry up to 24 frames of the crashed or hung thread as `binary+offset` in
+`error.stack`, with no binary UUID, because the server's redaction replaces any UUID.
+
+The same diagnostic also goes to the on-device diagnostic log, which in-app feedback attaches
+when the user opts in: one `metrickit` summary line, then up to 64 `metrickit frame` lines of
+binary name, binary UUID and offset (`apps/ios/Memry/Core/DiagnosticLog.swift`). Neither copy
+holds MetricKit's own text, such as the termination reason or an exception message. Each
+TestFlight run keeps the build's dSYMs as a workflow artifact, and `atos` turns a frame into a
+symbol; `apps/ios/AGENTS.md` has the command.
 
 ### What Ships
 
@@ -582,6 +595,14 @@ Store Connect (the TestFlight invite) and to the Resend iOS beta segment, where 
 `signup_source: desktop` and `install_hash` (the same HMAC). An email can be traced to its PostHog
 person through Resend, never the other way. Landing `/ios-beta` signups carry neither property, so
 `signup_source` separates desktop signups from web ones.
+
+Every new account joins the same segment. When `getOrCreateUserByEmail` reports `isNewUser` on any
+of the three sign-in routes (`/auth/otp/verify`, `/auth/oauth/google/callback`,
+`/auth/oauth/google/native`), `routes/auth.ts` schedules `addSignupToIosBetaSegment`
+(`services/ios-beta.ts`) with `waitUntil`. It runs only when `ENVIRONMENT` is `production`, so staging
+and local accounts stay off the list, and a Resend failure is logged without failing the sign-in.
+These contacts carry no properties. Existing accounts signing in again are not added, and deleting
+an account does not remove its contact.
 
 Errors additionally become `$exception` events for PostHog Error Tracking (`exceptionEvent` in
 `services/posthog-transform.ts`), fingerprinted on our own `errorCode` when one is present so

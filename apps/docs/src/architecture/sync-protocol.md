@@ -2537,10 +2537,17 @@ every part of the app asks for a valid access token on demand — sync passes, w
 CRDT pushes, attachment transfers, calendar sync, billing checks — an unlatched failure would let
 each of them re-enter the refresh path forever.
 
-A rejection therefore latches. The first two rejections open a backoff window (1 minute, then 5)
-during which no refresh request reaches the network at all; that spacing exists only so a transient
-server-side 401 can recover before the session is written off. The third rejection is terminal: the
-client stops refreshing for good and prompts the user to sign in again.
+A rejection therefore latches. When the server says why it refused the token, the first rejection is
+terminal: the client stops refreshing for good and prompts the user to sign in again.
+`AUTH_TOKEN_EXPIRED` means the refresh token is older than its 7 days. `AUTH_INVALID_TOKEN` means
+the server no longer holds it as live, and it has already revoked every token of the device, so no
+later attempt can work. A 401 that carries neither code opens a backoff window instead (1 minute,
+then 5) during which no refresh request reaches the network, and the third such rejection is
+terminal.
+
+The windows used to apply to every 401. On a phone the latch lives in memory, so each launch started
+it again at the first window. A device whose token the server had revoked showed "Memry is being
+asked to slow down" on every launch and never asked for a sign-in.
 
 A refresh whose answer never arrived is not a rejection. The server rotates the token before it
 answers, so the client retries with the token it still holds, and the server re-issues for it while

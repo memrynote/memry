@@ -44,6 +44,8 @@ fn deep_spaced_quotes_and_lists_fail_closed() {
 
 #[test]
 fn deep_html_fails_closed() {
+    // A tag the editor has no node for stays text (#5939), so `<div>`s nest
+    // nothing at any depth and the note seeds, as the TypeScript's does.
     for depth in [90usize, 1_000, 20_000] {
         on_small_stack(move || {
             let ok = seeds(format!(
@@ -51,7 +53,7 @@ fn deep_html_fails_closed() {
                 "<div>".repeat(depth),
                 "</div>".repeat(depth)
             ));
-            assert_eq!(ok, depth <= 90, "depth {depth}");
+            assert!(ok, "depth {depth}");
         });
     }
     on_small_stack(|| assert!(!seeds("<blockquote>".repeat(30_000))));

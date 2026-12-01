@@ -2693,7 +2693,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "\n\n"
+          "canonical": "<details><details>"
         }
       }
     },
@@ -2768,7 +2768,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "<!-- memry:columns -->\n\na\n\nb"
+          "canonical": "<!-- memry:columns -->\n<div data-column-list>\n<div data-column>\n\na\n\n</div>\n<div data-column>\n\nb\n\n</div>\n</div>"
         }
       }
     },
@@ -2783,7 +2783,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "a"
+          "canonical": "<div data-column>\n\na\n\n</div>"
         }
       }
     },
@@ -3128,7 +3128,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "raw"
+          "canonical": "<div>raw</div>"
         }
       }
     },
@@ -3143,7 +3143,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "raw"
+          "canonical": "<div>raw"
         }
       }
     },
@@ -3851,7 +3851,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "x2"
+          "canonical": "x<sup>2</sup>"
         }
       }
     },
@@ -3866,7 +3866,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "x2"
+          "canonical": "x<sup>2"
         }
       }
     },
@@ -3881,7 +3881,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "H2O"
+          "canonical": "H<sub>2</sub>O"
         }
       }
     },
@@ -3896,7 +3896,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "H2"
+          "canonical": "H<sub>2"
         }
       }
     },
@@ -5956,7 +5956,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "```js `x\nx\n```"
+          "canonical": "~~~js `x\nx\n~~~"
         }
       }
     },
@@ -5986,7 +5986,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "```python `x\nx\n```"
+          "canonical": "~~~python `x\nx\n~~~"
         }
       }
     },
@@ -6016,7 +6016,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "```cpp `x\nx\n```"
+          "canonical": "~~~cpp `x\nx\n~~~"
         }
       }
     },
@@ -6046,7 +6046,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "```csharp `x\nx\n```"
+          "canonical": "~~~csharp `x\nx\n~~~"
         }
       }
     },
@@ -6076,7 +6076,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "```shell-session `x\nx\n```"
+          "canonical": "~~~shell-session `x\nx\n~~~"
         }
       }
     },
@@ -6106,7 +6106,7 @@
         "output": {
           "seeded": true,
           "outcome": "source",
-          "canonical": "```memry-view `x\nx\n```"
+          "canonical": "~~~memry-view `x\nx\n~~~"
         }
       }
     },

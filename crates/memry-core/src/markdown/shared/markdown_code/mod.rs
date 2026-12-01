@@ -5,11 +5,38 @@ use crate::markdown::frontmatter::js::js_trim;
 use crate::markdown::shared::empty_lines::is_table_row_line;
 use crate::markdown::shared::markdown_fences::FenceTracker;
 
+mod block_lines;
+pub(crate) mod ticked_fence;
+mod ticks;
+
+use block_lines::{is_container_start, is_html_block_comment};
+
+use ticked_fence::opens_ticked_fence;
+use ticks::{TickRuns, next_tick, tick_run_end};
+
+/// `LegacyReading`: how an earlier build read the note, for a source recorded
+/// beside a document that build made. `tables`: a table row's cells split on a
+/// code span's pipe, as builds before lossless blocks did. `html`: as builds
+/// before raw HTML stayed text did: a code span is a run closed by the next
+/// run of exactly its length, a backslash does not stop a backtick opening
+/// one, every `</span>` closes a coloured span, and the tags the editor has no
+/// node for are dropped.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LegacyReading {
+    pub tables: bool,
+    pub html: bool,
+}
+
 /// What the pass does with each construct it recognises.
 pub(crate) trait Visitor {
     /// A line of a fenced or indented code block.
     fn code_line(&mut self, line: &str) -> String;
     fn code_span(&mut self, source: &str) -> String;
+    /// The backticks of a run that come before the span the parser retries
+    /// into: text.
+    fn skipped_ticks(&mut self, ticks: &str) -> String {
+        ticks.to_owned()
+    }
     /// A comment opener that is text: it never closes, or is cut off by a fence or a cell.
     fn text_open(&mut self, open: &str) -> String;
     /// A whole comment, line breaks included. `closed` is false for an HTML
@@ -66,11 +93,11 @@ pub fn blank_markdown_code(markdown: &str) -> String {
     if !may_hold_code(markdown) {
         return markdown.to_owned();
     }
-    walk_markdown(markdown, false, &mut Blank)
+    walk_markdown(markdown, LegacyReading::default(), &mut Blank)
 }
 
 /// `maskMarkdownCode`: code blanked to spaces of the same UTF-16 length.
-pub fn mask_markdown_code(markdown: &str) -> String {
+pub fn mask_markdown_code(markdown: &str, legacy: LegacyReading) -> String {
     struct Mask;
     impl Visitor for Mask {
         fn code_line(&mut self, line: &str) -> String {
@@ -78,6 +105,9 @@ pub fn mask_markdown_code(markdown: &str) -> String {
         }
         fn code_span(&mut self, source: &str) -> String {
             " ".repeat(utf16_len(source))
+        }
+        fn skipped_ticks(&mut self, ticks: &str) -> String {
+            " ".repeat(ticks.len())
         }
         fn text_open(&mut self, open: &str) -> String {
             open.to_owned()
@@ -89,7 +119,7 @@ pub fn mask_markdown_code(markdown: &str) -> String {
     if !may_hold_code(markdown) {
         return markdown.to_owned();
     }
-    walk_markdown(markdown, false, &mut Mask)
+    walk_markdown(markdown, legacy, &mut Mask)
 }
 
 /// `stripMarkdownComments`.
@@ -99,7 +129,7 @@ pub fn strip_markdown_comments(markdown: &str) -> String {
         &mut |_, _, _| String::new(),
         "<!--",
         "<!--",
-        false,
+        LegacyReading::default(),
     )
 }
 
@@ -107,14 +137,13 @@ pub fn strip_markdown_comments(markdown: &str) -> String {
 /// `replace(source, whole_line, block_goes_on)`. A `<!--` read as text, or one
 /// that never closes, becomes `text_open`, except one that never closes and
 /// opens an HTML block, which becomes `unclosed_open`. The TypeScript default
-/// for both is `<!--`. `legacy_tables` reads a table row's cells as builds
-/// before lossless tables did, splitting them on a code span's pipe.
+/// for both is `<!--`. `legacy` reads the note as an earlier build did.
 pub fn replace_markdown_comments(
     markdown: &str,
     replace: &mut dyn FnMut(&str, bool, bool) -> String,
     text_open: &str,
     unclosed_open: &str,
-    legacy_tables: bool,
+    legacy: LegacyReading,
 ) -> String {
     struct Replace<'a> {
         replace: &'a mut dyn FnMut(&str, bool, bool) -> String,
@@ -159,7 +188,7 @@ pub fn replace_markdown_comments(
     }
     walk_markdown(
         markdown,
-        legacy_tables,
+        legacy,
         &mut Replace {
             replace,
             text_open,
@@ -206,145 +235,43 @@ struct Pending {
     close: Option<CommentClose>,
     html_block: bool,
     opens_block: bool,
-}
-
-/// `HTML_BLOCK_COMMENT`: `^(?: {0,3}(?:>[ \t]?|(?:[-*+]|\d{1,9}[.)]) {1,4}(?! )))* {0,3}<!--`.
-fn is_html_block_comment(line: &str) -> bool {
-    fn from(bytes: &[u8], at: usize, failed: &mut Vec<bool>) -> bool {
-        if failed[at] {
-            return false;
-        }
-        let spaces = bytes[at..]
-            .iter()
-            .take_while(|b| **b == b' ')
-            .count()
-            .min(3);
-        if bytes[at + spaces..].starts_with(b"<!--") {
-            return true;
-        }
-        // One container marker after the indent, then the rest of the line.
-        let mut p = at + spaces;
-        let next = match bytes.get(p) {
-            Some(b'>') => {
-                p += 1;
-                let mut ends = vec![p];
-                if matches!(bytes.get(p), Some(b' ' | b'\t')) {
-                    ends.push(p + 1);
-                }
-                ends
-            }
-            Some(b'-' | b'*' | b'+') => list_marker_end(bytes, p + 1).into_iter().collect(),
-            Some(b'0'..=b'9') => {
-                let digits = bytes[p..].iter().take_while(|b| b.is_ascii_digit()).count();
-                if digits <= 9 && matches!(bytes.get(p + digits), Some(b'.' | b')')) {
-                    list_marker_end(bytes, p + digits + 1).into_iter().collect()
-                } else {
-                    Vec::new()
-                }
-            }
-            _ => Vec::new(),
-        };
-        for end in next {
-            if from(bytes, end, failed) {
-                return true;
-            }
-        }
-        failed[at] = true;
-        false
-    }
-    /// ` {1,4}(?! )` after a list marker ending at `at`.
-    fn list_marker_end(bytes: &[u8], at: usize) -> Option<usize> {
-        let run = bytes[at.min(bytes.len())..]
-            .iter()
-            .take_while(|b| **b == b' ')
-            .count();
-        (1..=4).contains(&run).then_some(at + run)
-    }
-    let bytes = line.as_bytes();
-    from(bytes, 0, &mut vec![false; bytes.len() + 1])
-}
-
-/// `CONTAINER_START`: a list item or footnote definition opener.
-fn is_container_start(line: &str) -> bool {
-    let bytes = line.as_bytes();
-    let spaces = bytes.iter().take_while(|b| **b == b' ').count().min(3);
-    let rest = &line[spaces..];
-    let after = match rest.as_bytes().first() {
-        Some(b'-' | b'*' | b'+') => &rest[1..],
-        Some(b'0'..=b'9') => {
-            let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-            if digits > 9 || !matches!(rest.as_bytes().get(digits), Some(b'.' | b')')) {
-                return false;
-            }
-            &rest[digits + 1..]
-        }
-        Some(b'[') if rest[1..].starts_with('^') => {
-            let label = &rest[2..];
-            let len = label
-                .find(|c: char| c == ']' || crate::markdown::frontmatter::js::is_js_whitespace(c))
-                .unwrap_or(label.len());
-            if len == 0 || !label[len..].starts_with("]:") {
-                return false;
-            }
-            &label[len + 2..]
-        }
-        _ => return false,
-    };
-    after.is_empty()
-        || after
-            .chars()
-            .next()
-            .is_some_and(crate::markdown::frontmatter::js::is_js_whitespace)
+    /// The parser's text of the line before the comment, which it reads as one word.
+    seen: String,
 }
 
 fn without_cr(line: &str) -> &str {
     line.strip_suffix('\r').unwrap_or(line)
 }
 
-/// Start of the next backtick run exactly `length` long at or after `from`.
-fn find_closing_run(line: &str, from: usize, length: usize) -> Option<usize> {
-    let bytes = line.as_bytes();
-    let mut i = from;
-    while i < bytes.len() {
-        let start = i + line[i..].find('`')?;
-        let mut end = start;
-        while bytes.get(end) == Some(&b'`') {
-            end += 1;
-        }
-        if end - start == length {
-            return Some(start);
-        }
-        i = end;
-    }
-    None
-}
-
-fn index_outside_code_spans(line: &str, marker: &str) -> Option<usize> {
+fn index_outside_code_spans(line: &str, marker: &str, legacy_html: bool) -> Option<usize> {
+    let mut ticks: Option<TickRuns> = None;
     let mut i = 0;
     loop {
         let at = line[i..].find(marker).map(|n| i + n);
-        let tick = line[i..].find('`').map(|n| i + n);
+        let tick = next_tick(line, i, legacy_html);
         let (Some(a), Some(tick)) = (at, tick) else {
             return at;
         };
         if a < tick {
             return at;
         }
-        let mut run_end = tick;
-        while line.as_bytes().get(run_end) == Some(&b'`') {
-            run_end += 1;
-        }
-        i = match find_closing_run(line, run_end, run_end - tick) {
-            Some(close) => close + (run_end - tick),
-            None => run_end,
-        };
+        let runs = ticks.get_or_insert_with(|| TickRuns::new(line, legacy_html));
+        i = runs
+            .span_at(tick)
+            .map_or_else(|| tick_run_end(line, tick), |(_, end)| end);
     }
 }
 
-fn find_later_close(lines: &[&str], index: usize, form: CommentForm, inline: bool) -> Later {
+fn find_later_close(
+    lines: &[&str],
+    index: usize,
+    form: CommentForm,
+    inline: bool,
+    legacy_html: bool,
+) -> Later {
     let mut fence = FenceTracker::new();
     for (next, line) in lines.iter().enumerate().skip(index + 1) {
-        if fence.consume(without_cr(line)) {
+        if fence.consume_ticked(without_cr(line), opens_ticked_fence(lines, next, None)) {
             if form.prose_only {
                 continue;
             }
@@ -353,7 +280,7 @@ fn find_later_close(lines: &[&str], index: usize, form: CommentForm, inline: boo
             }
         }
         let at = if form.prose_only {
-            index_outside_code_spans(line, form.close)
+            index_outside_code_spans(line, form.close, legacy_html)
         } else {
             line.find(form.close)
         };
@@ -367,38 +294,62 @@ fn find_later_close(lines: &[&str], index: usize, form: CommentForm, inline: boo
     Later::Open
 }
 
-fn next_comment_open(line: &str, from: usize) -> Option<(CommentForm, usize)> {
-    let mut best: Option<(CommentForm, usize)> = None;
-    for form in COMMENT_FORMS {
-        if let Some(n) = line[from..].find(form.open) {
-            let at = from + n;
-            if best.is_none_or(|(_, b)| at < b) {
+/// `commentOpens`: the first comment opener at or after a position that only
+/// moves forward along `line`. Each form's last hit stands until the position
+/// passes it, and a miss stands for good, so the line is read once per form.
+struct CommentOpens<'a> {
+    line: &'a str,
+    found: [Option<Option<usize>>; 2],
+}
+
+impl<'a> CommentOpens<'a> {
+    fn new(line: &'a str) -> Self {
+        Self {
+            line,
+            found: [None, None],
+        }
+    }
+
+    fn next(&mut self, from: usize) -> Option<(CommentForm, usize)> {
+        let mut best: Option<(CommentForm, usize)> = None;
+        for (index, form) in COMMENT_FORMS.into_iter().enumerate() {
+            let stale = match self.found[index] {
+                None => true,
+                Some(Some(at)) => at < from,
+                Some(None) => false,
+            };
+            if stale {
+                self.found[index] = Some(self.line[from..].find(form.open).map(|n| from + n));
+            }
+            if let Some(Some(at)) = self.found[index]
+                && best.is_none_or(|(_, b)| at < b)
+            {
                 best = Some((form, at));
             }
         }
+        best
     }
-    best
 }
 
 /// The next unescaped `|` after `from` that ends a cell, or the line's length.
 /// A pipe inside `[[target|alias]]` is part of the link, and one inside a code
 /// span is part of the span, as the table reader splits the row
 /// (`mask_cell_code_spans`). Builds before lossless tables split on that pipe,
-/// so a `legacy_tables` read does too.
-fn cell_pipe(line: &str, from: usize, legacy_tables: bool) -> usize {
+/// so a `legacy.tables` read does too.
+fn cell_pipe(line: &str, from: usize, legacy: LegacyReading) -> usize {
     let bytes = line.as_bytes();
+    let mut ticks: Option<TickRuns> = None;
     let mut depth = 0;
     let mut i = from;
     while i < bytes.len() {
         if bytes[i] == b'\\' {
             i += 1;
-        } else if bytes[i] == b'`' && !legacy_tables {
-            let mut run_end = i;
-            while bytes.get(run_end) == Some(&b'`') {
-                run_end += 1;
-            }
-            let length = run_end - i;
-            i = find_closing_run(line, run_end, length).map_or(run_end, |close| close + length) - 1;
+        } else if bytes[i] == b'`' && !legacy.tables {
+            let runs = ticks.get_or_insert_with(|| TickRuns::new(line, legacy.html));
+            i = runs
+                .span_at(i)
+                .map_or_else(|| tick_run_end(line, i), |(_, end)| end)
+                - 1;
         } else if bytes[i..].starts_with(b"[[") {
             depth += 1;
             i += 1;
@@ -417,7 +368,7 @@ fn opens_html_block(html_block: bool, closes_comment: bool, i: usize, form: Comm
     html_block && !closes_comment && i == 0 && !form.prose_only
 }
 
-fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -> String {
+fn walk_markdown(markdown: &str, legacy: LegacyReading, visit: &mut dyn Visitor) -> String {
     let lines: Vec<&str> = markdown.split('\n').collect();
     let mut fence = FenceTracker::new();
     let mut out: Vec<String> = Vec::new();
@@ -425,12 +376,16 @@ fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -
     let mut block_start = true;
     let mut indented_code = false;
     let mut container = false;
+    // The line above as the parser reads it, when it closed a comment that crossed lines.
+    let mut seen_above: Option<String> = None;
 
     for (index, full_line) in lines.iter().enumerate() {
         let mut line: &str = full_line;
         let mut result = String::new();
         let mut closes_comment = false;
         let mut html_block = false;
+        let mut seen = String::new();
+        let above = seen_above.take();
 
         if let Some(p) = pending.as_mut() {
             let Some(close) = p.close.filter(|c| c.line == index) else {
@@ -453,10 +408,14 @@ fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -
                 visit.comment(&source, true, false, block_goes_on)
             );
             html_block = p.html_block;
+            seen = format!("{}x", p.seen);
             pending = None;
             line = &line[close.end..];
             closes_comment = true;
-        } else if fence.consume(without_cr(line)) {
+        } else if fence.consume_ticked(
+            without_cr(line),
+            opens_ticked_fence(&lines, index, above.as_deref()),
+        ) {
             out.push(visit.code_line(line));
             block_start = true;
             indented_code = false;
@@ -479,10 +438,12 @@ fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -
         }
 
         let table_row = is_table_row_line(line);
+        let mut opens = CommentOpens::new(line);
+        let mut ticks: Option<TickRuns> = None;
         let mut i = 0;
         while i < line.len() {
-            let tick = line[i..].find('`').map(|n| i + n);
-            let opened = next_comment_open(line, i);
+            let tick = next_tick(line, i, legacy.html);
+            let opened = opens.next(i);
             if tick.is_none() && opened.is_none() {
                 break;
             }
@@ -493,7 +454,7 @@ fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -
                     .map(|n| at + form.open.len() + n);
                 // GFM splits a row into cells before it reads inline syntax, so a
                 // comment in a cell ends in that cell or is text (BBF-51).
-                if table_row && close.is_none_or(|c| c > cell_pipe(line, at, legacy_tables)) {
+                if table_row && close.is_none_or(|c| c > cell_pipe(line, at, legacy)) {
                     result.push_str(&line[i..at]);
                     result.push_str(&visit.text_open(form.open));
                     i = at + form.open.len();
@@ -523,7 +484,7 @@ fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -
                 let later = if reopened {
                     Later::Text
                 } else {
-                    find_later_close(&lines, index, form, inline)
+                    find_later_close(&lines, index, form, inline, legacy.html)
                 };
                 if matches!(later, Later::Text) || (form.prose_only && matches!(later, Later::Open))
                 {
@@ -541,23 +502,22 @@ fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -
                     },
                     html_block,
                     opens_block: opens_html_block(html_block, closes_comment, i, form),
+                    seen: format!("{seen}{}", &line[..at]),
                 });
                 break;
             }
 
             let tick = tick.unwrap_or(0);
-            let mut run_end = tick;
-            while line.as_bytes().get(run_end) == Some(&b'`') {
-                run_end += 1;
-            }
-            let Some(close_at) = find_closing_run(line, run_end, run_end - tick) else {
+            let runs = ticks.get_or_insert_with(|| TickRuns::new(line, legacy.html));
+            let Some((start, end)) = runs.span_at(tick) else {
+                let run_end = tick_run_end(line, tick);
                 result.push_str(&line[i..run_end]);
                 i = run_end;
                 continue;
             };
-            let end = close_at + (run_end - tick);
             result.push_str(&line[i..tick]);
-            result.push_str(&visit.code_span(&line[tick..end]));
+            result.push_str(&visit.skipped_ticks(&line[tick..start]));
+            result.push_str(&visit.code_span(&line[start..end]));
             i = end;
         }
         if let Some(p) = &pending {
@@ -572,6 +532,9 @@ fn walk_markdown(markdown: &str, legacy_tables: bool, visit: &mut dyn Visitor) -
         }
         result.push_str(&line[i..]);
         out.push(result);
+        if closes_comment {
+            seen_above = Some(format!("{seen}{line}"));
+        }
     }
     out.join("\n")
 }

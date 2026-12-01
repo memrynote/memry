@@ -2,11 +2,12 @@
 //! (#4052).
 //!
 //! main shipped data migrations 13 `calendar_cursor_reset`, 14 `calendar_foreign_cursor_reset`,
-//! 15 `saved_filter_expressions`, 16 `inbox_attachments`, 17 `search_recents` and 18
-//! `note_attachment_uploads`. feat/tauri-v2's first ten own migrations now run as 19..28.
-//! Earlier feat/tauri-v2 builds numbered them 13..22 (generation A, before #4052), then 15..24
-//! (generation B, before main's 15 and 16 were merged), then 17..26 (generation C, before main's
-//! 17 was merged, #4438), then 18..27 (generation D, before main's 18 was merged, #5221). Those
+//! 15 `saved_filter_expressions`, 16 `inbox_attachments`, 17 `search_recents`, 18
+//! `note_attachment_uploads` and 19 `attachment_download_failures`. feat/tauri-v2's first ten own
+//! migrations now run as 20..29. Earlier feat/tauri-v2 builds numbered them 13..22 (generation A,
+//! before #4052), then 15..24 (generation B, before main's 15 and 16 were merged), then 17..26
+//! (generation C, before main's 17 was merged, #4438), then 18..27 (generation D, before main's
+//! 18 was merged, #5221), then 19..28 (generation E, before main's 19 was merged, #5917). Those
 //! builds ran on test machines only, but their files must still open with every row, and they
 //! never ran the main migrations their own numbers took.
 //!
@@ -14,27 +15,39 @@
 //! schema can. A migration commits before its counter moves, so a generation whose own first
 //! version is F holds `OWN_TABLES[V - F]` at V. The crash window of §A.0 adds at most the next
 //! table. So at V a generation-A file (F = 13) holds `OWN_TABLES[V - 13]`, a generation-B file
-//! (F = 15) holds at most `OWN_TABLES[V - 14]`, and a file of this numbering (F = 19) at most
-//! `OWN_TABLES[V - 18]`. Generation A is checked first: a generation-A file also holds
+//! (F = 15) holds at most `OWN_TABLES[V - 14]`, and a file of this numbering (F = 20) at most
+//! `OWN_TABLES[V - 19]`. Generation A is checked first: a generation-A file also holds
 //! generation B's table for its version, so the order decides. A renumbered file lands where
 //! both checks read the table of a later migration, which it lacks, so a later open leaves the
 //! file alone.
 //!
-//! Generations C and D own more migrations than `OWN_TABLES` lists, so their tables cannot place
-//! a file past the tenth, and generation D is one step behind: old V's table belongs to new V + 1,
+//! Generations C, D and E own more migrations than `OWN_TABLES` lists, so their tables cannot place
+//! a file past the tenth, and generation E is one step behind: old V's table belongs to new V + 1,
 //! which a file at new V holds in its crash window. The main migration each one skipped can
 //! (`SKIPPED`): a generation-C file at 17 or later holds `note_snapshots` and neither
 //! `search_recents` nor `note_attachment_uploads`; a generation-D file at 18 or later holds
-//! `note_snapshots` and `search_recents` but not `note_attachment_uploads`. Every file of this
-//! numbering past 16 holds `search_recents`, past 17 `note_attachment_uploads`, and generations
-//! A and B are matched first. A file main took to 18 that a generation-D build then opened ran
-//! that build's own migrations from its 19 and never `note_snapshots`: past 18 it holds
-//! `note_attachment_uploads` and `local_settings` without `note_snapshots`, which no other
-//! numbering leaves, so it moves up one and runs `note_snapshots`. Those checks hold only because no migration ever drops
-//! `search_recents`, `note_attachment_uploads` or `note_snapshots`.
+//! `note_snapshots` and `search_recents` but not `note_attachment_uploads`; a generation-E file at
+//! 19 or later holds `note_snapshots`, `search_recents` and `note_attachment_uploads` but not
+//! `attachment_download_failures`. Every file of this numbering past 16 holds `search_recents`,
+//! past 17 `note_attachment_uploads`, past 18 `attachment_download_failures`, and generations A
+//! and B are matched first. A file main took to M (18 or 19) that a generation-D or -E build then
+//! opened ran that build's own migrations from M + 1 and never `note_snapshots`: past M it holds
+//! main's migration M and `local_settings` without `note_snapshots`, which no other numbering
+//! leaves, so it runs the main migrations after M and `note_snapshots` and moves up by
+//! `OWN_FIRST - M`. Those checks hold only because no migration ever drops `search_recents`,
+//! `note_attachment_uploads`, `attachment_download_failures` or `note_snapshots` without
+//! creating it again in the same transaction.
+//!
+//! `attachment_download_failures` has a second creator: feat/tauri-v2's own `attachment_sync`
+//! (36 here, old 35 in generation E) rebuilds it in Electron's shape, keyed by `owner_id`
+//! (#5917). So a generation-E file past old 34 holds it too. Only a file at least that far has
+//! the Electron shape, and there the counter places it: a generation-E file at V holds what
+//! migration V + 1 of this numbering creates, and a file of this numbering at V does not. The
+//! crash window of §A.0 is the one exception, and there V + 1 has committed, so moving the file
+//! to V + 1 is right as well.
 //!
 //! The next clash: main keeps its number and feat/tauri-v2 shifts its own above it in the merge
-//! (#4438, #5221). `OWN_FIRST` moves up, each `GENERATIONS` range of missed migrations grows to
+//! (#4438, #5221, #5917). `OWN_FIRST` moves up, each `GENERATIONS` range of missed migrations grows to
 //! end below it, and the main migration the previous numbering skipped joins `SKIPPED`, as
 //! generation D's did.
 
@@ -60,12 +73,16 @@ const OWN_TABLES: [&str; 10] = [
 ];
 
 /// The version this numbering gives `OWN_TABLES[0]`.
-const OWN_FIRST: u32 = 19;
+const OWN_FIRST: u32 = 20;
 
-/// Generations C and D, oldest first: the main migration whose number each one gave
+/// Generations C, D and E, oldest first: the main migration whose number each one gave
 /// `OWN_TABLES[0]`, and the table only that migration creates. Such a file never ran that
 /// migration or any later main one (see the module comment).
-const SKIPPED: [(u32, &str); 2] = [(17, "search_recents"), (18, "note_attachment_uploads")];
+const SKIPPED: [(u32, &str); 3] = [
+    (17, "search_recents"),
+    (18, "note_attachment_uploads"),
+    (19, "attachment_download_failures"),
+];
 
 /// An earlier numbering: the version it gave `OWN_TABLES[0]`, and the main migrations it never
 /// ran, by version.
@@ -78,11 +95,11 @@ struct Generation {
 const GENERATIONS: [Generation; 2] = [
     Generation {
         first: 13,
-        missed: 13..=18,
+        missed: 13..=19,
     },
     Generation {
         first: 15,
-        missed: 15..=18,
+        missed: 15..=19,
     },
 ];
 
@@ -150,16 +167,21 @@ fn move_of(
         return Ok(Some((generation.shift(), generation.missed.clone())));
     }
     if !has_table(conn, OWN_TABLES[0])? {
-        // main took the file to 18, then a generation-D build took 18 for its own
-        // `note_snapshots` and ran the rest from 19: one short, without `note_snapshots`.
-        let (main_last, main_table) = SKIPPED[1];
-        if version >= OWN_FIRST && has_table(conn, main_table)? && has_table(conn, OWN_TABLES[1])? {
-            return Ok(Some((OWN_FIRST - main_last, OWN_FIRST..=OWN_FIRST)));
+        // main took the file to M, then a generation-D (M = 18) or -E (M = 19) build took M
+        // for its own `note_snapshots` and ran the rest from M + 1: without `note_snapshots`
+        // and main's migrations after M.
+        if !has_table(conn, OWN_TABLES[1])? {
+            return Ok(None);
+        }
+        for &(main_last, main_table) in SKIPPED[1..].iter().rev() {
+            if version > main_last && ran_main(conn, version, main_table)? {
+                return Ok(Some((OWN_FIRST - main_last, main_last + 1..=OWN_FIRST)));
+            }
         }
         return Ok(None);
     }
     for (first, table) in SKIPPED {
-        if version >= first && !has_table(conn, table)? {
+        if version >= first && !ran_main(conn, version, table)? {
             return Ok(Some((OWN_FIRST - first, first..=OWN_FIRST - 1)));
         }
     }
@@ -200,6 +222,68 @@ fn generation_of(
     Ok(None)
 }
 
+/// Whether a file at `version` that holds `note_snapshots` ran main's migration creating
+/// `table`. An Electron-shaped `attachment_download_failures` came from `attachment_sync`, and
+/// says main's ran only when the counter has caught up with the schema (see the module comment).
+fn ran_main(conn: &Connection, version: u32, table: &str) -> Result<bool, StorageError> {
+    if !has_table(conn, table)? {
+        return Ok(false);
+    }
+    if table != "attachment_download_failures" || !has_column(conn, table, "owner_id")? {
+        return Ok(true);
+    }
+    Ok(!holds_migration(conn, version + 1)?)
+}
+
+/// Whether the file holds every table, index and trigger data migration `version` creates.
+fn holds_migration(conn: &Connection, version: u32) -> Result<bool, StorageError> {
+    let Some(migration) = DATA_MIGRATIONS.iter().find(|m| m.version == version) else {
+        return Ok(false);
+    };
+    let created = created_objects(migration.sql);
+    if created.is_empty() {
+        return Ok(false);
+    }
+    for name in created {
+        if !has_object(conn, name)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The name after each `IF NOT EXISTS` of a migration's statements, comments left out.
+fn created_objects(sql: &str) -> Vec<&str> {
+    sql.lines()
+        .map(|line| line.split("--").next().unwrap_or_default())
+        .flat_map(|line| line.split("IF NOT EXISTS").skip(1))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .map(|name| name.trim_end_matches('('))
+        .collect()
+}
+
+fn has_object(conn: &Connection, name: &str) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE name = ?1)",
+        [name],
+        |row| row.get(0),
+    )
+    .map_err(|err| StorageError::Failed {
+        what: format!("could not read the data.db schema: {err}"),
+    })
+}
+
+fn has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, StorageError> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2)",
+        [table, column],
+        |row| row.get(0),
+    )
+    .map_err(|err| StorageError::Failed {
+        what: format!("could not read the data.db schema: {err}"),
+    })
+}
+
 fn has_table(conn: &Connection, table: &str) -> Result<bool, StorageError> {
     conn.query_row(
         "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?1)",
@@ -233,12 +317,14 @@ mod tests {
                     (16, "inbox_attachments"),
                     (17, "search_recents"),
                     (18, "note_attachment_uploads"),
+                    (19, "attachment_download_failures"),
                 ],
                 vec![
                     (15, "saved_filter_expressions"),
                     (16, "inbox_attachments"),
                     (17, "search_recents"),
                     (18, "note_attachment_uploads"),
+                    (19, "attachment_download_failures"),
                 ],
             ]
         );
@@ -249,8 +335,22 @@ mod tests {
                 .filter(|m| m.sql.contains(&creates))
                 .map(|m| m.version)
                 .collect();
-            assert_eq!(creators, [version], "{table}");
+            // `attachment_sync` rebuilds main's table in Electron's shape (`ran_main`).
+            let expected = match table {
+                "attachment_download_failures" => vec![version, 36],
+                _ => vec![version],
+            };
+            assert_eq!(creators, expected, "{table}");
         }
+        assert_eq!(
+            created_objects(DATA_MIGRATIONS[36].sql),
+            [
+                "search_recent_icons",
+                "recently_opened",
+                "recently_opened_opened"
+            ],
+            "what `holds_migration` reads for 37"
+        );
         for (index, table) in (0u32..).zip(OWN_TABLES) {
             let creates = format!("CREATE TABLE IF NOT EXISTS {table} ");
             let creators: Vec<_> = DATA_MIGRATIONS

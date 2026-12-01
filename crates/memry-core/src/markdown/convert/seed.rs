@@ -6,6 +6,7 @@ use serde_json::Value as Json;
 use super::body::BodyParser;
 use super::{BlockSerializer, ConvertError, EmbedResolver};
 use crate::markdown::schema::callout_types::CalloutTypes;
+use crate::markdown::schema::date_mention_normalize::normalize_date_mentions;
 use crate::markdown::schema::link_mention_normalize::normalize_link_mentions;
 use crate::markdown::shared::critic_markup::{CriticMarkupMark, parse_critic_markup};
 use crate::markdown::shared::link_references::{
@@ -41,6 +42,8 @@ pub struct SeedEnv<'a> {
     pub html_comments: bool,
     /// False reads blocks as builds before lossless blocks did.
     pub lossless_blocks: bool,
+    /// False reads raw HTML as builds before it stayed text did (#5939).
+    pub literal_html: bool,
 }
 
 /// `withLfLineEndings`: the parse reads a `\r` as a space, so a CRLF file
@@ -72,11 +75,13 @@ pub fn prepare_fragment_seed(
         serializer: env.serializer,
         html_comments: env.html_comments,
         lossless_blocks: env.lossless_blocks,
+        literal_html: env.literal_html,
     };
     let mut blocks = parser.markdown_to_blocks(&source, note_path)?;
-    // `((mention:…))` becomes a `linkMention` node here, once, in the doc every
-    // device receives (#3871).
+    // `((mention:…))` and `((date:…))` become `linkMention` and `dateMention`
+    // nodes here, once, in the doc every device receives (#3871).
     normalize_link_mentions(&mut blocks);
+    normalize_date_mentions(&mut blocks);
     // Upgrade `- [ ] … {task:id}` checkboxes into taskBlock nodes, and lines
     // ending in the plain-checkbox marker into checkboxes with `plain: true`.
     let (mut normalized, _) = normalize_task_blocks(&blocks, Some(&source));

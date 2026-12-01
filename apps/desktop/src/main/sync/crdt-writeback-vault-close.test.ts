@@ -50,6 +50,7 @@ import { checkForRename, clearAllPendingDeletes, trackPendingDelete } from '../v
 import { pushFinalSnapshots } from './final-snapshot-push'
 import { deleteCaseTwin } from '../vault/case-twin-file'
 import { deleteNoteMetadata, upsertNoteMetadata } from '@memry/storage-data'
+import { markSyncIneligible, resetSyncDecision } from '@memry/sync-client/sync-eligibility'
 import type * as PersistenceModule from './crdt-persistence'
 import type * as LoggerModule from '../lib/logger'
 
@@ -456,15 +457,23 @@ async function restart(): Promise<void> {
   await getCrdtProvider().initPersistence()
 }
 
+/** Types into the day while the store stalls, and lets its pass write `file`. */
+async function typeIntoStalledStore(id: string, text: string, file: string): Promise<Hold> {
+  const storing = holdNextStoreUpdate()
+  type(id, text)
+  await storing.reached
+  await waitForRecordedWrite(id, text, file)
+  return storing
+}
+
 /**
- * Waits until the day's pass wrote `text` to `file` and recorded that file in
- * the row. The pass marks the row before its write (write-ahead mark) and
- * records the file's hash only once the write resolves, so neither the bytes
- * in the file nor the mark says the pass is done.
+ * Waits until the pass wrote `text` to `file` and recorded that file in the
+ * note's row. The file holds the bytes a moment before the write resolves and
+ * the pass records them (`recordDocFile`). The write is real I/O: a loaded
+ * runner needs more event-loop turns than a fixed count, so this waits on real
+ * time and steps the fake clock.
  */
 async function waitForRecordedWrite(id: string, text: string, file: string): Promise<void> {
-  // The pass's file write is real I/O: a loaded runner needs more event-loop
-  // turns than a fixed count, so wait on real time and step the fake clock.
   await vi.waitFor(
     async () => {
       await tick()
@@ -476,15 +485,6 @@ async function waitForRecordedWrite(id: string, text: string, file: string): Pro
     },
     { timeout: 10_000, interval: 10 }
   )
-}
-
-/** Types into the day while the store stalls, and lets its pass write and record `file`. */
-async function typeIntoStalledStore(id: string, text: string, file: string): Promise<Hold> {
-  const storing = holdNextStoreUpdate()
-  type(id, text)
-  await storing.reached
-  await waitForRecordedWrite(id, text, file)
-  return storing
 }
 
 describe('a keystroke while the vault closes', () => {
@@ -631,6 +631,10 @@ describe('a CRDT store that stalls while the vault closes (#5698)', () => {
     bind(vaultA)
     vi.spyOn(database, 'updateFtsContent').mockImplementation(() => {})
     registerJournalHandlers()
+    // An install that does not sync: there an open takes a marked file in at
+    // once. A synced note waits for its server body first, which
+    // crdt-in-memory-session-edits.test.ts covers (`takeOfflineEdit`).
+    markSyncIneligible()
     await getCrdtProvider().initPersistence()
   })
 
@@ -639,6 +643,7 @@ describe('a CRDT store that stalls while the vault closes (#5698)', () => {
     clearAllPendingDeletes()
     resetWritebackState()
     resetCrdtProvider()
+    resetSyncDecision()
     vi.useRealTimers()
     resetIpcMocks()
     vi.restoreAllMocks()
@@ -728,8 +733,10 @@ describe('a CRDT store that stalls while the vault closes (#5698)', () => {
     await settle(closing)
 
     // The store never answers again. The next session opens it afresh, with
-    // the doc it holds from before the keystroke.
+    // the doc it holds from before the keystroke, and its runtime decides
+    // again that the install does not sync.
     store.queues = []
+    markSyncIneligible()
     await getCrdtProvider().initPersistence()
     const doc = await getCrdtProvider().open(id, EDITOR_WINDOW)
 
@@ -1033,6 +1040,8 @@ describe('a CRDT store that stalls while the vault closes (#5698)', () => {
         disk.recover()
         resetCrdtProvider()
         store.queues = []
+        // The vault close reset the sync decision; the next session decides again.
+        markSyncIneligible()
         await getCrdtProvider().initPersistence()
         return { id, file: dayFile(vaultA), kept: 'From A. Typed. More.' }
       }

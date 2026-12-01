@@ -27,12 +27,16 @@ const RECORD_KEY: &str = "record";
 
 /// `MarkdownSourceRecord`: `html_comments` is set when the document was read
 /// from `source` with HTML comments kept as nodes (AF-015), `lossless_blocks`
-/// when it was read with lossless quotes, callouts, math and tables.
+/// when it was read with lossless quotes, callouts, math and tables, and
+/// `literal_html` when raw HTML the editor has no node for was kept as text
+/// (#5939). A record without a flag was written by a build that read the
+/// source the old way, and is read back that way.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MarkdownSourceRecord {
     pub source: String,
     pub html_comments: bool,
     pub lossless_blocks: bool,
+    pub literal_html: bool,
 }
 
 /// The JSON of a stored value: a shared type read as its content.
@@ -75,6 +79,7 @@ fn record_of(value: &Json) -> Option<MarkdownSourceRecord> {
         source: source.to_owned(),
         html_comments: value.get("htmlComments") == Some(&Json::Bool(true)),
         lossless_blocks: value.get("losslessBlocks") == Some(&Json::Bool(true)),
+        literal_html: value.get("literalHtml") == Some(&Json::Bool(true)),
     })
 }
 
@@ -96,13 +101,16 @@ pub fn write_markdown_source(txn: &mut TransactionMut, source: Option<&str>) {
     let current = map
         .get(txn, RECORD_KEY)
         .and_then(|v| record_of(&out_json(v, txn)));
-    if current.is_some_and(|c| c.source == source && c.html_comments && c.lossless_blocks) {
+    if current.is_some_and(|c| {
+        c.source == source && c.html_comments && c.lossless_blocks && c.literal_html
+    }) {
         return;
     }
     let record = json_to_any(&serde_json::json!({
         "source": source,
         "htmlComments": true,
         "losslessBlocks": true,
+        "literalHtml": true,
     }));
     map.insert(txn, RECORD_KEY, record);
 }

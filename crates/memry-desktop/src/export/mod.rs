@@ -58,10 +58,11 @@ pub fn embedded_styles() -> String {
     format!("\n{STYLES}  ")
 }
 
-/// Keeps script in a note from running when the exported file is opened: raw
-/// HTML passes through as `marked` passes it, `<script>`, `onerror=` and
-/// `javascript:` links included. Electron's export has no such line; it is the
-/// one line `tests/export_vectors.rs` takes out before comparing.
+/// Keeps script from running when the exported file is opened, behind the
+/// export's own guard: raw HTML the editor shows as text is written as text,
+/// and the tags it keeps lose every handler and script address
+/// (`markdown::markdown_to_html`). Electron's export has no such line; it is
+/// the one line `tests/export_vectors.rs` takes out before comparing.
 pub const CONTENT_SECURITY_POLICY: &str = "  <meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'none'; object-src 'none'\">\n";
 
 /// `renderNoteAsHtml`: the note as a complete HTML document.

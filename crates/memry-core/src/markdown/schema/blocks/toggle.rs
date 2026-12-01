@@ -1,10 +1,12 @@
 //! The toggle block of `blocks/markdown.ts`: `<details data-memry-toggle>`
 //! wrapping a `<summary>` and the collapsed body.
 
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use serde::Serialize;
 
+use crate::crdt::markdown_seed::raw_html::scan;
 use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
 use crate::markdown::schema::blocks::block_starts::details_markup_end;
 use crate::markdown::shared::markdown_fences::FenceTracker;
@@ -66,10 +68,41 @@ fn is_details_markup_line(line: &str) -> bool {
 /// toggle claimed, so the parser reads the line as text.
 fn escape_details_markup(line: &str) -> String {
     if is_details_markup_line(line) {
-        line.replace('<', &DETAILS_LT_TOKEN)
+        hide_details_lt(line)
     } else {
         line.to_owned()
     }
+}
+
+/// `hideDetailsLt`: `markup` with every `<` hidden behind the token.
+///
+/// The writer spells a tag the editor handles, in text, with its `<` escaped
+/// (`\<b>x\</b>`), so a `<summary>` line that holds one is written that way.
+/// The backslash is the escape here as it is in a paragraph: no part of the
+/// text, so it goes with the `<` it escapes, and a bare tag and its escaped
+/// spelling are the same characters. Read as text, the backslash would be
+/// escaped again on every save.
+fn hide_details_lt(markup: &str) -> String {
+    let escaped: HashSet<usize> = if markup.contains("\\<") {
+        scan(markup, true)
+            .into_iter()
+            .filter_map(|span| span.escaped.then_some(span.start))
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    let mut out = String::with_capacity(markup.len());
+    for (at, c) in markup.chars().enumerate() {
+        if c != '<' {
+            out.push(c);
+            continue;
+        }
+        if escaped.contains(&at) {
+            out.pop();
+        }
+        out.push_str(&DETAILS_LT_TOKEN);
+    }
+    out
 }
 
 /// `restoreDetailsMarkup`: put back every `<` that `escapeDetailsMarkup` hid.
@@ -124,7 +157,7 @@ pub fn escape_prefixed_details_markup(markdown: &str) -> String {
             };
             let (head, rest) = line.split_at(prefix);
             let (markup, tail) = rest.split_at(markup);
-            format!("{head}{}{tail}", markup.replace('<', &DETAILS_LT_TOKEN))
+            format!("{head}{}{tail}", hide_details_lt(markup))
         })
         .collect::<Vec<_>>()
         .join("\n")

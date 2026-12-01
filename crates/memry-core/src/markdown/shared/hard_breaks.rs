@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use crate::markdown::frontmatter::js::{is_js_whitespace, js_trim};
 use crate::markdown::shared::empty_lines::{JS_WS, split_by_code_fences};
+use crate::markdown::shared::markdown_code::LegacyReading;
 use crate::markdown::shared::mask_word::mask_word;
 
 /// `MEMRYHBK<word>`: the token carries the mask word, so no text an author
@@ -23,6 +24,18 @@ pub struct MaskedHardBreaks {
 }
 
 /// `[^\S\n]`: whitespace other than a newline.
+/// `isBackslashEscaped`: whether an odd run of backslashes stands before the
+/// byte at `at`, so `\<br>` is the text `<br>` and `\\<br>` a backslash and a break.
+pub fn is_backslash_escaped(text: &str, at: usize) -> bool {
+    text.as_bytes()[..at]
+        .iter()
+        .rev()
+        .take_while(|b| **b == b'\\')
+        .count()
+        % 2
+        == 1
+}
+
 fn is_blank(c: char) -> bool {
     c != '\n' && is_js_whitespace(c)
 }
@@ -58,7 +71,7 @@ fn ends_with_br_tag(text: &str) -> bool {
 
 /// `HTML_BREAK_MID_LINE`: an author's `<br>` with more text after it on the same
 /// line. Calls `on_tag` for each and replaces it with what that returns.
-fn replace_mid_line_breaks(line: &str, on_tag: &mut dyn FnMut(&str) -> String) -> String {
+fn replace_mid_line_breaks(line: &str, on_tag: &mut dyn FnMut(&str, usize) -> String) -> String {
     let mut out = String::new();
     let mut last = 0;
     let mut from = 0;
@@ -86,7 +99,7 @@ fn replace_mid_line_breaks(line: &str, on_tag: &mut dyn FnMut(&str) -> String) -
             continue;
         }
         out.push_str(&line[last..at]);
-        out.push_str(&on_tag(&line[at..end]));
+        out.push_str(&on_tag(&line[at..end], at));
         last = end;
         from = end;
     }
@@ -253,7 +266,7 @@ fn has_inline_span_syntax(text: &str) -> bool {
 
 /// Mark every hard line break in `markdown` so it survives the parse. Code
 /// fences are skipped; a raw `<pre>` block is not.
-pub fn mask_hard_breaks(markdown: &str) -> MaskedHardBreaks {
+pub fn mask_hard_breaks(markdown: &str, legacy: LegacyReading) -> MaskedHardBreaks {
     if markdown.is_empty() {
         return MaskedHardBreaks {
             markdown: String::new(),
@@ -266,7 +279,7 @@ pub fn mask_hard_breaks(markdown: &str) -> MaskedHardBreaks {
         if region.is_code {
             out.push_str(&region.text);
         } else {
-            out.push_str(&mask_prose_hard_breaks(&region.text, &mut breaks));
+            out.push_str(&mask_prose_hard_breaks(&region.text, &mut breaks, legacy));
         }
     }
     MaskedHardBreaks {
@@ -281,7 +294,7 @@ fn contains_br(text: &str) -> bool {
         .any(|w| w.eq_ignore_ascii_case(b"<br"))
 }
 
-fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>) -> String {
+fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>, legacy: LegacyReading) -> String {
     let has_br = contains_br(text);
     if !has_br
         && !text.contains("  ")
@@ -332,7 +345,12 @@ fn mask_prose_hard_breaks(text: &str, breaks: &mut Vec<String>) -> String {
         // Link and image URLs never reach the unmask, so a line with any link
         // syntax keeps its tags as they were rather than risk a token in the file.
         if has_br && !in_other_block && !has_link_syntax(&line) {
-            lines[index] = replace_mid_line_breaks(&line, &mut |tag| {
+            // `\<br>` is the text `<br>` (`raw-html.ts`), no break to mark;
+            // builds before raw HTML stayed text read a break there.
+            lines[index] = replace_mid_line_breaks(&line, &mut |tag, at| {
+                if !legacy.html && is_backslash_escaped(&line, at) {
+                    return tag.to_owned();
+                }
                 breaks.push(String::new());
                 format!("{}{};{tag}", *HARD_BREAK_TOKEN_PREFIX, breaks.len() - 1)
             });
@@ -542,6 +560,16 @@ pub fn restore_hard_break_spelling(text: &str, breaks: &[String]) -> String {
                 .unwrap_or_default()
         })
         .into_owned()
+}
+
+/// `dropHardBreakTokens`: `text` with every token deleted, for a string no
+/// break is part of: a link's address, which the parser reads up to its first
+/// whitespace, so the token for `[a](u  \nv)`'s two spaces is not part of it.
+pub fn drop_hard_break_tokens(text: &str) -> String {
+    if !text.contains(HARD_BREAK_TOKEN_PREFIX.as_str()) {
+        return text.to_owned();
+    }
+    HARD_BREAK_TOKEN.replace_all(text, "").into_owned()
 }
 
 /// True when the text still carries a token, so callers can skip the walk.

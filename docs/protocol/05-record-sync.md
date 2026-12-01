@@ -1425,7 +1425,7 @@ advance (`crates/memry-core/src/sync/hardening/manifest.rs:167-172`). The
 local-only direction needs every row, so data migration 0040's triggers delete
 the watermark whenever a row other than `task_activity` leaves the outbox or
 `sync_items`
-(`crates/memry-core/src/storage/migrations/data/0040_manifest_watermark.sql:14`, `:20`).
+(`crates/memry-core/src/storage/migrations/data/0041_manifest_watermark.sql:14`, `:20`).
 A check replaces the watermark with its own token first and writes the next one
 only after the rows it pulled committed and only while its token is still
 there, so a crash or a failed check leaves no watermark

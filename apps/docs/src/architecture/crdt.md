@@ -277,7 +277,9 @@ fail cleanly — it throws outside the promise chain or hangs its callbacks — 
 the probe captures both. If the probe fails, the provider degrades to
 **in-memory mode**: notes still load from vault markdown and write back to
 disk, and the editor keeps working; only CRDT history persistence across
-restarts is lost for that session. A mid-session load failure for a single doc
+restarts is lost for that session. A probe that only timed out keeps waiting,
+and the session switches to the store if it answers
+([A store that answers late](#a-store-that-answers-late)). A mid-session load failure for a single doc
 falls back to seeding from the vault file instead of blocking the note from
 opening.
 
@@ -402,6 +404,31 @@ owed pull. The pull that later merges the body, or a pull that proves the
 server holds nothing, ends the wait, and the editor binds. A reconnect retries
 the merge of every waiting editor document (`resumeWaitingEditorDocs`), which
 is how any other note the server never saw seeds after an offline open.
+
+A launch restores its tabs while the sync runtime still starts, so an editor
+open can arrive before the runtime wires its merge (`setRemoteMerge`). In
+in-memory mode that open waits as well, with `merging` (#2536). Nothing is known
+yet of the server body, and a seed from the vault file at that point lands
+beside the server body that the first pull merges later. The editor then
+deletes one of the two roots, and which one survives depends on Yjs client-id
+order: typing was lost, or the next launch with a store wrote an empty file and
+orphaned the note's comments. The runtime ends the wait when its start ends.
+A start that wires the merge merges every waiting document before its first
+full sync (`resumeWaitingEditorDocs`), and the rules above decide the seed. A
+start that settles that this install does not sync seeds them from the file
+(`settleUnwiredEditorDocs`). That covers no session, an unconfirmed recovery
+phrase, no paid plan, a vault held for another account, and the sandbox vault.
+A start that fails, for example on a vault key it cannot read or an account it
+cannot reach, leaves them waiting with `stuck`. The editor then shows the file
+read-only until a later start wires the merge. Each start first clears the
+previous start's verdict (`resetSyncDecision`) and failure
+(`clearSyncStartFailure`). A stale verdict never seeds, and an editor that
+opens during a retry start waits for it instead of reporting the earlier
+failure.
+With no store, only `crdt:open-doc` seeds an editor's document. The handshake
+opens it without a seed, and a main-process open of a closed note (a seeded
+push, a search portal) goes through `openWithBody`, which merges first. With a
+store none of this applies: the store holds the body.
 
 The CRDT pull (`applyCrdtIncrementals` and `applyCrdtBatch`) seeds a note from its
 vault file only when the server answered with no snapshot and no updates for
@@ -602,12 +629,86 @@ before loading it), whether the store path is plain ASCII, and on a
 directory, which shows how far its open got. The local log line also carries
 the tail of LevelDB's own `LOG` from that directory, paths stripped.
 
-There is deliberately no bounded retry of a failed store open within a session.
+There is deliberately no bounded retry of a failed preflight within a session.
 The failure it guards against is a native abort in the binding, which in the
 field is deterministic per machine rather than transient, and every retry costs
 a multi-second child process on the launch path. The one transient-shaped cause
 — a utility process that cannot boot — already gets its retry on the
 Chromium-free transport inside a single open.
+
+### A store that answers late
+
+A probe that times out is different. The preflight passed, so the binding
+loads and the store opens; the disk was only slow. A Windows user's probe timed
+out twice at 15 seconds on launches where the vault watcher alone took 22
+seconds, and each of those sessions then ran in memory to its end.
+
+So a probe that times out keeps running in the background
+(`LateCrdtStore` in `crdt-persistence.ts`), on the same LevelDB handle, while
+the session starts in memory. No second handle opens on the directory while the
+first one holds its lock. When the round trip fails in-band after the timeout,
+for example on a lock another handle holds, the handle is closed and a new one
+retries after 15 seconds, then 1 minute, then 4 minutes. A round trip that
+never settles ends the wait ten minutes after the open, and a vault close, a
+vault switch, a sign-out and a quit cancel it and close its handle before the
+provider is gone. A give-up logs `CRDT store did not answer; the session stays
+in memory`. A failed preflight, and a probe that fails before its timeout, are
+never retried.
+
+When the store answers, the provider switches the live session to it without a
+restart (`CrdtProvider.adoptLateStore`). Every note the session holds a doc of,
+open or closed since the open, takes these steps in order:
+
+1. Its whole state is written into the store and read back. A write the read
+   lacks fails the switch, since y-leveldb resolves a store call that failed.
+2. The store's state is applied to the live doc. The doc then holds what an
+   open with the store would have loaded, beside what the session wrote. The
+   editors get the change like any update. The server is not owed it again, and
+   it adds no snapshot debt, because a load from the store owes neither.
+3. Once every doc took 1 and 2, the store is attached in one synchronous step.
+   That step also stores what each doc took after its write, while nothing
+   stored its updates.
+
+Until step 3 the session runs in memory exactly as before, and nothing else
+writes to the store. Opens and closes in flight finish before step 3, and a doc
+opened or closed meanwhile takes steps 1 and 2 too, so no doc is ever attached
+without its write. The log then says `CRDT store opened late; the session now
+persists`, with the time since the open.
+
+A doc this session seeded from the vault file shares no Yjs items with the
+store's copy of the same body. Merging the two would show the body twice
+(#2536). So when the live body is not empty, the store holds state, and no Yjs
+client wrote to both, step 1 clears the store's copy first, and the session's
+doc becomes the note's history. The session showed that doc and wrote it to
+the file. What the cleared copy held beyond the file it was seeded from (an
+edit stored right before a crash that the file never got) is lost. The note ids
+are listed in the switch's log line. A doc that merged the server's body shares
+that body's clients with the store, and merges.
+
+What the in-memory session left behind takes its store-mode meaning:
+
+- A doc closed before the switch is the last state its file was written from.
+  The provider keeps it until the switch stores it, so the file's baseline
+  names bytes the store holds, and the next open reads the doc from the store.
+- A note purged before the switch is cleared from the store at the switch.
+- A doc that still waits for its server body (`awaitingMerge`) ends its wait
+  when the store held a body for it, and its editors bind (`crdt:doc-loaded`).
+  A doc the store held nothing for keeps waiting. An open never seeds it,
+  and the wait ends as it does with no store (`resumeWaitingEditorDocs`).
+- The store's identity (`storeId`) changes from none to a new id, which drops
+  the sweep's in-memory watermarks. The store epoch is reconciled before the
+  switch. The compactions a detached provider owed are read at the switch when
+  the sync runtime is wired, or once it is.
+- The consecutive-in-memory-launch streak resets, because this launch has a
+  store. `crdt:get-health` reads the live provider and reports it persistent.
+- Snapshot claims (`unvouchedNotes`) keep their meaning: a doc seeded or
+  created in memory still claims nothing until a whole-body pull merges.
+  Owed file bodies stay in their durable table, and the store-mode pull takes
+  them. Change-feed bodies the session owed as pulls stay owed.
+
+The test hook `MEMRY_TEST_CRDT_PROBE_DELAY_MS`, honoured only under
+`NODE_ENV=test`, holds every probe round trip for that long. The end-to-end
+test `crdt-store-late-open.e2e.ts` uses it to reproduce the slow store.
 
 ## Why the Main Process Owns Y.Docs
 
@@ -761,7 +862,9 @@ that can open a doc attributes it to the sender window — `crdt:open-doc` and t
 creates the doc: `crdt:open-doc` may have been skipped or failed, or a provider reset
 during a vault switch may have dropped the entry in between. A doc opened without a window
 would count as inactive while an editor was typing into it, and an update that arrives
-after its entry is gone is dropped rather than applied.
+after its entry is gone is dropped rather than applied. With no store the handshake opens
+the doc without a seed. The rebind's `crdt:open-doc` merges the server body first, and the
+renderer's own doc reaches main through the handshake's second step.
 
 The same rule governs the provider's own short-lived opens. The batched snapshot push, the
 full-state read and vault seeding each open a doc for themselves and close it when done,
@@ -993,6 +1096,25 @@ is described in [Vault Files (Tauri)](/architecture/vault-files).
   reads the mark as a pending hash that never matches a file and judges the file by
   `content_hash` alone, which equals the written file. It never takes that file in, and
   its next write-back writes its stored doc over bytes the store lacked.
+- **A session with no store marks every file it writes** — in in-memory mode the store
+  holds none of the session's edits (`holdsDoc` answers false), so each write-back
+  marks its file unstored, and nothing waits for a store that will not answer. The
+  next launch with the store loads an older doc. The edits are in the file, in the
+  outbox until pushed, and on the server once pushed, but not in the store. At open the
+  doc first applies the note's queued outbox updates (`applyQueuedUpdates`), which the
+  outbox still sends once. If the doc then lacks the file's text and the server may
+  hold it as Yjs items, taking the file in now would add that text a second time on
+  every device. So the file is owed (`crdt-owed-file-body`, so no write-back writes over
+  it), the note owes a durable whole-body pull (`unstored_file`), and the doc waits
+  (`awaitingMerge`). The editor shows its loading state, or the vault file read-only
+  while offline or stuck (#5290): the stored body lacks the newest text, and an edit
+  typed into it would be overwritten when the file is taken. After a complete merge,
+  `takeFileAfterMerge` decides the file against the merged doc: a merged doc that
+  covers the file clears the debt, and one that lacks part of it (a push that never
+  landed) takes the file in once and keeps the merged doc as a version. A main-process
+  body writer (`feedExternalEditToCrdt`) does not feed a waiting doc, and owes its body
+  the same way. A note the server never held, a local-only note, and
+  an install that does not sync take the file in at open (`waitsForRemoteBody`).
 - **A quit flushes write-backs first, not last** — the provider is destroyed at the _end_
   of the shutdown chain, so relying on `destroy()` alone meant a slow teardown step could
   spend the whole shutdown budget and the forced exit would kill the process with the
@@ -1267,6 +1389,18 @@ is described in [Vault Files (Tauri)](/architecture/vault-files).
   final-newline handling saves none. The record is dropped when the note is purged or the
   vault closes. A failed save never blocks the write. Versions are pruned to the newest 50
   per note.
+- **A pass never writes a forked body** (`crdt-root-guard.ts`, #2536). A BlockNote body is
+  one root `blockGroup`. A pass keeps the file and logs an error in two cases: the doc holds
+  more than one live root, or the pass would write an empty body over a file with text and
+  the doc's root is new. The serializer writes only the first root, so a forked doc would
+  drop the other root's text. A new root is one the doc held neither when it was opened and
+  ready (loaded, seeded, or merged after a wait) nor at this module's last write. An editor
+  given a fresh, empty root after the note's root was deleted would otherwise empty the
+  file. A user who clears a note keeps its root, and the body replace keeps it too
+  (`replaceKeepingUnchangedBlocks`), so those writes go ahead. The error names the note,
+  its live root count and both word counts. It is logged once per note and root state.
+  Nothing is repaired: the file stays as it is until a doc with one root writes it.
+  Journals follow the same rule.
 
 While a write-back is queued or mid-write the `.md` file is knowingly behind the Y.Doc, so
 markdown-as-truth readers (task checkbox reconciliation) stand down for that window. Search
@@ -2190,22 +2324,42 @@ into embeds when the note opens (`normalizeYoutubeImages`, called from `use-edit
 This is byte-neutral: the embed writes the same line the image did.
 
 Some inline nodes have no `parse` rule that could recognise their markdown form, because
-that form is ordinary text: `[[wiki link]]`, a table cell's `[ ]` and a date pill's
-`((date:…))` all reach the shared doc as plain text runs. Hash tags are the exception that
+that form is ordinary text: `[[wiki link]]` and a table cell's `[ ]` both reach the shared
+doc as plain text runs. Hash tags are the exception that
 stays text, because they need the note's tag list and colour map, which only the editor has.
 The renderer promotes the rest back into nodes when the note opens (`use-editor-sync.ts`).
 Every promoter has to be idempotent: the promoted node serialises back to the exact token
 it was built from, so the second open writes no CRDT update at all.
 
-A link mention's `((mention:…))` is promoted by main instead, when it builds the doc from
-markdown (`prepareFragmentSeed` in `blocknote-converter.ts`, which both the first seed and
-every external edit, restore and file-watcher feed go through). Promoting in each editor is
-not merge-safe. Two devices that open the same seeded note before they sync each replace the
-same text with their own node, and Yjs keeps both: every mention shows up twice (#3871). Main
-promotes every token the parser accepts, including tokens an older build wrote with
-`_ * ! ~ '` raw (#4478). The node writes those re-encoded, so the source record is what keeps
-the file's bytes: they stay until the paragraph holding the token is edited, or until the doc
-has no record. The renderer still promotes tokens in a doc an older build seeded.
+A link mention's `((mention:…))` and a date pill's `((date:…))` are promoted by main
+instead, when it builds the doc from markdown (`prepareFragmentSeed` in
+`blocknote-converter.ts`, which both the first seed and every external edit, restore and
+file-watcher feed go through). Promoting in each editor is not merge-safe. Two devices that
+open the same seeded note before they sync each replace the same text with their own node,
+and Yjs keeps both: every mention and every date shows up twice (#3871). Promoting at the
+seed also puts the node in the doc a client without desktop's editor reads, so a date shows
+as a date there instead of its base64 payload. Main promotes every token the parser accepts,
+including link mentions an older build wrote with `_ * ! ~ '` raw (#4478) and dates in the
+base64url alphabet or salvageable from a pre-`remind` payload (#1845). The node writes those
+in today's spelling, so the source record is what keeps the file's bytes: they stay until
+the paragraph holding the token is edited, or until the doc has no record. A token in code,
+emphasis or a colour stays text, because the node carries no styles and would drop the
+delimiters on write-back (#4652). The renderer still promotes tokens in a doc an older build
+seeded, with the same functions (`normalizeLinkMentions` and `normalizeDateMentions` in
+`@memry/editor-schema/inline`).
+
+The Rust core's markdown seed, which builds the doc for a journal day or note made from a
+template, a filed inbox article and a paste on iOS, promotes the same tokens by the same rule
+(`crates/memry-core/src/crdt/markdown_seed/mentions.rs`). Where its port cannot tell what
+desktop would build, it keeps the line as literal text instead: a link whose host it does not
+normalize (an IPv4 shorthand, a punycode or non-ASCII host, a `file` URL), a salvaged date that
+is not in ISO format, and a token inside a link address or an image. A note it keeps entirely as
+text, such as one holding CriticMarkup, keeps its tokens as text too. iOS also promotes the
+tokens a body already holds as text after each completed pull of a note's or journal day's body, as the renderer does on
+open (`promote_mention_tokens` in `crates/memry-core/src/domain/body_write.rs`), and asks for a
+sync when that changed the body. A body with nothing to promote is not written. So the #3871
+race remains for a body an older build seeded and for the tokens the core keeps as text, and it
+can now happen between desktop and iOS as well as between two desktops.
 
 The token carries only the URL, so a mention built from it has a domain and no title or
 favicon. The editor fills those in from a link preview, on open and on every change, and

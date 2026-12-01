@@ -16,7 +16,7 @@
 //! (`protocol::auth::refresh_delay_ms`); whoever drives the timer calls
 //! `refresh` and the machine records the transition.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64_STANDARD;
@@ -46,62 +46,8 @@ use machine::state_name;
 use sign_out_marker::SignOutMarker;
 
 pub use identity::ensure_device_identity;
-pub use machine::transition;
+pub use machine::{AuthEvent, AuthState, transition};
 pub use oauth::{AuthProvider, ProviderSignInOutcome, WebSignInOutcome};
-
-/// Data-model §C.1, one variant per drawn state.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum AuthState {
-    SignedOut,
-    /// A code was requested. The email is carried so the shell can render
-    /// "we sent a code to …" without holding its own copy.
-    AwaitingOtp {
-        email: String,
-    },
-    AwaitingProviderToken {
-        provider: String,
-    },
-    /// A setup token is held and no device is registered yet.
-    SetupPending,
-    /// The setup token aged out. Recoverable **only** when a
-    /// `devicePublicKey` was committed at sign-in (chapter 02 §2.5).
-    SetupExpired,
-    Registered,
-    Refreshing,
-    SessionExpired,
-    /// Terminal until the user acts. Local vault content is removed **before**
-    /// this is shown, not after (data-model §C.1).
-    Revoked,
-}
-
-/// The events that drive it. One per labelled edge.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
-pub enum AuthEvent {
-    OtpRequested {
-        email: String,
-    },
-    ProviderSheetOpened {
-        provider: String,
-    },
-    SetupTokenIssued,
-    /// Cancelled, expired, or rejected: §C.1 draws one edge for all three.
-    SignInFailed,
-    DeviceRegistered,
-    SetupTokenExpired,
-    SetupTokenRenewed,
-    SetupNotRenewable,
-    RefreshStarted,
-    RefreshSucceeded,
-    RefreshRefused,
-    DeviceRevoked,
-    SignedOutByUser,
-    /// The process restarted and the secure store still holds a refresh token
-    /// (spec-defect 121). **Appended last**, so every variant that existed
-    /// before keeps its discriminant and its meaning: nothing that used to be
-    /// `SignedOutByUser` is now this, and a shell built against the previous
-    /// binding still lifts every value it could lift before.
-    SessionRestored,
-}
 
 /// What `POST /auth/devices` needs that only the shell knows.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -208,7 +154,24 @@ impl AuthSession {
     }
 
     fn state_now(&self) -> AuthState {
-        self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.locked_state().clone()
+    }
+
+    /// The state, with a refusal the token manager latched applied first.
+    ///
+    /// Most refreshes are demand-driven: an ordinary call's 401 refreshes
+    /// inside the HTTP client (chapter 02 §2.10.1), which never passes through
+    /// [`Self::refresh`]. When that refresh ends the session, this applies the
+    /// same `RefreshRefused` edge, so the shell reads `SessionExpired` and asks
+    /// for a sign-in instead of showing a registered session no call can use.
+    fn locked_state(&self) -> MutexGuard<'_, AuthState> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if self.tokens.refresh_block_ms() == Some(0)
+            && let Some(next) = transition(&state, &AuthEvent::RefreshRefused)
+        {
+            *state = next;
+        }
+        state
     }
 
     /// The last sign-out marker file operation that failed (#4767), once, for the shell to log
@@ -228,7 +191,7 @@ impl AuthSession {
     /// Applies an edge, or reports that the call was not one. A new sign-in first deletes what
     /// a refused sign-out left ([`Self::forget_last_account`]).
     fn apply(&self, event: AuthEvent, action: &str) -> Result<AuthState, AuthError> {
-        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.locked_state();
         match transition(&state, &event) {
             Some(next) => {
                 if matches!(

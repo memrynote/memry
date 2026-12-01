@@ -7,8 +7,8 @@
 -- a note, canvas or home page id. Read and written only through
 -- `sync::attachments::store`.
 --
--- Additive only: four new tables and two indexes, no existing row touched, no
--- backfill. An existing install gains empty tables. An older build never reads
+-- Additive but for `attachment_download_failures` (below): four tables and two
+-- indexes, no other existing row touched, no backfill. An existing install gains empty tables. An older build never reads
 -- them. No foreign key: an owner can go while its rows stand. Never synced.
 CREATE TABLE IF NOT EXISTS attachment_upload_queue (
   id         TEXT PRIMARY KEY NOT NULL,
@@ -22,6 +22,17 @@ CREATE TABLE IF NOT EXISTS attachment_upload_queue (
 
 CREATE UNIQUE INDEX IF NOT EXISTS attachment_upload_queue_note_path
   ON attachment_upload_queue (note_id, disk_path);
+
+-- `attachment_download_failures` is rebuilt, not created (#5917). main's data
+-- 0019 gave the same name to a table keyed by `attachment_id` alone, and every
+-- file that reaches this migration under this numbering ran 0019 first: a
+-- fresh file, and an iOS file main took to 19 or past it. Its rows are retry
+-- throttles, so dropping them costs one extra download attempt per
+-- attachment, never user data. One owner reads and writes the table from here
+-- on (`sync::attachments::store::download_failures`). A file an earlier
+-- feat/tauri-v2 build took past this migration already holds this shape and
+-- never runs it again (`legacy_numbering`).
+DROP TABLE IF EXISTS attachment_download_failures;
 
 CREATE TABLE IF NOT EXISTS attachment_download_failures (
   id              TEXT PRIMARY KEY NOT NULL,
