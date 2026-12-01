@@ -4,12 +4,15 @@ import XCTest
 @testable import Memry
 
 // #4938 (VERIFY-6183). One reconcile over every running event's activity
-// (none, pending, shown, ended) and every next event (none, before its lead
+// (none, pending, shown, ended, an older event's ended, ended and then
+// edited) and every next event (none, before its lead
 // time, past it, moved later or deleted after a hand-over), in the
 // foreground, with requests refused or in the headless pass. It never ends an
 // activity it cannot replace, never keeps one of an event gone from today,
 // and in the foreground with every request taken it leaves the right ones
-// and is stable.
+// and is stable. No event whose activity the system ended, and that still
+// shows it, gets a new one; an edited one's stale activity ends and it gets an
+// up-to-date one, since a later reconcile no longer sees the stale one.
 
 private final class Today: @unchecked Sendable {
     var value = EventActivityToday.none
@@ -85,6 +88,13 @@ final class EventActivityStateTableTests: XCTestCase {
 
     private var cases: [Case] {
         let running = event("r", -20)
+        let older = event("o", -50)
+        // The running event edited after the system ended its activity.
+        var renamed = running, recoloured = running, moved = running, hidden = running
+        renamed.state.title = "Renamed"
+        recoloured.state.colorHex = "#ff0000"
+        moved.state.endAt = now.addingTimeInterval(90 * 60)
+        hidden.state.title = "Event"
         let early = event("n", 10)
         let later = event("n", 30)
         let nexts = [
@@ -106,7 +116,12 @@ final class EventActivityStateTableTests: XCTestCase {
             row("running, none", [running], nil, []),
             row("running, pending", [running], nil, [record("r", running, .pending)]),
             row("running, shown", [running], nil, [record("r", running, .shown)]),
-            row("running, ended", [running], nil, [record("r", running, .ended)])
+            row("running, ended", [running], nil, [record("r", running, .ended)]),
+            row("older ended, latest none", [older, running], nil, [record("o", older, .ended)]),
+            row("ended, renamed", [renamed], nil, [record("r", running, .ended)]),
+            row("ended, recoloured", [recoloured], nil, [record("r", running, .ended)]),
+            row("ended, end moved", [moved], nil, [record("r", running, .ended)]),
+            row("ended, content off", [hidden], nil, [record("r", running, .ended)])
         ]
         return runs.flatMap { run in
             nexts.map { next in
@@ -129,6 +144,14 @@ final class EventActivityStateTableTests: XCTestCase {
                 today.value = test.today
                 await reconciler(mayRequest: mode != .headless).request().value
                 check(test, mode, before: test.live, after: center.live)
+                let events = test.today.running + [test.today.next].compactMap(\.self)
+                let endedEvents = test.live.filter { record in
+                    record.phase == .ended && events.contains(where: record.event.matches)
+                }.map(\.event.attributes)
+                XCTAssertFalse(
+                    center.requests.contains { endedEvents.contains($0.event.attributes) },
+                    "\(test.name) [\(mode)]: an event whose activity the system ended gets a new one"
+                )
                 guard mode == .foreground else { continue }
                 let changes = { self.center.requests.count + self.center.ended.count + self.center.updates.count }
                 let made = changes()
@@ -143,8 +166,12 @@ final class EventActivityStateTableTests: XCTestCase {
         let events = test.today.running + [test.today.next].compactMap(\.self)
         let isToday = { (record: EventActivityRecord) in events.contains { $0.attributes == record.event.attributes } }
         let started = { (event: EventActivityEvent) in event.state.startAt.addingTimeInterval(-self.lead) <= self.now }
+        // An ended activity of an edited event is stale and may end.
+        let current = { (record: EventActivityRecord) in
+            record.phase != .ended || events.contains(where: record.event.matches)
+        }
         let onScreen = { (record: EventActivityRecord) in
-            isToday(record) && (record.phase != .pending || started(record.event))
+            isToday(record) && current(record) && (record.phase != .pending || started(record.event))
         }
         let nextDue = test.today.next.map(started) ?? false
         let needed = !test.today.running.isEmpty || nextDue
@@ -153,6 +180,7 @@ final class EventActivityStateTableTests: XCTestCase {
             XCTAssertTrue(after.contains(where: onScreen), "\(name): an activity ended with none to replace it")
         }
         guard mode == .foreground else { return }
+        XCTAssertTrue(after.allSatisfy(current), "\(name): a stale ended activity stays")
         let cards = after.filter { $0.phase != .ended }
         XCTAssertEqual(Set(cards.map(\.event.attributes)).count, cards.count, "\(name): one activity per event")
         XCTAssertTrue(cards.allSatisfy { card in events.contains(where: card.event.matches) }, "\(name): not updated")
@@ -161,8 +189,14 @@ final class EventActivityStateTableTests: XCTestCase {
             XCTAssertTrue(ofNext.contains(where: onScreen), "\(name): the next event's activity is not shown")
             XCTAssertEqual(ofNext.count, cards.count, "\(name): the running event's activity outlives the hand-off")
         } else {
-            if !test.today.running.isEmpty {
-                XCTAssertTrue(after.contains(where: onScreen), "\(name): the running event shows nothing")
+            // The latest running event's activity, unless the system ended
+            // its own.
+            if let latest = test.today.running.max(by: { $0.state.startAt < $1.state.startAt }),
+               !before.contains(where: { $0.phase == .ended && $0.event.matches(latest) }) {
+                XCTAssertTrue(
+                    cards.contains { $0.event.attributes == latest.attributes && onScreen($0) },
+                    "\(name): the running event shows nothing"
+                )
             }
             if test.today.next != nil {
                 XCTAssertEqual(ofNext.map(\.phase), [.pending], "\(name): the next one is not scheduled for its lead")

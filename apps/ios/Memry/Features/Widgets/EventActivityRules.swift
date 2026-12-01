@@ -11,9 +11,11 @@ import Foundation
 // One activity at a time, but for the hand-over. While an event runs, its
 // activity stays shown, so its bar fills, and is updated when the event
 // changes, until the next event's lead time; with several running, the one
-// that started last keeps its activity. A running event with none (its
-// activity ended at a hand-over the next event's deletion or move undid) is
-// requested again at once. The next event's activity is requested before
+// that started last keeps its activity. With none, the one that started last
+// (its activity ended at a hand-over the next event's deletion or move undid)
+// is requested again at once, unless its own activity the system ended after
+// eight hours still shows it. One the event changed since is stale: it ends,
+// and the event gets an up-to-date one. The next event's activity is requested before
 // then, scheduled to start at that lead time with a higher relevance. The
 // running one ends at the first reconcile at or after the lead time, once the
 // next one is pending or shown, or right after the next request succeeds:
@@ -171,7 +173,8 @@ enum EventActivityRules {
         } else if !today.running.isEmpty {
             if let (event, record) = card {
                 keep(record, event)
-            } else if ended.isEmpty, let event = today.running.max(by: latest) {
+            } else if let event = today.running.max(by: latest),
+                      !ended.contains(where: { $0.event.attributes == event.attributes }) {
                 runningRequest = EventActivityRequest(event: event, start: now)
             }
             plan.wake = today.next.map(leadStart)
