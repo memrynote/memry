@@ -76,6 +76,13 @@ final class EditorSession {
     /// desktop's editor does (`textViewDidEndEditing`). `nil` on a page that
     /// cannot write tasks.
     @ObservationIgnored var convertTypedChecklist: ((String) async -> Void)?
+    /// Turns a checklist item into a task when the user asks: Convert to
+    /// task, or `/task`. `nil` on a page that cannot write tasks.
+    @ObservationIgnored var convertChecklist: ((String) async -> Void)?
+    /// Lines `/task` made with nothing typed on them yet. The text the user
+    /// types and leaves there becomes the task, whatever
+    /// `convertChecklistsToTasks` says, as desktop's draft task line does.
+    @ObservationIgnored var taskDrafts: Set<String> = []
     /// Opens a tag's notes, for a tap on a `#tag` in a block. `nil` leaves the
     /// tap to place the caret, as on a page with no stack to push onto.
     @ObservationIgnored var openTag: ((String) -> Void)?
@@ -1870,6 +1877,13 @@ final class EditorSession {
             await work(model)
             await self.didChange()
         }
+    }
+
+    /// Converts a checklist item, after any typing still in its row lands,
+    /// so the core converts the text on screen.
+    func convertToTask(_ blockId: String) {
+        guard let convert = convertChecklist else { return }
+        runBlockAction { _ in await convert(blockId) }
     }
 
     func dismissKeyboard() {

@@ -160,3 +160,27 @@ fn a_plain_checkbox_never_converts() {
     assert_eq!(fixture.convert_typed("c1"), None);
     assert_eq!(fixture.kind("c1"), "checkListItem");
 }
+
+/// Desktop's context menu converts any checkbox with text, `plain` included
+/// (`ContentArea.tsx`, `convertCheckboxToTask`); only the typing analyzer
+/// skips `plain`.
+#[test]
+fn a_plain_checkbox_converts_when_asked() {
+    let fixture = fixture();
+    fixture.checklist("c1", None, "Passport");
+    fixture.edit(BlockEdit::SetProp {
+        block_id: "c1".to_string(),
+        name: "plain".to_string(),
+        value: "true".to_string(),
+    });
+
+    let id = fixture
+        .tasks
+        .convert_checklist_item(fixture.note.clone(), "c1".to_string(), NOW.to_string())
+        .expect("the conversion")
+        .expect("a task");
+
+    let task = fixture.tasks.get(id).expect("the read").expect("the task");
+    assert_eq!(task.title, "Passport");
+    assert_eq!(fixture.kind("c1"), "taskBlock");
+}

@@ -34,12 +34,14 @@ struct SlashMenuConvertTests {
     /// row makes, each ending in a `didChange`. The session holds its field
     /// and model weakly, so the test holds them.
     private func pick(
-        _ id: String, query: String, after text: String, kind: String = "paragraph", changes: Int
-    ) async throws -> (edits: [BlockEdit], focus: String?) {
+        _ id: String, query: String, after text: String, kind: String = "paragraph", changes: Int,
+        convert: ((String) async -> Void)? = nil
+    ) async throws -> (edits: [BlockEdit], focus: String?, drafts: Set<String>) {
         let editor = RecordingEditor()
         let model = NoteEditorViewModel(noteId: "n1", editor: editor)
         let session = model.session
         session.model = model
+        session.convertChecklist = convert
         let typed = text + "/" + query
         let target = line(typed, kind: kind)
         session.blocks = { [target] }
@@ -62,7 +64,7 @@ struct SlashMenuConvertTests {
             session.choose(suggestion)
         }
         withExtendedLifetime((field, model)) {}
-        return (editor.all, session.pendingFocus)
+        return (editor.all, session.pendingFocus, session.taskDrafts)
     }
 
     private func inserted(_ edits: [BlockEdit]) -> [String] {
@@ -92,6 +94,7 @@ struct SlashMenuConvertTests {
             "paragraph", "heading", "heading_2", "heading_3", "bullet_list", "numbered_list",
             "check_list", "toggle_list", "quote", "callout", "code_block",
             "heading_4", "heading_5", "heading_6", "toggle_heading", "toggle_heading_2", "toggle_heading_3",
+            "task",
         ])
     }
 
@@ -218,5 +221,42 @@ struct SlashMenuConvertTests {
         let chosen = try await pick("quote", query: "quo", after: "", changes: 2)
         #expect(inserted(chosen.edits).isEmpty)
         #expect(chosen.edits.contains(.turnInto(blockId: "a", kind: "quote")))
+    }
+
+    @Test func aTaskRowTurnsTheLineThatHoldsTextIntoATask() async throws {
+        let converted = Mutex<[String]>([])
+        let chosen = try await pick("task", query: "task", after: "Call mom ", changes: 1) { id in
+            converted.withLock { $0.append(id) }
+        }
+        #expect(inserted(chosen.edits).isEmpty)
+        #expect(chosen.edits.contains(.turnInto(blockId: "a", kind: "checkListItem")))
+        #expect(chosen.edits.contains(.setProp(blockId: "a", name: "plain", value: "false")))
+        #expect(converted.withLock { $0 } == ["a"])
+        #expect(chosen.drafts.isEmpty)
+    }
+
+    @Test func aTaskRowOnAnEmptyLineWaitsForItsText() async throws {
+        let converted = Mutex<[String]>([])
+        let chosen = try await pick("task", query: "task", after: "", changes: 1) { id in
+            converted.withLock { $0.append(id) }
+        }
+        #expect(chosen.edits.contains(.turnInto(blockId: "a", kind: "checkListItem")))
+        #expect(converted.withLock { $0 }.isEmpty)
+        #expect(chosen.drafts == ["a"])
+        #expect(chosen.focus == "a")
+    }
+
+    @Test func onlyAPageThatWritesTasksOffersTheTaskRow() {
+        let model = NoteEditorViewModel(noteId: "n1", editor: RecordingEditor())
+        let session = model.session
+        let style = BlockText.Style(font: .systemFont(ofSize: 17), ink: .label, titleExists: nil)
+        let field = BlockField(block: line(""), session: session, style: style, alignment: .natural)
+        session.focusChanged(to: field)
+        let offered = { session.slashSuggestions(query: "task").contains { $0.id == "slash:task" } }
+
+        #expect(!offered())
+        session.convertChecklist = { _ in }
+        #expect(offered())
+        withExtendedLifetime((field, model)) {}
     }
 }

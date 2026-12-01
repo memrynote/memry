@@ -232,7 +232,7 @@ struct NoteTaskBridge {
     /// Opens a task in the Tasks tab.
     var open: ((String) -> Void)?
     /// Turns a checklist item into a task, by block id.
-    var convert: ((String) -> Void)?
+    var convert: ((String) async -> Void)?
     /// Turns a checklist item the user typed and left into a task, when
     /// desktop's editor would, by block id.
     var convertTyped: ((String) async -> Void)?
@@ -271,9 +271,7 @@ extension NoteTaskBridge {
                 }
             }
             bridge.convert = { blockId in
-                Task { @MainActor in
-                    if await tasks.convert(blockId: blockId) != nil { await didChange() }
-                }
+                if await tasks.convert(blockId: blockId) != nil { await didChange() }
             }
             bridge.convertTyped = { blockId in
                 if await tasks.convertTyped(blockId: blockId) { await didChange() }

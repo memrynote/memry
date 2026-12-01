@@ -451,7 +451,8 @@ impl Tasks {
     /// in the resolved project (a parent task line's, else the note's, else the
     /// default, else the Inbox), then rewrites the line into a task block.
     /// Returns the new task's id, or `nil` when the block is not a convertible
-    /// checkbox.
+    /// checkbox. A plain checkbox converts here, as desktop's context menu
+    /// converts it.
     pub fn convert_checklist_item(
         &self,
         note_id: String,
@@ -461,18 +462,13 @@ impl Tasks {
         let failed = |error: crate::crdt::errors::CrdtError| StorageError::Failed {
             what: error.to_string(),
         };
-        let candidate = self
-            .db
-            .call_blocking({
-                let note_id = note_id.clone();
-                move |conn| {
-                    Ok(note_tasks::read_conversion_candidates(conn, &note_id)
-                        .map_err(failed)?
-                        .unwrap_or_default())
-                }
-            })?
-            .into_iter()
-            .find(|candidate| candidate.block_id == block_id);
+        let candidate = self.db.call_blocking({
+            let note_id = note_id.clone();
+            let block_id = block_id.clone();
+            move |conn| {
+                note_tasks::read_checklist_conversion(conn, &note_id, &block_id).map_err(failed)
+            }
+        })?;
         let Some(candidate) = candidate else {
             return Ok(None);
         };
@@ -566,16 +562,15 @@ impl Tasks {
             move |conn| {
                 let off = settings::read(conn, "editor.convertChecklistsToTasks")?
                     == Some(serde_json::Value::Bool(false));
-                if !off {
-                    return Ok(true);
-                }
+                // The analyzer's own candidates: a plain checkbox never
+                // converts as it is typed, only when asked.
                 let candidates = note_tasks::read_conversion_candidates(conn, &note_id)
                     .map_err(|error| StorageError::Failed {
                         what: error.to_string(),
                     })?
                     .unwrap_or_default();
                 Ok(candidates.iter().any(|candidate| {
-                    candidate.block_id == block_id && candidate.parent_task_id.is_some()
+                    candidate.block_id == block_id && (!off || candidate.parent_task_id.is_some())
                 }))
             }
         })?;
