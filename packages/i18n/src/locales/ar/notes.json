@@ -601,12 +601,28 @@
       "duplicate": "إنشاء نسخة",
       "insertTemplate": "إدراج قالب…",
       "moveTo": "نقل إلى…",
+      "moveToJournalDay": "نقل إلى يوم في اليوميات…",
+      "cancelItem": "إلغاء العنصر",
+      "restoreItem": "استعادة العنصر",
+      "canceledItem": "ملغى",
+      "movedAsCopy": "تغيّرت الكتلة أثناء نقلها، لذا أصبحت في المكانين الآن.",
       "delete": "حذف",
       "comment": "تعليق",
       "moveDialog": {
         "title": "نقل الكتلة إلى ملاحظة",
         "searchPlaceholder": "البحث في الملاحظات…",
         "noResults": "لا توجد ملاحظات مطابقة",
+        "failed": "تعذّر نقل الكتلة"
+      },
+      "moveToJournal": {
+        "title": "نقل إلى يوم في اليوميات",
+        "today": "اليوم",
+        "tomorrow": "غدًا",
+        "nextWeek": "الأسبوع القادم",
+        "calendarLabel": "اختر يومًا",
+        "confirm": "نقل",
+        "alreadyHere": "الكتلة موجودة بالفعل في هذا اليوم.",
+        "moved": "نُقلت إلى {day}",
         "failed": "تعذّر نقل الكتلة"
       }
     },

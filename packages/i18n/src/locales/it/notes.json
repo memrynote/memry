@@ -601,12 +601,28 @@
       "duplicate": "Duplica",
       "insertTemplate": "Inserisci modello…",
       "moveTo": "Sposta in…",
+      "moveToJournalDay": "Sposta in un giorno del diario…",
+      "cancelItem": "Annulla elemento",
+      "restoreItem": "Ripristina elemento",
+      "canceledItem": "Annullato",
+      "movedAsCopy": "Il blocco è cambiato durante lo spostamento, quindi ora si trova in entrambi i posti.",
       "delete": "Elimina",
       "comment": "Commenta",
       "moveDialog": {
         "title": "Sposta il blocco in una nota",
         "searchPlaceholder": "Cerca note…",
         "noResults": "Nessuna nota corrispondente",
+        "failed": "Impossibile spostare il blocco"
+      },
+      "moveToJournal": {
+        "title": "Sposta in un giorno del diario",
+        "today": "Oggi",
+        "tomorrow": "Domani",
+        "nextWeek": "Settimana prossima",
+        "calendarLabel": "Scegli un giorno",
+        "confirm": "Sposta",
+        "alreadyHere": "Il blocco è già in questo giorno.",
+        "moved": "Spostato a {day}",
         "failed": "Impossibile spostare il blocco"
       }
     },

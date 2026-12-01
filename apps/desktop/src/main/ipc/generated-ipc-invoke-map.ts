@@ -308,6 +308,7 @@ export interface MainIpcInvokeHandlers {
   "notes:add-property-option": (...args: [{ propertyName: string; option: { value: string; color: string; }; }]) => Awaited<Promise<{ success: boolean; }>>
   "notes:add-status-option": (...args: [{ propertyName: string; categoryKey: "todo" | "in_progress" | "done"; option: { value: string; color: string; }; }]) => Awaited<Promise<{ success: boolean; }>>
   "notes:append-blocks": (...args: [{ sourceNoteId: string; targetNoteId: string; markdown: string; }]) => Awaited<Promise<{ targetPath: string; success: true; }> | { success: false; error: string }>
+  "notes:append-blocks-to-journal": (...args: [{ sourceNoteId: string; date: string; markdown: string; seed?: { content: string; tags?: string[] | undefined; properties?: Record<string, unknown> | undefined; } | undefined; }]) => Awaited<Promise<{ entryId: string; success: true; }> | { success: false; error: string }>
   "notes:apply-template": (...args: [{ noteId: string; templateId: string; mode: "full" | "body"; plainChecklists?: boolean | undefined; }]) => Awaited<Promise<{ success: true; note: Note; }> | { success: false; error: string }>
   "notes:attachment-open-external": (...args: [{ noteId: string; url: string; }]) => Awaited<Promise<void>>
   "notes:attachment-rename": (...args: [{ noteId: string; url: string; newName: string; }]) => Awaited<Promise<AttachmentRenameResult>>

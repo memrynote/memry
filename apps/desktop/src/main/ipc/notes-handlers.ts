@@ -25,6 +25,7 @@ import {
   NoteAliasEditSchema,
   NoteLinkMentionSchema,
   NoteAppendBlocksSchema,
+  NoteAppendBlocksToJournalSchema,
   NoteCarriedTasksSchema,
   NoteSimilarRequestSchema,
   NoteClusterRequestSchema,
@@ -114,6 +115,7 @@ import { applyTemplateToNote } from '../notes/apply-template'
 import { editNoteAliasesCommand } from '../notes/note-aliases'
 import { getUnlinkedMentions, linkUnlinkedMentionInSource } from '../vault/unlinked-mentions'
 import { appendBlocksToNote } from '../vault/append-blocks'
+import { appendBlocksToJournalDay } from '../journal/append-blocks'
 import { getCarriedTaskIds } from '../tasks/note-carried-tasks'
 import { getAllSupportedExtensions } from '@memry/shared/file-types'
 import { saveAttachment, deleteAttachment, listNoteAttachments } from '../vault/attachments'
@@ -436,6 +438,25 @@ export function registerNotesHandlers(): void {
       return { success: true as const, ...result }
     },
     'errors:note.appendBlocksFailed'
+  )
+
+  // notes:append-blocks-to-journal - Append markdown to the end of a journal
+  // day, creating the day. The target half of "Move to journal day"; the
+  // renderer removes the block from the source editor only after this resolves.
+  registerCommand(
+    NotesChannels.invoke.APPEND_BLOCKS_TO_JOURNAL,
+    NoteAppendBlocksToJournalSchema,
+    async (input) => {
+      const result = await appendBlocksToJournalDay(input)
+      trackMainEvent('note_updated', {
+        surface: 'journal',
+        action: 'blocks_appended',
+        objectType: 'journal',
+        result: 'success'
+      })
+      return { success: true as const, ...result }
+    },
+    'errors:note.appendToJournalFailed'
   )
 
   // notes:rename - Rename a note
