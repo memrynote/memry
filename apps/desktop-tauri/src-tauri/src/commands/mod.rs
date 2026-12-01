@@ -61,6 +61,7 @@ pub mod portals;
 pub mod project_capture;
 pub mod properties;
 pub mod property_definitions;
+pub mod quick_capture;
 pub mod readwise;
 pub mod recents;
 pub mod reminders;

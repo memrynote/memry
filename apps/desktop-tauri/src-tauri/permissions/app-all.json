@@ -338,6 +338,8 @@
           "properties_rename",
           "properties_resolve_refs",
           "properties_set",
+          "quick_capture_open_settings",
+          "quick_capture_resize",
           "recents_list",
           "recents_record",
           "reminder_bulk_dismiss",

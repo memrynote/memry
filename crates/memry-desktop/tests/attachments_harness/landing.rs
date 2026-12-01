@@ -27,18 +27,18 @@ use memry_desktop::sync::events::SyncEvent;
 use super::service::{Network, recorded, start, sync_told, until};
 use super::{Device, MIB, Server, VAULT_ID, content};
 
-const NOTE: &str = "scan-1";
-/// Where B's vault tier keeps the note's file.
-const PATH: &str = "Scans/scan.pdf";
+pub(super) const NOTE: &str = "scan-1";
+/// Where a device's vault tier keeps the note's file.
+pub(super) const PATH: &str = "Scans/scan.pdf";
 
 /// One device's sync passes over the real Worker.
-struct Passes {
+pub(super) struct Passes {
     _backend: VaultSyncBackend,
     driver: Arc<dyn SyncPasses>,
 }
 
 impl Passes {
-    async fn of(device: &Device) -> Self {
+    pub(super) async fn of(device: &Device) -> Self {
         device.core.bind_server_vault(VAULT_ID).unwrap();
         let backend = VaultSyncBackend::new(
             Arc::clone(&device.core),
@@ -56,14 +56,14 @@ impl Passes {
         }
     }
 
-    async fn run(&self) {
+    pub(super) async fn run(&self) {
         let report = self.driver.run_pass(PassTrigger::Explicit).await;
         assert!(report.is_some(), "the pass ran");
     }
 }
 
-/// A's binary note now names `attachment_id`, with its clock advanced for the push.
-async fn name_file(a: &Device, attachment_id: &str, now: i64) {
+/// The device's binary note now names `attachment_id`, with its clock advanced for the push.
+pub(super) async fn name_file(a: &Device, attachment_id: &str, now: i64) {
     let (clock, id) = (a.clock_id.clone(), attachment_id.to_owned());
     a.db.call(move |conn| {
         if now == 1 {
@@ -95,8 +95,8 @@ async fn name_file(a: &Device, attachment_id: &str, now: i64) {
     .unwrap();
 }
 
-/// What B's row names now: `None` when the row is gone.
-async fn named(b: &Device) -> Option<Option<String>> {
+/// What the device's row names now: `None` when the row is gone.
+pub(super) async fn named(b: &Device) -> Option<Option<String>> {
     b.db.call(|conn| {
         Ok(conn
             .query_row(

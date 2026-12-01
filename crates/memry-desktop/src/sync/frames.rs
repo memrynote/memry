@@ -17,6 +17,8 @@ pub(super) enum Route {
     /// The server says this device is revoked (`engine.ts` `error` arm).
     Revoked,
     Signal(AuthSignal),
+    /// The session's calendar hint hook, with the changed calendar's source id.
+    Calendar(String),
     Nothing,
 }
 
@@ -45,11 +47,8 @@ pub(super) fn route(hint: Hint) -> Route {
             tracing::warn!(?code, ?message, "the sync socket reported an error");
             Route::Nothing
         }
-        // Calendar sync is not ported yet; it polls on its own schedule.
-        Hint::CalendarChangesAvailable { source_id } => {
-            tracing::debug!(%source_id, "calendar changes available");
-            Route::Nothing
-        }
+        // `engine.ts:1122` `calendarSyncOneSource`: the calendar runner pulls; sync does nothing.
+        Hint::CalendarChangesAvailable { source_id } => Route::Calendar(source_id),
         Hint::AuthOk { exp } => {
             tracing::debug!(?exp, "the sync socket re-authenticated");
             Route::Nothing
@@ -70,6 +69,7 @@ impl HintSink for FrameSink {
             Route::Wake(cursor) => Command::Wake(cursor),
             Route::Revoked => Command::Revoked,
             Route::Signal(signal) => return self.signals.send(signal),
+            Route::Calendar(source_id) => return self.signals.calendar_hint(&source_id),
             Route::Nothing => return,
         };
         if let Some(commands) = self.commands.upgrade() {
@@ -123,9 +123,12 @@ mod tests {
             frame(r#"{"type":"error","payload":{"code":"AUTH_DEVICE_REVOKED"}}"#),
             Route::Revoked
         );
+        assert_eq!(
+            frame(r#"{"type":"calendar_changes_available","payload":{"sourceId":"c"}}"#),
+            Route::Calendar("c".into())
+        );
         for quiet in [
             r#"{"type":"error","payload":{"code":"WS_RATE_LIMITED"}}"#,
-            r#"{"type":"calendar_changes_available","payload":{"sourceId":"c"}}"#,
             r#"{"type":"auth_ok","payload":{"exp":1}}"#,
             r#"{"type":"something_new"}"#,
         ] {

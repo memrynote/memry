@@ -18,7 +18,7 @@ use serde_json::Value;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, CloseRequestApi, Manager, Window, Wry};
+use tauri::{AppHandle, CloseRequestApi, Manager, Runtime, Window, Wry};
 
 use crate::commands::error::CommandError;
 use crate::startup::{self, Stage};
@@ -75,7 +75,7 @@ fn on_close_requested(window: &Window<Wry>, api: &CloseRequestApi) {
 
 /// Shows the main window the way the tray does: shown, restored, focused and back in the
 /// taskbar. Every "bring the app forward" path calls it.
-pub fn show_main_window(app: &AppHandle<Wry>) {
+pub fn show_main_window<R: Runtime>(app: &AppHandle<R>) {
     let Some(window) = WindowRegistry::main_window(app) else {
         return;
     };

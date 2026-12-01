@@ -951,3 +951,6 @@ async fn a_retry_of_a_calendar_gone_answers_not_found() {
     assert!(rig.fake.seen(PRIMARY).is_empty());
     assert!(rig.changes.lock().unwrap().is_empty());
 }
+
+#[path = "calendar_google_sync/push_hint.rs"]
+mod push_hint;

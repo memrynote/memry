@@ -4,6 +4,7 @@
 //! reads (`sync-eligibility.ts`, `engine.ts` `isCaughtUpWithServer`).
 
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use serde::Serialize;
 use tokio::sync::{broadcast, watch};
@@ -52,28 +53,57 @@ impl AuthSignal {
     }
 }
 
+/// Called with the source id of each `calendar_changes_available` frame (§9.5): the server saw a
+/// change in that calendar. Synchronous, like the socket's sink: it schedules and returns.
+pub type OnCalendarHint = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// The account signals of every supervisor of one session. The [`crate::session::Session`] owns
 /// the one hub and hands it to its `SupervisorFactory` for each supervisor it builds, so a
 /// subscriber ([`crate::session::Session::subscribe_auth_signals`]) hears the supervisors a vault
 /// switch rebuilds too. No `Default`: a factory that minted its own would drop every signal.
+/// It also carries the session's calendar hint hook, a callback and not a broadcast: a burst of
+/// hints must not lag a receiver past a revoked signal.
 #[derive(Clone)]
-pub struct AuthSignals(broadcast::Sender<AuthSignal>);
+pub struct AuthSignals {
+    sender: broadcast::Sender<AuthSignal>,
+    calendar: Arc<Mutex<Option<OnCalendarHint>>>,
+}
 
 impl AuthSignals {
     /// The session's hub; tests that run a supervisor without a session build their own.
     #[doc(hidden)]
     pub fn new() -> Self {
-        Self(broadcast::Sender::new(16))
+        Self {
+            sender: broadcast::Sender::new(16),
+            calendar: Arc::new(Mutex::new(None)),
+        }
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<AuthSignal> {
-        self.0.subscribe()
+        self.sender.subscribe()
     }
 
     pub(crate) fn send(&self, signal: AuthSignal) {
         tracing::info!(signal = signal.kind(), "sync signal");
         // No subscriber is not a failure: nobody is listening yet.
-        let _ = self.0.send(signal);
+        let _ = self.sender.send(signal);
+    }
+
+    /// Replaces the calendar hint hook.
+    pub(crate) fn on_calendar_hint(&self, hook: OnCalendarHint) {
+        *self.calendar.lock().unwrap_or_else(PoisonError::into_inner) = Some(hook);
+    }
+
+    fn calendar_hint(&self, source_id: &str) {
+        let hook = self
+            .calendar
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        match hook {
+            Some(hook) => hook(source_id),
+            None => tracing::debug!(%source_id, "calendar changes available; nothing listens"),
+        }
     }
 }
 
@@ -101,6 +131,10 @@ impl Signals {
 
     pub(super) fn subscribe(&self) -> broadcast::Receiver<AuthSignal> {
         self.auth.subscribe()
+    }
+
+    pub(super) fn calendar_hint(&self, source_id: &str) {
+        self.auth.calendar_hint(source_id);
     }
 
     pub(super) fn pulled(&self) {

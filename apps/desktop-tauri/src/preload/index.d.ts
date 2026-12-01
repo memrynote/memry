@@ -927,13 +927,6 @@ export interface GraphClientAPI {
 }
 
 // Quick Capture types
-export interface QuickCaptureClientAPI {
-  /** Resize the quick capture window height */
-  resize(height: number): void
-  /** Open the main settings modal to a section */
-  openSettings(section?: string): void
-}
-
 // Settings types
 export interface JournalSettings {
   defaultTemplate: string | null
@@ -1474,7 +1467,6 @@ interface API
   }
   recents: RecentsClientAPI
   graph: GraphClientAPI
-  quickCapture: QuickCaptureClientAPI
   folderView: FolderViewClientAPI
   locale: LocaleApi
   syncAuth: SyncAuthClientAPI

@@ -135,6 +135,7 @@ fn failure(check: &str) -> MigrationFailure {
     MigrationFailure {
         check: check.to_owned(),
         details: format!("{check} failed"),
+        day_files: Vec::new(),
     }
 }
 

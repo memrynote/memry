@@ -217,6 +217,8 @@ describe('QuickCapture', () => {
     mocks.previewLink.mockResolvedValue({ title: 'Preview', domain: 'example.com' })
     mocks.clipboardReadText.mockResolvedValue('')
     mocks.windowClose.mockResolvedValue(null)
+    mocks.resize.mockResolvedValue(null)
+    mocks.openSettings.mockResolvedValue(null)
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -236,11 +238,29 @@ describe('QuickCapture', () => {
     vi.spyOn(commands, 'inboxPreviewLink').mockImplementation(mocks.previewLink)
     vi.spyOn(commands, 'windowClose').mockImplementation(mocks.windowClose)
     vi.spyOn(commands, 'shellClipboardReadText').mockImplementation(mocks.clipboardReadText)
-    const api = (window as any).api
-    api.quickCapture = {
-      resize: mocks.resize,
-      openSettings: mocks.openSettings
-    }
+    vi.spyOn(commands, 'quickCaptureResize').mockImplementation(mocks.resize)
+    vi.spyOn(commands, 'quickCaptureOpenSettings').mockImplementation(mocks.openSettings)
+  })
+
+  it('asks the shell to fit the window to the measured card', async () => {
+    let measure: ResizeObserverCallback = () => undefined
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          measure = callback
+        }
+        observe = vi.fn()
+        disconnect = vi.fn()
+      }
+    )
+    render(<QuickCapture />)
+
+    act(() => {
+      measure([{ contentRect: { height: 97.2 } } as ResizeObserverEntry], {} as ResizeObserver)
+    })
+
+    expect(mocks.resize).toHaveBeenCalledWith(100)
   })
 
   it('prefills clipboard text and captures notes', async () => {

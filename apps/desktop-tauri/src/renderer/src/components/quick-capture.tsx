@@ -252,7 +252,7 @@ export function QuickCapture(): React.JSX.Element {
               }
 
               const ready = await ensureVoiceRecordingReady((readiness) => {
-                window.api.quickCapture.openSettings(getVoiceRecordingSettingsTarget(readiness))
+                quickCaptureService.openSettings(getVoiceRecordingSettingsTarget(readiness))
               })
 
               if (!ready) {
@@ -541,7 +541,7 @@ export function QuickCapture(): React.JSX.Element {
     const observer = new ResizeObserver((entries) => {
       const height = entries[0]?.contentRect.height
       if (height && height > 0) {
-        window.api.quickCapture.resize(Math.ceil(height) + 2)
+        quickCaptureService.resize(Math.ceil(height) + 2)
       }
     })
     observer.observe(el)
@@ -622,9 +622,7 @@ export function QuickCapture(): React.JSX.Element {
                   onStartRecording={() => {
                     if (!aiEnabled) return
                     void ensureVoiceRecordingReady((readiness) => {
-                      window.api.quickCapture.openSettings(
-                        getVoiceRecordingSettingsTarget(readiness)
-                      )
+                      quickCaptureService.openSettings(getVoiceRecordingSettingsTarget(readiness))
                     }).then((ready) => {
                       if (ready) {
                         flushSync(() => {

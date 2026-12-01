@@ -124,6 +124,7 @@ impl Backend for Scripted {
                 Err(MigrationFailure {
                     check: check.clone(),
                     details: format!("scripted failure of {check}"),
+                    day_files: Vec::new(),
                 })
             }
             Script::Hold(at) => {

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "quick-capture",
+  "description": "Permissions of the quick capture window",
+  "windows": ["quick-capture"],
+  "permissions": ["core:default", "core:window:allow-start-dragging", "boot", "quick-capture"]
+}

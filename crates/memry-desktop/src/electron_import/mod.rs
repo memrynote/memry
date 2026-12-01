@@ -130,13 +130,17 @@ pub enum ImportError {
     NeverSynced { table: &'static str },
     /// Owed journal day merges whose fold still needs this device's state of the foreign day,
     /// which the core keeps only with a row Electron already removed. Nothing was written.
-    /// `foreign_ids` is for logs.
+    /// `foreign_ids` is for logs; `day_files` are the vault-relative paths of those days, which
+    /// the migration page names.
     #[error(
         "A journal day in this vault has changes that have not synced yet. Nothing was changed. \
          Open the previous MemryNote app while online, let it finish syncing, then quit it and \
          try again."
     )]
-    UndrainedJournalDay { foreign_ids: Vec<String> },
+    UndrainedJournalDay {
+        foreign_ids: Vec<String>,
+        day_files: Vec<String>,
+    },
     /// Owed journal day merges whose foreign id still holds a day file that exists but does not
     /// read (too large, an I/O error, a link out of the vault) or whose frontmatter does not
     /// parse. Electron's drain cannot read the day and keeps the merge owed (`holdsTextNow`,

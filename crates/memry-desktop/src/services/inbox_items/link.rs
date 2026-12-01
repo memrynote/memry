@@ -25,9 +25,11 @@
 //! to another folder or with other tags, or of a capture edited since, makes a fresh note and
 //! line, as Electron's retry did.
 //!
+//! An image capture filed with `imageMode: embed` is embedded instead ([`super::embed`]).
+//!
 //! Not ported yet: a target staged by title (`{ kind: 'new' }`, made at filing,
-//! `resolveFilingTargets`) and a file capture (`linkBinaryToNotes`) answer `success: false` and
-//! leave everything as it was.
+//! `resolveFilingTargets`) and any other file capture (`linkBinaryToNotes`, an embed the
+//! attachment store refuses included) answer `success: false` and leave everything as it was.
 
 use chrono::{DateTime, Local};
 use memry_core::api::inbox_records::InboxItemRecord;
@@ -37,7 +39,7 @@ use memry_core::markdown::frontmatter::{
 use serde::{Deserialize, Serialize};
 
 use super::crud::{Written, Wrote, message};
-use super::filing::{FileResponse, Pending, drop_journal, one_filing, write_journal};
+use super::filing::{FileResponse, Journaled, Pending, drop_journal, one_filing, write_journal};
 use super::{InboxItems, units};
 use crate::locks::Locks;
 use crate::notes::error::NotesError;
@@ -56,6 +58,15 @@ pub enum FilingTarget {
     New {
         title: String,
     },
+}
+
+/// `imageMode`: how a filing into notes takes an image capture. Electron's `undefined` is
+/// `link`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "lowercase")]
+pub enum ImageMode {
+    Embed,
+    Link,
 }
 
 const HEADING: &str = "## Inbox Captures";
@@ -108,12 +119,13 @@ fn heading_end(body: &str) -> Option<usize> {
 }
 
 /// The note file `text` with `entry` under its `## Inbox Captures` heading (`filing.ts:1541`),
-/// and the copies of `entry` its body held before; `None` when its body holds more than `added`
+/// `gap` between them (an embed leaves a blank line, `filing.ts:1259`), and the copies of `entry` its body held before; `None` when its body holds more than `added`
 /// copies (an earlier run of this filing added it). The frontmatter keeps its bytes. The entry
 /// goes in as written: Electron's `String.replace` read `$&` and `$1` in it as patterns.
 pub(super) fn with_entry(
     text: &str,
     entry: &str,
+    gap: &str,
     added: Option<usize>,
 ) -> Result<Option<(String, usize)>, NotesError> {
     let parsed = parse_markdown_note(text)?;
@@ -123,7 +135,7 @@ pub(super) fn with_entry(
         return Ok(None);
     }
     let content = match heading_end(body) {
-        Some(end) => format!("{}\n{entry}{}", &body[..end], &body[end..]),
+        Some(end) => format!("{}{gap}{entry}{}", &body[..end], &body[end..]),
         None => format!(
             "{}\n\n{HEADING}\n\n{entry}",
             body.trim_end_matches(is_js_whitespace)
@@ -147,6 +159,7 @@ impl InboxItems {
         folder: &str,
         tags: &[String],
         plain_checklists: bool,
+        image_mode: Option<ImageMode>,
     ) -> Written<FileResponse> {
         let owner = match targets.first() {
             Some(FilingTarget::Note { note_id }) => Some(note_id.clone()),
@@ -185,7 +198,8 @@ impl InboxItems {
                 }
             }
         }
-        if item.is_binary {
+        let embeds = image_mode == Some(ImageMode::Embed) && item.item_type == "image";
+        if item.is_binary && !embeds {
             return refused("Filing a file capture is not available yet".to_owned());
         }
         let mut paths = Vec::new();
@@ -195,6 +209,15 @@ impl InboxItems {
                 Ok(None) => return refused(format!("Target note not found: {note_id}")),
                 Err(error) => return refused(error.to_string()),
             }
+        }
+        if embeds {
+            return match self.embed(notes, open, &item, &target_ids, &paths) {
+                Ok(wrote) => Written {
+                    response: answer(None),
+                    wrote: Some(wrote),
+                },
+                Err(error) => refused(error),
+            };
         }
         let filed = self.filed_note(notes, open, &item, folder, tags, plain_checklists);
         let (mut journaled, title) = match filed {
@@ -206,43 +229,27 @@ impl InboxItems {
         };
         // The journal of a new note, or of a crashed folder filing to the same folder, holds no
         // line: no target took this capture's line yet. It is journaled with the first edit.
-        let pending = journaled.pending.clone();
         // A journal written before `pending`: any target holding the line took it.
-        let uncounted = journaled.entry.is_some() && pending.is_none();
+        let uncounted = journaled.entry.is_some() && journaled.pending.is_none();
         let entry = journaled
             .entry
             .get_or_insert_with(|| capture_entry(&item, &title, &Local::now()))
             .clone();
-        for (note_id, path) in target_ids.iter().zip(&paths) {
-            if journaled.linked.contains(note_id) {
-                continue;
-            }
-            // Only the target an edit began on may hold the line without being linked; the
-            // targets after it were not edited.
-            let added = match &pending {
-                Some(began) if &began.note_id == note_id => Some(began.copies),
-                _ if uncounted => Some(0),
-                _ => None,
-            };
-            let edited = notes.edit_held(open, note_id, path, |text| {
-                let Some((text, copies)) = with_entry(text, &entry, added)? else {
-                    return Ok(None);
-                };
-                journaled.pending = Some(Pending {
-                    note_id: note_id.clone(),
-                    copies,
-                });
-                write_journal(&self.vault, &id, &journaled)?;
-                Ok(Some(text))
-            });
-            if let Err(error) = edited {
-                tracing::warn!(scope = "Inbox", %error, "a capture was not linked into a note");
-                return refused(error.to_string());
-            }
-            journaled.linked.push(note_id.clone());
-            if let Err(error) = write_journal(&self.vault, &id, &journaled) {
-                return refused(error.to_string());
-            }
+        let lines = Lines {
+            gap: "\n",
+            uncounted,
+            entry_of: &|_| entry.clone(),
+        };
+        if let Err(error) = self.add_to_targets(
+            notes,
+            open,
+            &id,
+            &mut journaled,
+            &target_ids,
+            &paths,
+            &lines,
+        ) {
+            return refused(error);
         }
         let first = paths.remove(0);
         if let Err(error) = self
@@ -264,6 +271,62 @@ impl InboxItems {
             }),
         }
     }
+    /// Adds each target's line under its `## Inbox Captures` heading, journaling each step in
+    /// `journaled` so a retry skips the targets that took it.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn add_to_targets(
+        &self,
+        notes: &NotesService,
+        open: &OpenVault,
+        id: &str,
+        journaled: &mut Journaled,
+        target_ids: &[String],
+        paths: &[String],
+        lines: &Lines<'_>,
+    ) -> Result<(), String> {
+        let pending = journaled.pending.clone();
+        for (note_id, path) in target_ids.iter().zip(paths) {
+            if journaled.linked.contains(note_id) {
+                continue;
+            }
+            // Only the target an edit began on may hold the line without being linked; the
+            // targets after it were not edited.
+            let added = match &pending {
+                Some(began) if &began.note_id == note_id => Some(began.copies),
+                _ if lines.uncounted => Some(0),
+                _ => None,
+            };
+            let entry = (lines.entry_of)(path);
+            let edited = notes.edit_held(open, note_id, path, |text| {
+                let Some((text, copies)) = with_entry(text, &entry, lines.gap, added)? else {
+                    return Ok(None);
+                };
+                journaled.pending = Some(Pending {
+                    note_id: note_id.clone(),
+                    copies,
+                });
+                write_journal(&self.vault, id, journaled)?;
+                Ok(Some(text))
+            });
+            if let Err(error) = edited {
+                tracing::warn!(scope = "Inbox", %error, "a capture was not linked into a note");
+                return Err(error.to_string());
+            }
+            journaled.linked.push(note_id.clone());
+            write_journal(&self.vault, id, journaled).map_err(|error| error.to_string())?;
+        }
+        Ok(())
+    }
+}
+
+/// The lines a filing adds to its targets.
+pub(super) struct Lines<'a> {
+    /// Between the heading and the line.
+    pub(super) gap: &'a str,
+    /// A journal from before `pending`: a target holding the line took it.
+    pub(super) uncounted: bool,
+    /// A target's line, from its note path.
+    pub(super) entry_of: &'a dyn Fn(&str) -> String,
 }
 
 /// `assertNoteWritable` for each target note and `assertFolderWritable` for the capture's
@@ -296,12 +359,13 @@ mod tests {
     fn the_entry_goes_under_the_heading_or_a_new_one_at_the_end() {
         let entry = "- [[Idea]] - first *(2025-01-02)*";
         let text = |added: Option<(String, usize)>| added.map(|(text, _)| text);
-        let under = with_entry("Top\n\n## Inbox Captures\n\n- [[Old]]\n", entry, None).unwrap();
+        let under =
+            with_entry("Top\n\n## Inbox Captures\n\n- [[Old]]\n", entry, "\n", None).unwrap();
         assert_eq!(
             text(under.clone()).as_deref(),
             Some("Top\n\n## Inbox Captures\n- [[Idea]] - first *(2025-01-02)*\n\n- [[Old]]\n")
         );
-        let appended = with_entry("---\nkeep: 1\n---\nTop\n\n\n", entry, None).unwrap();
+        let appended = with_entry("---\nkeep: 1\n---\nTop\n\n\n", entry, "\n", None).unwrap();
         assert_eq!(
             text(appended).as_deref(),
             Some(
@@ -312,17 +376,18 @@ mod tests {
         assert_eq!(before, 0);
         // Done only when the body holds more copies than before the edit: an equal capture's
         // line counts toward `before`.
-        assert_eq!(with_entry(&held, entry, Some(0)).unwrap(), None);
-        let (twice, before) = with_entry(&held, entry, Some(1)).unwrap().unwrap();
+        assert_eq!(with_entry(&held, entry, "\n", Some(0)).unwrap(), None);
+        let (twice, before) = with_entry(&held, entry, "\n", Some(1)).unwrap().unwrap();
         assert_eq!((twice.matches(entry).count(), before), (2, 1));
-        assert_eq!(with_entry(&twice, entry, Some(1)).unwrap(), None);
+        assert_eq!(with_entry(&twice, entry, "\n", Some(1)).unwrap(), None);
         // A first filing adds its line next to an equal one (Electron adds one per filing).
-        let (again, _) = with_entry(&held, entry, None).unwrap().unwrap();
+        let (again, _) = with_entry(&held, entry, "\n", None).unwrap().unwrap();
         assert_eq!(again.matches(entry).count(), 2);
         // A heading inside a longer line is no heading; the file keeps its line ends.
         let crlf = with_entry(
             "## Inbox Captures Old\r\n## Inbox Captures\r\n",
             entry,
+            "\n",
             None,
         )
         .unwrap();

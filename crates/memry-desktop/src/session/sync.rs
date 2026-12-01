@@ -10,7 +10,7 @@ use std::sync::{Arc, Weak};
 use tokio::sync::broadcast;
 
 use super::{Inner, OpenStage, OpenVault, Session, lock};
-use crate::sync::signals::{AuthSignal, AuthSignals};
+use crate::sync::signals::{AuthSignal, AuthSignals, OnCalendarHint};
 use crate::sync::supervisor::SyncSupervisor;
 
 /// Builds the supervisor of a vault that just opened, or `None` when it cannot sync at all. The
@@ -42,6 +42,12 @@ impl Session {
     /// switch. Subscribe before [`Self::attach_sync`] to hear the first one.
     pub fn subscribe_auth_signals(&self) -> broadcast::Receiver<AuthSignal> {
         lock(&self.inner.sync).signals.subscribe()
+    }
+
+    /// Where every supervisor's `calendar_changes_available` frames go, now and after a vault
+    /// switch (`engine.ts:1122` `calendarSyncOneSource`). A second call replaces the hook.
+    pub fn on_calendar_hint(&self, hook: OnCalendarHint) {
+        lock(&self.inner.sync).signals.on_calendar_hint(hook);
     }
 
     /// Runs a supervisor for every vault opened from now on, and for the one open now. Queued
