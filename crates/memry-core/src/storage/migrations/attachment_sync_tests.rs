@@ -176,7 +176,7 @@ fn a_database_of_the_previous_build_upgrades_keeps_its_rows_and_reruns_cleanly()
         }
 
         upload_queue::enqueue(conn, "n1", "/v/a.png", 1)?;
-        files::record(conn, "n1", "attachments/n1/a.png", "att", 1)?;
+        files::record(conn, "n1", "attachments/n1/a.png", "att", None, 1)?;
         let migration = &DATA_MIGRATIONS[before];
         conn.execute_batch(migration.sql).map_err(failed)?;
         assert!(upload_queue::has_pending(conn, "n1", "/v/a.png")?);

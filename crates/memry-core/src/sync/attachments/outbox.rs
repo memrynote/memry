@@ -178,7 +178,7 @@ async fn upload_row(
         .await;
     }
     match result {
-        Ok((attachment_id, recorded_at)) => {
+        Ok((attachment_id, recorded_at, file_stamp)) => {
             let (owner, path, device) = (row.owner_id.clone(), rel.clone(), device_id.to_owned());
             let queued = row.disk_path.clone();
             let recorded = db
@@ -190,6 +190,7 @@ async fn upload_row(
                         &queued,
                         &attachment_id,
                         own_file.as_ref(),
+                        file_stamp.as_deref(),
                         &device,
                         recorded_at,
                     )
@@ -281,7 +282,7 @@ async fn upload_once(
     reusable: &[String],
     own_file: bool,
     on_progress: Option<&OnProgress>,
-) -> Result<(String, i64), TransferError> {
+) -> Result<(String, i64, Option<String>), TransferError> {
     let file = vault.open(rel)?;
     let uploaded = transfer
         .upload_file(file, name, reusable, on_progress.cloned())
@@ -289,26 +290,33 @@ async fn upload_once(
     // `fileHoldsUpload` (`note-attachment-metadata.ts:72-97`): a file note's
     // file that no longer holds the uploaded bytes changed after they were
     // read, and the change goes up in their place. A file gone since holds no
-    // other bytes. The record dates from this read (`record_uploaded`).
+    // other bytes. The record dates from this read (`record_uploaded`), and
+    // takes the file's stamp from before it, so a change during the read or
+    // after it differs from the record.
     if own_file {
         let read_at = now_ms();
         let file = match vault.open(rel) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok((uploaded.attachment_id, read_at));
+                return Ok((uploaded.attachment_id, read_at, None));
             }
             Err(error) => return Err(error.into()),
         };
-        let modified = files::modified_ms(file.metadata()?.modified().ok());
+        let metadata = file.metadata()?;
+        let (modified, stamp) = (
+            files::modified_ms(metadata.modified().ok()),
+            files::stamp(&metadata),
+        );
         if blocking(move || hex_sha256_of(file)).await? != uploaded.manifest.checksum {
             return Err(TransferError::FileChanged);
         }
         return Ok((
             uploaded.attachment_id,
             modified.map_or(read_at, |at| at.max(read_at)),
+            stamp,
         ));
     }
-    Ok((uploaded.attachment_id, now_ms()))
+    Ok((uploaded.attachment_id, now_ms(), None))
 }
 
 fn hex_sha256_of(mut file: File) -> Result<String, TransferError> {

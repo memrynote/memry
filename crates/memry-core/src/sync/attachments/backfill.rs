@@ -249,8 +249,9 @@ fn backfill_note(
 /// `queueUnsentFileNotes` (`attachment-backfill.ts:127-150`), a file whose
 /// note names no attachment, and Electron's watcher on a change of a file
 /// note's file (`handleNonMarkdownFileChange` -> `onSaved`,
-/// `vault/watcher.ts:1521-1564`), a file modified after the bytes its note
-/// names were recorded at its path. A file no row records stays: its bytes
+/// `vault/watcher.ts:1521-1564`), a file changed since the bytes its note
+/// names were recorded at its path ([`files::holds_recorded`]), even when its
+/// modification time went back. A file no row records stays: its bytes
 /// came before the records, or are a change kept from a peer's replacement
 /// (`own_file::decide` in memry-desktop).
 fn own_file_unsent(
@@ -265,8 +266,8 @@ fn own_file_unsent(
     if note.attachment_id.is_none() {
         return Ok(true);
     }
-    let modified = file.metadata().ok().and_then(|meta| meta.modified().ok());
-    Ok(files::holds_recorded(conn, &note.id, path, modified)? == Some(false))
+    let metadata = file.metadata().ok();
+    Ok(files::holds_recorded(conn, &note.id, path, metadata.as_ref())? == Some(false))
 }
 
 fn failed(error: rusqlite::Error) -> StorageError {

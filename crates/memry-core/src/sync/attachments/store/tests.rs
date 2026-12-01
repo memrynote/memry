@@ -331,7 +331,7 @@ fn a_reference_is_gone_only_on_three_404s_and_no_pending_upload() {
 fn a_record_counts_known_files_without_overwriting_an_upload() {
     let (_dir, db) = vault();
     with(&db, |conn| {
-        files::record(conn, "n1", "attachments/n1/abc123-a.png", "att-a", 10)?;
+        files::record(conn, "n1", "attachments/n1/abc123-a.png", "att-a", None, 10)?;
         files::count_known(
             conn,
             "n1",
@@ -366,7 +366,7 @@ fn a_record_counts_known_files_without_overwriting_an_upload() {
         assert_eq!(owners, ["n1", "n2"]);
 
         // A later upload of a counted file names it.
-        files::record(conn, "n1", "sources/b.pdf", "att-b", 30)?;
+        files::record(conn, "n1", "sources/b.pdf", "att-b", None, 30)?;
         assert_eq!(
             files::path_of(conn, "n1", "att-b")?.as_deref(),
             Some("sources/b.pdf")
@@ -376,11 +376,44 @@ fn a_record_counts_known_files_without_overwriting_an_upload() {
     });
 }
 
+/// A record's stamp tells a file restored with an older modification time apart, and follows
+/// the record when its file is renamed.
+#[test]
+fn a_stamped_record_sees_a_restore_with_an_older_time_and_follows_a_rename() {
+    let (dir, db) = vault();
+    let file = dir.path().join("scan.pdf");
+    std::fs::write(&file, b"one").unwrap();
+    let stamp = files::stamp(&file.metadata().unwrap());
+    with(&db, |conn| {
+        files::record(conn, "n1", "a/scan.pdf", "att", stamp.as_deref(), i64::MAX)?;
+        files::move_record(conn, "n1", "a/scan.pdf", "b/scan.pdf", i64::MAX)?;
+        let holds = |conn: &Connection| {
+            files::holds_recorded(conn, "n1", "b/scan.pdf", Some(&file.metadata().unwrap()))
+        };
+        assert_eq!(holds(conn)?, Some(true), "the moved record holds its stamp");
+        assert_eq!(files::holds_recorded(conn, "n1", "a/scan.pdf", None)?, None);
+
+        std::fs::write(&file, b"two").unwrap();
+        File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1))
+            .unwrap();
+        assert_eq!(
+            holds(conn)?,
+            Some(false),
+            "a restore of other bytes is a change"
+        );
+        Ok(())
+    });
+}
+
 #[test]
 fn a_moved_record_replaces_the_target_and_a_missing_source_drops_the_stale_target() {
     let (_dir, db) = vault();
     with(&db, |conn| {
-        files::record(conn, "n1", "attachments/n1/x.txt", "att-x", 10)?;
+        files::record(conn, "n1", "attachments/n1/x.txt", "att-x", None, 10)?;
         files::count_known(conn, "n1", &["sources/x.txt".to_owned()], 10)?;
         files::move_record(conn, "n1", "attachments/n1/x.txt", "sources/x.txt", 20)?;
         assert_eq!(

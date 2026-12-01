@@ -398,7 +398,12 @@ async fn download(inner: &Inner, live: &Live, request: DownloadRequest) {
                     } else {
                         rel
                     };
-                    record_downloaded(conn, &owner, &rel, &id, now)
+                    let stamp = vault
+                        .open(&rel)
+                        .and_then(|file| file.metadata())
+                        .ok()
+                        .and_then(|metadata| files::stamp(&metadata));
+                    record_downloaded(conn, &owner, &rel, &id, stamp.as_deref(), now)
                 })
                 .await
         }

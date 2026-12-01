@@ -68,7 +68,7 @@ pub(super) fn decide(
     if files::path_of(conn, owner_id, attachment_id)?.as_deref() == Some(rel) {
         return Ok(None);
     }
-    let unchanged = files::holds_recorded(conn, owner_id, rel, metadata.modified().ok())?;
+    let unchanged = files::holds_recorded(conn, owner_id, rel, Some(&metadata))?;
     if unchanged != Some(true) || pending(conn, owner_id, rel, file)? {
         tracing::warn!(
             owner_id,

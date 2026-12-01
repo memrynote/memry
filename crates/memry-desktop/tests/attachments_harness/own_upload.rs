@@ -13,6 +13,7 @@ use memry_core::api::errors::StorageError;
 use memry_core::domain::notes;
 use memry_core::storage::repositories::{Change, sync_items};
 use memry_core::sync::attachments::backfill::backfill;
+use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
 use serde_json::Value;
 
@@ -110,10 +111,23 @@ async fn offered(device: &Device) -> usize {
     backfill(&device.db, vault).await.unwrap().queued
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn a_file_note_names_its_own_upload_and_a_pulled_notes_edit_reaches_the_other_device() {
-    let server = Server::start();
-    let (a, b) = (Device::new(&server, 0), Device::new(&server, 1));
+/// Two devices on one server, and what [`shared`] left them with.
+struct Shared {
+    a: Device,
+    b: Device,
+    passes: (Passes, Passes),
+    sync_a: AttachmentSync,
+    sync_b: AttachmentSync,
+    /// The id A's upload named.
+    id: String,
+    /// The bytes it holds.
+    first: Vec<u8>,
+}
+
+/// A uploads a new PDF note through its re-drive, which names the upload, and B pulls the note
+/// and lands its file at [`PATH`].
+async fn shared(server: &Server) -> Shared {
+    let (a, b) = (Device::new(server, 0), Device::new(server, 1));
     let passes = (Passes::of(&a).await, Passes::of(&b).await);
     let first = content(MIB, 91);
     a.write(PATH, &first);
@@ -155,6 +169,29 @@ async fn a_file_note_names_its_own_upload_and_a_pulled_notes_edit_reaches_the_ot
     );
     assert!(std::fs::read(b.vault.join(PATH)).unwrap() == first);
     assert_eq!(offered(&b).await, 0, "a landed file is not offered");
+    Shared {
+        a,
+        b,
+        passes,
+        sync_a,
+        sync_b,
+        id,
+        first,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_note_names_its_own_upload_and_a_pulled_notes_edit_reaches_the_other_device() {
+    let server = Server::start();
+    let Shared {
+        a,
+        b,
+        passes,
+        sync_a,
+        sync_b,
+        id,
+        ..
+    } = shared(&server).await;
 
     // An edit after the landing's record: its modification time is past the record's.
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -218,4 +255,91 @@ async fn a_file_dated_ahead_goes_up_once() {
         0,
         "a file modified after the clock's now is not offered again"
     );
+}
+
+/// An edit that keeps an older modification time (Finder's drag-replace, `cp -p`, a restore from
+/// backup) is still a change: Electron's watcher queues it (chokidar reports any change of the
+/// modification time, `vault/watcher.ts:1521-1564`), and a peer's update never lands over it.
+/// B's edit dates from a day before A's upload; A's next update reaches B before B's re-drive
+/// sends the edit, and B keeps the edit, sends it, and A lands it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_edit_that_keeps_an_older_modification_time_goes_up_and_is_not_landed_over() {
+    let server = Server::start();
+    let Shared {
+        a,
+        b,
+        passes,
+        sync_a,
+        sync_b,
+        id,
+        first,
+    } = shared(&server).await;
+    sync_b.stop();
+    let restore = content(first.len(), 97);
+    let file = b.write(PATH, &restore);
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(86_400))
+        .unwrap();
+
+    // A's update of the file, sent and pulled by B before B's re-drive runs.
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    a.write(PATH, &content(MIB, 99));
+    sync_a.stop();
+    let sync_a = sync_of(&a, &on());
+    start(&a, &sync_a).await;
+    let update = names_other_than(&a, Some(id.clone())).await;
+    until(&a, "A records its update", recorded(NOTE, update.clone())).await;
+    passes.0.run().await;
+    passes.1.run().await;
+    assert_eq!(
+        named(&b).await,
+        Some(Some(update.clone())),
+        "B pulled A's update"
+    );
+
+    let sync_b = sync_of(&b, &on());
+    start(&b, &sync_b).await;
+    sync_b
+        .observer()
+        .attachment_download_needed(&own_file(&update));
+    let edited = names_other_than(&b, Some(update.clone())).await;
+    assert_eq!(
+        started(&b),
+        std::slice::from_ref(&edited),
+        "B's edit went up once"
+    );
+    until(&b, "B records its upload", recorded(NOTE, edited.clone())).await;
+    assert!(
+        std::fs::read(b.vault.join(PATH)).unwrap() == restore,
+        "A's update did not land over B's edit"
+    );
+
+    passes.1.run().await;
+    passes.0.run().await;
+    assert_eq!(
+        named(&a).await,
+        Some(Some(edited.clone())),
+        "A pulled B's edit"
+    );
+    sync_a
+        .observer()
+        .attachment_download_needed(&own_file(&edited));
+    until(&a, "A lands B's edit", recorded(NOTE, edited.clone())).await;
+    assert!(
+        std::fs::read(a.vault.join(PATH)).unwrap() == restore,
+        "A holds B's edit"
+    );
+
+    // B's upload stamped its file: going back in time once more is a change too.
+    let file = b.write(PATH, &content(first.len(), 98));
+    std::fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(SystemTime::now() - Duration::from_secs(2 * 86_400))
+        .unwrap();
+    assert_eq!(offered(&b).await, 1, "the next restore is offered");
 }

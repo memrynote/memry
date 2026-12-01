@@ -71,7 +71,8 @@ pub fn own_file(
 /// transaction, recorded at `now_ms`: for an own file, when the read that
 /// found it holding the uploaded bytes started, or its modification time when
 /// that is later, so a change after the read is newer than the record and a
-/// file dated ahead is not. A crash between the two leaves
+/// file dated ahead is not, with `stamp`, the file's [`files::stamp`] read
+/// before its bytes were checked. A crash between the two leaves
 /// the queue row; its retry finds the id among the note's references and
 /// reuses it.
 #[allow(clippy::too_many_arguments)]
@@ -82,6 +83,7 @@ pub fn record_uploaded(
     queued: &str,
     attachment_id: &str,
     started: Option<&OwnFile>,
+    stamp: Option<&str>,
     device_id: &str,
     now_ms: i64,
 ) -> Result<Recorded, StorageError> {
@@ -103,7 +105,7 @@ pub fn record_uploaded(
     }
     let transaction = nested_tx::begin(conn).map_err(failed)?;
     download_failures::clear(&transaction, owner_id, attachment_id)?;
-    files::record(&transaction, owner_id, path, attachment_id, now_ms)?;
+    files::record(&transaction, owner_id, path, attachment_id, stamp, now_ms)?;
     upload_queue::clear(&transaction, owner_id, queued)?;
     transaction.commit().map_err(failed)?;
     Ok(if named.is_some() {
@@ -114,17 +116,19 @@ pub fn record_uploaded(
 }
 
 /// Records a download that landed at the vault file `path` of `owner_id`, so
-/// the backfill does not read it as a new file (`recordFile`), and forgets its
-/// failures (`markDownloadSucceeded`).
+/// the backfill does not read it as a new file (`recordFile`), with its
+/// [`files::stamp`] as it landed, and forgets its failures
+/// (`markDownloadSucceeded`).
 pub fn record_downloaded(
     conn: &Connection,
     owner_id: &str,
     path: &str,
     attachment_id: &str,
+    stamp: Option<&str>,
     now_ms: i64,
 ) -> Result<(), StorageError> {
     let transaction = nested_tx::begin(conn).map_err(failed)?;
-    files::record(&transaction, owner_id, path, attachment_id, now_ms)?;
+    files::record(&transaction, owner_id, path, attachment_id, stamp, now_ms)?;
     download_failures::clear(&transaction, owner_id, attachment_id)?;
     transaction.commit().map_err(failed)
 }

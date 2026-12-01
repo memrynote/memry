@@ -632,9 +632,10 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
     assert_eq!(rows, 1, "the note's create row");
     let clock = a.clock_id.clone();
     let recorded = id.clone();
-    let referenced = a
-        .db
-        .call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, None, &clock, 4))
+    let referenced =
+        a.db.call(move |conn| {
+            record_uploaded(conn, "note-1", REL, REL, &recorded, None, None, &clock, 4)
+        })
         .await
         .unwrap();
     assert_eq!(referenced, Recorded::Referenced);
@@ -648,9 +649,11 @@ async fn a_crash_mid_upload_restarts_cleanly_and_the_merge_keeps_every_id() {
 
     let clock = a.clock_id.clone();
     let recorded = id.clone();
-    a.db.call(move |conn| record_uploaded(conn, "note-1", REL, REL, &recorded, None, &clock, 5))
-        .await
-        .unwrap();
+    a.db.call(move |conn| {
+        record_uploaded(conn, "note-1", REL, REL, &recorded, None, None, &clock, 5)
+    })
+    .await
+    .unwrap();
     assert_eq!(references(&a).await, ["from-a-peer".to_owned(), id.clone()]);
     assert_eq!(
         note_record_row(&a).await,

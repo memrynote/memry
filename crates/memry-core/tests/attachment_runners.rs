@@ -403,7 +403,7 @@ fn revived_note(db: &Db, vault: &TempVault, rel: &'static str, id: &'static str)
     note(db, "n1", "n1.md", &[id]);
     vault.write(rel, b"picture");
     with(db, move |conn| {
-        files::record(conn, "n1", rel, id, NOW)?;
+        files::record(conn, "n1", rel, id, None, NOW)?;
         mark_revived(conn, "n1", NOW)
     });
 }
@@ -469,7 +469,14 @@ async fn record_moves_survive_a_crash_before_the_reupload() {
     note(&db, "n1", "n1.md", &["att-gone"]);
     vault.write("attachments/n1/abc123-new.png", b"renamed");
     with(&db, |conn| {
-        files::record(conn, "n1", "attachments/n1/abc123-old.png", "att-gone", NOW)?;
+        files::record(
+            conn,
+            "n1",
+            "attachments/n1/abc123-old.png",
+            "att-gone",
+            None,
+            NOW,
+        )?;
         mark_revived(conn, "n1", NOW)
     });
     sql(
@@ -913,8 +920,22 @@ async fn a_revived_note_queues_only_its_file_that_was_not_refused() {
     // An earlier build's absolute row: its refusal still holds the relative re-offer.
     let big = vault.abs("attachments/n1/abc123-big.mov");
     with(&db, move |conn| {
-        files::record(conn, "n1", "attachments/n1/abc123-a.png", "att-a", NOW)?;
-        files::record(conn, "n1", "attachments/n1/abc123-big.mov", "att-big", NOW)?;
+        files::record(
+            conn,
+            "n1",
+            "attachments/n1/abc123-a.png",
+            "att-a",
+            None,
+            NOW,
+        )?;
+        files::record(
+            conn,
+            "n1",
+            "attachments/n1/abc123-big.mov",
+            "att-big",
+            None,
+            NOW,
+        )?;
         upload_queue::enqueue(conn, "n1", &big, NOW)
     });
     let server = Server::new();
@@ -1137,7 +1158,7 @@ async fn an_upload_clears_its_queue_row_in_either_path_form() {
         let queued = queued.to_owned();
         let pending = with(&db, move |conn| {
             upload_queue::enqueue(conn, "n1", &queued, NOW)?;
-            record_uploaded(conn, "n1", rel, &queued, id, None, DEVICE, NOW)?;
+            record_uploaded(conn, "n1", rel, &queued, id, None, None, DEVICE, NOW)?;
             upload_queue::has_pending(conn, "n1", &queued)
         });
         assert!(!pending, "the {rel} row is cleared");

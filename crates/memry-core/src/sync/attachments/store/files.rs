@@ -12,6 +12,7 @@
 //! reaches this module.
 
 use std::collections::BTreeSet;
+use std::fs::Metadata;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -63,12 +64,15 @@ pub fn owners_with_records(conn: &Connection) -> Result<BTreeSet<String>, Storag
 }
 
 /// Records a file the server has under `attachment_id` (`insertRecord`),
-/// replacing what the row said before.
+/// replacing what the row said before, and the file's [`stamp`] as it was
+/// when the bytes were read or landed (`None` when unknown, read as changed
+/// by the earlier rule of [`holds_recorded`]).
 pub fn record(
     conn: &Connection,
     owner_id: &str,
     path: &str,
     attachment_id: &str,
+    stamp: Option<&str>,
     now_ms: i64,
 ) -> Result<(), StorageError> {
     conn.execute(
@@ -79,30 +83,72 @@ pub fn record(
            recorded_at = excluded.recorded_at",
         params![owner_id, path, attachment_id, now_ms],
     )
+    .map_err(failed)?;
+    match stamp {
+        Some(stamp) => conn.execute(
+            "INSERT OR REPLACE INTO attachment_file_stamps (note_id, path, stamp)
+             VALUES (?1, ?2, ?3)",
+            params![owner_id, path, stamp],
+        ),
+        None => conn.execute(
+            "DELETE FROM attachment_file_stamps WHERE note_id = ?1 AND path = ?2",
+            params![owner_id, path],
+        ),
+    }
     .map(|_| ())
     .map_err(failed)
 }
 
-/// Whether the file at `path` of `owner_id`, modified at `modified`, still
-/// holds the bytes a row records there under an attachment id: not modified
+/// What tells a file's bytes apart without reading them: its inode (unix) or
+/// creation time (Windows), size and modification time in nanoseconds
+/// (Electron's `fileIdentity`, `note-attachment-metadata.ts:112-120`, without
+/// the device number, which a remount changes). A write, a rename over the
+/// file or a restore of other bytes changes it even when the modification time
+/// goes back; an attribute change does not. `None` when the modification time
+/// is unknown.
+pub fn stamp(metadata: &Metadata) -> Option<String> {
+    let nanos = |time: SystemTime| time.duration_since(UNIX_EPOCH).ok().map(|at| at.as_nanos());
+    let modified = nanos(metadata.modified().ok()?)?;
+    #[cfg(unix)]
+    let identity = std::os::unix::fs::MetadataExt::ino(metadata).to_string();
+    #[cfg(not(unix))]
+    let identity = metadata
+        .created()
+        .ok()
+        .and_then(nanos)
+        .map_or_else(String::new, |at| at.to_string());
+    Some(format!("{identity}:{}:{modified}", metadata.len()))
+}
+
+/// Whether the file at `path` of `owner_id`, as `metadata` shows it now
+/// (`None` when unknown), still holds the bytes a row records there under an
+/// attachment id: the same [`stamp`] as the record's. A record with no stamp
+/// (an earlier build's, or Electron's) keeps the earlier rule: not modified
 /// after the row was written. `None` when no such row records it; an unknown
-/// modification time reads as changed.
+/// file reads as changed.
 pub fn holds_recorded(
     conn: &Connection,
     owner_id: &str,
     path: &str,
-    modified: Option<SystemTime>,
+    metadata: Option<&Metadata>,
 ) -> Result<Option<bool>, StorageError> {
-    let recorded_at: Option<i64> = conn
+    let recorded: Option<(i64, Option<String>)> = conn
         .query_row(
-            "SELECT recorded_at FROM attachment_files
-             WHERE note_id = ?1 AND path = ?2 AND attachment_id IS NOT NULL",
+            "SELECT f.recorded_at, s.stamp FROM attachment_files f
+             LEFT JOIN attachment_file_stamps s ON s.note_id = f.note_id AND s.path = f.path
+             WHERE f.note_id = ?1 AND f.path = ?2 AND f.attachment_id IS NOT NULL",
             params![owner_id, path],
-            |row| row.get(0),
+            |row| Ok((row.get(0)?, row.get(1)?)),
         )
         .optional()
         .map_err(failed)?;
-    Ok(recorded_at.map(|at| modified_ms(modified).is_some_and(|modified| modified <= at)))
+    Ok(recorded.map(|(at, recorded)| match (recorded, metadata) {
+        (_, None) => false,
+        (Some(recorded), Some(metadata)) => stamp(metadata).is_some_and(|now| now == recorded),
+        (None, Some(metadata)) => {
+            modified_ms(metadata.modified().ok()).is_some_and(|modified| modified <= at)
+        }
+    }))
 }
 
 /// A modification time in the unit of `recorded_at`, Unix milliseconds.
@@ -140,8 +186,10 @@ pub fn count_known(
 /// Moves the row of `from` to `to` (a renamed file, `takeOverRenamedRecord`,
 /// or a download placed at its linked path, `moveRecord`). A row already at
 /// `to` is stale, since the file there is the moved one: it goes even when
-/// `from` has no row, as `moveRecord` deletes it first. The move is one
-/// statement, so a crash leaves either the old row or the new one.
+/// `from` has no row, as `moveRecord` deletes it first. The row's move is one
+/// statement, so a crash leaves either the old row or the new one; its stamp
+/// follows in a second, and a crash between leaves the moved row unstamped
+/// (the earlier rule of [`holds_recorded`]).
 pub fn move_record(
     conn: &Connection,
     owner_id: &str,
@@ -159,6 +207,21 @@ pub fn move_record(
     if moved == 0 {
         conn.execute(
             "DELETE FROM attachment_files WHERE note_id = ?1 AND path = ?2",
+            params![owner_id, to],
+        )
+        .map_err(failed)?;
+    }
+    // A rename keeps the file's stamp, so it follows the row.
+    let stamped = conn
+        .execute(
+            "UPDATE OR REPLACE attachment_file_stamps SET path = ?3
+             WHERE note_id = ?1 AND path = ?2",
+            params![owner_id, from, to],
+        )
+        .map_err(failed)?;
+    if stamped == 0 {
+        conn.execute(
+            "DELETE FROM attachment_file_stamps WHERE note_id = ?1 AND path = ?2",
             params![owner_id, to],
         )
         .map_err(failed)?;

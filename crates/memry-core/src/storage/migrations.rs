@@ -299,6 +299,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "calendar_device_calendars",
         sql: include_str!("migrations/data/0049_calendar_device_calendars.sql"),
     },
+    Migration {
+        version: 50,
+        name: "attachment_file_stamps",
+        sql: include_str!("migrations/data/0050_attachment_file_stamps.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
