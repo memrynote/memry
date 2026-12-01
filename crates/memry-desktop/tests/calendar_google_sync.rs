@@ -839,3 +839,6 @@ async fn a_manual_pass_asked_during_a_push_runs_after_it() {
     assert_eq!(listed_calendars(&rig), lists + 1, "the manual pass listed");
     assert_eq!(sent(&rig, "GET"), pulls + 1, "the manual pass pulled");
 }
+
+#[path = "calendar_google_sync/push_hint.rs"]
+mod push_hint;
