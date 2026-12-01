@@ -87,6 +87,10 @@ A task line in a note has a working circle, and its title opens the task. Tickin
 
 Notes list their linked tasks under **Linked Tasks**, and search shows matching tasks in their own section.
 
+## Widgets
+
+The Tasks and Task Progress widgets show a list or today's progress on the Home Screen and Lock Screen, and a task can be checked off from the widget. See [Widgets on iPhone](/user-guide/iphone-widgets).
+
 ## Settings
 
 **More → Tasks** holds the default project, default sort, default view and the stale-inbox threshold. Default View applies to this phone only. The desktop keeps its task settings on each computer, so changes made on the phone do not show on the desktop.
