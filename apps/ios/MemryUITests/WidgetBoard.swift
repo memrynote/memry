@@ -61,7 +61,7 @@ struct WidgetBoard {
         let preview = springboard.buttons.matching(
             NSPredicate(format: "label == %@ AND value == %@", "\(Self.appName), \(widget)", "Widget, \(family)")
         ).firstMatch
-        for _ in 0 ..< 16 where !preview.waitForExistence(timeout: 2) {
+        for _ in 0 ..< 40 where !preview.waitForExistence(timeout: 2) {
             springboard.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "\(Self.appName), ")).firstMatch
                 .swipeLeft()
         }

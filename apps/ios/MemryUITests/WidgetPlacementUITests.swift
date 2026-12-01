@@ -421,7 +421,7 @@ final class WidgetPlacementUITests: XCTestCase {
         return left.map(\.0) + ["Fixture holiday", "Fixture dentist"]
     }
 
-    private static func dayKey(_ date: Date) -> String {
+    static func dayKey(_ date: Date) -> String {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.dateFormat = "yyyy-MM-dd"

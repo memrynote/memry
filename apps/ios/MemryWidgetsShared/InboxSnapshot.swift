@@ -26,9 +26,6 @@ struct InboxSnapshot: WidgetSnapshotFile, Equatable {
     static let supportedSchema = 1
     /// Most rows a list carries.
     static let rowLimit = 12
-    /// How long after `writtenAt` the widget shows the file; then it asks for
-    /// the app.
-    static let lifetime: TimeInterval = 7 * 86_400
 
     /// One capture a list refers to.
     struct Item: Codable, Equatable, Sendable {
@@ -64,7 +61,4 @@ struct InboxSnapshot: WidgetSnapshotFile, Equatable {
     func rows(_ filter: InboxTypeFilter) -> [String] {
         filter.itemType.map { byType[$0] ?? [] } ?? rows
     }
-
-    /// When the widget stops showing the file.
-    var staleAt: Date { writtenAt.addingTimeInterval(Self.lifetime) }
 }

@@ -206,6 +206,16 @@ final class WidgetRenderTests: XCTestCase {
         }
     }
 
+    /// #4928. The Notes widget in every family and state.
+    func testNotes() throws {
+        for render in NotesWidgetRenderPages.renders {
+            for family in render.families {
+                let view = NotesWidgetView(family: family, entry: render.entry)
+                try renderWidget(view, kind: WidgetKind.notes, family: family, state: render.state)
+            }
+        }
+    }
+
     func testQuickAction() throws {
         for action in QuickAction.allCases {
             let state = action.rawValue.replacing(/[A-Z]/) { "-" + $0.output.lowercased() }

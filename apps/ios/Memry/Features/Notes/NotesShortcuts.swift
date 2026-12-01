@@ -188,7 +188,7 @@ struct BookmarkRow: View {
             depth: 0,
             disclosure: nil,
             emoji: ProjectIconValue.emoji(bookmark.emoji),
-            symbol: Self.symbol(for: bookmark.itemType),
+            symbol: BookmarkDisplay.symbol(for: bookmark.itemType),
             symbolTint: Tokens.Text.tertiary.color,
             title: title.isEmpty ? "Untitled" : title,
             isPlaceholderTitle: title.isEmpty,
@@ -197,28 +197,10 @@ struct BookmarkRow: View {
         .contentShape(.rect)
     }
 
-    /// A journal day is named by its date, as the Journal tab names it.
     static func title(of bookmark: BookmarkEntry) -> String {
-        if let date = bookmark.journalDate {
-            let parser = DateFormatter()
-            parser.calendar = Calendar(identifier: .gregorian)
-            parser.locale = Locale(identifier: "en_US_POSIX")
-            parser.dateFormat = "yyyy-MM-dd"
-            return parser.date(from: date)?.formatted(date: .long, time: .omitted) ?? date
-        }
+        if let date = bookmark.journalDate { return BookmarkDisplay.journalTitle(date) }
         if bookmark.itemType == "tag" { return "#" + (bookmark.title ?? bookmark.itemId) }
         return bookmark.title ?? ""
-    }
-
-    /// Desktop's `bookmarkIcon`, in SF Symbols.
-    static func symbol(for itemType: String) -> String {
-        switch itemType {
-        case "journal": "calendar"
-        case "task": "checkmark.square"
-        case "folder": "folder"
-        case "tag": "number"
-        default: "doc"
-        }
     }
 }
 
