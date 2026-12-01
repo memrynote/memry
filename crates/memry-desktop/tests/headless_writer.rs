@@ -7,6 +7,7 @@ mod device_key;
 mod vault_env;
 
 use std::collections::BTreeSet;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
@@ -16,6 +17,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use memry_core::api::auth::LocalDevice;
 use memry_core::crypto::sodium;
+use memry_core::domain::tag_rename::RenameJob;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::agent_update::BodyMerge;
 use memry_desktop::notes::create::NewNoteFile;
@@ -30,10 +32,13 @@ use memry_desktop::session::{
     open_headless_writer_with_trash,
 };
 use memry_desktop::vault::app_edit::Kept;
+use memry_desktop::vault::config::settings::update_vault_settings_checked;
+use memry_desktop::vault::config::{VaultConfigPatch, config_path};
 use memry_desktop::vault::consumer::identity::NoteIdentity;
+use memry_desktop::vault::journal_rename::ChangeStep;
 
 use device_key::with_device_key;
-use vault_env::{Env, WAIT, env};
+use vault_env::{Env, WAIT, env, indexed};
 
 /// Set in the child: `<vault root>|<mode>`.
 const CHILD: &str = "MEMRY_HEADLESS_WRITER_CHILD";
@@ -471,4 +476,81 @@ fn a_vault_whose_rows_cannot_be_locked_is_refused() {
         opened,
         Err(HeadlessWriterError::Notes(NotesError::Unlockable))
     ));
+}
+
+/// A journal setting change a crash cut short, its day unable to go back (a folder took the
+/// day's old path): the command line's folder delete and rename meet the change that waits as
+/// the app's do, and the folder it holds stays with its day.
+#[test]
+fn a_journal_change_that_waits_holds_its_folder_against_the_cli() {
+    let mut e = env(identity);
+    std::fs::create_dir_all(e.vault.join(".memry")).unwrap();
+    let config = r#"{"journalFolder":"journal","journalDateFormat":"YYYY-MM-DD"}"#;
+    std::fs::write(config_path(&e.vault), config).unwrap();
+    e.write("journal/2025-01-02.md", "A day\n");
+    e.open();
+    e.facts_until(indexed);
+    let patch = VaultConfigPatch {
+        journal_folder: Some("Box/Diary".into()),
+        ..VaultConfigPatch::default()
+    };
+    let core = e.core();
+    let killed = catch_unwind(AssertUnwindSafe(|| {
+        let mut step = |step| {
+            if step == ChangeStep::Moved {
+                resume_unwind(Box::new(()));
+            }
+        };
+        update_vault_settings_checked(&e.vault, Some((&core, &e.tier)), patch, |_| {}, &mut step)
+    }));
+    assert!(killed.is_err(), "the change was not cut short");
+    e.close();
+    std::fs::create_dir_all(e.vault.join("journal/2025-01-02.md")).unwrap();
+    publish_device(&e.vault);
+    let w = writer(&e.vault);
+
+    let deleted = w.notes.delete_folder(&w.open, "Box/Diary");
+    let moved = w
+        .notes
+        .rename_folder(&w.open, "Box/Diary", "Moved", |_| panic!("announced"));
+
+    for refused in [deleted, moved] {
+        assert!(
+            matches!(refused, Err(NotesError::JournalChangeWaits)),
+            "{refused:?}"
+        );
+    }
+    assert!(e.vault.join("Box/Diary/2025-01-02.md").is_file());
+}
+
+/// A tag rename takes the app's identity from its store, which the command line's writer holds
+/// no key in: it is refused before it writes, and told where it can be done.
+#[test]
+fn a_tag_rename_from_the_cli_is_refused_and_writes_nothing() {
+    let mut e = opened();
+    let open = e.session.current().unwrap();
+    let held = NewNoteFile {
+        tags: vec!["job".into()],
+        ..note("Held", "Body #job.\n")
+    };
+    let id = app_notes(&e).create(&open, held).unwrap().id;
+    let path = path_of(&e, &id);
+    drop(open);
+    e.close();
+    let before = e.read(&path);
+    publish_device(&e.vault);
+    let w = writer(&e.vault);
+    let job = RenameJob {
+        from: "job".into(),
+        to: "career".into(),
+        run_id: "run".into(),
+    };
+
+    let Err(error) = w.notes.rename_tag(&w.open, &job, &mut |_, _| {}) else {
+        panic!("the rename ran");
+    };
+
+    let told = error.to_string();
+    assert!(told.contains("do this from the MemryNote app"), "{told}");
+    assert_eq!(e.read(&path), before);
 }

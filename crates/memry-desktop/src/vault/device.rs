@@ -89,7 +89,9 @@ pub(crate) struct PublicKeyOnly;
 impl PublicKeyOnly {
     fn refused() -> SecureStoreError {
         SecureStoreError::Denied {
-            what: "this process holds only the public half of the device key".to_owned(),
+            what: "this process holds only the public half of the device key; do this from the \
+                   MemryNote app"
+                .to_owned(),
         }
     }
 }
