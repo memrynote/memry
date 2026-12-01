@@ -25,11 +25,12 @@
 //! to another folder or with other tags, or of a capture edited since, makes a fresh note and
 //! line, as Electron's retry did.
 //!
-//! An image capture filed with `imageMode: embed` is embedded instead ([`super::embed`]).
+//! A file capture is linked as a file instead ([`super::link_file`]), and an image capture filed
+//! with `imageMode: embed` is embedded ([`super::embed`]), or linked as a file with
+//! `fellBackToLink` when the attachment store refuses it.
 //!
 //! Not ported yet: a target staged by title (`{ kind: 'new' }`, made at filing,
-//! `resolveFilingTargets`) and any other file capture (`linkBinaryToNotes`, an embed the
-//! attachment store refuses included) answer `success: false` and leave everything as it was.
+//! `resolveFilingTargets`) answers `success: false` and leaves everything as it was.
 
 use chrono::{DateTime, Local};
 use memry_core::api::inbox_records::InboxItemRecord;
@@ -39,6 +40,7 @@ use memry_core::markdown::frontmatter::{
 use serde::{Deserialize, Serialize};
 
 use super::crud::{Written, Wrote, message};
+use super::embed::NotEmbedded;
 use super::filing::{FileResponse, Journaled, Pending, drop_journal, one_filing, write_journal};
 use super::{InboxItems, units};
 use crate::locks::Locks;
@@ -170,6 +172,7 @@ impl InboxItems {
             filed_to: owner.clone(),
             note_id: owner.clone(),
             error,
+            fell_back_to_link: None,
         };
         let refused = |error: String| Written {
             response: answer(Some(error)),
@@ -198,10 +201,6 @@ impl InboxItems {
                 }
             }
         }
-        let embeds = image_mode == Some(ImageMode::Embed) && item.item_type == "image";
-        if item.is_binary && !embeds {
-            return refused("Filing a file capture is not available yet".to_owned());
-        }
         let mut paths = Vec::new();
         for note_id in &target_ids {
             match read::get(open, note_id, None) {
@@ -210,10 +209,27 @@ impl InboxItems {
                 Err(error) => return refused(error.to_string()),
             }
         }
-        if embeds {
-            return match self.embed(notes, open, &item, &target_ids, &paths) {
+        if item.is_binary {
+            let embeds = image_mode == Some(ImageMode::Embed) && item.item_type == "image";
+            if embeds {
+                match self.embed(notes, open, &item, &target_ids, &paths) {
+                    Ok(wrote) => {
+                        return Written {
+                            response: answer(None),
+                            wrote: Some(wrote),
+                        };
+                    }
+                    Err(NotEmbedded::Failed(error)) => return refused(error),
+                    // `fellBackToLink`: an embed asked and refused is linked as a file.
+                    Err(NotEmbedded::Refused) => {}
+                }
+            }
+            return match self.link_file(notes, open, &item, &target_ids, &paths, folder) {
                 Ok(wrote) => Written {
-                    response: answer(None),
+                    response: FileResponse {
+                        fell_back_to_link: embeds.then_some(true),
+                        ..answer(None)
+                    },
                     wrote: Some(wrote),
                 },
                 Err(error) => refused(error),

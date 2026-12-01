@@ -22,6 +22,7 @@ fn record(id: &str, item_type: &str, created_at_ms: i64) -> InboxItemRecord {
         processing_status: None,
         transcription: None,
         transcription_status: None,
+        processing_error: None,
         attachment_path: None,
         thumbnail_path: None,
         attachment_id: None,

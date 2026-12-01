@@ -23,6 +23,8 @@
 mod device_key;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "sync_driver_harness/too_large.rs"]
+mod too_large;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;

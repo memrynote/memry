@@ -20777,6 +20777,10 @@ public struct InboxItemRecord: Equatable, Hashable {
     public var transcription: String?
     public var transcriptionStatus: String?
     /**
+     * Why the last metadata or transcription job failed, as the job wrote it.
+     */
+    public var processingError: String?
+    /**
      * Vault-relative. The file is on the capturing device, and on another once
      * `attachment_id` names its upload and `sync_inbox_attachments` has
      * downloaded it.
@@ -20806,6 +20810,9 @@ public struct InboxItemRecord: Equatable, Hashable {
          * `link | note | image | voice | video | clip | pdf | social | reminder`,
          * or what a newer build wrote.
          */itemType: String, title: String, content: String?, metadataJson: String?, filedAtMs: Int64?, filedTo: String?, filedAction: String?, snoozedUntilMs: Int64?, snoozeReason: String?, archivedAtMs: Int64?, viewedAtMs: Int64?, sourceUrl: String?, sourceTitle: String?, captureSource: String?, processingStatus: String?, transcription: String?, transcriptionStatus: String?, 
+        /**
+         * Why the last metadata or transcription job failed, as the job wrote it.
+         */processingError: String?, 
         /**
          * Vault-relative. The file is on the capturing device, and on another once
          * `attachment_id` names its upload and `sync_inbox_attachments` has
@@ -20838,6 +20845,7 @@ public struct InboxItemRecord: Equatable, Hashable {
         self.processingStatus = processingStatus
         self.transcription = transcription
         self.transcriptionStatus = transcriptionStatus
+        self.processingError = processingError
         self.attachmentPath = attachmentPath
         self.thumbnailPath = thumbnailPath
         self.attachmentId = attachmentId
@@ -20882,6 +20890,7 @@ public struct FfiConverterTypeInboxItemRecord: FfiConverterRustBuffer {
                 processingStatus: FfiConverterOptionString.read(from: &buf), 
                 transcription: FfiConverterOptionString.read(from: &buf), 
                 transcriptionStatus: FfiConverterOptionString.read(from: &buf), 
+                processingError: FfiConverterOptionString.read(from: &buf), 
                 attachmentPath: FfiConverterOptionString.read(from: &buf), 
                 thumbnailPath: FfiConverterOptionString.read(from: &buf), 
                 attachmentId: FfiConverterOptionString.read(from: &buf), 
@@ -20912,6 +20921,7 @@ public struct FfiConverterTypeInboxItemRecord: FfiConverterRustBuffer {
         FfiConverterOptionString.write(value.processingStatus, into: &buf)
         FfiConverterOptionString.write(value.transcription, into: &buf)
         FfiConverterOptionString.write(value.transcriptionStatus, into: &buf)
+        FfiConverterOptionString.write(value.processingError, into: &buf)
         FfiConverterOptionString.write(value.attachmentPath, into: &buf)
         FfiConverterOptionString.write(value.thumbnailPath, into: &buf)
         FfiConverterOptionString.write(value.attachmentId, into: &buf)

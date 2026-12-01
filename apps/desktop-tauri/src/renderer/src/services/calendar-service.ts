@@ -219,6 +219,30 @@ const ported = {
     input: CheckProviderWriterCompatInput
   ): Promise<CalendarWriterCompatResponse> => commands.calendarCheckProviderWriterCompat(input),
 
+  retrySourceSync: (
+    input: RetryCalendarSourceSyncInput
+  ): Promise<RetryCalendarSourceSyncResponse> =>
+    answered(
+      async () =>
+        (await commands.calendarRetrySourceSync({
+          sourceId: input.sourceId
+        })) as RetryCalendarSourceSyncResponse,
+      (error) => ({ success: false, source: null, error })
+    ),
+
+  /** Google's settings rows: a source of any other provider is refused, as its handler did. */
+  retryGoogleCalendarSourceSync: (
+    input: RetryCalendarSourceSyncInput
+  ): Promise<RetryCalendarSourceSyncResponse> =>
+    answered(
+      async () =>
+        (await commands.calendarRetrySourceSync({
+          sourceId: input.sourceId,
+          googleOnly: true
+        })) as RetryCalendarSourceSyncResponse,
+      (error) => ({ success: false, source: null, error })
+    ),
+
   subscribeIcsCalendar: (input: SubscribeIcsCalendarInput): Promise<IcsCalendarMutationResponse> =>
     answered(async () => icsAnswer(await commands.calendarSubscribeIcs(input)), icsRefused),
 

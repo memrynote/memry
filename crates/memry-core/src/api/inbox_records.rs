@@ -31,6 +31,8 @@ pub struct InboxItemRecord {
     pub processing_status: Option<String>,
     pub transcription: Option<String>,
     pub transcription_status: Option<String>,
+    /// Why the last metadata or transcription job failed, as the job wrote it.
+    pub processing_error: Option<String>,
     /// Vault-relative. The file is on the capturing device, and on another once
     /// `attachment_id` names its upload and `sync_inbox_attachments` has
     /// downloaded it.
@@ -70,6 +72,7 @@ impl From<InboxItem> for InboxItemRecord {
             processing_status: item.processing_status,
             transcription: item.transcription,
             transcription_status: item.transcription_status,
+            processing_error: item.processing_error,
             attachment_path: item.attachment_path,
             thumbnail_path: item.thumbnail_path,
             attachment_id: item.attachment_id,

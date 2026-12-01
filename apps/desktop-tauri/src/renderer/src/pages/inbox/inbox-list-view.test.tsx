@@ -50,7 +50,8 @@ vi.mock('@memry/i18n/renderer', () => ({
 vi.mock('sonner', () => ({
   toast: {
     success: vi.fn(),
-    error: vi.fn()
+    error: vi.fn(),
+    warning: vi.fn()
   }
 }))
 
@@ -509,6 +510,28 @@ describe('InboxListView', () => {
       itemId: 'item-1',
       snoozeUntil: '2026-05-11T10:00:00.000Z'
     })
+  })
+
+  it('warns after the success toast when an embedded image was filed as a link', async () => {
+    vi.useFakeTimers()
+    mocks.fileItem.mockResolvedValueOnce({
+      success: true,
+      filedTo: 'note-1',
+      noteId: 'note-1',
+      fellBackToLink: true
+    })
+    renderWithProviders(<InboxListView selectedTypes={new Set()} showSnoozedItems={false} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview item' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Detail file' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+
+    expect(mocks.fileItem).toHaveBeenCalledWith(expect.objectContaining({ imageMode: 'embed' }))
+    expect(toast.success).toHaveBeenCalledWith('toast.linkedToNote')
+    expect(toast.warning).toHaveBeenCalledWith('toast.embedFellBackToLink')
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('executes bulk file, tag, archive, snooze, and suggestion flows', async () => {

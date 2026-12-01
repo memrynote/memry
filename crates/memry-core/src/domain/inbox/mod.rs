@@ -85,6 +85,8 @@ pub struct InboxItem {
     pub processing_status: Option<String>,
     pub transcription: Option<String>,
     pub transcription_status: Option<String>,
+    /// Why the last metadata or transcription job failed, as the job wrote it.
+    pub processing_error: Option<String>,
     /// Vault-relative, as the capturing device stored it. The file reaches
     /// another device only once `attachment_id` names its upload (§14.7.2).
     pub attachment_path: Option<String>,
@@ -120,7 +122,7 @@ impl InboxItem {
 pub(crate) const COLUMNS: &str = "id, type, title, content, metadata, filed_at, filed_to, \
      filed_action, snoozed_until, snooze_reason, archived_at, viewed_at_raw, source_url, \
      source_title, capture_source, processing_status, transcription, transcription_status, \
-     attachment_path, thumbnail_path, created_at, modified_at, attachment_id";
+     attachment_path, thumbnail_path, created_at, modified_at, attachment_id, processing_error";
 
 /// A payload key outside the schema, read by `json_extract`: text, or `None`
 /// for anything else.
@@ -167,6 +169,7 @@ pub(crate) fn item_row(row: &Row<'_>) -> rusqlite::Result<InboxItem> {
         created_at: row.get::<_, Option<i64>>(20)?.unwrap_or(0),
         modified_at: row.get(21)?,
         attachment_id: loose_text(row.get(22)?),
+        processing_error: loose_text(row.get(23)?),
         tags: Vec::new(),
     })
 }

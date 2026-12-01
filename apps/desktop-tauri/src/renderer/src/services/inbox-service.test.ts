@@ -349,6 +349,19 @@ describe('inbox-service', () => {
     expect(api.inbox.get).not.toHaveBeenCalled()
   })
 
+  it('answers why a capture failed, as Electron inbox:get does', async () => {
+    commands.inboxGet.mockResolvedValueOnce({
+      ...linkView,
+      type: 'voice',
+      transcriptionStatus: 'failed',
+      processingError: 'Transcription failed: rate limited'
+    })
+
+    const item = await inboxService.get('voice-1')
+    expect(item?.transcriptionStatus).toBe('failed')
+    expect(item?.processingError).toBe('Transcription failed: rate limited')
+  })
+
   it('updates over inbox_update and answers a refusal without an item', async () => {
     commands.inboxUpdate.mockResolvedValueOnce({
       success: true,
@@ -423,6 +436,12 @@ describe('inbox-service', () => {
       filedTo: null,
       error: 'Item not found'
     })
+    commands.inboxFile.mockResolvedValueOnce({
+      success: true,
+      filedTo: 'n-1',
+      noteId: 'n-1',
+      fellBackToLink: true
+    })
     const input = { itemId: 'item-1', destination: { type: 'folder' as const, path: 'projects' } }
 
     await expect(inboxService.file(input)).resolves.toEqual({
@@ -438,6 +457,13 @@ describe('inbox-service', () => {
       success: false,
       filedTo: null,
       error: 'Item not found'
+    })
+    // An image whose embed the attachment store refused, filed as a link instead.
+    await expect(inboxService.file(input)).resolves.toEqual({
+      success: true,
+      filedTo: 'n-1',
+      noteId: 'n-1',
+      fellBackToLink: true
     })
     expect(commands.inboxFile).toHaveBeenCalledWith(input)
     expect(api.inbox.file).not.toHaveBeenCalled()

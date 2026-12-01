@@ -9,6 +9,8 @@
 use std::sync::Arc;
 
 use memry_desktop::account::AccountService;
+use memry_desktop::calendar::service::{CalendarListSourcesInput, CalendarService};
+use memry_desktop::calendar::views::{CalendarSourceKind, CalendarSourceView};
 use memry_desktop::calendar_providers::caldav_accounts::{
     BasicConnection, CaldavAccounts, CaldavError, Connection, non_empty,
 };
@@ -20,13 +22,17 @@ use memry_desktop::calendar_providers::google::auth::PROVIDER as GOOGLE;
 use memry_desktop::calendar_providers::provider_status::ProviderStatus;
 use memry_desktop::calendar_providers::writer_compat::{self, WriterCompat};
 use memry_desktop::error::CoreError;
+use memry_desktop::i18n::{self, Args};
 use memry_desktop::launch_env::LaunchEnv;
+use memry_desktop::locale::LocaleService;
 use memry_desktop::paths::DEVICE_VAR;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
 use memry_desktop::session::{OpenVault, Session};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Wry};
 
+use super::blocking;
+use super::calendar::CalendarSourceMutationView;
 use super::calendar_google;
 use super::error::{CommandError, ErrorKind, log_failure};
 use super::notes::open_vault;
@@ -102,6 +108,17 @@ pub struct DiscoverProviderInput {
 #[derive(Debug, Deserialize, specta::Type)]
 pub struct WriterCompatInput {
     pub provider: String,
+}
+
+/// `RetryCalendarSourceSyncSchema`. `googleOnly` is Google's settings rows
+/// (`calendar:retry-google-source-sync`), which retry a Google calendar and nothing else.
+#[derive(Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RetrySourceInput {
+    pub source_id: String,
+    #[serde(default)]
+    #[specta(optional)]
+    pub google_only: Option<bool>,
 }
 
 /// `CalendarProviderMutationResponse`.
@@ -363,6 +380,76 @@ pub async fn calendar_refresh_provider(
     answer(&accounts, &open, &provider, failure)
         .await
         .map_err(|e| thrown(COMMAND, &e))
+}
+
+/// `calendar:retry-source-sync` and `calendar:retry-google-source-sync`
+/// (`calendar-handlers.ts:579-605,632-655`): Retry now on one calendar in error, its pull now
+/// (`retrySource`). The failure, if any, is on the answer and on the row it answers.
+#[tauri::command]
+#[specta::specta]
+pub async fn calendar_retry_source_sync(
+    app: AppHandle<Wry>,
+    input: RetrySourceInput,
+) -> Result<CalendarSourceMutationView, CommandError> {
+    const COMMAND: &str = "calendar_retry_source_sync";
+    non_empty("sourceId", &input.source_id).map_err(|e| thrown(COMMAND, &e))?;
+    let open = open_vault(&app)?;
+    let text = |key: &str| {
+        let locale = app.state::<Arc<LocaleService>>().get();
+        i18n::t(locale, key, &Args::new())
+    };
+    let refused = |error: String| CalendarSourceMutationView {
+        success: false,
+        source: None,
+        error: Some(error),
+    };
+    let Some(source) = source_view(&app, &open, &input.source_id).await? else {
+        return Ok(refused(text("errors:calendar.sourceNotFound")));
+    };
+    let calendar = source.kind == CalendarSourceKind::Calendar;
+    if input.google_only == Some(true) && (source.provider != GOOGLE || !calendar) {
+        return Ok(refused(text("errors:calendar.onlyGoogleSourcesRetryable")));
+    }
+    if source.provider != GOOGLE && source.provider != CALDAV {
+        return Ok(refused(unsupported(&source.provider)));
+    }
+    if !calendar {
+        return Ok(refused(text(
+            "errors:calendar.onlyCalendarSourcesRetryable",
+        )));
+    }
+    let error = if source.provider == GOOGLE {
+        calendar_google::retry(&app, &open, &source.id).await?
+    } else {
+        // `retryCaldavSource`: the pull alone; its failure is answered as is.
+        let outcome = accounts(&app)?.sync().sync_source(&open, &source.id).await;
+        outcome.err().map(|error| {
+            tracing::warn!(scope = SCOPE, "CalDAV source retry sync failed: {error}");
+            error.to_string()
+        })
+    };
+    Ok(CalendarSourceMutationView {
+        success: error.is_none(),
+        source: source_view(&app, &open, &source.id).await?,
+        error,
+    })
+}
+
+/// The source as `calendar:list-sources` answers it, if it is there.
+async fn source_view(
+    app: &AppHandle<Wry>,
+    open: &OpenVault,
+    id: &str,
+) -> Result<Option<CalendarSourceView>, CommandError> {
+    let service = app.state::<Arc<CalendarService>>().inner().clone();
+    let (open, id) = (open.clone(), id.to_owned());
+    blocking("calendar_retry_source_sync", move || {
+        let sources = service
+            .sources(&open, CalendarListSourcesInput::default())
+            .map_err(|e| CommandError::from_core(&e))?;
+        Ok(sources.into_iter().find(|s| s.id == id))
+    })
+    .await
 }
 
 /// `calendar:disconnect-provider`.

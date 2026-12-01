@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
 
 use super::bindings;
@@ -348,7 +348,7 @@ pub fn apply_pull(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Pulled, StorageError> {
-    if !syncable(conn, source_id)? {
+    if !syncable(conn, source_id, true)? {
         return Ok(Pulled::default());
     }
     let pulled = apply_events(
@@ -418,10 +418,15 @@ pub(super) fn apply_events(
     Ok(pulled)
 }
 
-pub(super) fn syncable(conn: &Connection, source_id: &str) -> Result<bool, StorageError> {
+/// `rereadSyncableSource`: still here and, if selected before the pull, still selected.
+pub(super) fn syncable(
+    conn: &Connection,
+    source_id: &str,
+    selected_before: bool,
+) -> Result<bool, StorageError> {
     conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND archived_at IS NULL AND deleted_at IS NULL AND is_selected = 1)",
-        [source_id],
+        "SELECT EXISTS(SELECT 1 FROM calendar_sources WHERE id = ?1 AND archived_at IS NULL AND deleted_at IS NULL AND (is_selected = 1 OR ?2 = 0))",
+        params![source_id, selected_before],
         |row| row.get(0),
     )
     .map_err(failed)

@@ -89,6 +89,10 @@ impl Loop {
     /// one leaves the key alone: another owner may have installed it.
     pub(super) fn close_driver(&mut self) {
         self.stop_socket();
+        // As the pass is: a frame's items never apply through a closed driver.
+        if let Some(items) = self.socket_items.take() {
+            items.abort();
+        }
         self.abort_pass(Blocked::Unavailable);
         self.push_at = None;
         self.engine = None;

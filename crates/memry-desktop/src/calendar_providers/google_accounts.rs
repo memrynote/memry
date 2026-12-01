@@ -41,6 +41,9 @@ pub enum GoogleAccountError {
     /// The vault the connect started on closed while the consent was open.
     #[error("the vault closed")]
     Closed,
+    /// A Retry on a calendar no longer here (`syncGoogleCalendarSourceInner`'s text).
+    #[error("Calendar source not found: {0}")]
+    SourceNotFound(String),
 }
 
 impl CoreError for GoogleAccountError {
@@ -51,6 +54,7 @@ impl CoreError for GoogleAccountError {
             Self::Auth(error) => error.kind_and_code(),
             Self::Task(_) => (FailureKind::Internal, "task_failed"),
             Self::Closed => (FailureKind::Invalid, "no_vault_open"),
+            Self::SourceNotFound(_) => (FailureKind::NotFound, "calendar_source_not_found"),
         }
     }
 }

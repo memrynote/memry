@@ -14,6 +14,7 @@
 //! | a fresh device's seeded Inbox takes the user's Inbox   | #3538: the refs pass demotes the seed  |
 //! | a failed metadata pass does not push the seeded Inbox  | #3538: a demoted seed is not seeded    |
 //! | a failed metadata pass does not push a demoted tag mint | a demoted mint is not seeded          |
+//! | `socket_items`: a peer write applies from the frame     | chapter 09 §9.13, #3534 SI1            |
 
 #![cfg(feature = "harness")]
 
@@ -21,6 +22,8 @@
 mod device_key;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "sync_supervisor_harness/socket_items.rs"]
+mod socket_items;
 
 use memry_desktop::session::at_rest_key::AtRestKeys;
 use std::path::PathBuf;
