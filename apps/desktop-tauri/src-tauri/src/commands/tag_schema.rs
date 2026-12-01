@@ -5,9 +5,9 @@
 //! events the tier sends) and task, telling its [`TagsProgressEvent`]s as it goes. After an edit
 //! it sends what Electron sends: [`PropertyDefinitionChangedEvent`] per definition it created or
 //! renamed, [`TemplateCreatedEvent`] per template, then [`NoteTagsChangedEvent`] when a schema may
-//! have changed. The object search and Linked here (`ipc/tag-object-handlers.ts`) read the same
-//! resolved tags, typed by the definitions as stored (a pulled one is not settled into the file
-//! first), and write no record or vault file.
+//! have changed, and then asks sync for one push. The object search and Linked here
+//! (`ipc/tag-object-handlers.ts`) read the same resolved tags, typed by the definitions as stored
+//! (a pulled one is not settled into the file first), and write no record or vault file.
 
 use std::sync::Arc;
 
@@ -69,8 +69,8 @@ pub async fn tags_get_schema_snapshot(
 /// One schema command, answered with the snapshot after it.
 #[tauri::command]
 #[specta::specta]
-pub async fn tags_edit_schema(
-    app: AppHandle<Wry>,
+pub async fn tags_edit_schema<R: Runtime>(
+    app: AppHandle<R>,
     command: TagSchemaCommand,
 ) -> Result<TagSchemaCommandResultView, CommandError> {
     blocking("tags_edit_schema", move || {
@@ -90,6 +90,10 @@ pub async fn tags_edit_schema(
             .run(command, &mut progress)
             .map_err(|error| CommandError::from_core(&error))?;
         announce(&app, &ran);
+        // A changed schema is a `tag_definition` outbox row, and a field rename adds one per
+        // task holding the field: one push for the edit, as Electron's queue asks on each row it
+        // enqueues (`tags/runtime-effects.ts:42`, `tags/schema/field-rename.ts:132`,
+        // `sync/runtime.ts:899`).
         Ok(ran.result)
     })
     .await

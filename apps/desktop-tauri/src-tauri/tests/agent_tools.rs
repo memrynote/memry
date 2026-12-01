@@ -348,6 +348,25 @@ fn a_write_whose_checklist_became_tasks_requests_one_push() {
     one_push(&passes, 2, "the updated note's tasks");
 }
 
+/// A created note asks for one push even when no checklist became a task: its record is an
+/// outbox row Electron's queue pushes (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
+#[test]
+fn a_created_note_without_checklists_requests_one_push() {
+    let chat = chat();
+    let passes = counted_passes(&chat.mocked);
+    let conversation = chat.create();
+
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_create_note",
+        json!({ "title": "Plain", "content_markdown": "Just text\n" }),
+    );
+
+    assert!(note["created_tasks"].is_null(), "{note}");
+    one_push(&passes, 1, "the created note");
+}
+
 #[test]
 fn the_tools_are_electrons_and_only_the_named_ones_are_not_ported() {
     let chat = chat();

@@ -581,3 +581,20 @@ fn an_import_that_wrote_tasks_requests_one_push() {
     assert_eq!(f.task_ids(false).len(), 3);
     one_push(&passes, 1, "the import");
 }
+
+/// An import of notes alone asks for one push after the run: each note create queues an outbox
+/// row (`notes/create.rs`), which Electron's queue pushes (`notes/runtime-effects.ts:52`
+/// `enqueueLocalSyncCreate`, `runtime.ts:899`).
+#[test]
+fn an_import_of_notes_alone_requests_one_push() {
+    let f = opened(&[]);
+    f.source_file("a.md", "Alpha\n");
+    f.source_file("b.md", "Beta\n");
+    let passes = counted_passes(&f.mocked);
+
+    let summary = f.start().expect("the run");
+
+    assert_eq!(summary["imported"], 2, "{summary}");
+    assert!(f.task_ids(false).is_empty());
+    one_push(&passes, 1, "the import");
+}
