@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use memry_desktop::services::inbox_items::{
     self, BulkFileInput, BulkResponse, DestinationKind, FileResponse, FileTarget, FilingTarget,
+    ImageMode,
 };
 use memry_desktop::telemetry::Service;
 use serde::{Deserialize, Serialize};
@@ -60,14 +61,6 @@ pub struct FileDestination {
     #[serde(default)]
     #[specta(optional)]
     pub targets: Option<Vec<FilingTarget>>,
-}
-
-/// `imageMode`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
-#[serde(rename_all = "lowercase")]
-pub enum ImageMode {
-    Embed,
-    Link,
 }
 
 fn invalid(what: String) -> CommandError {
@@ -147,8 +140,8 @@ pub async fn inbox_file<R: Runtime>(
             item_id,
             destination,
             tags,
+            image_mode,
             plain_checklists,
-            ..
         } = input;
         let plain = plain_checklists.unwrap_or(false);
         let open = open_vault(&app)?;
@@ -173,7 +166,9 @@ pub async fn inbox_file<R: Runtime>(
                 );
                 let folder = destination.path.unwrap_or_default();
                 let tags = tags.unwrap_or_default();
-                items.link(&notes, &open, item_id, targets, &folder, &tags, plain)
+                items.link(
+                    &notes, &open, item_id, targets, &folder, &tags, plain, image_mode,
+                )
             }
         };
         let response = written.response;

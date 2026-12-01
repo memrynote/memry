@@ -504,3 +504,46 @@ fn a_journal_left_after_the_filed_mark_goes_at_the_next_filing() {
 
     assert!(!journal(&f, &ids[0]).exists());
 }
+
+/// An image capture filed into notes with `imageMode: "embed"` (#6142) becomes the first
+/// note's attachment and an image in each target; without it, it still refuses.
+#[test]
+fn an_image_capture_filed_with_embed_is_embedded_in_its_targets() {
+    let (f, alpha, beta) = opened_with_targets();
+    let id = captures(&f, 1).remove(0);
+    let image = format!("attachments/inbox/{id}/photo.png");
+    std::fs::create_dir_all(vault(&f).join(format!("attachments/inbox/{id}"))).unwrap();
+    std::fs::write(vault(&f).join(&image), b"png").unwrap();
+    let row = id.clone();
+    db(&f, move |conn| {
+        conn.execute(
+            "UPDATE sync_items SET payload = json_set(payload, '$.type', 'image',
+               '$.attachmentPath', ?1)
+             WHERE item_type = 'inbox' AND item_id = ?2",
+            rusqlite::params![image, row],
+        )?;
+        conn.execute("UPDATE inbox_items SET type = 'image' WHERE id = ?1", [row])
+            .map(drop)
+    });
+    let destination = notes(&[&alpha, &beta]);
+
+    let linked = link(&f, &id, destination.clone());
+    assert_eq!(linked["success"], false, "{linked}");
+
+    let embedded = f.ok(
+        "inbox_file",
+        json!({ "input": { "itemId": id, "destination": destination, "imageMode": "embed" } }),
+    );
+
+    assert_eq!(embedded["success"], true, "{embedded}");
+    assert_eq!(embedded["filedTo"], alpha.as_str());
+    let filed_to = get(&f, &id)["filedTo"].as_str().unwrap().to_owned();
+    assert!(
+        filed_to.starts_with(&format!("attachments/{alpha}/")),
+        "{filed_to}"
+    );
+    assert_eq!(std::fs::read(vault(&f).join(&filed_to)).unwrap(), b"png");
+    assert_eq!(lines(&read(&f, "Alpha.md"), &format!("]({filed_to})")), 1);
+    assert_eq!(lines(&read(&f, "Beta.md"), &format!("]({filed_to})")), 1);
+    assert!(!journal(&f, &id).exists());
+}

@@ -347,7 +347,7 @@ impl InboxItems {
 /// `mint_id`), which also covers a UUID. Desktop's `path.join` folds `foo/`, `foo/.` and, on
 /// Windows, `foo.` and `foo ` into `foo`, another capture's folder; such an id is skipped here
 /// and the row delete stands.
-fn remove_files(vault: &Path, id: &str) {
+pub(super) fn remove_files(vault: &Path, id: &str) {
     let inbox = vault.join("attachments").join("inbox");
     let dir = inbox.join(id);
     if !is_minted(id)

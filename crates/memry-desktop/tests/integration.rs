@@ -295,6 +295,8 @@ mod importer_untrusted;
 mod importer_untrusted_html;
 #[path = "importer_vectors.rs"]
 mod importer_vectors;
+#[path = "inbox_embed_image.rs"]
+mod inbox_embed_image;
 #[path = "inbox_jobs.rs"]
 mod inbox_jobs;
 #[path = "inbox_jobs_retry.rs"]

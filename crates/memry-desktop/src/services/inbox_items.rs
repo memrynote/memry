@@ -532,6 +532,7 @@ mod batch;
 mod capture;
 mod convert;
 mod crud;
+mod embed;
 mod filed_note;
 mod filing;
 mod link;
@@ -556,7 +557,7 @@ pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
     check_bulk_file, check_tags,
 };
-pub use link::FilingTarget;
+pub use link::{FilingTarget, ImageMode};
 pub use queries::{
     CapturePatternView, FilingHistoryEntryView, FilingHistoryInput, FilingHistoryResponse,
     InboxAgeDistribution, InboxDomainCount, InboxJobListInput, InboxJobView, InboxJobsResponse,
