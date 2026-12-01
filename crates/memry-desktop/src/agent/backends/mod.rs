@@ -12,7 +12,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-pub use detect::CLAUDE;
+pub use detect::{AGY, BinaryStatus, CLAUDE, CODEX, Cli, probe};
 pub use process::KILL_ESCALATION;
 
 use self::claude::{

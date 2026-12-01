@@ -6,6 +6,7 @@ import { STAR_PROMPT_KEY } from '@/components/onboarding/star-prompt'
 import { getTelemetryApi } from '@/hooks/use-telemetry-settings'
 import { createLogger } from '@/lib/logger'
 import { trackTelemetry } from '@/lib/telemetry'
+import { importService } from '@/services/import-service'
 import { vaultService } from '@/services/vault-service'
 import { finishFirstRunWizard } from './first-run-store'
 import {
@@ -34,7 +35,7 @@ async function settle(
 }
 
 function startImport(choice: ImportChoice, t: Translate): void {
-  window.api.import
+  importService
     .start({
       importId: crypto.randomUUID(),
       importerId: choice.importerId,

@@ -268,7 +268,7 @@ impl NotesService {
         };
         let (from, to) = (plan.job.from.as_str(), plan.job.to.trim());
         let holders = &plan.holders;
-        let edit = AppEdit::new(&self.tier, &self.store, open)?;
+        let edit = AppEdit::new(&self.tier, open)?;
         let mut renamed = TagRenamed {
             body_skipped: !is_inline_tag_name(to),
             ..TagRenamed::default()

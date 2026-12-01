@@ -11,8 +11,12 @@ use crate::api::home_pages::HomePages;
 use crate::api::inbox::Inbox;
 use crate::api::journal::Journal;
 use crate::api::notes_write::NotesWriter;
+use crate::api::tag_hub::TagHub;
 use crate::api::tasks::Tasks;
 use crate::api::vault::Vault;
+use crate::domain::app_settings::AppSettings;
+use crate::domain::property_admin::records::DefinitionRecords;
+use crate::domain::template_store::TemplateStore;
 
 impl Vault {
     /// [`Vault::notes_writer`] under `device`.
@@ -52,6 +56,38 @@ impl Vault {
     /// [`Vault::home_pages`] under `device`.
     pub fn home_pages_for(&self, device: &LocalDevice) -> HomePages {
         HomePages::for_device(self.db.clone(), device)
+    }
+
+    /// [`Vault::app_settings`] under `device`.
+    #[doc(hidden)]
+    pub fn app_settings_for(&self, device: &LocalDevice) -> AppSettings {
+        AppSettings::for_device(self.db.clone(), device)
+    }
+
+    /// [`Vault::templates`] under `device`.
+    #[doc(hidden)]
+    pub fn templates_for(&self, device: &LocalDevice) -> TemplateStore {
+        TemplateStore::for_device(self.db.clone(), device)
+    }
+
+    /// [`Vault::tag_hub`] under `device`.
+    #[doc(hidden)]
+    pub fn tag_hub_for(&self, device: &LocalDevice) -> TagHub {
+        TagHub::for_device(self.db.clone(), device)
+    }
+
+    /// [`Vault::property_definition_records`] under `device`.
+    #[doc(hidden)]
+    pub fn property_definition_records_for(&self, device: &LocalDevice) -> DefinitionRecords {
+        DefinitionRecords::for_device(self.db.clone(), device)
+    }
+
+    /// Whether [`Vault::editor`] built this vault's editor; the command line's writer never does
+    /// (#3552). Not part of the FFI surface.
+    #[cfg(feature = "markdown")]
+    #[doc(hidden)]
+    pub fn has_editor(&self) -> bool {
+        self.editor.get().is_some()
     }
 
     /// [`Vault::external_feed`] under `device`.

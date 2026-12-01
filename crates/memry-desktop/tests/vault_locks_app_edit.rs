@@ -80,10 +80,10 @@ fn a_save_of_a_locked_note_or_of_one_in_a_locked_folder_is_refused_and_changes_n
 
 #[test]
 fn a_lock_taken_while_an_edit_reads_the_file_refuses_it_before_the_file_is_written() {
-    let (e, _, store) = opened(&[("Plan.md", NOTE)]);
+    let (e, _, _) = opened(&[("Plan.md", NOTE)]);
     let open = e.session.current().unwrap();
     let plan = id_at(&e, "Plan.md");
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
 
     let edited = WriteOrder::default()
         .run(&plan, |turn| {
@@ -231,10 +231,10 @@ fn a_locked_day_keeps_its_tags_through_a_delete_and_refuses_a_removal() {
 /// before the write (14e-2 review).
 #[test]
 fn a_lock_taken_while_a_frontmatter_only_save_reads_refuses_it_before_the_file_is_written() {
-    let (e, _, store) = opened(&[("Plan.md", NOTE)]);
+    let (e, _, _) = opened(&[("Plan.md", NOTE)]);
     let open = e.session.current().unwrap();
     let plan = id_at(&e, "Plan.md");
-    let edit = AppEdit::new(&e.tier, &store, &open).unwrap();
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
     let own = OwnFiles::default();
 
     let edited = WriteOrder::default()

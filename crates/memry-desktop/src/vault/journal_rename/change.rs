@@ -110,8 +110,9 @@ pub(crate) fn finish_journal_change(
         }
     };
     let pending = at
-        .vault
-        .notes_writer(at.tier.store())
+        .tier
+        .device()
+        .notes_writer(at.vault)
         .map_err(|error| error.to_string())
         .and_then(|writer| {
             let pending = writer

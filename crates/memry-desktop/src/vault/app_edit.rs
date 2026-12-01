@@ -125,7 +125,6 @@ use memry_core::domain::note_snapshots;
 use memry_core::markdown::convert::api::Converter;
 use memry_core::markdown::convert::apply::CriticMarks;
 use memry_core::markdown::frontmatter::{parse_markdown_note, split_frontmatter_block};
-use memry_core::seams::secure_store::SecureStore;
 
 use super::consumer::identity::{IdentityCtx, IdentityError, NoteIdentity};
 use super::consumer::rows::{RowError, RowOwner, RowSession, RowStat, now_ms};
@@ -185,14 +184,10 @@ pub struct AppEdit {
 }
 
 impl AppEdit {
-    pub fn new(
-        tier: &Arc<VaultTier>,
-        store: &Arc<dyn SecureStore>,
-        open: &OpenVault,
-    ) -> Result<Self, AppEditError> {
+    pub fn new(tier: &Arc<VaultTier>, open: &OpenVault) -> Result<Self, AppEditError> {
         let rows = tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let settings = open.vault.app_settings(store.clone()).ok();
+        let settings = tier.device().app_settings(&open.vault).ok();
         Ok(Self {
             root: open.path.clone(),
             tier: tier.clone(),
@@ -202,7 +197,7 @@ impl AppEdit {
             session,
             echo: tier.echo(),
             own_files: tier.own_files(),
-            feed: open.vault.external_feed(store.clone())?,
+            feed: tier.device().external_feed(&open.vault)?,
             converter: converter_for(settings.as_ref()),
             sink: tier.body_sink(),
             rows,

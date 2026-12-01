@@ -133,10 +133,7 @@ impl NotesService {
         let Some(holder) = holders.iter().find(|holder| holder.id == id) else {
             return Ok(false);
         };
-        let (edit, hub) = (
-            AppEdit::new(&self.tier, &self.store, open)?,
-            self.tag_hub(open)?,
-        );
+        let (edit, hub) = (AppEdit::new(&self.tier, open)?, self.tag_hub(open)?);
         let mut outcome = self.retag_one(&edit, &hub, holder, tag, None);
         if outcome.again() {
             self.tier.flush(SETTLE);
@@ -157,10 +154,7 @@ impl NotesService {
         target: Option<&str>,
     ) -> Result<TagRetagged, NotesError> {
         let _running = self.retag_lock(open, source)?;
-        let (edit, hub) = (
-            AppEdit::new(&self.tier, &self.store, open)?,
-            self.tag_hub(open)?,
-        );
+        let (edit, hub) = (AppEdit::new(&self.tier, open)?, self.tag_hub(open)?);
         let holders = not_excluded(open, open.search.tag_holders(source)?)?;
         let mut retagged = TagRetagged {
             tasks: match target {
