@@ -57,6 +57,31 @@ struct WidgetActionHostTests {
         #expect(try await race(.reopenTask, .completeTask, startDone: true) == true)
     }
 
+    @Test("the shell's host and a headless one drain in turn: a reopen tapped while the complete waited applies")
+    func twoHostsShareOneQueue() async throws {
+        let vault = try TasksTestVault()
+        let id = try vault.task("Call", project: vault.project())
+        let group = try TemporaryGroup()
+        let outbox = WidgetOutbox(group.store)
+        let executor = CoreExecutor(label: "widget-action-host-tests")
+        let headless = actionHost(vault, group, executor: executor)
+        let shell = actionHost(vault, group, executor: executor)
+        await headless.open()
+        await shell.open()
+        let release = await block(executor)
+
+        try outbox.append(widgetTap(.completeTask, id))
+        let firstRun = Task { await headless.apply() }
+        try await Task.sleep(for: .milliseconds(300))
+        try outbox.append(widgetTap(.reopenTask, id))
+        let secondRun = Task { await shell.apply() }
+        release()
+        _ = await (firstRun.value, secondRun.value)
+
+        #expect(outbox.pending().isEmpty)
+        #expect(try vault.tasks.get(id: id)?.isDone == false)
+    }
+
     @Test("open runs no sync pass when no action of this vault is pending")
     func openWithNothingPending() async throws {
         let vault = try TasksTestVault()

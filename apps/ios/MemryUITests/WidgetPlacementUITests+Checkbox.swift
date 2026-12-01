@@ -1,8 +1,8 @@
 import XCTest
 
 // #4932. A Tasks widget's checkbox on a placed tile, with the app terminated:
-// the tap redraws the tile at once, and the app applies it to the vault the
-// next time it runs, once. A task with open subtasks, and every task with
+// the tap redraws the tile at once, and the app applies it to the vault once
+// (in the background since #4935, `+AppProcess`). A task with open subtasks, and every task with
 // Checkboxes off, opens in the app instead.
 extension WidgetPlacementUITests {
     func testTasksCheckbox() {
@@ -107,7 +107,7 @@ extension WidgetPlacementUITests {
     }
 
     /// Taps the tile's button named `label` where it is drawn.
-    private func tapButton(_ tile: XCUIElement, label: String) {
+    func tapButton(_ tile: XCUIElement, label: String) {
         let button = tile.buttons[label].firstMatch
         XCTAssertTrue(
             button.waitForExistence(timeout: 30),

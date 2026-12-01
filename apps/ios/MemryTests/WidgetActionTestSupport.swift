@@ -1,5 +1,6 @@
 import Foundation
 import MemryCore
+import os
 
 @testable import Memry
 
@@ -56,7 +57,8 @@ func actionHost(
     _ vault: TasksTestVault,
     _ group: TemporaryGroup,
     filler: (any VaultFilling)? = nil,
-    executor: CoreExecutor = CoreExecutor(label: "widget-action-replay-tests")
+    executor: CoreExecutor = CoreExecutor(label: "widget-action-replay-tests"),
+    hold: ExchangeHold = .none
 ) -> WidgetActionHost {
     WidgetActionHost(
         vaultId: "vault-test",
@@ -64,6 +66,53 @@ func actionHost(
         filler: filler,
         outbox: WidgetOutbox(group.store),
         executor: executor,
+        hold: hold,
         now: { Date().addingTimeInterval(60) }
     )
+}
+
+/// Holds whoever waits until ``release()``; later waiters pass at once.
+@MainActor
+final class WidgetTestGate {
+    private var released = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func wait() async {
+        guard !released else { return }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func release() {
+        released = true
+        waiters.forEach { $0.resume() }
+        waiters = []
+    }
+}
+
+/// A sync pass that waits for `gate`, then counts.
+final class GatedPasses: VaultFilling, @unchecked Sendable {
+    let gate: WidgetTestGate
+    /// Released when the first pass starts.
+    let entered = WidgetTestGate()
+    private let count = OSAllocatedUnfairLock(initialState: 0)
+    var passes: Int { count.withLock { $0 } }
+
+    init(gate: WidgetTestGate) {
+        self.gate = gate
+    }
+
+    func syncNow() async throws -> SyncPassSummary {
+        await entered.release()
+        await gate.wait()
+        count.withLock { $0 += 1 }
+        return SyncPassSummary(pulled: 0, deleted: 0, bodies: 0, pushed: 0, rejected: 0, pending: 0)
+    }
+
+    func isFirstSyncComplete() async throws -> Bool { true }
+    func firstSync(
+        progress: @escaping @MainActor @Sendable (SyncProgress) -> Void
+    ) async throws -> FirstSyncSummary { .none }
+    func pullNoteBody(noteId: String) async throws -> BodyFetchSummary {
+        BodyFetchSummary(updates: 0, baselines: 0, stopped: false)
+    }
 }

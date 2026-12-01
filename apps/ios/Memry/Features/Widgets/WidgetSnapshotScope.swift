@@ -72,7 +72,10 @@ private struct WidgetSnapshotScope: ViewModifier {
     /// A vault whose tasks will not open applies nothing; its actions wait.
     private func attachHost(to writer: WidgetSnapshotWriter, secureStore: any SecureStore) {
         do {
-            let host = try WidgetActionHost(vaultId: vault.id(), tasks: vault.tasks(store: secureStore), filler: filler)
+            let host = try WidgetActionHost(
+                vaultId: vault.id(), tasks: vault.tasks(store: secureStore), filler: filler,
+                hold: .application(named: "widget-action")
+            )
             self.host = host
             WidgetActionHost.current = host
             host.requestWrite = { [weak writer] in writer?.request() }
