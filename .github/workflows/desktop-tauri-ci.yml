@@ -448,6 +448,16 @@ jobs:
         name: Install dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
 
+      - name: DIAG-WINJSX volume and realpath
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          fsutil fsinfo volumeinfo D: | findstr /C:"Volume Name" /C:"File System Name"
+          Get-CimInstance Win32_Processor | Select-Object -ExpandProperty Name
+          Write-Output "import method: $env:pnpm_config_package_import_method"
+          node -e "const fs=require('fs');for(const s of ['react/package.json','react/jsx-runtime.js']){const p=require.resolve(s,{paths:['apps/desktop-tauri']});console.log('resolve',p);console.log('native',fs.realpathSync.native(p))}"
+
       - name: Build (debug)
         if: matrix.variant == 'debug'
         run: pnpm --filter @memry/desktop-tauri exec tauri build --debug --no-bundle --target ${{ matrix.triple }}
