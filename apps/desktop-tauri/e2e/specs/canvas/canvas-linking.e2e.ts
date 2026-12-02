@@ -12,8 +12,7 @@
 import {
   dismissFirstRunOnboarding,
   ensureDayPanelClosed,
-  waitForAppReady,
-  waitForVaultReady
+  waitForAppReady
 } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { createNote } from '../../harness/notes'
@@ -54,7 +53,13 @@ interface Scene {
 async function openVault(page: Page): Promise<void> {
   await appReady(page)
   await waitForAppReady(page)
-  await waitForVaultReady(page)
+  // Electron's `waitForVaultReady` reads `window.api.vault`, which the Tauri renderer does not
+  // carry; `appReady` polls the same status through `vault_get_status`. The rest of it: wait for
+  // the tour anchor so the dismissal cannot race the tour's effect.
+  await page
+    .locator('[data-tour="new-note"]')
+    .waitFor({ state: 'attached', timeout: 10_000 })
+    .catch(() => {})
   await dismissFirstRunOnboarding(page)
 }
 

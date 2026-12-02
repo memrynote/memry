@@ -11,11 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import {
-  dismissFirstRunOnboarding,
-  waitForAppReady,
-  waitForVaultReady
-} from '../../harness/app-helpers'
+import { dismissFirstRunOnboarding, waitForAppReady } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { PNG_BYTES } from '../../harness/attachments'
 import type { ListedNote } from '../../harness/notes'
@@ -44,7 +40,13 @@ function uniqueLabel(label: string): string {
 async function openVault(page: Page): Promise<void> {
   await appReady(page)
   await waitForAppReady(page)
-  await waitForVaultReady(page)
+  // Electron's `waitForVaultReady` reads `window.api.vault`, which the Tauri renderer does not
+  // carry; `appReady` polls the same status through `vault_get_status`. The rest of it: wait for
+  // the tour anchor so the dismissal cannot race the tour's effect.
+  await page
+    .locator('[data-tour="new-note"]')
+    .waitFor({ state: 'attached', timeout: 10_000 })
+    .catch(() => {})
   await dismissFirstRunOnboarding(page)
 }
 
