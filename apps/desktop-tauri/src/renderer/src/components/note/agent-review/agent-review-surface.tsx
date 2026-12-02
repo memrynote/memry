@@ -190,7 +190,7 @@ function AgentReviewBar({ review }: { review: AgentBodyReview }): React.JSX.Elem
         </Button>
         <Button
           size="sm"
-          disabled={review.submitting || (!loaded && !review.error)}
+          disabled={review.submitting || !loaded}
           {...pressHandlers(() => void review.accept())}
         >
           {edited ? t('agentChat.inPageReview.acceptEdits') : t('agentChat.inPageReview.accept')}

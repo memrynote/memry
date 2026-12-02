@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
+import type * as MotionReact from 'motion/react'
 import { TabBarWithDrag } from './tab-bar-with-drag'
 
 const mocks = vi.hoisted(() => ({
@@ -52,6 +53,13 @@ vi.mock('./new-tab-menu', () => ({
 
 vi.mock('./tab-bar-context-menu', () => ({
   TabBarContextMenu: ({ children }: { children: ReactNode }) => <div>{children}</div>
+}))
+
+// The OS preference is the input; motion's own read caches it once per module, so the
+// flag below stands in for it. The animation engine itself stays real.
+vi.mock('motion/react', async (importOriginal) => ({
+  ...(await importOriginal<typeof MotionReact>()),
+  useReducedMotion: () => prefersReducedMotion
 }))
 
 vi.mock('./tab-context-menu', () => ({
@@ -188,6 +196,31 @@ describe('TabBarWithDrag active-tab scrolling', () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(2)
     expect(scrollIntoView.mock.instances[1]).toHaveAttribute('data-tab-id', 'tab-3')
     expect(scrollIntoView).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: 'auto' }))
+  })
+
+  it('under reduced motion, scrolls a newly opened tab into view at its full width', () => {
+    prefersReducedMotion = true
+    const { rerender } = render(<TabBarWithDrag groupId="group-1" />)
+
+    // The flex item's min-width at the moment of the activation scroll. Under reduced
+    // motion nothing re-reveals the tab after it grows, so a 0-width sliver here ends
+    // up fully past the strip's end once it takes its 52px.
+    const minWidthAtScroll: string[] = []
+    scrollIntoView.mockImplementation(function (this: HTMLElement) {
+      minWidthAtScroll.push(this.parentElement?.style.minWidth ?? '')
+    })
+    const opened = group('tab-4')
+    mocks.tabGroup = {
+      ...opened,
+      tabs: [
+        ...(opened.tabs as unknown[]),
+        { id: 'tab-4', title: 'Fourth', isPinned: false, type: 'note' }
+      ]
+    }
+    rerender(<TabBarWithDrag groupId="group-1" />)
+
+    expect(scrollIntoView.mock.instances.at(-1)).toHaveAttribute('data-tab-id', 'tab-4')
+    expect(minWidthAtScroll).toEqual(['52px'])
   })
 
   it('gates the chevron scroll on the preference, read at click time', () => {
