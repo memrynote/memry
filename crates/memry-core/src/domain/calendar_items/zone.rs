@@ -11,6 +11,7 @@
 //! earlier of its two instants (ECMA-262 `UTC(t)`).
 
 use crate::domain::calendar::{CivilDate, MS_PER_DAY};
+use crate::storage::repositories::instants;
 
 /// The UTC offset in force at an instant, in milliseconds (east positive).
 pub trait LocalZone: Send + Sync {
@@ -55,6 +56,42 @@ pub fn local_to_utc(zone: &dyn LocalZone, date: CivilDate, hour: u32, minute: u3
 pub fn local_date(zone: &dyn LocalZone, utc_ms: i64) -> CivilDate {
     let local = utc_ms + zone.offset_ms(utc_ms);
     CivilDate::from_days_since_epoch(local.div_euclid(MS_PER_DAY))
+}
+
+/// `allDayDate` (desktop `calendar/all-day-date.ts`): the calendar day of a
+/// stored all-day value. Provider mirrors (Google, CalDAV, ICS) store UTC
+/// midnight of the day, memrynote's own events local midnight. The two agree
+/// only at a zero offset, so the shape tells which reading to use.
+pub fn all_day_date(zone: &dyn LocalZone, value: &str) -> Option<CivilDate> {
+    let utc_midnight = value
+        .get(10..)
+        .and_then(|rest| rest.strip_prefix("T00:00:00")?.strip_suffix('Z'))
+        .is_some_and(|fraction| {
+            fraction.is_empty()
+                || fraction
+                    .strip_prefix('.')
+                    .is_some_and(|z| !z.is_empty() && z.bytes().all(|b| b == b'0'))
+        });
+    if value.len() == 10 || utc_midnight {
+        return CivilDate::parse_key(value.get(..10)?);
+    }
+    Some(local_date(zone, instants::to_epoch_ms(value)?))
+}
+
+/// `allDayDateRange`: the first day and the exclusive end day a provider
+/// expects. A missing end, or one on or before the start (the event form saves
+/// a one-day event with end = start), ends the next day.
+pub fn all_day_range(
+    zone: &dyn LocalZone,
+    start: &str,
+    end: Option<&str>,
+) -> Option<(CivilDate, CivilDate)> {
+    let first = all_day_date(zone, start)?;
+    let last = end
+        .and_then(|end| all_day_date(zone, end))
+        .filter(|last| *last > first)
+        .unwrap_or_else(|| first.add_days(1));
+    Some((first, last))
 }
 
 /// Minutes since local midnight at an instant.
@@ -159,5 +196,21 @@ pub(crate) mod tests {
         let ms = crate::storage::repositories::instants::to_epoch_ms("2026-09-25T02:00:00.000Z")
             .expect("iso");
         assert_eq!(local_date(&NewYork, ms), day(2026, 9, 24));
+    }
+
+    #[test]
+    fn an_all_day_value_reads_by_its_shape() {
+        let cases = [
+            ("2026-11-10", day(2026, 11, 10)),
+            ("2026-11-10T00:00:00Z", day(2026, 11, 10)),
+            ("2026-11-10T00:00:00.000Z", day(2026, 11, 10)),
+            // Local midnight in New York, and anything not exactly UTC midnight.
+            ("2026-11-10T05:00:00.000Z", day(2026, 11, 10)),
+            ("2026-11-10T00:00:00.001Z", day(2026, 11, 9)),
+        ];
+        for (value, want) in cases {
+            assert_eq!(all_day_date(&NewYork, value), Some(want), "{value}");
+        }
+        assert_eq!(all_day_date(&NewYork, "nope"), None);
     }
 }
