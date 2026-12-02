@@ -912,6 +912,8 @@
     "namePlaceholder": "Ominaisuuden nimi",
     "nameAria": "Ominaisuuden nimi",
     "typeSection": "Tyyppi",
+    "existingSection": "Olemassa olevat ominaisuudet",
+    "existingUsage": "{type} · {count, plural, one {# muistiinpanossa} other {# muistiinpanossa}}",
     "empty": "Tyhjä",
     "dragAria": "Järjestä ominaisuus uudelleen vetämällä",
     "editName": "Muokkaa ominaisuuden nimeä",

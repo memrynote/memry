@@ -912,6 +912,8 @@
     "namePlaceholder": "屬性名稱",
     "nameAria": "屬性名稱",
     "typeSection": "類型",
+    "existingSection": "現有屬性",
+    "existingUsage": "{type} · 用於 {count, plural, other {# 則筆記}}",
     "empty": "空白",
     "dragAria": "拖曳以重新排序屬性",
     "editName": "編輯屬性名稱",

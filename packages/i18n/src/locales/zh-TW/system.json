@@ -136,6 +136,9 @@
       "title": "你的資料已移轉到此版本",
       "body": "你的筆記、設定和登入現在都在此版本的 MemryNote 中。先前應用程式的資料完整保留在 {path}。"
     },
+    "completedKept": {
+      "body": "你的筆記、設定和登入現在都在此版本的 MemryNote 中。先前應用程式的資料完整保留在 {path}。\n\n{count, plural, other {以下儲存庫已在 MemryNote 中開啟過，因此保留先前移轉的副本：}}\n{vaults}\n\n之後在先前的 MemryNote 應用程式中所做的變更沒有移轉。這些變更仍在那裡：請在 MemryNote 中重新進行。"
+    },
     "notice": {
       "title": "在先前應用程式中所做的變更",
       "body": "某個儲存庫在移轉到此版本後，又在先前的 MemryNote 應用程式中被變更。這些變更不在這裡，而是保留在先前應用程式的資料中（{path}）。已同步的變更會透過同步送達。"

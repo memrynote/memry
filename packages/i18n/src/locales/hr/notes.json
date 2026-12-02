@@ -912,6 +912,8 @@
     "namePlaceholder": "Naziv svojstva",
     "nameAria": "Naziv svojstva",
     "typeSection": "Vrsta",
+    "existingSection": "Postojeća svojstva",
+    "existingUsage": "{type} · na {count, plural, one {# bilješci} few {# bilješke} other {# bilješki}}",
     "empty": "Prazno",
     "dragAria": "Povucite za promjenu redoslijeda svojstva",
     "editName": "Uredi naziv svojstva",

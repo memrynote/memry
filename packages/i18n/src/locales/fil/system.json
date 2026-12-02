@@ -136,6 +136,9 @@
       "title": "Nasa bersyong ito na ang iyong data",
       "body": "Nasa bersyong ito ng MemryNote na ang iyong mga tala, setting at pag-sign in. Nananatiling buo ang data ng dating app sa {path}."
     },
+    "completedKept": {
+      "body": "Nasa bersyong ito ng MemryNote na ang iyong mga tala, setting at pag-sign in. Nananatiling buo ang data ng dating app sa {path}.\n\n{count, plural, one {Pinapanatili ng vault na ito ang kopyang nailipat dati, dahil nabuksan na ito ng MemryNote:} other {Pinapanatili ng mga vault na ito ang kopyang nailipat dati, dahil nabuksan na ang mga ito ng MemryNote:}}\n{vaults}\n\nHindi nailipat ang mga pagbabagong ginawa pagkatapos noon sa dating MemryNote app. Nandoon pa rin ang mga ito: gawin ulit ang mga ito sa MemryNote."
+    },
     "notice": {
       "title": "Mga pagbabago sa dating app",
       "body": "May vault na nagbago sa dating MemryNote app matapos itong mailipat sa bersyong ito. Wala rito ang mga pagbabagong iyon: nananatili sila sa data ng dating app sa {path}. Darating sa pamamagitan ng sync ang mga pagbabagong na-sync."

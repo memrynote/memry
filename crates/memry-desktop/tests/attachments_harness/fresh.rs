@@ -156,6 +156,22 @@ impl Fresh {
         }
         panic!("{rel} never held the note's file");
     }
+
+    /// Polls until `NOTE`'s file is recorded: the download writes the file first and records it
+    /// in a later database call.
+    async fn until_recorded(&self) {
+        let db = self.core().db_handle();
+        for _ in 0..600 {
+            let record = db
+                .read_blocking(|conn| files::path_of(conn, NOTE, &attachment_of(conn)))
+                .unwrap();
+            if record.is_some() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        panic!("the note's file was never recorded");
+    }
 }
 
 /// The server's device `at`, signed in on `store`.
@@ -280,6 +296,7 @@ async fn a_pdf_note_created_on_a_lands_on_a_fresh_b() {
     b.pass().await;
 
     b.until_holds(FILE, &bytes).await;
+    b.until_recorded().await;
     assert_eq!(
         row_and_record(&b),
         (
@@ -357,6 +374,7 @@ async fn a_pdf_note_pulled_during_the_open_walk_lands_once_its_row_does() {
     b.network.set_online(false);
     b.network.set_online(true);
     b.until_holds(FILE, &bytes).await;
+    b.until_recorded().await;
     assert_eq!(row_and_record(&b).1.as_deref(), Some(FILE));
 }
 

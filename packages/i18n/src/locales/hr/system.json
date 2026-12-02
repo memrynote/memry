@@ -136,6 +136,9 @@
       "title": "Vaši podaci su u ovoj verziji",
       "body": "Vaše bilješke, postavke i prijava sada su u ovoj verziji MemryNotea. Podaci prethodne aplikacije ostaju netaknuti u {path}."
     },
+    "completedKept": {
+      "body": "Vaše bilješke, postavke i prijava sada su u ovoj verziji MemryNotea. Podaci prethodne aplikacije ostaju netaknuti u {path}.\n\n{count, plural, one {Ovaj trezor zadržava ranije premještenu kopiju jer ga je MemryNote već otvorio:} few {Ovi trezori zadržavaju ranije premještenu kopiju jer ih je MemryNote već otvorio:} other {Ovi trezori zadržavaju ranije premještenu kopiju jer ih je MemryNote već otvorio:}}\n{vaults}\n\nPromjene napravljene nakon toga u prethodnoj aplikaciji MemryNote nisu premještene. I dalje su ondje: napravite ih ponovno u aplikaciji MemryNote."
+    },
     "notice": {
       "title": "Promjene u prethodnoj aplikaciji",
       "body": "Trezor je promijenjen u prethodnoj aplikaciji MemryNote nakon premještanja u ovu verziju. Te promjene nisu ovdje: ostaju u podacima prethodne aplikacije u {path}. Sinkronizirane promjene stižu sinkronizacijom."

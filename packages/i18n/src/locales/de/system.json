@@ -136,6 +136,9 @@
       "title": "Deine Daten sind in dieser Version",
       "body": "Deine Notizen, Einstellungen und Anmeldung sind jetzt in dieser Version von MemryNote. Die Daten der bisherigen App bleiben unverändert unter {path}."
     },
+    "completedKept": {
+      "body": "Deine Notizen, Einstellungen und Anmeldung sind jetzt in dieser Version von MemryNote. Die Daten der bisherigen App bleiben unverändert unter {path}.\n\n{count, plural, one {Dieser Tresor behält die früher übertragene Kopie, weil MemryNote ihn schon geöffnet hat:} other {Diese Tresore behalten die früher übertragene Kopie, weil MemryNote sie schon geöffnet hat:}}\n{vaults}\n\nÄnderungen, die danach in der bisherigen MemryNote-App gemacht wurden, wurden nicht übertragen. Sie sind noch dort: Nimm sie in MemryNote erneut vor."
+    },
     "notice": {
       "title": "Änderungen in der bisherigen App",
       "body": "Ein Tresor wurde in der bisherigen MemryNote-App geändert, nachdem er in diese Version übertragen wurde. Diese Änderungen sind nicht hier: Sie bleiben in den Daten der bisherigen App unter {path}. Synchronisierte Änderungen kommen über die Synchronisierung an."

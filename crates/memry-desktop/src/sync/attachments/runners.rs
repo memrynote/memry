@@ -1,6 +1,7 @@
 //! The drivers: the upload re-drive every 5 minutes, the download re-drive every 15, the
-//! deleted-asset release hourly, each also at start; a reconnect runs both re-drives. One task
-//! runs them one at a time, so no two rounds of one runner overlap (Electron's `running` flags).
+//! deleted-asset release hourly, each also at start; a reconnect runs both re-drives and the
+//! Inbox pass. One task runs them one at a time, so no two rounds of one runner overlap
+//! (Electron's `running` flags).
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -26,7 +27,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use tokio::time::{MissedTickBehavior, interval};
 
 use super::own_file::{Seen, decide, seen_bytes};
-use super::{Inner, Live, lock, placement};
+use super::{Inner, Live, inbox, lock, placement};
 use crate::sync::error_category::SyncErrorCategory;
 use crate::sync::events::SyncEvent;
 
@@ -51,6 +52,7 @@ pub(super) async fn drive(inner: Weak<Inner>, live: Live) {
             _ = uploads.tick() => Round::Uploads,
             () = live.uploads.notified() => Round::Uploads,
             () = live.reconnect.notified() => Round::Reconnect,
+            () = live.inbox_due.notified() => Round::Inbox,
             _ = downloads.tick() => Round::Downloads,
             _ = release.tick() => Round::Release,
             () = live.release.notified() => Round::Release,
@@ -61,7 +63,9 @@ pub(super) async fn drive(inner: Weak<Inner>, live: Live) {
             Round::Reconnect => {
                 redrive_uploads(&inner, &live).await;
                 redrive_downloads(&inner, &live).await;
+                inbox::round(&inner, &live).await;
             }
+            Round::Inbox => inbox::round(&inner, &live).await,
             Round::Downloads => redrive_downloads(&inner, &live).await,
             Round::Release => release_round(&inner, &live).await,
         }
@@ -71,6 +75,7 @@ pub(super) async fn drive(inner: Weak<Inner>, live: Live) {
 enum Round {
     Uploads,
     Reconnect,
+    Inbox,
     Downloads,
     Release,
 }
@@ -162,7 +167,7 @@ async fn redrive_uploads(inner: &Inner, live: &Live) {
 
 /// The re-drive's gate (`attachment-upload-redriver.ts:48`, `runtime.ts:892`): offline, revoked
 /// or with no token every upload fails, and each failure counts an attempt against its row.
-async fn may_upload(inner: &Inner, live: &Live) -> bool {
+pub(super) async fn may_upload(inner: &Inner, live: &Live) -> bool {
     if !inner.online.load(Ordering::SeqCst) {
         tracing::debug!("attachment upload re-drive skipped: offline");
         return false;

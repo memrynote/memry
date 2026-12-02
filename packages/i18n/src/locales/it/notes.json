@@ -912,6 +912,8 @@
     "namePlaceholder": "Nome della proprietà",
     "nameAria": "Nome della proprietà",
     "typeSection": "Tipo",
+    "existingSection": "Proprietà esistenti",
+    "existingUsage": "{type} · su {count, plural, one {# nota} other {# note}}",
     "empty": "Vuoto",
     "dragAria": "Trascina per riordinare la proprietà",
     "editName": "Modifica il nome della proprietà",

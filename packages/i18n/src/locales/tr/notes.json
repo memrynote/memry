@@ -912,6 +912,8 @@
     "namePlaceholder": "Özellik adı",
     "nameAria": "Özellik adı",
     "typeSection": "Tür",
+    "existingSection": "Mevcut özellikler",
+    "existingUsage": "{type} · {count, plural, one {# notta} other {# notta}}",
     "empty": "Boş",
     "dragAria": "Özelliği yeniden sıralamak için sürükleyin",
     "editName": "Özellik adını düzenle",
