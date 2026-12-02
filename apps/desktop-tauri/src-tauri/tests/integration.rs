@@ -59,6 +59,8 @@ mod events;
 mod folders;
 #[path = "import_catalog.rs"]
 mod import_catalog;
+#[path = "import_sources.rs"]
+mod import_sources;
 #[path = "import_start.rs"]
 mod import_start;
 #[path = "inbox.rs"]
