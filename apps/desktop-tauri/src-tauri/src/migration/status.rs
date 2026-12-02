@@ -273,6 +273,17 @@ mod tests {
         }
     }
 
+    /// Sign-out clears the previous app's sync device and only the open vault's queue, so a
+    /// clockless delete in another vault syncs only after the user signs in again there.
+    #[test]
+    fn a_delete_without_a_device_tells_the_user_to_sign_in() {
+        let advice = text("en", failure_body("delete-without-device"));
+        assert!(
+            advice.contains("sign in, let it finish syncing"),
+            "{advice}"
+        );
+    }
+
     /// Each check 37e2 names gets its own advice, not the general one.
     #[test]
     fn named_checks_get_their_own_advice() {

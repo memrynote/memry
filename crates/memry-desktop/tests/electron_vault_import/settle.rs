@@ -93,9 +93,14 @@ impl Settled {
         }
     }
 
+    /// The note holds one version, and it holds `text`: the import and the first open's feed
+    /// never keep the same replaced text twice.
     fn has_version(&self, text: char) {
         let versions = self.e.versions(NOTE);
-        assert!(versions.iter().any(|v| v.contains(text)), "{versions:?}");
+        assert!(
+            matches!(versions.as_slice(), [version] if version.contains(text)),
+            "{versions:?}"
+        );
     }
 
     /// The file once the write-back's debounce and a quiet spell have passed with no write of
@@ -323,6 +328,22 @@ fn an_outside_edit_that_changed_the_frontmatter_reaches_the_body() {
 #[test]
 fn an_outside_edit_in_another_spelling_reaches_the_body() {
     const FILE: &str = "---\r\ntags: [a, b]\r\n---\r\n\r\nC\r\n";
+    let mut s = import_and_open(&Fixture {
+        read: "---\ntags: [a]\n---\n\nA\n",
+        file: FILE,
+        body: "A\n",
+        ..AHEAD
+    });
+    s.until_body("C");
+    assert_eq!(s.quiet_file(), FILE);
+    s.has_version('A');
+    s.electron_unchanged();
+}
+
+/// The same edit saved by an editor that writes a byte order mark.
+#[test]
+fn an_outside_edit_with_a_byte_order_mark_keeps_one_version() {
+    const FILE: &str = "\u{feff}---\ntags: [a, b]\n---\n\nC\n";
     let mut s = import_and_open(&Fixture {
         read: "---\ntags: [a]\n---\n\nA\n",
         file: FILE,
