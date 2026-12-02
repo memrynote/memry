@@ -197,9 +197,11 @@ test.describe('Tab System', () => {
         if (!activeBox || !barBox) return 'no bounding box'
         const start = activeBox.x >= barBox.x - 1
         const end = activeBox.x + activeBox.width <= barBox.x + barBox.width + 1
-        return start && end
-          ? 'inside'
-          : `tab ${activeBox.x}..${activeBox.x + activeBox.width}, bar ${barBox.x}..${barBox.x + barBox.width}`
+        if (start && end) return 'inside'
+        const reduced = await page.evaluate(
+          () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        )
+        return `tab ${activeBox.x}..${activeBox.x + activeBox.width}, bar ${barBox.x}..${barBox.x + barBox.width}, reduced motion ${reduced}`
       }
       await expect.poll(activeInsideBar, { timeout: 10_000 }).toBe('inside')
     })

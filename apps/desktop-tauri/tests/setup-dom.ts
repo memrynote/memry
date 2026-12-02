@@ -625,7 +625,9 @@ vi.mock('../src/generated/bindings', () => {
           ((await recents()?.record?.(input)) as { recorded?: boolean } | undefined)?.recorded
         ),
       // HomeTabTitleSync is mounted app-wide; the home board tests mock the service.
-      homePagesList: () => Promise.resolve([])
+      homePagesList: () => Promise.resolve([]),
+      // An approval card's preview; the agent chat and body review tests answer it.
+      agentPreviewDiff: vi.fn(() => Promise.reject(new Error('No preview in this test')))
     },
     events: {
       vaultStatusChangedEvent: event(() => window.api.onVaultStatusChanged, revised),
@@ -1087,7 +1089,6 @@ const createMockApi = () => ({
     cancelTurn: vi.fn().mockResolvedValue({ ok: true }),
     clearMemory: vi.fn().mockResolvedValue({ ok: true }),
     approveTool: vi.fn().mockResolvedValue({ ok: true }),
-    previewDiff: vi.fn().mockResolvedValue({ title: '', current: '', candidate: '' }),
     editTrustList: vi.fn().mockResolvedValue(null),
     getBackendStatuses: vi.fn().mockResolvedValue({
       claude_cli: {

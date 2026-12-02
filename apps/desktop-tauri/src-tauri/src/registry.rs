@@ -43,6 +43,7 @@ macro_rules! areas {
             folder_view
             home_pages
             import
+            import_sources
             readwise
             ios_beta
             journal
@@ -130,6 +131,8 @@ mod graph;
 mod home_pages;
 #[macro_use]
 mod import;
+#[macro_use]
+mod import_sources;
 #[macro_use]
 mod inbox;
 #[macro_use]
