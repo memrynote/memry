@@ -12,7 +12,7 @@ thread_local! {
     static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Adds `count` to [`chars_read`].
+/// Counts `count` characters the raw HTML scan has read (`chars_read`).
 pub(super) fn read(count: usize) {
     READS.with(|reads| reads.set(reads.get() + count));
 }
@@ -21,6 +21,7 @@ pub(super) fn read(count: usize) {
 /// loop, each character a construct's read looks at, and each position a
 /// search for a closer or a code span's end tries. For tests that bound the
 /// scan's work by steps rather than by the clock.
+#[cfg(test)]
 pub(super) fn chars_read() -> usize {
     READS.with(|reads| reads.get())
 }
