@@ -253,8 +253,8 @@ impl AccountEpoch {
         (term.sign_outs == 0).then_some(term.id)
     }
 
-    /// Sign-out: waits for a write in progress, so it lands before the teardown clears, and
-    /// refuses new terms until the returned guard drops, which ends the term again.
+    /// Sign-out: waits for a write in progress, so it lands before the teardown clears, ends the
+    /// term, and refuses new terms until the returned guard drops.
     fn end(&self) -> SignOutTerm {
         let mut term = crate::session::lock(&self.0);
         term.id += 1;
@@ -274,9 +274,7 @@ struct SignOutTerm(AccountEpoch);
 
 impl Drop for SignOutTerm {
     fn drop(&mut self) {
-        let mut term = crate::session::lock(&self.0.0);
-        term.id += 1;
-        term.sign_outs -= 1;
+        crate::session::lock(&self.0.0).sign_outs -= 1;
     }
 }
 
