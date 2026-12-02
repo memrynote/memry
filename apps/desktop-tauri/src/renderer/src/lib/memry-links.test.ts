@@ -56,12 +56,19 @@ describe('parseMemryHref', () => {
  * `memry://` link: no host, and the whole text between the scheme and the query
  * kept as an opaque path, unnormalized (`memry://calendar/event/e1` is hostname
  * '' and pathname '//calendar/event/e1'). Chromium before 130 parses that way,
- * and so does WebView2 131 on Windows.
+ * and so does WebView2 131 on Windows. Such an engine reads only the scheme,
+ * query and fragment, so it accepts any authority: the base parser sees a
+ * placeholder path and never throws on the link's userinfo or port.
  */
 class OpaquePathURL extends URL {
   readonly #path: string
   constructor(url: string | URL, base?: string | URL) {
-    super(url, base)
+    super(
+      String(url)
+        .trim()
+        .replace(/^([^:]*:)[^?#]*/, '$1/x'),
+      base
+    )
     this.#path = /^[^:]*:([^?#]*)/.exec(String(url).trim())?.[1] ?? ''
   }
   override get hostname(): string {
