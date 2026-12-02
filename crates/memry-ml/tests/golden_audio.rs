@@ -129,7 +129,8 @@ fn native_audio_embeddings_match_transformers_js() {
 #[ignore = "needs the downloaded model in MEMRY_ML_MODEL_DIR"]
 fn the_audio_encoder_loads_with_the_first_window() {
     let dir = model_dir();
-    // Next to the model so the hard links stay on one volume (the runner temp on Windows).
+    // Copies, not hard links: on ReFS the final path of a hard link names the original file, so
+    // ONNX Runtime sees `model_q4.onnx_data` outside this folder and refuses the load.
     let text_only = tempfile::Builder::new()
         .prefix("memry-ml-text-only")
         .tempdir_in(dir.parent().expect("parent"))
@@ -137,7 +138,7 @@ fn the_audio_encoder_loads_with_the_first_window() {
     for file in ModelGroup::Text.files() {
         let target = text_only.path().join(file.path);
         std::fs::create_dir_all(target.parent().expect("parent")).expect("mkdir");
-        std::fs::hard_link(dir.join(file.path), target).expect("link");
+        std::fs::copy(dir.join(file.path), target).expect("copy");
     }
     let mut engine = EmbeddingEngine::load(text_only.path(), LoadOptions::default()).expect("load");
     engine
