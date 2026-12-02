@@ -801,7 +801,7 @@ unions the merged row over its own list on the apply branch.
 
 The Rust core runs the union in `crates/memry-core/src/domain/notes/merge.rs`,
 on the one apply path that pull, first sync and relay share
-(`crates/memry-core/src/sync/apply/record.rs:89`). No vector class covers this
+(`crates/memry-core/src/sync/apply/record.rs:99`). No vector class covers this
 rule. The two-device tests in
 `crates/memry-core/tests/sync_note_attachment_union.rs` pin it.
 
