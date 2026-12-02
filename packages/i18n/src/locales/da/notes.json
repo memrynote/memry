@@ -912,6 +912,8 @@
     "namePlaceholder": "Egenskabsnavn",
     "nameAria": "Egenskabsnavn",
     "typeSection": "Type",
+    "existingSection": "Eksisterende egenskaber",
+    "existingUsage": "{type} · på {count, plural, one {# note} other {# noter}}",
     "empty": "Tom",
     "dragAria": "Træk for at omarrangere egenskaben",
     "editName": "Redigér egenskabsnavn",

@@ -14,7 +14,11 @@
 //!
 //! **A file is read from and written to exactly
 //! `attachments/inbox/<itemId>/<file>`.** The path arrives in a synced
-//! payload, so anything else is refused rather than followed.
+//! payload, so anything else is refused rather than followed. On iOS the path
+//! is under the vault directory, and an upload or a download also keeps the
+//! bytes at `images/<attachmentId>`. Desktop's captures live under its vault
+//! folder ([`VaultSync::with_vault_root`]), as Electron keeps them, and no
+//! copy stays under `images/`.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -171,8 +175,29 @@ impl VaultSync {
 }
 
 impl VaultSync {
+    /// This sync with its Inbox pass over desktop's vault folder `root`:
+    /// capture files are read from and landed under it, and none is copied
+    /// to `images/`. Not on the FFI surface: iOS keeps its files under the
+    /// vault directory.
+    pub fn with_vault_root(&self, root: std::path::PathBuf) -> Arc<Self> {
+        Arc::new(Self {
+            vault_root: Some(root),
+            ..Self::over(
+                self.vault_id.clone(),
+                self.db.clone(),
+                Arc::clone(&self.session),
+                self.directory.clone(),
+                self.declaration.clone(),
+                self.at_rest.clone(),
+            )
+        })
+    }
+
     fn vault_file(&self, relative: &str) -> std::path::PathBuf {
-        std::path::PathBuf::from(&self.directory).join(relative)
+        match &self.vault_root {
+            Some(root) => root.join(relative),
+            None => std::path::PathBuf::from(&self.directory).join(relative),
+        }
     }
 
     /// The bytes of a capture's file at its validated path, or `None` when the
@@ -249,7 +274,9 @@ impl VaultSync {
             }
             Err(error) => return Err(error),
         };
-        self.write_bytes(&uploaded.attachment_id, &bytes)?;
+        if self.vault_root.is_none() {
+            self.write_bytes(&uploaded.attachment_id, &bytes)?;
+        }
 
         let (id, device_id) = (item_id.to_owned(), device_id.to_owned());
         let recorded = self
@@ -344,12 +371,18 @@ impl VaultSync {
     }
 
     /// Copies via a sibling temp file, so a reader never sees half a file.
+    /// Desktop moves the file instead, keeping no copy under `images/`: the
+    /// vault folder holds the core directory, so the rename stays on one
+    /// volume.
     fn copy_into_vault(&self, from: &std::path::Path, to_relative: &str) -> Result<(), SyncError> {
         let to = self.vault_file(to_relative);
         let Some(directory) = to.parent() else {
             return Ok(());
         };
         std::fs::create_dir_all(directory).map_err(storage_error)?;
+        if self.vault_root.is_some() {
+            return std::fs::rename(from, &to).map_err(storage_error);
+        }
         let partial = to.with_file_name(format!(
             ".{}.part",
             to.file_name().and_then(|n| n.to_str()).unwrap_or("file")

@@ -20,17 +20,23 @@
 //! [`upload_record`] holds its upload there while the file changes or a pull replaces it.
 //! [`own_upload`]: a file note names its own upload, and an edit of a pulled one reaches the other
 //! device.
+//! [`echo`]: the pull of a device's own push, and a fresh device's first sync, download no file
+//! the device holds.
 
 #![cfg(feature = "harness")]
 
 #[path = "device_key/mod.rs"]
 mod device_key;
+#[path = "attachments_harness/echo.rs"]
+mod echo;
 #[path = "attachments_harness/events.rs"]
 mod events;
 #[path = "attachments_harness/fresh.rs"]
 mod fresh;
 #[path = "harness_server/mod.rs"]
 mod harness_server;
+#[path = "attachments_harness/inbox.rs"]
+mod inbox;
 #[path = "attachments_harness/landing.rs"]
 mod landing;
 #[path = "attachments_harness/own_upload.rs"]

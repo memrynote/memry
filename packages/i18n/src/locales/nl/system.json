@@ -118,7 +118,7 @@
       "sourceChanged": "De vorige MemryNote-app heeft zijn gegevens tijdens het verplaatsen gewijzigd. Sluit hem af en probeer het opnieuw.",
       "coreFileExists": "Een kluis bevat al gegevens van deze versie van MemryNote en is daarom niet vervangen. Blijf de vorige app gebruiken en stuur het rapport onder Details tonen naar support.",
       "malformedRow": "Een deel van de gegevens van de vorige app heeft een vorm die niet kan worden verplaatst. Blijf de vorige app gebruiken en stuur het rapport onder Details tonen naar support.",
-      "deleteWithoutDevice": "Een verwijdering in een kluis is nog niet gesynchroniseerd. Open de vorige MemryNote-app, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
+      "deleteWithoutDevice": "Een verwijdering in een kluis is nog niet gesynchroniseerd. Open de vorige MemryNote-app, log in, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
       "unreadableJournalDay": "Een bestand van een dagboekdag kan niet worden gelezen, dus de tekst ervan is nog niet gesynchroniseerd: {file}. Herstel of verwijder het eigenschappenblok tussen de regels met --- bovenaan dat bestand. Als het een koppeling is naar een bestand buiten de kluis of te groot is om te openen, vervang het dan door een gewoon bestand in de kluis. Open daarna de vorige MemryNote-app terwijl je online bent, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
       "undrainedJournalDay": "Een dagboekdag heeft wijzigingen die nog niet zijn gesynchroniseerd: {file}. Open de vorige MemryNote-app terwijl je online bent, laat hem de synchronisatie afronden, sluit hem af en probeer het opnieuw.",
       "deviceKeyMismatch": "De apparaatsleutel van de vorige app komt niet overeen met de synchronisatieregistratie van dit apparaat, dus je aanmelding is niet verplaatst. Blijf de vorige app gebruiken en stuur het rapport onder Details tonen naar support.",
@@ -135,6 +135,9 @@
     "completed": {
       "title": "Je gegevens staan in deze versie",
       "body": "Je notities, instellingen en aanmelding staan nu in deze versie van MemryNote. De gegevens van de vorige app blijven onaangeroerd in {path}."
+    },
+    "completedKept": {
+      "body": "Je notities, instellingen en aanmelding staan nu in deze versie van MemryNote. De gegevens van de vorige app blijven onaangeroerd in {path}.\n\n{count, plural, one {Deze kluis houdt de eerder verplaatste kopie, omdat MemryNote hem al heeft geopend:} other {Deze kluizen houden de eerder verplaatste kopie, omdat MemryNote ze al heeft geopend:}}\n{vaults}\n\nWijzigingen die daarna in de vorige MemryNote-app zijn gemaakt, zijn niet verplaatst. Ze staan daar nog: breng ze opnieuw aan in MemryNote."
     },
     "notice": {
       "title": "Wijzigingen in de vorige app",

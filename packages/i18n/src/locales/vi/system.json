@@ -118,7 +118,7 @@
       "sourceChanged": "Ứng dụng MemryNote trước đã thay đổi dữ liệu của nó trong lúc chuyển. Hãy thoát nó rồi thử lại.",
       "coreFileExists": "Một kho đã có dữ liệu từ phiên bản MemryNote này nên không bị thay thế. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ.",
       "malformedRow": "Một phần dữ liệu của ứng dụng trước ở dạng không thể chuyển. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ.",
-      "deleteWithoutDevice": "Một thao tác xóa trong kho chưa được đồng bộ. Hãy mở ứng dụng MemryNote trước, để nó đồng bộ xong, thoát nó rồi thử lại.",
+      "deleteWithoutDevice": "Một thao tác xóa trong kho chưa được đồng bộ. Hãy mở ứng dụng MemryNote trước, đăng nhập, để nó đồng bộ xong, thoát nó rồi thử lại.",
       "unreadableJournalDay": "Không đọc được tệp của một ngày nhật ký, nên văn bản của nó chưa được đồng bộ: {file}. Hãy sửa hoặc xóa khối thuộc tính nằm giữa các dòng --- ở đầu tệp đó. Nếu đó là liên kết đến một tệp bên ngoài kho hoặc quá lớn để mở, hãy thay nó bằng một tệp thông thường trong kho. Sau đó, khi có kết nối mạng, hãy mở ứng dụng MemryNote trước, để nó đồng bộ xong, thoát nó rồi thử lại.",
       "undrainedJournalDay": "Một ngày nhật ký có thay đổi chưa được đồng bộ: {file}. Khi có kết nối mạng, hãy mở ứng dụng MemryNote trước, để nó đồng bộ xong, thoát nó rồi thử lại.",
       "deviceKeyMismatch": "Khóa thiết bị của ứng dụng trước không khớp với đăng ký đồng bộ của thiết bị này nên thông tin đăng nhập của bạn chưa được chuyển. Hãy tiếp tục dùng ứng dụng trước và gửi báo cáo trong Hiện chi tiết cho bộ phận hỗ trợ.",
@@ -135,6 +135,9 @@
     "completed": {
       "title": "Dữ liệu của bạn đã ở phiên bản này",
       "body": "Ghi chú, cài đặt và đăng nhập của bạn giờ nằm trong phiên bản MemryNote này. Dữ liệu của ứng dụng trước vẫn nguyên vẹn tại {path}."
+    },
+    "completedKept": {
+      "body": "Ghi chú, cài đặt và đăng nhập của bạn giờ nằm trong phiên bản MemryNote này. Dữ liệu của ứng dụng trước vẫn nguyên vẹn tại {path}.\n\n{count, plural, other {Các kho sau giữ bản sao đã chuyển trước đó, vì MemryNote đã mở chúng:}}\n{vaults}\n\nNhững thay đổi thực hiện sau đó trong ứng dụng MemryNote trước không được chuyển. Chúng vẫn còn ở đó: hãy thực hiện lại trong MemryNote."
     },
     "notice": {
       "title": "Thay đổi trong ứng dụng trước",

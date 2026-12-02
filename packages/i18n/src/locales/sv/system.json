@@ -118,7 +118,7 @@
       "sourceChanged": "Den tidigare MemryNote-appen ändrade sina data under flytten. Avsluta den och försök igen.",
       "coreFileExists": "Ett valv har redan data från den här versionen av MemryNote, så det ersattes inte. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten.",
       "malformedRow": "En del av den tidigare appens data har en form som inte kan flyttas. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten.",
-      "deleteWithoutDevice": "En borttagning i ett valv har inte synkats än. Öppna den tidigare MemryNote-appen, låt den synka klart, avsluta den och försök igen.",
+      "deleteWithoutDevice": "En borttagning i ett valv har inte synkats än. Öppna den tidigare MemryNote-appen, logga in, låt den synka klart, avsluta den och försök igen.",
       "unreadableJournalDay": "En journaldagsfil kan inte läsas, så dess text har inte synkats än: {file}. Rätta eller ta bort egenskapsblocket mellan raderna med --- överst i filen. Om den är en länk till en fil utanför valvet eller är för stor för att öppnas, ersätt den med en vanlig fil i valvet. Öppna sedan den tidigare MemryNote-appen medan du är online, låt den synka klart, avsluta den och försök igen.",
       "undrainedJournalDay": "En journaldag har ändringar som inte har synkats än: {file}. Öppna den tidigare MemryNote-appen medan du är online, låt den synka klart, avsluta den och försök igen.",
       "deviceKeyMismatch": "Den tidigare appens enhetsnyckel stämmer inte med den här enhetens synkregistrering, så din inloggning flyttades inte. Fortsätt använda den tidigare appen och skicka rapporten under Visa detaljer till supporten.",
@@ -135,6 +135,9 @@
     "completed": {
       "title": "Dina data finns nu i den här versionen",
       "body": "Dina anteckningar, inställningar och din inloggning finns nu i den här versionen av MemryNote. Den tidigare appens data ligger orörda i {path}."
+    },
+    "completedKept": {
+      "body": "Dina anteckningar, inställningar och din inloggning finns nu i den här versionen av MemryNote. Den tidigare appens data ligger orörda i {path}.\n\n{count, plural, one {Det här valvet behåller kopian som flyttades tidigare, eftersom MemryNote redan har öppnat det:} other {De här valven behåller kopian som flyttades tidigare, eftersom MemryNote redan har öppnat dem:}}\n{vaults}\n\nÄndringar som gjordes i den tidigare MemryNote-appen efter det flyttades inte. De finns kvar där: gör dem igen i MemryNote."
     },
     "notice": {
       "title": "Ändringar i den tidigare appen",

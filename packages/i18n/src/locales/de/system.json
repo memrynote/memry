@@ -118,7 +118,7 @@
       "sourceChanged": "Die bisherige MemryNote-App hat ihre Daten während des Umzugs geändert. Beende sie und versuche es dann erneut.",
       "coreFileExists": "Ein Vault enthält bereits Daten dieser MemryNote-Version und wurde daher nicht ersetzt. Nutze die bisherige App weiter und sende den Bericht unter „Details anzeigen“ an den Support.",
       "malformedRow": "Ein Teil der Daten der bisherigen App liegt in einer Form vor, die nicht umgezogen werden kann. Nutze die bisherige App weiter und sende den Bericht unter „Details anzeigen“ an den Support.",
-      "deleteWithoutDevice": "Eine Löschung in einem Vault ist noch nicht synchronisiert. Öffne die bisherige MemryNote-App, lass sie die Synchronisierung abschließen, beende sie und versuche es dann erneut.",
+      "deleteWithoutDevice": "Eine Löschung in einem Vault ist noch nicht synchronisiert. Öffne die bisherige MemryNote-App, melde dich an, lass sie die Synchronisierung abschließen, beende sie und versuche es dann erneut.",
       "unreadableJournalDay": "Eine Journaltag-Datei kann nicht gelesen werden, daher ist ihr Text noch nicht synchronisiert: {file}. Korrigiere oder entferne den Eigenschaftenblock zwischen den Zeilen mit --- am Anfang dieser Datei. Wenn sie ein Link auf eine Datei außerhalb des Vaults oder zu groß zum Öffnen ist, ersetze sie durch eine normale Datei im Vault. Öffne dann die bisherige MemryNote-App mit Internetverbindung, lass sie die Synchronisierung abschließen, beende sie und versuche es dann erneut.",
       "undrainedJournalDay": "Ein Journaltag hat Änderungen, die noch nicht synchronisiert sind: {file}. Öffne die bisherige MemryNote-App mit Internetverbindung, lass sie die Synchronisierung abschließen, beende sie und versuche es dann erneut.",
       "deviceKeyMismatch": "Der Geräteschlüssel der bisherigen App passt nicht zur Sync-Registrierung dieses Geräts, daher wurde deine Anmeldung nicht übernommen. Nutze die bisherige App weiter und sende den Bericht unter „Details anzeigen“ an den Support.",
@@ -135,6 +135,9 @@
     "completed": {
       "title": "Deine Daten sind in dieser Version",
       "body": "Deine Notizen, Einstellungen und Anmeldung sind jetzt in dieser Version von MemryNote. Die Daten der bisherigen App bleiben unverändert unter {path}."
+    },
+    "completedKept": {
+      "body": "Deine Notizen, Einstellungen und Anmeldung sind jetzt in dieser Version von MemryNote. Die Daten der bisherigen App bleiben unverändert unter {path}.\n\n{count, plural, one {Dieser Tresor behält die früher übertragene Kopie, weil MemryNote ihn schon geöffnet hat:} other {Diese Tresore behalten die früher übertragene Kopie, weil MemryNote sie schon geöffnet hat:}}\n{vaults}\n\nÄnderungen, die danach in der bisherigen MemryNote-App gemacht wurden, wurden nicht übertragen. Sie sind noch dort: Nimm sie in MemryNote erneut vor."
     },
     "notice": {
       "title": "Änderungen in der bisherigen App",

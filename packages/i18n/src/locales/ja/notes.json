@@ -912,6 +912,8 @@
     "namePlaceholder": "プロパティ名",
     "nameAria": "プロパティ名",
     "typeSection": "種類",
+    "existingSection": "既存のプロパティ",
+    "existingUsage": "{type} · {count, plural, other {# 件のノート}}に付与",
     "empty": "空",
     "dragAria": "ドラッグしてプロパティを並べ替え",
     "editName": "プロパティ名の編集",

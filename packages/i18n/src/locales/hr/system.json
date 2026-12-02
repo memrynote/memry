@@ -118,7 +118,7 @@
       "sourceChanged": "Prethodna aplikacija MemryNote promijenila je svoje podatke tijekom premještanja. Zatvorite je pa pokušajte ponovno.",
       "coreFileExists": "Trezor već sadrži podatke iz ove verzije MemryNotea pa nije zamijenjen. Nastavite koristiti prethodnu aplikaciju i pošaljite podršci izvješće iz Prikaži pojedinosti.",
       "malformedRow": "Dio podataka prethodne aplikacije u obliku je koji se ne može premjestiti. Nastavite koristiti prethodnu aplikaciju i pošaljite podršci izvješće iz Prikaži pojedinosti.",
-      "deleteWithoutDevice": "Brisanje u jednom trezoru još nije sinkronizirano. Otvorite prethodnu aplikaciju MemryNote, pustite je da završi sinkronizaciju, zatvorite je pa pokušajte ponovno.",
+      "deleteWithoutDevice": "Brisanje u jednom trezoru još nije sinkronizirano. Otvorite prethodnu aplikaciju MemryNote, prijavite se, pustite je da završi sinkronizaciju, zatvorite je pa pokušajte ponovno.",
       "unreadableJournalDay": "Datoteka dana u dnevniku ne može se pročitati pa njezin tekst još nije sinkroniziran: {file}. Popravite ili uklonite blok svojstava između redaka --- na vrhu te datoteke. Ako je to poveznica na datoteku izvan trezora ili je prevelika za otvaranje, zamijenite je običnom datotekom u trezoru. Zatim otvorite prethodnu aplikaciju MemryNote dok ste povezani s internetom, pustite je da završi sinkronizaciju, zatvorite je pa pokušajte ponovno.",
       "undrainedJournalDay": "Dan u dnevniku ima promjene koje još nisu sinkronizirane: {file}. Otvorite prethodnu aplikaciju MemryNote dok ste povezani s internetom, pustite je da završi sinkronizaciju, zatvorite je pa pokušajte ponovno.",
       "deviceKeyMismatch": "Ključ uređaja prethodne aplikacije ne odgovara registraciji sinkronizacije ovog uređaja pa vaša prijava nije premještena. Nastavite koristiti prethodnu aplikaciju i pošaljite podršci izvješće iz Prikaži pojedinosti.",
@@ -135,6 +135,9 @@
     "completed": {
       "title": "Vaši podaci su u ovoj verziji",
       "body": "Vaše bilješke, postavke i prijava sada su u ovoj verziji MemryNotea. Podaci prethodne aplikacije ostaju netaknuti u {path}."
+    },
+    "completedKept": {
+      "body": "Vaše bilješke, postavke i prijava sada su u ovoj verziji MemryNotea. Podaci prethodne aplikacije ostaju netaknuti u {path}.\n\n{count, plural, one {Ovaj trezor zadržava ranije premještenu kopiju jer ga je MemryNote već otvorio:} few {Ovi trezori zadržavaju ranije premještenu kopiju jer ih je MemryNote već otvorio:} other {Ovi trezori zadržavaju ranije premještenu kopiju jer ih je MemryNote već otvorio:}}\n{vaults}\n\nPromjene napravljene nakon toga u prethodnoj aplikaciji MemryNote nisu premještene. I dalje su ondje: napravite ih ponovno u aplikaciji MemryNote."
     },
     "notice": {
       "title": "Promjene u prethodnoj aplikaciji",

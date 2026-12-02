@@ -33,6 +33,7 @@ pub mod recovery;
 pub mod recovery_prune;
 pub mod repositories;
 mod salvage;
+pub mod task_writes;
 pub mod vault_identity;
 #[cfg(feature = "vec")]
 pub mod vec;

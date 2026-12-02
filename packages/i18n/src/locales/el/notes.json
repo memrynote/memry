@@ -912,6 +912,8 @@
     "namePlaceholder": "Όνομα ιδιότητας",
     "nameAria": "Όνομα ιδιότητας",
     "typeSection": "Τύπος",
+    "existingSection": "Υπάρχουσες ιδιότητες",
+    "existingUsage": "{type} · σε {count, plural, one {# σημείωση} other {# σημειώσεις}}",
     "empty": "Άδειο",
     "dragAria": "Σύρετε για αναδιάταξη ιδιότητας",
     "editName": "Επεξεργασία ονόματος ιδιότητας",

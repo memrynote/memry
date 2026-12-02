@@ -118,7 +118,7 @@
       "sourceChanged": "Aplicația MemryNote anterioară și-a modificat datele în timpul mutării. Închide-o, apoi încearcă din nou.",
       "coreFileExists": "Un seif conține deja date din această versiune MemryNote, așa că nu a fost înlocuit. Folosește în continuare aplicația anterioară și trimite asistenței raportul din Afișează detaliile.",
       "malformedRow": "O parte din datele aplicației anterioare are o formă care nu poate fi mutată. Folosește în continuare aplicația anterioară și trimite asistenței raportul din Afișează detaliile.",
-      "deleteWithoutDevice": "O ștergere dintr-un seif nu a fost încă sincronizată. Deschide aplicația MemryNote anterioară, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
+      "deleteWithoutDevice": "O ștergere dintr-un seif nu a fost încă sincronizată. Deschide aplicația MemryNote anterioară, conectează-te, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
       "unreadableJournalDay": "Un fișier al unei zile din jurnal nu poate fi citit, așa că textul lui nu a fost încă sincronizat: {file}. Corectează sau elimină blocul de proprietăți dintre liniile --- de la începutul acelui fișier. Dacă este un link către un fișier din afara seifului sau este prea mare pentru a fi deschis, înlocuiește-l cu un fișier obișnuit din seif. Apoi deschide aplicația MemryNote anterioară cât timp ești online, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
       "undrainedJournalDay": "O zi din jurnal are modificări care nu au fost încă sincronizate: {file}. Deschide aplicația MemryNote anterioară cât timp ești online, las-o să termine sincronizarea, închide-o, apoi încearcă din nou.",
       "deviceKeyMismatch": "Cheia de dispozitiv a aplicației anterioare nu corespunde înregistrării de sincronizare a acestui dispozitiv, așa că autentificarea ta nu a fost mutată. Folosește în continuare aplicația anterioară și trimite asistenței raportul din Afișează detaliile.",
@@ -135,6 +135,9 @@
     "completed": {
       "title": "Datele tale sunt în această versiune",
       "body": "Notițele, setările și conectarea ta sunt acum în această versiune MemryNote. Datele aplicației anterioare rămân neatinse în {path}."
+    },
+    "completedKept": {
+      "body": "Notițele, setările și conectarea ta sunt acum în această versiune MemryNote. Datele aplicației anterioare rămân neatinse în {path}.\n\n{count, plural, one {Acest seif păstrează copia mutată mai devreme, pentru că MemryNote l-a deschis deja:} few {Aceste seifuri păstrează copia mutată mai devreme, pentru că MemryNote le-a deschis deja:} other {Aceste seifuri păstrează copia mutată mai devreme, pentru că MemryNote le-a deschis deja:}}\n{vaults}\n\nModificările făcute după aceea în aplicația MemryNote anterioară nu au fost mutate. Sunt încă acolo: fă-le din nou în MemryNote."
     },
     "notice": {
       "title": "Modificări făcute în aplicația anterioară",

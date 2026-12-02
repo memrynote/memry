@@ -912,6 +912,8 @@
     "namePlaceholder": "اسم الخاصية",
     "nameAria": "اسم الخاصية",
     "typeSection": "النوع",
+    "existingSection": "الخصائص الموجودة",
+    "existingUsage": "{type} · على {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}",
     "empty": "فارغ",
     "dragAria": "سحب لإعادة ترتيب الخاصية",
     "editName": "تعديل اسم الخاصية",
