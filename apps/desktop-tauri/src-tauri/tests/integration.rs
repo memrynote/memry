@@ -18,6 +18,8 @@ mod agent_chat;
 mod agent_local_provider;
 #[path = "agent_mcp.rs"]
 mod agent_mcp;
+#[path = "agent_preview.rs"]
+mod agent_preview;
 #[path = "agent_tools.rs"]
 mod agent_tools;
 #[path = "ai_inline.rs"]
@@ -59,6 +61,8 @@ mod events;
 mod folders;
 #[path = "import_catalog.rs"]
 mod import_catalog;
+#[path = "import_sources.rs"]
+mod import_sources;
 #[path = "import_start.rs"]
 mod import_start;
 #[path = "inbox.rs"]

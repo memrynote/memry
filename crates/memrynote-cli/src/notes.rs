@@ -1,23 +1,50 @@
-//! `notes exists|local-only-count` (`runNotes`, `apps/cli/src/cli-commands-vault.ts:93-340`;
-//! `apps/cli/src/app-core/notes.ts`). The other subcommands either print a note record or write
-//! through the headless writer, and are not ported yet; anything else prints `runNotes`' usage.
+//! `notes` (`runNotes`, `apps/cli/src/cli-commands-vault.ts:93-340`;
+//! `apps/cli/src/app-core/notes.ts`): `exists`, `local-only-count`, `get` and `list` read the
+//! vault; the [`WRITES`] go through the headless writer ([`crate::notes_write`]). The note tools
+//! of `runNoteTools` are not ported yet; anything else prints `runNotes`' usage.
 
 use memry_core::api::vault::Vault;
-use memry_core::domain::note_list::ListedNote;
-use serde_json::json;
+use memry_core::domain::note_list::{ListedNote, NoteListQuery, NoteSort};
+use serde_json::{Value, json};
 
 use crate::context::VaultContext;
 use crate::folders::normalize_path;
+use crate::note_record::record;
 use crate::output::print;
 use crate::parse::ParsedCli;
-use crate::values::require_first;
-use crate::{CliError, CliIo, CliResult, not_ported};
+use crate::values::{parse_number, require_first};
+use crate::{CliError, CliIo, CliResult, not_ported, notes_write};
 
 /// The usage error of `runNotes` (`cli-commands-vault.ts:335-338`); it names every subcommand of it and of `runNoteTools`.
 const USAGE: &str = "Usage: memrynote [--vault <path>] notes create|list|get|exists|preview|resolve|links|update|rename|move|set-local-only|local-only-count|delete|attach|attachments|delete-attachment|import-files|export-html|export-pdf|export-markdown|snapshot|versions|version|restore-version|delete-version|aliases|apply-template|unlinked-mentions|link-mention|carried-tasks|similar|suggest-tags|positions|reorder|read-lines|grep|attachment-rename";
 
+/// The subcommands that write, so the vault opens through the headless writer for them.
+pub const WRITES: [&str; 6] = [
+    "create",
+    "update",
+    "rename",
+    "move",
+    "delete",
+    "set-local-only",
+];
+
 pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     match parsed.subcommand.as_deref() {
+        Some("get") => {
+            let id_or_path = require_first(&parsed.positionals, "note id or path")?;
+            let note = match find(&vault.vault, id_or_path)? {
+                Some(row) => record(&vault.root, &row)?,
+                None => Value::Null,
+            };
+            print(io, parsed.json, Some(&note));
+            Ok(())
+        }
+        Some("list") => {
+            let limit = parse_number(parsed.flags.get("limit"), 100.0)?;
+            let notes = list(vault, parsed.flags.get("folder"), limit)?;
+            print(io, parsed.json, Some(&Value::Array(notes)));
+            Ok(())
+        }
         Some("exists") => {
             let id_or_path = require_first(&parsed.positionals, "note id or path")?;
             let exists = find(&vault.vault, id_or_path)?.is_some();
@@ -33,9 +60,34 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
             print(io, parsed.json, Some(&json!({ "count": count })));
             Ok(())
         }
+        Some(subcommand) if WRITES.contains(&subcommand) => notes_write::run(parsed, io, vault),
         Some(subcommand) if usage_names(USAGE, subcommand) => Err(not_ported(parsed)),
         _ => Err(USAGE.into()),
     }
+}
+
+/// `list` (`notes.ts:340-352`, `listNoteMetadata`): the notes, last modified first, under
+/// `folder` when one is given (as given, normalized), at most `limit`; no journal days.
+fn list(vault: &VaultContext, folder: Option<&str>, limit: f64) -> Result<Vec<Value>, CliError> {
+    let query = NoteListQuery {
+        folder: folder
+            .map(normalize_path)
+            .filter(|folder| !folder.is_empty()),
+        sort: NoteSort::Modified,
+        ascending: false,
+        // SQLite's `LIMIT` of a negative number is no limit.
+        limit: if limit < 0.0 { u32::MAX } else { limit as u32 },
+        ..NoteListQuery::default()
+    };
+    let page = vault
+        .vault
+        .note_files()
+        .list_notes(query)
+        .map_err(|error| CliError(error.to_string()))?;
+    page.notes
+        .iter()
+        .map(|row| record(&vault.root, row))
+        .collect()
 }
 
 /// `getMetadata` (`notes.ts:137-154`): the note or journal day with that id, else the first of

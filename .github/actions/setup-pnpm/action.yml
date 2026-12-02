@@ -52,4 +52,11 @@ runs:
         fi
         printf '%s\n' "$bin" >> "$GITHUB_PATH"
 
+        # Some windows-2022 runners have a ReFS D: (from 1 Dec 2026). There realpathSync.native of a
+        # pnpm hardlink returns its D:\.pnpm-store\v11\files name, and Vite resolves package files
+        # from that directory ("react/jsx-runtime" unresolved). A copy has one name.
+        if [ "${RUNNER_OS:-}" = Windows ]; then
+          echo "pnpm_config_package_import_method=copy" >> "$GITHUB_ENV"
+        fi
+
         echo "pnpm $version installed at $bin"
