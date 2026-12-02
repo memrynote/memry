@@ -10,7 +10,15 @@ type Status = 'idle' | 'loading' | 'success' | 'error'
  * arrow button nested inside it, and on success the whole form is replaced by a single
  * line: the address is filed in Resend, there is nothing left to say or do.
  */
-export function NewsletterSignup({ location }: { location: string }) {
+export function NewsletterSignup({
+  location,
+  label = 'Not ready yet? Get product news by email.',
+  className
+}: {
+  location: string
+  label?: string
+  className?: string
+}) {
   const [email, setEmail] = useState('')
   const [status, setStatus] = useState<Status>('idle')
   const [errorMessage, setErrorMessage] = useState('')
@@ -49,9 +57,12 @@ export function NewsletterSignup({ location }: { location: string }) {
   }
 
   return (
-    <div id="newsletter" className="mx-auto mt-14 w-full max-w-[380px] scroll-mt-24">
+    <div
+      id="newsletter"
+      className={cn('mx-auto mt-14 w-full max-w-[380px] scroll-mt-24', className)}
+    >
       <label htmlFor="newsletter-email" className="block text-sm text-muted">
-        Not ready yet? Get product news by email.
+        {label}
       </label>
 
       {status === 'success' ? (

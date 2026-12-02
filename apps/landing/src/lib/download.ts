@@ -36,6 +36,23 @@ export function downloadHref(platform: DownloadPlatform): string {
   return `/api/download?platform=${platform}`
 }
 
+const DOWNLOAD_PLATFORMS: readonly DownloadPlatform[] = [
+  'mac-arm64',
+  'mac-x64',
+  'windows',
+  'linux',
+  'linux-deb'
+]
+
+/** The page a download button opens: it starts the installer and shows next steps. */
+export function downloadStartedHref(platform: DownloadPlatform): string {
+  return `/download/thanks?platform=${platform}`
+}
+
+export function parseDownloadPlatform(value: string | null): DownloadPlatform | null {
+  return DOWNLOAD_PLATFORMS.find((platform) => platform === value) ?? null
+}
+
 // ponytail: navigator can't tell Apple Silicon from Intel — default mac to arm64
 // and surface an explicit Intel link on the download page.
 export const DESKTOP_PLATFORM: Record<DesktopOS, DownloadPlatform> = {

@@ -17,7 +17,7 @@ import { trackLandingEvent } from '@/lib/analytics'
 import { CHROME_WEBSTORE_URL, FIREFOX_ADDONS_URL } from '@/lib/constants'
 import {
   DESKTOP_PLATFORM,
-  downloadHref,
+  downloadStartedHref,
   isMobileOS,
   osLabel,
   useDetectedOS,
@@ -107,7 +107,7 @@ function trackPage(target: string) {
 
 /**
  * /download: one card per product memrynote ships. Nothing downloads until the visitor
- * picks a build. Detection runs on the client only, so the prerendered HTML has no
+ * picks a build; the build buttons open /download/thanks, which starts it. Detection runs on the client only, so the prerendered HTML has no
  * highlighted build; after hydration the matching desktop button turns solid, which
  * changes its color and never its size.
  */
@@ -181,34 +181,34 @@ function DesktopCard({ os }: { os: DetectedOS }) {
       {DESKTOPS.map((desktop) => {
         const platform = DESKTOP_PLATFORM[desktop]
         return (
-          <a
+          <Link
             key={desktop}
-            href={downloadHref(platform)}
+            to={downloadStartedHref(platform)}
             onClick={() => trackDownload(platform)}
             className={desktop === os ? PICK_BUTTON : OUTLINE_BUTTON}
           >
             <PlatformLogo os={desktop} />
             Download for {osLabel(desktop)}
             {desktop === os && <span className="sr-only">, matches this device</span>}
-          </a>
+          </Link>
         )
       })}
       <p className={cn(META, 'mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1')}>
-        <a
-          href={downloadHref('mac-x64')}
+        <Link
+          to={downloadStartedHref('mac-x64')}
           onClick={() => trackDownload('mac-x64')}
           className={TEXT_LINK}
         >
           Intel Mac
-        </a>
+        </Link>
         <span aria-hidden>·</span>
-        <a
-          href={downloadHref('linux-deb')}
+        <Link
+          to={downloadStartedHref('linux-deb')}
           onClick={() => trackDownload('linux-deb')}
           className={TEXT_LINK}
         >
           .deb
-        </a>
+        </Link>
         <span aria-hidden>·</span>
         <ClipboardButton
           intent={{ kind: 'copy', text: BREW_COMMAND }}
