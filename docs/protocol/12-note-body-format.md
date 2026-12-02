@@ -59,7 +59,7 @@ written, a claimed callout, quote or math block included
 (`packages/shared/src/block-markers.ts:305`;
 `packages/editor-schema/src/note-markdown.ts:278`, `:373`;
 `crates/memry-core/src/crdt/markdown_seed/sidecars.rs:65`, `:75`,
-`crates/memry-core/src/crdt/markdown_seed/markers.rs:46`, `:156`).
+`crates/memry-core/src/crdt/markdown_seed/markers.rs:46`, `:165`).
 
 - `<!-- colors:{…} -->` sets the block's `textColor` and `backgroundColor`, and
   `<!-- align:center|right|justify -->` its `textAlignment`. A block type that declares no such
@@ -75,13 +75,13 @@ written, a claimed callout, quote or math block included
 - The last non-blank line before a toggle, when it is a colour marker, is the toggle's colours;
   an alignment marker there is dropped (`packages/editor-schema/src/blocks/markdown.ts:850`,
   `packages/editor-schema/src/note-markdown.ts:209`;
-  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:81`).
+  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:84`).
 - `<!-- link-card:{…} -->` directly before a paragraph that is one `[[link]]`, after other
   whole-line comments or none, makes that paragraph a `wikiLink` node with the card's display;
-  a link-card line anywhere else is an `htmlComment` node
+  a link-card line anywhere else is an `htmlComment` node, and one that never closes is text
   (`packages/shared/src/html-comments.ts:129`, `:141`,
   `packages/shared/src/link-card-marker.ts:106`, `:134`;
-  `crates/memry-core/src/crdt/markdown_seed/link_cards.rs:112`, `:130`, `:248`).
+  `crates/memry-core/src/crdt/markdown_seed/link_cards.rs:127`, `:145`, `:263`, `:303`).
 - A marker line inside a code fence is read as a marker, because desktop's check is not
   fence-guarded: it ends the code block there (`packages/editor-schema/src/note-markdown.ts:369`;
   `crates/memry-core/src/crdt/markdown_seed/markers.rs:46`).
@@ -90,7 +90,19 @@ written, a claimed callout, quote or math block included
   (`packages/editor-schema/src/note-markdown.ts:297`, `:383`).
 - A marker whose value this port cannot decide (a colour that is not a string, a key or a
   setting desktop spreads without checking) stays a line of its block, so the block falls back.
-  A marker above a run kept as literal text stays a literal line above it.
+  So does a link-card line whose JSON the core's parser refuses, whatever the reason:
+  `JSON.parse` reads a 400-digit integer as `Infinity` and desktop builds the card
+  (`crates/memry-core/src/crdt/markdown_seed/link_cards.rs:93`). A marker above a run kept as
+  literal text stays a literal line above it.
+- A link-card marker line inside a `%%` comment sends every line to the fallback. The seed sets
+  the line aside under a placeholder while it walks the comments, and a comment built around it
+  would hold the placeholder in the user's text
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:333`).
+- The lines between two marker lines reach the parse without their first and last newline, as
+  desktop's reads them, so a lone indented line above a callout or a bookmark is an indented
+  code block (`packages/shared/src/block-nesting.ts:25`;
+  `packages/editor-schema/src/note-markdown.ts:276`;
+  `crates/memry-core/src/crdt/markdown_seed/markers.rs:141`).
 
 A construct outside the built set keeps its source lines as literal text, one paragraph per
 non-blank line. A construct that changes how desktop reads the whole text, such as CriticMarkup,
@@ -176,7 +188,7 @@ takes the tilde fence as it takes any other.
   The core walks the text the same way and masks each `%%` comment to one word, then turns the
   word into a node once the blocks exist, in the block's marks, and back into its bytes inside a
   code span, a link label and a code block, and in a prop
-  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:122`, `:358`;
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:125`, `:361`;
   `crates/memry-core/src/crdt/markdown_seed/comment_nodes.rs:88`;
   `packages/editor-schema/src/parse-markdown.ts:241`, `:313`, `:323`). A `%%` that never closes,
   or sits in code, is text. The scan reads a code span within one line and BlockNote pairs the
@@ -209,7 +221,7 @@ takes the tilde fence as it takes any other.
   later lines are left out: whether a fence under one leaves the item depends on the item's
   content indent. The comment walk and the search for a comment's close share that test
   (`packages/shared/src/markdown-code.ts:149`, `:176`, `:324`, `:508`;
-  `crates/memry-core/src/crdt/markdown_seed/comments.rs:172`, `:393`, `:400`;
+  `crates/memry-core/src/crdt/markdown_seed/comments.rs:175`, `:396`, `:403`;
   `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:93`;
   `crates/memry-core/src/crdt/markdown_seed/comment_closes.rs:42`, `:89`). A span crosses lines within its paragraph or its
   quote, and stops at a heading, a list item's first line, a table row and any line that starts
@@ -270,12 +282,12 @@ takes the tilde fence as it takes any other.
   marker is an `htmlComment` node (marker lines, above). Any other `<!--` comment keeps the
   block-level fallback above, and a `<!--` comment that spans lines sends every line to it,
   because desktop reads the lines around it as one word
-  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:108`, `:335`).
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:111`, `:333`).
   The one place a `<!--` comment is built is the `<summary>` line of a `<details>` block that is no
   toggle: desktop has masked it to a word by then, so it is a node among the line's text, and the
   core turns each closed one outside a code span into the same token before it hides the line's `<`
-  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:305`,
-  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:252`).
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:304`,
+  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:253`).
 - **A mask's word never reaches a document.** The read path hides a construct behind a word drawn
   once per process (`MEMRYCMT…X`, `MEMRYHBK…;`, a code span's blanks, a `<details>` tag, a spaced
   address, a raw-HTML tag, a `((mention:…))` token) and swaps it back in every string a block carries: a run's
@@ -410,7 +422,7 @@ takes the tilde fence as it takes any other.
   address it cannot judge keeps the run literal
   (`packages/editor-schema/src/note-markdown.ts:275`, `:389`, `:494`;
   `crates/memry-core/src/crdt/markdown_seed/media.rs:145`, `:157`,
-  `crates/memry-core/src/crdt/markdown_seed/markers.rs:38`, `:192`).
+  `crates/memry-core/src/crdt/markdown_seed/markers.rs:38`, `:201`).
 - **Raw HTML the editor has no node for is text.** A lossless parse hides each such tag from
   the markdown parser, which would drop it or split its paragraph, and writes it back as the
   characters it was written with. Hidden are `<kbd>`, `<sup>`, `<mark>`, `<div>`, `<p>`,
@@ -535,7 +547,7 @@ takes the tilde fence as it takes any other.
   `packages/editor-schema/src/blocks/markdown.ts:707`, `:764`, `:778`,
   `packages/editor-schema/src/blocks/quote.ts:126`,
   `packages/editor-schema/src/parse-markdown.ts:416`;
-  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:267`,
+  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:268`,
   `crates/memry-core/tests/markdown_seed_vectors.rs:55-75`,
   `crates/memry-core/tests/markdown_seed_details_lines.rs`,
   `apps/desktop/src/main/sync/details-line-roundtrip.test.ts`).
