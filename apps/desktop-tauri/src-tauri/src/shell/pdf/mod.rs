@@ -163,6 +163,8 @@ mod tests {
             "memry-export://localhost:8443/7f1c.html",
             "memry-export://user@localhost/7f1c.html",
             "memry-export://user:secret@localhost/7f1c.html",
+            "blob:memry-export://localhost/7f1c",
+            "blob:https://memry-export.localhost/7f1c",
         ];
         for to in denied {
             assert!(!may_load(to, page), "{to}");
