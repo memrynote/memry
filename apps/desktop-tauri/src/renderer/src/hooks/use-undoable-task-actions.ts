@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 import type { Task } from '@/data/task-model'
@@ -147,8 +147,14 @@ export const useUndoableTaskActions = ({
 
   // ========== COMPLETE ==========
 
-  const completeTaskWithUndo = useCallback(
-    (taskId: string): void => {
+  // Occurrences a picked done status closed against the current `tasks`
+  // snapshot. The status menu writes the status and asks for the completion in
+  // one click (inline-status-popover.tsx:45-49), before `tasks` shows either.
+  const closedByStatusRef = useRef({ tasks, ids: new Set<string>() })
+
+  /** `pickedStatusId`: the done status the user chose, kept over main's default. */
+  const closeTask = useCallback(
+    (taskId: string, pickedStatusId?: string): void => {
       const task = findTask(taskId)
       if (!task) return
 
@@ -161,6 +167,12 @@ export const useUndoableTaskActions = ({
       if (currentStatus?.type === 'done' || task.completedAt) {
         return
       }
+
+      if (closedByStatusRef.current.tasks !== tasks) {
+        closedByStatusRef.current = { tasks, ids: new Set() }
+      }
+      if (closedByStatusRef.current.ids.has(taskId)) return
+      if (pickedStatusId) closedByStatusRef.current.ids.add(taskId)
 
       const doneStatus = getDefaultDoneStatus(project)
       const completedAt = new Date()
@@ -186,6 +198,10 @@ export const useUndoableTaskActions = ({
           .complete({ id: taskId, completedAt: completedAt.toISOString() })
           .then((result) => {
             if (!result.success) throw new Error(result.error ?? 'complete failed')
+            // After the roll, so the status write cannot roll the series again.
+            if (pickedStatusId && result.task?.statusId !== pickedStatusId) {
+              updateTask(taskId, { statusId: pickedStatusId })
+            }
             const next = result.nextOccurrence ?? null
             if (next) {
               toast.success(t('toasts.completed'), {
@@ -199,6 +215,8 @@ export const useUndoableTaskActions = ({
             return next?.id ?? null
           })
           .catch((error: unknown) => {
+            // A retry in the same snapshot must reach main again.
+            closedByStatusRef.current.ids.delete(taskId)
             log.error('Failed to complete repeating task', { taskId, error })
             toast.error(t('toasts.completeFailed'))
             return null
@@ -281,6 +299,8 @@ export const useUndoableTaskActions = ({
     ]
   )
 
+  const completeTaskWithUndo = useCallback((taskId: string): void => closeTask(taskId), [closeTask])
+
   // ========== UNCOMPLETE ==========
 
   const uncompleteTaskWithUndo = useCallback(
@@ -350,6 +370,26 @@ export const useUndoableTaskActions = ({
     (taskId: string, updates: Partial<Task>): void => {
       const task = findTask(taskId)
 
+      // A done status closes an open occurrence and main rolls the series in
+      // that write, so the completion that follows from the status menu would
+      // report no next occurrence. The completion path closes it instead: it
+      // reports the next occurrence and its undo removes it.
+      const statuses = (task && findProject(task.projectId)?.statuses) ?? []
+      const picked = statuses.find((s) => s.id === updates.statusId)
+      const open =
+        !task?.completedAt && statuses.find((s) => s.id === task?.statusId)?.type !== 'done'
+      if (
+        task?.isRepeating &&
+        task.repeatConfig &&
+        task.dueDate &&
+        open &&
+        picked?.type === 'done' &&
+        Object.keys(updates).length === 1
+      ) {
+        closeTask(taskId, picked.id)
+        return
+      }
+
       updateTask(taskId, updates)
 
       if (!task) return
@@ -379,7 +419,7 @@ export const useUndoableTaskActions = ({
         updateTask(taskId, previousValues)
       })
     },
-    [findTask, updateTask, registerUndo]
+    [findTask, findProject, closeTask, updateTask, registerUndo]
   )
 
   return {
