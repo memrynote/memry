@@ -92,7 +92,7 @@ export function FinalCta({
           )}
 
           <div className="mt-11 flex flex-col items-center justify-center gap-4 sm:flex-row sm:gap-[30px]">
-            <DownloadPill location={location} />
+            <DownloadPill location={location} menuSide="top" />
             {secondary && (
               <Link
                 to={secondary.to}
