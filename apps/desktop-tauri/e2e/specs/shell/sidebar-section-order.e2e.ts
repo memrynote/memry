@@ -95,6 +95,11 @@ async function dragSectionOnto(page: Page, fromId: string, toId: string): Promis
   // aims the press at whatever row is passing through.
   await settleBox(handle)
 
+  // A user scrolls the sidebar to the handle first. Clipped below the section list (Projects
+  // open in a 768px-high screen, as on the hosted macOS runners), the handle's center is over
+  // the sidebar footer, the press lands there, and no drag starts.
+  await handle.scrollIntoViewIfNeeded()
+
   const from = await handle.boundingBox()
   const to = await target.boundingBox()
   if (!from || !to) throw new Error(`dragSectionOnto: no box for ${fromId} → ${toId}`)
