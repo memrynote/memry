@@ -1,0 +1,144 @@
+//! The responses Electron's `buildPreviewDiffResponse` gives for the same calls, captured by
+//! running it over fake `notes.read` and `journal.getByDate` handles.
+
+use serde_json::{Value, json};
+
+use super::*;
+
+fn plan() -> StoredNote {
+    StoredNote {
+        title: "Plan".into(),
+        context: Some("Work".into()),
+        body: "Old line\nsecond\n".into(),
+    }
+}
+
+fn note_response(args: Value, note: StoredNote) -> Value {
+    serde_json::to_value(response(update_note(&args, Some(note)).unwrap())).unwrap()
+}
+
+fn journal_response(args: Value, entry: Option<(&str, &str)>) -> Value {
+    let entry = entry.map(|(id, body)| (id.to_owned(), body.to_owned()));
+    serde_json::to_value(response(update_journal_entry(&args, entry))).unwrap()
+}
+
+/// Electron's response for a body edit with no field rows.
+fn body(item: Value, current: &str, candidate: &str) -> Value {
+    body_with(item, json!([]), current, candidate)
+}
+
+fn body_with(item: Value, fields: Value, current: &str, candidate: &str) -> Value {
+    json!({
+        "title": item["title"],
+        "current": current,
+        "candidate": candidate,
+        "preview": {
+            "kind": "body",
+            "item": item,
+            "intent": "update",
+            "fields": fields,
+            "body": { "current": current, "candidate": candidate },
+            "loss": [],
+            "destructive": false,
+        },
+    })
+}
+
+fn plan_item() -> Value {
+    json!({ "type": "note", "id": "n1", "title": "Plan", "context": "Work" })
+}
+
+#[test]
+fn a_note_replace_diffs_the_stored_body_against_the_new_one() {
+    let current = "Old line\nsecond\n";
+    let replaced = note_response(
+        json!({ "id": "n1", "content_markdown": "New body" }),
+        plan(),
+    );
+    assert_eq!(replaced, body(plan_item(), current, "New body"));
+    let args = json!({ "id": "n1", "mode": "replace", "content_markdown": "" });
+    assert_eq!(note_response(args, plan()), body(plan_item(), current, ""));
+    // An unknown mode replaces, as Electron's builder reads it.
+    let args = json!({ "id": "n1", "mode": "bogus", "content_markdown": "x" });
+    assert_eq!(note_response(args, plan()), body(plan_item(), current, "x"));
+}
+
+#[test]
+fn a_note_append_or_prepend_joins_the_bodies_with_a_blank_line() {
+    let current = "Old line\nsecond\n";
+    let args = json!({ "id": "n1", "mode": "prepend", "content_markdown": "Top" });
+    let prepended = body(plan_item(), current, "Top\n\nOld line\nsecond\n");
+    assert_eq!(note_response(args, plan()), prepended);
+    // Departure: Electron's preview shows `Old line\nsecond\n\n\nAdded`, a blank line more than
+    // its write lands (`handles-adapter.ts:89` drops the trailing line ends first). The
+    // candidate here is the body the write lands.
+    let args = json!({ "id": "n1", "mode": "append", "content_markdown": "Added" });
+    let appended = body(plan_item(), current, "Old line\nsecond\n\nAdded");
+    assert_eq!(note_response(args, plan()), appended);
+}
+
+#[test]
+fn a_note_keeps_unicode_and_an_empty_body_takes_the_new_text_alone() {
+    let unicode = StoredNote {
+        title: "Ünïcödé 日本".into(),
+        context: None,
+        body: "Café ☕".into(),
+    };
+    let item = json!({ "type": "note", "id": "n2", "title": "Ünïcödé 日本", "context": null });
+    let args = json!({ "id": "n2", "mode": "append", "content_markdown": "Ωmega 🎉" });
+    let expected = body(item, "Café ☕", "Café ☕\n\nΩmega 🎉");
+    assert_eq!(note_response(args, unicode), expected);
+
+    let empty = StoredNote {
+        title: "Empty".into(),
+        context: Some("A/B".into()),
+        body: String::new(),
+    };
+    let item = json!({ "type": "note", "id": "n3", "title": "Empty", "context": "A/B" });
+    let args = json!({ "id": "n3", "mode": "append", "content_markdown": "First" });
+    assert_eq!(note_response(args, empty), body(item, "", "First"));
+}
+
+#[test]
+fn a_missing_note_answers_electrons_not_found() {
+    let args = json!({ "id": "missing", "content_markdown": "x" });
+    let error = update_note(&args, None).unwrap_err();
+    assert_eq!(error.to_string(), "Note not found: missing");
+}
+
+#[test]
+fn a_journal_edit_diffs_the_days_body_and_lists_the_tags_it_sets() {
+    let day = json!({ "type": "journal", "id": "j1", "title": "2024-05-01", "context": null });
+    let args = json!({ "date": "2024-05-01", "content_markdown": "Evening" });
+    let edited = journal_response(args, Some(("j1", "Morning\n")));
+    assert_eq!(edited, body(day.clone(), "Morning\n", "Evening"));
+
+    // Tags only: the body stays, blank tags drop and the rest trim.
+    let args = json!({ "date": "2024-05-01", "tags": [" work ", "", "ünï"] });
+    let tags = json!([{ "key": "tags", "before": null, "after": "work, ünï" }]);
+    let tagged = journal_response(args, Some(("j1", "Morning\n")));
+    assert_eq!(tagged, body_with(day, tags, "Morning\n", "Morning\n"));
+}
+
+#[test]
+fn a_journal_day_with_no_file_diffs_against_nothing() {
+    let day = json!({ "type": "journal", "id": null, "title": "2024-05-02", "context": null });
+    let args = json!({ "date": "2024-05-02", "content_markdown": "New day", "tags": [] });
+    assert_eq!(
+        journal_response(args, None),
+        body(day.clone(), "", "New day")
+    );
+
+    let args = json!({ "date": "2024-05-02", "content_markdown": "x", "tags": [1, true, null] });
+    let tags = json!([{ "key": "tags", "before": null, "after": "1, true" }]);
+    assert_eq!(journal_response(args, None), body_with(day, tags, "", "x"));
+}
+
+#[test]
+fn display_values_print_as_javascripts_string_does() {
+    assert_eq!(display_value(&json!(1.0)), Some("1".into()));
+    assert_eq!(display_value(&json!(-2.5)), Some("-2.5".into()));
+    assert_eq!(display_value(&json!(["  "])), None);
+    assert_eq!(display_value(&json!({ "a": 1 })), None);
+    assert_eq!(display_value(&json!(false)), Some("false".into()));
+}
