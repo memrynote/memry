@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { extractErrorMessage, unwrapIpcResult } from '@/lib/ipc-error'
+import { appleNotesService } from '@/services/import-sources-service'
 
 interface AppleNotesPasswordFieldProps {
   sourcePath: string
@@ -48,8 +49,11 @@ export function AppleNotesPasswordField({
     setIsChecking(true)
     setError(null)
     try {
-      const raw = await window.api.import.appleNotes.checkUnlock({ sourcePath, password })
-      const verified = unwrapIpcResult(raw, t('import.dialog.appleNotes.password.checkError'))
+      const raw = await appleNotesService.checkUnlock({ sourcePath, password })
+      const verified = unwrapIpcResult<AppleNotesCheckUnlockResult>(
+        raw,
+        t('import.dialog.appleNotes.password.checkError')
+      )
       setResult(verified)
       onPasswordChange(verified.unlocked > 0 ? password : null)
     } catch (err) {

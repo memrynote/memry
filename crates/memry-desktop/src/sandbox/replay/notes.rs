@@ -130,6 +130,8 @@ pub(super) fn create(
 }
 
 /// The file's text with its body as the serializer writes it, when that differs from the file.
+/// A body the read would not keep whole is never rewritten, as no write-back writes one
+/// (`memry_core::domain::write_back`; Electron: `apps/desktop/src/main/sync/crdt-writeback.ts:702`).
 fn canonical_text(
     converter: &Converter,
     root: &Path,
@@ -139,9 +141,15 @@ fn canonical_text(
 ) -> Option<String> {
     let split = file.split();
     let embeds = Resolved::of_markdown(root, files, split.body, &note.path);
-    let document = DocumentRegistry::new("sandbox", Arc::new(|_: &str, _: &[u8]| {}))
+    let document = match DocumentRegistry::new("sandbox", Arc::new(|_: &str, _: &[u8]| {}))
         .get_or_open(&note.id)
-        .ok()?;
+    {
+        Ok(document) => document,
+        Err(error) => {
+            tracing::warn!(path = %note.path, %error, "sandbox note left as written: no document");
+            return None;
+        }
+    };
     if !converter.seed_body(
         &document,
         split.body,
@@ -156,8 +164,11 @@ fn canonical_text(
         embeds: Some(&embeds),
         ..SerializeOptions::default()
     };
-    let body = converter
-        .serialize_note_body(&document, BODY_FRAGMENT, &options)?
-        .markdown;
-    (body != split.body).then(|| format!("{}{body}", split.block.unwrap_or_default()))
+    let body = converter.serialize_note_body(&document, BODY_FRAGMENT, &options)?;
+    if !body.unrepresentable.is_empty() || !converter.reads_losslessly(&document, BODY_FRAGMENT) {
+        tracing::warn!(path = %note.path, "sandbox note left as written: its body reads back lossy");
+        return None;
+    }
+    (body.markdown != split.body)
+        .then(|| format!("{}{}", split.block.unwrap_or_default(), body.markdown))
 }
