@@ -2,22 +2,27 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Check, Copy, Download, Lock } from '@/lib/icons'
-import {
-  clearClipboardInGesture,
-  hurryClipboardClear,
-  scheduleClipboardClear
-} from '@/lib/clear-clipboard'
+import { createLogger } from '@/lib/logger'
 import { useT } from '@memry/i18n/renderer'
+import { commands } from '../../../../generated/bindings'
 import { RECOVERY_HEADING, RECOVERY_BODY, RECOVERY_HINT } from './recovery-phrase-styles'
+
+const log = createLogger('RecoveryPhrase')
 
 interface RecoveryPhraseDisplayProps {
   phrase: string
   onContinue: () => void
 }
 
-const CLIPBOARD_CLEAR_DELAY_MS = 30_000
 const COPIED_FEEDBACK_MS = 2000
 const DOWNLOAD_NAME = 'memrynote-recovery-phrase.txt'
+
+/** Clears the phrase from the clipboard now, unless the user copied something else since. */
+function clearPhraseFromClipboard(): void {
+  commands
+    .clipboardClearSensitive()
+    .catch((error: unknown) => log.warn('the recovery phrase was not cleared', error))
+}
 
 /** A plain text file the user keeps offline: one numbered word per line. */
 function downloadPhrase(words: string[], title: string, note: string): void {
@@ -47,20 +52,20 @@ export function RecoveryPhraseDisplay({
   useEffect(() => {
     return () => {
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
-      hurryClipboardClear()
+      clearPhraseFromClipboard()
     }
   }, [])
 
   const handleCopy = useCallback(async (): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(phrase)
+      // The shell clears it 30 s later unless something else was copied (secret_clipboard.rs).
+      await commands.clipboardWriteSensitive(phrase)
       setCopied(true)
 
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
       copiedTimerRef.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
-
-      scheduleClipboardClear(phrase, CLIPBOARD_CLEAR_DELAY_MS)
-    } catch {
+    } catch (error) {
+      log.warn('the recovery phrase was not copied', error)
       setCopied(false)
     }
   }, [phrase])
@@ -127,7 +132,7 @@ export function RecoveryPhraseDisplay({
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focus moves here when this field/dialog appears (keyboard users land on the primary input)
           autoFocus
           onClick={() => {
-            clearClipboardInGesture()
+            clearPhraseFromClipboard()
             onContinue()
           }}
           className="h-[38px] gap-2.5 pe-2.5 ps-4 text-sm font-semibold shadow-none"

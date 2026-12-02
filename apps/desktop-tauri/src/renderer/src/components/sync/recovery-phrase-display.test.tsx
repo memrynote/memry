@@ -1,62 +1,54 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { commands } from '../../../../generated/bindings'
 import { RecoveryPhraseDisplay } from './recovery-phrase-display'
 
 const PHRASE = 'alpha beta gamma'
 
-// One clipboard behind both APIs: the webview's async write and the native read.
-let board = ''
-const writeText = vi.fn<(text: string) => Promise<void>>()
+const mocks = vi.hoisted(() => ({
+  writePhrase: vi.fn<(text: string) => Promise<null>>(),
+  clearPhrase: vi.fn<() => Promise<null>>(),
+  warn: vi.fn()
+}))
 
-function renderDisplay(onContinue = vi.fn()) {
-  return render(<RecoveryPhraseDisplay phrase={PHRASE} onContinue={onContinue} />)
-}
+vi.mock('../../../../generated/bindings', () => ({
+  commands: {
+    clipboardWriteSensitive: mocks.writePhrase,
+    clipboardClearSensitive: mocks.clearPhrase
+  }
+}))
+vi.mock('@/lib/logger', () => ({ createLogger: () => ({ warn: mocks.warn }) }))
 
-async function copyPhrase(): Promise<void> {
-  fireEvent.click(screen.getByRole('button', { name: /copy/i }))
-  await act(() => vi.advanceTimersByTimeAsync(0))
-  expect(board).toBe(PHRASE)
-}
-
-describe('RecoveryPhraseDisplay clipboard', () => {
+// The happy path (copy, Saved, unmount) is in sync-onboarding.test.tsx; these are the refusals.
+describe('RecoveryPhraseDisplay clipboard failures', () => {
   beforeEach(() => {
-    vi.useFakeTimers()
-    board = 'grocery list'
-    writeText.mockReset().mockImplementation(async (text) => {
-      board = text
-    })
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
-    vi.spyOn(commands, 'shellClipboardReadText').mockImplementation(async () => board)
+    vi.clearAllMocks()
+    mocks.writePhrase.mockResolvedValue(null)
+    mocks.clearPhrase.mockResolvedValue(null)
   })
 
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
+  it('logs a refused copy and does not say Copied', async () => {
+    const refusal = { kind: 'internal', code: 'clipboard_write', message: 'no clipboard' }
+    mocks.writePhrase.mockRejectedValue(refusal)
+    render(<RecoveryPhraseDisplay phrase={PHRASE} onContinue={vi.fn()} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /copy recovery phrase/i }))
+    await act(async () => {})
+
+    expect(mocks.warn).toHaveBeenCalledWith('the recovery phrase was not copied', refusal)
+    expect(screen.queryByRole('button', { name: /recovery phrase copied/i })).toBeNull()
   })
 
-  it('clears the copied phrase at the first click after 30 seconds', async () => {
-    renderDisplay()
-    await copyPhrase()
-
-    await act(() => vi.advanceTimersByTimeAsync(30_000))
-    expect(board).toBe(PHRASE)
-    fireEvent.pointerDown(document.body)
-    await act(() => vi.advanceTimersByTimeAsync(0))
-
-    expect(board).toBe('')
-  })
-
-  it('leaves the clipboard alone when the phrase was never copied', async () => {
-    const { unmount } = renderDisplay()
+  it('logs a refused clear instead of rejecting', async () => {
+    const refusal = { kind: 'internal', code: 'clipboard_write', message: 'clear refused' }
+    mocks.clearPhrase.mockRejectedValue(refusal)
+    const onContinue = vi.fn()
+    render(<RecoveryPhraseDisplay phrase={PHRASE} onContinue={onContinue} />)
 
     fireEvent.click(screen.getByRole('button', { name: /saved/i }))
-    unmount()
-    await act(() => vi.advanceTimersByTimeAsync(30_000))
-    fireEvent.pointerDown(document.body)
+    await act(async () => {})
 
-    expect(writeText).not.toHaveBeenCalled()
-    expect(board).toBe('grocery list')
+    expect(onContinue).toHaveBeenCalledOnce()
+    expect(mocks.warn).toHaveBeenCalledWith('the recovery phrase was not cleared', refusal)
   })
 })

@@ -31,6 +31,7 @@ pub mod nav_input;
 pub mod notifications;
 pub mod permissions;
 pub mod power;
+pub mod secret_clipboard;
 pub mod shortcut;
 pub mod shutdown;
 pub mod spell;
