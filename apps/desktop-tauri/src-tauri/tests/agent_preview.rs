@@ -115,6 +115,66 @@ fn a_journal_body_edit_previews_the_days_body() {
 }
 
 #[test]
+fn a_delete_card_previews_what_the_delete_takes() {
+    let chat = chat();
+    let conversation = chat.create();
+    let args = json!({
+        "title": "Plan",
+        "content_markdown": "Café  ☕\n\nsecond line",
+        "folder_path": "Work/Sub",
+        "tags": ["a", "b"],
+    });
+    let id = write(&chat, &conversation, "vault_create_note", args)["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let card = pending(
+        &chat,
+        &conversation,
+        "vault_delete_note",
+        json!({ "id": id }),
+    );
+    let item = json!({ "type": "note", "id": id, "title": "Plan", "context": "Work/Sub" });
+    let loss = ["words:4", "tags:2", "excerpt:Café ☕ second line"];
+    assert_eq!(
+        preview(&chat, &conversation, &card).unwrap(),
+        loss_response(item, &loss)
+    );
+
+    // The folder counts what it holds at every depth. The first card holds its conversation.
+    let second = chat.create();
+    let card = pending(
+        &chat,
+        &second,
+        "vault_delete_folder",
+        json!({ "path": "Work" }),
+    );
+    let item = json!({ "type": "folder", "id": null, "title": "Work", "context": null });
+    assert_eq!(
+        preview(&chat, &second, &card).unwrap(),
+        loss_response(item, &["notes:1", "folders:1"])
+    );
+}
+
+/// Electron's response for a delete: no body, the loss list and the destructive flag.
+fn loss_response(item: Value, loss: &[&str]) -> Value {
+    json!({
+        "title": item["title"],
+        "current": "",
+        "candidate": "",
+        "preview": {
+            "kind": "loss",
+            "item": item,
+            "intent": "delete",
+            "fields": [],
+            "body": null,
+            "loss": loss,
+            "destructive": true,
+        },
+    })
+}
+
+#[test]
 fn a_tool_with_no_builder_yet_is_refused_by_name() {
     let chat = chat();
     let conversation = chat.create();
