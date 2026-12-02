@@ -100,7 +100,7 @@ async function installDiag(page: Page): Promise<void> {
         log.push(`invoke ${cmd}`)
         result.then(
           (v) => log.push(`ok ${cmd} ${JSON.stringify(v).slice(0, 160)}`),
-          (e) => log.push(`err ${cmd} ${String(e)}`)
+          (e: unknown) => log.push(`err ${cmd} ${String(e)}`)
         )
       }
       return result
