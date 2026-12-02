@@ -5,6 +5,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use memry_desktop::electron_import::progress::{Phase, ProgressSink, ProgressUpdate};
+use memry_desktop::electron_import::report::{
+    REPORT_FILE, VaultSection, VaultStatus, VerificationReport,
+};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::transport::NativeTransport;
@@ -13,8 +16,8 @@ use memry_desktop::telemetry::service::{self, Context, Service};
 
 use super::status::{MigrationState, MigrationStatus};
 use super::{
-    Backend, LazyTelemetry, Migration, MigrationFailure, TelemetrySink, locale_after_import,
-    update_script,
+    Backend, LazyTelemetry, Migration, MigrationFailure, TelemetrySink, completed_body,
+    locale_after_import, update_script,
 };
 
 /// Answers each run with the next outcome of its script, after the run's progress updates, and
@@ -344,6 +347,87 @@ fn after_the_import_the_boot_uses_the_imported_locale_not_the_os_one() {
 
     assert_eq!(locale_after_import(&config, &live, os), "en");
     assert_eq!(live.get(), "en");
+}
+
+fn write_report(dir: &std::path::Path, vaults: &[(&str, VaultStatus)]) -> PathBuf {
+    let report = VerificationReport {
+        vaults: vaults
+            .iter()
+            .map(|(path, status)| VaultSection::new(path, *status))
+            .collect(),
+        ..VerificationReport::default()
+    };
+    let file = dir.join(REPORT_FILE);
+    std::fs::write(&file, serde_json::to_vec(&report).unwrap()).unwrap();
+    file
+}
+
+/// A vault the run kept (`VaultStatus::Kept`: opened here after an earlier import, then written
+/// by the previous app) did not get the previous app's later changes, so the completion message
+/// names it and says so instead of telling the user everything moved.
+#[test]
+fn the_completion_message_names_each_kept_vault_and_what_did_not_move() {
+    let dir = tempfile::tempdir().unwrap();
+    let backup = std::path::Path::new("/electron-profile");
+    let report = write_report(
+        dir.path(),
+        &[
+            ("/vaults/Home", VaultStatus::Imported),
+            ("/vaults/Work", VaultStatus::Kept),
+            ("/vaults/Side", VaultStatus::Kept),
+        ],
+    );
+
+    let body = completed_body("en", &report, backup);
+
+    assert_eq!(
+        body,
+        "Your notes, settings and sign-in now live in this version of MemryNote. The previous \
+         app's data stays untouched at /electron-profile.\n\nThese vaults keep the copy moved \
+         earlier, because MemryNote already opened them:\n/vaults/Work\n/vaults/Side\n\nChanges \
+         made to them in the previous MemryNote app after that weren't moved. They're still \
+         there: make them again in MemryNote."
+    );
+    let single = tempfile::tempdir().unwrap();
+    let one = write_report(single.path(), &[("/vaults/Work", VaultStatus::Kept)]);
+    assert!(completed_body("en", &one, backup).contains(
+        "This vault keeps the copy moved earlier, because MemryNote already opened \
+             it:\n/vaults/Work\n"
+    ));
+    for locale in memry_desktop::i18n::locales() {
+        assert!(
+            memry_desktop::i18n::keys(locale).contains(&"system:migration.completedKept.body"),
+            "{locale} has its own text"
+        );
+        for file in [&one, &report] {
+            let body = completed_body(locale, file, backup);
+            assert!(
+                body.contains("/vaults/Work\n")
+                    && body.contains("/electron-profile")
+                    && !body.contains('{'),
+                "{locale}: {body}"
+            );
+        }
+    }
+}
+
+#[test]
+fn without_a_kept_vault_the_completion_message_says_everything_moved() {
+    let dir = tempfile::tempdir().unwrap();
+    let backup = std::path::Path::new("/electron-profile");
+    let everything = "Your notes, settings and sign-in now live in this version of MemryNote. The \
+                      previous app's data stays untouched at /electron-profile.";
+    let report = write_report(
+        dir.path(),
+        &[
+            ("/vaults/Home", VaultStatus::Imported),
+            ("/vaults/Old", VaultStatus::AlreadyImported),
+        ],
+    );
+    assert_eq!(completed_body("en", &report, backup), everything);
+    // A run that read no profile writes no report.
+    let missing = dir.path().join("none.json");
+    assert_eq!(completed_body("en", &missing, backup), everything);
 }
 
 /// The production backend's events: the closed name list, counts and the check only. Red with

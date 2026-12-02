@@ -136,6 +136,9 @@
       "title": "Seus dados estão nesta versão",
       "body": "Suas notas, configurações e login agora estão nesta versão do MemryNote. Os dados do app anterior continuam intactos em {path}."
     },
+    "completedKept": {
+      "body": "Suas notas, configurações e login agora estão nesta versão do MemryNote. Os dados do app anterior continuam intactos em {path}.\n\n{count, plural, one {Este cofre mantém a cópia movida antes, porque o MemryNote já o abriu:} many {Estes cofres mantêm a cópia movida antes, porque o MemryNote já os abriu:} other {Estes cofres mantêm a cópia movida antes, porque o MemryNote já os abriu:}}\n{vaults}\n\nAs alterações feitas depois no app anterior do MemryNote não foram movidas. Continuam lá: faça-as de novo no MemryNote."
+    },
     "notice": {
       "title": "Alterações feitas no app anterior",
       "body": "Um cofre foi alterado no app anterior do MemryNote depois de passar para esta versão. Essas alterações não estão aqui: continuam nos dados do app anterior, em {path}. As alterações sincronizadas chegam pela sincronização."

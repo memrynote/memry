@@ -136,6 +136,9 @@
       "title": "Dane są już w tej wersji",
       "body": "Twoje notatki, ustawienia i logowanie są teraz w tej wersji MemryNote. Dane poprzedniej aplikacji pozostają nietknięte w {path}."
     },
+    "completedKept": {
+      "body": "Twoje notatki, ustawienia i logowanie są teraz w tej wersji MemryNote. Dane poprzedniej aplikacji pozostają nietknięte w {path}.\n\n{count, plural, one {Ten sejf zachowuje kopię przeniesioną wcześniej, bo MemryNote już go otworzył:} few {Te sejfy zachowują kopię przeniesioną wcześniej, bo MemryNote już je otworzył:} many {Te sejfy zachowują kopię przeniesioną wcześniej, bo MemryNote już je otworzył:} other {Te sejfy zachowują kopię przeniesioną wcześniej, bo MemryNote już je otworzył:}}\n{vaults}\n\nZmiany wprowadzone potem w poprzedniej aplikacji MemryNote nie zostały przeniesione. Nadal tam są: wprowadź je ponownie w MemryNote."
+    },
     "notice": {
       "title": "Zmiany w poprzedniej aplikacji",
       "body": "Sejf został zmieniony w poprzedniej aplikacji MemryNote po przeniesieniu do tej wersji. Tych zmian tu nie ma: pozostają w danych poprzedniej aplikacji w {path}. Zsynchronizowane zmiany dotrą przez synchronizację."

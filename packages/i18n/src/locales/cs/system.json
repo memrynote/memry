@@ -136,6 +136,9 @@
       "title": "Vaše data jsou v této verzi",
       "body": "Vaše poznámky, nastavení a přihlášení jsou teď v této verzi MemryNote. Data předchozí aplikace zůstávají nedotčená v {path}."
     },
+    "completedKept": {
+      "body": "Vaše poznámky, nastavení a přihlášení jsou teď v této verzi MemryNote. Data předchozí aplikace zůstávají nedotčená v {path}.\n\n{count, plural, one {Tento trezor si ponechává dříve přesunutou kopii, protože ho MemryNote už otevřel:} few {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:} many {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:} other {Tyto trezory si ponechávají dříve přesunutou kopii, protože je MemryNote už otevřel:}}\n{vaults}\n\nZměny provedené potom v předchozí aplikaci MemryNote se nepřesunuly. Pořád tam jsou: proveďte je znovu v MemryNote."
+    },
     "notice": {
       "title": "Změny v předchozí aplikaci",
       "body": "Trezor se změnil v předchozí aplikaci MemryNote poté, co byl přesunut do této verze. Tyto změny tu nejsou: zůstávají v datech předchozí aplikace v {path}. Synchronizované změny dorazí synchronizací."
