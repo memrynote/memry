@@ -47,10 +47,21 @@ describe('shortcut bindings store', () => {
     expect(result.current).toEqual({ key: 'j', modifiers: { meta: true, shift: true } })
   })
 
-  it("reloads rebinds when a vault switch brings another vault's settings", async () => {
+  it("reloads rebinds and folder chords when a vault switch brings another vault's settings", async () => {
     vi.resetModules()
     let onVaultStatus: ((status: { isOpen: boolean; path: string | null }) => void) | null = null
-    const vaultA = { overrides: { 'nav.search': { key: 'a', modifiers: { meta: true } } } }
+    // The status comes from the vault service (#6399): `window.api` has no
+    // `onVaultStatusChanged` (lib/ported-api.ts), so the window below has none either.
+    vi.doMock('@/services/vault-service', () => ({
+      onVaultStatusChanged: (cb: typeof onVaultStatus) => {
+        onVaultStatus = cb
+        return () => {}
+      }
+    }))
+    const vaultA = {
+      overrides: { 'nav.search': { key: 'a', modifiers: { meta: true } } },
+      folderNoteShortcuts: [{ folder: 'Inbox', binding: { key: 'i', modifiers: { alt: true } } }]
+    }
     const getKeyboardSettings = vi
       .fn()
       .mockResolvedValueOnce(vaultA)
@@ -58,16 +69,14 @@ describe('shortcut bindings store', () => {
       .mockResolvedValue({ overrides: {} })
     ;(window as unknown as { api: unknown }).api = {
       settings: { getKeyboardSettings },
-      onSettingsChanged: vi.fn(() => vi.fn()),
-      onVaultStatusChanged: vi.fn((cb: typeof onVaultStatus) => {
-        onVaultStatus = cb
-        return vi.fn()
-      })
+      onSettingsChanged: vi.fn(() => vi.fn())
     }
     const fresh = await import('./shortcut-bindings')
     const { result } = renderHook(() => fresh.useShortcutBinding('nav.search'))
+    const folders = renderHook(() => fresh.useFolderNoteShortcuts())
 
     await vi.waitFor(() => expect(result.current.key).toBe('a'))
+    expect(folders.result.current).toEqual(vaultA.folderNoteShortcuts)
 
     // The first status names the open vault; repeats (index progress) do not reload.
     act(() => onVaultStatus?.({ isOpen: true, path: '/vault-a' }))
@@ -77,6 +86,7 @@ describe('shortcut bindings store', () => {
 
     act(() => onVaultStatus?.({ isOpen: true, path: '/vault-b' }))
     await vi.waitFor(() => expect(result.current).toEqual({ key: 'k', modifiers: { meta: true } }))
+    expect(folders.result.current).toEqual([])
     expect(getKeyboardSettings).toHaveBeenCalledTimes(3)
   })
 })
