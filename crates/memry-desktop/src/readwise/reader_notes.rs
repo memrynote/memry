@@ -172,19 +172,17 @@ fn write(
     if images.is_empty() {
         return Ok(ReaderOutcome::Created(created.id));
     }
-    // The refs make the text longer, so the converter's budget can end the second render:
-    // the note keeps the text without images, as for an edit during the downloads.
-    let full_text = match article.as_ref().map(|a| a.render(&images)).transpose() {
-        Ok(full_text) => full_text,
-        Err(error) => {
-            tracing::warn!(
-                scope = SCOPE,
-                document_id = document.id.as_str(),
-                "a Reader article could not be written with its images: {error}"
-            );
-            return Ok(ReaderOutcome::Created(created.id));
-        }
-    };
+    // The refs make the text longer, so the converter's budget can end the second render: the
+    // article then stays as created, without its images, and the cover is still written.
+    let rendered = article.as_ref().map(|a| a.render(&images)).transpose();
+    let full_text = rendered.unwrap_or_else(|error| {
+        tracing::warn!(
+            scope = SCOPE,
+            document_id = document.id.as_str(),
+            "a Reader article could not be written with its images: {error}"
+        );
+        first_text.clone()
+    });
     let with_images = plan(&images, full_text.as_deref())?;
     // Edited meanwhile, open in an editor, or just synced in (D6): leave it, the images stay
     // attachments.

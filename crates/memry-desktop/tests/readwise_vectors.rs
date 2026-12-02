@@ -2,9 +2,6 @@
 //! (`apps/desktop/src/main/readwise/__vectors__/readwise-vectors.test.ts`). Every output is
 //! compared whole, byte for byte. A failure means the Rust diverged from the vault format: fix
 //! the Rust, never the vector.
-//!
-//! `reader-full-text.json` has no Rust reader yet: its converter is Step 32's `html_md.rs`
-//! (the core BlockNote converter fails it, PR #3550 33b).
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -19,6 +16,7 @@ use memry_desktop::readwise::journal::{
 use memry_desktop::readwise::plan_append::{PlanAppendOptions, plan_append};
 use memry_desktop::readwise::plan_note::{BookPlan, NotePlan, PlanNoteOptions, plan_note};
 use memry_desktop::readwise::reader::{PlanReaderNoteOptions, plan_reader_note};
+use memry_desktop::readwise::reader_full_text::ReaderFullText;
 use memry_desktop::readwise::section::{
     EndMarker, MarkerHash, SectionRead, hash_section_body, read_section, seal_section,
     write_end_marker,
@@ -395,5 +393,21 @@ fn image_vectors() {
             case["stem"],
             "{case}"
         );
+    }
+}
+
+#[test]
+fn reader_full_text_vectors() {
+    let v = load("reader-full-text.json");
+    for case in v.as_array().unwrap() {
+        let name = &case["name"];
+        let text = ReaderFullText::prepare(str_of(&case["html"]), opt_str(&case["baseUrl"]))
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(json!(text.image_urls), case["imageUrls"], "{name}");
+        let saved = images(&json!({ "images": case["saved"] }));
+        let render = |images: &SavedImages| text.render(images).expect("the article renders");
+        assert_eq!(render(&saved), str_of(&case["rendered"]), "{name}");
+        let without = render(&SavedImages::new());
+        assert_eq!(without, str_of(&case["renderedWithoutImages"]), "{name}");
     }
 }

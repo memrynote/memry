@@ -1,4 +1,5 @@
-//! `reader-full-text.test.ts`, case for case.
+//! What `reader-full-text.test.ts` checks beyond the conversions `tests/readwise_vectors.rs`
+//! holds to `reader-full-text.json`: the article feeds the planner, and the `srcset` rules.
 
 use std::collections::HashSet;
 
@@ -19,126 +20,12 @@ const HTML: &str = r#"
 <script>alert(1)</script>
 "#;
 
-/// The snapshot `reader-full-text.test.ts.snap` holds.
-const SNAPSHOT: &str = "# Why notes compound
-
-First **paragraph** with a [link](https://example.com/a) and *emphasis*.
-
-![hero](../../attachments/n1/rw-0.png)
-
-> A quote worth keeping.
-
-## Steps
-
-1. Capture
-2. Connect `links`
-
-- One
-- Two
-  - Nested
-
-```
-const x = 1
-```
-
-| A | B |
-| --- | --- |
-| 1 | 2 |";
-
-fn saved(urls: &[String]) -> SavedImages {
-    let refs = urls.iter().enumerate();
-    refs.map(|(i, url)| (url.clone(), format!("../../attachments/n1/rw-{i}.png")))
-        .collect()
-}
-
-fn prepare(html: &str, base: Option<&str>) -> ReaderFullText {
-    ReaderFullText::prepare(html, base).expect("the article converts")
-}
-
-#[test]
-fn converts_an_html_heavy_article_keeps_the_saved_image_and_no_remote_url() {
-    let text = prepare(HTML, None);
-    assert_eq!(text.image_urls, ["https://cdn.example.com/hero.jpg"]);
-    let markdown = text.render(&saved(&text.image_urls)).unwrap();
-    assert_eq!(markdown, SNAPSHOT);
-    assert!(!markdown.contains("cdn.example.com"));
-    assert!(!markdown.contains("alert(1)"));
-}
-
-#[test]
-fn leaves_an_image_out_when_it_was_not_saved() {
-    let text = prepare(HTML, None);
-    assert!(!text.render(&SavedImages::new()).unwrap().contains("hero"));
-}
-
-#[test]
-fn keeps_a_figure_caption_under_the_image_as_the_editor_writes_it() {
-    let text = prepare(
-        "<figure><img alt=\"Notes in MemryNote\" src=\"https://cdn.example.com/n.webp\" srcset=\"https://cdn.example.com/n-1100.webp 1100w,\"/><figcaption>Notes in MemryNote</figcaption></figure>\
-         <figure><img alt=\"No caption\" src=\"https://cdn.example.com/b.webp\"/></figure>",
-        None,
-    );
-    assert_eq!(
-        text.image_urls,
-        [
-            "https://cdn.example.com/n.webp",
-            "https://cdn.example.com/b.webp"
-        ]
-    );
-    assert_eq!(
-        text.render(&saved(&text.image_urls)).unwrap(),
-        "<figure><img src=\"../../attachments/n1/rw-0.png\"><figcaption>Notes in MemryNote</figcaption></figure>\n\n![No caption](../../attachments/n1/rw-1.png)"
-    );
-}
-
-#[test]
-fn finds_the_image_behind_lazy_attributes_srcset_picture_and_relative_urls() {
-    let text = prepare(
-        "<img src=\"data:image/gif;base64,R0lGOD\" data-src=\"https://cdn.example.com/lazy.png\">\
-         <img srcset=\"/img/small.png 400w, /img/large.png 1200w\">\
-         <picture><source srcset=\"https://cdn.example.com/p.webp 2x\"><img></picture>\
-         <img src=\"blob:nope\">",
-        Some("https://example.com/post/1"),
-    );
-    assert_eq!(
-        text.image_urls,
-        [
-            "https://cdn.example.com/lazy.png",
-            "https://example.com/img/large.png",
-            "https://cdn.example.com/p.webp"
-        ]
-    );
-}
-
-#[test]
-fn never_fetches_from_this_machine_or_its_network_and_caps_the_image_count() {
-    let local = [
-        "http://127.0.0.1:8080/a.png",
-        "http://localhost/b.png",
-        "http://192.168.1.5/c.png",
-        "http://169.254.169.254/d.png",
-        "http://[::1]/e.png",
-        "file:///etc/passwd",
-        "https://cdn.example.com/ok.png",
-    ];
-    let html: String = local
-        .iter()
-        .map(|src| format!("<img src=\"{src}\">"))
-        .collect();
-    assert_eq!(
-        prepare(&html, None).image_urls,
-        ["https://cdn.example.com/ok.png"]
-    );
-
-    let many: String = (0..80)
-        .map(|i| format!("<img src=\"https://cdn.example.com/{i}.png\">"))
-        .collect();
-    assert_eq!(prepare(&many, None).image_urls.len(), MAX_ARTICLE_IMAGES);
-}
-
 #[test]
 fn feeds_the_mapper_and_the_text_stays_below_the_section() {
-    let full_text = prepare(HTML, None).render(&SavedImages::new()).unwrap();
+    let full_text = ReaderFullText::prepare(HTML, None)
+        .unwrap()
+        .render(&SavedImages::new())
+        .unwrap();
     let document: ReaderDocument = serde_json::from_value(serde_json::json!({
         "id": "a1", "category": "article", "title": "Why notes compound", "parent_id": null
     }))
