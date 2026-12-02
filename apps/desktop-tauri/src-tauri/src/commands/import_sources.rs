@@ -1,26 +1,28 @@
 //! The Apple Notes and OneNote commands of the import dialog's panels
 //! (`AppleNotesImportChannels` of `ipc/import-handlers.ts:104,111`, `OneNoteImportChannels` of
-//! `ipc/onenote-import-handlers.ts`), on a build that has neither importer.
+//! `ipc/onenote-import-handlers.ts`).
 //!
-//! Electron leaves an importer out of `import:list` where it cannot run (`register-builtins.ts`:
-//! Apple Notes only on macOS, OneNote only with an Azure client id), and this build registers
-//! neither (`memry_desktop::import::Registry::builtin`). A panel that still opens answers as
-//! Electron's commands answer there: OneNote reports itself not configured, and its sign-in and
-//! notebook list refuse with Electron's sentence. Apple Notes refuses its folder scan and password
-//! check with a sentence that says the import is not available. No command reads a file or
-//! returns a result it did not compute.
+//! Apple Notes reads the library the import picker returned: its folder tree with note counts
+//! (`scanAppleNotesFolders`) and how many locked notes a Notes password opens
+//! (`checkNotesUnlock`), on every platform as Electron's handlers did. A path the picker did not
+//! return is refused (`ImportGrants::admits_preview`), and the pick stays for the run. OneNote
+//! has no importer in this build: Electron leaves it out of `import:list` without an Azure
+//! client id, so it reports itself not configured and its sign-in and notebook list refuse
+//! with Electron's sentence.
 
+use memry_desktop::import::apple_notes::locked::{AppleNotesUnlockCheck, check_notes_unlock};
+use memry_desktop::import::apple_notes::store::{AppleNotesFolders, StoreError, scan_folders};
 use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Runtime};
 
+use super::blocking;
 use super::error::{CommandError, ErrorKind};
+use super::notes_import::grants;
 
 /// `onenote-import-handlers.ts:63`, and `connectOneNote` (`onenote-auth.ts:382`) without a
 /// client id.
 pub const ONENOTE_NOT_CONFIGURED: &str =
     "OneNote import is not configured (missing ONENOTE_CLIENT_ID).";
-
-/// What the Apple Notes panel shows when this build is asked to read a library.
-pub const APPLE_NOTES_UNAVAILABLE: &str = "Apple Notes import is not available in this build.";
 
 /// What a command of an importer this build lacks answers besides its refusal: nothing, so the
 /// binding's answer is `never`.
@@ -65,12 +67,32 @@ fn invalid(field: &str) -> CommandError {
     )
 }
 
-fn apple_notes_unavailable() -> CommandError {
-    CommandError::new(
-        ErrorKind::Invalid,
-        "apple_notes_unavailable",
-        APPLE_NOTES_UNAVAILABLE,
-    )
+/// A library that could not be read, with the sentence Electron's handler answered.
+fn apple_notes_failed(error: StoreError) -> CommandError {
+    CommandError::new(ErrorKind::Internal, "apple_notes_read_failed", error.0)
+}
+
+/// The picked library `source_path` names, read on a blocking thread by `read`.
+async fn read_picked<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    command: &'static str,
+    source_path: String,
+    read: impl FnOnce(&str) -> Result<T, StoreError> + Send + 'static,
+) -> Result<T, CommandError> {
+    let grants = grants(app)?;
+    blocking(command, move || {
+        grants
+            .admits_preview(std::slice::from_ref(&source_path))
+            .map_err(|refused| {
+                CommandError::new(
+                    ErrorKind::Invalid,
+                    "import_path_refused",
+                    refused.to_string(),
+                )
+            })?;
+        read(&source_path).map_err(apple_notes_failed)
+    })
+    .await
 }
 
 fn onenote_not_configured() -> CommandError {
@@ -81,29 +103,48 @@ fn onenote_not_configured() -> CommandError {
     )
 }
 
-/// `import:apple-notes:folders`: refused, since this build cannot read an Apple Notes library.
+/// `import:apple-notes:folders`: the account, folder and subfolder tree of the picked library,
+/// with note counts (`scanAppleNotesFolders`).
 #[tauri::command]
 #[specta::specta]
-pub fn import_apple_notes_folders(input: AppleNotesFoldersInput) -> Result<Refused, CommandError> {
+pub async fn import_apple_notes_folders<R: Runtime>(
+    app: AppHandle<R>,
+    input: AppleNotesFoldersInput,
+) -> Result<AppleNotesFolders, CommandError> {
     if input.source_path.is_empty() {
         return Err(invalid("sourcePath"));
     }
-    Err(apple_notes_unavailable())
+    read_picked(
+        &app,
+        "import_apple_notes_folders",
+        input.source_path,
+        scan_folders,
+    )
+    .await
 }
 
-/// `import:apple-notes:check-unlock`: refused as the folder scan is; the password is dropped.
+/// `import:apple-notes:check-unlock`: how many locked notes the password opens
+/// (`checkNotesUnlock`). The password is used for this check and dropped.
 #[tauri::command]
 #[specta::specta]
-pub fn import_apple_notes_check_unlock(
+pub async fn import_apple_notes_check_unlock<R: Runtime>(
+    app: AppHandle<R>,
     input: AppleNotesCheckUnlockInput,
-) -> Result<Refused, CommandError> {
+) -> Result<AppleNotesUnlockCheck, CommandError> {
     if input.source_path.is_empty() {
         return Err(invalid("sourcePath"));
     }
     if input.password.is_empty() {
         return Err(invalid("password"));
     }
-    Err(apple_notes_unavailable())
+    let password = input.password;
+    read_picked(
+        &app,
+        "import_apple_notes_check_unlock",
+        input.source_path,
+        move |path| check_notes_unlock(path, &password),
+    )
+    .await
 }
 
 /// `import:onenote:status`: `getOneNoteAuthStatus` without a client id.

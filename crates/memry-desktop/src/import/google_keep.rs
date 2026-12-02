@@ -195,8 +195,12 @@ fn resolve_title(note: &KeepNote) -> String {
 
 /// `new Date(Math.floor(usec / 1000)).toISOString()`, extended years included.
 fn usec_to_iso(usec: f64) -> Result<String, String> {
-    let ms = (usec / 1000.0).floor();
     // JSON numbers are finite, so `ms` is never NaN.
+    ms_to_iso((usec / 1000.0).floor())
+}
+
+/// `new Date(ms).toISOString()` of a whole, finite `ms`; `Err` is its `RangeError` message.
+pub(crate) fn ms_to_iso(ms: f64) -> Result<String, String> {
     if ms.abs() > MAX_DATE_MS {
         return Err("Invalid time value".to_owned());
     }

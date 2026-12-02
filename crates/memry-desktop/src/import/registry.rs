@@ -18,8 +18,8 @@ impl Registry {
         Self::default()
     }
 
-    /// Every importer ported so far. Later stages register theirs here, with Electron's gates:
-    /// Apple Notes only on macOS, OneNote only when the build has a OneNote client id.
+    /// Every importer ported so far, with Electron's gates: Apple Notes only on macOS. OneNote,
+    /// when ported, only when the build has a OneNote client id.
     pub fn builtin() -> Self {
         let mut registry = Self::new();
         for importer in [
@@ -41,6 +41,11 @@ impl Registry {
                 .register(importer)
                 .expect("built-in importer ids are distinct");
         }
+        // `register-builtins.ts`: Apple Notes only on macOS.
+        #[cfg(target_os = "macos")]
+        registry
+            .register(Arc::new(super::apple_notes::AppleNotesImporter))
+            .expect("built-in importer ids are distinct");
         registry.own_commands.push(readwise_meta());
         registry
     }

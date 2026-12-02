@@ -11,6 +11,7 @@
 //! TypeScript importers and `tests/importer_vectors.rs` replays here.
 
 pub mod apple_journal;
+pub mod apple_notes;
 pub mod assets;
 pub mod bear;
 pub mod checklist;
