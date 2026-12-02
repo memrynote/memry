@@ -77,12 +77,11 @@ pub(super) fn moves(mark: &PulledMark) -> bool {
 }
 
 impl Pass {
-    /// The note's pulled mark a pass takes ([`PulledMark`]): `None` when there is none, or it is
-    /// parked ([`PARKED`]) until the next pull.
-    pub(super) fn pulled_mark(&self, note_id: &str) -> Result<Option<PulledMark>, String> {
+    /// The note's pulled mark as a pass finds it ([`PulledMark`]), parked or not: read before the
+    /// pass reads anything else, so a pull that lands while it runs is told apart.
+    pub(super) fn held_mark(&self, note_id: &str) -> Result<Option<PulledMark>, String> {
         let mark = self.vault.note_files().pulled_mark(note_id);
-        let mark = mark.map_err(|error| format!("the pulled mark: {error}"))?;
-        Ok(mark.filter(|mark| mark.failed < PARKED))
+        mark.map_err(|error| format!("the pulled mark: {error}"))
     }
 
     /// The pass gave the file the pull `mark` was read at: the mark goes, unless a later pull
@@ -103,9 +102,13 @@ impl Pass {
         }
     }
 
-    /// The note has no file to place, or its first file took the record's place.
-    pub(super) fn forget_pulled(&self, note_id: &str) {
-        if let Err(error) = self.vault.note_files().forget_pulled(note_id) {
+    /// The note has no file to place, or its first file took the record's place: the mark the
+    /// pass found (`held`) goes, parked or not, and a pull that came in since keeps its own.
+    pub(super) fn forget_pulled(&self, note_id: &str, held: Option<&PulledMark>) {
+        let Some(held) = held else {
+            return;
+        };
+        if let Err(error) = self.vault.note_files().settle_pulled(note_id, held.pulls) {
             tracing::warn!(
                 scope = SCOPE,
                 note_id,
