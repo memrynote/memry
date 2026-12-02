@@ -171,6 +171,16 @@ test.describe('Project hub E2E', () => {
 
     // A linked event leaves the hub for the Calendar.
     await page.getByRole('tab', { name: /events/i }).click()
+    // DIAGNOSTIC (temporary): how this engine shapes a memry:// URL.
+    console.log(
+      'MEMRY-URL-DIAG',
+      JSON.stringify(
+        await page.evaluate(() => {
+          const url = new URL('memry://calendar/event/e1?date=2026-08-08')
+          return [navigator.userAgent, url.hostname, url.pathname, url.search]
+        })
+      )
+    )
     await page.getByRole('button', { name: new RegExp(`open event ${eventTitle}`, 'i') }).click()
     await expect(page.getByRole('heading', { name: /calendar/i }).first()).toBeVisible()
   })
