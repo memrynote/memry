@@ -12,22 +12,12 @@ import {
   openVault,
   setSpatialCanvasFlag
 } from '../../harness/canvas'
-import type { Page } from '../../harness/pw-compat/page'
+import { PointerDrag } from '../../harness/pointer-drag'
 import { test, expect } from '../../harness/test'
 
 // Each case boots the app up to four times (initial, a reload per flag write, the persistence
 // reload); Electron gave the describe 300 s.
 const TIMEOUT_MS = 300_000
-
-/** Playwright's `mouse.move(x, y, { steps })`: the pointer moves there in `steps` even moves. */
-async function glide(page: Page, from: [number, number], to: [number, number], steps: number) {
-  for (let step = 1; step <= steps; step += 1) {
-    await page.mouse.move(
-      from[0] + ((to[0] - from[0]) * step) / steps,
-      from[1] + ((to[1] - from[1]) * step) / steps
-    )
-  }
-}
 
 test.describe('Spatial canvas — surface (M1)', () => {
   test('flag off shows no sidebar section; enabled: create, draw, reload persists ink', async ({
@@ -49,15 +39,19 @@ test.describe('Spatial canvas — surface (M1)', () => {
     if (!box) throw new Error('canvas editor has no bounding box')
     const cx = box.x + box.width / 2
     const cy = box.y + box.height / 2
-    await page.mouse.click(cx, cy + 40)
+    // Electron clicked the canvas to focus it, then pressed the tool keys. The Tauri driver
+    // sends a click and a drag as mouse events only, which neither focus the Excalidraw
+    // container nor reach its pointer handlers, so the click and the drag are pointer events
+    // (`harness/pointer-drag.ts`) and the container takes focus for the keys.
+    await (await PointerDrag.press(page, { x: cx, y: cy + 40 })).release()
+    await page.locator('.excalidraw-container').first().focus()
     // Freedraw has two shortcuts (7 and X); pressing both is idempotent and covers either
     // binding without depending on toolbar DOM internals.
     await page.keyboard.press('7')
     await page.keyboard.press('x')
-    await page.mouse.move(cx - 120, cy - 20)
-    await page.mouse.down()
-    await glide(page, [cx - 120, cy - 20], [cx + 140, cy + 90], 14)
-    await page.mouse.up()
+    const stroke = await PointerDrag.press(page, { x: cx - 120, y: cy - 20 })
+    await stroke.glide({ x: cx + 140, y: cy + 90 }, 14)
+    await stroke.release()
 
     // The debounced save lands in the data db (no reliance on quit-flush here).
     await expect

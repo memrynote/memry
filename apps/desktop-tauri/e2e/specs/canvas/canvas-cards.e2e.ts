@@ -153,7 +153,19 @@ test.describe('Spatial canvas — item cards (M2)', () => {
     const canvasId = await createCanvasFromSidebar(page)
 
     const title = `Canvas Task ${Date.now()}`
-    await seedTask(page, title)
+    const taskId = await seedTask(page, title)
+    // Electron indexed a task for search as it was created; the Tauri search index takes it in
+    // on its next maintenance pass. The picker searches once per query, so wait until quick
+    // search finds the task before typing the query.
+    await expect
+      .poll(async () => {
+        const found = await invoke<{ results: { id: string }[] }>(page, 'search_quick', {
+          text: title,
+          noteFileTypes: null
+        })
+        return found.results.some((item) => item.id === taskId)
+      })
+      .toBe(true)
 
     await page.getByTestId('canvas-add-card').click()
     // The picker debounces search 150 ms after the query changes (use-canvas-add-search.ts).
