@@ -104,10 +104,12 @@ last hour, desktop's `CORRUPT_ITEM_COOLDOWN_MS`, and stamps it as tried
 vault import carried from Electron's `pending_intent` kind, keyed
 `electron <version> pending_intent`
 (`crates/memry-desktop/src/electron_import/vault_db/sync_state.rs:440`), is
-refetched on every run with no cooldown, as desktop's `retryable` does
-(`crates/memry-core/src/sync/refused_items.rs:117-118`); once this build
-refuses it, it is recorded under the core build and the rule above holds. It reads only the
-requested pairs (`crates/memry-core/src/sync/pull/apply_step.rs:177-180`). A
+refetched on every run with no cooldown, as Electron's `retryable` does
+(`apps/desktop/src/main/sync/engine/schema-invalid-ledger.ts:80-91`; core:
+`crates/memry-core/src/sync/refused_items.rs:117-118`); once this build
+refuses it, it is recorded under the core build and the rule above holds. It
+reads only the requested pairs
+(`crates/memry-core/src/sync/pull/apply_step.rs:177-180`). A
 failed refetch is logged and the run goes on to the feed with every entry kept
 (`crates/memry-core/src/sync/pull/apply_step.rs:118-122`). Three things resolve
 an entry: an apply, an expiry or a clock decision of the record

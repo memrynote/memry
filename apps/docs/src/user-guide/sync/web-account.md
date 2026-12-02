@@ -60,6 +60,6 @@ subscriptions.
 ## What the Web Cannot Do
 
 - It cannot read, decrypt, or edit your notes — the web never holds your vault keys.
-- It cannot show your **recovery phrase**. The web never receives it, and the desktop app shows
-  it only once, during setup.
+- It cannot show your **recovery phrase**. The web never receives it, and the apps (desktop and
+  iOS) show it only during setup.
 - There is no account password to change — sign-in is always a one-time email code or Google.
