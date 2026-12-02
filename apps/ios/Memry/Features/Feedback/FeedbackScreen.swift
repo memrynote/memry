@@ -62,7 +62,6 @@ private struct FeedbackForm: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($typing, equals: .email)
-                        .frame(minHeight: Tokens.Size.minimumHitArea)
                         .accessibilityIdentifier("feedback.email")
                 } footer: {
                     SettingsFooter(model.emailIsValid ? FeedbackCopy.emailHint : FeedbackCopy.emailInvalid)

@@ -124,7 +124,6 @@ struct ReadwiseScreen: View {
                 .font(Tokens.Typography.body.font)
         }
         .foregroundStyle(failing ? Tokens.Interaction.destructive.color : Tokens.Task.complete.color)
-        .frame(minHeight: Tokens.Size.minimumHitArea)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("settings.readwise.status")
     }

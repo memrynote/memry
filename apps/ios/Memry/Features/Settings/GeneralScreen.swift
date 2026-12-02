@@ -145,7 +145,6 @@ struct NewNotesFolderScreen: View {
                     Image(systemName: "checkmark").foregroundStyle(Tokens.Text.tint.color)
                 }
             }
-            .frame(minHeight: Tokens.Size.minimumHitArea)
             .contentShape(.rect)
         }
         .accessibilityAddTraits(local.newNotesFolder == path ? .isSelected : [])

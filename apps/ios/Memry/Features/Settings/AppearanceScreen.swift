@@ -125,7 +125,6 @@ struct FontScreen: View {
                                 Image(systemName: "checkmark").foregroundStyle(Tokens.Text.tint.color)
                             }
                         }
-                        .frame(minHeight: Tokens.Size.minimumHitArea)
                         .contentShape(.rect)
                     }
                     .accessibilityAddTraits(store.font == font ? .isSelected : [])
@@ -213,8 +212,10 @@ struct AboutScreen: View {
             Section {
                 link(SettingsCopy.privacyPolicy, "hand.raised", "https://memrynote.com/privacy?utm_source=app&utm_medium=ios&utm_campaign=settings")
                 link(SettingsCopy.terms, "doc.text", "https://memrynote.com/terms?utm_source=app&utm_medium=ios&utm_campaign=settings")
-                DisclosureGroup(SettingsCopy.licenses) {
+                DisclosureGroup {
                     SettingsFooter(SettingsCopy.licensesBody)
+                } label: {
+                    SettingsRowLabel(title: SettingsCopy.licenses, symbol: "chevron.left.forwardslash.chevron.right")
                 }
             }
         }
@@ -227,9 +228,8 @@ struct AboutScreen: View {
         Group {
             if let target = URL(string: url) {
                 Link(destination: target) {
-                    Label(title, systemImage: symbol).foregroundStyle(Tokens.Text.primary.color)
+                    SettingsRowLabel(title: title, symbol: symbol)
                 }
-                .frame(minHeight: Tokens.Size.minimumHitArea)
             }
         }
     }
