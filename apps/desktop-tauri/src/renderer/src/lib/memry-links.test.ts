@@ -53,11 +53,17 @@ describe('parseMemryHref', () => {
 
 /**
  * `URL` as an engine without standard non-special-scheme parsing shapes a
- * `memry://` link: no host, the authority left at the head of the path
- * (`memry://calendar/event/e1` is hostname '' and pathname '//calendar/event/e1').
- * Chromium before 130 parses that way, and so does WebView2 on Windows.
+ * `memry://` link: no host, and the whole text between the scheme and the query
+ * kept as an opaque path, unnormalized (`memry://calendar/event/e1` is hostname
+ * '' and pathname '//calendar/event/e1'). Chromium before 130 parses that way,
+ * and so does WebView2 131 on Windows.
  */
 class OpaquePathURL extends URL {
+  readonly #path: string
+  constructor(url: string | URL, base?: string | URL) {
+    super(url, base)
+    this.#path = /^[^:]*:([^?#]*)/.exec(String(url).trim())?.[1] ?? ''
+  }
   override get hostname(): string {
     return ''
   }
@@ -65,7 +71,7 @@ class OpaquePathURL extends URL {
     return ''
   }
   override get pathname(): string {
-    return `//${super.hostname}${super.pathname}`
+    return this.#path
   }
 }
 
@@ -99,10 +105,30 @@ describe.each([
     ['an unknown host', 'memry://widget/abc'],
     ['an empty id', 'memry://note/'],
     ['a host with no path', 'memry://note'],
-    ['a calendar path that is not an event', 'memry://calendar/day/2026-08-17']
-  ])('rejects %s', (_label, href) => {
+    ['a calendar path that is not an event', 'memry://calendar/day/2026-08-17'],
+    ['an empty authority', 'memry:////note/n1'],
+    ['an empty authority on a calendar link', 'memry:////calendar/event/e1?date=2026-08-17'],
+    ['a port that is not a number', 'memry://note:x/n1'],
+    ['a port out of range', 'memry://note:65536/n1'],
+    ['an id that dot segments remove', 'memry://note/n1/..'],
+    ['a malformed percent escape in an id', 'memry://note/%E0%A4%A'],
+    ['a malformed percent escape in an event id', 'memry://calendar/event/%E0%A4%A?date=2026-08-17']
+  ])('rejects %s, as Electron does', (_label, href) => {
     vi.stubGlobal('URL', Parser)
     expect(parseMemryHref(href)).toBeNull()
+  })
+
+  it.each([
+    ['memry://user:pw@note/n1', 'n1'],
+    ['memry://@note/n1', 'n1'],
+    ['memry://note:80/n1', 'n1'],
+    ['memry://note:/n1', 'n1'],
+    ['memry://note/a/../n1', 'n1'],
+    ['memry://note/./a/%2E%2e/n1', 'n1'],
+    ['memry://note/n1/.', 'n1/']
+  ])('reads %s as Electron does', (href, id) => {
+    vi.stubGlobal('URL', Parser)
+    expect(parseMemryHref(href)).toEqual({ kind: 'note', id, label: null })
   })
 })
 

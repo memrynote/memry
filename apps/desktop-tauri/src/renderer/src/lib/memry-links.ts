@@ -141,24 +141,69 @@ function parseAnchor(hash: string): MemryAnchor | null {
   return text ? { type: 'heading', text } : null
 }
 
+const SINGLE_DOT = /^(?:\.|%2e)$/i
+const DOUBLE_DOT = /^(?:\.|%2e){2}$/i
+
+/** A path with its `.` and `..` segments resolved the way the URL Standard does. */
+function resolveDotSegments(path: string): string {
+  const segments = path.slice(1).split('/')
+  const resolved: string[] = []
+  segments.forEach((segment, index) => {
+    const isLast = index === segments.length - 1
+    if (DOUBLE_DOT.test(segment)) {
+      resolved.pop()
+      if (isLast) resolved.push('')
+    } else if (SINGLE_DOT.test(segment)) {
+      if (isLast) resolved.push('')
+    } else {
+      resolved.push(segment)
+    }
+  })
+  return `/${resolved.join('/')}`
+}
+
 /**
- * The link's kind (its host) and the path after it, whichever way the engine
- * parsed a `memry://` URL. Under the URL Standard `memry://calendar/event/e1`
- * is hostname 'calendar' and pathname '/event/e1' (WebKit, Node, Chromium 130+).
- * An engine without standard non-special-scheme parsing keeps the authority in
- * an opaque path: hostname '' and pathname '//calendar/event/e1'. WebView2 131
- * on Windows does (CI run 46816030787); WebView2 158 follows the standard. Read without this, every link there is null and no
- * click on a `memry://` link opens anything.
+ * The link's kind (its host) and the path after it, as the URL Standard reads
+ * them, whichever way the engine parsed a `memry://` URL. Under the standard
+ * `memry://calendar/event/e1` is hostname 'calendar' and pathname '/event/e1'
+ * (Electron, WebKit, Node, Chromium 130+, WebView2 158). An engine without
+ * standard non-special-scheme parsing keeps everything before the query in an
+ * opaque path: hostname '' and pathname '//calendar/event/e1'. WebView2 131 on
+ * Windows does (CI run 46816030787); read as-is, every link there is null and
+ * no click on a `memry://` link opens anything.
+ *
+ * The engine is asked, not the link: a standard engine also reports hostname
+ * '' for `memry:////note/n1`, which Electron rejects. On an opaque engine the
+ * authority is split the way the standard splits it (userinfo dropped, port
+ * checked) and the path's dot segments resolved, so both engines accept the
+ * same links. Null where the standard parser throws.
  */
-function hostAndPath(url: URL): { host: string; path: string } {
-  if (url.hostname || !url.pathname.startsWith('//')) {
+function hostAndPath(url: URL): { host: string; path: string } | null {
+  if (new URL('memry://a/b').hostname !== '' || !url.pathname.startsWith('//')) {
     return { host: url.hostname, path: url.pathname }
   }
-  const authorityAndPath = url.pathname.slice(2)
-  const slash = authorityAndPath.indexOf('/')
-  return slash === -1
-    ? { host: authorityAndPath, path: '' }
-    : { host: authorityAndPath.slice(0, slash), path: authorityAndPath.slice(slash) }
+  const rest = url.pathname.slice(2)
+  const slash = rest.indexOf('/')
+  const authority = slash === -1 ? rest : rest.slice(0, slash)
+  const hostAndPort = authority.slice(authority.lastIndexOf('@') + 1)
+  const colon = hostAndPort.indexOf(':')
+  const port = colon === -1 ? '' : hostAndPort.slice(colon + 1)
+  if (!/^\d*$/.test(port) || Number(port) > 65535) return null
+  return {
+    host: colon === -1 ? hostAndPort : hostAndPort.slice(0, colon),
+    path: slash === -1 ? '' : resolveDotSegments(rest.slice(slash))
+  }
+}
+
+/** `decodeURIComponent`, or null for a malformed escape rather than a throw. */
+function decodeIdPart(value: string): string | null {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    // Electron's parser throws here, and agent-chat parses hrefs a model wrote
+    // during render, so a malformed link is no link rather than a crash.
+    return null
+  }
 }
 
 export function parseMemryHref(href: string): ParsedMemryHref | null {
@@ -171,8 +216,10 @@ export function parseMemryHref(href: string): ParsedMemryHref | null {
 
   if (url.protocol !== 'memry:') return null
 
-  const { host, path } = hostAndPath(url)
-  const id = decodeURIComponent(path.replace(/^\/+/, ''))
+  const parts = hostAndPath(url)
+  if (!parts) return null
+  const { host, path } = parts
+  const id = decodeIdPart(path.replace(/^\/+/, ''))
   if (!id) return null
 
   const label = url.searchParams.get('label')
@@ -188,11 +235,12 @@ export function parseMemryHref(href: string): ParsedMemryHref | null {
   }
 
   if (host === 'calendar') {
-    const parts = path.split('/').filter(Boolean)
-    if (parts[0] !== 'event' || !parts[1]) return null
+    const segments = path.split('/').filter(Boolean)
+    const eventId = segments[1] && decodeIdPart(segments[1])
+    if (segments[0] !== 'event' || !eventId) return null
     return {
       kind: 'calendar_event',
-      id: decodeURIComponent(parts[1]),
+      id: eventId,
       date: url.searchParams.get('date'),
       label
     }
