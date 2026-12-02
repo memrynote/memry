@@ -6,7 +6,8 @@
 // scroll position and `data-visible-day-start` hold for SETTLE_FRAMES rendered frames: a loaded
 // runner renders fewer frames per second, so the window stretches with it instead of expiring
 // while a smooth scroll is still running.
-import { waitForAppReady, waitForVaultReady } from '../../harness/app-helpers'
+import { dismissFirstRunOnboarding } from '../../harness/app-helpers'
+import { appReady } from '../../harness/app-ready'
 import type { Page } from '../../harness/pw-compat/page'
 import { test as base, expect } from '../../harness/test'
 import { pollUntil } from '../../harness/wait'
@@ -14,11 +15,11 @@ import { pollUntil } from '../../harness/wait'
 const SETTLE_FRAMES = 30
 const STABLE_TIMEOUT_MS = 15_000
 
-/** Each case starts on a ready app, as Electron's `beforeEach` did. */
+/** Each case starts on an open vault with the tour dismissed, as Electron's `beforeEach` did. */
 const test = base.extend<{ page: Page }>({
   page: async ({ page }, use) => {
-    await waitForAppReady(page)
-    await waitForVaultReady(page)
+    await appReady(page)
+    await dismissFirstRunOnboarding(page)
     await use(page)
   }
 })

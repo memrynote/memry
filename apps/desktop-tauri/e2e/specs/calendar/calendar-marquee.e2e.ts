@@ -3,16 +3,17 @@
 // popover, Enter or Save creates an event whose chip spans the dragged hours, and Cancel creates
 // nothing. The grid listens for mouse events, which the WebDriver pointer actions deliver.
 import { glide } from '../../harness/editor'
-import { waitForAppReady, waitForVaultReady } from '../../harness/app-helpers'
+import { dismissFirstRunOnboarding } from '../../harness/app-helpers'
+import { appReady } from '../../harness/app-ready'
 import type { Page } from '../../harness/pw-compat/page'
 import { test as base, expect } from '../../harness/test'
 import { HOUR_HEIGHT } from '../../../src/renderer/src/components/calendar/time-grid-constants'
 
-/** Each case starts on a ready app, as Electron's `beforeEach` did. */
+/** Each case starts on an open vault with the tour dismissed, as Electron's `beforeEach` did. */
 const test = base.extend<{ page: Page }>({
   page: async ({ page }, use) => {
-    await waitForAppReady(page)
-    await waitForVaultReady(page)
+    await appReady(page)
+    await dismissFirstRunOnboarding(page)
     await use(page)
   }
 })
