@@ -6,6 +6,7 @@ import { invokeTest } from '../../harness/invoke-test'
 import type { TauriApp } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
+import { pollUntil } from '../../harness/wait'
 import { ready, uniqueLabel } from '../tasks/task-specs'
 import type { InboxItem } from './inbox-specs'
 
@@ -58,7 +59,30 @@ test.describe('Quick Capture E2E', () => {
     await page.getByPlaceholder(PLACEHOLDER).fill(content)
     await page.keyboard.press(`${MOD}+Enter`)
 
-    // The quick capture window closes once it has captured; the main window reads the Inbox.
+    // The window answers the capture before it closes: its input gives way to the success view.
+    // Until then the input says what the window holds, for a capture that never answers.
+    let held = ''
+    const answered = await pollUntil(
+      async () => {
+        try {
+          const input = await page.evaluate((placeholder) => {
+            const box = document.querySelector<HTMLTextAreaElement>(
+              `textarea[placeholder="${placeholder}"]`
+            )
+            return box ? `${box.value} | ${document.body.innerText.slice(0, 300)}` : null
+          }, PLACEHOLDER)
+          if (input === null) return true
+          held = input
+          return false
+        } catch {
+          return true // the window has closed
+        }
+      },
+      { timeoutMs: 20_000 }
+    )
+    if (!answered) throw new Error(`quick capture never answered the capture; it holds: ${held}`)
+
+    // The main window reads the Inbox.
     await windows.switchToWindow('main')
     await expect
       .poll(
