@@ -319,33 +319,37 @@ describe('use-notes-query', () => {
   })
 
   it('fetches note lists and invalidates them on create, rename, move, update, and delete events', async () => {
-    const { result } = renderHook(() => useNotesList({ folder: 'Work' }), { wrapper })
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useNotesList({ folder: 'Work' }), { wrapper })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(result.current.notes[0]?.title).toBe('First')
+      expect(mocks.notesService.list).toHaveBeenCalledWith({ folder: 'Work' })
 
-    await waitFor(() => expect(result.current.notes[0]?.title).toBe('First'))
-    expect(mocks.notesService.list).toHaveBeenCalledWith({ folder: 'Work' })
+      mocks.notesService.list.mockResolvedValue({
+        notes: [listItem('n2', 'Second')],
+        total: 1,
+        hasMore: false
+      } satisfies NoteListResponse)
 
-    mocks.notesService.list.mockResolvedValue({
-      notes: [listItem('n2', 'Second')],
-      total: 1,
-      hasMore: false
-    } satisfies NoteListResponse)
-
-    const events = [
-      () => mocks.handlers.created[0]({ source: 'internal' }),
-      () => mocks.handlers.updated[0]({ id: 'n2', source: 'internal' }),
-      () => mocks.handlers.renamed[0]({ id: 'n2' }),
-      () => mocks.handlers.moved[0](),
-      () => mocks.handlers.deleted[0]({ id: 'n2', source: 'internal' })
-    ]
-    for (const [i, fire] of events.entries()) {
-      // Apart, so each event is the first of its own burst.
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 300))
+      const events = [
+        () => mocks.handlers.created[0]({ source: 'internal' }),
+        () => mocks.handlers.updated[0]({ id: 'n2', source: 'internal' }),
+        () => mocks.handlers.renamed[0]({ id: 'n2' }),
+        () => mocks.handlers.moved[0](),
+        () => mocks.handlers.deleted[0]({ id: 'n2', source: 'internal' })
+      ]
+      for (const [i, fire] of events.entries()) {
+        // Apart, so each event is the first of its own burst.
+        await vi.advanceTimersByTimeAsync(300)
         fire()
-      })
-      await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(i + 2))
+        await vi.advanceTimersByTimeAsync(0)
+        expect(mocks.notesService.list).toHaveBeenCalledTimes(i + 2)
+      }
+      expect(result.current.notes[0]?.title).toBe('Second')
+    } finally {
+      vi.useRealTimers()
     }
-    expect(result.current.notes[0]?.title).toBe('Second')
   })
 
   // #4300: a burst of events over a list that already has data (a sync pull, a bulk import) ends in
@@ -377,25 +381,31 @@ describe('use-notes-query', () => {
   })
 
   it('refetches a burst of note events once at its start and once at its end', async () => {
-    const { result } = renderHook(() => useNotesList({ folder: 'Work' }), { wrapper })
-    await waitFor(() => expect(result.current.notes[0]?.title).toBe('First'))
+    vi.useFakeTimers()
+    try {
+      const { result } = renderHook(() => useNotesList({ folder: 'Work' }), { wrapper })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(result.current.notes[0]?.title).toBe('First')
 
-    mocks.notesService.list.mockResolvedValue({
-      notes: [listItem('n2', 'Moved')],
-      total: 1,
-      hasMore: false
-    } satisfies NoteListResponse)
+      mocks.notesService.list.mockResolvedValue({
+        notes: [listItem('n2', 'Moved')],
+        total: 1,
+        hasMore: false
+      } satisfies NoteListResponse)
 
-    // A folder rename sends one event per note it moved.
-    await act(async () => {
+      // A folder rename sends one event per note it moved.
       for (let i = 0; i < 2500; i++) mocks.handlers.moved[0]()
-    })
-    await waitFor(() => expect(mocks.notesService.list).toHaveBeenCalledTimes(3))
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 600))
-    })
-    expect(mocks.notesService.list).toHaveBeenCalledTimes(3)
-    expect(result.current.notes[0]?.title).toBe('Moved')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(mocks.notesService.list).toHaveBeenCalledTimes(2)
+      // The rest of the burst folds into one refetch after the burst window.
+      await vi.advanceTimersByTimeAsync(300)
+      expect(mocks.notesService.list).toHaveBeenCalledTimes(3)
+      await vi.advanceTimersByTimeAsync(600)
+      expect(mocks.notesService.list).toHaveBeenCalledTimes(3)
+      expect(result.current.notes[0]?.title).toBe('Moved')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('a first-sync write-back stream refetches the lists by cost, once for every mounted list', async () => {
