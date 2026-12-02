@@ -46,7 +46,7 @@ fn session(w: &World) -> Session {
             now_ms: || 1_800_000_000_000,
             volume_of: |_| {
                 Ok(preflight::Volume {
-                    id: 0,
+                    id: None,
                     available: u64::MAX,
                 })
             },
