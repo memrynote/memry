@@ -93,7 +93,7 @@ const LAUNCHED_GROUPS: LaunchedGroup[] = [
       {
         title: 'Native iPhone app, in TestFlight beta',
         caption:
-          'Notes, tasks, journal, inbox with a share extension, and calendar on the same end-to-end encrypted vault and offline-first sync as desktop. Public release planned for the end of November.'
+          'Notes, tasks, journal, inbox with a share extension, and calendar on the same end-to-end encrypted vault and offline-first sync as desktop.'
       },
       {
         title: 'Graph and canvas you can edit from',

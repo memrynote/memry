@@ -4,13 +4,13 @@ import { trackLandingEvent } from '@/lib/analytics'
 
 /**
  * Hero ask for phone visitors. The desktop installers are useless on a phone, so the
- * hero states the mobile launch, points beta testers at the /ios-beta invite list, and
+ * hero states the iPhone beta, points beta testers at the /ios-beta invite list, and
  * keeps a quiet link to the desktop downloads.
  */
 export function MobileComingSoon({ location }: { location: string }) {
   return (
     <div className="mx-auto flex w-full max-w-[360px] flex-col items-center gap-4">
-      <p className="text-[15px] font-semibold text-ink">Mobile app coming end of November</p>
+      <p className="text-[15px] font-semibold text-ink">The iPhone app is in beta</p>
 
       <Link
         to="/ios-beta"
