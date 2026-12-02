@@ -24,6 +24,8 @@
 //! [`ImportGrants::admit_run`] admits a pick, or a
 //! path below one spelled with plain names, whose resolved path is still below what the pick
 //! resolved to: a link inside a picked folder that points out of it is refused.
+//! A preview (`import:preview`) reads the same paths through [`ImportGrants::admits_preview`],
+//! which takes no pick, so the run the preview comes before still reads them.
 //!
 //! Electron read any path the renderer sent.
 
@@ -138,6 +140,25 @@ impl ImportGrants {
     /// path with no cap): each path looks up itself and each ancestor reached through plain
     /// names in an index of the picks, instead of comparing against every pick.
     pub fn admit_run(&self, paths: &[String]) -> Result<(), SourceRefused> {
+        let used = self.picks_used(paths)?;
+        let mut runs = lock(&self.runs);
+        // A run that started meanwhile may have taken a pick this one needs.
+        let held: HashSet<&str> = runs.iter().flatten().map(|(key, _)| key.as_str()).collect();
+        if !used.iter().all(|key| held.contains(key.as_str())) {
+            return Err(not_picked());
+        }
+        take(&mut runs, |key| used.contains(key));
+        Ok(())
+    }
+
+    /// Whether an import preview may read `paths`: what [`Self::admit_run`] admits, with every
+    /// pick kept for the run the preview comes before. Off the async executor, as `admit_run`.
+    pub fn admits_preview(&self, paths: &[String]) -> Result<(), SourceRefused> {
+        self.picks_used(paths).map(drop)
+    }
+
+    /// The pick each of `paths` is read through ([`Self::admit_run`]), none taken.
+    fn picks_used(&self, paths: &[String]) -> Result<HashSet<String>, SourceRefused> {
         let picks: Vec<(String, PathBuf)> = lock(&self.runs).concat();
         // Each pick by its path, in pick order, so the first that admits a path wins as before.
         let mut index: HashMap<&Path, Vec<usize>> = HashMap::with_capacity(picks.len());
@@ -160,16 +181,9 @@ impl ImportGrants {
             }) else {
                 return Err(not_picked());
             };
-            used.insert(picks[at].0.as_str());
+            used.insert(picks[at].0.clone());
         }
-        let mut runs = lock(&self.runs);
-        // A run that started meanwhile may have taken a pick this one needs.
-        let held: HashSet<&str> = runs.iter().flatten().map(|(key, _)| key.as_str()).collect();
-        if !used.iter().all(|key| held.contains(key)) {
-            return Err(not_picked());
-        }
-        take(&mut runs, |key| used.contains(key));
-        Ok(())
+        Ok(used)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, PathBuf>> {
@@ -324,6 +338,30 @@ mod tests {
         );
         assert!(matches!(
             grants.admit_run(&paths[..1]),
+            Err(SourceRefused::NotPicked)
+        ));
+    }
+
+    /// The import dialog previews a pick before it runs it: the preview reads what the run may
+    /// read and leaves the pick for the run; an unpicked path is refused for both.
+    #[test]
+    fn a_preview_admits_a_pick_and_leaves_it_for_the_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let picked = dir.path().join("tasks.csv");
+        File::create(&picked).unwrap();
+        let path = vec![picked.to_string_lossy().into_owned()];
+        let other = vec![dir.path().join("other.csv").to_string_lossy().into_owned()];
+        let grants = ImportGrants::default();
+        grants.grant_run(std::slice::from_ref(&picked));
+
+        grants.admits_preview(&path).expect("the pick previews");
+        assert!(matches!(
+            grants.admits_preview(&other),
+            Err(SourceRefused::NotPicked)
+        ));
+        grants.admit_run(&path).expect("the run after the preview");
+        assert!(matches!(
+            grants.admits_preview(&path),
             Err(SourceRefused::NotPicked)
         ));
     }

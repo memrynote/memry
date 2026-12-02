@@ -387,8 +387,9 @@ impl NotesService {
         }
         if recorded_icon(open, &folder)?.is_none() {
             let icon = file_icon(root, &folder);
-            open.vault
-                .notes_writer(self.store.clone())?
+            self.tier
+                .device()
+                .notes_writer(&open.vault)?
                 .create_folder(folder, icon)?;
         }
         Ok(())
@@ -421,8 +422,9 @@ impl NotesService {
         if folder.is_empty() || valid_path(&folder).is_err() {
             return Ok(());
         }
-        open.vault
-            .notes_writer(self.store.clone())?
+        self.tier
+            .device()
+            .notes_writer(&open.vault)?
             .set_folder_icon(folder, icon)?;
         Ok(())
     }

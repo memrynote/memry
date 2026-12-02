@@ -1,7 +1,11 @@
 import type {
+  ImporterMeta,
   ImportCancelInput,
   ImportPickFilesInput,
   ImportPickFilesResult,
+  ImportPreview,
+  ImportPreviewInput,
+  ImportPreviewResponse,
   ImportProgressEvent,
   ImportStartInput,
   ImportStartResponse,
@@ -15,12 +19,15 @@ import { subscribeToEvent } from './tauri-event'
 const log = createLogger('ImportService')
 
 /**
- * An import run (`import:pick-files`, `import:start`, `import:cancel`, `import:progress` of
- * Electron's `ipc/import-handlers.ts`) over the `import_pick_files`, `import_start` and
- * `import_cancel` commands. A run reads only what the picker returned. Rust leaves a missing
+ * The importer catalog and an import run (`import:list`, `import:pick-files`, `import:start`,
+ * `import:cancel`, `import:progress` of Electron's `ipc/import-handlers.ts`) over the
+ * `import_list`, `import_pick_files`, `import_start` and `import_cancel` commands. A run reads only what the picker returned. Rust leaves a missing
  * field out of the payload, never `null`, so the summary and progress keep the contract's shapes.
  */
 export const importService = {
+  list: async (): Promise<ImporterMeta[]> =>
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only the optional `fileSpec` fields differ (`| null`), and Rust omits a None field
+    (await commands.importList()) as ImporterMeta[],
   /** Never rejects: a failed picker answers Electron's `{ success: false, error }`. */
   pickFiles: async (
     input: ImportPickFilesInput
@@ -63,6 +70,24 @@ export const importService = {
       return { success: true }
     } catch (error) {
       log.warn('Cancelling the import failed', { importId: input.importId, error })
+      return { success: false, error: extractErrorMessage(error) }
+    }
+  },
+  /**
+   * `import:preview` over `import_preview`: what a run of the picked paths would import. Resolves
+   * with Electron's `{ success: true, preview }`, or `{ success: false, error }` for a refused
+   * or failed preview. `cancel` with the same `importId` stops it.
+   */
+  preview: async (input: ImportPreviewInput): Promise<ImportPreviewResponse> => {
+    try {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only `sampleTitles`, `warnings` and `error` differ (`| null`), and Rust omits a None field
+      const preview = (await commands.importPreview({
+        ...input,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the dialog's options are JSON values
+        options: (input.options ?? null) as Record<string, Value> | null
+      })) as ImportPreview
+      return { success: true, preview }
+    } catch (error) {
       return { success: false, error: extractErrorMessage(error) }
     }
   }

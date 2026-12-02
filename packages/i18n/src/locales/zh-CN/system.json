@@ -136,6 +136,9 @@
       "title": "你的数据已迁移到此版本",
       "body": "你的笔记、设置和登录现在都在此版本的 MemryNote 中。之前应用的数据完好保留在 {path}。"
     },
+    "completedKept": {
+      "body": "你的笔记、设置和登录现在都在此版本的 MemryNote 中。之前应用的数据完好保留在 {path}。\n\n{count, plural, other {以下仓库已在 MemryNote 中打开过，因此保留之前迁移的副本：}}\n{vaults}\n\n此后在之前的 MemryNote 应用中所做的更改没有迁移。这些更改仍在那里：请在 MemryNote 中重新进行。"
+    },
     "notice": {
       "title": "在之前应用中所做的更改",
       "body": "某个仓库在迁移到此版本后，又在之前的 MemryNote 应用中被更改。这些更改不在这里，而是保留在之前应用的数据中（{path}）。已同步的更改会通过同步送达。"

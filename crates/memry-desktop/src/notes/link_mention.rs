@@ -53,7 +53,7 @@ impl NotesService {
         if names.is_empty() {
             return Err(NotesError::NotFound(target_id.to_owned()));
         }
-        let edit = AppEdit::new(&self.tier, &self.store, open)?;
+        let edit = AppEdit::new(&self.tier, open)?;
         let edited = self.order.run(source_id, |turn| {
             edit.run(
                 turn,

@@ -19,7 +19,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use memry_desktop::import::core_sink::CoreSink;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
 use memry_desktop::import::task_writes::{ImportTaskWrites, ImportWriteEvent};
-use memry_desktop::import::{ImportError, ImportInput, ImportProgress, ImportSummary, Registry};
+use memry_desktop::import::{
+    ImportError, ImportInput, ImportProgress, ImportSummary, ImporterMeta, Registry,
+};
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
@@ -96,6 +98,14 @@ fn runner<R: Runtime>(app: &AppHandle<R>) -> Result<Arc<ImportRunner>, CommandEr
     app.try_state::<Arc<ImportRunner>>()
         .map(|runner| runner.inner().clone())
         .ok_or_else(|| CommandError::new(ErrorKind::Internal, "import_runner_missing", "no runner"))
+}
+
+/// `import:list`: the importers of this build, sorted by name (`listImporterMeta`). It needs no
+/// open vault: the first-run wizard lists them before it creates one.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_list<R: Runtime>(app: AppHandle<R>) -> Result<Vec<ImporterMeta>, CommandError> {
+    Ok(runner(&app)?.registry().list_meta())
 }
 
 fn invalid(field: &str) -> CommandError {
@@ -337,4 +347,47 @@ pub async fn import_cancel<R: Runtime>(
     }
     runner(&app)?.cancel(&input.import_id);
     Ok(())
+}
+
+/// `import:preview`: what a run of the picked paths would import, nothing written, with no
+/// vault needed (`previewImport`; `ImportPreviewSchema` is `ImportStartSchema`). It reads only what `import_start` may read, and leaves the
+/// picks for that run (`ImportGrants::admits_preview`); any other path refuses the call with
+/// `import_path_refused`. An unknown importer, or one without a preview, rejects with
+/// Electron's message. `import_cancel` with the same `importId` stops it.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_preview<R: Runtime>(
+    app: AppHandle<R>,
+    input: ImportStartInput,
+) -> Result<memry_desktop::import::ImportPreview, CommandError> {
+    if input.import_id.is_empty() {
+        return Err(invalid("importId"));
+    }
+    if input.importer_id.is_empty() {
+        return Err(invalid("importerId"));
+    }
+    if input.source_paths.iter().any(String::is_empty) {
+        return Err(invalid("sourcePaths"));
+    }
+    let runner = runner(&app)?;
+    let grants = grants(&app)?;
+    let paths = input.source_paths.clone();
+    blocking("import_preview", move || {
+        grants.admits_preview(&paths).map_err(|refused| {
+            CommandError::new(
+                ErrorKind::Invalid,
+                "import_path_refused",
+                refused.to_string(),
+            )
+        })
+    })
+    .await?;
+    let source = ImportInput {
+        source_paths: input.source_paths,
+        options: input.options,
+    };
+    runner
+        .preview(&input.import_id, &input.importer_id, source)
+        .await
+        .map_err(|error| failed(&error))
 }

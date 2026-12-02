@@ -169,7 +169,7 @@ impl NotesService {
         note_id: &str,
         block_id: &str,
     ) -> Result<StampAnchorView, NotesError> {
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let refused = |reason| StampAnchorView {
             anchor: None,
             reason: Some(reason),
