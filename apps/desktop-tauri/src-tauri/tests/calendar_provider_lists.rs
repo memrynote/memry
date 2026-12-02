@@ -304,6 +304,48 @@ fn each_provider_answers_its_status_with_capabilities_on_request() {
     );
 }
 
+/// Electron's `accountReconnectReason` (`caldav-provider.ts:152-155`) and `buildAccountStatus`
+/// (`provider/status.ts:28-37`): an account whose password the server refused reads
+/// `reconnect_required` with `rejected` even though this device holds the password, and the
+/// provider has no local auth (`hasCaldavLocalAuth`, `caldav-accounts.ts:152-155`).
+#[test]
+fn a_caldav_account_the_server_refused_reads_reconnect_required_rejected() {
+    let lists = lists();
+    two_accounts(&lists);
+    let open = lists.open();
+    lists
+        .settings
+        .set_local(Some(&open), AUTH_FAILURES_KEY, &json!({ "alice": true }))
+        .unwrap();
+
+    let status = lists.ok(
+        "calendar_get_provider_status",
+        json!({ "input": { "provider": "caldav" } }),
+    );
+    assert_eq!(status["hasLocalAuth"], json!(false));
+    let accounts: Vec<(&Value, &Value, &Value)> = status["accounts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| (&a["accountId"], &a["status"], &a["reconnectReason"]))
+        .collect();
+    assert_eq!(
+        accounts,
+        [
+            (
+                &json!("alice"),
+                &json!("reconnect_required"),
+                &json!("rejected")
+            ),
+            (
+                &json!("bob"),
+                &json!("reconnect_required"),
+                &json!("missing")
+            )
+        ]
+    );
+}
+
 #[test]
 fn caldav_lists_the_shown_calendars_this_device_can_write_with_the_default() {
     let lists = lists();

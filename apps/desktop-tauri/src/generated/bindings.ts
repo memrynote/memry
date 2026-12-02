@@ -5933,10 +5933,10 @@ export type RecentlyOpenedView = {
 };
 
 /**
- *  Why a `reconnect_required` account needs attention on this device. `rejected` comes with the
- *  sync pass's auth-failure marker (29e2).
+ *  Why a `reconnect_required` account needs attention on this device: no credential here, or the
+ *  server refused it (the sync pass's auth-failure mark).
  */
-export type ReconnectReason = "missing";
+export type ReconnectReason = "missing" | "rejected";
 
 /**  `RecordRecentlyOpenedSchema`. */
 export type RecordRecentInput = {
