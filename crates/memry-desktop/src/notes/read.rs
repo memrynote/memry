@@ -46,6 +46,15 @@ pub fn get(
     }
 }
 
+/// [`get`] for a note or a journal day (`getNoteCacheById` holds both), as listed with
+/// `include_journals`.
+pub fn get_entry(open: &OpenVault, id: &str) -> Result<Option<NoteView>, NotesError> {
+    match open.vault.note_files().entry_by_id(id)? {
+        Some(listed) => Ok(recorded(open, note_of(open, listed, None)?)),
+        None => Ok(None),
+    }
+}
+
 /// The note's title, `None` as [`get`] answers it: no live note with that id and a row, or its
 /// file is gone. Neither its text is read nor its size class recorded.
 pub fn title(open: &OpenVault, note_id: &str) -> Result<Option<String>, NotesError> {

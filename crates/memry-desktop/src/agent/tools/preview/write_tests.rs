@@ -150,6 +150,15 @@ fn a_note_delete_lists_its_words_tags_and_excerpt() {
     let gone = notes::delete_note(&json!({ "id": "gone" }), None);
     let expected = loss(item("note", json!("gone"), "gone", Value::Null), json!([]));
     assert_eq!(answer(gone), expected);
+
+    // A journal day reads as a note named by its date, in the journal folder.
+    let day = note("2024-05-01", Some("journal"), "Morning run, then coffee", 1);
+    let deleted = notes::delete_note(&json!({ "id": "j2024-05-01" }), day);
+    let expected = loss(
+        item("note", json!("j2024-05-01"), "2024-05-01", json!("journal")),
+        json!(["words:4", "tags:1", "excerpt:Morning run, then coffee"]),
+    );
+    assert_eq!(answer(deleted), expected);
 }
 
 #[test]

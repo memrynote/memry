@@ -8,6 +8,7 @@ mod folders;
 mod format;
 mod notes;
 
+use memry_core::domain::note_list::ListedNote;
 use serde::Serialize;
 use serde_json::Value;
 use thiserror::Error;
@@ -124,7 +125,10 @@ pub fn preview_diff(
         "vault_update_note" => update_note(args, note()?)?,
         "vault_rename_note" => notes::rename_note(args, note()?),
         "vault_move_to_folder" => notes::move_note(args, note()?),
-        "vault_delete_note" => notes::delete_note(args, note()?),
+        "vault_delete_note" => {
+            let id = arg(args, "id").unwrap_or_default();
+            notes::delete_note(args, delete_target(open, id)?)
+        }
         "vault_create_folder" => folders::create_folder(args),
         "vault_rename_folder" => folders::rename_folder(args),
         "vault_delete_folder" => {
@@ -169,9 +173,25 @@ fn read_note(open: &OpenVault, id: &str) -> Result<Option<StoredNote>, PreviewEr
         .note_files()
         .listed_by_id(id)
         .map_err(NotesError::from)?;
-    let Some(listed) = listed else {
+    listed.map_or(Ok(None), |listed| stored(open, listed))
+}
+
+/// What `vault_delete_note` trashes: the row its write takes (`notes/delete.rs`, a note's or a
+/// journal day's), read as `notes.read` reads it, so a day's card lists the day's words as
+/// Electron's one `note_cache` lookup does. `None` when no row has the id, which the delete
+/// refuses; a row with no live note or day has nothing to name, so no card is drawn for it.
+fn delete_target(open: &OpenVault, id: &str) -> Result<Option<StoredNote>, PreviewError> {
+    let files = open.vault.note_files();
+    if files.by_id(id).map_err(NotesError::from)?.is_none() {
         return Ok(None);
-    };
+    }
+    let listed = files.entry_by_id(id).map_err(NotesError::from)?;
+    let listed = listed.ok_or_else(|| PreviewError::NoteNotFound(id.to_owned()))?;
+    stored(open, listed)
+}
+
+/// The listed note or day as `notes.read` hands it over.
+fn stored(open: &OpenVault, listed: ListedNote) -> Result<Option<StoredNote>, PreviewError> {
     if !matches!(listed.file_type.as_str(), "" | "markdown") {
         return Ok(Some(StoredNote {
             context: folder_of(&listed.path),
@@ -180,7 +200,7 @@ fn read_note(open: &OpenVault, id: &str) -> Result<Option<StoredNote>, PreviewEr
             tags: 0,
         }));
     }
-    Ok(read::get(open, id, None)?.map(|note| StoredNote {
+    Ok(read::get_entry(open, &listed.id)?.map(|note| StoredNote {
         context: folder_of(&note.path),
         title: note.title,
         body: note.content,

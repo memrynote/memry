@@ -156,6 +156,45 @@ fn a_delete_card_previews_what_the_delete_takes() {
     );
 }
 
+#[test]
+fn a_journal_day_delete_card_names_the_file_the_delete_trashes() {
+    let chat = chat();
+    let conversation = chat.create();
+    let app = chat.mocked.webview.app_handle();
+    let open = app.state::<Session>().current().unwrap();
+    let day = NewDay {
+        date: "2024-05-01".into(),
+        content: "Morning run, then coffee".into(),
+        tags: vec!["health".into()],
+        ..NewDay::default()
+    };
+    let notes = app.state::<Arc<NotesService>>();
+    let id = notes.create_day(&open, day).unwrap().id;
+    let path = open.vault.note_files().by_id(&id).unwrap().unwrap().path;
+    let (folder, _) = path.rsplit_once('/').unwrap();
+    assert_eq!(path, format!("{folder}/2024-05-01.md"));
+
+    let card = pending(
+        &chat,
+        &conversation,
+        "vault_delete_note",
+        json!({ "id": id }),
+    );
+    let item = json!({ "type": "note", "id": id, "title": "2024-05-01", "context": folder });
+    let loss = ["words:4", "tags:1", "excerpt:Morning run, then coffee"];
+    assert_eq!(
+        preview(&chat, &conversation, &card).unwrap(),
+        loss_response(item, &loss)
+    );
+
+    // Allow trashes the file the card names: its folder and its date.
+    assert!(open.path.join(&path).exists());
+    let written = chat.results().len();
+    chat.approve(&conversation, &card);
+    chat.wait("the approved delete", |chat| chat.results().len() > written);
+    assert!(!open.path.join(&path).exists());
+}
+
 /// Electron's response for a delete: no body, the loss list and the destructive flag.
 fn loss_response(item: Value, loss: &[&str]) -> Value {
     json!({
