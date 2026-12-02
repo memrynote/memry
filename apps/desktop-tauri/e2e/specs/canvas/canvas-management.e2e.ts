@@ -101,6 +101,17 @@ test.describe('Canvas management — folders, placement and row actions', () => 
     const canvasKey = `canvas:${created.id}`
     await expect(row(page, canvasKey)).toBeVisible()
 
+    // Harness departure from Electron: "New canvas here" also opens the new row's name field. The
+    // blur that closes it elsewhere is ignored while the window lacks focus (isWindowBlur), and the
+    // macOS runner runs several app instances, so at most one has focus. Left open, the field is
+    // reused by Rename below and never refocused. Settle it first, as a user would.
+    const autoOpened = row(page, canvasKey).getByLabel('Canvas name')
+    if ((await autoOpened.count()) > 0) {
+      await autoOpened.click()
+      await autoOpened.press('Escape')
+      await expect(autoOpened).toHaveCount(0)
+    }
+
     // ---------------------------------------------------------------- rename
     await rowAction(page, canvasKey, 'Rename')
     await commitInlineName(page, canvasKey, 'Canvas name', 'Plan')
