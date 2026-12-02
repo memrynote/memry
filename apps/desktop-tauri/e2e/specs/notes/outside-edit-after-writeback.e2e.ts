@@ -87,19 +87,17 @@ test.describe('outside edit right after a write-back (#5605)', () => {
     expect(readFileSync(file, 'utf8')).toContain('Outside line.')
 
     // Typing again keeps both edits, in the editor and in the file.
+    // Electron's checks, the editor's first: a failure then says whether the typing or its
+    // write-back went missing, and the file poll names the file's text.
     await typeAtEndOfFirstLine(page, ' And more.')
-    await expect
-      .poll(
-        () => {
-          const onDisk = readFileSync(file, 'utf8')
-          return (
-            onDisk.includes('First line. Typed here. And more.') && onDisk.includes('Outside line.')
-          )
-        },
-        { timeout: 20_000 }
-      )
-      .toBe(true)
     await expect(editor).toContainText('First line. Typed here. And more.')
     await expect(editor).toContainText('Outside line.')
+    await expect
+      .poll(() => readFileSync(file, 'utf8'), { timeout: 20_000 })
+      .toMatch(/^(?=[\s\S]*First line\. Typed here\. And more\.)(?=[\s\S]*Outside line\.)/)
+      .catch(async (error: unknown) => {
+        const writeback = await getWritebackDebugById(app, note.id)
+        throw new Error(`${String(error)}; write-back: ${JSON.stringify(writeback)}`)
+      })
   })
 })
