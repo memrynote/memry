@@ -101,8 +101,27 @@ test.describe('Spatial canvas — item cards (M2)', () => {
     expect(scene).not.toContain(marker)
 
     // ↗ redirect opens the note in its own tab.
+    const DIAG = (label: string) =>
+      page.evaluate((l: string) => {
+        const b = document.querySelector('[data-canvas-redirect]')
+        const r = b?.getBoundingClientRect()
+        const hit = r ? document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) : null
+        return JSON.stringify({
+          l,
+          r,
+          hit: hit ? `${hit.tagName}.${String(hit.className).slice(0, 80)}` : null,
+          tabs: [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent),
+          win: [innerWidth, innerHeight, devicePixelRatio]
+        })
+      }, label)
+    console.log('CANVASDIAG', await DIAG('before'))
     await card.getByRole('button', { name: 'Open in tab' }).click()
-    await expect(page.getByRole('tab', { name: title })).toBeVisible({ timeout: 20_000 })
+    try {
+      await expect(page.getByRole('tab', { name: title })).toBeVisible({ timeout: 20_000 })
+    } catch (error) {
+      console.log('CANVASDIAG', await DIAG('after'))
+      throw error
+    }
   })
 
   test('card reflects a title edit made elsewhere, then goes dangling on delete', async ({
