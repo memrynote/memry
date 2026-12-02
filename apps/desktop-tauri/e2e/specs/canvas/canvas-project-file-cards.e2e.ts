@@ -15,7 +15,7 @@ import { dismissFirstRunOnboarding, waitForAppReady } from '../../harness/app-he
 import { appReady } from '../../harness/app-ready'
 import { PNG_BYTES } from '../../harness/attachments'
 import { invokeTest } from '../../harness/invoke-test'
-import type { ListedNote } from '../../harness/notes'
+import { newNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
@@ -177,14 +177,13 @@ test.describe('Spatial canvas — project and file cards (#2082)', () => {
       })
       expect(imported.success).toBe(true)
 
-      const findImported = async () => {
-        const list = await invoke<{ notes: ListedNote[] }>(page, 'notes_list', {
-          options: { limit: 200 }
-        })
-        return list.notes.find((n) => n.fileType === 'image' && n.title === base)?.id ?? ''
-      }
-      await expect.poll(findImported, { timeout: 20000 }).not.toBe('')
-      const fileId = await findImported()
+      // Electron polled `notes.list` for the image titled `base`; `newNote` polls `notes_list`
+      // the same way and, when none matches, names every listed note.
+      const { id: fileId } = await newNote(
+        page,
+        [],
+        (n) => n.fileType === 'image' && n.title === base
+      )
 
       await pick(page, base, `file:${fileId}`)
 
