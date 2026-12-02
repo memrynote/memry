@@ -5,7 +5,9 @@
 //! logged, and the bearer token never reaches a command line.
 
 mod claude;
+mod codex;
 mod detect;
+pub mod login_shell;
 mod process;
 
 use std::ffi::OsString;
@@ -18,10 +20,12 @@ pub use process::KILL_ESCALATION;
 use self::claude::{
     ClaudeParser, DEFAULT_CLAUDE_EFFORT, TurnMcp, allowed_agent_tools, claude_args, mcp_config,
 };
+pub use self::codex::ARGV_PROMPT_LIMIT;
+use self::codex::CodexBackend;
 use self::detect::Detector;
 use self::process::CliCommand;
 use crate::agent::chat::{AgentBackendId, BackendEvents, BackendRun, ChatBackend, ChatBackends};
-use crate::agent::mcp::McpEndpoints;
+use crate::agent::mcp::{McpEndpoint, McpEndpoints};
 use crate::electron_import::profile::vault_dir_name;
 
 /// `getPublicStatus` without a URL or token (`bootstrap.ts:131-134`).
@@ -30,16 +34,56 @@ pub const MCP_NOT_RUNNING: &str = "Agent MCP server not running";
 pub struct CliConfig {
     /// `<app data>/agent-workdirs` (`workdir.ts:31-37`).
     pub workdirs: PathBuf,
-    /// The PATH the CLIs are found on and run with; `None` takes the app's.
+    /// The PATH the CLIs are found on and run with; `None` takes the app's with the login
+    /// shell's merged in ([`login_shell::cli_path`]).
     pub path: Option<OsString>,
 }
 
-impl CliConfig {
-    fn path_var(&self) -> OsString {
-        self.path
-            .clone()
-            .or_else(|| std::env::var_os("PATH"))
-            .unwrap_or_default()
+/// What every CLI backend shares: its config and the vault MCP server its turns reach.
+struct CliEnv {
+    config: CliConfig,
+    mcp: Arc<dyn McpEndpoints>,
+}
+
+/// A turn ready to spawn its CLI.
+struct Prepared {
+    program: PathBuf,
+    path_var: OsString,
+    endpoint: McpEndpoint,
+    cwd: PathBuf,
+}
+
+impl CliEnv {
+    /// The checks every spawn adapter of `bootstrap.ts` makes before it spawns: the CLI found
+    /// and new enough (else its install hint), the MCP server running, and the vault's agent
+    /// folder in place.
+    async fn prepare(
+        &self,
+        detector: &Detector,
+        cli: Cli,
+        vault_id: &str,
+    ) -> Result<Prepared, String> {
+        let path_var = match &self.config.path {
+            Some(path) => path.clone(),
+            None => login_shell::cli_path().await,
+        };
+        let status = detector.detect(path_var.clone()).await;
+        let Some(program) = status.usable().map(Path::to_path_buf) else {
+            return Err(cli.install_hint.to_owned());
+        };
+        let Some(endpoint) = self.mcp.endpoint() else {
+            return Err(MCP_NOT_RUNNING.to_owned());
+        };
+        let cwd = agent_workdir(&self.config.workdirs, vault_id);
+        tokio::fs::create_dir_all(&cwd)
+            .await
+            .map_err(|error| format!("{} failed to start: {error}", cli.label))?;
+        Ok(Prepared {
+            program,
+            path_var,
+            endpoint,
+            cwd,
+        })
     }
 }
 
@@ -50,19 +94,24 @@ pub fn agent_workdir(workdirs: &Path, vault_id: &str) -> PathBuf {
     workdirs.join(vault_dir_name(vault_id))
 }
 
-/// `createAgentBackendRegistry`: Claude Code; Codex, Antigravity and the local engine join in
-/// the next stages, and are unknown until then.
+/// `createAgentBackendRegistry`: Claude Code and Codex; Antigravity and the local engine join
+/// in the next stages, and are unknown until then.
 pub struct CliBackends {
     claude: Arc<ClaudeBackend>,
+    codex: Arc<CodexBackend>,
 }
 
 impl CliBackends {
     pub fn new(config: CliConfig, mcp: Arc<dyn McpEndpoints>) -> Self {
+        let env = Arc::new(CliEnv { config, mcp });
         Self {
             claude: Arc::new(ClaudeBackend {
-                config,
-                mcp,
+                env: Arc::clone(&env),
                 detector: Detector::new(CLAUDE),
+            }),
+            codex: Arc::new(CodexBackend {
+                env,
+                detector: Detector::new(CODEX),
             }),
         }
     }
@@ -72,34 +121,31 @@ impl ChatBackends for CliBackends {
     fn get(&self, backend: AgentBackendId) -> Option<Arc<dyn ChatBackend>> {
         match backend {
             AgentBackendId::ClaudeCli => Some(Arc::clone(&self.claude) as Arc<dyn ChatBackend>),
-            AgentBackendId::CodexCli
-            | AgentBackendId::AntigravityCli
-            | AgentBackendId::LocalOpenaiCompatible => None,
+            AgentBackendId::CodexCli => Some(Arc::clone(&self.codex) as Arc<dyn ChatBackend>),
+            AgentBackendId::AntigravityCli | AgentBackendId::LocalOpenaiCompatible => None,
         }
     }
 }
 
 /// `ClaudeCliBackend` with the `spawnClaudeAdapter` of `bootstrap.ts:118-173`.
 struct ClaudeBackend {
-    config: CliConfig,
-    mcp: Arc<dyn McpEndpoints>,
+    env: Arc<CliEnv>,
     detector: Detector,
 }
 
 #[async_trait::async_trait]
 impl ChatBackend for ClaudeBackend {
     async fn run_turn(&self, run: BackendRun) -> Result<BackendEvents, String> {
-        let path_var = self.config.path_var();
-        let status = self.detector.detect(path_var.clone()).await;
-        let Some(program) = status.usable().map(Path::to_path_buf) else {
-            return Err(CLAUDE.install_hint.to_owned());
-        };
-        let Some(endpoint) = self.mcp.endpoint() else {
-            return Err(MCP_NOT_RUNNING.to_owned());
-        };
+        let Prepared {
+            program,
+            path_var,
+            endpoint,
+            cwd,
+        } = self
+            .env
+            .prepare(&self.detector, CLAUDE, &run.vault_id)
+            .await?;
         let failed = |error: std::io::Error| format!("{} failed to start: {error}", CLAUDE.label);
-        let cwd = agent_workdir(&self.config.workdirs, &run.vault_id);
-        tokio::fs::create_dir_all(&cwd).await.map_err(failed)?;
         // Per turn, because the config holds the bearer token (`spawn.ts:42-45`). The folder is
         // private to the user and removed once the CLI is gone.
         let scratch = tempfile::Builder::new()

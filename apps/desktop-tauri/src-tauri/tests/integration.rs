@@ -14,6 +14,8 @@ mod acl;
 mod agent_backends;
 #[path = "agent_chat.rs"]
 mod agent_chat;
+#[path = "agent_codex.rs"]
+mod agent_codex;
 #[path = "agent_local_provider.rs"]
 mod agent_local_provider;
 #[path = "agent_mcp.rs"]
