@@ -55,6 +55,7 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
         if SimulatedRefreshLaunch.isOn { SimulatedRefreshLaunch.start() }
         #endif
         TelemetryLaunch.start()
+        application.shortcutItems = HomeScreenQuickActions.items
         // No vault is open yet, signed in or out: a clear that failed runs again.
         WidgetSnapshots.retryFailedClear()
         // One-time hints (the Notes "+" hold). A failure only means no tips.
@@ -74,6 +75,18 @@ final class MemryAppDelegate: NSObject, UIApplicationDelegate {
             Log.core.error("tips could not be configured")
         }
         return true
+    }
+
+    /// Puts `MemrySceneDelegate` on the window scene, which receives the Home
+    /// Screen quick actions.
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = MemrySceneDelegate.self
+        return configuration
     }
 }
 
