@@ -12,7 +12,7 @@
 //
 // The exact calendar viewState (focusDate + focusCalendarEventId) is asserted in the
 // `open-linked-item` unit test; here we only check the navigation happens.
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 import { createNote } from '../../harness/notes'
@@ -172,6 +172,29 @@ test.describe('Project hub E2E', () => {
     // A linked event leaves the hub for the Calendar.
     await page.getByRole('tab', { name: /events/i }).click()
     await page.getByRole('button', { name: new RegExp(`open event ${eventTitle}`, 'i') }).click()
-    await expect(page.getByRole('heading', { name: /calendar/i }).first()).toBeVisible()
+    try {
+      await expect(page.getByRole('heading', { name: /calendar/i }).first()).toBeVisible()
+    } catch (error) {
+      // DIAGNOSTIC (temporary): what the page shows when the Calendar heading is missing.
+      mkdirSync('test-results/e2e', { recursive: true })
+      await page.screenshot({ path: `test-results/e2e/project-hub-${process.platform}.png` })
+      const state = await page.evaluate(() => ({
+        headings: Array.from(document.querySelectorAll('h1,h2,h3,[role="heading"]')).map(
+          (node) => node.textContent
+        ),
+        tabs: Array.from(document.querySelectorAll('[role="tab"]')).map((node) => [
+          node.textContent,
+          node.getAttribute('aria-selected')
+        ]),
+        dialogs: document.querySelectorAll('[role="dialog"]').length,
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        now: new Date().toString()
+      }))
+      writeFileSync(
+        `test-results/e2e/project-hub-${process.platform}.json`,
+        JSON.stringify(state, null, 2)
+      )
+      throw error
+    }
   })
 })
