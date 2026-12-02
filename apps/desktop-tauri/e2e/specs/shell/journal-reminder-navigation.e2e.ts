@@ -12,6 +12,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { browser } from '@wdio/globals'
+
 import { navigateTo, waitForAppReady } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { invokeTest } from '../../harness/invoke-test'
@@ -23,6 +25,14 @@ interface ReminderRow {
   targetType: string
   targetId: string
 }
+
+interface ElementKeys {
+  findElement(using: 'css selector', value: string): Promise<Record<string, string>>
+  elementSendKeys(elementId: string, text: string): Promise<void>
+}
+
+/** The day's editor once its day has loaded: the one shown while it loads takes no input. */
+const DAY_EDITOR = '.bn-editor[contenteditable="true"]'
 
 test.describe('journal reminder navigation', () => {
   test('a due journal reminder opens its own date, not today', async ({
@@ -82,10 +92,14 @@ test.describe('journal reminder navigation', () => {
         .getByRole('button', { name: targetMonth, exact: true })
     ).toBeVisible({ timeout: 15_000 })
 
-    const editor = page.locator('.bn-container [contenteditable="true"]').first()
+    // Electron clicks the editor and types. WebKit's driver sends key actions to no editable
+    // element, so the keys go to the loaded day's editor itself (WebDriver Element Send Keys),
+    // as `specs/notes/journal.e2e.ts` types into a day.
+    const editor = page.locator(DAY_EDITOR).first()
     await editor.waitFor({ state: 'visible', timeout: 15_000 })
-    await editor.click()
-    await page.keyboard.type('Reminder navigation landed here.')
+    const driver = browser as unknown as ElementKeys
+    const element = await driver.findElement('css selector', DAY_EDITOR)
+    await driver.elementSendKeys(Object.values(element)[0], 'Reminder navigation landed here.')
 
     const read = (date: string): string => {
       const file = join(testVaultPath, 'journal', `${date}.md`)

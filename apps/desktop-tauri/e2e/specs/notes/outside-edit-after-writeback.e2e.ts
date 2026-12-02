@@ -20,13 +20,19 @@ async function noteFilePath(page: Page, vaultPath: string, noteId: string): Prom
   return join(vaultPath, notePath)
 }
 
+// Electron clicks the editor's top-left corner, presses End and types. WebKit's driver sends key
+// actions to no editable element, and a click in the editor's padding places no caret there, so
+// the caret goes to the end of the first block through the editor and the text goes in as
+// `note-outside-edit.e2e.ts` types (`insertText`).
 async function typeAtEndOfFirstLine(page: Page, text: string): Promise<void> {
-  await page
-    .locator(SELECTORS.noteEditor)
-    .first()
-    .click({ position: { x: 2, y: 10 } })
-  await page.keyboard.press('End')
-  await page.keyboard.type(text)
+  await page.locator(SELECTORS.noteEditor).first().click()
+  await page.evaluate(() => {
+    const editor = (window as unknown as { __memryActiveEditor?: any }).__memryActiveEditor
+    if (!editor) throw new Error('window.__memryActiveEditor not exposed')
+    editor.focus()
+    editor.setTextCursorPosition(editor.document[0].id, 'end')
+  })
+  await page.keyboard.insertText(text)
 }
 
 test.describe('outside edit right after a write-back (#5605)', () => {
