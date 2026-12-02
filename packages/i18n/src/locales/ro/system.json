@@ -136,6 +136,9 @@
       "title": "Datele tale sunt în această versiune",
       "body": "Notițele, setările și conectarea ta sunt acum în această versiune MemryNote. Datele aplicației anterioare rămân neatinse în {path}."
     },
+    "completedKept": {
+      "body": "Notițele, setările și conectarea ta sunt acum în această versiune MemryNote. Datele aplicației anterioare rămân neatinse în {path}.\n\n{count, plural, one {Acest seif păstrează copia mutată mai devreme, pentru că MemryNote l-a deschis deja:} few {Aceste seifuri păstrează copia mutată mai devreme, pentru că MemryNote le-a deschis deja:} other {Aceste seifuri păstrează copia mutată mai devreme, pentru că MemryNote le-a deschis deja:}}\n{vaults}\n\nModificările făcute după aceea în aplicația MemryNote anterioară nu au fost mutate. Sunt încă acolo: fă-le din nou în MemryNote."
+    },
     "notice": {
       "title": "Modificări făcute în aplicația anterioară",
       "body": "Un seif a fost modificat în aplicația MemryNote anterioară după ce a fost mutat în această versiune. Acele modificări nu sunt aici: rămân în datele aplicației anterioare, în {path}. Modificările sincronizate sosesc prin sincronizare."

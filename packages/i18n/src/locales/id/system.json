@@ -136,6 +136,9 @@
       "title": "Data Anda kini ada di versi ini",
       "body": "Catatan, pengaturan, dan info masuk Anda kini ada di versi MemryNote ini. Data aplikasi sebelumnya tetap utuh di {path}."
     },
+    "completedKept": {
+      "body": "Catatan, pengaturan, dan info masuk Anda kini ada di versi MemryNote ini. Data aplikasi sebelumnya tetap utuh di {path}.\n\n{count, plural, other {Brankas berikut menyimpan salinan yang dipindahkan sebelumnya, karena MemryNote sudah membukanya:}}\n{vaults}\n\nPerubahan yang dibuat setelah itu di aplikasi MemryNote sebelumnya tidak dipindahkan. Perubahan itu masih ada di sana: buat lagi di MemryNote."
+    },
     "notice": {
       "title": "Perubahan di aplikasi sebelumnya",
       "body": "Sebuah brankas berubah di aplikasi MemryNote sebelumnya setelah dipindahkan ke versi ini. Perubahan itu tidak ada di sini: perubahan tersebut tetap di data aplikasi sebelumnya di {path}. Perubahan yang sudah disinkronkan tiba melalui sinkronisasi."

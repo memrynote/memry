@@ -136,6 +136,9 @@
       "title": "Verileriniz bu sürüme taşındı",
       "body": "Notlarınız, ayarlarınız ve oturumunuz artık MemryNote'un bu sürümünde. Önceki uygulamanın verileri {path} konumunda olduğu gibi duruyor."
     },
+    "completedKept": {
+      "body": "Notlarınız, ayarlarınız ve oturumunuz artık MemryNote'un bu sürümünde. Önceki uygulamanın verileri {path} konumunda olduğu gibi duruyor.\n\n{count, plural, one {Bu kasa, MemryNote onu zaten açtığı için daha önce taşınan kopyayı koruyor:} other {Bu kasalar, MemryNote onları zaten açtığı için daha önce taşınan kopyayı koruyor:}}\n{vaults}\n\nBundan sonra önceki MemryNote uygulamasında yapılan değişiklikler taşınmadı. Hâlâ orada duruyorlar: bunları MemryNote'ta yeniden yapın."
+    },
     "notice": {
       "title": "Önceki uygulamada yapılan değişiklikler",
       "body": "Bir kasa, bu sürüme taşındıktan sonra önceki MemryNote uygulamasında değişti. Bu değişiklikler burada yok: önceki uygulamanın {path} konumundaki verilerinde duruyor. Eşitlenmiş değişiklikler eşitleme ile gelir."
