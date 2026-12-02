@@ -19,7 +19,7 @@ use super::blocks::parse_chunk;
 use super::comment_nodes::has_token;
 use super::prepare::fence_line;
 use super::roundtrip::serialize;
-use super::{SeedBlock, SeedInline, SeedKind, Unsupported};
+use super::{SeedBlock, SeedInline, SeedKind, SeedStyle, Unsupported};
 
 /// A claimed run: its block and the index of the first line after it.
 pub(super) type Claim = (SeedBlock, usize);
@@ -189,6 +189,7 @@ fn resolve_callout(run: &CalloutRun) -> Result<Option<SeedBlock>, Unsupported> {
         kind,
         content: own,
         children,
+        style: SeedStyle::default(),
     }))
 }
 
@@ -323,6 +324,7 @@ pub(super) fn quote_at(lines: &[&str], start: usize) -> Result<Option<Claim>, Un
             kind: SeedKind::Quote,
             content,
             children,
+            style: SeedStyle::default(),
         },
         run.end,
     )))

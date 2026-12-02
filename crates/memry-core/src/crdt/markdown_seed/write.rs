@@ -160,11 +160,11 @@ fn write_block(txn: &mut TransactionMut, container: &XmlElementRef, block: &Seed
     let name = kind_name(&block.kind);
     let element = container.push_back(txn, XmlElementPrelim::empty(name));
     for prop in node_shapes::defaults_for(name).unwrap_or_default() {
-        element.insert_attribute(
-            txn,
-            prop.name,
-            prop_value(&block.kind, prop.name, &prop.value),
-        );
+        let value = match block.style.prop(prop.name) {
+            Some(set) => text(set),
+            None => prop_value(&block.kind, prop.name, &prop.value),
+        };
+        element.insert_attribute(txn, prop.name, value);
     }
 
     if matches!(block.kind, SeedKind::CodeBlock { .. } | SeedKind::Diagram) {

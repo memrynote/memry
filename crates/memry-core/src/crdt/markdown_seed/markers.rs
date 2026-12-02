@@ -1,7 +1,9 @@
 //! `parseContentWithMarkers` (`blocknote-converter.ts`): the lines of one
 //! content piece, read one at a time. A line that opens a construct desktop
 //! claims outside BlockNote's parser becomes its block; the lines between go
-//! to the parser in one run ([`super::blocks::parse_chunk`]).
+//! to the parser in one run ([`super::blocks::parse_chunk`]). A colour or
+//! alignment marker line sets props on the next block either path writes
+//! ([`super::sidecars`]).
 
 use std::borrow::Cow;
 
@@ -14,7 +16,8 @@ use super::comment_nodes::source_lines;
 use super::comments::encode;
 use super::media::{marker_line, unreadable_file_marker, with_marker_images};
 use super::prepare::fence_line;
-use super::{SeedBlock, SeedFallback, Unsupported};
+use super::sidecars::{SeedStyle, style_line};
+use super::{SeedBlock, SeedFallback, SeedKind, Unsupported};
 
 pub(super) fn parse_content(
     text: &str,
@@ -24,14 +27,7 @@ pub(super) fn parse_content(
     let mut buffer: Vec<Cow<str>> = Vec::new();
     let mut fence = FenceTracker::default();
     let mut above = Above::default();
-    let flush = |buffer: &mut Vec<Cow<str>>,
-                 out: &mut Vec<SeedBlock>,
-                 fallbacks: &mut Vec<SeedFallback>| {
-        if !buffer.is_empty() {
-            parse_buffer(&buffer.join("\n"), out, fallbacks);
-            buffer.clear();
-        }
-    };
+    let mut pending = Pending::default();
     let lines: Vec<&str> = text.split('\n').collect();
     let mut index = 0;
     while index < lines.len() {
@@ -45,8 +41,16 @@ pub(super) fn parse_content(
             index += 1;
             continue;
         }
+        if !inside_fence && let Some(style) = style_line(js_trim(line)) {
+            flush(&mut buffer, out, fallbacks, &mut pending);
+            pending.push(js_trim(line), style);
+            index += 1;
+            continue;
+        }
         if !inside_fence {
-            let at_paragraph_start = index == 0 || js_trim(lines[index - 1]).is_empty();
+            let at_paragraph_start = index == 0
+                || js_trim(lines[index - 1]).is_empty()
+                || (buffer.is_empty() && !pending.lines.is_empty());
             // A claim also stands where BlockNote opens a block of its own
             // (`block_starts`): the canonical form's blank line makes a
             // paragraph start of it on the next seed. A bare `[!info]` still
@@ -55,11 +59,26 @@ pub(super) fn parse_content(
                 at_paragraph_start || opens_block(&lines, index, index - buffer.len(), &above);
             let claimed = claim_at(&lines, index, at_paragraph_start, at_block_start);
             if !matches!(claimed, Ok(None)) {
-                flush(&mut buffer, out, fallbacks);
+                flush(&mut buffer, out, fallbacks, &mut pending);
             }
             match claimed {
                 Ok(Some((block, end))) => {
+                    let start = out.len();
+                    // A marker line's block is no claim: it drops the marker
+                    // lines above it.
+                    let marker_block = matches!(
+                        block.kind,
+                        SeedKind::File(_)
+                            | SeedKind::YoutubeEmbed { .. }
+                            | SeedKind::Bookmark { .. }
+                            | SeedKind::Whiteboard { .. }
+                    );
                     out.push(block);
+                    if marker_block {
+                        pending = Pending::default();
+                    } else {
+                        pending.apply(out, start, false, fallbacks);
+                    }
                     for consumed in &lines[index + 1..end] {
                         fence.consume(consumed);
                     }
@@ -72,11 +91,13 @@ pub(super) fn parse_content(
                         .iter()
                         .flat_map(|line| source_lines(line))
                         .collect();
+                    let start = out.len();
                     out.extend(kept.iter().map(|line| SeedBlock::literal(line)));
                     fallbacks.push(SeedFallback {
                         reason,
                         lines: kept,
                     });
+                    pending.apply(out, start, true, fallbacks);
                     for consumed in &lines[index + 1..end] {
                         fence.consume(consumed);
                     }
@@ -89,7 +110,69 @@ pub(super) fn parse_content(
         buffer.push(Cow::Borrowed(line));
         index += 1;
     }
-    flush(&mut buffer, out, fallbacks);
+    flush(&mut buffer, out, fallbacks, &mut pending);
+}
+
+/// `flushBuffer`: the buffer's blocks, the pending marker lines set on the
+/// first of them.
+fn flush(
+    buffer: &mut Vec<Cow<str>>,
+    out: &mut Vec<SeedBlock>,
+    fallbacks: &mut Vec<SeedFallback>,
+    pending: &mut Pending,
+) {
+    if buffer.is_empty() {
+        return;
+    }
+    let (start, kept_before) = (out.len(), fallbacks.len());
+    parse_buffer(&buffer.join("\n"), out, fallbacks);
+    buffer.clear();
+    let kept_literal = fallbacks.len() > kept_before;
+    pending.apply(out, start, kept_literal, fallbacks);
+}
+
+/// The marker lines read since the last block (`pending` of
+/// `parseContentWithMarkers`).
+#[derive(Default)]
+struct Pending {
+    style: SeedStyle,
+    lines: Vec<String>,
+}
+
+impl Pending {
+    fn push(&mut self, line: &str, style: SeedStyle) {
+        self.style.merge(style);
+        self.lines.push(line.to_owned());
+    }
+
+    /// `applyPending` on the first block written from `start` on. With no
+    /// block there the lines are dropped, as desktop drops them. When the
+    /// write kept lines as literal text, the block they belong to may be one
+    /// of those, so the marker lines stay literal text above them.
+    fn apply(
+        &mut self,
+        out: &mut Vec<SeedBlock>,
+        start: usize,
+        kept_literal: bool,
+        fallbacks: &mut Vec<SeedFallback>,
+    ) {
+        let Pending { style, lines } = std::mem::take(self);
+        if lines.is_empty() || start >= out.len() {
+            return;
+        }
+        if kept_literal {
+            out.splice(
+                start..start,
+                lines.iter().map(|line| SeedBlock::literal(line)),
+            );
+            fallbacks.push(SeedFallback {
+                reason: "marker line above a block kept as text",
+                lines,
+            });
+        } else {
+            out[start].style.merge(style);
+        }
+    }
 }
 
 /// One unclaimed buffer: the parser's blocks, with each image that is a marker

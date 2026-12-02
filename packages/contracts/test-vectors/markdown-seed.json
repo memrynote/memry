@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 238
+    "caseCount": 243
   },
   "cases": [
     {
@@ -1439,6 +1439,36 @@
       "pins": "a run of backticks with no closer of its length retries from each later backtick against the shorter run left, as the parser does, so a comment the span reaches is the span's own bytes; a run that opens a fence line pairs only with its own length; an empty-label link outside such a span is a node, and its brackets make no row unsafe for the span's blanks",
       "markdown": "a``%%x%%b`c\n\na``%%x%%b`c`\n\n\\``%%x%%`\n\n| a |\n|---|\n| a``%%x%%b`c |\n| ``x ` |\n| ``x ` y |\n| ```x  y` |\n| [](u) `x  y` |\n| [](u)``` x  y` |\n| \\```[](u)\\`[](u)\\` |\n\n```%% a`\n`%%\nc\n```",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a`\"\n3 text \"%%x%%b\" code={}\n3 text \"c\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a`\"\n3 text \"%%x%%b\" code={}\n3 text \"c`\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\"\n3 text \"%%x%%\" code={}\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a`\"\n6 text \"%%x%%b\" code={}\n6 text \"c\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"`\"\n6 text \"x \" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"`\"\n6 text \"x \" code={}\n6 text \" y\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"``\"\n6 text \"x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element htmlComment source=\"[](u)\"\n6 text \" \"\n6 text \"x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element htmlComment source=\"[](u)\"\n6 text \"``\"\n6 text \" x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"``\"\n6 text \"[](u)\\\\\" code={}\n6 element htmlComment source=\"[](u)\"\n6 text \"`\"\n1 element blockContainer\n2 element codeBlock language=\"%% a`\"\n3 text \"`%%\\nc\""
+    },
+    {
+      "name": "sidecar: a template of coloured headings",
+      "pins": "each heading takes the text colour of the marker above it, and the markers leave no text",
+      "markdown": "<!-- colors:{\"textColor\":\"orange\"} -->\n# Daily\n<!-- colors:{\"textColor\":\"orange\"} -->\n## Today's Meeting Notes\n\n\n\n<!-- colors:{\"textColor\":\"orange\"} -->\n## Notes",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"orange\"\n3 text \"Daily\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"orange\"\n3 text \"Today's Meeting Notes\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"orange\"\n3 text \"Notes\""
+    },
+    {
+      "name": "sidecar: colours and an alignment stacked above a paragraph",
+      "pins": "both markers set the paragraph under them, and the paragraph after it keeps the defaults",
+      "markdown": "<!-- colors:{\"textColor\":\"red\",\"backgroundColor\":\"blue\"} -->\n<!-- align:center -->\ntext\n\nplain",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"blue\" textAlignment=\"center\" textColor=\"red\"\n3 text \"text\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"plain\""
+    },
+    {
+      "name": "sidecar: a marker above a list, a blank line and a code block",
+      "pins": "only the first item takes the colour, a blank line under a marker keeps it on the next block, and a code block, which declares no alignment, drops it",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n- a\n- b\n\n<!-- colors:{\"backgroundColor\":\"gray\"} -->\n\npara\n\n<!-- align:right -->\n```\ncode\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"a\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"gray\" textAlignment=\"left\" textColor=\"default\"\n3 text \"para\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"code\""
+    },
+    {
+      "name": "sidecar: a marker above a callout, a math block and a bare callout",
+      "pins": "a claimed callout and math block take the marker, and a bare callout under a marker is read at a paragraph start",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n> [!tip]\n> body\n\n<!-- align:center -->\n$$\nx\n$$\n\n<!-- colors:{\"textColor\":\"blue\"} -->\n[!info]\nbody text",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"red\" type=\"tip\"\n3 text \"body\"\n1 element blockContainer\n2 element mathBlock latex=\"x\"\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"blue\" type=\"info\"\n3 text \"body text\""
+    },
+    {
+      "name": "sidecar: a marker above a file marker and at the end",
+      "pins": "a file marker line drops the marker above it, the paragraph after it keeps the defaults, and a marker with no block after it is dropped",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- file:{\"url\":\"memry-file://x.pdf\",\"name\":\"x.pdf\",\"size\":3,\"mimeType\":\"application/pdf\"} -->\nafter\n<!-- colors:{\"textColor\":\"red\"} -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element file align=\"left\" display=\"embed\" height=0 mimeType=\"application/pdf\" name=\"x.pdf\" size=3 url=\"memry-file://x.pdf\" width=0\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
     }
   ]
 }

@@ -1,0 +1,81 @@
+//! Sidecar marker lines (`shared/src/block-markers.ts` `parseSidecarMarkerLine`):
+//! a whole line that sets props on the block after it. The seed builds the two
+//! that set a block's own props, the colours (`<!-- colors:{…} -->`,
+//! `shared/src/block-colors.ts` `BLOCK_COLORS_LINE_REGEX`) and the text
+//! alignment (`<!-- align:… -->`, `BLOCK_ALIGN_LINE_REGEX`). A table colour,
+//! alignment or layout marker and a link-card marker stay lines of their block,
+//! which sends it to the fallback.
+
+use serde_json::Value;
+
+/// The props marker lines set on one block. `None` keeps the block type's
+/// default, and a block type that declares no such prop drops it, as
+/// ProseMirror drops an attribute its node does not declare.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SeedStyle {
+    pub text_color: Option<String>,
+    pub background_color: Option<String>,
+    pub text_alignment: Option<String>,
+}
+
+impl SeedStyle {
+    /// `{ ...block.props, ...patch }`: each prop `patch` sets wins.
+    pub(super) fn merge(&mut self, patch: SeedStyle) {
+        for (prop, set) in [
+            (&mut self.text_color, patch.text_color),
+            (&mut self.background_color, patch.background_color),
+            (&mut self.text_alignment, patch.text_alignment),
+        ] {
+            if set.is_some() {
+                *prop = set;
+            }
+        }
+    }
+
+    /// The value the block's prop `name` takes, when a marker set it.
+    pub(super) fn prop(&self, name: &str) -> Option<&str> {
+        match name {
+            "textColor" => self.text_color.as_deref(),
+            "backgroundColor" => self.background_color.as_deref(),
+            "textAlignment" => self.text_alignment.as_deref(),
+            _ => None,
+        }
+    }
+}
+
+/// The props `trimmed` sets on the block after it, or `None` when it is no
+/// marker this seed builds. A colours marker whose JSON holds anything but
+/// string `textColor` and `backgroundColor` values is `None`: desktop spreads
+/// the whole object into the props, and this port does not decide what the
+/// editor makes of another key or value.
+pub(super) fn style_line(trimmed: &str) -> Option<SeedStyle> {
+    if let Some(alignment) = trimmed
+        .strip_prefix("<!-- align:")
+        .and_then(|rest| rest.strip_suffix(" -->"))
+    {
+        return matches!(alignment, "center" | "right" | "justify").then(|| SeedStyle {
+            text_alignment: Some(alignment.to_owned()),
+            ..SeedStyle::default()
+        });
+    }
+    let json = trimmed.strip_prefix("<!-- colors:")?.strip_suffix(" -->")?;
+    // `(\{[^}]*\})`: one object holding no other `}`.
+    if !json.starts_with('{') || json.find('}') != Some(json.len() - 1) {
+        return None;
+    }
+    let Ok(Value::Object(colors)) = serde_json::from_str::<Value>(json) else {
+        return None;
+    };
+    let mut style = SeedStyle::default();
+    for (key, value) in colors {
+        let Value::String(value) = value else {
+            return None;
+        };
+        match key.as_str() {
+            "textColor" => style.text_color = Some(value),
+            "backgroundColor" => style.background_color = Some(value),
+            _ => return None,
+        }
+    }
+    Some(style)
+}

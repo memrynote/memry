@@ -258,6 +258,39 @@ fn unsupported_constructs_keep_their_text_as_literal_paragraphs() {
     assert_eq!(texts, ["<div>html</div>", "after"]);
 }
 
+/// A colour marker holding another key or a value that is not a string is no
+/// marker the seed builds, and a marker above a block kept as literal text
+/// stays a literal line above it: neither loses the marker's bytes.
+#[test]
+fn a_marker_the_seed_cannot_set_stays_a_literal_line() {
+    for (markdown, kept) in [
+        (
+            "<!-- colors:{\"textColor\":\"red\",\"x\":\"y\"} -->\n# H",
+            vec!["<!-- colors:{\"textColor\":\"red\",\"x\":\"y\"} -->", "# H"],
+        ),
+        (
+            "<!-- colors:{\"textColor\":1} -->\n# H",
+            vec!["<!-- colors:{\"textColor\":1} -->", "# H"],
+        ),
+        (
+            "<!-- align:center -->\n<b>Ctrl</b> raw",
+            vec!["<!-- align:center -->", "<b>Ctrl</b> raw"],
+        ),
+    ] {
+        let planned = plan(markdown);
+        assert!(!planned.fallbacks.is_empty(), "{markdown}");
+        let texts: Vec<&str> = planned
+            .blocks
+            .iter()
+            .map(|block| match block.content.as_slice() {
+                [SeedInline::Text { text, .. }] => text.as_str(),
+                other => panic!("{markdown}: not one literal run: {other:?}"),
+            })
+            .collect();
+        assert_eq!(texts, kept, "{markdown}");
+    }
+}
+
 /// An older build writes a colour or underline run that ends in a backslash with
 /// the backslash before the closing tag (`<span style="color:red">C:\</span>`),
 /// and reads the tag as the run's close. Desktop reads those bytes that way on a

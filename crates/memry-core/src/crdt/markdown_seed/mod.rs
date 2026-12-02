@@ -33,6 +33,8 @@
 //! is a link with no label (`[](u)`), written back as it was. A `((date:…))`
 //! or `((mention:…))` token in an unstyled run becomes its `dateMention` or
 //! `linkMention` node, as desktop's seed promotes it (§12.1.1.1, [`mentions`]).
+//! A colour or alignment marker line above a block (`<!-- colors:{…} -->`,
+//! `<!-- align:… -->`) is that block's props ([`sidecars`]).
 //! Wiki links, tags and `{{…}}` tokens stay plain text, which is what
 //! desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
@@ -40,7 +42,7 @@
 //! keeps them ([`raw_html`]).
 //!
 //! **Fallback**: a construct outside that set (a tag the editor handles, such as
-//! `<b>` or `<a>`, `<!--` comments, an image in a list or a quote, a video beside
+//! `<b>` or `<a>`, other `<!--` comments and marker lines, an image in a list or a quote, a video beside
 //! text, a token whose node this port cannot decide, a task block or
 //! plain-checkbox marker, a quote or callout holding a
 //! list or a nested quote, a callout of a user-defined type or with a body
@@ -92,6 +94,7 @@ mod roundtrip;
 mod run_writer;
 mod runs;
 mod shapes;
+mod sidecars;
 mod table;
 mod toggles;
 mod tokens;
@@ -103,6 +106,7 @@ use yrs::{ReadTxn as _, XmlFragment as _};
 use nesting::{MAX_NESTING, TOO_DEEP};
 
 pub(crate) use links::destination as link_destination;
+pub use sidecars::SeedStyle;
 
 use crate::crdt::errors::CrdtError;
 use crate::crdt::inline_tokens::InlineToken;
@@ -115,6 +119,8 @@ pub struct SeedBlock {
     /// Inline content. A code block holds one unmarked text with its newlines.
     pub content: Vec<SeedInline>,
     pub children: Vec<SeedBlock>,
+    /// What the marker lines above the block set.
+    pub style: SeedStyle,
 }
 
 /// The block types a seed builds.
@@ -279,6 +285,7 @@ impl SeedBlock {
             kind,
             content,
             children: Vec::new(),
+            style: SeedStyle::default(),
         }
     }
 
@@ -385,6 +392,7 @@ fn parse_masked(
                     kind: SeedKind::Toggle { open },
                     content: first.map(|block| block.content).unwrap_or_default(),
                     children,
+                    style: SeedStyle::default(),
                 });
             }
             toggles::Segment::Gap(count) => {
