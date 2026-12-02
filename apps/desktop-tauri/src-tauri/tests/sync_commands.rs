@@ -3,6 +3,9 @@
 //! Sync Now and pause commands answer from the supervisor the session runs, or as Electron
 //! answers with no engine when none runs.
 
+#[path = "sync_commands/note_files.rs"]
+mod note_files;
+
 use std::sync::Arc;
 
 use crate::support::{Mocked, WAIT};
@@ -48,6 +51,7 @@ fn mocked_over(files: &[(&str, &str)], identity_lost: bool) -> Mocked {
     let commands = tauri_specta::Builder::new()
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         .commands(collect_commands![
+            memry_tauri::commands::sync::sync_download_note_files::<MockRuntime>,
             memry_tauri::commands::sync::sync_get_history::<MockRuntime>,
             memry_tauri::commands::sync::sync_get_large_notes::<MockRuntime>,
             memry_tauri::commands::sync::sync_get_note_sync_state::<MockRuntime>,

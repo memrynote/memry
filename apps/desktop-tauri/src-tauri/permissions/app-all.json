@@ -427,6 +427,7 @@
           "sync_approve_linking",
           "sync_complete_linking_qr",
           "sync_confirm_recovery_phrase",
+          "sync_download_note_files",
           "sync_finalize_vault_choice",
           "sync_generate_linking_qr",
           "sync_get_devices",
