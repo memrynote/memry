@@ -136,6 +136,9 @@
       "title": "Data anda kini dalam versi ini",
       "body": "Nota, tetapan dan log masuk anda kini berada dalam versi MemryNote ini. Data apl sebelumnya kekal tidak disentuh di {path}."
     },
+    "completedKept": {
+      "body": "Nota, tetapan dan log masuk anda kini berada dalam versi MemryNote ini. Data apl sebelumnya kekal tidak disentuh di {path}.\n\n{count, plural, other {Bilik kebal berikut menyimpan salinan yang dipindahkan sebelum ini, kerana MemryNote sudah membukanya:}}\n{vaults}\n\nPerubahan yang dibuat selepas itu dalam apl MemryNote sebelumnya tidak dipindahkan. Ia masih ada di sana: buat semula dalam MemryNote."
+    },
     "notice": {
       "title": "Perubahan dalam apl sebelumnya",
       "body": "Sebuah bilik kebal berubah dalam apl MemryNote sebelumnya selepas dipindahkan ke versi ini. Perubahan itu tiada di sini: ia kekal dalam data apl sebelumnya di {path}. Perubahan yang telah disegerakkan tiba melalui penyegerakan."

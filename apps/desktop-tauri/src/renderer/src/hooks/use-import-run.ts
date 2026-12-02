@@ -71,7 +71,7 @@ export function useImportRun(): UseImportRun {
       setError(null)
       setIsPreviewing(true)
       try {
-        const res = await window.api.import.preview({ importId: id, importerId, sourcePaths })
+        const res = await importService.preview({ importId: id, importerId, sourcePaths })
         if (res.success) setPreview(res.preview)
         else setError(res.error ?? previewFailed())
       } catch (err) {

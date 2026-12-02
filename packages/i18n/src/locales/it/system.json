@@ -136,6 +136,9 @@
       "title": "I tuoi dati sono in questa versione",
       "body": "Le tue note, le impostazioni e l'accesso ora si trovano in questa versione di MemryNote. I dati della precedente app restano intatti in {path}."
     },
+    "completedKept": {
+      "body": "Le tue note, le impostazioni e l'accesso ora si trovano in questa versione di MemryNote. I dati della precedente app restano intatti in {path}.\n\n{count, plural, one {Questo vault mantiene la copia trasferita in precedenza, perché MemryNote l'ha già aperto:} many {Questi vault mantengono la copia trasferita in precedenza, perché MemryNote li ha già aperti:} other {Questi vault mantengono la copia trasferita in precedenza, perché MemryNote li ha già aperti:}}\n{vaults}\n\nLe modifiche fatte in seguito nella precedente app MemryNote non sono state trasferite. Sono ancora lì: rifalle in MemryNote."
+    },
     "notice": {
       "title": "Modifiche fatte nella precedente app",
       "body": "Un vault è stato modificato nella precedente app MemryNote dopo il trasferimento in questa versione. Quelle modifiche non sono qui: restano nei dati della precedente app, in {path}. Le modifiche sincronizzate arrivano tramite la sincronizzazione."
