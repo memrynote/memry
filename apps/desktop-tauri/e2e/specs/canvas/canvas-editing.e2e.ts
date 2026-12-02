@@ -332,7 +332,50 @@ test.describe('Spatial canvas — in-place editing (M6)', () => {
       .toBe(true)
     // No hover on the card itself: it's pointer-events:none (the canvas beneath owns
     // hit-testing). The ↗ button is the interactive region.
+    // DEBUG(e2ecanvasb): windows-x64 never opens the tab; probe what the click hits.
+    const probe = () =>
+      page.evaluate((sel: string) => {
+        const b = document.querySelector(`${sel} [data-canvas-redirect]`) as HTMLElement | null
+        if (!b) return { none: true }
+        const r = b.getBoundingClientRect()
+        const cx = r.x + r.width / 2
+        const cy = r.y + r.height / 2
+        const top = document.elementFromPoint(cx, cy)
+        const topR = document.elementFromPoint(Math.round(cx), Math.round(cy))
+        const desc = (el: Element | null) =>
+          el ? `${el.tagName}.${String(el.className).slice(0, 60)}` : 'null'
+        return {
+          dpr: window.devicePixelRatio,
+          inner: [window.innerWidth, window.innerHeight],
+          box: [r.x, r.y, r.width, r.height],
+          top: desc(top),
+          topRounded: desc(topR),
+          tabs: Array.from(document.querySelectorAll('[role="tab"]')).map((t) => t.textContent),
+          ua: navigator.userAgent
+        }
+      }, `[data-canvas-card-entity="note:${noteId}"]`)
+    console.log('E2ECANVASB-PROBE before', JSON.stringify(await probe()))
+    await page.evaluate(() => {
+      const w = window as unknown as { __e2eClicks: string[] }
+      w.__e2eClicks = []
+      for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'])
+        window.addEventListener(
+          type,
+          (e) =>
+            w.__e2eClicks.push(
+              `${type}@${(e as MouseEvent).clientX},${(e as MouseEvent).clientY}>${(e.target as Element).tagName}.${String((e.target as Element).className).slice(0, 40)}`
+            ),
+          true
+        )
+    })
     await card.getByRole('button', { name: 'Open in tab' }).click()
+    console.log(
+      'E2ECANVASB-PROBE clicks',
+      JSON.stringify(
+        await page.evaluate(() => (window as unknown as { __e2eClicks: string[] }).__e2eClicks)
+      )
+    )
+    console.log('E2ECANVASB-PROBE after', JSON.stringify(await probe()))
     await expect(page.getByRole('tab', { name: title })).toBeVisible({ timeout: 20000 })
     // Redirect activates the note tab, so the canvas card unmounts. Return to the canvas before
     // checking that the redirect did not activate the card.
