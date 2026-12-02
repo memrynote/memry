@@ -2,8 +2,9 @@
 //! `apps/desktop/src/main/index.ts`): a frameless, always-on-top page centred on the primary
 //! display, opened by the global capture shortcut. An open window is only focused; a closed one
 //! is gone, so the next press builds a fresh page. It closes on Escape, after a capture, and
-//! 100 ms after it loses focus.
+//! 100 ms after it loses focus once shown ([`BlurRule`]).
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use tauri::webview::PageLoadEvent;
@@ -72,9 +73,11 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
         .inner_size(WIDTH, INITIAL_HEIGHT)
         .shadow(true)
         .on_page_load(|window, payload| {
-            if matches!(payload.event(), PageLoadEvent::Finished)
-                && let Err(error) = window.show().and_then(|()| window.set_focus())
-            {
+            if !matches!(payload.event(), PageLoadEvent::Finished) {
+                return;
+            }
+            blur_rule(window.app_handle(), BlurRule::shown);
+            if let Err(error) = window.show().and_then(|()| window.set_focus()) {
                 tracing::warn!(
                     scope = "QuickCapture",
                     "could not show quick capture: {error}"
@@ -84,6 +87,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
     if let Some(position) = centred(app) {
         builder = builder.position(position.x, position.y);
     }
+    blur_rule(app, BlurRule::opened);
     let window = builder.build()?;
     navigation_guard::install(app, &window);
     Ok(window)
@@ -102,12 +106,76 @@ fn centred(app: &AppHandle<Wry>) -> Option<LogicalPosition<f64>> {
     ))
 }
 
-/// The window lost focus: it closes 100 ms later, as Electron's `blur` handler does.
-pub fn on_blur(app: &AppHandle<Wry>) {
+/// When a lost focus closes the window. Electron's `blur` handler closes it 100 ms later, and its
+/// `show: false` window takes no focus before `ready-to-show`. On Windows the hidden Tauri window
+/// does: WebView2 takes focus at build and gives it up again, so a blur counts only once the page
+/// is shown. WebView2 also reports a lost and a gained focus when `set_focus` moves focus into the
+/// shown window, so a focus that comes back before the close runs cancels it.
+#[derive(Debug, Default)]
+pub struct BlurRule {
+    shown: bool,
+    /// Bumped by every event that cancels a pending close; a close runs only on its own ticket.
+    generation: u64,
+}
+
+impl BlurRule {
+    /// A new window was built: hidden, and a close still pending belongs to the window before it.
+    pub fn opened(&mut self) {
+        self.shown = false;
+        self.generation += 1;
+    }
+
+    /// The loaded page was shown.
+    pub fn shown(&mut self) {
+        self.shown = true;
+    }
+
+    /// The window gained focus: a pending close is dropped.
+    pub fn focused(&mut self) {
+        self.generation += 1;
+    }
+
+    /// The window lost focus: the ticket of the close that runs after the delay, none while hidden.
+    pub fn blurred(&mut self) -> Option<u64> {
+        if !self.shown {
+            return None;
+        }
+        self.generation += 1;
+        Some(self.generation)
+    }
+
+    /// Whether the close of `ticket` still runs: no focus and no new window came in since.
+    pub fn closes(&self, ticket: u64) -> bool {
+        self.generation == ticket
+    }
+}
+
+fn blur_rule<R: Runtime, T>(app: &AppHandle<R>, update: impl FnOnce(&mut BlurRule) -> T) -> T {
+    let rule = app.state::<Mutex<BlurRule>>();
+    let mut rule = rule.lock().unwrap_or_else(PoisonError::into_inner);
+    update(&mut rule)
+}
+
+/// The window gained or lost focus. A blur that counts closes it 100 ms later, as Electron's
+/// `blur` handler does, unless focus comes back first.
+pub fn on_focus_changed(app: &AppHandle<Wry>, focused: bool) {
+    let ticket = blur_rule(app, |rule| {
+        if focused {
+            rule.focused();
+            None
+        } else {
+            rule.blurred()
+        }
+    });
+    let Some(ticket) = ticket else {
+        return;
+    };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(BLUR_CLOSE_DELAY).await;
-        close(&app);
+        if blur_rule(&app, |rule| rule.closes(ticket)) {
+            close(&app);
+        }
     });
 }
 

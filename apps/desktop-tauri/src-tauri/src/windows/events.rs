@@ -45,16 +45,17 @@ impl WindowEvents {
 pub fn manage(app: &AppHandle<Wry>) {
     app.manage(WindowEvents::default());
     app.manage(Arc::new(BoundsPersister::default()));
+    app.manage(Mutex::new(super::quick_capture::BlurRule::default()));
 }
 
 pub fn dispatch(window: &Window<Wry>, event: &WindowEvent) {
     let app = window.app_handle();
     let is_main = window.label() == MAIN_LABEL;
     match event {
-        WindowEvent::Focused(false)
+        WindowEvent::Focused(focused)
             if WindowKind::of_label(window.label()) == Some(WindowKind::QuickCapture) =>
         {
-            super::quick_capture::on_blur(app);
+            super::quick_capture::on_focus_changed(app, *focused);
         }
         WindowEvent::Focused(focused) if is_main => {
             services::on_focus(app, *focused);
