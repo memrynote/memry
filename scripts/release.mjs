@@ -30,6 +30,7 @@ import {
   unpackPayload,
   uploadVerifiedAssets
 } from './release/finish-release.mjs'
+import { checkInstallerSizes, formatTable } from './perf/check-installer-size.mjs'
 import { setupExeName } from './release/bridge-feeds.mjs'
 import {
   assertPublishable,
@@ -472,13 +473,19 @@ function downloadPreviousFull({ outputDir, previousAssets, previousTag, target }
 
 /**
  * The last gate before upload: the exact release asset set, every bridge feed entry against the
- * staged bytes, and Authenticode on both Setups, the bridge Setup copy and every PE file of both
+ * staged bytes, every installer within the Step 41 size budget, and Authenticode on both Setups, the bridge Setup copy and every PE file of both
  * full packages. Our files must verify against the Certum chain; the third-party-signed ones keep
  * their vendor's signature and the pinned bytes.
  */
 function verifyRelease({ assetDir, metadata, workDir }) {
   const version = metadata.appVersion
-  const problems = [...releaseSetProblems(assetDir, version), ...feedProblems(assetDir, version)]
+  const sizes = checkInstallerSizes(assetDir, version, 'release')
+  console.log(formatTable(sizes.rows))
+  const problems = [
+    ...releaseSetProblems(assetDir, version),
+    ...feedProblems(assetDir, version),
+    ...sizes.failures
+  ]
 
   if (problems.length > 0) {
     throw new Error(`The release is not ready. Nothing was uploaded.\n${problems.join('\n')}`)
