@@ -170,8 +170,44 @@ test.describe('Project hub E2E', () => {
     }
 
     // A linked event leaves the hub for the Calendar.
+    let diag: unknown = null
     await page.getByRole('tab', { name: /events/i }).click()
-    await page.getByRole('button', { name: new RegExp(`open event ${eventTitle}`, 'i') }).click()
+    // DIAGNOSTIC (temporary): which events the click delivers, and where.
+    await page.evaluate(() => {
+      const log: string[] = []
+      ;(window as unknown as { __diag: string[] }).__diag = log
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+        document.addEventListener(
+          type,
+          (seen) => {
+            const target = seen.target as HTMLElement
+            log.push(
+              `${type} ${target.tagName} ${target.getAttribute('aria-label') ?? ''} ${
+                (seen as MouseEvent).clientX
+              },${(seen as MouseEvent).clientY} trusted=${seen.isTrusted} prevented=${seen.defaultPrevented}`
+            )
+          },
+          true
+        )
+      }
+    })
+    const openEvent = page.getByRole('button', {
+      name: new RegExp(`open event ${eventTitle}`, 'i')
+    })
+    const box = await openEvent.boundingBox()
+    await openEvent.click()
+    diag = {
+      box,
+      log: await page.evaluate(() => (window as unknown as { __diag: string[] }).__diag),
+      atCenter: await page.evaluate(
+        (b: { x: number; y: number; width: number; height: number } | null) => {
+          if (!b) return null
+          const el = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
+          return el ? `${el.tagName} ${el.getAttribute('aria-label') ?? ''} ${el.className}` : null
+        },
+        box
+      )
+    }
     try {
       await expect(page.getByRole('heading', { name: /calendar/i }).first()).toBeVisible()
     } catch (error) {
@@ -187,12 +223,13 @@ test.describe('Project hub E2E', () => {
           node.getAttribute('aria-selected')
         ]),
         dialogs: document.querySelectorAll('[role="dialog"]').length,
+        bodyPointerEvents: document.body.style.pointerEvents,
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
         now: new Date().toString()
       }))
       writeFileSync(
         `test-results/e2e/project-hub-${process.platform}.json`,
-        JSON.stringify(state, null, 2)
+        JSON.stringify({ ...state, diag }, null, 2)
       )
       throw error
     }
