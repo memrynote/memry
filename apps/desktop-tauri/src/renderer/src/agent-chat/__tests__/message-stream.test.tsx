@@ -17,11 +17,12 @@ vi.mock('@/contexts/tabs', () => ({
   useTabActions: () => ({ openTab: mockOpenTab })
 }))
 
+import { commands } from '../../../../generated/bindings'
 import { MessageStream } from '../message-stream'
 import { clearVaultItemIconCache } from '../messages/use-vault-item-icon'
 
 const mockApproveTool = vi.fn()
-const mockPreviewDiff = vi.fn()
+const mockPreviewDiff = vi.mocked(commands.agentPreviewDiff)
 const mockGetNote = vi.fn()
 
 function message(input: {
@@ -70,9 +71,8 @@ describe('MessageStream', () => {
     clearVaultItemIconCache()
     mockGetNote.mockReset()
     mockGetNote.mockResolvedValue(null)
-    window.api.agent = {
-      previewDiff: mockPreviewDiff
-    }
+    // No `window.api.agent`: the approval cards preview over the Tauri command alone.
+    Reflect.deleteProperty(window.api, 'agent')
     window.api.notes = {
       get: mockGetNote
     }
@@ -1300,10 +1300,7 @@ describe('MessageStream', () => {
     fireEvent.change(candidate, { target: { value: 'edited full note' } })
     fireEvent.click(screen.getByRole('button', { name: 'Apply edited' }))
 
-    expect(mockPreviewDiff).toHaveBeenCalledWith({
-      conversationId: 'conversation-1',
-      toolCallId: 'tool-1'
-    })
+    expect(mockPreviewDiff).toHaveBeenCalledWith('conversation-1', 'tool-1')
     await waitFor(() => {
       expect(mockApproveTool).toHaveBeenCalledWith({
         conversationId: 'conversation-1',
@@ -1373,5 +1370,52 @@ describe('MessageStream', () => {
     )
 
     expect(await screen.findByText(new RegExp(`^${title}`))).toBeInTheDocument()
+  })
+
+  it('names the note of an in-page review from its preview', async () => {
+    mockUseAgentOptional.mockReturnValue({
+      state: {
+        pendingApprovals: [
+          {
+            kind: 'tool_call_pending_approval',
+            conversationId: 'conversation-1',
+            toolCallId: 'tool-1',
+            name: 'vault_update_note',
+            args: { id: 'note-1', mode: 'append', content_markdown: 'new' },
+            requiresDiff: true,
+            previewKind: 'body',
+            reviewTarget: { kind: 'note', id: 'note-1' }
+          }
+        ]
+      },
+      approveTool: mockApproveTool
+    })
+
+    render(
+      <MessageStream
+        messages={[
+          message({
+            id: 'tool-call-1',
+            role: 'tool_call',
+            toolCallId: 'tool-1',
+            content: {
+              role: 'tool_call',
+              data: {
+                tool: 'vault_update_note',
+                args: { id: 'note-1', mode: 'append', content_markdown: 'new' },
+                status: 'pending'
+              }
+            }
+          })
+        ]}
+      />
+    )
+
+    expect(
+      await screen.findByText(
+        'Open Planning note to see the changes, or accept them without reviewing.'
+      )
+    ).toBeInTheDocument()
+    expect(mockPreviewDiff).toHaveBeenCalledWith('conversation-1', 'tool-1')
   })
 })

@@ -13,6 +13,7 @@ import { flushAllPendingSaves } from '@/lib/save-registry'
 import { onJournalEntryUpdated, onJournalExternalChange } from '@/services/journal-service'
 import { onNoteUpdated } from '@/services/notes-service'
 import { subscribeToEvents } from '@/services/tauri-event'
+import { commands } from '../../../../../generated/bindings'
 
 /** Coalesces the burst of events one external write produces. */
 const REFRESH_DEBOUNCE_MS = 250
@@ -182,7 +183,7 @@ export function useAgentBodyReview(target: AgentReviewTarget | null): AgentBodyR
           flushedSavesForRef.current = toolCallId
           await flushAllPendingSaves()
         }
-        const result = await window.api.agent.previewDiff({ conversationId, toolCallId })
+        const result = await commands.agentPreviewDiff(conversationId, toolCallId)
         if (cancelled) return
         const current = result.preview.body?.current ?? result.current
         const candidate = result.preview.body?.candidate ?? result.candidate

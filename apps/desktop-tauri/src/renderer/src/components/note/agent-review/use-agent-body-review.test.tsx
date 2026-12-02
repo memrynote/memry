@@ -3,13 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AgentReviewTarget } from '@memry/contracts/ipc-agent'
 
+import { commands, type PreviewDiffResponse } from '../../../../../generated/bindings'
 import { useAgentBodyReview } from './use-agent-body-review'
 
 const mocks = vi.hoisted(() => ({
   approveTool: vi.fn(async () => undefined),
   pendingApprovals: [] as unknown[],
   noteListeners: [] as ((event: { id: string }) => void)[],
-  previewDiff: vi.fn(),
   t: (key: string) => key
 }))
 
@@ -49,7 +49,9 @@ const pending = {
   reviewTarget: target
 }
 
-function previewFor(current: string, candidate: string) {
+const previewDiff = vi.mocked(commands.agentPreviewDiff)
+
+function previewFor(current: string, candidate: string): PreviewDiffResponse {
   return {
     title: 'Weekly plan',
     current,
@@ -70,9 +72,10 @@ beforeEach(() => {
   mocks.pendingApprovals = [pending]
   mocks.noteListeners = []
   mocks.approveTool.mockClear()
-  mocks.previewDiff.mockReset()
-  mocks.previewDiff.mockResolvedValue(previewFor('Old', 'Old\nAdded'))
-  ;(window as unknown as { api: unknown }).api = { agent: { previewDiff: mocks.previewDiff } }
+  previewDiff.mockReset()
+  previewDiff.mockResolvedValue(previewFor('Old', 'Old\nAdded'))
+  // No `window.api.agent`: the preview comes over the Tauri command alone.
+  ;(window as unknown as { api: unknown }).api = {}
 })
 
 afterEach(() => {
@@ -90,6 +93,7 @@ describe('useAgentBodyReview', () => {
     const { result } = renderHook(() => useAgentBodyReview(target))
 
     await waitFor(() => expect(result.current?.candidate).toBe('Old\nAdded'))
+    expect(previewDiff).toHaveBeenCalledWith('conversation-1', 'gate-1')
     expect(result.current?.title).toBe('Weekly plan')
     expect(result.current?.changeCount).toBe(1)
 
@@ -144,7 +148,7 @@ describe('useAgentBodyReview', () => {
       result.current!.setDraft('My draft')
     })
 
-    mocks.previewDiff.mockResolvedValue(previewFor('Changed elsewhere', 'Changed elsewhere\nAdded'))
+    previewDiff.mockResolvedValue(previewFor('Changed elsewhere', 'Changed elsewhere\nAdded'))
     act(() => {
       for (const listener of mocks.noteListeners) listener({ id: 'note-1' })
     })

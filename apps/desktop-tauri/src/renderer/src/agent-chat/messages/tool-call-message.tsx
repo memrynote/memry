@@ -5,7 +5,6 @@ import type {
   ApproveToolDecision,
   ChangePreviewIntent,
   Message,
-  PreviewDiffRequest,
   PreviewDiffResponse
 } from '@memry/contracts/ipc-agent'
 import { useT } from '@memry/i18n/renderer'
@@ -21,6 +20,7 @@ import {
 } from '@/components/ai-elements/tool'
 import { Textarea } from '@/components/ui/textarea'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { commands } from '../../../../generated/bindings'
 import { useAgentOptional } from '../agent-context'
 import { editedArgsWithCandidate } from '../approval-args'
 import type { PendingToolApproval } from '../agent-context.reducer'
@@ -160,14 +160,6 @@ export function humanizeToolName(name: string, args: unknown): string {
     .replace(/^\w/, (letter) => letter.toUpperCase())
 }
 
-interface AgentDiffApi {
-  previewDiff: (input: PreviewDiffRequest) => Promise<PreviewDiffResponse>
-}
-
-function getAgentDiffApi(): AgentDiffApi {
-  return (window.api as typeof window.api & { agent: AgentDiffApi }).agent
-}
-
 function InlineDiffApproval({
   agent,
   pending,
@@ -186,11 +178,8 @@ function InlineDiffApproval({
   useEffect(() => {
     let cancelled = false
 
-    void getAgentDiffApi()
-      .previewDiff({
-        conversationId: pending.conversationId,
-        toolCallId: pending.toolCallId
-      })
+    void commands
+      .agentPreviewDiff(pending.conversationId, pending.toolCallId)
       .then((result) => {
         if (cancelled) return
         setPreview(result)

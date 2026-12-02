@@ -10,6 +10,7 @@ import {
   ConfirmationTitle
 } from '@/components/ai-elements/confirmation'
 import { buildMemryHref } from '@/lib/memry-links'
+import { commands } from '../../../../generated/bindings'
 import type { useAgentOptional } from '../agent-context'
 import type { PendingToolApproval } from '../agent-context.reducer'
 import { useIsReviewHostMounted } from '../review-hosts'
@@ -40,8 +41,8 @@ export function InPageReviewPointer({
 
   useEffect(() => {
     let cancelled = false
-    window.api.agent
-      .previewDiff({ conversationId: pending.conversationId, toolCallId: pending.toolCallId })
+    commands
+      .agentPreviewDiff(pending.conversationId, pending.toolCallId)
       .then((result) => {
         if (!cancelled) setTitle(result.preview.item.title || result.title || null)
       })

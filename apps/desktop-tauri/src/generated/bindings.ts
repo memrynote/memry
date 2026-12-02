@@ -117,6 +117,12 @@ export const commands = {
 	 *  Electron's does without a vault (`No vault is open`) or without a running server.
 	 */
 	agentMcpRotateToken: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_rotate_token"),
+	/**
+	 *  The card `tool_call_id` of `conversation_id`, previewed over the open vault. A card that
+	 *  settled, belongs to another conversation or has no preview kind is refused with Electron's
+	 *  message.
+	 */
+	agentPreviewDiff: (conversationId: string, toolCallId: string) => __TAURI_INVOKE<PreviewDiffResponse>("agent_preview_diff", { conversationId, toolCallId }),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -2887,6 +2893,45 @@ export type CategoryOrderInput = {
  */
 export type ChangeHold = { kind: "settings"; path: string } | { kind: "taken"; path: string } | { kind: "refused" } | { kind: "unknown" };
 
+/**  `ChangePreviewSchema` (`ipc-agent.ts:660`). */
+export type ChangePreview = {
+	kind: PreviewKind,
+	item: ChangePreviewItem,
+	intent: ChangePreviewIntent,
+	fields: ChangePreviewField[],
+	body: ChangePreviewBody | null,
+	/**  What a delete takes with it, as already-humanized counts. */
+	loss: string[],
+	destructive: boolean,
+};
+
+export type ChangePreviewBody = {
+	current: string,
+	candidate: string,
+};
+
+/**  `ChangePreviewFieldSchema`: one metadata change, `None` for unset. */
+export type ChangePreviewField = {
+	key: string,
+	before: string | null,
+	after: string | null,
+};
+
+/**  `ChangePreviewIntentSchema` (`ipc-agent.ts:632`). */
+export type ChangePreviewIntent = "create" | "update" | "delete" | "move" | "reorder";
+
+export type ChangePreviewItem = {
+	type: ChangePreviewItemType,
+	/**  `None` for a create, which has no id until the write lands. */
+	id: string | null,
+	title: string,
+	/**  Where the item lives: folder path, project name, journal date. */
+	context: string | null,
+};
+
+/**  `ChangePreviewItemTypeSchema` (`ipc-agent.ts:620`). */
+export type ChangePreviewItemType = "note" | "folder" | "task" | "journal" | "inbox" | "project" | "status" | "canvas";
+
 export type CheckoutCadence = "monthly" | "annual" | "lifetime";
 
 export type CheckoutPlan = "plus" | "pro" | "believer";
@@ -5409,6 +5454,17 @@ export type PresetState = "add" | "add-fields" | "added";
 export type PreviewCount = {
 	labelKey: string,
 	value: number,
+};
+
+/**
+ *  `PreviewDiffResponseSchema` (`ipc-agent.ts:676`). `title`, `current` and `candidate` are the
+ *  legacy note-body triple, filled from `preview`.
+ */
+export type PreviewDiffResponse = {
+	title: string,
+	current: string,
+	candidate: string,
+	preview: ChangePreview,
 };
 
 /**  `ImportPreviewGroup`: what one file or project would import. */
