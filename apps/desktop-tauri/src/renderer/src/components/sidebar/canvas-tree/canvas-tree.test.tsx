@@ -422,6 +422,40 @@ describe('CanvasTree', () => {
     })
   })
 
+  /**
+   * The field focuses itself only when it mounts. A field kept open by a window
+   * blur (the guard in `canvas-row-name-input`) is still mounted, so choosing
+   * Rename on that row again must give the user a fresh, focused field rather
+   * than reuse the unfocused one.
+   */
+  it.each([
+    { kind: 'canvas', key: 'canvas:c1' },
+    { kind: 'folder', key: 'folder:Work' }
+  ])('focuses the $kind field when Rename is chosen while it is open', async ({ key }) => {
+    setData([canvas({ id: 'c1', title: 'Alpha' })], [folder('Work')])
+    renderTree()
+    await rowsRendered()
+
+    const rename = (): void => {
+      fireEvent.contextMenu(rowByKey(key) as HTMLElement)
+      fireEvent.click(within(screen.getByTestId('canvas-tree-menu')).getByText('rename'))
+    }
+
+    rename()
+    const first = await nameField()
+    await waitFor(() => expect(first).toHaveFocus())
+
+    const windowFocused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    act(() => first.blur())
+    windowFocused.mockRestore()
+    expect(queryNameField()).not.toBeNull()
+    expect(queryNameField()).not.toHaveFocus()
+
+    rename()
+
+    await waitFor(() => expect(queryNameField()).toHaveFocus())
+  })
+
   it('clicking into the field is not clicking the row', async () => {
     // The row opens the canvas on click, and the field sits inside it. Putting
     // the caret somewhere is not asking for the canvas.

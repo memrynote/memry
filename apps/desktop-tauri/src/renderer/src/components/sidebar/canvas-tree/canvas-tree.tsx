@@ -242,6 +242,8 @@ type EditTarget =
 
 interface EditState {
   target: EditTarget
+  /** Which `beginEdit` opened the field; new on every call (see `CanvasRowEdit.session`). */
+  session: number
   /** The name the row already had, so an unchanged submit costs no write. */
   original: string
   value: string
@@ -543,8 +545,17 @@ export function CanvasTree({
   // --------------------------------------------------------------------------
 
   /** Opens the field on `target`, with `original` selected for overtyping. */
+  const editSessions = React.useRef(0)
   const beginEdit = React.useCallback((target: EditTarget, original: string) => {
-    setEditing({ target, original, value: original, busy: false, failure: null })
+    editSessions.current += 1
+    setEditing({
+      target,
+      session: editSessions.current,
+      original,
+      value: original,
+      busy: false,
+      failure: null
+    })
   }, [])
 
   const changeEdit = React.useCallback((value: string) => {
@@ -815,6 +826,7 @@ export function CanvasTree({
   const editFor = (key: string): CanvasRowEdit | null => {
     if (!editing || editKeyOf(editing.target) !== key) return null
     return {
+      session: editing.session,
       value: editing.value,
       busy: editing.busy,
       // The reason belongs to the value that earned it: it clears the moment
