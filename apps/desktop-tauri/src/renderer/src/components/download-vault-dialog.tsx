@@ -40,8 +40,9 @@ export function DownloadVaultDialog({ vault, onClose }: DownloadVaultDialogProps
 
   if (!vault) return null
 
-  const folderName = vault.suggestedPath.split(/[\\/]/).pop() ?? vault.vaultUuid.slice(0, 8)
-  const displayPath = parentPath ? `${parentPath}/${folderName}` : vault.suggestedPath
+  const folderName = vault.suggestedPath.split(/[\\/]/).pop() || vault.vaultUuid.slice(0, 8)
+  const separator = parentPath?.includes('\\') ? '\\' : '/'
+  const displayPath = parentPath ? `${parentPath}${separator}${folderName}` : vault.suggestedPath
 
   const handleChangeLocation = async (): Promise<void> => {
     const { path } = await linkingService.pickVaultFolder()
