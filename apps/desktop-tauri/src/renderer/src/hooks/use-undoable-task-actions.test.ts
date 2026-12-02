@@ -509,10 +509,10 @@ describe('useUndoableTaskActions', () => {
       await vi.waitFor(() => expect(occurrences.size).toBe(0))
     })
 
-    // The row status menu writes the status, then asks for the completion
-    // (inline-status-popover.tsx:46-49). Main closes the occurrence and rolls
-    // the series on a done status (update.rs, commands.ts updateTask), so a
-    // completion that lands after that write finds nothing left to roll.
+    // A status menu hands its pick to `updateTaskWithUndo` and sends nothing
+    // else. Main closes the occurrence and rolls the series on a done status
+    // (update.rs, commands.ts updateTask), and a completion that lands after
+    // such a write finds nothing left to roll.
     function coreSeries() {
       const core = { closed: false, statusId: 'status-todo', occurrences: [] as string[] }
       const close = (statusId: string) => {
@@ -550,7 +550,6 @@ describe('useUndoableTaskActions', () => {
       })
       act(() => {
         result.current.updateTaskWithUndo('repeat-1', { statusId })
-        result.current.completeTask('repeat-1')
       })
     }
 
@@ -600,7 +599,6 @@ describe('useUndoableTaskActions', () => {
 
       act(() => {
         result.current.updateTaskWithUndo('repeat-1', { statusId: 'status-done' })
-        result.current.completeTask('repeat-1')
       })
       await vi.waitFor(() => expect(toast.error).toHaveBeenCalled())
       expect(tasksServiceMocks.complete).toHaveBeenCalledTimes(1)
@@ -611,7 +609,7 @@ describe('useUndoableTaskActions', () => {
         nextOccurrence: { id: 'next-1', dueDate: '2026-03-02' }
       })
       act(() => {
-        result.current.completeTask('repeat-1')
+        result.current.updateTaskWithUndo('repeat-1', { statusId: 'status-done' })
       })
       expect(tasksServiceMocks.complete).toHaveBeenCalledTimes(2)
     })
@@ -641,6 +639,61 @@ describe('useUndoableTaskActions', () => {
 
       expect(deps.updateTask).toHaveBeenCalledWith('repeat-1', { statusId: 'status-shipped' })
       expect(tasksServiceMocks.complete).not.toHaveBeenCalled()
+    })
+  })
+
+  // ---------- status picks ----------
+
+  // Status menus and the drawer picker send one status-only update.
+  describe('updateTaskWithUndo - status picks', () => {
+    function withShipped(deps: ReturnType<typeof setup>['deps']) {
+      deps.projects[0].statuses.push({
+        id: 'status-shipped',
+        name: 'Shipped',
+        type: 'done' as const,
+        position: 3,
+        isDefault: false
+      })
+    }
+
+    it('completes an open task in the done status picked, not the default one', () => {
+      const { result, deps } = setup([{ id: 'task-1' }, { id: 'sub-1', parentId: 'task-1' }])
+      withShipped(deps)
+
+      act(() => {
+        result.current.updateTaskWithUndo('task-1', { statusId: 'status-shipped' })
+      })
+
+      const writes = deps.updateTask.mock.calls.filter(([id]) => id === 'task-1')
+      expect(writes).toEqual([
+        ['task-1', { statusId: 'status-shipped', completedAt: expect.any(Date) }]
+      ])
+      expect(deps.updateTask).toHaveBeenCalledWith(
+        'sub-1',
+        expect.objectContaining({ completedAt: expect.any(Date) })
+      )
+      expect(deps.registerUndo).toHaveBeenCalledWith('Complete "Test task"', expect.any(Function))
+    })
+
+    it('reopens a closed task in the open status picked, and its done ancestors', () => {
+      const closedAt = new Date('2026-03-01')
+      const { result, deps } = setup([
+        { id: 'parent-1', statusId: 'status-done', completedAt: closedAt },
+        { id: 'task-1', parentId: 'parent-1', statusId: 'status-done', completedAt: closedAt }
+      ])
+
+      act(() => {
+        result.current.updateTaskWithUndo('task-1', { statusId: 'status-progress' })
+      })
+
+      expect(deps.updateTask).toHaveBeenCalledWith('task-1', {
+        statusId: 'status-progress',
+        completedAt: null
+      })
+      expect(deps.updateTask).toHaveBeenCalledWith(
+        'parent-1',
+        expect.objectContaining({ completedAt: null })
+      )
     })
   })
 

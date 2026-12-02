@@ -295,7 +295,6 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
                 )
               }
               handlers={{
-                onToggleComplete: (...args) => void handleToggleComplete(...args),
                 onStatusChange: (...args) => void handleStatusChange(...args),
                 onPriorityChange: (...args) => void handlePriorityChange(...args),
                 onNavigate: handleNavigateToTask

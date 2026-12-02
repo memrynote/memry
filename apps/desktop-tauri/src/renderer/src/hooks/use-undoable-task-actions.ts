@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 import type { Task } from '@/data/task-model'
@@ -147,12 +147,7 @@ export const useUndoableTaskActions = ({
 
   // ========== COMPLETE ==========
 
-  // Occurrences a picked done status closed against the current `tasks`
-  // snapshot. The status menu writes the status and asks for the completion in
-  // one click (inline-status-popover.tsx:46-49), before `tasks` shows either.
-  const closedByStatusRef = useRef({ tasks, ids: new Set<string>() })
-
-  /** `pickedStatusId`: the done status the user chose, kept over main's default. */
+  /** `pickedStatusId`: the done status the user chose, kept over the default. */
   const closeTask = useCallback(
     (taskId: string, pickedStatusId?: string): void => {
       const task = findTask(taskId)
@@ -167,12 +162,6 @@ export const useUndoableTaskActions = ({
       if (currentStatus?.type === 'done' || task.completedAt) {
         return
       }
-
-      if (closedByStatusRef.current.tasks !== tasks) {
-        closedByStatusRef.current = { tasks, ids: new Set() }
-      }
-      if (closedByStatusRef.current.ids.has(taskId)) return
-      if (pickedStatusId) closedByStatusRef.current.ids.add(taskId)
 
       const doneStatus = getDefaultDoneStatus(project)
       const completedAt = new Date()
@@ -215,8 +204,6 @@ export const useUndoableTaskActions = ({
             return next?.id ?? null
           })
           .catch((error: unknown) => {
-            // A retry in the same snapshot must reach main again.
-            closedByStatusRef.current.ids.delete(taskId)
             log.error('Failed to complete repeating task', { taskId, error })
             toast.error(t('toasts.completeFailed'))
             return null
@@ -247,7 +234,7 @@ export const useUndoableTaskActions = ({
         })
       } else {
         updateTask(taskId, {
-          statusId: doneStatus?.id || task.statusId,
+          statusId: pickedStatusId ?? (doneStatus?.id || task.statusId),
           completedAt
         })
 
@@ -303,8 +290,9 @@ export const useUndoableTaskActions = ({
 
   // ========== UNCOMPLETE ==========
 
-  const uncompleteTaskWithUndo = useCallback(
-    (taskId: string): void => {
+  /** `pickedStatusId`: the open status the user chose, kept over the default. */
+  const reopenTask = useCallback(
+    (taskId: string, pickedStatusId?: string): void => {
       const task = findTask(taskId)
       if (!task) return
 
@@ -316,7 +304,7 @@ export const useUndoableTaskActions = ({
 
       const todoStatus = getDefaultTodoStatus(project)
       updateTask(taskId, {
-        statusId: todoStatus?.id || task.statusId,
+        statusId: pickedStatusId ?? (todoStatus?.id || task.statusId),
         completedAt: null
       })
 
@@ -348,6 +336,11 @@ export const useUndoableTaskActions = ({
     [findTask, findProject, tasks, updateTask, registerUndo]
   )
 
+  const uncompleteTaskWithUndo = useCallback(
+    (taskId: string): void => reopenTask(taskId),
+    [reopenTask]
+  )
+
   // ========== ARCHIVE ==========
 
   const archiveTaskWithUndo = useCallback(
@@ -370,24 +363,23 @@ export const useUndoableTaskActions = ({
     (taskId: string, updates: Partial<Task>): void => {
       const task = findTask(taskId)
 
-      // A done status closes an open occurrence and main rolls the series in
-      // that write, so the completion that follows from the status menu would
-      // report no next occurrence. The completion path closes it instead: it
-      // reports the next occurrence and its undo removes it.
-      const statuses = (task && findProject(task.projectId)?.statuses) ?? []
-      const picked = statuses.find((s) => s.id === updates.statusId)
-      const open =
-        !task?.completedAt && statuses.find((s) => s.id === task?.statusId)?.type !== 'done'
-      if (
-        task?.isRepeating &&
-        task.repeatConfig &&
-        task.dueDate &&
-        open &&
-        picked?.type === 'done' &&
-        Object.keys(updates).length === 1
-      ) {
-        closeTask(taskId, picked.id)
-        return
+      // A status pick (status menus, drawer picker) that crosses done is one
+      // completion or one reopen, which keeps the picked status: a repeating
+      // occurrence reports its next one, subtasks and ancestors follow, and
+      // undo reverses all of it.
+      if (task && updates.statusId && Object.keys(updates).length === 1) {
+        const statuses = findProject(task.projectId)?.statuses ?? []
+        const pickedDone = statuses.find((s) => s.id === updates.statusId)?.type === 'done'
+        const closed =
+          !!task.completedAt || statuses.find((s) => s.id === task.statusId)?.type === 'done'
+        if (pickedDone && !closed) {
+          closeTask(taskId, updates.statusId)
+          return
+        }
+        if (!pickedDone && closed) {
+          reopenTask(taskId, updates.statusId)
+          return
+        }
       }
 
       updateTask(taskId, updates)
@@ -419,7 +411,7 @@ export const useUndoableTaskActions = ({
         updateTask(taskId, previousValues)
       })
     },
-    [findTask, findProject, closeTask, updateTask, registerUndo]
+    [findTask, findProject, closeTask, reopenTask, updateTask, registerUndo]
   )
 
   return {

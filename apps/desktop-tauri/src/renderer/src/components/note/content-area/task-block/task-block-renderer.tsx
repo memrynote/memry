@@ -42,7 +42,6 @@ export interface TaskBlockProps {
 /** Row edits made before the block had a task id, replayed once it has one. */
 interface PendingTaskUpdates {
   changes: Partial<DisplayTask>
-  completed?: boolean
 }
 
 /** Anything in the row that takes its own clicks and keys. */
@@ -631,37 +630,6 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
 
   // --- Task action handlers ---
 
-  const handleToggleComplete = useCallback(
-    async (taskIdArg: string) => {
-      const newChecked = !isCompleted
-      // No row behind the block yet. A draft (`taskId: ''`) is one the
-      // create is still catching up with, so the tick lands on the markdown
-      // checkbox now and on the task once it exists. An unresolved
-      // `{task:<id>}` has nothing to tick and never gets one (#1907).
-      if (!taskIdArg) {
-        if (taskId) return
-        editor.updateBlock(block, { props: { ...block.props, checked: newChecked } })
-        pendingUpdatesRef.current.completed = newChecked
-        return
-      }
-      editor.updateBlock(block, { props: { ...block.props, checked: newChecked } })
-      // complete/uncomplete resolve a {success:false} envelope instead of
-      // rejecting; a failure must revert the optimistic flip or the markdown
-      // checkbox (source of truth) diverges from the tasks row.
-      const result = newChecked
-        ? await tasksService.complete({ id: taskIdArg })
-        : await tasksService.uncomplete(taskIdArg)
-      if (!result?.success) {
-        editor.updateBlock(block, { props: { ...block.props, checked: !newChecked } })
-        trackRendererError(
-          'task_checkbox_toggle',
-          new Error(result?.error ?? 'Task toggle returned success:false')
-        )
-      }
-    },
-    [isCompleted, block, editor, taskId]
-  )
-
   const handleUpdateTask = useCallback(
     (_taskId: string, updates: Partial<DisplayTask>) => applyUpdates(updates),
     [applyUpdates]
@@ -678,7 +646,6 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
   useEffect(() => {
     if (!taskId) return
     const {
-      completed,
       changes: { projectId, ...updates }
     } = pendingUpdatesRef.current
     pendingUpdatesRef.current = { changes: {} }
@@ -691,8 +658,6 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
       if (Object.keys(updates).length > 0) {
         await tasksService.update(toTaskUpdateInput(taskId, updates))
       }
-      if (completed === true) await tasksService.complete({ id: taskId })
-      else if (completed === false) await tasksService.uncomplete(taskId)
     })()
   }, [taskId])
 
@@ -992,7 +957,6 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
           isCompleted={isCompleted}
           showProjectBadge
           interactive={hasResolvedTask || isDraft}
-          onToggleComplete={(...args) => void handleToggleComplete(...args)}
           onUpdateTask={(...args) => void handleUpdateTask(...args)}
           onProjectChange={(...args) => void handleProjectChange(...args)}
           actions={actions}

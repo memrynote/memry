@@ -77,7 +77,6 @@ vi.mock('@/components/tasks/task-row', () => ({
     task,
     project,
     isCompleted,
-    onToggleComplete,
     onUpdateTask,
     onProjectChange,
     actions,
@@ -87,7 +86,6 @@ vi.mock('@/components/tasks/task-row', () => ({
     task: { id: string; title: string }
     project: { id: string; name: string }
     isCompleted: boolean
-    onToggleComplete: (taskId: string) => void
     onUpdateTask: (taskId: string, updates: Record<string, unknown>) => void
     onProjectChange: (projectId: string) => void
     actions: React.ReactNode
@@ -99,14 +97,14 @@ vi.mock('@/components/tasks/task-row', () => ({
       <span data-testid="open-property">{pickerControl?.open ?? ''}</span>
       {renderTitle()}
       {actions}
-      <button type="button" onClick={() => onToggleComplete(task.id)}>
-        toggle
-      </button>
       <button type="button" onClick={() => onUpdateTask(task.id, { priority: 'urgent' })}>
         priority
       </button>
       <button type="button" onClick={() => onUpdateTask(task.id, { statusId: 'done' })}>
         status
+      </button>
+      <button type="button" onClick={() => onUpdateTask(task.id, { statusId: 'todo' })}>
+        reopen
       </button>
       <button type="button" onClick={() => onProjectChange('project-2')}>
         project
@@ -257,13 +255,6 @@ describe('TaskBlockRenderer', () => {
     const block = makeBlock()
     render(<TaskBlockRenderer block={block} editor={editor} />)
 
-    fireEvent.click(screen.getByText('toggle'))
-    await act(async () => Promise.resolve())
-    expect(editor.updateBlock).toHaveBeenCalledWith(block, {
-      props: { ...block.props, checked: true }
-    })
-    expect(mocks.complete).toHaveBeenCalledWith({ id: 'task-1' })
-
     fireEvent.click(screen.getByText('priority'))
     fireEvent.click(screen.getByText('status'))
     fireEvent.click(screen.getByText('project'))
@@ -272,6 +263,8 @@ describe('TaskBlockRenderer', () => {
     expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', priority: 4 })
     expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', statusId: 'done' })
     expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', projectId: 'project-2' })
+    // A done status is one write: main completes the task on it.
+    expect(mocks.complete).not.toHaveBeenCalled()
 
     fireEvent.click(
       screen.getByTitle(
@@ -450,7 +443,7 @@ describe('TaskBlockRenderer', () => {
     expect(live.props).toMatchObject({ taskId: 'task-1', title: 'Buy milk' })
   })
 
-  it('saves on Escape, skips the trailing blur, and uncompletes completed tasks', async () => {
+  it('saves on Escape, skips the trailing blur, and reopens completed tasks', async () => {
     const editor = makeEditor()
     const block = makeBlock({ checked: true })
     mocks.taskState.task = {
@@ -470,13 +463,12 @@ describe('TaskBlockRenderer', () => {
 
     expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', title: 'Escape saved' })
 
-    fireEvent.click(screen.getByText('toggle'))
+    fireEvent.click(screen.getByText('reopen'))
     await act(async () => Promise.resolve())
 
-    expect(editor.updateBlock).toHaveBeenLastCalledWith(block, {
-      props: { ...block.props, checked: false }
-    })
-    expect(mocks.uncomplete).toHaveBeenCalledWith('task-1')
+    // One write: main reopens the task on a status that is not done.
+    expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', statusId: 'todo' })
+    expect(mocks.uncomplete).not.toHaveBeenCalled()
   })
 
   it('removes empty task blocks on Enter and keeps a paragraph cursor target', () => {
@@ -558,27 +550,24 @@ describe('TaskBlockRenderer', () => {
     })
   })
 
-  it('replays a completion ticked before the task id arrived', async () => {
+  it('replays a done status picked before the task id arrived as one write', async () => {
     const editor = makeEditor()
     const draft = makeBlock({ taskId: '', title: 'Draft task' })
     mocks.taskState.task = null
 
     const { rerender } = render(<TaskBlockRenderer block={draft} editor={editor} />)
 
-    fireEvent.click(screen.getByText('toggle'))
+    fireEvent.click(screen.getByText('status'))
     await act(async () => Promise.resolve())
+    expect(mocks.update).not.toHaveBeenCalled()
 
-    // The markdown checkbox is the source of truth, so the tick shows now
-    expect(editor.updateBlock).toHaveBeenCalledWith(draft, {
-      props: { ...draft.props, checked: true }
-    })
-    expect(mocks.complete).not.toHaveBeenCalled()
-
-    const created = makeBlock({ taskId: 'task-9', title: 'Draft task', checked: true })
+    const created = makeBlock({ taskId: 'task-9', title: 'Draft task' })
     rerender(<TaskBlockRenderer block={created} editor={editor} />)
     await act(async () => Promise.resolve())
 
-    expect(mocks.complete).toHaveBeenCalledWith({ id: 'task-9' })
+    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(mocks.update).toHaveBeenCalledWith({ id: 'task-9', statusId: 'done' })
+    expect(mocks.complete).not.toHaveBeenCalled()
   })
 
   // #2241 — the Tasks-page shorthand did nothing in a note.

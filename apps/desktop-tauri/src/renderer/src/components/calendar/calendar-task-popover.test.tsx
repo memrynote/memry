@@ -129,11 +129,12 @@ describe('CalendarTaskPopover', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Status: To Do. Click to change.' }))
     await userEvent.click(await screen.findByText('Done'))
 
-    await waitFor(() => expect(completeMock).toHaveBeenCalledWith({ id: 't1' }))
+    await waitFor(() => expect(toastMock).toHaveBeenCalled())
+    expect(updateMock).toHaveBeenCalledTimes(1)
     expect(updateMock).toHaveBeenCalledWith(
       expect.objectContaining({ id: 't1', statusId: 'p-done' })
     )
-    await waitFor(() => expect(toastMock).toHaveBeenCalled())
+    expect(completeMock).not.toHaveBeenCalled()
     const [, options] = toastMock.mock.calls.at(-1) as [string, { action: { onClick: () => void } }]
     options.action.onClick()
     expect(uncompleteMock).toHaveBeenCalledWith('t1')
