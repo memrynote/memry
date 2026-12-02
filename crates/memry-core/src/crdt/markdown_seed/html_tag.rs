@@ -8,6 +8,23 @@
 /// The longest tag, in UTF-16 units from its `<`, read as one token.
 pub(super) const BOUND: usize = 1024;
 
+thread_local! {
+    static READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Adds `count` to [`chars_read`].
+pub(super) fn read(count: usize) {
+    READS.with(|reads| reads.set(reads.get() + count));
+}
+
+/// Characters the raw HTML scan has read on this thread: each step of its line
+/// loop, each character a construct's read looks at, and each position a
+/// search for a closer or a code span's end tries. For tests that bound the
+/// scan's work by steps rather than by the clock.
+pub(super) fn chars_read() -> usize {
+    READS.with(|reads| reads.get())
+}
+
 pub(super) fn is_letter(c: Option<char>) -> bool {
     c.is_some_and(|c| c.is_ascii_alphabetic())
 }
@@ -64,6 +81,7 @@ impl<'a> Line<'a> {
     }
 
     pub(super) fn get(&self, at: usize) -> Option<char> {
+        read(1);
         self.c.get(at).copied()
     }
 
@@ -75,7 +93,10 @@ impl<'a> Line<'a> {
 
     /// Where `needle` starts at or after `from`, and ends by `limit`.
     fn index_before(&self, needle: &[char], from: usize, limit: usize) -> Option<usize> {
-        (from..=limit.checked_sub(needle.len())?).find(|&at| self.c[at..].starts_with(needle))
+        let last = limit.checked_sub(needle.len())?;
+        let found = (from..=last).find(|&at| self.c[at..].starts_with(needle));
+        read(found.map_or(last + 1, |at| at + 1).saturating_sub(from));
+        found
     }
 }
 
@@ -102,6 +123,7 @@ impl Finder {
             _ => {}
         }
         let found = (from..c.len()).find(|&at| c[at..].starts_with(self.needle));
+        read(found.map_or(c.len(), |at| at + 1).saturating_sub(from));
         self.found = Some(found);
         found
     }
