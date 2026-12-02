@@ -52,10 +52,6 @@ struct World {
     telemetry: Telemetry,
 }
 
-fn no_space(_: &Path) -> std::io::Result<u64> {
-    Ok(0)
-}
-
 impl World {
     /// An Electron profile whose config names `vaults` (`(name, vaultUuid)`), the first one
     /// current, and a Tauri data dir with nothing in it.
@@ -157,7 +153,12 @@ impl World {
             telemetry: &self.telemetry,
             crash_after: crash_after.map(str::to_owned),
             now_ms: || 1_800_000_000_000,
-            free_space: |_| Ok(u64::MAX),
+            volume_of: |_| {
+                Ok(preflight::Volume {
+                    id: 0,
+                    available: u64::MAX,
+                })
+            },
         }
     }
 
@@ -392,25 +393,6 @@ fn a_resumed_run_keeps_what_the_user_changed_in_the_config() {
 }
 
 #[test]
-fn no_room_for_the_copies_stops_before_any_write() {
-    let w = two_vault_world();
-    let mut ctx = w.ctx(None);
-    ctx.free_space = no_space;
-
-    let error = w.run_with(&ctx).unwrap_err();
-
-    assert!(matches!(error, RunError::DiskSpace { .. }), "{error}");
-    assert_eq!(error.check(), "disk-space");
-    assert!(w.marker().is_none());
-    assert!(!w.core_data("Work").exists());
-    assert_eq!(w.spell_check(), None, "app state not carried");
-    assert!(
-        w.telemetry.names().is_empty(),
-        "no event before the opt-out is carried"
-    );
-}
-
-#[test]
 fn a_vault_at_another_electron_schema_stops_before_any_write() {
     let w = two_vault_world();
     let conn = Connection::open(Path::new(&w.vault("Home")).join(".memry/data.db")).unwrap();
@@ -588,6 +570,7 @@ fn pending_notes_salvage_a_torn_write() {
     );
 }
 
+mod disk_space;
 mod guards;
 mod move_electron;
 mod move_vault;
