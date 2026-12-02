@@ -11,6 +11,7 @@ import {
   waitForAppReady
 } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
+import { typeInEditor } from '../../harness/editor'
 import { createNote, getNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { createTask } from '../../harness/tasks'
@@ -136,6 +137,31 @@ async function dblclickCard(page: Page, entity: string): Promise<void> {
   const box = await page.locator(`[data-canvas-card-entity="${entity}"]`).boundingBox()
   if (!box) throw new Error(`no card box for ${entity}`)
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
+}
+
+/**
+ * Electron's `keyboard.press('Meta+[')` (Control elsewhere). The driver gives a punctuation key
+ * its character as `code` (`[`, not `BracketLeft`), and Excalidraw matches ⌘[ and ⌘] by `code`,
+ * so the chord is dispatched in the page with the physical code, to the focused element as the
+ * driver does.
+ */
+async function pressBracketChord(page: Page, key: '[' | ']'): Promise<void> {
+  await page.evaluate(
+    ({ k, mac }: { k: string; mac: boolean }) => {
+      const init: KeyboardEventInit = {
+        key: k,
+        code: k === '[' ? 'BracketLeft' : 'BracketRight',
+        metaKey: mac,
+        ctrlKey: !mac,
+        bubbles: true,
+        cancelable: true
+      }
+      const target = document.activeElement ?? document.body
+      target.dispatchEvent(new KeyboardEvent('keydown', init))
+      target.dispatchEvent(new KeyboardEvent('keyup', init))
+    },
+    { k: key, mac: process.platform === 'darwin' }
+  )
 }
 
 /** Seed a task in the inbox (or first) project through the tasks commands. */
@@ -279,8 +305,9 @@ test.describe('Spatial canvas — in-place editing (M6)', () => {
     const marker = `SPLITEDIT_${Date.now()}`
     const cardEditor = page.locator('[data-canvas-active-card] [contenteditable="true"]').first()
     await cardEditor.click()
-    // Electron typed with `{ delay: 20 }`; the driver sends one key action per character.
-    await cardEditor.pressSequentially(` ${marker}`)
+    // Electron's `pressSequentially(text, { delay: 20 })`: key actions put no text into a
+    // contenteditable, so the text goes in one `insertText` per character (`typeInEditor`).
+    await typeInEditor(page, ` ${marker}`)
     await expect
       .poll(
         async () => ((await noteContent(page, noteId)).match(new RegExp(marker, 'g')) ?? []).length,
@@ -338,8 +365,9 @@ test.describe('Spatial canvas — in-place editing (M6)', () => {
       )
       .first()
     await editor.click()
-    // Electron typed with `{ delay: 20 }`; the driver sends one key action per character.
-    await editor.pressSequentially(` ${marker}`)
+    // Electron's `pressSequentially(text, { delay: 20 })`: key actions put no text into a
+    // contenteditable, so the text goes in one `insertText` per character (`typeInEditor`).
+    await typeInEditor(page, ` ${marker}`)
     await page.mouse.click(10, 10) // click-away flushes + deactivates
 
     await expect.poll(() => noteContent(page, noteId), { timeout: 20000 }).toContain(marker)
@@ -404,8 +432,9 @@ test.describe('Spatial canvas — in-place editing (M6)', () => {
     const marker = `COEDIT_${Date.now()}`
     const cardEditor = page.locator('[data-canvas-active-card] [contenteditable="true"]').first()
     await cardEditor.click()
-    // Electron typed with `{ delay: 20 }`; the driver sends one key action per character.
-    await cardEditor.pressSequentially(` ${marker}`)
+    // Electron's `pressSequentially(text, { delay: 20 })`: key actions put no text into a
+    // contenteditable, so the text goes in one `insertText` per character (`typeInEditor`).
+    await typeInEditor(page, ` ${marker}`)
 
     const markerCount = async (): Promise<number> =>
       ((await noteContent(page, noteId)).match(new RegExp(marker, 'g')) ?? []).length
@@ -626,17 +655,17 @@ test.describe('Spatial canvas — in-place editing (M6)', () => {
 
     // One chord at a time: a ⌘[ that did navigate would be undone by the ⌘]. The half second is
     // Electron's absence window for a navigation that must not happen, not a wait for state.
-    await page.keyboard.press(`${MOD}+[`)
+    await pressBracketChord(page, '[')
     await page.waitForTimeout(500)
     await expect(editor).toBeVisible()
-    await page.keyboard.press(`${MOD}+]`)
+    await pressBracketChord(page, ']')
     await page.waitForTimeout(500)
     await expect(editor).toBeVisible()
 
     // Control: the same chord with no widget focused does walk tab history, so the assertion
     // above proves Excalidraw kept the key.
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
-    await page.keyboard.press(`${MOD}+[`)
+    await pressBracketChord(page, '[')
     await expect(editor).toBeHidden({ timeout: 10000 })
   })
 })

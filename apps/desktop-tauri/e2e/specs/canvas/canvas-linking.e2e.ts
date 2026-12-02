@@ -16,6 +16,7 @@ import {
 } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { createNote } from '../../harness/notes'
+import { PointerDrag } from '../../harness/pointer-drag'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
@@ -163,21 +164,6 @@ async function cardCenter(page: Page, noteId: string): Promise<{ x: number; y: n
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
-/** Playwright's `mouse.move(x, y, { steps })`: the pointer moves there in `steps` even moves. */
-async function glide(
-  page: Page,
-  from: { x: number; y: number },
-  to: { x: number; y: number },
-  steps: number
-): Promise<void> {
-  for (let step = 1; step <= steps; step += 1) {
-    await page.mouse.move(
-      from.x + ((to.x - from.x) * step) / steps,
-      from.y + ((to.y - from.y) * step) / steps
-    )
-  }
-}
-
 test.describe('Spatial canvas — linking (M3)', () => {
   test('connect two cards with a bound arrow; moving a card re-routes it; reload persists', async ({
     page
@@ -231,11 +217,12 @@ test.describe('Spatial canvas — linking (M3)', () => {
     const centerA = await cardCenter(page, a)
     const centerB = await cardCenter(page, b)
     const middle = { x: (centerA.x + centerB.x) / 2, y: (centerA.y + centerB.y) / 2 }
-    await page.mouse.move(centerA.x, centerA.y)
-    await page.mouse.down()
-    await glide(page, centerA, middle, 8)
-    await glide(page, middle, centerB, 8)
-    await page.mouse.up()
+    // The drags are in-page pointer events (`harness/pointer-drag.ts`): the driver sends mouse
+    // events only, with `buttons` 0 on every move, and Excalidraw draws from pointer events.
+    const draw = await PointerDrag.press(page, centerA)
+    await draw.glide(middle, 8)
+    await draw.glide(centerB, 8)
+    await draw.release()
 
     // A bound arrow lands in the persisted scene, referencing both rectangles.
     await expect
@@ -261,11 +248,10 @@ test.describe('Spatial canvas — linking (M3)', () => {
     const boxB = (await page.locator(`[data-canvas-card-entity="note:${b}"]`).boundingBox())!
     const grab = { x: boxB.x + boxB.width * 0.5, y: boxB.y + boxB.height * 0.8 }
     const via = { x: grab.x - 40, y: grab.y + 120 }
-    await page.mouse.move(grab.x, grab.y)
-    await page.mouse.down()
-    await glide(page, grab, via, 10)
-    await glide(page, via, { x: grab.x - 90, y: grab.y + 230 }, 10)
-    await page.mouse.up()
+    const move = await PointerDrag.press(page, grab)
+    await move.glide(via, 10)
+    await move.glide({ x: grab.x - 90, y: grab.y + 230 }, 10)
+    await move.release()
 
     await expect
       .poll(

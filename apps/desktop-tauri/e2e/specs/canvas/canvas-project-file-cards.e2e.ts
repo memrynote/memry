@@ -14,6 +14,7 @@ import { join } from 'node:path'
 import { dismissFirstRunOnboarding, waitForAppReady } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { PNG_BYTES } from '../../harness/attachments'
+import { invokeTest } from '../../harness/invoke-test'
 import type { ListedNote } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { test, expect } from '../../harness/test'
@@ -152,6 +153,7 @@ test.describe('Spatial canvas — project and file cards (#2082)', () => {
   })
 
   test('a filed image is found, previewed, follows rename and move, opens in the viewer, and dangles on delete', async ({
+    app,
     page
   }) => {
     test.setTimeout(TIMEOUT_MS)
@@ -165,6 +167,11 @@ test.describe('Spatial canvas — project and file cards (#2082)', () => {
     writeFileSync(source, PNG_BYTES)
 
     try {
+      // Electron imported the path directly. `notes_import_files` reads only a file the user
+      // dropped or picked, so the file is picked first through the import dialog's queued answer.
+      await invokeTest(app, 'e2e_dialog_queue_push', { kind: 'OpenFile', paths: [source] })
+      const picked = await invoke<{ filePaths: string[] }>(page, 'notes_show_import_dialog')
+      expect(picked.filePaths).toEqual([source])
       const imported = await invoke<{ success: boolean }>(page, 'notes_import_files', {
         input: { sourcePaths: [source], targetFolder: '' }
       })
