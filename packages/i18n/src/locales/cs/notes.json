@@ -912,6 +912,8 @@
     "namePlaceholder": "Název vlastnosti",
     "nameAria": "Název vlastnosti",
     "typeSection": "Typ",
+    "existingSection": "Existující vlastnosti",
+    "existingUsage": "{type} · v {count, plural, one {# poznámce} few {# poznámkách} many {# poznámky} other {# poznámkách}}",
     "empty": "Prázdné",
     "dragAria": "Přetažením změníte pořadí vlastnosti",
     "editName": "Upravit název vlastnosti",

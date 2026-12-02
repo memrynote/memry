@@ -912,6 +912,8 @@
     "namePlaceholder": "Название свойства",
     "nameAria": "Название свойства",
     "typeSection": "Тип",
+    "existingSection": "Существующие свойства",
+    "existingUsage": "{type} · у {count, plural, one {# заметки} other {# заметок}}",
     "empty": "Пусто",
     "dragAria": "Перетащите, чтобы изменить порядок свойств",
     "editName": "Изменить название свойства",
