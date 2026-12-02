@@ -94,4 +94,23 @@ impl Vault {
         self.db
             .read_blocking(crate::domain::tag_fields::with_fields)
     }
+
+    /// The live tasks' tags with their counts ([`crate::domain::tasks::list::tag_counts`]), for
+    /// the command line's `tags list` (#3552); a read, so no identity. Not part of the FFI
+    /// surface.
+    #[doc(hidden)]
+    pub fn task_tag_counts(
+        &self,
+    ) -> Result<Vec<crate::domain::tasks::list::TagCount>, StorageError> {
+        self.db
+            .read_blocking(crate::domain::tasks::list::tag_counts)
+    }
+
+    /// The live captures' tags with how many captures carry each
+    /// ([`crate::domain::inbox::all_tags`]), for the command line's `tags list` (#3552); a read,
+    /// so no identity. Not part of the FFI surface.
+    #[doc(hidden)]
+    pub fn inbox_tag_counts(&self) -> Result<Vec<(String, i64)>, StorageError> {
+        self.db.read_blocking(crate::domain::inbox::all_tags)
+    }
 }
