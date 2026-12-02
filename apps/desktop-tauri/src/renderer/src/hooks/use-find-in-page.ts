@@ -87,6 +87,7 @@ function hasHighlightApi(): boolean {
   return highlightApi
 }
 
+// TEMP until #6442: use @/lib/scroll-behavior
 function scrollBehavior(): ScrollBehavior {
   const reduce =
     document.documentElement.dataset.reduceMotion === 'on' ||
@@ -318,9 +319,12 @@ export function useFindInPage(
   }, [isOpen, query, containerRef])
 
   // The fallback layer is fixed to the viewport, so it follows the match by hand:
-  // a scroll anywhere (the editor's scroller, a smooth scroll in flight) or a resize.
+  // a scroll anywhere (the editor's scroller, a smooth scroll in flight), a window
+  // resize, or a container resize with no scroll: Settings hiding the panes (the
+  // container goes 0x0), a pane split, a sidebar toggle.
   useEffect(() => {
-    if (hasHighlightApi() || !isOpen) return undefined
+    const container = containerRef.current
+    if (hasHighlightApi() || !isOpen || !container) return undefined
     let scheduled = false
     let frame = 0
     const repaint = () => {
@@ -333,12 +337,15 @@ export function useFindInPage(
     }
     window.addEventListener('scroll', repaint, { capture: true, passive: true })
     window.addEventListener('resize', repaint)
+    const resizes = new ResizeObserver(repaint)
+    resizes.observe(container)
     return () => {
       cancelAnimationFrame(frame)
+      resizes.disconnect()
       window.removeEventListener('scroll', repaint, { capture: true })
       window.removeEventListener('resize', repaint)
     }
-  }, [isOpen, paintFallback])
+  }, [isOpen, containerRef, paintFallback])
 
   const open = useCallback(() => {
     setAutoClose(false)
@@ -457,8 +464,16 @@ export function useFindInPage(
     return () => window.removeEventListener('keydown', handler, { capture: true })
   }, [enabled, isOpen, open])
 
-  // Cleanup on unmount
+  const restoreMarks = useEffectEvent(() => {
+    if (isOpen && query) performSearch(query, true)
+  })
+
+  // Mount and unmount. Hiding the pane with `<Activity>` (a vault switch) runs the
+  // cleanup and keeps the state, so an open bar marks its match again, in place,
+  // when the pane comes back.
   useEffect(() => {
+    // oxlint-disable-next-line react-you-might-not-need-an-effect/no-pass-live-state-to-parent -- restoreMarks re-paints this hook's own marks; nothing is passed to a parent
+    restoreMarks()
     return () => {
       cancelPendingSearch()
       if (focusFrameRef.current !== null) {

@@ -1,4 +1,5 @@
 import { act, renderHook, type RenderHookResult } from '@testing-library/react'
+import { Activity, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFindInPage } from './use-find-in-page'
 
@@ -554,6 +555,21 @@ describe('useFindInPage without the CSS Custom Highlight API', () => {
   let input: HTMLInputElement
   /** How far the editor has scrolled: every match box moves up by this much. */
   let scrolled = 0
+  /** How far the editor has moved right (a pane split, a sidebar toggle). */
+  let shifted = 0
+  /** The pane is `display: none`: a range in it has no client rects. */
+  let paneHidden = false
+  /** The match wraps onto a second line. */
+  let wrapped = false
+  /** Callbacks of the ResizeObservers watching the container; `resize()` fires them. */
+  let resizeCallbacks: ResizeObserverCallback[] = []
+  const SetupResizeObserver = globalThis.ResizeObserver
+
+  function resize(): void {
+    act(() => {
+      for (const callback of resizeCallbacks) callback([], {} as ResizeObserver)
+    })
+  }
   const nativeGetClientRects = Object.getOwnPropertyDescriptor(
     NativeRange.prototype,
     'getClientRects'
@@ -581,17 +597,35 @@ describe('useFindInPage without the CSS Custom Highlight API', () => {
     document.body.append(input, container)
     ref = { current: container }
     scrolled = 0
+    shifted = 0
+    paneHidden = false
+    wrapped = false
+    resizeCallbacks = []
+    globalThis.ResizeObserver = class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        if (target === container) resizeCallbacks.push(this.callback)
+      }
+      unobserve = vi.fn()
+      disconnect(): void {
+        resizeCallbacks = []
+      }
+    }
     // jsdom lays nothing out: a match sits 10px per character from the left of a 16px row at y=10.
     Object.defineProperty(NativeRange.prototype, 'getClientRects', {
       configurable: true,
       value(this: Range) {
+        if (paneHidden) return []
+        const line = {
+          top: 10 - scrolled,
+          bottom: 26 - scrolled,
+          left: shifted + this.startOffset * 10,
+          right: shifted + this.endOffset * 10
+        }
+        if (!wrapped) return [line]
         return [
-          {
-            top: 10 - scrolled,
-            bottom: 26 - scrolled,
-            left: this.startOffset * 10,
-            right: this.endOffset * 10
-          }
+          line,
+          { top: line.bottom, bottom: line.bottom + 16, left: shifted, right: shifted + 20 }
         ]
       }
     })
@@ -604,6 +638,7 @@ describe('useFindInPage without the CSS Custom Highlight API', () => {
 
   afterEach(() => {
     document.body.innerHTML = ''
+    globalThis.ResizeObserver = SetupResizeObserver
     if (nativeGetClientRects) {
       Object.defineProperty(NativeRange.prototype, 'getClientRects', nativeGetClientRects)
     } else {
@@ -626,6 +661,9 @@ describe('useFindInPage without the CSS Custom Highlight API', () => {
     expect(hook.result.current.matchCount).toBe(2)
     expect(overlayBoxes()).toEqual([{ top: '10px', left: '0px', width: '50px' }])
     expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
+    const layer = document.querySelector<HTMLElement>('[data-find-current-fallback]')
+    expect(layer?.getAttribute('aria-hidden')).toBe('true')
+    expect(layer?.style.pointerEvents).toBe('none')
 
     act(() => hook.result.current.next())
     expect(overlayBoxes()).toEqual([{ top: '10px', left: '110px', width: '50px' }])
@@ -693,5 +731,60 @@ describe('useFindInPage without the CSS Custom Highlight API', () => {
       container.dispatchEvent(new Event('scroll'))
     })
     expect(document.querySelector('[data-find-current-fallback]')).toBeNull()
+  })
+
+  it('paints one box per line of a match that wraps', () => {
+    wrapped = true
+    const hook = renderHook(() => useFallbackFind(ref))
+    act(() => hook.result.current.openAt('alpha', 0))
+    expect(overlayBoxes()).toEqual([
+      { top: '10px', left: '0px', width: '50px' },
+      { top: '26px', left: '0px', width: '20px' }
+    ])
+  })
+
+  it('follows the container when the layout changes without a scroll', () => {
+    const hook = renderHook(() => useFallbackFind(ref))
+    act(() => hook.result.current.openAt('alpha', 1))
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '110px', width: '50px' }])
+
+    // Settings hides the panes: the container goes 0x0, nothing scrolls.
+    paneHidden = true
+    resize()
+    expect(overlayBoxes()).toEqual([])
+
+    // Back, and a sidebar opened meanwhile: the editor sits 200px further right.
+    paneHidden = false
+    shifted = 200
+    resize()
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '310px', width: '50px' }])
+
+    // Closed: the observer is gone.
+    act(() => hook.result.current.close())
+    expect(resizeCallbacks).toEqual([])
+  })
+
+  it('marks the match again when an <Activity> pane comes back with the bar open', () => {
+    let mode: 'visible' | 'hidden' = 'visible'
+    const Pane = ({ children }: { children: ReactNode }) => (
+      <Activity mode={mode}>{children}</Activity>
+    )
+    const hook = renderHook(() => useFallbackFind(ref), { wrapper: Pane })
+    act(() => hook.result.current.openAt('alpha', 1))
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '110px', width: '50px' }])
+    vi.mocked(Element.prototype.scrollIntoView).mockClear()
+
+    // A vault switch hides the pane: its effects clean up, its state stays.
+    mode = 'hidden'
+    hook.rerender()
+    expect(document.querySelector('[data-find-current-fallback]')).toBeNull()
+
+    mode = 'visible'
+    hook.rerender()
+    expect(hook.result.current.isOpen).toBe(true)
+    expect(hook.result.current.currentIndex).toBe(1)
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '110px', width: '50px' }])
+    // Marked in place: coming back does not move the view.
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
   })
 })
