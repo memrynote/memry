@@ -23,9 +23,26 @@ interface ShortcutState {
   presses: number
 }
 
-async function quickCaptureShown(app: TauriApp): Promise<boolean> {
-  const windows = await invokeTest<{ label: string; visible: boolean }[]>(app, 'e2e_windows')
-  return windows.some((window) => window.label === 'quick-capture' && window.visible)
+interface AppWindow {
+  label: string
+  visible: boolean
+  focused: boolean
+}
+
+/** Waits for the quick capture window to show; a timeout names the states it went through. */
+async function waitForQuickCapture(app: TauriApp): Promise<void> {
+  const states: string[] = []
+  const shown = await pollUntil(
+    async () => {
+      const windows = await invokeTest<AppWindow[]>(app, 'e2e_windows')
+      const window = windows.find((candidate) => candidate.label === 'quick-capture')
+      const state = window ? `visible=${window.visible},focused=${window.focused}` : 'absent'
+      if (states.at(-1) !== state) states.push(state)
+      return window?.visible === true
+    },
+    { timeoutMs: 30_000 }
+  )
+  if (!shown) throw new Error(`quick capture never showed; its states: ${states.join(' > ')}`)
 }
 
 test.describe('Quick Capture E2E', () => {
@@ -41,7 +58,7 @@ test.describe('Quick Capture E2E', () => {
       .toBeNull()
 
     await invokeTest(app, 'e2e_fire_global_capture')
-    await expect.poll(() => quickCaptureShown(app)).toBe(true)
+    await waitForQuickCapture(app)
     const windows = app.executor as unknown as WindowSwitcher
     await windows.switchToWindow('quick-capture')
     await expect(page.getByPlaceholder(PLACEHOLDER)).toBeVisible()
