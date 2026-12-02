@@ -290,7 +290,7 @@ memrynote reminders bulk-dismiss reminder_a reminder_b
 memrynote reminders delete reminder_abc123 --yes
 ```
 
-Reminder targets can be `note`, `journal`, `highlight`, `task`, or `note_date`. Highlight reminders also accept `--highlight-text`, `--highlight-start`, and `--highlight-end`. Reminder update, target lookup, count, snooze, dismiss, and bulk-dismiss commands write to the same local reminders table used by the desktop scheduler; desktop notifications, triggered reminder inbox creation, and calendar sync side effects still require the Electron runtime.
+Reminder targets can be `note`, `journal`, `highlight`, `task`, or `note_date`. Highlight reminders also accept `--highlight-text`, `--highlight-start`, and `--highlight-end`. Reminder update, target lookup, count, snooze, dismiss, and bulk-dismiss commands write to the same local reminders table used by the desktop scheduler; desktop notifications, triggered reminder inbox creation, and calendar sync side effects still require the desktop app.
 
 ## Settings
 
@@ -320,7 +320,7 @@ memrynote locale get
 memrynote locale set tr
 ```
 
-Locale commands use the same supported language list as the desktop app. `locale set` validates the locale, updates `general.language`, and mirrors it into `.memry/config.json` preferences so the Electron app can pick it up on boot. Runtime language switching for open Electron windows still belongs to the desktop app.
+Locale commands use the same supported language list as the desktop app. `locale set` validates the locale, updates `general.language`, and mirrors it into `.memry/config.json` preferences so the desktop app picks it up the next time it starts. An app that is already open keeps its language until you change it in the app's settings or restart it.
 
 ## Sync Diagnostics
 
