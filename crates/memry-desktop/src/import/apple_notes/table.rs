@@ -14,9 +14,10 @@
 //! A cell is an ordinary `Note`, converted by [`super::convert::cell_markdown`].
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use super::convert::cell_markdown;
-use super::proto::{DecodedNote, Message, Msg, ProtoError};
+use super::proto::{DecodedNote, Message, Msg, ProtoError, TABLE_TOO_LARGE};
 
 const ROWS: &str = "crRows";
 const COLUMNS: &str = "crColumns";
@@ -26,21 +27,34 @@ const ICTABLE: &str = "com.apple.notes.ICTable";
 
 /// The cells a table may have. Electron sized its grid from the payload's row and column lists
 /// with no bound, so a crafted payload of a few hundred kilobytes could ask for billions of
-/// cells; Apple Notes tables are far smaller.
+/// cells; Apple Notes tables are far smaller. Each cell is visited once, so the cell entries a
+/// table visits are capped at the same count.
 pub(super) const MAX_TABLE_CELLS: usize = 1_000_000;
+
+/// The bytes of cell text a table may hold. Many cells may point at one shared content object,
+/// and Electron copied its text into each of them without a bound.
+pub(super) const MAX_TABLE_TEXT_BYTES: usize = 64 * 1024 * 1024;
 
 /// The lists every reference indexes into.
 struct Payload<'m, 'a> {
     objects: Vec<&'m Message<'a>>,
     keys: Vec<String>,
     uuids: Vec<String>,
+    /// Per object, the uuid index an NSUUID wrapper holds, resolved once: Electron scanned a
+    /// wrapper's entries again for every reference to it.
+    wrapped: Vec<Option<usize>>,
 }
 
 impl<'m, 'a> Payload<'m, 'a> {
-    /// `objects[reference.objectIndex]` of an `ObjectID`.
+    /// `reference.objectIndex` of an `ObjectID`, when it names an object.
+    fn index(&self, reference: Option<&Message<'a>>) -> Option<usize> {
+        let index = usize::try_from(reference?.int32(6)?).ok()?;
+        (index < self.objects.len()).then_some(index)
+    }
+
+    /// `objects[reference.objectIndex]`.
     fn target(&self, reference: Option<&Message<'a>>) -> Option<&'m Message<'a>> {
-        let index = reference?.int32(6)?;
-        self.objects.get(usize::try_from(index).ok()?).copied()
+        self.index(reference).map(|index| self.objects[index])
     }
 
     fn key(&self, index: Option<i32>) -> Option<&str> {
@@ -49,18 +63,22 @@ impl<'m, 'a> Payload<'m, 'a> {
             .map(String::as_str)
     }
 
+    /// The uuid index `object` holds when it is an NSUUID wrapper.
+    fn wrapped_uuid(&self, object: &Message<'a>) -> Option<usize> {
+        let index = object
+            .message(13)?
+            .messages(3)
+            .find(|entry| self.key(entry.int32(1)) == Some(UUID_INDEX))?
+            .message(2)?
+            .uint(2)?;
+        usize::try_from(index).ok()
+    }
+
     /// `targetUuid`: the uuid an NSUUID wrapper object holds the index of, `""` when unresolved.
     fn uuid(&self, reference: Option<&Message<'a>>) -> &str {
-        let index = self.target(reference).and_then(|wrapper| {
-            wrapper
-                .message(13)?
-                .messages(3)
-                .find(|entry| self.key(entry.int32(1)) == Some(UUID_INDEX))?
-                .message(2)?
-                .uint(2)
-        });
-        index
-            .and_then(|index| self.uuids.get(usize::try_from(index).ok()?))
+        self.index(reference)
+            .and_then(|index| self.wrapped[index])
+            .and_then(|uuid| self.uuids.get(uuid))
             .map_or("", String::as_str)
     }
 
@@ -105,11 +123,17 @@ pub(super) fn decode_table(bytes: &[u8]) -> Result<Option<Vec<Vec<String>>>, Pro
         return Ok(None);
     };
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-    let payload = Payload {
+    let mut payload = Payload {
         objects: data.messages(3).collect(),
         keys: data.all_bytes(4).map(text).collect(),
         uuids: data.all_bytes(6).map(hex::encode).collect(),
+        wrapped: Vec::new(),
     };
+    payload.wrapped = payload
+        .objects
+        .iter()
+        .map(|object| payload.wrapped_uuid(object))
+        .collect();
     let types: Vec<String> = data.all_bytes(5).map(text).collect();
     let root = payload.objects.iter().find_map(|object| {
         let map = object.message(13)?;
@@ -120,20 +144,23 @@ pub(super) fn decode_table(bytes: &[u8]) -> Result<Option<Vec<Vec<String>>>, Pro
         return Ok(None);
     };
 
-    let (mut rows, mut row_count) = (HashMap::new(), 0);
-    let (mut columns, mut column_count) = (HashMap::new(), 0);
-    let mut cells = None;
+    // The last entry of each key wins, as Electron's assignments did; positions are read once.
+    let (mut row_set, mut column_set, mut cells) = (None, None, None);
     for entry in root.messages(3) {
         let Some(target) = payload.target(entry.message(2)) else {
             continue;
         };
         match payload.key(entry.int32(1)) {
-            Some(ROWS) => (rows, row_count) = payload.positions(target.message(16)),
-            Some(COLUMNS) => (columns, column_count) = payload.positions(target.message(16)),
+            Some(ROWS) => row_set = Some(target),
+            Some(COLUMNS) => column_set = Some(target),
             Some(CELL_COLUMNS) => cells = Some(target),
             _ => {}
         }
     }
+    let (rows, row_count) =
+        row_set.map_or_else(Default::default, |set| payload.positions(set.message(16)));
+    let (columns, column_count) =
+        column_set.map_or_else(Default::default, |set| payload.positions(set.message(16)));
     let Some(cells) = cells else {
         return Ok(None);
     };
@@ -145,6 +172,9 @@ pub(super) fn decode_table(bytes: &[u8]) -> Result<Option<Vec<Vec<String>>>, Pro
     }
 
     let mut grid = vec![vec![String::new(); column_count]; row_count];
+    // Each content object is converted once, however many cells point at it.
+    let mut converted: HashMap<usize, String> = HashMap::new();
+    let (mut visits, mut text_bytes) = (0usize, 0usize);
     for column in cells
         .message(6)
         .into_iter()
@@ -159,15 +189,30 @@ pub(super) fn decode_table(bytes: &[u8]) -> Result<Option<Vec<Vec<String>>>, Pro
             .into_iter()
             .flat_map(|dict| dict.messages(1))
         {
+            visits += 1;
+            if visits > MAX_TABLE_CELLS {
+                return Err(TABLE_TOO_LARGE);
+            }
             let Some(&row_index) = rows.get(payload.uuid(cell.message(1))) else {
                 continue;
             };
-            let note = payload
-                .target(cell.message(2))
-                .and_then(|content| content.message(10));
-            if let Some(note) = note {
-                grid[row_index][column_index] = cell_markdown(&DecodedNote::from_note(note));
+            let Some(content) = payload.index(cell.message(2)) else {
+                continue;
+            };
+            let markdown = match converted.entry(content) {
+                Entry::Occupied(known) => known.into_mut(),
+                Entry::Vacant(slot) => {
+                    let Some(note) = payload.objects[content].message(10) else {
+                        continue;
+                    };
+                    slot.insert(cell_markdown(&DecodedNote::from_note(note)?))
+                }
+            };
+            text_bytes = text_bytes.saturating_add(markdown.len());
+            if text_bytes > MAX_TABLE_TEXT_BYTES {
+                return Err(TABLE_TOO_LARGE);
             }
+            grid[row_index][column_index] = markdown.clone();
         }
     }
     Ok(Some(grid))

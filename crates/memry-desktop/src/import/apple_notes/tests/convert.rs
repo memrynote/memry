@@ -258,7 +258,7 @@ fn converts_coretime_from_the_2001_reference_date() {
 #[test]
 fn a_table_in_the_older_column_is_read_when_the_newer_one_is_empty() {
     // Electron's `COALESCE(hex(a.zmergeabledata1), hex(a.zmergeabledata))` read `''` here
-    // (`apple-notes-importer.ts:113-119`) and dropped the table.
+    // (`apple-notes-importer.ts:114-121`) and dropped the table.
     let db = rusqlite::Connection::open_in_memory().unwrap();
     db.execute_batch(
         "CREATE TABLE ziccloudsyncingobject (z_pk INTEGER PRIMARY KEY, zmergeabledata1 BLOB, zmergeabledata BLOB);

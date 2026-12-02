@@ -62,15 +62,15 @@ fn js_slice(units: &[u16], start: i64, end: i64) -> String {
     String::from_utf16_lossy(&units[start as usize..end as usize])
 }
 
-/// `segmentRuns`: each run with the text it covers. A negative length covers nothing; in
-/// Electron it also moved the next run back, so a crafted note of alternating lengths repeated
-/// its whole text once per run, output quadratic in the input.
+/// `segmentRuns`: each run with the text it covers. Every run has a positive length
+/// ([`DecodedNote::from_note`]), so the runs never overlap and the output stays linear in the
+/// text.
 fn segments(doc: &DecodedNote) -> Vec<(&AttributeRun, String)> {
     let mut offset = 0i64;
     doc.runs
         .iter()
         .map(|run| {
-            let length = i64::from(run.length.max(0));
+            let length = i64::from(run.length);
             let text = js_slice(&doc.text, offset, offset + length);
             offset += length;
             (run, text)

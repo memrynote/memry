@@ -75,8 +75,16 @@ fn snapshot(db_path: &Path) -> io::Result<(tempfile::TempDir, PathBuf)> {
         from.push(suffix);
         let mut to = dest.as_os_str().to_owned();
         to.push(suffix);
-        // An absent sidecar is a checkpointed database.
-        let _ = fs::copy(&from, &to);
+        // An absent sidecar is a checkpointed database. Any other failure would read a stale
+        // snapshot without the notes the WAL holds, so the open fails with the sidecar named.
+        if let Err(error) = fs::copy(&from, &to)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(io::Error::new(
+                error.kind(),
+                format!("{}: {error}", Path::new(&from).display()),
+            ));
+        }
     }
     Ok((dir, dest))
 }

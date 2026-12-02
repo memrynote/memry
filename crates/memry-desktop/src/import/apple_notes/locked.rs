@@ -130,11 +130,17 @@ pub struct AppleNotesUnlockCheck {
     pub total: u32,
 }
 
+/// Why a password check stopped before its last note.
+pub const CHECK_CANCELLED: &str = "The Notes password check was cancelled";
+
 /// `checkNotesUnlock`: how many locked notes `password` unlocks. Only the key unwrap runs, so
-/// no body is decrypted; a note locked with an older password counts as locked.
+/// no body is decrypted; a note locked with an older password counts as locked. The rounds it
+/// derives keys with are capped over the whole library (`MAX_TOTAL_ROUNDS`), and `cancelled`
+/// is asked before each note: Electron ran every note's key derivation to the end.
 pub fn check_notes_unlock(
     source_path: &str,
     password: &str,
+    cancelled: &dyn Fn() -> bool,
 ) -> Result<AppleNotesUnlockCheck, StoreError> {
     let store = open_note_store(source_path)?;
     let db = &store.db;
@@ -149,6 +155,9 @@ pub fn check_notes_unlock(
     let mut decryptor = NoteDecryptor::new(password);
     let (mut unlocked, mut total) = (0u32, 0u32);
     for row in rows {
+        if cancelled() {
+            return Err(StoreError(CHECK_CANCELLED.to_owned()));
+        }
         let (zdata, crypto) = row?;
         total = total.saturating_add(1);
         if zdata.is_some_and(|zdata| decryptor.can_unlock(&zdata, crypto.legacy().as_ref())) {

@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use memry_desktop::import::apple_notes::AppleNotesImporter;
+use memry_desktop::import::apple_notes::locked::{CHECK_CANCELLED, check_notes_unlock};
+use memry_desktop::import::apple_notes::store::scan_folders;
 use memry_desktop::import::{
     ImportContext, ImportError, ImportInput, ImportSummary, Importer, Registry,
 };
@@ -269,4 +271,79 @@ fn a_folder_without_a_library_fails_the_run_with_electrons_sentence() {
         "{error}"
     );
     assert!(notes.is_empty());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_media_path_that_steps_out_of_the_notes_folder_is_not_read() {
+    // Electron joined `zgeneration1` and `zfilename` as the library gave them, so `..` read a
+    // file outside the Notes folder (`apple-notes-importer.ts:416-437`).
+    let dir = tempfile::tempdir().unwrap();
+    let path = library(dir.path());
+    fs::write(dir.path().join("planted.png"), b"outside the Notes folder").unwrap();
+    // The media folder exists, so the join also resolves on disk, not only as text.
+    fs::create_dir_all(path.join("Media/MEDIA-2")).unwrap();
+    let db = rusqlite::Connection::open(path.join("NoteStore.sqlite")).unwrap();
+    db.execute_batch(
+        "INSERT INTO ziccloudsyncingobject (z_pk, z_ent, zidentifier, zgeneration1, zfilename)
+           VALUES (43, 4, 'MEDIA-2', '..', '../../planted.png');
+         INSERT INTO ziccloudsyncingobject (z_pk, z_ent, zidentifier, ztypeuti, zmedia)
+           VALUES (44, 5, 'OUT-ATT', 'public.png', 43);
+         INSERT INTO ziccloudsyncingobject (z_pk, z_ent, ztitle1, zfolder, zispasswordprotected)
+           VALUES (34, 3, 'Outside', 21, 0);",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO zicnotedata (znote, zdata) VALUES (34, ?)",
+        [body(
+            "Outside\n\u{fffc}",
+            &[(8, Vec::new()), (1, attachment("OUT-ATT", "public.png"))],
+        )],
+    )
+    .unwrap();
+    drop(db);
+
+    let (outcome, summary, notes) = run(
+        &path,
+        Some(serde_json::json!({ "folderIds": ["CLIENTS-UUID"] })),
+    );
+    outcome.unwrap();
+    assert_eq!(summary.attachments, 0, "{summary:?}");
+    let reasons = serde_json::to_string(&summary.skipped_reasons).unwrap();
+    assert!(reasons.contains("attachment bytes unreadable"), "{reasons}");
+    let outside = notes
+        .iter()
+        .find(|note| note["title"] == "Outside")
+        .unwrap();
+    assert!(
+        outside["content"]
+            .as_str()
+            .unwrap()
+            .contains("apple-notes-attachment:OUT-ATT"),
+        "{outside}"
+    );
+}
+
+#[test]
+fn a_password_check_stops_when_cancelled() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = library(dir.path());
+    let path = path.to_str().unwrap();
+    assert_eq!(
+        check_notes_unlock(path, "hunter2", &|| false).map(|check| check.total),
+        Ok(1)
+    );
+    assert_eq!(
+        check_notes_unlock(path, "hunter2", &|| true).unwrap_err().0,
+        CHECK_CANCELLED
+    );
+}
+
+#[test]
+fn a_wal_that_cannot_be_copied_fails_the_open_instead_of_reading_a_stale_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = library(dir.path());
+    fs::create_dir(path.join("NoteStore.sqlite-wal")).unwrap();
+    let error = scan_folders(path.to_str().unwrap()).unwrap_err().0;
+    assert!(error.contains("NoteStore.sqlite-wal"), "{error}");
 }

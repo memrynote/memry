@@ -12,6 +12,9 @@
 
 use memry_desktop::import::apple_notes::locked::{AppleNotesUnlockCheck, check_notes_unlock};
 use memry_desktop::import::apple_notes::store::{AppleNotesFolders, StoreError, scan_folders};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
 
@@ -95,6 +98,16 @@ async fn read_picked<R: Runtime, T: Send + 'static>(
     .await
 }
 
+/// Set when a command's future is dropped, as when the runtime shuts down, so its blocking read
+/// stops at the next note instead of running on.
+struct CancelOnDrop(Arc<AtomicBool>);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
 fn onenote_not_configured() -> CommandError {
     CommandError::new(
         ErrorKind::Invalid,
@@ -138,11 +151,13 @@ pub async fn import_apple_notes_check_unlock<R: Runtime>(
         return Err(invalid("password"));
     }
     let password = input.password;
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let _cancel = CancelOnDrop(Arc::clone(&cancelled));
     read_picked(
         &app,
         "import_apple_notes_check_unlock",
         input.source_path,
-        move |path| check_notes_unlock(path, &password),
+        move |path| check_notes_unlock(path, &password, &|| cancelled.load(Ordering::Relaxed)),
     )
     .await
 }

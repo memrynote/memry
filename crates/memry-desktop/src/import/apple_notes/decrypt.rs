@@ -14,6 +14,7 @@
 //! put in an error.
 
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 use aes::cipher::{Array, BlockCipherDecrypt, KeyInit};
 use aes::{Aes128, Aes256};
@@ -36,6 +37,12 @@ const LEGACY_KEY_BYTES: usize = 16;
 /// count up to 2^31, minutes of work per crafted note that no cancel could stop. A larger
 /// count reads as unreadable material.
 pub(super) const MAX_ITERATIONS: f64 = 10_000_000.0;
+
+/// The PBKDF2 rounds one decryptor runs over all its notes. A key is derived once per salt, and
+/// a library's notes share a few, so this is hundreds of derivations at Apple's counts; a
+/// library of crafted notes with distinct salts at [`MAX_ITERATIONS`] stops after one. A note
+/// past the budget reads as unreadable material.
+pub(super) const MAX_TOTAL_ROUNDS: u64 = 10_000_000;
 
 /// `LockedNoteCrypto`: the legacy ZCRYPTO* columns.
 #[derive(Debug, Clone, PartialEq)]
@@ -194,6 +201,8 @@ enum Sealed<'a> {
 pub(super) struct NoteDecryptor {
     password: Zeroizing<String>,
     keks: HashMap<(usize, u32, Vec<u8>), Zeroizing<Vec<u8>>>,
+    /// What is left of [`MAX_TOTAL_ROUNDS`].
+    rounds_left: u64,
 }
 
 impl NoteDecryptor {
@@ -201,6 +210,7 @@ impl NoteDecryptor {
         Self {
             password: Zeroizing::new(password.to_owned()),
             keks: HashMap::new(),
+            rounds_left: MAX_TOTAL_ROUNDS,
         }
     }
 
@@ -209,15 +219,15 @@ impl NoteDecryptor {
             return None;
         }
         let rounds = iterations as u32;
-        let password = &self.password;
-        let kek = self
-            .keks
-            .entry((len, rounds, salt.to_vec()))
-            .or_insert_with(|| {
+        let kek = match self.keks.entry((len, rounds, salt.to_vec())) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(slot) => {
+                self.rounds_left = self.rounds_left.checked_sub(u64::from(rounds))?;
                 let mut kek = Zeroizing::new(vec![0; len]);
-                pbkdf2::pbkdf2_hmac::<Sha256>(password.as_bytes(), salt, rounds, &mut kek);
-                kek
-            });
+                pbkdf2::pbkdf2_hmac::<Sha256>(self.password.as_bytes(), salt, rounds, &mut kek);
+                slot.insert(kek)
+            }
+        };
         Some(kek.as_slice())
     }
 

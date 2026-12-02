@@ -6,7 +6,10 @@
 //! decode. Every declared field is read, used or not, so input protobufjs refuses is refused.
 //!
 //! The schema has no recursive message, so nesting is bounded by it; groups are skipped with a
-//! counter, not recursion. Each field read counts one step ([`steps`]).
+//! counter, not recursion. Each field read counts one step ([`steps`]), and one decode stops at
+//! [`MAX_DECODE_STEPS`]: every kept field costs one step, so the steps bound the fields of every
+//! message. A run of no length is dropped, and a note keeps at most one run per text unit and
+//! one more ([`DecodedNote::from_note`]).
 
 use std::cell::Cell;
 
@@ -18,6 +21,18 @@ pub struct ProtoError(&'static str);
 const TRUNCATED: ProtoError = ProtoError("index out of range");
 const BAD_VARINT: ProtoError = ProtoError("invalid varint encoding");
 const BAD_WIRE_TYPE: ProtoError = ProtoError("invalid wire type");
+/// A message past [`MAX_DECODE_STEPS`].
+pub(super) const TOO_MANY_FIELDS: ProtoError = ProtoError("Note data has too many fields");
+/// A note with more runs than its text has units, and one more.
+pub(super) const TOO_MANY_RUNS: ProtoError = ProtoError("Note data has too many attribute runs");
+/// A table whose cells visit or copy more than its caps (`table.rs`).
+pub(super) const TABLE_TOO_LARGE: ProtoError = ProtoError("Table is too large");
+
+/// The fields one decode reads. Electron decoded without a bound: each empty run (`2a 00`, two
+/// bytes) became an object, so a 64 MiB body held tens of millions of them, gigabytes of
+/// memory. A kept field costs about 40 bytes, so this bounds a decode to tens of megabytes;
+/// a note with 100,000 formatted runs reads under it.
+pub(super) const MAX_DECODE_STEPS: usize = 1_000_000;
 
 thread_local! {
     static STEPS: Cell<usize> = const { Cell::new(0) };
@@ -116,13 +131,25 @@ pub(super) struct Message<'a> {
     fields: Vec<(u32, Value<'a>)>,
 }
 
+/// One step of a decode that may take `left` more.
+fn step(left: &mut usize) -> Result<(), ProtoError> {
+    STEPS.with(|steps| steps.set(steps.get() + 1));
+    *left = left.checked_sub(1).ok_or(TOO_MANY_FIELDS)?;
+    Ok(())
+}
+
 impl<'a> Message<'a> {
-    /// Decodes `bytes` as a `msg`.
+    /// Decodes `bytes` as a `msg`, in at most [`MAX_DECODE_STEPS`] steps.
     pub(super) fn decode(msg: Msg, bytes: &'a [u8]) -> Result<Self, ProtoError> {
+        let mut left = MAX_DECODE_STEPS;
+        Self::decode_in(msg, bytes, &mut left)
+    }
+
+    fn decode_in(msg: Msg, bytes: &'a [u8], left: &mut usize) -> Result<Self, ProtoError> {
         let mut reader = Reader { buf: bytes, pos: 0 };
         let mut fields = Vec::new();
         while reader.pos < bytes.len() {
-            STEPS.with(|steps| steps.set(steps.get() + 1));
+            step(left)?;
             let tag = reader.varint()? as u32;
             let (number, wire) = (tag >> 3, tag & 7);
             let value = match kind(msg, number) {
@@ -133,10 +160,10 @@ impl<'a> Message<'a> {
                 }
                 Some(Kind::Bytes) => Value::Bytes(reader.delimited()?),
                 Some(Kind::Message(inner)) => {
-                    Value::Message(Self::decode(inner, reader.delimited()?)?)
+                    Value::Message(Self::decode_in(inner, reader.delimited()?, left)?)
                 }
                 None => {
-                    reader.skip(wire)?;
+                    reader.skip(wire, left)?;
                     continue;
                 }
             };
@@ -243,7 +270,7 @@ impl<'a> Reader<'a> {
     }
 
     /// `skipType`: a group is skipped to its end tag, counted rather than recursed.
-    fn skip(&mut self, wire: u32) -> Result<(), ProtoError> {
+    fn skip(&mut self, wire: u32, left: &mut usize) -> Result<(), ProtoError> {
         let mut groups = 0usize;
         let mut wire = wire;
         loop {
@@ -267,7 +294,7 @@ impl<'a> Reader<'a> {
             if groups == 0 {
                 return Ok(());
             }
-            STEPS.with(|steps| steps.set(steps.get() + 1));
+            step(left)?;
             wire = self.varint()? as u32 & 7;
         }
     }
@@ -310,12 +337,23 @@ pub(super) struct DecodedNote {
 }
 
 impl DecodedNote {
-    /// A `Note` message: a note body's, or a table cell's.
-    pub(super) fn from_note(note: &Message<'_>) -> Self {
-        Self {
-            text: note.string(2).unwrap_or_default().encode_utf16().collect(),
-            runs: note.messages(5).map(attribute_run).collect(),
+    /// A `Note` message: a note body's, or a table cell's. A run of no length covers no text and
+    /// is dropped; in Electron a negative one moved the next run back over text already written
+    /// (`convert-doc.ts:46-55`). Each run left covers a unit, so a note with more runs than
+    /// units, and one more, is refused.
+    pub(super) fn from_note(note: &Message<'_>) -> Result<Self, ProtoError> {
+        let text: Vec<u16> = note.string(2).unwrap_or_default().encode_utf16().collect();
+        let mut runs = Vec::new();
+        for run in note.messages(5) {
+            if run.int32(1).unwrap_or(0) <= 0 {
+                continue;
+            }
+            if runs.len() > text.len() {
+                return Err(TOO_MANY_RUNS);
+            }
+            runs.push(attribute_run(run));
         }
+        Ok(Self { text, runs })
     }
 }
 
@@ -346,5 +384,6 @@ pub(super) fn decode_note(bytes: &[u8]) -> Result<DecodedNote, ProtoError> {
     Ok(document
         .message(3)
         .map(DecodedNote::from_note)
+        .transpose()?
         .unwrap_or_default())
 }

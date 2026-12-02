@@ -12,7 +12,9 @@ use super::plist::{P, build};
 use crate::import::apple_notes::bplist::{
     Plist, PlistError, parse_binary_plist, parse_keyed_archive_root,
 };
-use crate::import::apple_notes::decrypt::{LegacyCrypto, Locked, NoteDecryptor, aes_key_unwrap};
+use crate::import::apple_notes::decrypt::{
+    LegacyCrypto, Locked, MAX_TOTAL_ROUNDS, NoteDecryptor, aes_key_unwrap,
+};
 
 /// `aesKeyWrap` (RFC 3394 §2.2.1).
 fn aes_key_wrap(kek: &[u8], key: &[u8]) -> Vec<u8> {
@@ -253,5 +255,32 @@ fn reads_what_plistlib_wrote() {
     assert_eq!(
         parse_keyed_archive_root(&build(&P::Dict(vec![("a", P::Str("b"))]))),
         None
+    );
+}
+
+#[test]
+fn key_derivations_stop_at_the_libraries_round_budget() {
+    // Two notes with their own salts, each asking for just over half the budget: the first key
+    // is derived (and does not open the note), the second is not.
+    let (legacy, data) = lock_note("hunter2", b"x");
+    let rounds = (MAX_TOTAL_ROUNDS / 2 + 1) as f64;
+    let mut decryptor = NoteDecryptor::new("hunter2");
+    let salted = |salt: u8| LegacyCrypto {
+        salt: vec![salt; 16],
+        iterations: rounds,
+        ..legacy.clone()
+    };
+    assert_eq!(
+        decryptor.decrypt(&data, Some(&salted(8))),
+        Err(Locked::WrongPassword)
+    );
+    assert_eq!(
+        decryptor.decrypt(&data, Some(&salted(9))),
+        Err(Locked::Unreadable)
+    );
+    // A derived key is reused without spending the budget again.
+    assert_eq!(
+        decryptor.decrypt(&data, Some(&salted(8))),
+        Err(Locked::WrongPassword)
     );
 }
