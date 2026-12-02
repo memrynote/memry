@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { QrCode, KeyRound, AlertTriangle, Lock } from '@/lib/icons'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { clearClipboardInGesture } from '@/lib/clear-clipboard'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { memrynoteUrl } from '@/lib/memrynote-url'
 import { trackRendererError } from '@/lib/telemetry-diagnostics'
@@ -208,12 +209,12 @@ export function SetupWizard({
   )
 
   const handleConfirmRecovery = useCallback(() => {
+    clearClipboardInGesture()
     setIsLoading(true)
     clearWizardError()
     confirmRecoveryPhrase()
       .then(() => {
         setIsLoading(false)
-        void navigator.clipboard.writeText('')
       })
       .catch((err: unknown) => {
         setIsLoading(false)

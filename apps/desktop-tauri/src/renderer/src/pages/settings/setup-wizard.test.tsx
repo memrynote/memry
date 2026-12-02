@@ -167,18 +167,9 @@ const baseAuthState = {
   wizardError: null
 }
 
-const clipboardWrite = vi.fn()
+const clipboardMock = vi.hoisted(() => ({ clearClipboardInGesture: vi.fn() }))
 
-function stubClipboard() {
-  clipboardWrite.mockReset()
-  clipboardWrite.mockResolvedValue(undefined)
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: {
-      writeText: clipboardWrite
-    }
-  })
-}
+vi.mock('@/lib/clear-clipboard', () => clipboardMock)
 
 function mockAuth(
   state: Partial<typeof baseAuthState> = {},
@@ -223,7 +214,6 @@ describe('SetupWizard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()
-    stubClipboard()
     phraseMock.getRecoveryPhrase.mockResolvedValue('alpha beta gamma')
   })
 
@@ -289,7 +279,6 @@ describe('SetupWizard', () => {
 
   it('fetches, advances, and confirms recovery phrases', async () => {
     const user = userEvent.setup()
-    stubClipboard()
     const auth = mockAuth({ wizardStep: 'recovery-display' })
 
     const { rerender } = render(<SetupWizard />)
@@ -307,7 +296,9 @@ describe('SetupWizard', () => {
     expect(await screen.findByText('confirm:alpha beta gamma')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'confirm recovery' }))
     await waitFor(() => expect(auth.confirmRecoveryPhrase).toHaveBeenCalled())
-    expect(clipboardWrite).toHaveBeenCalledWith('')
+    // Inside the click, before the await: WebKit grants the clipboard write only there.
+    const [clearedAt] = clipboardMock.clearClipboardInGesture.mock.invocationCallOrder
+    expect(clearedAt).toBeLessThan(auth.confirmRecoveryPhrase.mock.invocationCallOrder[0])
 
     await user.click(screen.getByRole('button', { name: 'back to phrase' }))
     expect(auth.setWizardStep).toHaveBeenCalledWith('recovery-display')

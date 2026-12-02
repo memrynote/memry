@@ -2,6 +2,11 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { Check, Copy, Download, Lock } from '@/lib/icons'
+import {
+  clearClipboardInGesture,
+  hurryClipboardClear,
+  scheduleClipboardClear
+} from '@/lib/clear-clipboard'
 import { useT } from '@memry/i18n/renderer'
 import { RECOVERY_HEADING, RECOVERY_BODY, RECOVERY_HINT } from './recovery-phrase-styles'
 
@@ -38,13 +43,11 @@ export function RecoveryPhraseDisplay({
   const [copied, setCopied] = useState(false)
   const words = phrase.split(' ')
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const clipboardClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     return () => {
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
-      if (clipboardClearTimerRef.current) clearTimeout(clipboardClearTimerRef.current)
-      navigator.clipboard.writeText('').catch(() => {})
+      hurryClipboardClear()
     }
   }, [])
 
@@ -56,10 +59,7 @@ export function RecoveryPhraseDisplay({
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
       copiedTimerRef.current = setTimeout(() => setCopied(false), COPIED_FEEDBACK_MS)
 
-      if (clipboardClearTimerRef.current) clearTimeout(clipboardClearTimerRef.current)
-      clipboardClearTimerRef.current = setTimeout(() => {
-        navigator.clipboard.writeText('').catch(() => {})
-      }, CLIPBOARD_CLEAR_DELAY_MS)
+      scheduleClipboardClear(phrase, CLIPBOARD_CLEAR_DELAY_MS)
     } catch {
       setCopied(false)
     }
@@ -126,7 +126,10 @@ export function RecoveryPhraseDisplay({
         <Button
           // oxlint-disable-next-line jsx-a11y/no-autofocus -- deliberate: focus moves here when this field/dialog appears (keyboard users land on the primary input)
           autoFocus
-          onClick={onContinue}
+          onClick={() => {
+            clearClipboardInGesture()
+            onContinue()
+          }}
           className="h-[38px] gap-2.5 pe-2.5 ps-4 text-sm font-semibold shadow-none"
         >
           {t('setup.recovery.saved')}

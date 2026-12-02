@@ -17,10 +17,12 @@ const mocks = vi.hoisted(() => ({
     initialSyncProgress: null as null | { phase: string; current: number; total: number }
   },
   clipboardWrite: vi.fn(),
+  clipboardRead: vi.fn<() => Promise<string>>(),
   otpDetected: undefined as undefined | ((event: { payload: { code: string } }) => void)
 }))
 
 vi.mock('../../../../generated/bindings', () => ({
+  commands: { shellClipboardReadText: mocks.clipboardRead },
   events: {
     authOtpDetectedEvent: {
       listen: vi.fn(async (handler: (event: { payload: { code: string } }) => void) => {
@@ -209,6 +211,7 @@ describe('sync onboarding components', () => {
     await act(async () => {})
     expect(mocks.clipboardWrite).toHaveBeenCalledWith(phrase)
     expect(screen.getByRole('button', { name: 'setup.recovery.copiedAria' })).toBeInTheDocument()
+    mocks.clipboardRead.mockResolvedValue(phrase)
 
     void act(() => vi.advanceTimersByTime(2000))
     expect(screen.getByRole('button', { name: 'setup.recovery.copyAria' })).toBeInTheDocument()
@@ -217,6 +220,9 @@ describe('sync onboarding components', () => {
     expect(onContinue).toHaveBeenCalledTimes(1)
 
     unmount()
+    await act(() => vi.advanceTimersByTimeAsync(0))
+    // WebKit writes the clipboard only inside a gesture: the next key press clears it.
+    fireEvent.keyDown(document.body, { key: 'a' })
     expect(mocks.clipboardWrite).toHaveBeenCalledWith('')
     vi.useRealTimers()
   })
