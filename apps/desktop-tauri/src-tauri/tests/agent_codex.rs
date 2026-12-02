@@ -184,6 +184,7 @@ fn a_codex_turn_streams_text_and_tool_calls_with_the_capability_only_in_its_env(
         "mcp_servers.memry.env_http_headers={\"X-Memry-Turn\"=\"MEMRY_AGENT_TURN\",\"X-Memry-Window\"=\"MEMRY_AGENT_WINDOW\"}",
         "-c",
         "mcp_servers.memry.default_tools_approval_mode=\"approve\"",
+        "--",
         "plan my week",
     ];
     assert_eq!(argv, expected);
@@ -242,6 +243,27 @@ fn the_prompt_goes_on_stdin_past_20000_utf16_units() {
         "the prompt is off the command line"
     );
     assert!(codex.read("stdin") == past_limit, "the prompt is on stdin");
+}
+
+/// A prompt that reads as a flag (`- buy milk` is a markdown bullet), a subcommand or the stdin
+/// marker still reaches Codex as the prompt. The fake parses its arguments as `codex exec` does:
+/// the prompt follows `--`, and `-` reads it from stdin.
+#[cfg(unix)]
+#[test]
+fn a_prompt_that_looks_like_an_option_reaches_codex_as_the_prompt() {
+    let codex = codex(
+        "0.130.0",
+        r#"prev=; last=
+for arg; do prev=$last; last=$arg; done
+if [ "$prev" != "--" ]; then echo "error: unexpected argument '$last' found" >&2; exit 2; fi
+if [ "$last" = "-" ]; then cp "$OUT/stdin" "$OUT/prompt"; else printf '%s' "$last" > "$OUT/prompt"; fi
+echo '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}'"#,
+    );
+    for prompt in ["- buy milk", "--version", "-c", "resume", "-"] {
+        let end = codex.turn(json!({}), prompt);
+        assert_eq!(end["outcome"], "completed", "{prompt}: {end}");
+        assert_eq!(codex.read("prompt"), prompt);
+    }
 }
 
 #[cfg(unix)]

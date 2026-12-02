@@ -37,11 +37,12 @@ pub fn parse_shell_path(stdout: &str) -> Option<&str> {
 }
 
 /// `mergePaths` (`login-shell-path.ts:49-63`): `resolved`'s entries first, then `current`'s,
-/// each once, in order, without empty entries.
+/// each once, in order, without empty entries. Entries compare as strings: `/a/` and `/a` both stay.
 pub fn merge_paths(current: &OsStr, resolved: &OsStr) -> OsString {
-    let mut merged: Vec<PathBuf> = Vec::new();
+    let mut merged: Vec<OsString> = Vec::new();
     for entry in std::env::split_paths(resolved).chain(std::env::split_paths(current)) {
-        if !entry.as_os_str().is_empty() && !merged.contains(&entry) {
+        let entry = entry.into_os_string();
+        if !entry.is_empty() && !merged.contains(&entry) {
             merged.push(entry);
         }
     }

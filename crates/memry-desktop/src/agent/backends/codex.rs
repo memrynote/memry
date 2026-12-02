@@ -25,19 +25,22 @@ const EFFORTS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 /// stdin, clear of Windows' 32 767 character command line.
 pub const ARGV_PROMPT_LIMIT: usize = 20_000;
 
-/// Whether the prompt goes on the command line: when it is short, and the CLI is not a Windows
-/// `.cmd` or `.bat` shim, whose arguments `cmd.exe` parses again (an injection path, and Rust
-/// refuses a newline there). Otherwise Codex reads it on stdin (`exec ... -`).
+/// Whether the prompt goes on the command line: when it is short, is not `-` (which `codex exec`
+/// reads as "the prompt is on stdin", even after `--`), and the CLI is not a Windows `.cmd` or
+/// `.bat` shim, whose arguments `cmd.exe` parses again (an injection path, and Rust refuses a
+/// newline there). Otherwise Codex reads it on stdin (`exec ... -- -`).
 pub fn prompt_on_argv(prompt: &str, program: &Path) -> bool {
     let batch = program.extension().is_some_and(|extension| {
         extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
     });
-    !batch && prompt.encode_utf16().count() <= ARGV_PROMPT_LIMIT
+    !batch && prompt != "-" && prompt.encode_utf16().count() <= ARGV_PROMPT_LIMIT
 }
 
 /// `spawnCodexTurn`'s argument vector (`codex-spawn.ts:36-74`). `mcp_url` is the vault server's
 /// `<url>/mcp`; the token and the turn's capability reach Codex only through
-/// [`codex_env`]. `prompt` is the last argument, or `None` for `-` (stdin).
+/// [`codex_env`]. `prompt` is the last argument, or `None` for `-` (stdin), after `--`: the user's
+/// text is never read as an option (`- buy milk`, `--version`) or a subcommand (`resume`).
+/// Electron passes no `--`; its prompt always starts with the system header.
 pub fn codex_args(
     cwd: &Path,
     effort: &str,
@@ -103,7 +106,7 @@ pub fn codex_args(
             .map(OsString::from),
         );
     }
-    args.push(prompt.unwrap_or("-").into());
+    args.extend(["--", prompt.unwrap_or("-")].map(OsString::from));
     args
 }
 

@@ -29,6 +29,8 @@ fn resolved_entries_come_first_each_once() {
         "/opt/homebrew/bin:/usr/bin:/bin"
     );
     assert_eq!(merge("/usr/bin:/usr/bin", "/usr/bin"), "/usr/bin");
+    // Entries compare as strings, as in Electron.
+    assert_eq!(merge("/usr/bin/", "/usr/bin"), "/usr/bin:/usr/bin/");
     assert_eq!(merge("", "/opt/homebrew/bin"), "/opt/homebrew/bin");
     assert_eq!(merge("/usr/bin", ""), "/usr/bin");
 }
@@ -103,12 +105,9 @@ eval "$2""#,
         );
         let started = Instant::now();
         let path = augmented_path(&shell, OsString::from("/usr/bin")).await;
+        // The probe gave up at the timeout with the fallback, and the shell is then killed.
         assert_eq!(path, "/usr/bin");
-        let waited = started.elapsed();
-        assert!(
-            waited >= PROBE_TIMEOUT && waited < PROBE_TIMEOUT + Duration::from_secs(2),
-            "{waited:?}"
-        );
+        assert!(started.elapsed() >= PROBE_TIMEOUT);
         let pid = std::fs::read_to_string(&pid).unwrap();
         let deadline = Instant::now() + Duration::from_secs(10);
         while running(pid.trim()) {

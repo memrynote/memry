@@ -61,6 +61,7 @@ fn a_turn_passes_the_mcp_server_through_overrides_and_the_capability_through_env
             "mcp_servers.memry.env_http_headers={\"X-Memry-Turn\"=\"MEMRY_AGENT_TURN\",\"X-Memry-Window\"=\"MEMRY_AGENT_WINDOW\"}",
             "-c",
             "mcp_servers.memry.default_tools_approval_mode=\"approve\"",
+            "--",
             "hello",
         ]
     );
@@ -117,7 +118,7 @@ fn web_search_keeps_the_read_only_sandbox_and_computer_access_opens_it() {
 }
 
 #[test]
-fn the_prompt_is_last_after_an_optional_model_or_a_dash_for_stdin() {
+fn the_prompt_is_last_after_an_optional_model_and_the_end_of_options() {
     let args = |model, prompt| {
         strings(codex_args(
             Path::new(WORKDIR),
@@ -133,16 +134,21 @@ fn the_prompt_is_last_after_an_optional_model_or_a_dash_for_stdin() {
     assert!(!plain.iter().any(|a| a == "--model"));
     let model = args(Some("gpt-5.5"), Some("PROMPT BODY"));
     assert_eq!(
-        model[model.len() - 3..],
-        ["--model", "gpt-5.5", "PROMPT BODY"]
+        model[model.len() - 4..],
+        ["--model", "gpt-5.5", "--", "PROMPT BODY"]
     );
-    assert_eq!(args(None, None).last().unwrap(), "-");
+    assert_eq!(args(None, None)[plain.len() - 2..], ["--", "-"]);
 }
 
 #[test]
 fn the_prompt_leaves_the_command_line_past_20000_utf16_units_or_for_a_batch_shim() {
     let exe = Path::new("/usr/local/bin/codex");
     assert!(prompt_on_argv(&"a".repeat(ARGV_PROMPT_LIMIT), exe));
+    assert!(prompt_on_argv("- buy milk", exe));
+    assert!(
+        !prompt_on_argv("-", exe),
+        "codex reads `-` as the stdin marker"
+    );
     assert!(!prompt_on_argv(&"a".repeat(ARGV_PROMPT_LIMIT + 1), exe));
     // An emoji is two UTF-16 units: 10 001 characters, 20 002 units.
     assert!(!prompt_on_argv(&"😀".repeat(10_001), exe));
