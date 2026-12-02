@@ -67,7 +67,6 @@ describe('journal-service', () => {
     vi.clearAllMocks()
     listeners.clear()
     api = createMockApi()
-    api.journal.getAllTags = vi.fn().mockResolvedValue([])
 
     ;(window as Window & { api: unknown }).api = api
   })
@@ -186,11 +185,6 @@ describe('journal-service', () => {
     commands.journalGetDayContext.mockResolvedValue(context)
     expect(await journalService.getDayContext('2025-01-02')).toEqual(context)
     expect(commands.journalGetDayContext).toHaveBeenCalledWith('2025-01-02')
-  })
-
-  it('forwards the tag read it does not serve', async () => {
-    await journalService.getAllTags()
-    expect(api.journal.getAllTags).toHaveBeenCalled()
   })
 
   it('takes every journal event from Rust', async () => {

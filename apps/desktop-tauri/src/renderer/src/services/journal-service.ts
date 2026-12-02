@@ -17,7 +17,6 @@ import { getI18n } from 'react-i18next'
 import { commandErrorCode } from '../lib/ipc-error'
 import { askPermanentDelete } from '../lib/permanent-delete-question'
 import { subscribeToEvent } from './tauri-event'
-import { createWindowApiForwarder } from './window-api-forwarder'
 
 /** A day's entry as Rust sends it, with `properties` left out when the file has none. */
 function toEntry({ properties, ...entry }: JournalEntryView): JournalEntry {
@@ -141,14 +140,8 @@ const ported = {
 /** The journal methods served from Rust; `window.api.journal` is typed without them. */
 export type PortedJournalMethod = keyof typeof ported
 
-/**
- * Journal service - the journal operations of the renderer: the ported ones over Rust commands,
- * the rest through `window.api.journal`.
- */
-export const journalService: JournalClientAPI = createWindowApiForwarder<
-  JournalClientAPI,
-  PortedJournalMethod
->(() => window.api.journal, ported)
+/** Journal service - the journal operations of the renderer, over Rust commands. */
+export const journalService: Pick<JournalClientAPI, PortedJournalMethod> = ported
 
 // ============================================================================
 // Event Subscription Helpers
