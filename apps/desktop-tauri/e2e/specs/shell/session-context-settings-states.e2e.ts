@@ -88,6 +88,28 @@ async function openNoteTabs(page: Page, titles: string[]): Promise<void> {
   }
 }
 
+/**
+ * Waits until the stored tab session names every title. The renderer saves it on a 1 s debounce
+ * and again on `beforeunload`. On macOS the `beforeunload` save did not land before the driver's
+ * refresh (run 46774768138: no tab came back), so a reload first waits for the debounced save, as
+ * the "after auto-save" quit of `tab-session-restore.e2e.ts` does.
+ */
+async function waitForSavedTabs(page: Page, titles: string[]): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate((wanted: string[]) => {
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i)
+          if (!key?.startsWith('memry_tab_state:')) continue
+          const stored = localStorage.getItem(key) ?? ''
+          if (wanted.every((title) => stored.includes(title))) return true
+        }
+        return false
+      }, titles)
+    )
+    .toBe(true)
+}
+
 async function openTreeContextMenu(target: Locator): Promise<void> {
   await target.evaluate((element: Element) => {
     element.dispatchEvent(
@@ -114,6 +136,7 @@ test.describe('Session, context menu, settings, shortcuts, and state E2E', () =>
 
     await expect.poll(() => tabsContainAll(page, titles)).toBe(true)
 
+    await waitForSavedTabs(page, titles)
     await page.reload()
     await ready(page)
 
@@ -136,6 +159,7 @@ test.describe('Session, context menu, settings, shortcuts, and state E2E', () =>
     const folderPath = uniqueLabel('Folder Context')
     await openNoteTabs(page, titles)
     await createFolder(page, folderPath)
+    await waitForSavedTabs(page, titles)
     await page.reload()
     await ready(page)
 
