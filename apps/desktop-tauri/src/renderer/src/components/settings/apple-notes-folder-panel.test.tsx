@@ -6,6 +6,18 @@ import { createRendererI18n } from '@memry/i18n/renderer'
 import type { AppleNotesFoldersResult } from '@memry/contracts/import-channels'
 import { AppleNotesFolderPanel, type AppleNotesPanelState } from './apple-notes-folder-panel'
 
+const appleNotes = vi.hoisted(() => ({
+  folders: (_input: unknown): Promise<unknown> => Promise.resolve(undefined),
+  checkUnlock: (_input: unknown): Promise<unknown> => Promise.resolve(undefined)
+}))
+
+vi.mock('@/services/import-sources-service', () => ({
+  appleNotesService: {
+    folders: (input: unknown) => appleNotes.folders(input),
+    checkUnlock: (input: unknown) => appleNotes.checkUnlock(input)
+  }
+}))
+
 const TREE: AppleNotesFoldersResult = {
   accounts: [
     {
@@ -39,7 +51,7 @@ describe('AppleNotesFolderPanel', () => {
 
   beforeEach(() => {
     folders = vi.fn(() => Promise.resolve(TREE))
-    ;(window as unknown as { api: unknown }).api = { import: { appleNotes: { folders } } }
+    appleNotes.folders = folders
   })
 
   const renderPanel = (onStateChange: (state: AppleNotesPanelState) => void = () => {}) =>
@@ -173,9 +185,7 @@ describe('AppleNotesFolderPanel', () => {
     beforeEach(() => {
       folders.mockResolvedValue({ ...TREE, lockedNoteCount: 3 })
       checkUnlock = vi.fn(() => Promise.resolve({ unlocked: 3, total: 3 }))
-      ;(window as unknown as { api: unknown }).api = {
-        import: { appleNotes: { folders, checkUnlock } }
-      }
+      appleNotes.checkUnlock = checkUnlock
     })
 
     const enterPassword = async (value: string): Promise<void> => {

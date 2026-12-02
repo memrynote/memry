@@ -39,8 +39,6 @@ import type {
   AlwaysAllowScope,
   ApproveToolRequest,
   BackendStatusesResponse,
-  PreviewDiffRequest,
-  PreviewDiffResponse,
   SendTurnRequest,
   SendTurnResponse,
   Conversation,
@@ -1373,7 +1371,6 @@ interface AgentClientAPI {
   sendTurn: (input: SendTurnRequest) => Promise<SendTurnResponse>
   cancelTurn: (input: { conversationId: string }) => Promise<{ ok: boolean }>
   approveTool: (input: ApproveToolRequest) => Promise<{ ok: boolean }>
-  previewDiff: (input: PreviewDiffRequest) => Promise<PreviewDiffResponse>
   editTrustList: (input: {
     conversationId?: string
     add?: string[]

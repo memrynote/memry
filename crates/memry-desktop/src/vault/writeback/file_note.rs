@@ -63,6 +63,10 @@ impl Pass {
 
     /// Names the file of `note_id`, a live file note no row names, and records its row.
     pub(super) fn file_note_row(&self, lane: &mut Lane<'_>, note_id: &str) -> Outcome {
+        let held = match self.held_mark(note_id) {
+            Ok(held) => held,
+            Err(why) => return Outcome::Failed(why),
+        };
         let unfiled = match self.vault.note_files().unfiled_file(note_id) {
             Ok(Some(unfiled)) => unfiled,
             Ok(None) => return Outcome::Kept(Keep::NoRow),
@@ -87,7 +91,7 @@ impl Pass {
                 folder == ATTACHMENTS_DIR || folder.starts_with(&format!("{ATTACHMENTS_DIR}/"))
             });
         if in_store {
-            self.forget_pulled(note_id);
+            self.forget_pulled(note_id, held.as_ref());
             return Outcome::Kept(Keep::NoRow);
         }
         let rel = match free_path(lane, root, root, &unfiled.title, extension, folder) {
@@ -118,7 +122,7 @@ impl Pass {
             return Outcome::Failed(format!("the file note's row: {error}"));
         }
         // The row takes the record's place: no pass is owed it.
-        self.forget_pulled(note_id);
+        self.forget_pulled(note_id, held.as_ref());
         lane.publish(Applied::Added {
             note_id: note_id.to_owned(),
             path: rel,

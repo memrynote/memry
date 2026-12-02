@@ -160,6 +160,23 @@ pub fn read_map(vault: &Path) -> Option<Map<String, Value>> {
     }
 }
 
+/// What [`read_checked`] found.
+pub enum ConfigRead {
+    Missing,
+    Object(Map<String, Value>),
+    /// The file exists but cannot be read, is not a JSON object or is too large: why.
+    Unusable(String),
+}
+
+/// The config, or why it is not usable, for a reader that must not degrade to defaults.
+pub fn read_checked(vault: &Path) -> ConfigRead {
+    match load(vault) {
+        Stored::Missing => ConfigRead::Missing,
+        Stored::Object(map) => ConfigRead::Object(map),
+        Stored::Unusable(message) => ConfigRead::Unusable(message),
+    }
+}
+
 /// Serializes every write of every vault's config in this process.
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
