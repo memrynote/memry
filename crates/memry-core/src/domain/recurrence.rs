@@ -11,13 +11,14 @@
 //! `dayOfMonth` or `weekOfMonth` of `0` counts as absent, while
 //! `dayOfWeekForMonth` only has to be present (`0` is Sunday).
 //!
-//! One deliberate fix (#3538): `endDate` is the end **day**, compared at its
-//! local midnight, so an occurrence due on the end day is inside the series
-//! in every time zone. Desktop reads the key with `new Date(key)` (UTC
-//! midnight), which ends the series one occurrence early west of UTC and lets
-//! a completion made on the end day before UTC midnight still create the next
-//! occurrence east of UTC; under `TZ=UTC`, where the vectors are generated,
-//! the two agree.
+//! Two deliberate fixes. #3538: `endDate` is the end **day**, read as a local
+//! calendar date, so an occurrence due on the end day is inside the series in
+//! every time zone. Desktop reads the key with `new Date(key)` (UTC midnight),
+//! which ends the series one occurrence early west of UTC. #3517: the series
+//! runs through the whole end day, so completing the previous occurrence late
+//! on the end day still creates the end day's occurrence. Desktop's
+//! `shouldCreateNextOccurrence` stops at the end day's first instant
+//! (`!isAfter(now, endDate)`), so that occurrence is never created.
 
 use super::calendar::{CivilDate, LocalDateTime};
 use super::repeat_config::{EndType, Frequency, MonthlyType, RepeatConfig};
@@ -144,7 +145,7 @@ pub fn should_create_next_occurrence(config: &RepeatConfig, now: LocalDateTime) 
         EndType::Count => truthy(config.end_count).is_none_or(|end| config.completed_count < end),
         EndType::Date => config
             .end_day()
-            .is_none_or(|end| now <= LocalDateTime::at_start_of(end)),
+            .is_none_or(|end| now < LocalDateTime::at_start_of(end.add_days(1))),
         EndType::Other(_) => true,
     }
 }
@@ -306,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn a_timed_end_date_ends_at_the_local_midnight_of_its_day() {
+    fn a_timed_end_date_is_read_as_its_local_day() {
         let config = RepeatConfig::from_wire(&serde_json::json!({
             "frequency": "daily", "interval": 1, "endType": "date",
             "endDate": "2026-03-11T15:00:00.000Z", "completedCount": 0
@@ -320,12 +321,37 @@ mod tests {
         let at = |text| LocalDateTime::parse(text).expect("an instant");
         assert!(should_create_next_occurrence(
             &config,
-            at("2026-03-11T00:00:00")
+            at("2026-03-11T09:00:00")
         ));
         assert!(!should_create_next_occurrence(
             &config,
-            at("2026-03-11T09:00:00")
+            at("2026-03-12T00:00:00")
         ));
+    }
+
+    #[test]
+    fn the_series_runs_through_the_whole_end_day() {
+        let config = RepeatConfig::from_wire(&serde_json::json!({
+            "frequency": "daily", "interval": 1, "endType": "date",
+            "endDate": "2026-01-16", "completedCount": 0
+        }))
+        .expect("a config");
+        let at = |text| LocalDateTime::parse(text).expect("an instant");
+        assert!(should_create_next_occurrence(
+            &config,
+            at("2026-01-16T23:59:59")
+        ));
+        assert!(!should_create_next_occurrence(
+            &config,
+            at("2026-01-17T00:00:00")
+        ));
+
+        // Thursday's occurrence completed late on Friday, the end day: Friday's
+        // occurrence is still created, and nothing after it.
+        let late = complete_repeating_task(d("2026-01-15"), &config, None, at("2026-01-16T09:00:00"));
+        assert_eq!(late.next_due_date, Some(d("2026-01-16")));
+        let last = complete_repeating_task(d("2026-01-16"), &config, None, at("2026-01-16T09:00:00"));
+        assert_eq!(last.next_due_date, None);
     }
 
     #[test]

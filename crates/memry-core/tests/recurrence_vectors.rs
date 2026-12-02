@@ -95,19 +95,38 @@ fn recurrence_occurrences_match_desktop() {
     report("recurrence.occurrences", cases.len(), &failures);
 }
 
+/// The one `shouldCreate` case where the core departs from desktop (#3517):
+/// desktop stops a date-ended series at the end day's first instant, so a
+/// completion late on the end day creates no end-day occurrence; the core runs
+/// the series through the whole end day. The vector still holds desktop's
+/// `false`; this override is deleted once desktop is fixed and the case is
+/// regenerated as `true`.
+const END_DAY_DEPARTURE: (&str, &str) = ("dailyUntil", "2026-01-20T23:59:59");
+
 #[test]
 fn recurrence_should_create_matches_desktop() {
     let (vectors, cases) = recurrence_section("shouldCreate");
     let mut failures = Vec::new();
+    let mut departures = 0;
     for case in &cases {
         let actual = json!(should_create_next_occurrence(
             &config(&vectors, case),
             instant(&case["now"]),
         ));
-        if actual != case["expected"] {
+        let expected = if (case["config"].as_str(), case["now"].as_str())
+            == (Some(END_DAY_DEPARTURE.0), Some(END_DAY_DEPARTURE.1))
+        {
+            assert_eq!(case["expected"], json!(false), "desktop fixed: drop the override");
+            departures += 1;
+            json!(true)
+        } else {
+            case["expected"].clone()
+        };
+        if actual != expected {
             failures.push(format!("{case} -> actual {actual}"));
         }
     }
+    assert_eq!(departures, 1, "the end-day departure case is in the vectors");
     report("recurrence.shouldCreate", cases.len(), &failures);
 }
 
