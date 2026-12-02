@@ -8,6 +8,8 @@
 
 use serde_json::Value;
 
+use super::{SeedBlock, Unsupported};
+
 /// The props marker lines set on one block. `None` keeps the block type's
 /// default, and a block type that declares no such prop drops it, as
 /// ProseMirror drops an attribute its node does not declare.
@@ -43,21 +45,47 @@ impl SeedStyle {
     }
 }
 
-/// The props `trimmed` sets on the block after it, or `None` when it is no
-/// marker this seed builds. A colours marker whose JSON holds anything but
-/// string `textColor` and `backgroundColor` values is `None`: desktop spreads
-/// the whole object into the props, and this port does not decide what the
-/// editor makes of another key or value.
-pub(super) fn style_line(trimmed: &str) -> Option<SeedStyle> {
-    if let Some(alignment) = trimmed
-        .strip_prefix("<!-- align:")
-        .and_then(|rest| rest.strip_suffix(" -->"))
-    {
-        return matches!(alignment, "center" | "right" | "justify").then(|| SeedStyle {
-            text_alignment: Some(alignment.to_owned()),
-            ..SeedStyle::default()
-        });
+/// What one marker line does to the block after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Patch {
+    /// The block's own colours or alignment.
+    Style(SeedStyle),
+}
+
+impl Patch {
+    /// The patch `trimmed` reads as, or `None` when it is no marker this seed
+    /// builds: the line then stays a line of its block.
+    pub(super) fn of_line(trimmed: &str) -> Option<Patch> {
+        block_align(trimmed)
+            .or_else(|| block_colors(trimmed))
+            .map(Patch::Style)
     }
+
+    /// Sets the patch on `block`. `Err` when this port cannot decide what
+    /// desktop makes of it on that block; the marker lines then stay literal.
+    pub(super) fn apply(self, block: &mut SeedBlock) -> Result<(), Unsupported> {
+        match self {
+            Patch::Style(style) => block.style.merge(style),
+        }
+        Ok(())
+    }
+}
+
+/// `BLOCK_ALIGN_LINE_REGEX`: the alignment a `<!-- align:… -->` line sets.
+fn block_align(trimmed: &str) -> Option<SeedStyle> {
+    let alignment = trimmed.strip_prefix("<!-- align:")?.strip_suffix(" -->")?;
+    matches!(alignment, "center" | "right" | "justify").then(|| SeedStyle {
+        text_alignment: Some(alignment.to_owned()),
+        ..SeedStyle::default()
+    })
+}
+
+/// `BLOCK_COLORS_LINE_REGEX` and `parseBlockColorsMarker`: the colours a
+/// `<!-- colors:{…} -->` line sets. A JSON object holding anything but string
+/// `textColor` and `backgroundColor` values is `None`: desktop spreads the
+/// whole object into the props, and this port does not decide what the editor
+/// makes of another key or value.
+pub(super) fn block_colors(trimmed: &str) -> Option<SeedStyle> {
     let json = trimmed.strip_prefix("<!-- colors:")?.strip_suffix(" -->")?;
     // `(\{[^}]*\})`: one object holding no other `}`.
     if !json.starts_with('{') || json.find('}') != Some(json.len() - 1) {

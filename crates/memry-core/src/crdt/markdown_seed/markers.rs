@@ -16,7 +16,7 @@ use super::comment_nodes::source_lines;
 use super::comments::encode;
 use super::media::{marker_line, unreadable_file_marker, with_marker_images};
 use super::prepare::fence_line;
-use super::sidecars::{SeedStyle, style_line};
+use super::sidecars::Patch;
 use super::{SeedBlock, SeedFallback, SeedKind, Unsupported};
 
 pub(super) fn parse_content(
@@ -41,9 +41,9 @@ pub(super) fn parse_content(
             index += 1;
             continue;
         }
-        if !inside_fence && let Some(style) = style_line(js_trim(line)) {
+        if !inside_fence && let Some(patch) = Patch::of_line(js_trim(line)) {
             flush(&mut buffer, out, fallbacks, &mut pending);
-            pending.push(js_trim(line), style);
+            pending.push(js_trim(line), patch);
             index += 1;
             continue;
         }
@@ -132,23 +132,25 @@ fn flush(
 }
 
 /// The marker lines read since the last block (`pending` of
-/// `parseContentWithMarkers`).
+/// `parseContentWithMarkers`), each with its patch.
 #[derive(Default)]
 struct Pending {
-    style: SeedStyle,
+    patches: Vec<Patch>,
     lines: Vec<String>,
 }
 
 impl Pending {
-    fn push(&mut self, line: &str, style: SeedStyle) {
-        self.style.merge(style);
+    fn push(&mut self, line: &str, patch: Patch) {
+        self.patches.push(patch);
         self.lines.push(line.to_owned());
     }
 
-    /// `applyPending` on the first block written from `start` on. With no
-    /// block there the lines are dropped, as desktop drops them. When the
-    /// write kept lines as literal text, the block they belong to may be one
-    /// of those, so the marker lines stay literal text above them.
+    /// `applyPending` on the first block written from `start` on, each patch
+    /// in the order its line came. With no block there the lines are dropped,
+    /// as desktop drops them. When the write kept lines as literal text, the
+    /// block they belong to may be one of those, and when a patch is one this
+    /// port cannot decide on the block, the marker lines stay literal text
+    /// above it.
     fn apply(
         &mut self,
         out: &mut Vec<SeedBlock>,
@@ -156,21 +158,28 @@ impl Pending {
         kept_literal: bool,
         fallbacks: &mut Vec<SeedFallback>,
     ) {
-        let Pending { style, lines } = std::mem::take(self);
+        let Pending { patches, lines } = std::mem::take(self);
         if lines.is_empty() || start >= out.len() {
             return;
         }
-        if kept_literal {
-            out.splice(
-                start..start,
-                lines.iter().map(|line| SeedBlock::literal(line)),
-            );
-            fallbacks.push(SeedFallback {
-                reason: "marker line above a block kept as text",
-                lines,
-            });
+        let patched = if kept_literal {
+            Err(Unsupported("marker line above a block kept as text"))
         } else {
-            out[start].style.merge(style);
+            let mut block = out[start].clone();
+            patches
+                .into_iter()
+                .try_for_each(|patch| patch.apply(&mut block))
+                .map(|()| block)
+        };
+        match patched {
+            Ok(block) => out[start] = block,
+            Err(Unsupported(reason)) => {
+                out.splice(
+                    start..start,
+                    lines.iter().map(|line| SeedBlock::literal(line)),
+                );
+                fallbacks.push(SeedFallback { reason, lines });
+            }
         }
     }
 }
