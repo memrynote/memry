@@ -2,12 +2,13 @@
 //! a whole line that sets props on the block after it. The seed builds the two
 //! that set a block's own props, the colours (`<!-- colors:{…} -->`,
 //! `shared/src/block-colors.ts` `BLOCK_COLORS_LINE_REGEX`) and the text
-//! alignment (`<!-- align:… -->`, `BLOCK_ALIGN_LINE_REGEX`). A table colour,
-//! alignment or layout marker and a link-card marker stay lines of their block,
-//! which sends it to the fallback.
+//! alignment (`<!-- align:… -->`, `BLOCK_ALIGN_LINE_REGEX`), and the three
+//! table markers ([`super::table_sidecars`]). A link-card marker stays a line
+//! of its block, which sends it to the fallback.
 
 use serde_json::Value;
 
+use super::table_sidecars::TablePatch;
 use super::{SeedBlock, Unsupported};
 
 /// The props marker lines set on one block. `None` keeps the block type's
@@ -50,6 +51,8 @@ impl SeedStyle {
 pub(super) enum Patch {
     /// The block's own colours or alignment.
     Style(SeedStyle),
+    /// A table's cell colours, cell alignments or column widths.
+    Table(TablePatch),
 }
 
 impl Patch {
@@ -59,6 +62,7 @@ impl Patch {
         block_align(trimmed)
             .or_else(|| block_colors(trimmed))
             .map(Patch::Style)
+            .or_else(|| TablePatch::of_line(trimmed).map(Patch::Table))
     }
 
     /// Sets the patch on `block`. `Err` when this port cannot decide what
@@ -66,6 +70,7 @@ impl Patch {
     pub(super) fn apply(self, block: &mut SeedBlock) -> Result<(), Unsupported> {
         match self {
             Patch::Style(style) => block.style.merge(style),
+            Patch::Table(patch) => return patch.apply(block),
         }
         Ok(())
     }
@@ -94,6 +99,12 @@ pub(super) fn block_colors(trimmed: &str) -> Option<SeedStyle> {
     let Ok(Value::Object(colors)) = serde_json::from_str::<Value>(json) else {
         return None;
     };
+    colors_of(colors)
+}
+
+/// The colours of one marker object: string `textColor` and `backgroundColor`
+/// values only. `None` for anything else, which this port does not decide.
+pub(super) fn colors_of(colors: serde_json::Map<String, Value>) -> Option<SeedStyle> {
     let mut style = SeedStyle::default();
     for (key, value) in colors {
         let Value::String(value) = value else {

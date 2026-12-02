@@ -9,7 +9,7 @@ use super::backtick_runs::{BacktickRuns, opens_fence_line};
 use super::inline::cell_content;
 use super::prepare::split_by_code_fences;
 use super::shapes::is_table_separator;
-use super::{SeedBlock, SeedCell, SeedKind, SeedRow, Unsupported};
+use super::{SeedBlock, SeedCell, SeedKind, SeedRow, SeedStyle, Unsupported};
 
 /// One source row's cells, and whether `maskCellCodeSpans` masked its code
 /// spans' whitespace.
@@ -233,6 +233,8 @@ pub(super) fn table_block(
                 Ok(SeedCell {
                     header,
                     content: cell_content(text, breaks, source.code_kept)?,
+                    style: SeedStyle::default(),
+                    width: None,
                 })
             })
             .collect::<Result<_, Unsupported>>()?;

@@ -21,7 +21,7 @@
  * as `prepareFragmentSeed` runs them, and `blocksToYXmlFragment`. The layers
  * before that pipeline it does not reproduce (CriticMarkup, link references,
  * wiki embeds), and the layers no case here is proven against (colour spans,
- * column regions, `<!--` comments and the table and link-card sidecar markers,
+ * column regions, `<!--` comments and the link-card sidecar marker,
  * task blocks, plain-checkbox markers), are refused by {@link refuseUnreproduced} rather
  * than skipped. The proof that the result is desktop's is
  * `apps/desktop/src/main/sync/markdown-seed-vectors.test.ts`, which runs the
@@ -106,11 +106,12 @@ function refuseUnreproduced(name: string, markdown: string): void {
     ['link reference definition', /^ {0,3}\[[^\]]+\]:/m],
     // Toggle markup lines, file markers and raw HTML the editor has no node for
     // are reproduced; a tag the editor handles (a mark, a link, an image, a
-    // break, a colour span, a checkbox), a comment and a table or link-card
-    // sidecar marker are not. A block colour or alignment marker is.
+    // break, a colour span, a checkbox), a comment and a link-card sidecar
+    // marker are not. A block colour or alignment marker and a table marker
+    // are.
     [
       'handled HTML, colour span or marker line',
-      /<\/?(?:b|strong|i|em|u|s|del|strike|code|a|img|br|span|input)(?![\w-])|<!--(?! file:\{| colors:\{| align:)/i
+      /<\/?(?:b|strong|i|em|u|s|del|strike|code|a|img|br|span|input)(?![\w-])|<!--(?! file:\{| colors:\{| align:| table-colors:\{| table-align:\{| table-layout:\{)/i
     ],
     ['wiki embed', /!\[\[/],
     // `blocks/columns.ts` `readColumnRegion`: an MCM start line, or a

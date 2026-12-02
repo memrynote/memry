@@ -204,7 +204,15 @@ fn write_table(txn: &mut TransactionMut, table: &XmlElementRef, rows: &[SeedRow]
             };
             let cell_element = row_element.push_back(txn, XmlElementPrelim::empty(name));
             for prop in node_shapes::cell_defaults() {
-                cell_element.insert_attribute(txn, prop.name, prop.value.to_any());
+                let value = match cell.style.prop(prop.name) {
+                    Some(set) => text(set),
+                    None => prop.value.to_any(),
+                };
+                cell_element.insert_attribute(txn, prop.name, value);
+            }
+            if let Some(width) = &cell.width {
+                let width = Any::Number(width.as_f64().unwrap_or(0.0));
+                cell_element.insert_attribute(txn, "colwidth", Any::Array(vec![width].into()));
             }
             let paragraph = cell_element.push_back(txn, XmlElementPrelim::empty("tableParagraph"));
             write_inline(txn, &paragraph, &cell.content);
