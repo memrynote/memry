@@ -41,7 +41,8 @@ pub(super) fn parse_content(
             index += 1;
             continue;
         }
-        if !inside_fence && let Some(patch) = Patch::of_line(js_trim(line)) {
+        // Deliberately not fence-guarded, as desktop's check is not
+        if let Some(patch) = Patch::of_line(js_trim(line)) {
             flush(&mut buffer, out, fallbacks, &mut pending);
             pending.push(js_trim(line), patch);
             index += 1;

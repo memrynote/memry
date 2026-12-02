@@ -7,10 +7,11 @@ use std::sync::LazyLock;
 
 use crate::domain::journal_rules::{is_js_whitespace, js_trim};
 
-use super::Unsupported;
 use super::comments::encode_html_comments;
 use super::mask_word::mask_word;
 use super::prepare::fence_line;
+use super::sidecars::block_colors;
+use super::{SeedStyle, Unsupported};
 
 /// The `<` of a `<details>` markup line no toggle claimed, while it crosses
 /// the parser (`DETAILS_LT_TOKEN`), with the process's mask word. Restored in
@@ -26,6 +27,8 @@ pub(super) enum Segment {
         summary: String,
         body: String,
         open: bool,
+        /// The colours of the marker line above the toggle.
+        style: SeedStyle,
     },
     Markdown(String),
     /// Empty paragraphs: blank lines beyond the one a block break takes.
@@ -49,7 +52,7 @@ pub(super) fn split_by_toggles(markdown: &str) -> Result<Vec<Segment>, Unsupport
                 let closers = closers.get_or_insert_with(|| Closers::new(&lines));
                 toggle_region(&lines, index, open, closers)
             });
-        let Some((toggle, end)) = region else {
+        let Some((mut toggle, end)) = region else {
             buffer.push(if inside_fence {
                 line.to_owned()
             } else {
@@ -58,12 +61,11 @@ pub(super) fn split_by_toggles(markdown: &str) -> Result<Vec<Segment>, Unsupport
             index += 1;
             continue;
         };
-        if last_non_blank(&buffer).is_some_and(|line| js_trim(line).starts_with("<!-- colors:")) {
-            // The colours marker above a toggle is its props, which the seed
-            // does not build.
-            return Err(Unsupported("coloured toggle"));
-        }
+        let style = pop_colors_marker(&mut buffer)?;
         flush(&mut buffer, &mut segments);
+        if let Segment::Toggle { style: props, .. } = &mut toggle {
+            *props = style;
+        }
         segments.push(toggle);
         index = end + 1;
     }
@@ -71,8 +73,22 @@ pub(super) fn split_by_toggles(markdown: &str) -> Result<Vec<Segment>, Unsupport
     Ok(segments)
 }
 
-fn last_non_blank(buffer: &[String]) -> Option<&String> {
-    buffer.iter().rev().find(|line| !js_trim(line).is_empty())
+/// `flushMarkdown(true)`'s pop: the colours marker that is the last non-blank
+/// line before a toggle leaves the buffer and is the toggle's props. The blank
+/// lines after it stay, as the gap against the toggle. A line that starts like
+/// the marker and is not one the seed reads (`block_colors`) keeps the whole
+/// text literal, as no port decides what desktop makes of it.
+fn pop_colors_marker(buffer: &mut Vec<String>) -> Result<SeedStyle, Unsupported> {
+    let Some(at) = buffer.iter().rposition(|line| !js_trim(line).is_empty()) else {
+        return Ok(SeedStyle::default());
+    };
+    let trimmed = js_trim(&buffer[at]);
+    if !trimmed.starts_with("<!-- colors:") {
+        return Ok(SeedStyle::default());
+    }
+    let style = block_colors(trimmed).ok_or(Unsupported("coloured toggle"))?;
+    buffer.remove(at);
+    Ok(style)
 }
 
 /// `pushGap`: a gap before the first segment is dropped.
@@ -149,6 +165,7 @@ fn toggle_region(
         summary: js_trim(summary).to_owned(),
         body: js_trim(&body).to_owned(),
         open,
+        style: SeedStyle::default(),
     };
     Some((toggle, index))
 }
@@ -289,7 +306,8 @@ mod tests {
                 Segment::Toggle {
                     summary: "More".to_owned(),
                     body: "body".to_owned(),
-                    open: true
+                    open: true,
+                    style: SeedStyle::default()
                 }
             ]
         );

@@ -78,6 +78,7 @@ pub(super) fn tokenize(markdown: &str) -> Vec<Token> {
 
         if let Some((fence_char, fence_len, info)) = fence_line(line) {
             let mut code = Vec::new();
+            let mut closed = false;
             i += 1;
             while i < lines.len() {
                 if let Some((c, len, rest)) = fence_line(lines[i])
@@ -86,10 +87,18 @@ pub(super) fn tokenize(markdown: &str) -> Vec<Token> {
                     && rest.chars().all(is_js_whitespace)
                 {
                     i += 1;
+                    closed = true;
                     break;
                 }
                 code.push(lines[i]);
                 i += 1;
+            }
+            // A fence that runs to the end of the text keeps no newline that
+            // ends it, however many (the `fence marker:` vectors). A text ends
+            // in one only where the lines above a marker line inside the fence
+            // are read on their own.
+            while !closed && code.last() == Some(&"") {
+                code.pop();
             }
             let kind = TokenKind::Code {
                 language: js_trim(info).to_owned(),

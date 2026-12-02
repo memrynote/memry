@@ -14,6 +14,7 @@ import { MARKDOWN_SEED_MASK_CASES } from './markdown-seed-cases-masks'
 import { MARKDOWN_SEED_MENTION_CASES } from './markdown-seed-cases-mentions'
 import { MARKDOWN_SEED_MORE_CASES } from './markdown-seed-cases-more'
 import { MARKDOWN_SEED_SIDECAR_CASES } from './markdown-seed-cases-sidecars'
+import { MARKDOWN_SEED_TOGGLE_FENCE_CASES } from './markdown-seed-cases-toggle-fence'
 
 export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string; pins: string }> =
   [
@@ -630,5 +631,6 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
     ...MARKDOWN_SEED_MENTION_CASES,
     ...MARKDOWN_SEED_HTML_CASES,
     ...MARKDOWN_SEED_LEAK_CASES,
-    ...MARKDOWN_SEED_SIDECAR_CASES
+    ...MARKDOWN_SEED_SIDECAR_CASES,
+    ...MARKDOWN_SEED_TOGGLE_FENCE_CASES
   ]
