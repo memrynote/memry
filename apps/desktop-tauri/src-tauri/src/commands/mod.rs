@@ -5,6 +5,7 @@ pub mod account;
 pub mod agent;
 pub mod agent_chat;
 pub mod agent_mcp;
+pub mod agent_preview;
 pub mod ai;
 pub mod ai_structured;
 pub mod app;

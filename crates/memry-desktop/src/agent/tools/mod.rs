@@ -12,6 +12,7 @@
 
 mod desktop_describe;
 mod note_sync;
+pub mod preview;
 mod read_canvas;
 mod read_help;
 mod read_inbox;
