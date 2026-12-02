@@ -12,7 +12,7 @@
 //! [`MAX_PLANNED_BYTES`] budget. A file past it fails before any of its writes, and the other
 //! files still import.
 
-mod dates;
+pub(crate) mod dates;
 mod legacy_zones;
 mod map;
 mod order;
