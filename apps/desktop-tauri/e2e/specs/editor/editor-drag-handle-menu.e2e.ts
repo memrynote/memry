@@ -246,8 +246,7 @@ test('duplicates a block via the menu, directly below the original', async ({ pa
     .toEqual(['Copy me', 'Copy me'])
 })
 
-// Skipped until #4181: `notes.appendBlocks` is not ported, so Move to only shows its error toast.
-test.skip('moves a block into another note and removes it from the source', async ({ page }) => {
+test('moves a block into another note and removes it from the source', async ({ page }) => {
   await vaultOpen(page)
   const target = await noteWithLine(page, label('Move Target'), 'Target note body')
   // The target's own save lands before the move writes to it.
@@ -261,7 +260,12 @@ test.skip('moves a block into another note and removes it from the source', asyn
   const search = page.locator('[data-test="move-block-search"]')
   await search.waitFor({ state: 'visible', timeout: 5_000 })
   await search.fill(target.title)
-  await page.locator('[data-test="move-block-option"]').first().click()
+  // The picker matches fuzzily, so an older note can rank first; pick the target by its title.
+  await page
+    .locator('[data-test="move-block-option"]')
+    .filter({ hasText: target.title })
+    .first()
+    .click()
 
   // The source loses the block only after the append resolved, and the target gains it.
   await expect.poll(() => hasBlock(page, moved.id)).toBe(false)
