@@ -2044,6 +2044,26 @@ describe('ContentArea', () => {
     )
   })
 
+  it('takes a refused paste out of the note instead of leaving its Loading image block', async () => {
+    render(<ContentArea noteId="note-upload" />)
+    await waitFor(() => expect(contentAreaMocks.blockNoteOptions).toBeTruthy())
+    createBlock('pasted-image', { type: 'image', props: {} })
+
+    contentAreaMocks.notesService.uploadAttachment.mockResolvedValueOnce({
+      success: false,
+      error: 'File too large'
+    })
+    await expect(
+      contentAreaMocks.blockNoteOptions.uploadFile(
+        new File(['i'], 'huge.png', { type: 'image/png' }),
+        'pasted-image'
+      )
+    ).rejects.toThrow('File too large')
+
+    expect(contentAreaMocks.toastError).toHaveBeenCalledWith('File too large')
+    expect(contentAreaMocks.editor.removeBlocks).toHaveBeenCalledWith(['pasted-image'])
+  })
+
   it('returns full file-block props for a file block and a bare url for an image block', async () => {
     render(<ContentArea noteId="note-upload" />)
     await waitFor(() => expect(contentAreaMocks.blockNoteOptions).toBeTruthy())
