@@ -160,11 +160,11 @@ fn write_block(txn: &mut TransactionMut, container: &XmlElementRef, block: &Seed
     let name = kind_name(&block.kind);
     let element = container.push_back(txn, XmlElementPrelim::empty(name));
     for prop in node_shapes::defaults_for(name).unwrap_or_default() {
-        element.insert_attribute(
-            txn,
-            prop.name,
-            prop_value(&block.kind, prop.name, &prop.value),
-        );
+        let value = match block.style.prop(prop.name) {
+            Some(set) => text(set),
+            None => prop_value(&block.kind, prop.name, &prop.value),
+        };
+        element.insert_attribute(txn, prop.name, value);
     }
 
     if matches!(block.kind, SeedKind::CodeBlock { .. } | SeedKind::Diagram) {
@@ -177,7 +177,8 @@ fn write_block(txn: &mut TransactionMut, container: &XmlElementRef, block: &Seed
                 SeedInline::HardBreak { .. }
                 | SeedInline::InlineImage { .. }
                 | SeedInline::HtmlComment { .. }
-                | SeedInline::Token(_) => None,
+                | SeedInline::Token(_)
+                | SeedInline::WikiLink(_) => None,
             })
             .collect();
         if !code.is_empty() {
@@ -204,7 +205,15 @@ fn write_table(txn: &mut TransactionMut, table: &XmlElementRef, rows: &[SeedRow]
             };
             let cell_element = row_element.push_back(txn, XmlElementPrelim::empty(name));
             for prop in node_shapes::cell_defaults() {
-                cell_element.insert_attribute(txn, prop.name, prop.value.to_any());
+                let value = match cell.style.prop(prop.name) {
+                    Some(set) => text(set),
+                    None => prop.value.to_any(),
+                };
+                cell_element.insert_attribute(txn, prop.name, value);
+            }
+            if let Some(width) = &cell.width {
+                let width = Any::Number(width.as_f64().unwrap_or(0.0));
+                cell_element.insert_attribute(txn, "colwidth", Any::Array(vec![width].into()));
             }
             let paragraph = cell_element.push_back(txn, XmlElementPrelim::empty("tableParagraph"));
             write_inline(txn, &paragraph, &cell.content);
@@ -251,6 +260,11 @@ fn write_inline(txn: &mut TransactionMut, element: &XmlElementRef, content: &[Se
                 run = None;
                 let node = element.push_back(txn, XmlElementPrelim::empty(token.tag()));
                 token.write_attributes(txn, &node);
+            }
+            SeedInline::WikiLink(link) => {
+                run = None;
+                let node = element.push_back(txn, XmlElementPrelim::empty("wikiLink"));
+                link.write_attributes(txn, &node);
             }
         }
     }

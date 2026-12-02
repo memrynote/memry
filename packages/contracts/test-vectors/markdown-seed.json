@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 238
+    "caseCount": 311
   },
   "cases": [
     {
@@ -1439,6 +1439,444 @@
       "pins": "a run of backticks with no closer of its length retries from each later backtick against the shorter run left, as the parser does, so a comment the span reaches is the span's own bytes; a run that opens a fence line pairs only with its own length; an empty-label link outside such a span is a node, and its brackets make no row unsafe for the span's blanks",
       "markdown": "a``%%x%%b`c\n\na``%%x%%b`c`\n\n\\``%%x%%`\n\n| a |\n|---|\n| a``%%x%%b`c |\n| ``x ` |\n| ``x ` y |\n| ```x  y` |\n| [](u) `x  y` |\n| [](u)``` x  y` |\n| \\```[](u)\\`[](u)\\` |\n\n```%% a`\n`%%\nc\n```",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a`\"\n3 text \"%%x%%b\" code={}\n3 text \"c\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a`\"\n3 text \"%%x%%b\" code={}\n3 text \"c`\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"`\"\n3 text \"%%x%%\" code={}\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a`\"\n6 text \"%%x%%b\" code={}\n6 text \"c\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"`\"\n6 text \"x \" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"`\"\n6 text \"x \" code={}\n6 text \" y\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"``\"\n6 text \"x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element htmlComment source=\"[](u)\"\n6 text \" \"\n6 text \"x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 element htmlComment source=\"[](u)\"\n6 text \"``\"\n6 text \" x  y\" code={}\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"``\"\n6 text \"[](u)\\\\\" code={}\n6 element htmlComment source=\"[](u)\"\n6 text \"`\"\n1 element blockContainer\n2 element codeBlock language=\"%% a`\"\n3 text \"`%%\\nc\""
+    },
+    {
+      "name": "sidecar: a template of coloured headings",
+      "pins": "each heading takes the text colour of the marker above it, and the markers leave no text",
+      "markdown": "<!-- colors:{\"textColor\":\"orange\"} -->\n# Daily\n<!-- colors:{\"textColor\":\"orange\"} -->\n## Today's Meeting Notes\n\n\n\n<!-- colors:{\"textColor\":\"orange\"} -->\n## Notes",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"orange\"\n3 text \"Daily\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"orange\"\n3 text \"Today's Meeting Notes\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"orange\"\n3 text \"Notes\""
+    },
+    {
+      "name": "sidecar: colours and an alignment stacked above a paragraph",
+      "pins": "both markers set the paragraph under them, and the paragraph after it keeps the defaults",
+      "markdown": "<!-- colors:{\"textColor\":\"red\",\"backgroundColor\":\"blue\"} -->\n<!-- align:center -->\ntext\n\nplain",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"blue\" textAlignment=\"center\" textColor=\"red\"\n3 text \"text\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"plain\""
+    },
+    {
+      "name": "sidecar: a marker above a list, a blank line and a code block",
+      "pins": "only the first item takes the colour, a blank line under a marker keeps it on the next block, and a code block, which declares no alignment, drops it",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n- a\n- b\n\n<!-- colors:{\"backgroundColor\":\"gray\"} -->\n\npara\n\n<!-- align:right -->\n```\ncode\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"a\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"gray\" textAlignment=\"left\" textColor=\"default\"\n3 text \"para\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"code\""
+    },
+    {
+      "name": "sidecar: a marker above a callout, a math block and a bare callout",
+      "pins": "a claimed callout and math block take the marker, and a bare callout under a marker is read at a paragraph start",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n> [!tip]\n> body\n\n<!-- align:center -->\n$$\nx\n$$\n\n<!-- colors:{\"textColor\":\"blue\"} -->\n[!info]\nbody text",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"red\" type=\"tip\"\n3 text \"body\"\n1 element blockContainer\n2 element mathBlock latex=\"x\"\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"blue\" type=\"info\"\n3 text \"body text\""
+    },
+    {
+      "name": "sidecar: a marker above a file marker and at the end",
+      "pins": "a file marker line drops the marker above it, the paragraph after it keeps the defaults, and a marker with no block after it is dropped",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- file:{\"url\":\"memry-file://x.pdf\",\"name\":\"x.pdf\",\"size\":3,\"mimeType\":\"application/pdf\"} -->\nafter\n<!-- colors:{\"textColor\":\"red\"} -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element file align=\"left\" display=\"embed\" height=0 mimeType=\"application/pdf\" name=\"x.pdf\" size=3 url=\"memry-file://x.pdf\" width=0\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "sidecar: an indented line under a marker, then a callout",
+      "pins": "the converter cuts the newlines off the lines between the marker and the callout, so the one indented line is an indented code block that takes the alignment",
+      "markdown": "x\n\n<!-- align:justify -->\n    indented\n\n> [!info]\n> body",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"indented\"\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"default\" type=\"info\"\n3 text \"body\""
+    },
+    {
+      "name": "sidecar: an indented line under a file marker, then a bookmark",
+      "pins": "a file marker is no paragraph start for the indented line after it, which is an indented code block before the bookmark",
+      "markdown": "<!-- file:{\"url\":\"memry-file://x.pdf\",\"name\":\"x.pdf\",\"size\":3,\"mimeType\":\"application/pdf\"} -->\n    indented\n\n![bookmark](https://example.com/x)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element file align=\"left\" display=\"embed\" height=0 mimeType=\"application/pdf\" name=\"x.pdf\" size=3 url=\"memry-file://x.pdf\" width=0\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"indented\"\n1 element blockContainer\n2 element bookmark description=\"\" domain=\"example.com\" favicon=\"\" image=\"\" siteName=\"\" title=\"\" url=\"https://example.com/x\""
+    },
+    {
+      "name": "table marker: cell colours",
+      "pins": "the header cell b takes a text colour and the body cell c both colours, and the other cells keep the defaults",
+      "markdown": "<!-- table-colors:{\"0:1\":{\"textColor\":\"red\"},\"1:0\":{\"textColor\":\"blue\",\"backgroundColor\":\"yellow\"}} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"yellow\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"blue\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: cell alignments",
+      "pins": "each named cell takes its text alignment, the marker leaves no text",
+      "markdown": "<!-- table-align:{\"0:0\":\"center\",\"1:1\":\"right\",\"1:0\":\"justify\"} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"center\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"justify\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"right\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: column widths",
+      "pins": "the first column's cells hold the width and the second column's hold none",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[120,null]} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[120] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[120] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: a fractional column width",
+      "pins": "a width that is no whole number is kept as written",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[120.5,200]} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[120.5] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[200] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[120.5] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[200] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: a layout longer and a layout shorter than the table",
+      "pins": "a layout is cut to the two columns of the table it sits above, and a short one leaves the columns it does not reach without a width",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[100,150,200]} -->\n| a | b |\n| --- | --- |\n| c | d |\n\n<!-- table-layout:{\"columnWidths\":[90]} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[100] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[150] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[100] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[150] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[90] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[90] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: all three stacked",
+      "pins": "the three markers set one table, in any of their orders, and the paragraph after it keeps the defaults",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"backgroundColor\":\"gray\"}} -->\n<!-- table-align:{\"0:0\":\"center\",\"1:1\":\"right\"} -->\n<!-- table-layout:{\"columnWidths\":[null,180]} -->\n| a | b |\n| --- | --- |\n| c | d |\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"gray\" colspan=1 rowspan=1 textAlignment=\"center\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[180] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[180] rowspan=1 textAlignment=\"right\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "table marker: the layout above the colours and the alignments",
+      "pins": "the order the marker lines come in changes nothing, as each sets a different prop",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[140,160]} -->\n<!-- table-align:{\"1:0\":\"center\"} -->\n<!-- table-colors:{\"1:0\":{\"textColor\":\"green\"}} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[140] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[160] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[140] rowspan=1 textAlignment=\"center\" textColor=\"green\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[160] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: keys naming cells the table lacks",
+      "pins": "a key for a missing row or cell is skipped, and the cells that exist take theirs",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"},\"5:0\":{\"textColor\":\"blue\"},\"0:9\":{\"textColor\":\"blue\"}} -->\n<!-- table-align:{\"7:7\":\"center\",\"1:1\":\"right\"} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"right\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: above a block that is no table",
+      "pins": "on a block that is no table the markers change nothing, and the lines are still consumed",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"}} -->\n<!-- table-align:{\"0:0\":\"center\"} -->\n<!-- table-layout:{\"columnWidths\":[120]} -->\npara\n\n<!-- table-layout:{\"columnWidths\":[120]} -->\n- item",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"para\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"item\""
+    },
+    {
+      "name": "table marker: beside a colour marker",
+      "pins": "the table's own props are its text colour only, so the background colour and the alignment drop, and the table colour marker sets its cell",
+      "markdown": "<!-- colors:{\"textColor\":\"blue\",\"backgroundColor\":\"gray\"} -->\n<!-- table-colors:{\"1:1\":{\"textColor\":\"red\"}} -->\n<!-- align:center -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"blue\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: colour values outside the palette and an empty cell object",
+      "pins": "a cell takes any string as its colour, an empty object sets nothing, and a default colour is the default",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"#ff0000\",\"backgroundColor\":\"\"},\"0:1\":{},\"1:1\":{\"textColor\":\"default\"}} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"#ff0000\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: two layouts stacked",
+      "pins": "a later layout sets the widths it has and keeps the widths an earlier one set where it has a null or none",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[100,null]} -->\n<!-- table-layout:{\"columnWidths\":[null,250]} -->\n| a | b |\n| --- | --- |\n| c | d |\n\n<!-- table-layout:{\"columnWidths\":[100,200]} -->\n<!-- table-layout:{\"columnWidths\":[300]} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[100] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[250] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[100] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[250] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[300] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[200] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[300] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[200] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: above a table with a blank header row",
+      "pins": "a blank header row builds no header, so row 0 is the first body row",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"}} -->\n|  |  |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "toggle colour: a text colour above a toggle",
+      "pins": "the marker is no paragraph text: the toggle takes the text colour",
+      "markdown": "intro\n<!-- colors:{\"textColor\":\"red\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"intro\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"red\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "toggle colour: a background colour above a toggle",
+      "pins": "a marker at the start of the text sets the background of the toggle under it",
+      "markdown": "<!-- colors:{\"backgroundColor\":\"blue\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"blue\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: both colours above an open toggle",
+      "pins": "the colours and `open` are the toggle props together",
+      "markdown": "<!-- colors:{\"textColor\":\"red\",\"backgroundColor\":\"blue\"} -->\n<details data-memry-toggle open>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"blue\" open=true textAlignment=\"left\" textColor=\"red\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a coloured toggle inside a coloured toggle",
+      "pins": "each toggle takes the marker above its own opening line, in the body too",
+      "markdown": "<!-- colors:{\"textColor\":\"green\"} -->\n<details data-memry-toggle open>\n<summary>Outer</summary>\n\nlead\n\n<!-- colors:{\"backgroundColor\":\"gray\"} -->\n<details data-memry-toggle>\n<summary>Inner</summary>\n\ndeep\n\n</details>\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=true textAlignment=\"left\" textColor=\"green\"\n3 text \"Outer\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"lead\"\n3 element blockContainer\n4 element toggleListItem backgroundColor=\"gray\" open=false textAlignment=\"left\" textColor=\"default\"\n5 text \"Inner\"\n4 element blockGroup\n5 element blockContainer\n6 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n7 text \"deep\""
+    },
+    {
+      "name": "toggle colour: blank lines between the marker and the toggle",
+      "pins": "the marker is popped across the blanks, which stay the gap before the toggle",
+      "markdown": "before\n\n<!-- colors:{\"textColor\":\"red\"} -->\n\n\n\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"before\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"red\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a marker above each of two toggles",
+      "pins": "two toggles, each with its own colour",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>\n<!-- colors:{\"textColor\":\"blue\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"red\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"blue\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: stacked markers above a toggle",
+      "pins": "only the marker nearest the toggle is popped, and the one above it is a pending marker with no block after it",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- colors:{\"textColor\":\"blue\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"blue\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: an empty colour object above a toggle",
+      "pins": "a marker that sets nothing is still popped",
+      "markdown": "<!-- colors:{} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: an alignment marker above a toggle",
+      "pins": "only a colour marker is popped, so the alignment marker has no block after it and is dropped",
+      "markdown": "<!-- align:center -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a colour above an alignment marker above a toggle",
+      "pins": "the nearest line is the alignment marker, so nothing is popped and both markers are dropped",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- align:center -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a coloured toggle after a coloured paragraph",
+      "pins": "the paragraph and the toggle each take their own marker",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\npara\n\n<!-- colors:{\"textColor\":\"blue\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"para\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"blue\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "fence marker: a colour marker line inside a code fence",
+      "pins": "a marker line inside a fence is read as a marker, not as code",
+      "markdown": "```\n<!-- colors:{\"textColor\":\"red\"} -->\ncode\n```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: an alignment marker line inside a code fence",
+      "pins": "an alignment marker line inside a fence is read as a marker, not as code",
+      "markdown": "```\n<!-- align:center -->\ncode\n```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"center\" textColor=\"default\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: a colour marker line as the only fence line",
+      "pins": "a marker line last in a fence",
+      "markdown": "```js\ncode\n<!-- colors:{\"backgroundColor\":\"blue\"} -->\n```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"js\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: blank lines and an alignment marker inside a fence",
+      "pins": "a marker line between blank lines in a fence: the fence splits at it, and the marker sets the block after it",
+      "markdown": "```\na\n\n<!-- align:right -->\n\nb\n```\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"after\""
+    },
+    {
+      "name": "fence marker: a colour marker line and a heading inside a tilde fence",
+      "pins": "a tilde fence read the same way, with a heading line under the marker",
+      "markdown": "~~~\n<!-- colors:{\"textColor\":\"red\"} -->\n# h\n~~~\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"red\"\n3 text \"h\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: a marker line directly after a list item and as the last fence line",
+      "pins": "a marker line whose fence closes right after it",
+      "markdown": "- a\n```\n<!-- colors:{\"textColor\":\"red\"} -->\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: two marker lines stacked inside a fence",
+      "pins": "both markers set the block after them, as outside a fence",
+      "markdown": "```\n<!-- colors:{\"textColor\":\"red\"} -->\n<!-- align:center -->\ncode\n```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"center\" textColor=\"red\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: a marker line last in a fence that never closes",
+      "pins": "a marker with no block after it is dropped",
+      "markdown": "```\ncode\n<!-- align:center -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"code\""
+    },
+    {
+      "name": "fence marker: two blank lines and a marker line inside a fence",
+      "pins": "the lines above a marker line in a fence end in blank lines, which the fence keeps but for the newline that ends the text",
+      "markdown": "```\na\n\n\n<!-- colors:{\"textColor\":\"red\"} -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: three blank lines and a marker line inside a fence",
+      "pins": "the newlines that end the lines above the marker are all dropped, however many",
+      "markdown": "```\na\n\n\n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a spaces-only line and a marker line inside a fence",
+      "pins": "a spaces-only line stays in the code: only newlines are dropped at the end",
+      "markdown": "```\na\n  \n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\\n  \"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a tab line, a blank line and a marker line inside a fence",
+      "pins": "a tab-only line stays, and the blank line after it goes",
+      "markdown": "```\na\n\t\n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\\n\\t\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: only blank lines then a marker line inside a fence",
+      "pins": "a fence holding only blank lines above the marker is an empty code block",
+      "markdown": "```\n\n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: trailing spaces and a blank line above a marker line inside a fence",
+      "pins": "trailing spaces on the last code line stay",
+      "markdown": "```\na  \n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a  \"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a blank line above a marker line inside an indented fence",
+      "pins": "an indented fence opener, a blank line, then a marker line",
+      "markdown": "   ```\n   a\n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"   a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a blank line above a marker line inside a tilde fence with a language",
+      "pins": "a tilde fence with a language, a blank line, then a marker line",
+      "markdown": "~~~ts\nlet a\n\n<!-- align:right -->\nb\n~~~",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"ts\"\n3 text \"let a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a marker line inside a fence under a list item",
+      "pins": "a marker line inside a fence indented under a list item",
+      "markdown": "- a\n  ```\n  <!-- colors:{\"textColor\":\"red\"} -->\n  code\n  ```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n2 element blockGroup\n3 element blockContainer\n4 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"code\"\n3 element hardBreak\n3 text \"```\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "toggle colour: a colour marker that is not JSON above a toggle",
+      "pins": "a marker the regex takes and JSON does not is popped and its colours dropped, which the seed keeps as literal text",
+      "markdown": "<!-- colors:{nope} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a colour marker with a non-string value above a toggle",
+      "pins": "a colour that is no string is spread into the props, which the seed keeps as literal text",
+      "markdown": "<!-- colors:{\"textColor\":5} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=5\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "fence marker: a marker line inside a fence in a toggle body",
+      "pins": "a marker line inside a fence in a toggle body",
+      "markdown": "<details data-memry-toggle>\n<summary>More</summary>\n\n```\n<!-- colors:{\"textColor\":\"red\"} -->\ncode\n```\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element codeBlock language=\"\"\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n5 text \"code\"\n3 element blockContainer\n4 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a marker line inside a fence before a toggle",
+      "pins": "a fence closes before the toggle, so the marker in it is not the line above the toggle",
+      "markdown": "```\n<!-- colors:{\"textColor\":\"red\"} -->\ncode\n```\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "fence marker: a marker line inside a fence that never closes, then a toggle",
+      "pins": "a toggle inside an open fence is code, with a marker line above it",
+      "markdown": "```\n<!-- colors:{\"textColor\":\"red\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"<details data-memry-toggle>\"\n3 element hardBreak\n3 text \"<summary>More</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\""
+    },
+    {
+      "name": "link card: a wiki link with no marker",
+      "pins": "the link stays plain text, as desktop builds it",
+      "markdown": "[[Target]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[Target]]\""
+    },
+    {
+      "name": "link card: a small card over a link",
+      "pins": "the paragraph is one wikiLink node with size small, every other display prop at its default, and the marker leaves no text",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\n[[Target]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"Target\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: an aliased link with every setting",
+      "pins": "the node holds the alias and all three settings",
+      "markdown": "<!-- link-card:{\"size\":\"medium\",\"cover\":true,\"preview\":true} -->\n[[Target|Alias]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"Alias\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=true size=\"medium\" strike=false target=\"Target\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: a size of none and an extra key",
+      "pins": "size none is a valid setting, and a key a later build adds is ignored",
+      "markdown": "<!-- link-card:{\"size\":\"none\"} -->\n[[A]]\n\n<!-- link-card:{\"cover\":true,\"later\":1} -->\n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"B\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: links with spaces, a pipe in the alias and an escaped bracket",
+      "pins": "target and alias are trimmed, an alias keeps its pipes, a blank alias is empty, and a link written with an escaped bracket reads as the link it spells",
+      "markdown": "<!-- link-card:{\"cover\":true} -->\n[[ Target | Alias ]]\n\n<!-- link-card:{\"cover\":true} -->\n[[A|B|C]]\n\n<!-- link-card:{\"cover\":true} -->\n[[a| ]]\n\n<!-- link-card:{\"cover\":true} -->\n[[b\\]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"Alias\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"Target\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"B|C\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"a\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"b\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: a link under bold, italic, strike and code",
+      "pins": "the marks of the text become the node's mark props",
+      "markdown": "<!-- link-card:{\"cover\":true} -->\n**[[A]]**\n\n<!-- link-card:{\"cover\":true} -->\n_[[B]]_\n\n<!-- link-card:{\"cover\":true} -->\n~~[[C]]~~\n\n<!-- link-card:{\"cover\":true} -->\n***[[D]]***\n\n<!-- link-card:{\"cover\":true} -->\n`[[E]]`",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=true code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=true preview=false size=\"none\" strike=false target=\"B\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=true target=\"C\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=true code=false cover=true italic=true preview=false size=\"none\" strike=false target=\"D\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n3 element hardBreak\n3 text \"[[E]]\" code={}"
+    },
+    {
+      "name": "link card: a paragraph that is not one link",
+      "pins": "a marker not before a lone link is a comment node in the paragraph, joined to the text by a break; the third marker is read but changes nothing, and its line leaves no text",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\nplain [[Target]]\n\n<!-- link-card:{\"size\":\"small\"} -->\n[[Target]] tail\n\n<!-- link-card:{\"cover\":true} -->\n[[A]]\n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 element hardBreak\n3 text \"plain [[Target]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 element hardBreak\n3 text \"[[Target]] tail\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[A]]\"\n3 element hardBreak\n3 text \"[[B]]\""
+    },
+    {
+      "name": "link card: a marker that names no valid setting",
+      "pins": "an unknown size, no setting, only an unknown key, a non-boolean flag and bad JSON each leave a comment node above a link that stays text",
+      "markdown": "<!-- link-card:{\"size\":\"huge\"} -->\n[[A]]\n\n<!-- link-card:{} -->\n[[B]]\n\n<!-- link-card:{\"x\":1} -->\n[[C]]\n\n<!-- link-card:{\"cover\":\"yes\"} -->\n[[D]]\n\n<!-- link-card:{\"cover\":true -->\n[[E]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"huge\\\"} -->\"\n3 element hardBreak\n3 text \"[[A]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{} -->\"\n3 element hardBreak\n3 text \"[[B]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"x\\\":1} -->\"\n3 element hardBreak\n3 text \"[[C]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":\\\"yes\\\"} -->\"\n3 element hardBreak\n3 text \"[[D]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true -->\"\n3 element hardBreak\n3 text \"[[E]]\""
+    },
+    {
+      "name": "link card: stacked with a colour marker",
+      "pins": "the colour sets the paragraph and the card sets its link, in either order",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- link-card:{\"preview\":true} -->\n[[A]]\n\n<!-- link-card:{\"cover\":true} -->\n<!-- colors:{\"textColor\":\"red\"} -->\n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=true size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"B\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: two markers on one link",
+      "pins": "the later marker puts every setting it leaves out back to its default",
+      "markdown": "<!-- link-card:{\"size\":\"small\",\"preview\":true} -->\n<!-- link-card:{\"cover\":true} -->\n[[T]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"T\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: the marker at the end of the text",
+      "pins": "a line with no newline after it is a comment node, after a break",
+      "markdown": "[[A]]\n<!-- link-card:{\"size\":\"small\"} -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[A]]\"\n3 element hardBreak\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\""
+    },
+    {
+      "name": "link card: markers and nothing else",
+      "pins": "neither line is before a link paragraph, so both are comment nodes",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\n<!-- link-card:{\"cover\":true} -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 element hardBreak\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\""
+    },
+    {
+      "name": "link card: a blank line between the marker and the link",
+      "pins": "the marker is a comment node of its own paragraph and the link stays text",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\n\n[[Target]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[Target]]\""
+    },
+    {
+      "name": "link card: a marker under text and under a list",
+      "pins": "a marker after a paragraph or a list item sets the link paragraph under it",
+      "markdown": "before\n<!-- link-card:{\"cover\":true} -->\n[[A]]\n\n- a\n<!-- link-card:{\"size\":\"small\"} -->\n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"before\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"B\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: above a list item, a heading, a quote and a table",
+      "pins": "a link inside another block is no link paragraph, so the marker is a comment node",
+      "markdown": "<!-- link-card:{\"cover\":true} -->\n- [[A]]\n\n<!-- link-card:{\"cover\":true} -->\n## [[B]]\n\n<!-- link-card:{\"cover\":true} -->\n> [[C]]\n\n<!-- link-card:{\"cover\":true} -->\n| a |\n|---|\n| [[D]] |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[A]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"[[B]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"[[C]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"[[D]]\""
+    },
+    {
+      "name": "link card: an indented marker",
+      "pins": "two spaces in, the line is a comment node, which the comment walk makes of it; four spaces in after a blank line the walk leaves it raw, and the trimmed line is a marker",
+      "markdown": "  <!-- link-card:{\"cover\":true} -->\n[[A]]\n\n    <!-- link-card:{\"size\":\"small\"} -->\n[[B]]\n\npara\n\n    <!-- link-card:{\"size\":\"small\"} -->\n[[C]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n3 element hardBreak\n3 text \"[[A]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"B\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"para\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"C\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: a comment in running text",
+      "pins": "a link-card comment outside a marker line, or with spaces after it, is a comment node",
+      "markdown": "text <!-- link-card:{\"size\":\"small\"} --> more\n\n[[A]] <!-- link-card:{\"cover\":true} -->\n\n<!-- link-card:{\"size\":\"small\"} -->  \n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"text \"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 text \" more\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[A]] \"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 element hardBreak\n3 element hardBreak\n3 text \"[[B]]\""
+    },
+    {
+      "name": "link card: a comment in a tag the editor has no node for and in a heading",
+      "pins": "the comment is a node among the characters of the tag, and in a heading and an item",
+      "markdown": "a <kq><!-- link-card:{\"size\":\"small\"} --></kq> b\n\n# h <!-- link-card:{\"cover\":true} -->\n\n- item <!-- link-card:{\"size\":\"small\"} -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <kq>\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 text \"</kq> b\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"h \"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"item \"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\""
+    },
+    {
+      "name": "link card: two cards",
+      "pins": "each marker sets the link under it",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\n[[A]]\n\n<!-- link-card:{\"cover\":true} -->\n[[B]]\n\ntail",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"B\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"tail\""
+    },
+    {
+      "name": "link card: a marker inside a code fence",
+      "pins": "a marker line is read inside a fence, as desktop does not guard it, and it splits the fence",
+      "markdown": "```\nx\n<!-- link-card:{\"size\":\"small\"} -->\n```\n\npara\n\n```\n<!-- colors:{\"textColor\":\"red\"} -->\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"x\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\npara\\n\"\n1 element blockContainer\n2 element codeBlock language=\"\""
     }
   ]
 }

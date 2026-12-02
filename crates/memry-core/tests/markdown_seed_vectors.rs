@@ -52,7 +52,7 @@ fn without_block_ids(canonical: &str) -> String {
 /// which the core does not build). A
 /// fallback is lossless (every line stays text), so each must fall back, and
 /// the run it keeps literal is checked below.
-const KEPT_LITERAL: [&str; 11] = [
+const KEPT_LITERAL: [&str; 14] = [
     "comment: %% in a callout body and a quote",
     "callout: a body holding a table",
     "quote: a run opening on a table",
@@ -64,6 +64,14 @@ const KEPT_LITERAL: [&str; 11] = [
     "list item child: a structured quote",
     "list item child: a numbered item's callout",
     "writer: a code span with an underscore before touching runs",
+    // Desktop pops the colour marker above a toggle whether or not its JSON
+    // reads, and spreads any value into the props; the core builds only
+    // string `textColor` and `backgroundColor` values.
+    "toggle colour: a colour marker that is not JSON above a toggle",
+    "toggle colour: a colour marker with a non-string value above a toggle",
+    // An unclosed fence makes the toggle's lines code, and the raw `<details>`
+    // tag in it is HTML the core does not decide.
+    "fence marker: a marker line inside a fence that never closes, then a toggle",
 ];
 
 #[test]
@@ -256,6 +264,39 @@ fn unsupported_constructs_keep_their_text_as_literal_paragraphs() {
         .map(|block| block.inline[0].text.as_str())
         .collect();
     assert_eq!(texts, ["<div>html</div>", "after"]);
+}
+
+/// A colour marker holding another key or a value that is not a string is no
+/// marker the seed builds, and a marker above a block kept as literal text
+/// stays a literal line above it: neither loses the marker's bytes.
+#[test]
+fn a_marker_the_seed_cannot_set_stays_a_literal_line() {
+    for (markdown, kept) in [
+        (
+            "<!-- colors:{\"textColor\":\"red\",\"x\":\"y\"} -->\n# H",
+            vec!["<!-- colors:{\"textColor\":\"red\",\"x\":\"y\"} -->", "# H"],
+        ),
+        (
+            "<!-- colors:{\"textColor\":1} -->\n# H",
+            vec!["<!-- colors:{\"textColor\":1} -->", "# H"],
+        ),
+        (
+            "<!-- align:center -->\n<b>Ctrl</b> raw",
+            vec!["<!-- align:center -->", "<b>Ctrl</b> raw"],
+        ),
+    ] {
+        let planned = plan(markdown);
+        assert!(!planned.fallbacks.is_empty(), "{markdown}");
+        let texts: Vec<&str> = planned
+            .blocks
+            .iter()
+            .map(|block| match block.content.as_slice() {
+                [SeedInline::Text { text, .. }] => text.as_str(),
+                other => panic!("{markdown}: not one literal run: {other:?}"),
+            })
+            .collect();
+        assert_eq!(texts, kept, "{markdown}");
+    }
 }
 
 /// An older build writes a colour or underline run that ends in a backslash with

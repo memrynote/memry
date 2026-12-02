@@ -24,7 +24,7 @@ use super::raw_html;
 use super::runs::block_content;
 use super::table::{escape_wiki_link_pipes_in_table_rows, table_block};
 use super::tokens::{ListType, Token, TokenKind, tokenize};
-use super::{SeedBlock, SeedFallback, SeedInline, SeedKind, SeedMarks, Unsupported};
+use super::{SeedBlock, SeedFallback, SeedInline, SeedKind, SeedMarks, SeedStyle, Unsupported};
 
 /// One content chunk: `parseContentWithMarkers` with nothing claimed, then
 /// `parseMarkdownToBlocksRepaired`. A token that holds an unsupported
@@ -275,6 +275,7 @@ fn convert(
         kind,
         content,
         children: convert_all(&child_tokens, breaks, depth + 1)?,
+        style: SeedStyle::default(),
     })
 }
 

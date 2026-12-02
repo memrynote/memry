@@ -259,3 +259,30 @@ fn a_seeded_token_is_the_node_desktop_writes() {
         ]
     );
 }
+
+/// `parseMarkdownWithNestingMarkers` cuts the newlines off each buffer, so the
+/// indented line a marker sits above is the only line the parse reads and is
+/// code, whatever block follows it.
+#[test]
+fn an_indented_line_under_a_marker_is_code_whatever_follows_it() {
+    let file = r#"<!-- file:{"url":"memry-file://x.pdf","name":"x.pdf","size":3,"mimeType":"application/pdf"} -->"#;
+    for (markdown, at) in [
+        (
+            "<!-- align:justify -->\n    indented\n\n> [!info]\n> body",
+            0,
+        ),
+        (
+            &format!("{file}\n    indented\n\n![bookmark](https://example.com/x)"),
+            1,
+        ),
+    ] {
+        let plan = plan(markdown);
+        assert!(plan.fallbacks.is_empty(), "{markdown:?}");
+        assert!(
+            matches!(&plan.blocks[at].kind, SeedKind::CodeBlock { language } if language.is_empty()),
+            "{markdown:?}: {:?}",
+            plan.blocks[at]
+        );
+        assert_eq!(plan.blocks[at].content, vec![text("indented")]);
+    }
+}

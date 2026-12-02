@@ -5,6 +5,7 @@
 //! | a new day gets content, seed, tags, properties and doc | D2, D10, §12.2 A, JP022a |
 //! | a live day, here or from a peer, is never seeded again | desktop's empty-day rule |
 //! | a template not on this device is NotFound              | desktop retries later    |
+//! | a built-in template seeds without a vault record       | built-ins live in code   |
 //! | a deleted day revives and merges                       | D5                       |
 //! | a revived day with a body keeps its document           | seed an empty body only  |
 //! | the weekday template wins over the default             | D9, D4                   |
@@ -349,6 +350,30 @@ fn a_revived_day_starts_a_new_body_from_the_template_without_the_deleted_one() {
                 .all(|block| block.inline.iter().all(|run| run.text != "Written by hand")),
             "{blocks:?}"
         );
+        Ok(())
+    })
+    .expect("the scenario");
+}
+
+/// A built-in lives in code on both apps and never in the vault, so the
+/// journal setting desktop syncs can name one this device holds no record of.
+#[test]
+fn a_built_in_template_seeds_the_day_without_a_vault_record() {
+    let db = open("built-in");
+    db.call_blocking(|conn| {
+        let outcome =
+            open_day_from_template(conn, DAY, "daily-reflection", &formatted(), DEVICE, NOW)?;
+        assert!(matches!(outcome, SeedOutcome::Seeded { .. }));
+        let stored = payload_of(conn, "j2099-06-15");
+        let content = stored["content"].as_str().expect("content");
+        assert!(content.starts_with("# Daily Reflection\n"), "{content}");
+        assert_eq!(stored["tags"], json!(["reflection", "gratitude"]));
+        let kinds: Vec<String> = extract_blocks(&body(conn, "j2099-06-15"))
+            .expect("blocks")
+            .into_iter()
+            .map(|block| block.kind)
+            .collect();
+        assert_eq!(kinds.first().map(String::as_str), Some("heading"));
         Ok(())
     })
     .expect("the scenario");

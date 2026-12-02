@@ -33,23 +33,32 @@
 //! is a link with no label (`[](u)`), written back as it was. A `((date:…))`
 //! or `((mention:…))` token in an unstyled run becomes its `dateMention` or
 //! `linkMention` node, as desktop's seed promotes it (§12.1.1.1, [`mentions`]).
-//! Wiki links, tags and `{{…}}` tokens stay plain text, which is what
+//! A colour or alignment marker line above a block (`<!-- colors:{…} -->`,
+//! `<!-- align:… -->`) is that block's props ([`sidecars`]), a table's cell
+//! colour, cell alignment and column width markers are its cells'
+//! ([`table_sidecars`]), a colour marker above a toggle is the toggle's
+//! ([`toggles`]), and a marker line inside a code fence is read as a marker,
+//! as desktop reads it. A link-card marker (`<!-- link-card:{…} -->`) before a
+//! paragraph that is one `[[link]]` makes that link a `wikiLink` node, and a
+//! link-card line anywhere else is an `htmlComment` node ([`link_cards`]).
+//! Wiki links, tags and `{{…}}` tokens stay plain text otherwise, which is what
 //! desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
 //! `<div>`, a `<script>` and its body): its characters stay as text, as desktop
 //! keeps them ([`raw_html`]).
 //!
 //! **Fallback**: a construct outside that set (a tag the editor handles, such as
-//! `<b>` or `<a>`, `<!--` comments, an image in a list or a quote, a video beside
-//! text, a token whose node this port cannot decide, a task block or
-//! plain-checkbox marker, a quote or callout holding a
-//! list or a nested quote, a callout of a user-defined type or with a body
-//! this port cannot serialize back) keeps its block's source lines as literal
-//! text, one paragraph per non-blank line, and is reported in
-//! [`SeedPlan::fallbacks`]. A construct that changes how desktop reads the
-//! whole text (CriticMarkup, a link reference definition, column regions, a
-//! coloured toggle) sends every line there. A fallback drops no text; the
-//! document then differs from desktop's in those blocks only.
+//! `<b>` or `<a>`, other `<!--` comments, a marker line whose value this port
+//! cannot decide, an image in a list or a quote, a video beside text, a token
+//! whose node this port cannot decide, a task block or plain-checkbox marker, a
+//! quote or callout holding a list or a nested quote, a callout of a
+//! user-defined type or with a body this port cannot serialize back) keeps its
+//! block's source lines as literal text, one paragraph per non-blank line, and
+//! is reported in [`SeedPlan::fallbacks`]. A construct that changes how desktop
+//! reads the whole text (CriticMarkup, a link reference definition, column
+//! regions, a colour marker above a toggle the seed does not read, a `%%`
+//! comment holding a link-card marker line) sends every line there. A fallback
+//! drops no text; the document then differs from desktop's in those blocks only.
 //!
 //! **A table keeps every cell, as desktop's does.** A `|` inside a code span
 //! splits no cell, and a body row wider than the header row widens the table,
@@ -78,6 +87,7 @@ mod html_tag;
 mod inline;
 mod items;
 mod lift;
+mod link_cards;
 mod link_join;
 mod links;
 mod markers;
@@ -92,7 +102,9 @@ mod roundtrip;
 mod run_writer;
 mod runs;
 mod shapes;
+mod sidecars;
 mod table;
+mod table_sidecars;
 mod toggles;
 mod tokens;
 pub(crate) mod web_url;
@@ -102,7 +114,9 @@ use yrs::{ReadTxn as _, XmlFragment as _};
 
 use nesting::{MAX_NESTING, TOO_DEEP};
 
+pub use link_cards::{LinkSize, WikiLink};
 pub(crate) use links::destination as link_destination;
+pub use sidecars::SeedStyle;
 
 use crate::crdt::errors::CrdtError;
 use crate::crdt::inline_tokens::InlineToken;
@@ -115,6 +129,8 @@ pub struct SeedBlock {
     /// Inline content. A code block holds one unmarked text with its newlines.
     pub content: Vec<SeedInline>,
     pub children: Vec<SeedBlock>,
+    /// What the marker lines above the block set.
+    pub style: SeedStyle,
 }
 
 /// The block types a seed builds.
@@ -215,6 +231,11 @@ pub struct SeedRow {
 pub struct SeedCell {
     pub header: bool,
     pub content: Vec<SeedInline>,
+    /// The colours and alignment the table marker lines set on the cell.
+    pub style: SeedStyle,
+    /// The column width (`colwidth`) a `table-layout` marker set; unset keeps
+    /// the editor's own.
+    pub width: Option<serde_json::Number>,
 }
 
 /// One piece of inline content.
@@ -243,6 +264,9 @@ pub enum SeedInline {
     },
     /// A `((date:…))` or `((mention:…))` token's node (chapter 12 §12.1.1.1).
     Token(InlineToken),
+    /// A `wikiLink` node, which only a link-card marker line makes
+    /// ([`link_cards`]).
+    WikiLink(WikiLink),
 }
 
 /// The marks on one text run.
@@ -279,6 +303,7 @@ impl SeedBlock {
             kind,
             content,
             children: Vec::new(),
+            style: SeedStyle::default(),
         }
     }
 
@@ -309,9 +334,9 @@ pub fn plan(markdown: &str) -> SeedPlan {
         None => {
             // `markdownToBlocks`: every comment is masked before any line is
             // split.
-            let masked = comments::mask(markdown);
-            if masked.multiline_html {
-                Err(Unsupported("HTML"))
+            let masked = comments::mask_document(markdown);
+            if let Some(reason) = masked.refused {
+                Err(Unsupported(reason))
             } else {
                 parse_masked(
                     &media::separate_block_images(&masked.text),
@@ -361,6 +386,7 @@ fn parse_masked(
                 summary,
                 body,
                 open,
+                style,
             } => {
                 // `parseToggleSegment`: the summary's first block's content.
                 let mut parsed = Vec::new();
@@ -385,6 +411,7 @@ fn parse_masked(
                     kind: SeedKind::Toggle { open },
                     content: first.map(|block| block.content).unwrap_or_default(),
                     children,
+                    style,
                 });
             }
             toggles::Segment::Gap(count) => {
