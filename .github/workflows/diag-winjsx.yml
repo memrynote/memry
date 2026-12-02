@@ -1,0 +1,52 @@
+# TEMPORARY (#3517 FIX-WINJSX): samples windows-2022 hosts until one with a ReFS D: builds the
+# renderer. Removed before the PR's final push.
+name: diag winjsx
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/diag-winjsx.yml
+
+permissions:
+  contents: read
+
+jobs:
+  renderer:
+    name: renderer ${{ matrix.method }} ${{ matrix.n }}
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        method: [copy]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        include:
+          - { method: auto, n: 1 }
+          - { method: auto, n: 2 }
+          - { method: auto, n: 3 }
+          - { method: auto, n: 4 }
+          - { method: auto, n: 5 }
+          - { method: auto, n: 6 }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Control keeps pnpm's default import method
+        if: matrix.method == 'auto'
+        run: echo "pnpm_config_package_import_method=auto" >> "$GITHUB_ENV"
+      - run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+      - name: Volume and realpath
+        shell: pwsh
+        run: |
+          fsutil fsinfo volumeinfo D: | findstr /C:"Volume Name" /C:"File System Name"
+          Get-CimInstance Win32_Processor | Select-Object -ExpandProperty Name
+          Write-Output "import method: $env:pnpm_config_package_import_method"
+          node -e "const fs=require('fs');const p=require.resolve('react/package.json',{paths:['apps/desktop-tauri']});console.log('resolve',p);console.log('native',fs.realpathSync.native(p))"
+      - run: pnpm --filter @memry/desktop-tauri build:renderer
