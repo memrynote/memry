@@ -74,6 +74,7 @@
           "calendar_get_event",
           "calendar_get_external_event",
           "calendar_get_range",
+          "calendar_list_events",
           "calendar_list_linked_notes",
           "calendar_list_sources",
           "calendar_promote_external_event",

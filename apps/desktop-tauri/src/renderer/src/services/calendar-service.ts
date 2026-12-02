@@ -150,6 +150,9 @@ const ported = {
       (error) => ({ success: false, event: null, error })
     ),
 
+  listEvents: async (options?: ListCalendarEventsInput): Promise<CalendarEventListResponse> =>
+    (await commands.calendarListEvents(options ?? {})) as CalendarEventListResponse,
+
   getEvent: async (id: string): Promise<CalendarEventRecord | null> =>
     (await commands.calendarGetEvent(id)) as CalendarEventRecord | null,
 

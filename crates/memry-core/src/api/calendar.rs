@@ -119,6 +119,12 @@ impl VaultCalendar {
         })
     }
 
+    /// `LIST_EVENTS`: every event by start, archived ones only when asked ([`reads::events`]).
+    pub fn events(&self, include_archived: bool) -> Result<Vec<reads::ListedEvent>, StorageError> {
+        self.db
+            .read_blocking(move |conn| reads::events(conn, include_archived))
+    }
+
     /// `UPDATE_EVENT`, with the fields whose clocks ticked (desktop's `itemCount`).
     pub fn update_event_fields(
         &self,

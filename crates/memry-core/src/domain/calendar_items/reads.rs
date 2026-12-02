@@ -1,5 +1,5 @@
 //! Single-row and list reads: `LIST_SOURCES` (sorted accounts first, then by
-//! title), `GET_EVENT`, `getExternalEventDetails`, and the projects linking an
+//! title), `GET_EVENT`, `LIST_EVENTS`, `getExternalEventDetails`, and the projects linking an
 //! event.
 
 use rusqlite::{Connection, OptionalExtension};
@@ -91,39 +91,46 @@ pub fn live_binding(
     .map_err(failed)
 }
 
+/// The columns [`event_record`] reads, in its order.
+const EVENT_COLUMNS: &str = "id, title, description, location, start_at, end_at, timezone,
+    is_all_day, recurrence_rule, attendees, reminders, visibility, color_id, conference_data,
+    target_calendar_id, created_at, modified_at";
+
+/// An event row of [`EVENT_COLUMNS`], without its binding.
+fn event_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<CalendarEventRecord> {
+    let color_id: Option<String> = row.get(12)?;
+    Ok(CalendarEventRecord {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        description: row.get(2)?,
+        location: row.get(3)?,
+        start_at: row.get(4)?,
+        end_at: row.get(5)?,
+        timezone: row.get(6)?,
+        is_all_day: row.get::<_, i64>(7)? != 0,
+        recurrence_rule_json: row.get(8)?,
+        attendees_json: row.get(9)?,
+        reminders_json: row.get(10)?,
+        visibility: row.get(11)?,
+        color: event_color_from_id(color_id.as_deref()).map(str::to_owned),
+        color_id,
+        conference_data_json: row.get(13)?,
+        target_calendar_id: row.get(14)?,
+        binding: None,
+        created_at: row.get(15)?,
+        modified_at: row.get(16)?,
+    })
+}
+
 /// `GET_EVENT`.
 pub fn event(conn: &Connection, id: &str) -> Result<Option<CalendarEventRecord>, StorageError> {
     let row = conn
         .query_row(
-            "SELECT id, title, description, location, start_at, end_at, timezone, is_all_day,
-                    recurrence_rule, attendees, reminders, visibility, color_id, conference_data,
-                    target_calendar_id, created_at, modified_at
-               FROM calendar_events WHERE id = ?1 AND deleted_at IS NULL",
+            &format!(
+                "SELECT {EVENT_COLUMNS} FROM calendar_events WHERE id = ?1 AND deleted_at IS NULL"
+            ),
             [id],
-            |row| {
-                let color_id: Option<String> = row.get(12)?;
-                Ok(CalendarEventRecord {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    description: row.get(2)?,
-                    location: row.get(3)?,
-                    start_at: row.get(4)?,
-                    end_at: row.get(5)?,
-                    timezone: row.get(6)?,
-                    is_all_day: row.get::<_, i64>(7)? != 0,
-                    recurrence_rule_json: row.get(8)?,
-                    attendees_json: row.get(9)?,
-                    reminders_json: row.get(10)?,
-                    visibility: row.get(11)?,
-                    color: event_color_from_id(color_id.as_deref()).map(str::to_owned),
-                    color_id,
-                    conference_data_json: row.get(13)?,
-                    target_calendar_id: row.get(14)?,
-                    binding: None,
-                    created_at: row.get(15)?,
-                    modified_at: row.get(16)?,
-                })
-            },
+            event_record,
         )
         .optional()
         .map_err(failed)?;
@@ -132,6 +139,49 @@ pub fn event(conn: &Connection, id: &str) -> Result<Option<CalendarEventRecord>,
     };
     record.binding = live_binding(conn, "event", id)?;
     Ok(Some(record))
+}
+
+/// An event as `LIST_EVENTS` answers it: the record plus the columns `GET_EVENT` leaves out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListedEvent {
+    pub record: CalendarEventRecord,
+    pub recurrence_exceptions_json: Option<String>,
+    pub parent_event_id: Option<String>,
+    pub original_start_time: Option<String>,
+    pub archived_at: Option<String>,
+    /// Epoch milliseconds.
+    pub synced_at: Option<i64>,
+}
+
+/// `LIST_EVENTS`: every live event by start, archived ones only when asked
+/// (`calendar-handlers.ts` `LIST_EVENTS`). Ties keep insertion order.
+pub fn events(conn: &Connection, include_archived: bool) -> Result<Vec<ListedEvent>, StorageError> {
+    let archived = if include_archived {
+        ""
+    } else {
+        "AND archived_at IS NULL"
+    };
+    let mut stmt = conn
+        .prepare(&format!(
+            "SELECT {EVENT_COLUMNS}, recurrence_exceptions, parent_event_id, original_start_time,
+                    archived_at, synced_at
+               FROM calendar_events WHERE deleted_at IS NULL {archived}
+              ORDER BY start_at, rowid"
+        ))
+        .map_err(failed)?;
+    let rows = stmt
+        .query_map([], |row| {
+            Ok(ListedEvent {
+                record: event_record(row)?,
+                recurrence_exceptions_json: row.get(17)?,
+                parent_event_id: row.get(18)?,
+                original_start_time: row.get(19)?,
+                archived_at: row.get(20)?,
+                synced_at: row.get(21)?,
+            })
+        })
+        .map_err(failed)?;
+    rows.collect::<Result<_, _>>().map_err(failed)
 }
 
 /// An imported event as a relation chip shows it (`resolveRefs`, `ipc/relation-handlers.ts`).
