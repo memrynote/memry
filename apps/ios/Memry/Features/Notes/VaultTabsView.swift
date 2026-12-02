@@ -160,6 +160,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
             .tabViewSidebarHeader {
                 VaultSidebarHeader(name: vaultName, context: settings, switchVault: switchVault)
             }
+            .background(MenuTabGate(isActive: width == .compact) { showsMenu = true })
         }
         // The window's shape picks the placement, not the keyboard's: in
         // portrait a keyboard or an editor panel leaves less height than
