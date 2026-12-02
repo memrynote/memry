@@ -158,6 +158,13 @@ A failed command throws `CommandError { kind, code, message }`. `extractErrorMes
 
 The command and event lists are in `src-tauri/src/registry/<area>.rs`, one file per area, and `src-tauri/src/registry.rs` joins them. A command that touches a database or a file runs that work on Tauri's blocking pool through `commands::blocking` (`src-tauri/src/commands/mod.rs`).
 
+The Rust side owns what Electron's main process owned in [Ownership Rules](#ownership-rules):
+
+- `memry_desktop::session` (`crates/memry-desktop/src/session/`) owns the open vault and its `data.db` and `index.db`.
+- `memry_desktop::editor` (`crates/memry-desktop/src/editor/`) serves the note and journal Yjs documents that the core's `Editor` keeps. A window's updates arrive through the `crdt_*` commands in `src-tauri/src/commands/editor.rs`, and `EditorHost` sends each update to every other window that holds the document.
+- `memry_desktop::vault` (`crates/memry-desktop/src/vault/`) owns every read and write of the vault folder.
+- The renderer owns UI state, tabs and the BlockNote editor.
+
 ### Events
 
 Each event is a Rust struct in `src-tauri/src/events/<area>.rs` that derives `tauri_specta::Event` and is named `<Domain><Noun><Verb>Event`, for example `CalendarChangedEvent`. tauri-specta derives the wire name, and the renderer subscribes with the generated `events.<name>.listen()`. No code calls `emit` directly. `events::broadcast` sends an event to every window once, and `events::send_to` sends it to one window (`src-tauri/src/events/mod.rs`). A failed delivery is logged and dropped, because the sender may be inside a database transaction.

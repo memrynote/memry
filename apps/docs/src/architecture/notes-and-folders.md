@@ -73,7 +73,7 @@ A template is read first. The one the caller names wins, then the one a tag name
 3. Update the record, the row and the sidebar slot in one core transaction, which also forgets the recorded move.
 4. In later write turns, re-point the moved note's own relative embeds from its new folder, and rewrite the links to the note in other notes (see [Links follow a rename](#links-follow-a-rename)).
 
-When step 3 fails, the file moves back. When the app crashes between steps 2 and 3, the next open finishes the move before the watcher starts (`vault/app_move.rs`, `finish_interrupted`). Step 4 has no durable record: a crash there leaves the links stale, as in Electron. A replayed record is #3886.
+When step 3 fails, the file moves back. When the app crashes between steps 2 and 3, the next open finishes the move before the watcher starts (`vault/app_move.rs`, `finish_interrupted`). Step 4 has no durable record, so a crash there leaves the links stale. A replayed record is #3886.
 
 ### Editor save
 
