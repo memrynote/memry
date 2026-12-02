@@ -111,10 +111,28 @@ test.describe('Spatial canvas — item cards (M2)', () => {
           r,
           hit: hit ? `${hit.tagName}.${String(hit.className).slice(0, 80)}` : null,
           tabs: [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent),
-          win: [innerWidth, innerHeight, devicePixelRatio]
+          win: [innerWidth, innerHeight, devicePixelRatio],
+          events: (window as unknown as { __cd?: string[] }).__cd ?? null,
+          active: `${document.activeElement?.tagName}.${String(document.activeElement?.className).slice(0, 60)}`
         })
       }, label)
     console.log('CANVASDIAG', await DIAG('before'))
+    await page.evaluate(() => {
+      const log: string[] = []
+      ;(window as unknown as { __cd?: string[] }).__cd = log
+      for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'focusin'])
+        window.addEventListener(
+          type,
+          (e) => {
+            const t = e.target as Element
+            log.push(
+              `${type}:${t.tagName}:${e.isTrusted}:${t.closest?.('button')?.getAttribute('aria-label') ?? '-'}`
+            )
+            queueMicrotask(() => log.push(`${type}:prevented=${e.defaultPrevented}`))
+          },
+          true
+        )
+    })
     await card.getByRole('button', { name: 'Open in tab' }).click()
     try {
       await expect(page.getByRole('tab', { name: title })).toBeVisible({ timeout: 20_000 })
