@@ -328,7 +328,7 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: contentAreaMocks.tasksService,
   // The task prefetch provider re-reads the note's project links whenever a
   // project changes, so the editor mounts a subscription here.
-  onProjectUpdated: () => vi.fn(),
+  onProjectChange: () => vi.fn(),
   // And it follows task parents, which set how deep a listed task shows.
   onTaskCreated: () => vi.fn(),
   onTaskUpdated: () => vi.fn(),

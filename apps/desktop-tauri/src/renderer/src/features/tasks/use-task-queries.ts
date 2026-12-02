@@ -4,16 +4,7 @@ import type { Project, ProjectWithStats, Status, Task } from '@memry/rpc/tasks'
 import { formatDateKey, parseDueDate } from '@/lib/task-utils'
 import type { Task as UiTask, RepeatConfig as UiRepeatConfig } from '@/data/task-model'
 import type { Project as UiProject, Status as UiStatus, StatusType } from '@/data/tasks-data'
-import {
-  tasksService,
-  onTaskCreated,
-  onTaskUpdated,
-  onTaskDeleted,
-  onTaskCompleted,
-  onProjectCreated,
-  onProjectUpdated,
-  onProjectDeleted
-} from '@/services/tasks-service'
+import { tasksService, onTaskChange, onProjectChange } from '@/services/tasks-service'
 import { createLogger } from '@/lib/logger'
 import { onSyncedRecords } from '@/services/sync-service'
 import { applyTaskUpdate } from '@/contexts/tasks/apply-task-update'
@@ -279,13 +270,8 @@ export function useTaskWorkspaceData({ enabled = true }: { enabled?: boolean }) 
 
     const unsubscribers = [
       unsubscribeSyncSettled,
-      onTaskCreated(invalidateAll),
-      onTaskUpdated(invalidateAll),
-      onTaskDeleted(invalidateAll),
-      onTaskCompleted(invalidateAll),
-      onProjectCreated(invalidateProjects),
-      onProjectUpdated(invalidateProjects),
-      onProjectDeleted(invalidateProjects),
+      onTaskChange(['created', 'updated', 'deleted', 'completed'], invalidateAll),
+      onProjectChange(['created', 'updated', 'deleted'], invalidateProjects),
       unsubscribeSyncedRecords
     ]
 

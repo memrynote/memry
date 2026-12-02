@@ -8,7 +8,9 @@ import {
   onTaskDeleted,
   onTaskCompleted,
   onProjectUpdated,
-  onProjectDeleted
+  onProjectDeleted,
+  onTaskChange,
+  onProjectChange
 } from './tasks-service'
 
 const commands = vi.hoisted(() => ({
@@ -224,10 +226,12 @@ describe('tasks-service', () => {
     expect(received).toHaveLength(30)
   })
 
-  it('tells listeners that take no payload even when the read-back fails or finds nothing', async () => {
+  it('tells change watchers of every event, even when the read-back fails or finds nothing', async () => {
     let invalidations = 0
+    let projectInvalidations = 0
     const received: unknown[] = []
-    subscribe(onTaskUpdated(() => (invalidations += 1)))
+    subscribe(onTaskChange(['updated', 'deleted'], () => (invalidations += 1)))
+    subscribe(onProjectChange(['updated', 'deleted'], () => (projectInvalidations += 1)))
     subscribe(onTaskUpdated((event) => received.push(event)))
     await flush()
 
@@ -239,7 +243,13 @@ describe('tasks-service', () => {
     emit('taskUpdated', 'gone')
     await flush()
 
-    expect(invalidations).toBe(2)
+    emit('taskDeleted', 'task-1')
+    emit('projectDeleted', 'p1')
+    await flush()
+
+    expect(invalidations).toBe(3)
+    expect(projectInvalidations).toBe(1)
+    expect(commands.tasksProjectGet).not.toHaveBeenCalled()
     expect(received).toEqual([])
     expect(tasksServiceLogger.warn).toHaveBeenCalledWith(
       'could not read back the record of an event',
@@ -278,6 +288,59 @@ describe('tasks-service', () => {
     older.answer({ ...view, title: 'Old' })
     await flush()
     expect(received).toEqual([{ id: 'task-1', task: { ...view, title: 'New' }, changes: {} }])
+  })
+
+  it('keeps an older read-back of another event from overwriting a newer one', async () => {
+    const created: unknown[] = []
+    const updated: unknown[] = []
+    subscribe(onTaskCreated((event) => created.push(event)))
+    subscribe(onTaskUpdated((event) => updated.push(event)))
+    await flush()
+
+    const older = pendingRead()
+    const newer = pendingRead()
+    commands.tasksGet.mockReturnValueOnce(older.read).mockReturnValueOnce(newer.read)
+    emit('taskCreated', 'task-1')
+    emit('taskUpdated', 'task-1')
+    newer.answer({ ...view, title: 'New' })
+    await flush()
+    older.answer({ ...view, title: 'Old' })
+    await flush()
+
+    expect(updated).toEqual([{ id: 'task-1', task: { ...view, title: 'New' }, changes: {} }])
+    expect(created).toEqual([])
+  })
+
+  it('keeps calling the other subscribers when one throws, and logs it', async () => {
+    vi.mocked(tasksServiceLogger.error).mockClear()
+    commands.tasksGet.mockResolvedValue(view)
+    const failure = new Error('subscriber')
+    const received: unknown[] = []
+    let invalidations = 0
+    subscribe(
+      onTaskChange(['updated'], () => {
+        throw failure
+      })
+    )
+    subscribe(onTaskChange(['updated'], () => (invalidations += 1)))
+    subscribe(
+      onTaskUpdated(() => {
+        throw failure
+      })
+    )
+    subscribe(onTaskUpdated((event) => received.push(event)))
+    await flush()
+
+    emit('taskUpdated', 'task-1')
+    await flush()
+
+    expect(invalidations).toBe(1)
+    expect(received).toEqual([{ id: 'task-1', task: view, changes: {} }])
+    expect(tasksServiceLogger.error).toHaveBeenCalledWith(
+      'a task or project event subscriber failed',
+      failure
+    )
+    expect(tasksServiceLogger.error).toHaveBeenCalledTimes(2)
   })
 
   it('skips a task gone before its read-back, and a listener unsubscribed meanwhile', async () => {
