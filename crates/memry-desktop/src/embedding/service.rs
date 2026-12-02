@@ -3,9 +3,11 @@
 //! `memry-embed`, owns the loaded model and serves one request at a time. It starts on the first
 //! request (`start`, embeddings.ts:606-673), loads the model (downloading it first) on the first
 //! request it serves, and exits with the model 30 s after its last request
-//! (`IDLE_SHUTDOWN_MS`, :931-950). A request waits at most 15 min, the download included
-//! (`REQUEST_TIMEOUT_MS`, :133). A panic in a load or an inference, and an inference whose model
-//! process died, timed out or is paused ([`EmbedError::Crashed`]), drop the model and count the
+//! (`IDLE_SHUTDOWN_MS`, :931-950). A request waits 15 min, the download included
+//! (`REQUEST_TIMEOUT_MS`, :133), and more while the model's process is held back by a busy machine
+//! or still working ([`BackgroundDeadline`], embeddings.ts:773-783). A panic in a load or an
+//! inference, and an inference whose model process died, timed out or is paused
+//! ([`EmbedError::Crashed`]), drop the model and count the
 //! way the bridge counts a worker crash with an embed in flight (`failProcess`, :820-835):
 //! `loaded` goes false, the embed failure count rises and the failure feeds [`Breaker`], which
 //! stops loads for the session after five in a row. Failed loads back off through it too.
@@ -33,6 +35,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use memry_ml_worker::BackgroundDeadline;
 use tokio_util::sync::CancellationToken;
 
 pub use self::audio::AudioOpened;
@@ -144,6 +147,16 @@ pub trait ModelLoader: Send + Sync + 'static {
     fn prepare_vision(&self, _abort: &Abort) -> Result<(), String> {
         Ok(())
     }
+
+    /// The process that runs the model, whose state a request past its deadline reads. Test
+    /// models run in this process and have none: their requests time out as [`Timing`] says.
+    fn worker_pid(&self) -> Option<u32> {
+        None
+    }
+
+    /// `true` while a search query waits on the model: its process leaves background QoS until
+    /// the matching `false` (`whileQueryWaits`, embeddings.ts:367-379).
+    fn foreground(&self, _on: bool) {}
 }
 
 /// The bridge's timers. Tests shorten them; the app uses [`Timing::default`].
@@ -157,6 +170,9 @@ pub struct Timing {
     pub retry_base: Duration,
     /// `SHUTDOWN_TIMEOUT_MS`: how long a quit waits for the thread to finish its request.
     pub stop_wait: Duration,
+    /// `QUERY_EMBEDDING_BUDGET_MS` (`semantic.ts:30-35`): how long a search waits for its query's
+    /// vector ([`EmbeddingService::embed_query`]).
+    pub query_budget: Duration,
 }
 
 impl Default for Timing {
@@ -166,6 +182,7 @@ impl Default for Timing {
             idle_unload: Duration::from_secs(30),
             retry_base: RETRY_BASE,
             stop_wait: Duration::from_secs(3),
+            query_budget: Duration::from_secs(2),
         }
     }
 }
@@ -400,12 +417,17 @@ impl EmbeddingService {
             }
             state.generation
         };
-        match slot.wait_until(deadline) {
-            Some(result) => (generation, result),
-            None => {
-                self.time_out(generation, counts);
-                (generation, Err(Fault::TimedOut))
+        let mut background = BackgroundDeadline::start(self.loader.worker_pid());
+        let mut until = deadline;
+        loop {
+            if let Some(result) = slot.wait_until(until) {
+                return (generation, result);
             }
+            if !background.extend(self.loader.worker_pid()) {
+                self.time_out(generation, counts);
+                return (generation, Err(Fault::TimedOut));
+            }
+            until = Instant::now() + self.timing.request_deadline;
         }
     }
 

@@ -3,6 +3,10 @@
 //! (`apps/desktop/src/main/file-text/pdf-host.ts`) and its OCR utility process: the child starts
 //! on the first call, a call past its timeout kills it, it is restarted by the next call, it
 //! exits after a minute idle, and three crashes in a row pause it for ten minutes (`memry_ml_worker::Supervisor`). Its stderr goes to `main.log`.
+//! It runs in the background as Electron's OCR utility process does (`ocr-engine.ts:102-111,164`):
+//! macOS background QoS, and timeouts that read its state (`Supervisor::in_background`). PDF reads
+//! share the child, so they run there too, where Electron's PDF host page is only niced
+//! (`pdf-host.ts:84`).
 //!
 //! It stops when the vault closes (the runner's `release`, `file-text/index.ts:26-29`) and in the
 //! `stop-utility-processes` shutdown step.
@@ -44,7 +48,8 @@ impl WorkerHandle {
                 vec!["--pdfium-dir".into(), paths.pdfium_dir.into()],
                 Limits::default(),
                 Arc::new(SystemClock),
-            ),
+            )
+            .in_background(),
         })
     }
 

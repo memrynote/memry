@@ -1,11 +1,12 @@
-//! [`EmbeddingService::embed`] and [`EmbeddingService::embed_in_lane`]: `generateEmbedding` on
-//! the text model, with the bridge's bookkeeping of a success, a crash and a failure.
+//! [`EmbeddingService::embed`], [`EmbeddingService::embed_in_lane`] and
+//! [`EmbeddingService::embed_query`]: `generateEmbedding` on the text model, with the bridge's
+//! bookkeeping of a success, a crash and a failure.
 
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use std::time::Instant;
 
 use super::thread::{Fault, Reply, Request};
-use super::{EMBEDDING_DIMENSION, EmbeddingService, lock};
+use super::{EMBEDDING_DIMENSION, EmbeddingService, ModelLoader, lock};
 use crate::session::projection::CancelToken;
 
 /// `MIN_CONTENT_LENGTH`: shorter text, in UTF-16 units after a JS `trim`, is not embedded.
@@ -14,6 +15,10 @@ const MIN_CONTENT_LENGTH: usize = 10;
 /// JS `String.prototype.trim`: Rust's `White_Space` without U+0085, plus U+FEFF.
 fn js_trim(text: &str) -> &str {
     text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
+}
+
+fn too_short(text: &str) -> bool {
+    js_trim(text).encode_utf16().count() < MIN_CONTENT_LENGTH
 }
 
 impl EmbeddingService {
@@ -31,8 +36,55 @@ impl EmbeddingService {
         self.embed_text(text, Some(lane))
     }
 
+    /// `generateQueryEmbedding` within `queryVectorWithinBudget` (`semantic.ts:30-50`): the vector
+    /// of a search's query, or `None` once it takes longer than [`Timing::query_budget`], since the
+    /// query waits behind the note the background pass is embedding and a busy machine can hold
+    /// that pass back for as long as it stays busy. The model's process leaves background QoS
+    /// until the vector is answered (embeddings.ts:296-300,367-379,964-971). A late vector is
+    /// still computed, with its bookkeeping, off the search's thread, and dropped.
+    ///
+    /// [`Timing::query_budget`]: super::Timing::query_budget
+    pub fn embed_query(self: &Arc<Self>, text: &str) -> Option<Vec<f32>> {
+        if too_short(text) {
+            return None;
+        }
+        let (answer, vector) = mpsc::sync_channel(1);
+        let (service, text) = (self.clone(), text.to_owned());
+        let started = std::thread::Builder::new()
+            .name("memry-embed-query".into())
+            .spawn(move || {
+                struct Lifted<'a>(&'a dyn ModelLoader);
+                impl Drop for Lifted<'_> {
+                    fn drop(&mut self) {
+                        self.0.foreground(false);
+                    }
+                }
+                let vector = {
+                    service.loader.foreground(true);
+                    let _lifted = Lifted(&*service.loader);
+                    service.embed_text(&text, None)
+                };
+                let _ = answer.send(vector);
+            });
+        if let Err(error) = started {
+            tracing::warn!(
+                scope = "Embeddings",
+                "the query embedding did not start: {error}"
+            );
+            return None;
+        }
+        match vector.recv_timeout(self.timing.query_budget) {
+            Ok(vector) => vector,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                tracing::info!(scope = "Embeddings", "the query vector was late");
+                None
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => None,
+        }
+    }
+
     fn embed_text(self: &Arc<Self>, text: &str, lane: Option<&CancelToken>) -> Option<Vec<f32>> {
-        if js_trim(text).encode_utf16().count() < MIN_CONTENT_LENGTH {
+        if too_short(text) {
             return None;
         }
         match self.infer(Request::Embed(text.to_owned()), lane)? {
