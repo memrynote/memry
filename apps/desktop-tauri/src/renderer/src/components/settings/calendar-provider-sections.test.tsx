@@ -24,8 +24,11 @@ const mocks = vi.hoisted(() => ({
   retrySourceSync: vi.fn(),
   listProviderCalendars: vi.fn(),
   setDefaultProviderCalendar: vi.fn(),
-  openOsCalendarSettings: vi.fn()
+  openOsCalendarSettings: vi.fn(),
+  toastError: vi.fn()
 }))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
 vi.mock('@/services/calendar-service', () => ({
   onCalendarChanged: vi.fn(() => () => {}),
@@ -337,6 +340,28 @@ describe('provider-aware Settings → Calendar shell (#1395)', () => {
         }
       })
     )
+  })
+
+  it('a refused connect on a provider without its own form shows the error and stays disconnected', async () => {
+    mocks.listProviders.mockResolvedValue({
+      providers: [{ id: 'oauth-dav', capabilities: { ...BASE, authFlow: 'oauth2' } }]
+    })
+    mocks.getProviderStatus.mockImplementation(async ({ provider }: { provider: string }) =>
+      status(provider, false)
+    )
+    mocks.connectProvider.mockRejectedValue(new Error('The sign-in was cancelled.'))
+    const user = userEvent.setup()
+    renderSections()
+    await expandProvider(user, 'oauth-dav')
+    await waitFor(() => expect(mocks.getProviderStatus).toHaveBeenCalled())
+    const statusReads = mocks.getProviderStatus.mock.calls.length
+
+    await user.click(await screen.findByRole('button', { name: 'Connect' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('The sign-in was cancelled.'))
+    expect(mocks.connectProvider).toHaveBeenCalledWith({ provider: 'oauth-dav' })
+    expect(mocks.getProviderStatus).toHaveBeenCalledTimes(statusReads)
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument()
   })
 })
 
