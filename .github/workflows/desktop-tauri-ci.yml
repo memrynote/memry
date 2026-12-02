@@ -282,6 +282,19 @@ jobs:
       - name: Format
         run: pnpm format:check
 
+      # The same i18n gate as desktop-ci.yml; check.mjs scans the Tauri renderer and src-tauri
+      # (scan-source.mjs DEFAULT_SCAN_PATHS), so a Tauri-only PR cannot add a hard-coded string or
+      # a key missing from en/* unnoticed.
+      - name: Check desktop i18n
+        run: node apps/desktop/scripts/i18n/check.mjs --max-todo 0
+
+      # check.mjs exits 0 on warnings; these tests fail on incomplete locales,
+      # placeholder drift and orphan English keys.
+      - name: Test i18n
+        run: |
+          pnpm --filter @memry/i18n test
+          pnpm --filter @memry/desktop test:i18n-tools
+
       # The certificate pins live in the Rust transport; a webview request to a memry host skips them.
       - name: Renderer makes no memry-host request
         run: |
