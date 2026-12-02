@@ -10,17 +10,19 @@
 //! unchanged note queues nothing, and a dismissed or snoozed reminder whose
 //! pill did not move keeps its state.
 //!
-//! Two rules are this core's, not desktop's. A fire time already past arms
-//! nothing: [`sync`] runs whenever a note is indexed, a whole vault on a
-//! reindex, and a row armed for a past time fires at once, so an old pill
-//! would ring now. Desktop derives only on a write, and writes the past time.
-//! A pill whose date does not read keeps its row: desktop's `computeRemindAt`
-//! throws on it and leaves the note's rows as they were, its other pills
-//! included.
+//! Two rules are this core's, not desktop's. A new pill whose fire time
+//! already passed arms nothing: [`sync`] runs whenever a note is indexed, a
+//! whole vault on a reindex, and a row armed for a past time fires at once, so
+//! an old pill would ring now. Desktop derives only on a write, and creates the
+//! past time (`note-date-reminders.ts:26,44`). A held row still moves to a past
+//! time, as desktop's: left at its old time it would fire for a date the note
+//! no longer holds. A pill whose date does not read keeps its row: desktop's
+//! `computeRemindAt` throws on it and leaves the note's rows as they were, its
+//! other pills included.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 
 use crate::api::errors::StorageError;
 use crate::crdt::inline_tokens::{DateMention, date_mentions};
@@ -28,7 +30,7 @@ use crate::domain::notes::iso;
 use crate::domain::related_items::date_from_journal_id;
 use crate::storage::repositories::{Change, instants};
 
-use super::{NewReminder, NewTarget, ReminderUpdate, delete, edit, for_target, insert, update};
+use super::{NewReminder, NewTarget, Reminder, delete, edit, insert, rescheduled, select_where};
 
 /// `targetType` of a reminder on a note's date pill.
 pub const TARGET_NOTE_DATE: &str = "note_date";
@@ -109,15 +111,45 @@ fn event_ms(date_iso: &str) -> Option<i64> {
     zoned.then(|| instants::to_epoch_ms(date_iso)).flatten()
 }
 
-/// Brings `note_id`'s `note_date` reminders in line with the date pills of
-/// `markdown`, its file's text: creates the row of a new reminding pill,
-/// moves one whose fire time changed (pending again, as desktop's
-/// `updateReminder`) and deletes one whose pill is gone or reminds of nothing.
-/// A journal day arms none, as desktop's write-back derives none for one.
+/// Brings each note's `note_date` reminders in line with the date pills of
+/// its file's text, `notes` holding each note once as `(note_id, markdown)`:
+/// creates the row of a new reminding pill, moves one whose fire time changed
+/// (pending again, as desktop's `updateReminder`) and deletes one whose pill is
+/// gone or reminds of nothing. A journal day arms none, as desktop's write-back
+/// derives none for one.
+///
+/// One read loads the rows of every note: the table has no index on the
+/// target, so a reindex scans it once a batch, not once a note. Each note's
+/// outcome comes back in the order of `notes`; a failure stops only its note.
 pub fn sync(
+    conn: &Connection,
+    notes: &[(&str, &str)],
+    zone: &dyn LocalZone,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Vec<Result<Synced, StorageError>>, StorageError> {
+    let ids: Vec<&str> = notes.iter().map(|(note_id, _)| *note_id).collect();
+    let ids = serde_json::Value::from(ids).to_string();
+    let mut held: HashMap<String, Vec<Reminder>> = HashMap::new();
+    let condition = "r.target_type = ?1 AND r.target_id IN (SELECT value FROM json_each(?2))";
+    for row in select_where(conn, condition, params![TARGET_NOTE_DATE, ids])? {
+        held.entry(row.target_id.clone()).or_default().push(row);
+    }
+    Ok(notes
+        .iter()
+        .map(|(note_id, markdown)| {
+            let rows = held.remove(*note_id).unwrap_or_default();
+            sync_note(conn, note_id, markdown, rows, zone, device_id, now_ms)
+        })
+        .collect())
+}
+
+/// [`sync`] of one note whose live rows are `rows`.
+fn sync_note(
     conn: &Connection,
     note_id: &str,
     markdown: &str,
+    rows: Vec<Reminder>,
     zone: &dyn LocalZone,
     device_id: &str,
     now_ms: i64,
@@ -134,7 +166,7 @@ pub fn sync(
             wanted.insert(pill.anchor_id, at);
         }
     }
-    let held: BTreeMap<String, _> = for_target(conn, TARGET_NOTE_DATE, note_id, false)?
+    let held: BTreeMap<String, _> = rows
         .into_iter()
         .filter_map(|row| Some((row.anchor_id.clone().filter(|id| !id.is_empty())?, row)))
         .collect();
@@ -146,12 +178,18 @@ pub fn sync(
         }
     }
     for (anchor, at) in &wanted {
-        let Some(at) = at.filter(|at| *at > now_ms) else {
+        let Some(at) = *at else {
             continue;
         };
         let remind_at = iso(at)?;
-        match held.get(anchor) {
-            None => {
+        let row = held.get(anchor);
+        match (
+            row,
+            row.and_then(|row| instants::to_epoch_ms(&row.remind_at)),
+        ) {
+            // A time already past arms nothing new (the module's rule).
+            (None, _) | (Some(_), None) if at <= now_ms => {}
+            (None, _) => {
                 let id = note_date_reminder_id(note_id, anchor);
                 let reminder = NewReminder {
                     id: Some(&id),
@@ -169,23 +207,21 @@ pub fn sync(
                 synced.created.push(id);
             }
             // Desktop keeps an anchored row's `remindAt` on the device and pushes the row
-            // without it (`reminder-outbound.ts`), so a row a desktop peer wrote holds none
+            // without it (`reminder-outbound.ts:63`), so a row a desktop peer wrote holds none
             // here. Its fire time is filled in, its dismissal or snooze kept: the pill did not
             // move.
-            Some(row) if instants::to_epoch_ms(&row.remind_at).is_none() => {
+            (Some(row), None) => {
                 let fill = vec![("remindAt", Change::set(remind_at.as_str()))];
                 edit(conn, &row.id, fill, device_id, now_ms)?.acknowledge();
                 synced.filled.push(row.id.clone());
             }
-            Some(row) if instants::to_epoch_ms(&row.remind_at) != Some(at) => {
-                let edit = ReminderUpdate {
-                    remind_at: Some(&remind_at),
-                    ..ReminderUpdate::default()
-                };
-                update(conn, &row.id, &edit, device_id, now_ms)?.acknowledge();
+            // Moved, into the past too: desktop's `updateReminder` has no future check
+            // (`packages/app-core/src/reminders.ts:174-186`).
+            (Some(row), Some(held_at)) if held_at != at => {
+                edit(conn, &row.id, rescheduled(remind_at), device_id, now_ms)?.acknowledge();
                 synced.moved.push(row.id.clone());
             }
-            Some(_) => {}
+            (Some(_), Some(_)) => {}
         }
     }
     Ok(synced)

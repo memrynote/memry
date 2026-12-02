@@ -292,12 +292,10 @@ pub fn update(
     device_id: &str,
     now_ms: i64,
 ) -> Result<Durable<String>, StorageError> {
-    let mut changes = Vec::new();
-    if let Some(remind_at) = update.remind_at {
-        changes.push(("remindAt", Change::set(future_instant(remind_at, now_ms)?)));
-        changes.push(("status", Change::set(STATUS_PENDING)));
-        changes.push(("snoozedUntil", Change::Set(Value::Null)));
-    }
+    let mut changes = match update.remind_at {
+        Some(remind_at) => rescheduled(future_instant(remind_at, now_ms)?),
+        None => Vec::new(),
+    };
     if let Some(title) = update.title {
         changes.push(("title", Change::Set(capped(title, "title", MAX_TITLE_LEN)?)));
     }
@@ -305,6 +303,17 @@ pub fn update(
         changes.push(("note", Change::Set(capped(note, "note", MAX_NOTE_LEN)?)));
     }
     edit(conn, id, changes, device_id, now_ms)
+}
+
+/// The changes that move a reminder to `remind_at`, an ISO instant: `pending`
+/// again with no snooze, as desktop's `updateReminder`
+/// (`packages/app-core/src/reminders.ts:174-186`).
+fn rescheduled(remind_at: String) -> Vec<(&'static str, Change)> {
+    vec![
+        ("remindAt", Change::set(remind_at)),
+        ("status", Change::set(STATUS_PENDING)),
+        ("snoozedUntil", Change::Set(Value::Null)),
+    ]
 }
 
 /// Deletes a reminder: a tombstone with its `delete` outbox row, which is

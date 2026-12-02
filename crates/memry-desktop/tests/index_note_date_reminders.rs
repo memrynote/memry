@@ -6,6 +6,7 @@
 //! | Test                                                  | Rule                                |
 //! | ----------------------------------------------------- | ----------------------------------- |
 //! | the open's pass arms a pill, an edit moves then drops | create, move, delete by anchor      |
+//! | a large file's pill arms its reminder                 | the large-file class is reconciled  |
 
 #[allow(unused_imports)]
 use crate::index_support;
@@ -82,4 +83,30 @@ fn the_opens_pass_arms_a_pill_and_an_outside_edit_moves_then_drops_it() {
 
     e.write("plan.md", "Meeting, no date\n");
     until("the reminder dropped", || reminders_of(&e, &id).is_empty());
+}
+
+/// Past the large-file size class (1 MiB) the pass measures nothing of a file and still reads its
+/// pills: Electron's write-back derives them whatever the body's class (`crdt-writeback.ts:791-802`).
+#[test]
+fn a_large_files_pill_arms_its_reminder() {
+    let (e, _) = opened("Plain note\n");
+    let text = format!(
+        "{}\n{}",
+        pill("2099-06-20T09:00:00.000Z", "1h"),
+        "x\n\n".repeat(400_000)
+    );
+    e.write("big.md", &text);
+    let mut id = None;
+    until("big.md has a row", || {
+        id = e
+            .rows()
+            .into_iter()
+            .find(|(_, path)| path == "big.md")
+            .map(|(id, _)| id);
+        id.is_some()
+    });
+    let id = id.unwrap();
+    until("the large file's pill armed", || {
+        fire_time(&e, &id).as_deref() == Some("2099-06-20T08:00:00.000Z")
+    });
 }

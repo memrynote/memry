@@ -15,13 +15,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use chrono::{Days, Local, TimeZone as _};
 use memry_core::api::errors::StorageError;
 use memry_core::api::search::Search;
 use memry_core::api::vault::Vault;
 use memry_core::domain::note_properties::retyped;
 use memry_core::domain::note_stats::{MeasuredFile, Unindexed};
-use memry_core::domain::reminders::note_dates::{self, LocalZone};
 use memry_core::domain::search::LinkChanges;
 
 use memry_core::seams::secure_store::SecureStore;
@@ -31,7 +29,6 @@ use super::{BATCH, BATCH_BYTES, Backfilled, IndexError, IndexProgress};
 use crate::notes::properties::{file_properties, read_definition_types};
 use crate::session::OpenVault;
 use crate::sync::first_sync_running::FirstSyncRunning;
-use crate::vault::consumer::rows::now_ms;
 use crate::vault::device::Device;
 use crate::vault::note_file::{NoteFileError, large_by_size, large_file_class, read_note};
 
@@ -45,7 +42,7 @@ pub struct Indexer {
     pub(super) vault: Arc<Vault>,
     pub(super) search: Arc<Search>,
     /// Holds the device key the definitions' records are read under.
-    store: Arc<dyn SecureStore>,
+    pub(super) store: Arc<dyn SecureStore>,
     /// While it is held, the search reindex waits (#5409).
     pub(super) first_sync: FirstSyncRunning,
 }
@@ -98,8 +95,9 @@ enum Read {
     File(MeasuredFile),
     /// Gone, not text, or bytes the vault tier has not taken yet: nothing to measure.
     Skipped,
-    /// In the large-file class: not measured, and its property rows go.
-    Large,
+    /// In the large-file class: not measured, and its property rows go. Its text when the class
+    /// was read from it, which a pass reads otherwise: it still arms the file's date pills.
+    Large(Option<String>),
     /// Owed to the next pass; its property rows go.
     Failed,
 }
@@ -278,8 +276,11 @@ impl Indexer {
                         batch.push(file);
                     }
                     Read::Skipped => pass.done.skipped += 1,
-                    Read::Large => {
+                    Read::Large(text) => {
                         pass.done.skipped += 1;
+                        if let Some(text) = text.or_else(|| self.large_text(&note)) {
+                            self.arm_date_pills(&[(note.note_id.as_str(), text.as_str())]);
+                        }
                         large.push(note.note_id);
                     }
                     Read::Failed => pass.unread.push(note.note_id),
@@ -378,54 +379,17 @@ impl Indexer {
         links: &mut Option<LinkChanges>,
         batch: Vec<MeasuredFile>,
     ) -> Result<(), IndexError> {
-        self.arm_date_pills(&batch);
+        let texts: Vec<(&str, &str)> = batch
+            .iter()
+            .map(|file| (file.note_id.as_str(), file.text.as_str()))
+            .collect();
+        self.arm_date_pills(&texts);
         let ids: Vec<String> = batch.iter().map(|file| file.note_id.clone()).collect();
         let refs = self.search.index_note_files(batch)?;
         links.get_or_insert_default().extend(refs);
         pass.done.indexed += ids.len();
         pass.written.extend(ids);
         Ok(())
-    }
-
-    /// The reminders the date pills of each file arm (Electron's `syncNoteDateReminders`, which
-    /// runs on a note's write and on a pulled body): every new text of a note reaches a pass, an
-    /// edit in the app, a pulled body and an outside edit alike. A failure is logged, and the
-    /// note's next read tries again.
-    fn arm_date_pills(&self, batch: &[MeasuredFile]) {
-        let device = match self.vault.notes_writer(self.store.clone()) {
-            Ok(writer) => writer.device_id(),
-            Err(error) => {
-                tracing::warn!(
-                    scope = "note_index",
-                    "date pill reminders not synced, no device identity: {error}"
-                );
-                return;
-            }
-        };
-        let now = now_ms();
-        let synced = self.vault.db_handle().call_blocking(|conn| {
-            for file in batch {
-                let note_id = file.note_id.as_str();
-                match note_dates::sync(conn, note_id, &file.text, &SystemZone, &device, now) {
-                    Ok(synced) if synced != note_dates::Synced::default() => {
-                        tracing::debug!(scope = "note_index", note_id, ?synced, "date pills");
-                    }
-                    Ok(_) => {}
-                    Err(error) => tracing::warn!(
-                        scope = "note_index",
-                        note_id,
-                        "date pill reminders not synced: {error}"
-                    ),
-                }
-            }
-            Ok(())
-        });
-        if let Err(error) = synced {
-            tracing::warn!(
-                scope = "note_index",
-                "date pill reminders not synced: {error}"
-            );
-        }
     }
 
     /// The note's file measured into its row, outside a pass; `false` when it has no markdown
@@ -453,7 +417,7 @@ impl Indexer {
                 refs.extend(self.search.index_note_files(vec![file])?);
                 Ok(true)
             }
-            Read::Large | Read::Failed => {
+            Read::Large(_) | Read::Failed => {
                 self.search.forget_note_properties(vec![note.note_id])?;
                 Ok(false)
             }
@@ -477,11 +441,11 @@ impl Indexer {
     /// its search sees one.
     fn read(&self, note: &Unindexed, types: &HashMap<String, String>) -> Read {
         if large_by_size(note.file_size.unwrap_or_default().max(0) as u64).is_some() {
-            return large(note);
+            return large(note, None);
         }
         match read_note(&self.root, &note.path) {
             // The file grew past the class since its row was written.
-            Ok(Some(file)) if large_file_class(&file.raw).is_some() => large(note),
+            Ok(Some(file)) if large_file_class(&file.raw).is_some() => large(note, Some(file.raw)),
             Ok(Some(file)) => {
                 // A tier that knows no bytes takes any reading.
                 let taken = match self.vault.note_files().by_id(&note.note_id) {
@@ -525,7 +489,7 @@ impl Indexer {
             }
             // Gone: its `Removed` fact, or the next scan's prune, drops the row.
             Ok(None) => Read::Skipped,
-            Err(NoteFileError::TooLarge) => large(note),
+            Err(NoteFileError::TooLarge) => large(note, None),
             // Not text: no later read differs until the file changes, which a fact reports.
             Err(NoteFileError::NotUtf8) => Read::Skipped,
             Err(error) => {
@@ -540,21 +504,6 @@ impl Indexer {
     }
 }
 
-/// The device's zone, which Electron's `Date` reads a pill's 09:00 in.
-struct SystemZone;
-
-impl LocalZone for SystemZone {
-    fn nine_am(&self, instant_ms: i64, days_before: u32) -> Option<i64> {
-        let day = Local
-            .timestamp_millis_opt(instant_ms)
-            .single()?
-            .date_naive()
-            .checked_sub_days(Days::new(days_before.into()))?;
-        let at = Local.from_local_datetime(&day.and_hms_opt(9, 0, 0)?);
-        at.earliest().map(|at| at.timestamp_millis())
-    }
-}
-
 fn built(pass: &Pass, total: usize) -> IndexProgress {
     IndexProgress {
         built: pass.done.indexed + pass.done.skipped + pass.unread.len(),
@@ -562,11 +511,11 @@ fn built(pass: &Pass, total: usize) -> IndexProgress {
     }
 }
 
-fn large(note: &Unindexed) -> Read {
+fn large(note: &Unindexed, text: Option<String>) -> Read {
     tracing::debug!(
         scope = "note_index",
         note_id = note.note_id,
         "large file: not measured"
     );
-    Read::Large
+    Read::Large(text)
 }

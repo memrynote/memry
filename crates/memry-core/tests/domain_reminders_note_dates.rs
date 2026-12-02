@@ -67,8 +67,18 @@ fn pill(anchor: &str, date_iso: &str, has_time: bool, remind: &str) -> String {
 }
 
 fn sync(db: &Db, note_id: &str, markdown: &str, now_ms: i64) -> Synced {
-    db.call_blocking(|conn| note_dates::sync(conn, note_id, markdown, &ZONE, DEVICE, now_ms))
+    let [synced] = sync_all(db, &[(note_id, markdown)], now_ms)
+        .try_into()
+        .expect("one note");
+    synced
+}
+
+fn sync_all(db: &Db, notes: &[(&str, &str)], now_ms: i64) -> Vec<Synced> {
+    db.call_blocking(|conn| note_dates::sync(conn, notes, &ZONE, DEVICE, now_ms))
         .expect("sync")
+        .into_iter()
+        .map(|synced| synced.expect("a note synced"))
+        .collect()
 }
 
 fn rows(db: &Db, note_id: &str) -> Vec<Reminder> {
@@ -237,8 +247,75 @@ fn a_past_fire_time_arms_nothing_and_an_unreadable_date_keeps_its_row() {
     assert_eq!(rows(&db, NOTE)[0].remind_at, "2026-06-20T09:00:00.000Z");
 }
 
+/// Desktop's `updateReminder` moves a row with no future check
+/// (`packages/app-core/src/reminders.ts:174-186`): a row left at its old time would fire for a
+/// date the note no longer holds.
+#[test]
+fn a_pill_moved_into_the_past_moves_its_reminder_off_the_old_time() {
+    let db = open("past-move");
+    let id = note_date_reminder_id(NOTE, "dm_1");
+    let ahead = pill("dm_1", "2026-06-20T09:00:00.000Z", true, "at");
+    sync(&db, NOTE, &ahead, now());
+    db.call_blocking(|conn| reminders::dismiss(conn, &id, DEVICE, now()).map(|_| ()))
+        .expect("dismiss");
+
+    let past = pill("dm_1", "2026-05-01T09:00:00.000Z", true, "at");
+    assert_eq!(sync(&db, NOTE, &past, now()).moved, vec![id]);
+    let [row] = rows(&db, NOTE).try_into().expect("one row");
+    assert_eq!(
+        (row.remind_at.as_str(), row.status.as_str()),
+        ("2026-05-01T09:00:00.000Z", "pending")
+    );
+    assert_eq!(sync(&db, NOTE, &past, now() + 1), Synced::default());
+}
+
+/// One call syncs a batch of notes from one read of the rows; each note is matched against its
+/// own rows only.
+#[test]
+fn a_batch_syncs_each_note_against_its_own_rows() {
+    let db = open("batch");
+    let (one, two) = (
+        note_date_reminder_id(NOTE, "dm_1"),
+        note_date_reminder_id("note_2", "dm_1"),
+    );
+    let first = pill("dm_1", "2026-06-20T09:00:00.000Z", true, "at");
+    let second = pill("dm_1", "2026-06-21T09:00:00.000Z", true, "at");
+    let created: Vec<Vec<String>> = sync_all(
+        &db,
+        &[(NOTE, first.as_str()), ("note_2", second.as_str())],
+        now(),
+    )
+    .into_iter()
+    .map(|synced| synced.created)
+    .collect();
+    assert_eq!(created, vec![vec![one], vec![two.clone()]]);
+    assert_eq!(
+        sync_all(
+            &db,
+            &[(NOTE, first.as_str()), ("note_2", second.as_str())],
+            now() + 1
+        ),
+        vec![Synced::default(); 2]
+    );
+
+    let moved = pill("dm_1", "2026-06-22T09:00:00.000Z", true, "at");
+    let moved_only_two = Synced {
+        moved: vec![two],
+        ..Synced::default()
+    };
+    assert_eq!(
+        sync_all(
+            &db,
+            &[(NOTE, first.as_str()), ("note_2", moved.as_str())],
+            now() + 2
+        ),
+        vec![Synced::default(), moved_only_two]
+    );
+    assert_eq!(rows(&db, NOTE)[0].remind_at, "2026-06-20T09:00:00.000Z");
+}
+
 /// Desktop pushes an anchored `note_date` row without `remindAt`, which it keeps on the device
-/// (`packages/sync-client/src/reminder-outbound.ts`). Re-arming that row as a moved pill would
+/// (`packages/sync-client/src/reminder-outbound.ts:63`). Re-arming that row as a moved pill would
 /// undo the dismissal it carries on every device.
 #[test]
 fn a_desktop_peers_row_without_its_fire_time_is_filled_and_keeps_its_dismissal() {
