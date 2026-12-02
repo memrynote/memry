@@ -18,6 +18,12 @@ const test = base.extend<{ page: Page }>({
   }
 })
 
+/**
+ * Electron's walk up from the view, plus the view's own `[data-calendar-scroll]`: the day and week
+ * grids scroll inside the view, so the walk alone left them at the current hour. A drag that starts
+ * by the top edge of a scrolled grid auto-scrolls it up once a frame, and the selection shrinks by
+ * however many frames the drag took (a 2 h week drag came out 60-72 px on macOS at 03:27 UTC).
+ */
 async function scrollCalendarToTop(page: Page): Promise<void> {
   await page.evaluate(() => {
     const dayView = document.querySelector('[data-testid="calendar-view"]')
@@ -30,7 +36,17 @@ async function scrollCalendarToTop(page: Page): Promise<void> {
       }
       parent = parent.parentElement
     }
+    const grid = dayView?.querySelector<HTMLElement>('[data-calendar-scroll]')
+    if (grid) grid.scrollTop = 0
   })
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document.querySelector('[data-testid="calendar-view"] [data-calendar-scroll]')?.scrollTop
+      )
+    )
+    .toBe(0)
 }
 
 async function openCalendar(page: Page): Promise<void> {
