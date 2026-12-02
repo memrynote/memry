@@ -8,16 +8,21 @@
 //! (`pushNotSupportedForRequestedResource`, such as a holiday calendar) is marked in this
 //! device's `calendar.google.pushUnsupportedSources` and never asked again; the poll covers it.
 //!
-//! The Google pass drives it (`GoogleSync::sync_now`): a calendar without a channel gets one, a
-//! channel within [`ROTATION_MARGIN`] of its end is replaced, and a channel whose calendar left
-//! the pass is stopped. A runner stop stops them all (`stopGoogleCalendarSyncRunner`).
+//! The Google pass starts a check after it ends (`GoogleSync::sync_now`): a calendar without a
+//! channel gets one, a channel within [`ROTATION_MARGIN`] of its end is replaced, a channel whose
+//! calendar left the pass is stopped, and a failed calendar waits [`RETRY_AFTER`]. A runner stop
+//! stops them all (`stopGoogleCalendarSyncRunner`); a sign-out and a disconnect wait for their
+//! channels to stop before the tokens go.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use memry_core::api::calendar_records::CalendarSourceRecord;
 use serde_json::{Value, json};
+use tokio::runtime::Handle;
+use tokio::sync::Notify;
 
 use super::client::GoogleCalendarClient;
 use super::errors::GoogleError;
@@ -36,6 +41,8 @@ pub const TTL: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 pub const ROTATION_MARGIN: Duration = Duration::from_secs(60 * 60);
 /// `PUSH_UNSUPPORTED_SETTING_KEY`: this device only, a JSON array of source ids.
 pub const PUSH_UNSUPPORTED_KEY: &str = "calendar.google.pushUnsupportedSources";
+/// How long a calendar whose registration failed waits before the next try.
+pub const RETRY_AFTER: Duration = Duration::from_secs(60 * 60);
 /// `PUSH_NOT_SUPPORTED_REASON`.
 const PUSH_NOT_SUPPORTED: &str = "pushNotSupportedForRequestedResource";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -171,13 +178,28 @@ struct Channel {
     rotate_at: i64,
 }
 
-/// `GoogleChannelManager`: the live channels by source id.
+/// The live channels by source id, and what each stop invalidates.
+#[derive(Default)]
+struct Live {
+    /// Bumped by every stop: a check that began before it stops what it registers.
+    epoch: u64,
+    channels: HashMap<String, Channel>,
+    /// When a source whose registration failed may try again.
+    retry_at: HashMap<String, i64>,
+}
+
+/// `GoogleChannelManager`.
 pub struct GoogleChannels {
     server: ChannelServer,
     webhook_url: String,
     ttl: Duration,
     margin: Duration,
-    channels: tokio::sync::Mutex<HashMap<String, Channel>>,
+    live: Mutex<Live>,
+    /// One check at a time; a stop waits for the one under way.
+    ensuring: tokio::sync::Mutex<()>,
+    /// Checks spawned and not yet ended, and their end.
+    pending: AtomicUsize,
+    settled: Notify,
 }
 
 impl GoogleChannels {
@@ -198,30 +220,42 @@ impl GoogleChannels {
             webhook_url,
             ttl,
             margin,
-            channels: tokio::sync::Mutex::new(HashMap::new()),
+            live: Mutex::new(Live::default()),
+            ensuring: tokio::sync::Mutex::new(()),
+            pending: AtomicUsize::new(0),
+            settled: Notify::new(),
         }
     }
 
+    fn live(&self) -> MutexGuard<'_, Live> {
+        self.live.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// The calendars of `sources` hold a channel each, renewed before it ends; channels of
-    /// calendars no longer among them stop. Signed out, nothing new registers. A failure is
-    /// logged and the next pass tries again.
-    pub(in crate::calendar_providers) async fn ensure(
+    /// calendars no longer among them stop. Signed out, nothing new registers. A calendar whose
+    /// registration failed waits [`RETRY_AFTER`]. A stop after `epoch` ends the check, and a
+    /// channel it registered meanwhile is stopped rather than kept.
+    async fn ensure(
         &self,
+        epoch: u64,
         open: &OpenVault,
         accounts: &GoogleAccounts,
-        sources: &[&CalendarSourceRecord],
+        sources: &[CalendarSourceRecord],
     ) {
-        let mut channels = self.channels.lock().await;
+        let _one = self.ensuring.lock().await;
         let wanted: HashSet<&str> = sources.iter().map(|s| s.id.as_str()).collect();
-        let gone: Vec<String> = channels
-            .keys()
-            .filter(|id| !wanted.contains(id.as_str()))
-            .cloned()
-            .collect();
-        for id in gone {
-            if let Some(channel) = channels.remove(&id) {
-                self.stop(accounts, channel).await;
+        let gone = {
+            let mut live = self.live();
+            if live.epoch != epoch {
+                return;
             }
+            live.channels
+                .extract_if(|id, _| !wanted.contains(id.as_str()))
+                .map(|(_, channel)| channel)
+                .collect::<Vec<_>>()
+        };
+        for channel in gone {
+            self.stop(accounts, channel).await;
         }
         if sources.is_empty() || self.server.session.access_token().await.is_none() {
             return;
@@ -233,41 +267,77 @@ impl GoogleChannels {
                 return;
             }
         };
-        let now = now_ms();
         for source in sources {
             if unsupported.contains(&source.id) {
                 continue;
             }
-            if let Some(channel) = channels.get(&source.id) {
-                if now < channel.rotate_at {
+            let now = now_ms();
+            let old = {
+                let mut live = self.live();
+                if live.epoch != epoch {
+                    return;
+                }
+                if live.retry_at.get(&source.id).is_some_and(|at| now < *at) {
                     continue;
                 }
-                tracing::info!(scope = SCOPE, "Rotating Google push channel");
-                if let Some(channel) = channels.remove(&source.id) {
-                    self.stop(accounts, channel).await;
+                match live.channels.get(&source.id) {
+                    Some(channel) if now < channel.rotate_at => continue,
+                    Some(_) => live.channels.remove(&source.id),
+                    None => None,
                 }
+            };
+            if let Some(old) = old {
+                tracing::info!(scope = SCOPE, "Rotating Google push channel");
+                self.stop(accounts, old).await;
             }
             match self.register(open, accounts, source).await {
                 Ok(Some(channel)) => {
-                    channels.insert(source.id.clone(), channel);
+                    let late = {
+                        let mut live = self.live();
+                        live.retry_at.remove(&source.id);
+                        if live.epoch == epoch {
+                            live.channels.insert(source.id.clone(), channel);
+                            None
+                        } else {
+                            Some(channel)
+                        }
+                    };
+                    if let Some(channel) = late {
+                        self.stop(accounts, channel).await;
+                        return;
+                    }
                 }
                 Ok(None) => {}
                 Err(error) => {
+                    let retry = now_ms().saturating_add(duration_ms(RETRY_AFTER));
+                    self.live().retry_at.insert(source.id.clone(), retry);
                     tracing::warn!(
                         scope = SCOPE,
-                        "no push channel this pass; polling covers it: {error}"
+                        "no push channel for an hour; polling covers it: {error}"
                     );
                 }
             }
         }
     }
 
-    /// `stopAll`.
-    pub(in crate::calendar_providers) async fn stop_all(&self, accounts: &GoogleAccounts) {
-        let channels = std::mem::take(&mut *self.channels.lock().await);
-        for channel in channels.into_values() {
+    /// `stopAll` with `None`, else the channels of one account. Waits for a check under way, so
+    /// nothing it registers outlives the stop.
+    async fn stop_where(&self, accounts: &GoogleAccounts, account: Option<&str>) {
+        let channels = {
+            let mut live = self.live();
+            live.epoch += 1;
+            if account.is_none() {
+                live.retry_at.clear();
+            }
+            live.channels
+                .extract_if(|_, c| account.is_none_or(|a| c.account_id == a))
+                .map(|(_, channel)| channel)
+                .collect::<Vec<_>>()
+        };
+        for channel in channels {
             self.stop(accounts, channel).await;
         }
+        drop(self.ensuring.lock().await);
     }
 
     /// `registerFresh`: `None` when Google refuses push for the calendar.
@@ -360,9 +430,11 @@ impl GoogleChannels {
 
 /// `Math.max(1, (ttlSeconds - rotationMarginSeconds) * 1000)`.
 fn rotation_delay_ms(ttl: Duration, margin: Duration) -> i64 {
-    i64::try_from(ttl.saturating_sub(margin).as_millis())
-        .unwrap_or(i64::MAX)
-        .max(1)
+    duration_ms(ttl.saturating_sub(margin)).max(1)
+}
+
+fn duration_ms(duration: Duration) -> i64 {
+    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
 fn now_ms() -> i64 {
@@ -409,6 +481,58 @@ impl GoogleSync {
     pub fn enable_push(&self, channels: GoogleChannels) {
         if self.push.set(Arc::new(channels)).is_err() {
             tracing::warn!(scope = SCOPE, "Google push channels were already on");
+        }
+    }
+
+    /// After a pass, off its path (`void ensureForSelectedSources`): the channels of the
+    /// calendars it pulled. A stop from now on ends the check.
+    pub(in crate::calendar_providers) fn watch_pulled(
+        &self,
+        open: &OpenVault,
+        sources: Vec<CalendarSourceRecord>,
+    ) {
+        let Some(push) = self.push.get().cloned() else {
+            return;
+        };
+        let (open, accounts, epoch) = (open.clone(), self.accounts().clone(), push.live().epoch);
+        push.pending.fetch_add(1, Ordering::SeqCst);
+        tokio::spawn(async move {
+            push.ensure(epoch, &open, &accounts, &sources).await;
+            if push.pending.fetch_sub(1, Ordering::SeqCst) == 1 {
+                push.settled.notify_waiters();
+            }
+        });
+    }
+
+    /// Stops every channel (`account` `None`) or one account's, and waits for them.
+    pub(in crate::calendar_providers) async fn stop_push(&self, account: Option<&str>) {
+        if let Some(push) = self.push.get() {
+            push.stop_where(self.accounts(), account).await;
+        }
+    }
+
+    /// [`Self::stop_push`] of every channel on `runtime`, not waited for (`void stopAll()`).
+    pub(in crate::calendar_providers) fn stop_push_soon(&self, runtime: &Handle) {
+        if let Some(push) = self.push.get().cloned() {
+            let accounts = self.accounts().clone();
+            runtime.spawn(async move { push.stop_where(&accounts, None).await });
+        }
+    }
+
+    /// Waits until no channel check a pass started is under way.
+    #[doc(hidden)]
+    pub async fn push_settled(&self) {
+        let Some(push) = self.push.get() else {
+            return;
+        };
+        loop {
+            let settled = push.settled.notified();
+            tokio::pin!(settled);
+            settled.as_mut().enable();
+            if push.pending.load(Ordering::SeqCst) == 0 {
+                return;
+            }
+            settled.await;
         }
     }
 }

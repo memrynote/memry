@@ -110,10 +110,10 @@ impl GoogleSync {
 
     /// `syncGoogleCalendarNow`: the first calendar's failure is returned after the pass.
     pub async fn sync_now(&self, open: &OpenVault) -> Result<(), GoogleAccountError> {
-        let Ok(_running) = self.running.try_lock() else {
+        let Ok(running) = self.running.try_lock() else {
             return Ok(());
         };
-        let _sending = self.sending.lock().await;
+        let sending = self.sending.lock().await;
         let local = self.accounts.local_accounts(open).await?;
         if local.is_empty() {
             return Ok(());
@@ -169,11 +169,12 @@ impl GoogleSync {
                 first.get_or_insert(error);
             }
         }
-        // `armPushIfSignedIn` (`google-sync-runner.ts:203`): the calendars this pass pulled.
-        if let Some(push) = self.push.get() {
-            let watched: Vec<_> = sources.iter().filter(|s| pulled(s, &local)).collect();
-            push.ensure(open, &self.accounts, &watched).await;
-        }
+        // `armPushIfSignedIn` (`google-sync-runner.ts:203`), once the pass lets go.
+        drop((running, sending));
+        self.watch_pulled(
+            open,
+            sources.into_iter().filter(|s| pulled(s, &local)).collect(),
+        );
         first.map_or(Ok(()), Err)
     }
 }
@@ -514,17 +515,17 @@ impl GoogleRunner {
     }
 
     /// Cancels the task and waits at most `wait` for it to end. `true` when none runs any more.
+    /// The push channels stop behind it (`void pushRuntime.stopAll()`).
     pub fn stop(&self, wait: Duration) -> bool {
+        self.sync.stop_push_soon(&self.runtime);
+        self.halt(wait)
+    }
+
+    fn halt(&self, wait: Duration) -> bool {
         let Some(running) = lock(&self.state).running.take() else {
             return true;
         };
         running.cancel.cancel();
-        // `stopGoogleCalendarSyncRunner`: `void pushRuntime.stopAll()`.
-        if let Some(push) = self.sync.push.get().cloned() {
-            let accounts = self.sync.accounts.clone();
-            self.runtime
-                .spawn(async move { push.stop_all(&accounts).await });
-        }
         match running.ended.recv_timeout(wait) {
             Ok(()) | Err(RecvTimeoutError::Disconnected) => true,
             Err(RecvTimeoutError::Timeout) => {
@@ -543,12 +544,13 @@ impl GoogleRunner {
     /// at once with no token left. Nothing to forget with no vault open.
     pub async fn sign_out(self: &Arc<Self>) {
         let runner = self.clone();
-        if let Err(error) = tokio::task::spawn_blocking(move || runner.stop(STOP_WAIT)).await {
+        if let Err(error) = tokio::task::spawn_blocking(move || runner.halt(STOP_WAIT)).await {
             tracing::warn!(
                 scope = SCOPE,
                 "the Google Calendar runner did not stop: {error}"
             );
         }
+        self.sync.stop_push(None).await;
         let Some(open) = self.session.current() else {
             return;
         };
@@ -569,8 +571,10 @@ impl GoogleRunner {
     ) -> Result<usize, GoogleAccountError> {
         if account_id.is_none() {
             let runner = self.clone();
-            blocking(move || runner.stop(STOP_WAIT)).await?;
+            blocking(move || runner.halt(STOP_WAIT)).await?;
         }
+        // Their channels stop while the tokens still work.
+        self.sync.stop_push(account_id).await;
         self.sync.accounts.disconnect(open, account_id).await
     }
 
