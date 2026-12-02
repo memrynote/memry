@@ -1023,8 +1023,8 @@ jobs:
       - name: Sync harness (memry-desktop)
         if: matrix.seams && runner.os == 'Linux'
         run: |
-          cargo clippy -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness -- -D warnings
-          cargo nextest run -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --no-fail-fast
+          cargo clippy -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness -- -D warnings
+          cargo nextest run -p memry-desktop --features harness --test sync_harness --test sync_driver_harness --test sync_supervisor_harness --test attachments_harness --test attachment_holds_harness --test sync_disk_harness --no-fail-fast
           [ "$NEXTEST_PROFILE" != merge-queue ] || { mkdir -p "$RUNNER_TEMP/nextest-junit" && cp target/nextest/merge-queue/junit.xml "$RUNNER_TEMP/nextest-junit/sync-harness.xml"; }
 
       # The official TypeScript MCP client (tests/agent-mcp-client) against the agent MCP server
