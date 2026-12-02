@@ -3,6 +3,9 @@ import type {
   ImportCancelInput,
   ImportPickFilesInput,
   ImportPickFilesResult,
+  ImportPreview,
+  ImportPreviewInput,
+  ImportPreviewResponse,
   ImportProgressEvent,
   ImportStartInput,
   ImportStartResponse,
@@ -67,6 +70,24 @@ export const importService = {
       return { success: true }
     } catch (error) {
       log.warn('Cancelling the import failed', { importId: input.importId, error })
+      return { success: false, error: extractErrorMessage(error) }
+    }
+  },
+  /**
+   * `import:preview` over `import_preview`: what a run of the picked paths would import. Resolves
+   * with Electron's `{ success: true, preview }`, or `{ success: false, error }` for a refused
+   * or failed preview. `cancel` with the same `importId` stops it.
+   */
+  preview: async (input: ImportPreviewInput): Promise<ImportPreviewResponse> => {
+    try {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only `sampleTitles`, `warnings` and `error` differ (`| null`), and Rust omits a None field
+      const preview = (await commands.importPreview({
+        ...input,
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the dialog's options are JSON values
+        options: (input.options ?? null) as Record<string, Value> | null
+      })) as ImportPreview
+      return { success: true, preview }
+    } catch (error) {
       return { success: false, error: extractErrorMessage(error) }
     }
   }

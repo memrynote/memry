@@ -301,14 +301,22 @@ fn walk(root: &Path) -> Result<Vec<String>, SandboxError> {
 }
 
 /// `text` with each template id `lookup` knows replaced: one of [`ID_PREFIXES`] and a tail of
-/// [`ID_TAIL`] id characters. One pass, at most one lookup per `_` the text holds: no prefix
-/// ends another, so one prefix at most ends at a given `_`.
+/// [`ID_TAIL`] id characters, with no letter or digit right before or after it, so an id is
+/// never found inside a longer word (`subtask_…`) or id. A `_` or `-` beside it still ends it:
+/// Electron derives ids by joining one to another with `_` (`rem_note_<note id>`,
+/// `bmk_<type>_<id>`: `packages/contracts/src/reminder-types.ts:53`, `bookmark-types.ts:32`).
+/// One pass, at most one lookup per `_` the text holds: no prefix ends another, so one prefix
+/// at most ends at a given `_`.
 pub(super) fn rewrite_ids<'t>(
     text: &'t str,
     mut lookup: impl FnMut(&str) -> Option<String>,
 ) -> Cow<'t, str> {
     let id_char = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'-';
     let bytes = text.as_bytes();
+    let word_at = |at: Option<usize>| {
+        at.and_then(|at| bytes.get(at))
+            .is_some_and(u8::is_ascii_alphanumeric)
+    };
     let mut out = String::new();
     let mut copied = 0;
     let mut from = 0;
@@ -321,10 +329,12 @@ pub(super) fn rewrite_ids<'t>(
             (start >= copied && bytes[start..tail] == *prefix.as_bytes()).then_some(start)
         });
         let new = start
-            .filter(|_| {
+            .filter(|&start| {
                 bytes
                     .get(tail..end)
                     .is_some_and(|id| id.iter().all(|&b| id_char(b)))
+                    && !word_at(start.checked_sub(1))
+                    && !word_at(Some(end))
             })
             .and_then(|start| Some((start, lookup(&text[start..end])?)));
         match new {
@@ -430,6 +440,19 @@ mod tests {
             refused.err()
         );
         assert!(!dir.path().join("x").exists() && !root.join("x").exists());
+    }
+
+    /// An id inside a longer word or id is not that id; one joined to another by `_`, as
+    /// Electron derives reminder and bookmark ids, is.
+    #[test]
+    fn rewrite_never_lands_inside_a_longer_token() {
+        let ids = map(&[("task_FP69asmrPJXp", "T"), ("note_AyzpvW1VSKE1", "N")]);
+        let text = "subtask_FP69asmrPJXp task_FP69asmrPJXpx note_AyzpvW1VSKE1 \
+                    rem_note_note_AyzpvW1VSKE1 bmk_task_task_FP69asmrPJXp";
+        assert_eq!(
+            rewrite_ids(text, |old| ids.get(old).cloned()),
+            "subtask_FP69asmrPJXp task_FP69asmrPJXpx N rem_note_N bmk_task_T"
+        );
     }
 
     #[test]

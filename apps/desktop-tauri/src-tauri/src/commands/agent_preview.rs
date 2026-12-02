@@ -1,0 +1,63 @@
+//! `agent:previewDiff` (`ipc/agent-handlers.ts:263`): the preview of a card on screen, which the
+//! chat's approval card, its in-page review pointer and the note or journal page's body review
+//! draw.
+
+use std::sync::Arc;
+
+use memry_desktop::agent::runtime::AgentService;
+use memry_desktop::agent::tools::preview::{PreviewDiffResponse, PreviewError, preview_diff};
+use tauri::{AppHandle, Manager, Runtime};
+
+use super::error::{CommandError, ErrorKind};
+use super::{blocking, notes};
+
+/// The card `tool_call_id` of `conversation_id`, previewed over the open vault. A card that
+/// settled, belongs to another conversation or has no preview kind is refused with Electron's
+/// message.
+#[tauri::command]
+#[specta::specta]
+pub async fn agent_preview_diff<R: Runtime>(
+    app: AppHandle<R>,
+    conversation_id: String,
+    tool_call_id: String,
+) -> Result<PreviewDiffResponse, CommandError> {
+    blocking("agent_preview_diff", move || {
+        let agent = app
+            .try_state::<Arc<AgentService>>()
+            .and_then(|service| service.current());
+        let pending = agent
+            .as_ref()
+            .and_then(|agent| agent.gate().pending_approval(&tool_call_id))
+            .filter(|pending| pending.conversation_id == conversation_id)
+            .ok_or_else(|| {
+                CommandError::new(
+                    ErrorKind::NotFound,
+                    "agent_preview_not_pending",
+                    "No pending approval found for diff preview",
+                )
+            })?;
+        if !pending.requires_diff {
+            return Err(CommandError::new(
+                ErrorKind::Invalid,
+                "agent_preview_unavailable",
+                format!("No preview is available for {} approvals", pending.name),
+            ));
+        }
+        let open = notes::open_vault(&app)?;
+        let service = notes::service(&app)?;
+        preview_diff(&open, &service, &pending.name, &pending.args).map_err(|error| match error {
+            PreviewError::Read(error) => notes::failed(&error),
+            PreviewError::NoteNotFound(_) => CommandError::new(
+                ErrorKind::NotFound,
+                "agent_preview_note_not_found",
+                error.to_string(),
+            ),
+            PreviewError::NotPorted(_) => CommandError::new(
+                ErrorKind::Invalid,
+                "agent_preview_not_ported",
+                error.to_string(),
+            ),
+        })
+    })
+    .await
+}
