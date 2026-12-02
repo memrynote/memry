@@ -54,6 +54,8 @@ fn a_fresh_data_database_reaches_the_latest_version() {
         "note_body_sync",
         "note_body_tags",
         "note_positions",
+        "note_snapshot_outside_writes",
+        "note_snapshots",
         "outbox",
         "sync_cursors",
         "sync_history",
@@ -203,6 +205,65 @@ fn an_older_database_steps_forward_without_losing_rows() {
             .iter()
             .any(|n| n == "sync_tombstone_clocks")
     );
+}
+
+#[test]
+fn a_database_at_0041_keeps_its_versions_and_gains_their_outside_write_marks_at_0042() {
+    let failed = |err: rusqlite::Error| StorageError::Failed {
+        what: err.to_string(),
+    };
+    let versions = |db: &Db| {
+        db.call_blocking(|conn| {
+            let mut statement = conn
+                .prepare("SELECT id, content, reason FROM note_snapshots ORDER BY id")
+                .map_err(failed)?;
+            let rows = statement
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                .map_err(failed)?;
+            rows.collect::<Result<Vec<(String, String, String)>, _>>()
+                .map_err(failed)
+        })
+        .expect("versions")
+    };
+    let db = Db::open_in_memory().expect("open");
+    db.call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..41]))
+        .expect("migrate to 41");
+    db.call_blocking(|conn| {
+        conn.execute_batch(
+            "INSERT INTO note_snapshots
+               (id, note_id, content, title, word_count, content_hash, reason, created_at)
+             VALUES
+               ('v1', 'n1', 'mine', 'A note', 1, 'h1', 'significant', '2026-11-06T10:00:00.000Z'),
+               ('v2', 'n1', 'quit', 'A note', 1, 'h2', 'close', '2026-11-06T10:00:01.000Z')",
+        )
+        .map_err(failed)
+    })
+    .expect("versions kept before 0042");
+    let before = versions(&db);
+    assert!(
+        !table_names(&db)
+            .iter()
+            .any(|n| n == "note_snapshot_outside_writes")
+    );
+
+    let version = db
+        .call_blocking(|conn| run(conn, &DATA_MIGRATIONS[..42]))
+        .expect("step forward");
+
+    assert_eq!(version, 42);
+    assert_eq!(versions(&db), before);
+    // No version kept before 0042 is marked as an outside write: their `reason` stays as kept.
+    let marks: i64 = db
+        .call_blocking(|conn| {
+            conn.query_row(
+                "SELECT COUNT(*) FROM note_snapshot_outside_writes",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(failed)
+        })
+        .expect("marks");
+    assert_eq!(marks, 0);
 }
 
 #[test]

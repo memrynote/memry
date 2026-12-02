@@ -371,3 +371,51 @@ fn an_outside_write_version_is_listed_as_one_and_its_mark_follows_its_newest_kee
         .unwrap();
     assert_eq!(left, 0, "a deleted version leaves no mark behind");
 }
+
+/// A pruned version takes its outside-write mark with it, and so does a version an older build
+/// pruned (it knows no marks, migration 0042): the next prune drops both marks.
+#[test]
+fn a_prune_drops_the_outside_write_marks_of_the_versions_that_are_gone() {
+    let f = fixture();
+    let note = f.note();
+    let conn = sql(&f);
+    let marks = || -> Vec<String> {
+        let mut statement = conn
+            .prepare("SELECT snapshot_id FROM note_snapshot_outside_writes ORDER BY snapshot_id")
+            .unwrap();
+        statement
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    note_snapshots::keep(&conn, version(&note, "tool", Reason::OutsideWrite), T0).unwrap();
+    let tool = f.vault.versions().list(&note).unwrap()[0].id.clone();
+    conn.execute(
+        "INSERT INTO note_snapshot_outside_writes (snapshot_id) VALUES ('pruned-by-an-older-build')",
+        [],
+    )
+    .unwrap();
+    let mut both = vec!["pruned-by-an-older-build".to_owned(), tool.clone()];
+    both.sort();
+    assert_eq!(marks(), both);
+    for n in 1..50 {
+        let content = format!("text {n}");
+        note_snapshots::keep(&conn, version(&note, &content, Reason::Significant), T0 + n).unwrap();
+    }
+    assert_eq!(marks().len(), 2, "no prune yet at 50 versions");
+
+    note_snapshots::keep(
+        &conn,
+        version(&note, "one more", Reason::Significant),
+        T0 + 50,
+    )
+    .unwrap();
+
+    assert_eq!(
+        f.vault.versions().get(&tool),
+        Ok(None),
+        "the oldest is pruned"
+    );
+    assert_eq!(marks(), Vec::<String>::new());
+}
