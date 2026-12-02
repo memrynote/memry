@@ -308,7 +308,12 @@ export const TabBarWithDrag = ({
                     // maxWidth but not minWidth, so a bare 52 is written unitless,
                     // rejected by CSS, and the tab is left with min-width 0 — it then
                     // compresses forever instead of stopping at icon-only and scrolling.
-                    initial={{ maxWidth: 0, minWidth: '0px', opacity: 0 }}
+                    // Under reduced motion the tab mounts at full size: motion finishes a
+                    // 0s animation without tracking it, so onAnimationComplete fires before
+                    // the tab grows and the reveal below never sees it clipped.
+                    initial={
+                      prefersReducedMotion ? false : { maxWidth: 0, minWidth: '0px', opacity: 0 }
+                    }
                     animate={{
                       maxWidth: 240,
                       minWidth: '52px',

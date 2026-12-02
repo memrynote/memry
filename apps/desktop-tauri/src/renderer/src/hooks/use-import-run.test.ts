@@ -14,10 +14,12 @@ type ProgressListener = (event: ImportProgressEvent) => void
 /** The run's commands: `importService` over `import_start` / `import_cancel` and its event. */
 const service: {
   start: (input: RunInput) => Promise<unknown>
+  preview: (input: RunInput) => Promise<unknown>
   cancel: (input: { importId: string }) => unknown
   onImportProgress: (fn: ProgressListener) => () => void
 } = {
   start: async () => undefined,
+  preview: async () => undefined,
   cancel: () => undefined,
   onImportProgress: () => () => undefined
 }
@@ -25,6 +27,7 @@ const service: {
 vi.mock('@/services/import-service', () => ({
   importService: {
     start: (input: RunInput) => service.start(input),
+    preview: (input: RunInput) => service.preview(input),
     cancel: (input: { importId: string }) => service.cancel(input)
   },
   onImportProgress: (fn: ProgressListener) => service.onImportProgress(fn)
@@ -44,7 +47,7 @@ interface ApiOptions {
 const SUMMARY = { imported: 2, attachments: 1, skipped: 0, failed: [] }
 
 /**
- * Installs a window.api double whose progress subscription is real: the
+ * Installs an import-service double whose progress subscription is real: the
  * unsubscribe it hands back actually detaches the listener, so tests can prove
  * the hook stops listening (rather than merely calling a no-op).
  */
@@ -76,15 +79,9 @@ function installApi(options: ApiOptions = {}) {
     return { success: true as const, preview: { groups: [] } }
   })
   service.start = start
+  service.preview = preview
   service.cancel = cancel
   service.onImportProgress = onImportProgress
-  // Preview is not ported yet and stays on `window.api`.
-  ;(window as unknown as { api: unknown }).api = {
-    import: {
-      pickFiles: vi.fn(async () => ({ canceled: false, filePaths: ['a.zip'] })),
-      preview
-    }
-  }
 
   return {
     emit: (event: ImportProgressEvent) => {

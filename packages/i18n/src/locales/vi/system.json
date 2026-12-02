@@ -136,6 +136,9 @@
       "title": "Dữ liệu của bạn đã ở phiên bản này",
       "body": "Ghi chú, cài đặt và đăng nhập của bạn giờ nằm trong phiên bản MemryNote này. Dữ liệu của ứng dụng trước vẫn nguyên vẹn tại {path}."
     },
+    "completedKept": {
+      "body": "Ghi chú, cài đặt và đăng nhập của bạn giờ nằm trong phiên bản MemryNote này. Dữ liệu của ứng dụng trước vẫn nguyên vẹn tại {path}.\n\n{count, plural, other {Các kho sau giữ bản sao đã chuyển trước đó, vì MemryNote đã mở chúng:}}\n{vaults}\n\nNhững thay đổi thực hiện sau đó trong ứng dụng MemryNote trước không được chuyển. Chúng vẫn còn ở đó: hãy thực hiện lại trong MemryNote."
+    },
     "notice": {
       "title": "Thay đổi trong ứng dụng trước",
       "body": "Một kho đã thay đổi trong ứng dụng MemryNote trước sau khi được chuyển sang phiên bản này. Những thay đổi đó không có ở đây: chúng nằm trong dữ liệu của ứng dụng trước tại {path}. Các thay đổi đã đồng bộ sẽ đến qua đồng bộ."

@@ -73,6 +73,10 @@ pub trait HtmlHooks {
     fn image(&mut self, _src: &str, _alt: &str, _assets: &mut Vec<String>) -> Option<String> {
         None
     }
+    /// `skipBlock`: true drops a block element and everything in it.
+    fn skip_block(&mut self, _doc: &Document, _el: NodeId) -> bool {
+        false
+    }
 }
 
 pub struct NoHooks;
@@ -151,7 +155,7 @@ fn starts_with_ci(text: &str, prefix: &str) -> bool {
 }
 
 /// `decodeRef`: leading `../` segments dropped, then percent-decoded.
-fn decode_ref(reference: &str) -> String {
+pub(crate) fn decode_ref(reference: &str) -> String {
     let mut rest = reference;
     while let Some(stripped) = rest.strip_prefix("../") {
         rest = stripped;
@@ -283,6 +287,9 @@ impl Converter<'_> {
 
     /// `renderBlock`.
     fn block(&mut self, el: NodeId) -> Out {
+        if self.hooks.skip_block(self.doc, el) {
+            return Ok(String::new());
+        }
         self.nest(|c| {
             let name = tag(c.doc, el).unwrap_or_default();
             let out = match name.as_str() {

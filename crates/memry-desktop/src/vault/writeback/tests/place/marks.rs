@@ -165,3 +165,79 @@ fn the_observer_marks_the_title_before_the_pull() {
     assert_eq!(row_path(&f, &id), "Untitled 1.md");
     assert!(f.read("Untitled 1.md").contains("  - remote\n"));
 }
+
+/// The consumer's open walk ended: a note no row names gets its first file.
+fn walked(f: &Fixture) {
+    f.rows.lane_of(f.pass.session).unwrap().set_walked(true);
+}
+
+/// A row of another kind has no file to place: its pass drops the mark (#5357 Low 1).
+#[test]
+fn a_row_of_another_kind_drops_the_mark() {
+    let f = fixture();
+    let id = f.writer.create("Picture".into(), None).unwrap();
+    f.write("p.png", "not a note");
+    f.record_as(&id, "p.png", FileType::Image, None);
+    mark(&f, &id, Some("Picture"));
+    assert_eq!(f.run(&id), Outcome::Kept(Keep::NotMarkdown));
+    assert!(marked(&f).is_empty());
+}
+
+/// A pulled note's first file takes the record's place: its pass drops the mark (#5357 Low 1).
+#[test]
+fn the_first_file_drops_the_mark() {
+    let f = fixture();
+    let id = f.writer.create("Plan".into(), None).unwrap();
+    mark(&f, &id, None);
+    walked(&f);
+    let outcome = f.run(&id);
+    assert!(matches!(outcome, Outcome::Wrote { .. }), "{outcome:?}");
+    assert!(marked(&f).is_empty());
+}
+
+/// A pull that lands while a note's first file is written keeps its mark: the file holds the
+/// record as read before it, and the next pass gives the file the later pull (#5357 Low 4).
+#[test]
+fn a_pull_during_the_first_file_keeps_its_mark() {
+    let f = fixture();
+    let id = f.writer.create("Plan".into(), None).unwrap();
+    mark(&f, &id, None);
+    walked(&f);
+    let outcome = f
+        .pass
+        .run_checked(&id, &mut || pulled_tags(&f, &id, &["late"]));
+    assert!(matches!(outcome, Outcome::Wrote { .. }), "{outcome:?}");
+    assert!(!f.read("Plan.md").contains("late"));
+    assert_eq!(marked(&f), std::slice::from_ref(&id));
+    let outcome = f.run(&id);
+    assert!(matches!(outcome, Outcome::Wrote { .. }), "{outcome:?}");
+    assert!(f.read("Plan.md").contains("  - late\n"));
+    assert!(marked(&f).is_empty());
+}
+
+/// A pulled delete of a note that never had a file here leaves no mark, through the real
+/// observer: the mark is cleared with the note (#5357 Low 2).
+#[test]
+fn a_pulled_delete_of_a_note_with_no_file_leaves_no_mark() {
+    use memry_core::sync::driver::{AppliedOutcome, AppliedRecord, ApplyObserver};
+
+    use crate::sync::disk::DiskObserver;
+    use crate::vault::consumer::VaultTier;
+
+    let f = fixture();
+    let id = f.writer.create("Plan".into(), None).unwrap();
+    mark(&f, &id, None);
+    f.writer.delete(id.clone()).unwrap();
+    let tier = VaultTier::new(f.store.clone());
+    let observer = DiskObserver::new(tier, f.root.clone(), f.vault.clone());
+    observer.records_applied(&[AppliedRecord {
+        item_type: "note".into(),
+        item_id: id.clone(),
+        outcome: AppliedOutcome::Deleted,
+        conflicts: Vec::new(),
+        title_before: Some("Plan".into()),
+    }]);
+    walked(&f);
+    f.run(&id);
+    assert_eq!(f.vault.note_files().pulled_mark(&id).unwrap(), None);
+}
