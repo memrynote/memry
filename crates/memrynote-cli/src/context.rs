@@ -8,10 +8,17 @@
 //! Either fails every command but the four registry ones.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use memry_core::api::auth::LocalDevice;
 use memry_core::api::vault::Vault;
 use memry_desktop::electron_import::profile::locate_profile;
-use memry_desktop::session::{HeadlessOpen, open_headless};
+use memry_desktop::notes::error::NotesError;
+use memry_desktop::seams::secure_store::{DevicePublicError, read_device_public};
+use memry_desktop::session::{
+    HeadlessOpen, HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, open_headless,
+    open_headless_writer,
+};
 
 use crate::registry::normalize;
 use crate::{CliDeps, CliError};
@@ -20,16 +27,25 @@ pub const NOT_MIGRATED: &str = "MemryNote has not finished updating your data. O
 pub const OVER_ELECTRON: &str = "This vault still holds data of the previous MemryNote that was never brought over, so the command line cannot use it. Use this vault in MemryNote.";
 pub const RECOVERING: &str = "MemryNote is repairing this vault's database. Open MemryNote and let it finish, then run this command again.";
 pub const DAMAGED: &str = "This vault's database is damaged. Open MemryNote and choose Repair, then run this command again.";
+/// `device-id.pub` is missing: the app has not served this device's key on this profile yet.
+/// The command line never makes a key (#3552 design section 3).
+pub const NO_DEVICE: &str = "Open MemryNote once, then run this command again.";
+/// The app held the vault's rows past [`memry_desktop::session::ROWS_WAIT`] (design section 2).
+pub const BUSY: &str = "MemryNote is busy writing this vault. Try again in a moment.";
+/// The vault's volume has no file locks, so the app beside this process could not see a write.
+pub const UNLOCKABLE: &str = "This vault is on a drive that cannot lock files, so the command line cannot write its notes. Edit this vault's notes in MemryNote.";
 
 /// Written last by the app's Electron import (Step 37, #3554) into its data folder.
 pub const IMPORT_MARKER: &str = "electron-import.json";
 
 /// An open vault. `path` is the vault as the command line named it (`vaultPath`), `root` the
-/// folder it resolves to.
+/// folder it resolves to. `writer` is set for a command that writes notes or folders
+/// ([`open_writer`]); `vault` is then the writer's.
 pub struct VaultContext {
     pub path: String,
     pub root: PathBuf,
-    pub vault: Vault,
+    pub vault: Arc<Vault>,
+    pub writer: Option<HeadlessWriter>,
 }
 
 /// The app-level guard. A profile search that fails blocks: the data it could not look at may
@@ -57,12 +73,66 @@ pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
         HeadlessOpen::Opened(opened) => Ok(VaultContext {
             path: vault.to_owned(),
             root,
-            vault: opened,
+            vault: Arc::new(opened),
+            writer: None,
         }),
-        HeadlessOpen::NotMigrated => Err(NOT_MIGRATED.into()),
-        HeadlessOpen::OverElectron => Err(OVER_ELECTRON.into()),
-        HeadlessOpen::Recovering => Err(RECOVERING.into()),
-        HeadlessOpen::Damaged => Err(DAMAGED.into()),
+        refused => Err(refusal(refused)),
+    }
+}
+
+/// [`open`] for a command that writes: the device is read from `device-id.pub` in the app's
+/// data folder before anything is created, then the vault opens through the headless writer,
+/// which holds no key and builds no document editor.
+pub fn open_writer(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
+    let device = local_device(deps)?;
+    let root = normalize(&deps.cwd.join(vault));
+    create_dir(&root)?;
+    match open_headless_writer(&root, device) {
+        Ok(HeadlessWriterOpen::Opened(writer)) => Ok(VaultContext {
+            path: vault.to_owned(),
+            root,
+            vault: writer.open.vault.clone(),
+            writer: Some(writer),
+        }),
+        Ok(HeadlessWriterOpen::Refused(refused)) => Err(refusal(refused)),
+        Err(HeadlessWriterError::Notes(error)) => Err(notes_error(error)),
+        Err(HeadlessWriterError::Session(error)) => Err(CliError(error.to_string())),
+    }
+}
+
+/// The device whose public half the app left in its data folder. Never makes one.
+fn local_device(deps: &CliDeps) -> Result<LocalDevice, CliError> {
+    let dir = deps.data_dir.as_ref().ok_or(NO_DEVICE)?;
+    read_device_public(dir).map_err(|error| match error {
+        DevicePublicError::Missing => NO_DEVICE.into(),
+        DevicePublicError::Malformed => CliError(format!(
+            "{} does not hold this device's key. Open MemryNote, which writes it again, then run this command again.",
+            dir.join(memry_desktop::seams::secure_store::DEVICE_PUBLIC_FILE).display()
+        )),
+        DevicePublicError::Unreadable(error) => CliError(format!(
+            "{} cannot be read ({error}). Let this user read it, then run this command again.",
+            dir.join(memry_desktop::seams::secure_store::DEVICE_PUBLIC_FILE).display()
+        )),
+    })
+}
+
+/// The message of a note or folder operation's error: the lane's two refusals in the command
+/// line's words, the rest as the app words them.
+pub fn notes_error(error: NotesError) -> CliError {
+    match error {
+        NotesError::Busy => BUSY.into(),
+        NotesError::Unlockable => UNLOCKABLE.into(),
+        error => CliError(error.to_string()),
+    }
+}
+
+fn refusal(refused: HeadlessOpen) -> CliError {
+    match refused {
+        HeadlessOpen::Opened(_) => unreachable!("an opened vault is not a refusal"),
+        HeadlessOpen::NotMigrated => NOT_MIGRATED.into(),
+        HeadlessOpen::OverElectron => OVER_ELECTRON.into(),
+        HeadlessOpen::Recovering => RECOVERING.into(),
+        HeadlessOpen::Damaged => DAMAGED.into(),
     }
 }
 
