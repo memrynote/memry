@@ -263,12 +263,18 @@ fn a_rename_whose_note_file_will_not_write_still_lands() {
     );
 }
 
-/// A crash after a property edit wrote the note's file and its row, and before the record took
-/// the edit (#5348.3): the row names the file, so no walk takes it again. The next start takes
-/// the file again once its index build ended: the note is linked to the live project it names,
-/// a deleted project it names is not brought back, and the file is not written.
-#[test]
-fn a_start_restores_a_link_a_crash_lost_between_the_file_and_the_record() {
+/// A vault an older build left after a crash: a property edit wrote the note's file and its row,
+/// and the process died before the record took the edit (#5348.3). The row names the file, so
+/// no walk takes it again. The file names the live `Garden` and the deleted `Old`.
+struct Crashed {
+    e: Env,
+    id: String,
+    garden: String,
+    old: String,
+    written: String,
+}
+
+fn crashed() -> Crashed {
     let rel = "Plan.md";
     let mut kept: Option<Arc<dyn SecureStore>> = None;
     let mut e = env(|store| {
@@ -295,7 +301,7 @@ fn a_start_restores_a_link_a_crash_lost_between_the_file_and_the_record() {
     let deleted = tasks.delete_project(&old).unwrap();
     assert!(deleted.finish(&notes, &open, |_| {}).success);
 
-    // The property edit's file and row land; the process dies before its record mirror.
+    // The file and the row land; the record mirror never runs, as an older build's crash left it.
     let edit = AppEdit::new(&e.tier, &open).unwrap();
     let crashed = WriteOrder::default()
         .run(&id, |turn| {
@@ -317,14 +323,28 @@ fn a_start_restores_a_link_a_crash_lost_between_the_file_and_the_record() {
         "{crashed:?}"
     );
     let written = e.read(rel);
-    let listed = |e: &vault_env::Env| {
-        let files = e.core().note_files();
-        files.listed_by_id(&id).unwrap().unwrap().properties
-    };
-    assert_eq!(listed(&e).get("project"), None, "the record never took it");
+    assert_eq!(
+        listed(&e, &id).get("project"),
+        None,
+        "the record never took it"
+    );
     assert!(tasks.project_links(&garden).unwrap().is_empty());
-    drop((tasks, notes, edit, open));
+    Crashed {
+        e,
+        id,
+        garden,
+        old,
+        written,
+    }
+}
 
+fn listed(e: &Env, id: &str) -> Map<String, Value> {
+    let files = e.core().note_files();
+    files.listed_by_id(id).unwrap().unwrap().properties
+}
+
+/// A new run on the crashed vault, with the note index (and so the repair) registered.
+fn restarted(e: Env) -> (Env, OpenVault, TasksService, Arc<dyn SecureStore>) {
     let mut again: Option<Arc<dyn SecureStore>> = None;
     let mut e = e.restart(|store| {
         again = Some(store.clone());
@@ -336,31 +356,78 @@ fn a_start_restores_a_link_a_crash_lost_between_the_file_and_the_record() {
     let open = e.session.current().unwrap();
     let store = again.expect("the store");
     let tasks = TasksService::open(&open, store.clone()).unwrap();
+    assert!(index.wait_built(&|| false), "the open's build ended");
+    (e, open, tasks, store)
+}
+
+/// The next start takes the file again once its index build ended: the note is linked to the
+/// live project it names, the deleted one is not brought back, and the file is not written. A
+/// second run reads nothing: the deleted name resolves to no project, and costs a count.
+#[test]
+fn a_start_restores_a_link_a_crash_lost_between_the_file_and_the_record() {
+    let Crashed {
+        e,
+        id,
+        garden,
+        old,
+        written,
+    } = crashed();
+    let (e, open, tasks, store) = restarted(e);
     until("the start linked the note again", || {
         tasks.project_links(&garden).unwrap().len() == 1
     });
-    assert_eq!(listed(&e).get("project"), Some(&json!(["Garden", "Old"])));
+    assert_eq!(
+        listed(&e, &id).get("project"),
+        Some(&json!(["Garden", "Old"]))
+    );
     let linked: Vec<ProjectRefView> = tasks
         .projects_for_item(input(json!({ "itemType": "note", "itemId": id })))
         .unwrap();
     let names: Vec<&str> = linked.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(names, ["Garden"], "the deleted project is not brought back");
     assert!(tasks.project(&old).unwrap().is_none());
-    assert_eq!(e.read(rel), written, "the repair writes no note file");
+    assert_eq!(e.read("Plan.md"), written, "the repair writes no note file");
 
-    // Again: the record already holds what the file names, and the deleted name is reported.
-    let rerun = repair(
-        &e.tier,
-        &open,
-        &open.vault.task_store(&store).unwrap(),
-        &|| false,
-    );
+    let task_store = open.vault.task_store(&store).unwrap();
+    let rerun = repair(&e.tier, &open, &task_store, &|| false).unwrap();
     let reported = Repaired {
-        candidates: 1,
         unresolved: 1,
         ..Repaired::default()
     };
-    assert_eq!(rerun.unwrap(), reported);
-    assert_eq!(listed(&e).get("project"), Some(&json!(["Garden", "Old"])));
-    assert_eq!(tasks.project_links(&garden).unwrap().len(), 1);
+    assert_eq!(rerun, reported, "no candidate: nothing is read");
+}
+
+/// A note with no property baseline is left as it is: taking its whole file would put back a
+/// key a pull removed from its record while the write-back had not written the file yet, and
+/// push it (#6414 review). The file names `Garden` here, and the record does not.
+#[test]
+fn a_note_with_no_baseline_is_not_taken_again() {
+    let Crashed { e, id, garden, .. } = crashed();
+    let key = format!("note.file_properties:{id}");
+    e.core()
+        .db_handle()
+        .call_blocking(move |conn| {
+            conn.execute("DELETE FROM meta WHERE key = ?1", [key])
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let (e, open, tasks, store) = restarted(e);
+    let task_store = open.vault.task_store(&store).unwrap();
+    let skipped = Repaired {
+        candidates: 1,
+        no_baseline: 1,
+        unresolved: 1,
+        ..Repaired::default()
+    };
+    assert_eq!(
+        repair(&e.tier, &open, &task_store, &|| false).unwrap(),
+        skipped
+    );
+    assert_eq!(
+        listed(&e, &id).get("project"),
+        None,
+        "the record is not filled"
+    );
+    assert!(tasks.project_links(&garden).unwrap().is_empty());
 }

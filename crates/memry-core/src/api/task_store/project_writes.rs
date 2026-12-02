@@ -14,7 +14,7 @@ use crate::api::tasks_write::{after, now_ms, source_notes};
 use crate::domain::notes::failed;
 use crate::domain::projects::{
     self, LinkItemType, NameEdit, NewProject, Project, ProjectContents, ProjectEdit, ProjectLink,
-    ProjectRef, ProjectSummary, Status, TaskDisposition,
+    ProjectRef, ProjectSummary, ProjectsByName, Status, TaskDisposition,
 };
 use crate::domain::tasks::{self, Removed, TaskWrite};
 use crate::storage::repositories::{StoredPayload, instants, sync_items};
@@ -298,10 +298,18 @@ impl TaskStore {
             .read_blocking(|conn| projects::projects_for_item(conn, item_type, item_id))
     }
 
-    /// Each live markdown note's linked live projects by name
-    /// ([`projects::markdown_note_project_names`]).
-    pub fn markdown_note_project_names(&self) -> Result<Vec<(String, String)>, StorageError> {
-        self.db.read_blocking(projects::markdown_note_project_names)
+    /// The live projects as a `project` name resolves to them, and each live markdown note's
+    /// links to them as `(note id, project id)` ([`projects::markdown_note_links`]), in one
+    /// read.
+    pub fn note_project_links(
+        &self,
+    ) -> Result<(ProjectsByName, Vec<(String, String)>), StorageError> {
+        self.db.read_blocking(|conn| {
+            Ok((
+                ProjectsByName::read(conn)?,
+                projects::markdown_note_links(conn)?,
+            ))
+        })
     }
 
     /// One project write on the vault's writer.

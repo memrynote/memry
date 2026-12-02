@@ -290,16 +290,14 @@ pub(super) fn markdown_note_ids(
 }
 
 /// Each live markdown note's links to live projects, as `(note id, project
-/// name)` by note id, archived projects included: what the notes' `project`
+/// id)` by note id, archived projects included: what the notes' `project`
 /// property projects ([`super::sync_links_from_property`]). Desktop's open
 /// compares it with what the notes' files name (#5348.3). A link of any item
 /// type counts, as the projection drops any.
-pub fn markdown_note_project_names(
-    conn: &Connection,
-) -> Result<Vec<(String, String)>, StorageError> {
+pub fn markdown_note_links(conn: &Connection) -> Result<Vec<(String, String)>, StorageError> {
     let mut statement = conn
         .prepare(
-            "SELECT l.item_id, p.name
+            "SELECT DISTINCT l.item_id, l.project_id
                FROM project_links l
                JOIN projects p ON p.id = l.project_id
                JOIN notes n ON n.id = l.item_id
