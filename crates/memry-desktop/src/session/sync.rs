@@ -98,6 +98,18 @@ impl Session {
         lock(&self.inner.sync).running.clone()
     }
 
+    /// The open vault never syncs, a verdict rather than a supervisor still to come: Electron
+    /// marks the sandbox sync-ineligible (`markSyncIneligible`, `vault/index.ts:945`).
+    pub fn sync_ineligible(&self) -> bool {
+        self.current().is_some_and(|open| self.never_syncs(&open))
+    }
+
+    /// The sandbox is local-only: it holds generated demo content, and syncing it would put that
+    /// content into the user's account (`vault/index.ts:943`).
+    fn never_syncs(&self, open: &OpenVault) -> bool {
+        self.inner.registry.is_sandbox(&open.path)
+    }
+
     fn start_sync(&self, open: &OpenVault) {
         let (factory, signals) = {
             let slot = lock(&self.inner.sync);
@@ -107,9 +119,7 @@ impl Session {
             (factory, slot.signals.clone())
         };
         self.stop_sync();
-        // The sandbox is local-only: it holds generated demo content, and syncing it would put
-        // that content into the user's account (`vault/index.ts:943`).
-        if self.inner.registry.is_sandbox(&open.path) {
+        if self.never_syncs(open) {
             tracing::info!("the sandbox vault never syncs");
             return;
         }
