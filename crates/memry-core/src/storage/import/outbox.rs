@@ -153,8 +153,8 @@ impl ImportWriter {
     }
 }
 
-/// Writes the minted payload over the live record, its clock into the `clock` column, and
-/// projects it again, so the typed tables carry the clock too. A minted record is a local create:
+/// Writes the minted payload over the live record, its clock and field clocks into their
+/// columns, and projects it again, so the typed tables carry the clock too. A minted record is a local create:
 /// it projects at its enqueue time, as a never-synced import record projects at the import time.
 /// A payload the type's reader refuses, or no live record, fails the call: a create is never
 /// queued for a record the core push would retire.
@@ -171,9 +171,15 @@ fn put_minted(tx: &Connection, item: &ImportQueued, payload: &str) -> Result<(),
     };
     let updated = tx
         .execute(
-            "UPDATE sync_items SET payload = ?3, clock = ?4
+            "UPDATE sync_items SET payload = ?3, clock = ?4, field_clocks = ?5
               WHERE item_type = ?1 AND item_id = ?2 AND deleted_at IS NULL",
-            params![item.item_type, item.item_id, payload, clock],
+            params![
+                item.item_type,
+                item.item_id,
+                payload,
+                clock,
+                projectors::field_clocks_text(&view),
+            ],
         )
         .map_err(failed)?;
     if updated != 1 {

@@ -24,6 +24,7 @@ mod row_dumps;
 pub mod settings;
 pub mod sync_history;
 mod tags;
+mod tasks;
 pub mod unknown_fields;
 
 /// The Electron database a table lives in.
@@ -188,8 +189,8 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "note_metadata" [13, Convert => notes::note_metadata]: "note and journal records built as Electron pushes them (file and index copy) plus the Step 12 note_files row; ids and clocks bit exact"),
     map!(Data Migration "note_positions" [13, Convert => notes::note_positions]: "Step 13 manual order rows (data 0022)"),
     map!(Data Migration "notes_created_here" [13, Skip]: "device-local marker of Electron's create command (data 0084, #5371) for its offline editor rule; core keeps no such marker and imports no note content from it"),
-    map!(Data Migration "project_links" [21, Convert, "36d2"]: "core project_links table"),
-    map!(Data Migration "projects" [21, Convert, "36d2"]: "core projects table; clock JSON kept"),
+    map!(Data Migration "project_links" [21, Convert => tasks::project_links]: "links of the project record's payload, projected into core project_links"),
+    map!(Data Migration "projects" [21, Convert => tasks::projects]: "project records as Electron pushes them, statuses and links nested; clock and field clocks kept"),
     map!(Data Migration "property_definitions" [13, Convert => records::property_definitions]: "core property_definitions table"),
     map!(Data Migration "readwise_highlights" [32, Convert, "36f"]: "Step 33 Readwise highlight rows"),
     map!(Data Migration "readwise_links" [32, Convert, "36f"]: "Step 33 Readwise link rows"),
@@ -198,7 +199,7 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "saved_filters" [21, Convert, "36d2"]: "core saved_filters (data 0003) and saved_filter_expressions (data 0015)"),
     map!(Data Migration "search_reasons" [29, Convert, "36f"]: "Step 30 search_reasons (device-local, cap 20 kept)"),
     map!(Data Migration "settings" [9, Convert => settings::settings]: "per-key rules in tables/settings.rs: synced record, meta, local_settings, skipped config caches"),
-    map!(Data Migration "statuses" [21, Convert, "36d2"]: "core project_statuses table"),
+    map!(Data Migration "statuses" [21, Convert => tasks::statuses]: "statuses of the project record's payload, projected into core project_statuses"),
     map!(Data Migration "sticky_drafts" [16, Convert => row_dumps::sticky_drafts]: "sticky_draft records, the drizzle row Electron pushes"),
     map!(Data Migration "suggestion_feedback" [26, Convert, "36d1"]: "Step 27 inbox_suggestion_feedback (device-local)"),
     map!(Data Migration "sync_devices" [19, Skip]: "device list comes from the server, device id from memry-config.json; the key check is Step 37"),
@@ -207,11 +208,11 @@ pub const TABLE_MAP: &[TableMapping] = &[
     map!(Data Migration "sync_state" [17, Convert => super::sync_state::import]: "per-key rules in sync_state.rs (SYNC_STATE_KEYS)"),
     map!(Data Migration "tag_categories" [13, Convert => tags::tag_categories]: "core tag_categories table"),
     map!(Data Migration "tag_definitions" [13, Convert => tags::tag_definitions]: "core tag_definitions table"),
-    map!(Data Migration "task_activity" [21, Convert, "36d2"]: "core task_activity table"),
-    map!(Data Migration "task_canvases" [21, Convert, "36d2"]: "payload linkedCanvasIds of the task; task_links rebuilt afterwards"),
-    map!(Data Migration "task_notes" [21, Convert, "36d2"]: "core tasks.linked_note_ids and payload linkedNoteIds; task_links rebuilt afterwards"),
-    map!(Data Migration "task_tags" [21, Convert, "36d2"]: "core tasks.tags JSON column and tags of the payload"),
-    map!(Data Migration "tasks" [21, Convert, "36d2"]: "core tasks table; 16 field clocks kept"),
+    map!(Data Migration "task_activity" [21, Convert => tasks::task_activity]: "task_activity records, the drizzle row Electron pushes"),
+    map!(Data Migration "task_canvases" [21, Convert => tasks::task_canvases]: "linkedCanvasIds of the task record's payload; core task_links derives from it"),
+    map!(Data Migration "task_notes" [21, Convert => tasks::task_notes]: "linkedNoteIds of the task record's payload, projected into core tasks.linked_note_ids and task_links"),
+    map!(Data Migration "task_tags" [21, Convert => tasks::task_tags]: "tags of the task record's payload, projected into core tasks.tags"),
+    map!(Data Migration "tasks" [21, Convert => tasks::tasks]: "task records as Electron pushes them (taskRowToWire); clock and 16 field clocks kept"),
     map!(Data Migration "templates" [13, Convert => row_dumps::templates]: "core templates table"),
     map!(Data Migration "vault_lock_baselines" [14, Convert => locks::vault_lock_baselines]: "Step 14 vault_lock_baselines (data 0026) through vault_locks::write_baseline, updated_at to ms"),
     map!(Data Migration "vault_lock_file_modes" [14, Convert => locks::vault_lock_file_modes]: "Step 14 vault_lock_file_modes (data 0026) through vault_locks::record_file_mode"),
@@ -261,7 +262,7 @@ pub fn pending_area(stage: &str) -> Option<&'static str> {
         "36c3" => "sync progress",
         "36c4" => "note edit history",
         "36d1" => "inbox items, calendars or bookmarks",
-        "36d2" => "tasks or projects",
+        "36d2" => "reminders, saved filters or unsent task changes",
         "36f" => "whiteboards, recent items or Readwise highlights",
         // `settings.rs` `TAG_RENAME_JOB`: the previous app finishes it at its next start.
         "tagRename" => "tag rename that has not finished",

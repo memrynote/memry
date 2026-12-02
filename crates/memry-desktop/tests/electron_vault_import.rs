@@ -66,6 +66,8 @@ mod settle;
 mod sync_state;
 #[path = "electron_vault_import/tag_template_records.rs"]
 mod tag_template_records;
+#[path = "electron_vault_import/tasks.rs"]
+mod tasks;
 #[path = "vault_env/mod.rs"]
 mod vault_env;
 
