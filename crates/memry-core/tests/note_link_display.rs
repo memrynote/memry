@@ -1,7 +1,8 @@
 //! #2845: a wiki link alone on its line carries `size`, `cover` and `preview`
 //! as ordinary attributes of its `wikiLink` element. The core reads them as
-//! `mark_attrs`, carries them through body edits, and never parses the
-//! `<!-- link-card:{...} -->` marker line (desktop owns that conversion).
+//! `mark_attrs`, carries them through body edits, and reads the
+//! `<!-- link-card:{...} -->` marker line only where it seeds a body from
+//! markdown (desktop owns every other conversion).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use memry_core::crdt::DocumentRegistry;
 use memry_core::crdt::blocks::{InlineRun, extract_blocks};
 use memry_core::crdt::body_edit::{BlockEdit, apply};
 use memry_core::crdt::canonical::canonical_fragment;
-use memry_core::crdt::markdown_seed::plan;
+use memry_core::crdt::markdown_seed::{SeedInline, plan};
 use memry_core::crdt::registry::{Document, UpdateSink};
 use yrs::{
     Any, Doc, ReadTxn as _, Transact as _, Xml as _, XmlElementPrelim, XmlFragment as _,
@@ -180,19 +181,19 @@ fn an_inserted_link_stores_the_flags_as_booleans() {
     assert_card(&link(&document));
 }
 
-/// The core never turns the marker into attributes. A template that holds one
-/// seeds it as literal text and is reported as a fallback; the link stays text.
+/// A template that holds the marker seeds the card: the paragraph that is one
+/// link becomes a `wikiLink` with the marker's settings (`markdown-seed` vectors).
 #[test]
-fn a_marker_line_seeds_as_literal_text_and_builds_no_link() {
+fn a_marker_line_seeds_the_link_it_describes() {
     let marker = r#"<!-- link-card:{"size":"medium","cover":true,"preview":true} -->"#;
     let seeded = plan(&format!("{marker}\n[[Dune]]"));
-    assert_eq!(seeded.fallbacks.len(), 1);
-    assert_eq!(seeded.fallbacks[0].reason, "HTML");
-    assert_eq!(seeded.fallbacks[0].lines, [marker, "[[Dune]]"]);
-    let texts: Vec<_> = seeded
-        .blocks
-        .iter()
-        .map(|block| format!("{:?}", block.content))
-        .collect();
-    assert!(texts[0].contains("link-card") && texts[1].contains("[[Dune]]"));
+    assert!(seeded.fallbacks.is_empty(), "{:?}", seeded.fallbacks);
+    let [block] = seeded.blocks.as_slice() else {
+        panic!("one block: {:?}", seeded.blocks);
+    };
+    assert!(matches!(
+        block.content.as_slice(),
+        [SeedInline::WikiLink(link)]
+            if link.target == "Dune" && link.size == "medium" && link.cover && link.preview
+    ));
 }

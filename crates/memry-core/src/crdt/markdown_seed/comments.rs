@@ -22,6 +22,7 @@ use super::backtick_runs::{
 };
 use super::block_starts::ends_block;
 use super::comment_closes::{Later, LaterCloses};
+use super::link_cards;
 use super::markers::FenceTracker;
 use super::mask_word::mask_word;
 
@@ -101,9 +102,24 @@ struct Pending {
     seen: String,
 }
 
+/// `maskHtmlComments` over the whole note, which also reads the link-card
+/// marker lines ([`super::link_cards`]): a marker is set aside before the walk
+/// and a link-card line that is none is a comment node.
+pub(super) fn mask_document(markdown: &str) -> Masked {
+    let mut masked = mask_with(&link_cards::set_aside(markdown), true);
+    masked.text = link_cards::restore(masked.text);
+    masked
+}
+
+/// [`mask_document`] for a piece of the note: its link-card lines were read
+/// with the rest of the note, so none is a comment here.
+pub(super) fn mask(markdown: &str) -> Masked {
+    mask_with(markdown, false)
+}
+
 /// `maskHtmlComments` for the `%%` form: each closed comment outside code
 /// becomes its token.
-pub(super) fn mask(markdown: &str) -> Masked {
+fn mask_with(markdown: &str, link_card_nodes: bool) -> Masked {
     if !markdown.contains("%%") && !markdown.contains("<!--") {
         return Masked {
             text: markdown.to_owned(),
@@ -136,14 +152,18 @@ pub(super) fn mask(markdown: &str) -> Masked {
                     out.push(format!(
                         "{}{}",
                         open.prefix,
-                        comment(&open.source, &mut multiline_html)
+                        comment(&open.source, &mut multiline_html, link_card_nodes)
                     ));
                 }
                 continue;
             }
             let end = open.close.map_or(0, |close| close.end);
             let source = format!("{}\n{}", open.source, &line[..end]);
-            result = format!("{}{}", open.prefix, comment(&source, &mut multiline_html));
+            result = format!(
+                "{}{}",
+                open.prefix,
+                comment(&source, &mut multiline_html, link_card_nodes)
+            );
             html_block = open.html_block;
             seen = format!("{}x", open.seen);
             pending = None;
@@ -207,7 +227,11 @@ pub(super) fn mask(markdown: &str) -> Masked {
                 if let Some(close) = close {
                     let end = close + form.close.len();
                     result.push_str(&line[i..at]);
-                    result.push_str(&comment(&line[at..end], &mut multiline_html));
+                    result.push_str(&comment(
+                        &line[at..end],
+                        &mut multiline_html,
+                        link_card_nodes,
+                    ));
                     i = end;
                     continue;
                 }
@@ -254,7 +278,7 @@ pub(super) fn mask(markdown: &str) -> Masked {
                 out.push(format!(
                     "{}{}",
                     open.prefix,
-                    comment(&open.source, &mut multiline_html)
+                    comment(&open.source, &mut multiline_html, link_card_nodes)
                 ));
             }
             continue;
@@ -306,9 +330,10 @@ pub(super) fn encode_html_comments(line: &str) -> String {
     out
 }
 
-/// A whole comment's replacement. `<!--` stays as written.
-fn comment(source: &str, multiline: &mut bool) -> String {
-    if source.starts_with("%%") {
+/// A whole comment's replacement. `<!--` stays as written, but for a link-card
+/// comment where `link_card_nodes` is set.
+fn comment(source: &str, multiline: &mut bool, link_card_nodes: bool) -> String {
+    if source.starts_with("%%") || (link_card_nodes && link_cards::is_comment(source)) {
         encode(source)
     } else {
         *multiline |= source.contains('\n');
