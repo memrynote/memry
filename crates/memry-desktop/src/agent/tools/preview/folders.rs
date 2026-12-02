@@ -1,5 +1,5 @@
-//! The folder builders of `preview/build-change-preview.ts`: `createFolder` (`:208`),
-//! `renameFolder` (`:217`) and `deleteFolder` (`:225`). The paths print as the call spells them.
+//! The folder builders of `preview/build-change-preview.ts`: `createFolder` (`:211`),
+//! `renameFolder` (`:220`) and `deleteFolder` (`:229`). The paths print as the call spells them.
 
 use serde_json::Value;
 

@@ -1,5 +1,5 @@
-//! The note builders of `preview/build-change-preview.ts`: `createNote` (`:115`), `renameNote`
-//! (`:157`), `moveNote` (`:171`) and `deleteNote` (`:185`). Each takes the note as `notes.read`
+//! The note builders of `preview/build-change-preview.ts`: `createNote` (`:109`), `renameNote`
+//! (`:159`), `moveNote` (`:173`) and `deleteNote` (`:187`). Each takes the note as `notes.read`
 //! hands it over ([`StoredNote`]), `None` when it is gone; only the update refuses a missing one.
 
 use serde_json::Value;

@@ -26,7 +26,7 @@ pub(super) fn field(
     })
 }
 
-/// `optionalField` (`format.ts:61`): no row for a key the call left out.
+/// `optionalField` (`format.ts:60`): no row for a key the call left out.
 pub(super) fn optional_field(
     key: &str,
     before: Option<&Value>,
@@ -49,12 +49,12 @@ pub(super) fn display_value(value: &Value) -> Option<String> {
     }
 }
 
-/// `countWords` (`format.ts:84`): the runs of non-whitespace.
+/// `countWords` (`format.ts:85`): the runs of non-whitespace.
 pub(super) fn count_words(text: &str) -> usize {
     words(text).count()
 }
 
-/// `excerpt` (`format.ts:90`): the body on one line, cut to 240 UTF-16 units with an ellipsis.
+/// `excerpt` (`format.ts:91`): the body on one line, cut to 240 UTF-16 units with an ellipsis.
 pub(super) fn excerpt(text: &str) -> Option<String> {
     let collapsed = words(text).collect::<Vec<_>>().join(" ");
     if collapsed.is_empty() {
