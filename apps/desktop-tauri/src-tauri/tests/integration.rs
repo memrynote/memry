@@ -42,6 +42,8 @@ mod build_env;
 mod calendar_google_events;
 #[path = "canvas.rs"]
 mod canvas;
+#[path = "capture_events.rs"]
+mod capture_events;
 #[path = "crash_monitor.rs"]
 mod crash_monitor;
 #[cfg(feature = "e2e")]
