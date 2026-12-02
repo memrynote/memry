@@ -333,7 +333,7 @@ impl NotesService {
     ) -> Result<bool, NotesError> {
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let journal = open.vault.journal(self.store.clone())?;
+        let journal = self.tier.device().journal(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
         let stamp = journal.stamp(date)?;
         let row = match &stamp {
@@ -389,7 +389,7 @@ impl NotesService {
         stamp: &DayStamp,
         rel: &str,
     ) -> Result<(), NotesError> {
-        let settings = open.vault.app_settings(self.store.clone()).ok();
+        let settings = self.tier.device().app_settings(&open.vault).ok();
         let embeds = Resolved::of_markdown(&open.path, &open.vault.note_files(), "", rel);
         let write_back = open.vault.write_back();
         let read = write_back.body(
