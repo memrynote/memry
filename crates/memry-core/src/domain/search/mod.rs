@@ -102,7 +102,7 @@ pub use inbox::{INBOX_RANK, INBOX_WATERMARK_KEY};
 pub use maintenance::refresh_note_text;
 pub use maintenance::{
     DATA_VERSION_KEY, NOTES_WATERMARK_KEY, Reindexed, STAMPS_KEY, TASKS_WATERMARK_KEY,
-    refresh_note_fts,
+    refresh_note_fts, refresh_tasks,
 };
 pub use reindex_pass::{
     BATCH_NOTES, BATCH_TIME, RESUME_KEY, ReindexPass, Step as ReindexStep, reindex, reindex_until,

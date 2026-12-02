@@ -5,7 +5,7 @@
 use memry_desktop::tasks::service::TaskEvent;
 use memry_desktop::tasks::write_contract::{
     BulkIdsInput, BulkMoveInput, ConvertToSubtaskInput, TaskActivityListInput, TaskCompleteInput,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskCompletion, TaskCreateInput, TaskMoveInput, TaskReorderInput,
 };
 use memry_desktop::tasks::{MOVE_MANY_FAILED, REORDER_FAILED, TASK_NOT_FOUND};
 use serde_json::json;
@@ -217,6 +217,71 @@ fn tasks_complete_record_only_keeps_the_series_and_stamps_the_given_time() {
         record_only: None,
     };
     assert!(f.service.complete(bad).is_err(), "z.iso.datetime()");
+}
+
+/// A daily series due on the fixture's Tuesday, 10 March 2026, with `extra` laid over it.
+fn daily_with(f: &Fixture, extra: serde_json::Value) -> String {
+    let mut fields = json!({
+        "dueDate": "2026-03-10",
+        "repeatConfig": {
+            "frequency": "daily", "interval": 1, "endType": "never",
+            "completedCount": 0, "createdAt": "2026-03-01T00:00:00.000Z"
+        }
+    });
+    fields
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let written = f.service.create(create(&f.project, fields)).unwrap();
+    written.mutation.task.unwrap().task.id
+}
+
+fn complete_at(f: &Fixture, id: &str, at: &str) -> TaskCompletion {
+    f.service
+        .complete(TaskCompleteInput {
+            id: id.to_owned(),
+            completed_at: Some(at.to_owned()),
+            record_only: None,
+        })
+        .unwrap()
+        .mutation
+}
+
+#[test]
+fn tasks_complete_rolls_a_completion_series_from_the_given_completed_at() {
+    let f = Fixture::new();
+    let id = daily_with(&f, json!({ "repeatFrom": "completion" }));
+
+    // Noon UTC is the 20th on every clock from UTC-11 to UTC+11; the fixture's clock reads
+    // the 10th. `rollRepeatingSeries(.., completed.completedAt)` anchors on the 20th.
+    let done = complete_at(&f, &id, "2026-03-20T12:00:00.000Z");
+
+    let next = done.next_occurrence.expect("the next occurrence").task;
+    assert_eq!(next.due_date.as_deref(), Some("2026-03-21"));
+}
+
+#[test]
+fn tasks_complete_stamps_and_rolls_a_done_task_without_a_completed_at() {
+    let f = Fixture::new();
+    let done_status = f.status(&f.project, true);
+    let id = daily_with(&f, json!({ "statusId": done_status }));
+    assert_eq!(f.view(&id).completed_at, None, "filed done, never stamped");
+    let at = "2026-03-10T18:00:00.000Z";
+
+    let done = complete_at(&f, &id, at);
+
+    assert!(done.success);
+    let task = f.view(&id);
+    assert_eq!(
+        task.completed_at.as_deref(),
+        Some(at),
+        "completeTask stamps"
+    );
+    assert_eq!(task.status_id, Some(done_status));
+    let next = done
+        .next_occurrence
+        .expect("rollRepeatingSeries reads only completedAt");
+    assert_eq!(next.task.due_date.as_deref(), Some("2026-03-11"));
 }
 
 #[test]

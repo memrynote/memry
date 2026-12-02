@@ -118,7 +118,7 @@
       "sourceChanged": "Předchozí aplikace MemryNote během přesunu změnila svá data. Ukončete ji a zkuste to znovu.",
       "coreFileExists": "Trezor už obsahuje data z této verze MemryNote, a proto nebyl nahrazen. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“.",
       "malformedRow": "Část dat předchozí aplikace je ve tvaru, který nelze přesunout. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“.",
-      "deleteWithoutDevice": "Smazání v jednom trezoru ještě není synchronizované. Otevřete předchozí aplikaci MemryNote, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
+      "deleteWithoutDevice": "Smazání v jednom trezoru ještě není synchronizované. Otevřete předchozí aplikaci MemryNote, přihlaste se, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
       "unreadableJournalDay": "Soubor dne deníku nelze přečíst, takže jeho text ještě není synchronizovaný: {file}. Opravte nebo odstraňte blok vlastností mezi řádky --- na začátku tohoto souboru. Pokud jde o odkaz na soubor mimo trezor nebo je soubor příliš velký na otevření, nahraďte ho běžným souborem v trezoru. Pak otevřete předchozí aplikaci MemryNote online, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
       "undrainedJournalDay": "Den deníku má změny, které ještě nejsou synchronizované: {file}. Otevřete předchozí aplikaci MemryNote online, nechte ji dokončit synchronizaci, ukončete ji a zkuste to znovu.",
       "deviceKeyMismatch": "Klíč zařízení předchozí aplikace neodpovídá registraci synchronizace tohoto zařízení, a proto přihlášení nebylo přesunuto. Dál používejte předchozí aplikaci a pošlete podpoře zprávu z „Zobrazit podrobnosti“.",
