@@ -11,7 +11,7 @@ use memry_core::crdt::DocumentRegistry;
 use memry_core::crdt::blocks::{InlineRun, extract_blocks};
 use memry_core::crdt::body_edit::{BlockEdit, apply};
 use memry_core::crdt::canonical::canonical_fragment;
-use memry_core::crdt::markdown_seed::{SeedInline, plan};
+use memry_core::crdt::markdown_seed::{LinkSize, SeedInline, plan};
 use memry_core::crdt::registry::{Document, UpdateSink};
 use yrs::{
     Any, Doc, ReadTxn as _, Transact as _, Xml as _, XmlElementPrelim, XmlFragment as _,
@@ -194,6 +194,6 @@ fn a_marker_line_seeds_the_link_it_describes() {
     assert!(matches!(
         block.content.as_slice(),
         [SeedInline::WikiLink(link)]
-            if link.target == "Dune" && link.size == "medium" && link.cover && link.preview
+            if link.target == "Dune" && link.size == LinkSize::Medium && link.cover && link.preview
     ));
 }

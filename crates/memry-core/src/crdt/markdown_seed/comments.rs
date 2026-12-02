@@ -11,7 +11,7 @@
 //! this seed does not build (it stays as written, and its `<…` sends the
 //! block to the fallback). A `<!--` comment that spans lines changes the
 //! lines desktop reads, so it sends the whole text there
-//! ([`Masked::multiline_html`]).
+//! ([`Masked::refused`]).
 
 use std::sync::LazyLock;
 
@@ -40,8 +40,11 @@ pub(super) fn encode(source: &str) -> String {
 /// What [`mask`] found.
 pub(super) struct Masked {
     pub text: String,
-    /// A `<!--` comment crosses lines, or never closes.
-    pub multiline_html: bool,
+    /// Why the whole text cannot be built, when the walk finds a reason: a
+    /// `<!--` comment crosses lines or never closes, or a `%%` comment holds a
+    /// link-card marker line [`link_cards::set_aside`] set aside, whose
+    /// placeholder would end up in the comment's text.
+    pub refused: Option<&'static str>,
 }
 
 #[derive(Clone, Copy)]
@@ -123,13 +126,13 @@ fn mask_with(markdown: &str, link_card_nodes: bool) -> Masked {
     if !markdown.contains("%%") && !markdown.contains("<!--") {
         return Masked {
             text: markdown.to_owned(),
-            multiline_html: false,
+            refused: None,
         };
     }
     let lines: Vec<&str> = markdown.split('\n').collect();
     let mut fence = FenceTracker::default();
     let mut out: Vec<String> = Vec::with_capacity(lines.len());
-    let mut multiline_html = false;
+    let mut refused = None;
     let mut pending: Option<Pending> = None;
     let mut later_closes = LaterCloses::new(&lines);
     let (mut block_start, mut indented_code, mut container) = (true, false, false);
@@ -152,7 +155,7 @@ fn mask_with(markdown: &str, link_card_nodes: bool) -> Masked {
                     out.push(format!(
                         "{}{}",
                         open.prefix,
-                        comment(&open.source, &mut multiline_html, link_card_nodes)
+                        comment(&open.source, &mut refused, link_card_nodes)
                     ));
                 }
                 continue;
@@ -162,7 +165,7 @@ fn mask_with(markdown: &str, link_card_nodes: bool) -> Masked {
             result = format!(
                 "{}{}",
                 open.prefix,
-                comment(&source, &mut multiline_html, link_card_nodes)
+                comment(&source, &mut refused, link_card_nodes)
             );
             html_block = open.html_block;
             seen = format!("{}x", open.seen);
@@ -227,11 +230,7 @@ fn mask_with(markdown: &str, link_card_nodes: bool) -> Masked {
                 if let Some(close) = close {
                     let end = close + form.close.len();
                     result.push_str(&line[i..at]);
-                    result.push_str(&comment(
-                        &line[at..end],
-                        &mut multiline_html,
-                        link_card_nodes,
-                    ));
+                    result.push_str(&comment(&line[at..end], &mut refused, link_card_nodes));
                     i = end;
                     continue;
                 }
@@ -278,7 +277,7 @@ fn mask_with(markdown: &str, link_card_nodes: bool) -> Masked {
                 out.push(format!(
                     "{}{}",
                     open.prefix,
-                    comment(&open.source, &mut multiline_html, link_card_nodes)
+                    comment(&open.source, &mut refused, link_card_nodes)
                 ));
             }
             continue;
@@ -291,7 +290,7 @@ fn mask_with(markdown: &str, link_card_nodes: bool) -> Masked {
     }
     Masked {
         text: out.join("\n"),
-        multiline_html,
+        refused,
     }
 }
 
@@ -330,13 +329,17 @@ pub(super) fn encode_html_comments(line: &str) -> String {
     out
 }
 
-/// A whole comment's replacement. `<!--` stays as written, but for a link-card
-/// comment where `link_card_nodes` is set.
-fn comment(source: &str, multiline: &mut bool, link_card_nodes: bool) -> String {
+/// A whole comment's replacement. `<!--` stays as written.
+fn comment(source: &str, refused: &mut Option<&'static str>, link_card_nodes: bool) -> String {
     if source.starts_with("%%") || (link_card_nodes && link_cards::is_comment(source)) {
+        if source.contains(link_cards::keep_word()) {
+            refused.get_or_insert("link-card marker inside a comment");
+        }
         encode(source)
     } else {
-        *multiline |= source.contains('\n');
+        if source.contains('\n') {
+            refused.get_or_insert("HTML");
+        }
         source.to_owned()
     }
 }
@@ -540,8 +543,8 @@ mod tests {
 
     #[test]
     fn a_multiline_html_comment_is_flagged() {
-        assert!(mask("%% a %%\n<!--\nx\n-->").multiline_html);
-        assert!(!mask("%% a %%\n<!-- x -->").multiline_html);
+        assert_eq!(mask("%% a %%\n<!--\nx\n-->").refused, Some("HTML"));
+        assert_eq!(mask("%% a %%\n<!-- x -->").refused, None);
     }
 
     #[test]

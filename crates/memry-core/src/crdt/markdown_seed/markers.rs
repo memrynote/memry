@@ -66,17 +66,9 @@ pub(super) fn parse_content(
             match claimed {
                 Ok(Some((block, end))) => {
                     let start = out.len();
-                    // A marker line's block is no claim: it drops the marker
-                    // lines above it.
-                    let marker_block = matches!(
-                        block.kind,
-                        SeedKind::File(_)
-                            | SeedKind::YoutubeEmbed { .. }
-                            | SeedKind::Bookmark { .. }
-                            | SeedKind::Whiteboard { .. }
-                    );
+                    let marker_line_block = block.kind.is_marker_line_block();
                     out.push(block);
-                    if marker_block {
+                    if marker_line_block {
                         pending = Pending::default();
                     } else {
                         pending.apply(out, start, false, fallbacks);
@@ -115,6 +107,22 @@ pub(super) fn parse_content(
     flush(&mut buffer, out, fallbacks, &mut pending);
 }
 
+impl SeedKind {
+    /// A block a marker line makes (a file, YouTube, bookmark or whiteboard
+    /// line). Desktop's custom-block-marker branch of `parseContentWithMarkers`
+    /// pushes it and clears `pending`, so the colour and alignment lines above
+    /// it are dropped, not applied.
+    fn is_marker_line_block(&self) -> bool {
+        matches!(
+            self,
+            Self::File(_)
+                | Self::YoutubeEmbed { .. }
+                | Self::Bookmark { .. }
+                | Self::Whiteboard { .. }
+        )
+    }
+}
+
 /// `flushBuffer`: the buffer's blocks, the pending marker lines set on the
 /// first of them.
 fn flush(
@@ -127,7 +135,10 @@ fn flush(
         return;
     }
     let (start, kept_before) = (out.len(), fallbacks.len());
-    parse_buffer(&buffer.join("\n"), out, fallbacks);
+    // `parseMarkdownWithNestingMarkers` cuts the newlines off both ends of the
+    // buffer (`trimEdgeNewlines`), so a lone indented line is one line again
+    // for `fenceIndentedCodeBlocks`.
+    parse_buffer(buffer.join("\n").trim_matches('\n'), out, fallbacks);
     buffer.clear();
     let kept_literal = fallbacks.len() > kept_before;
     pending.apply(out, start, kept_literal, fallbacks);
@@ -148,11 +159,9 @@ impl Pending {
     }
 
     /// `applyPending` on the first block written from `start` on, each patch
-    /// in the order its line came. With no block there the lines are dropped,
-    /// as desktop drops them. When the write kept lines as literal text, the
-    /// block they belong to may be one of those, and when a patch is one this
-    /// port cannot decide on the block, the marker lines stay literal text
-    /// above it.
+    /// in the order its line came. It drops the lines when no block follows;
+    /// keeps them literal on `Unsupported` or when the write kept lines
+    /// literal.
     fn apply(
         &mut self,
         out: &mut Vec<SeedBlock>,

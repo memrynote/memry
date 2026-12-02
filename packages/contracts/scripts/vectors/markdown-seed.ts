@@ -21,8 +21,8 @@
  * as `prepareFragmentSeed` runs them, and `blocksToYXmlFragment`. The layers
  * before that pipeline it does not reproduce (CriticMarkup, link references,
  * wiki embeds), and the layers no case here is proven against (colour spans,
- * column regions, `<!--` comments and the link-card sidecar marker,
- * task blocks, plain-checkbox markers), are refused by {@link refuseUnreproduced} rather
+ * column regions, `<!--` comments that are no marker line, task blocks,
+ * plain-checkbox markers), are refused by {@link refuseUnreproduced} rather
  * than skipped. The proof that the result is desktop's is
  * `apps/desktop/src/main/sync/markdown-seed-vectors.test.ts`, which runs the
  * real `markdownToYFragment` over every case here.

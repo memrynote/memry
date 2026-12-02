@@ -30,6 +30,46 @@ fn json_the_port_cannot_read_keeps_its_lines_literal() {
     }
 }
 
+/// `serde_json` and `JSON.parse` differ in more places than a list can hold
+/// (a 400-digit integer is `Infinity` in `JSON.parse`), so any JSON `serde_json`
+/// refuses stays a line of its block, whatever the reason.
+#[test]
+fn any_json_serde_refuses_keeps_its_lines_literal() {
+    let huge = format!(
+        r#"<!-- link-card:{{"cover":true,"x":{}}} -->"#,
+        "9".repeat(400)
+    );
+    for marker in [huge.as_str(), r#"<!-- link-card:{"cover":tru} -->"#] {
+        let markdown = format!("{marker}\n[[Target]]");
+        assert_eq!(literal_lines(&markdown), [marker, "[[Target]]"]);
+    }
+}
+
+/// A comment that never closes is no comment: desktop keeps its text.
+#[test]
+fn an_unclosed_link_card_comment_is_text() {
+    for markdown in [
+        "a <!-- link-card:{",
+        r#"text <!-- link-card:{"size":"small"} unfinished"#,
+    ] {
+        assert_eq!(literal_lines(markdown), [markdown]);
+    }
+}
+
+/// The seed sets a marker line aside under a placeholder while it walks the
+/// comments. A `%%` comment around the line would hold that placeholder, and
+/// the user's text would come out spelling it, so the text stays literal.
+#[test]
+fn a_marker_line_inside_a_comment_keeps_the_whole_text_literal() {
+    let markdown = "%%\n<!-- link-card:{\"cover\":true} -->\n[[A]]\n%%";
+    let planned = plan(markdown);
+    assert_eq!(planned.fallbacks.len(), 1);
+    assert_eq!(
+        literal_lines(markdown),
+        ["%%", "<!-- link-card:{\"cover\":true} -->", "[[A]]", "%%"]
+    );
+}
+
 /// A marker above another comment line is a marker for desktop, which sets the
 /// link under the comment. The seed builds no `<!--` comment, so it keeps the
 /// lines.

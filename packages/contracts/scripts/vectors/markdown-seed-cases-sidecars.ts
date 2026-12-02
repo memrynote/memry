@@ -39,5 +39,16 @@ export const MARKDOWN_SEED_SIDECAR_CASES: ReadonlyArray<{
     markdown:
       '<!-- colors:{"textColor":"red"} -->\n<!-- file:{"url":"memry-file://x.pdf","name":"x.pdf","size":3,"mimeType":"application/pdf"} -->\nafter\n<!-- colors:{"textColor":"red"} -->',
     pins: 'a file marker line drops the marker above it, the paragraph after it keeps the defaults, and a marker with no block after it is dropped'
+  },
+  {
+    name: 'sidecar: an indented line under a marker, then a callout',
+    markdown: 'x\n\n<!-- align:justify -->\n    indented\n\n> [!info]\n> body',
+    pins: 'the converter cuts the newlines off the lines between the marker and the callout, so the one indented line is an indented code block that takes the alignment'
+  },
+  {
+    name: 'sidecar: an indented line under a file marker, then a bookmark',
+    markdown:
+      '<!-- file:{"url":"memry-file://x.pdf","name":"x.pdf","size":3,"mimeType":"application/pdf"} -->\n    indented\n\n![bookmark](https://example.com/x)',
+    pins: 'a file marker is no paragraph start for the indented line after it, which is an indented code block before the bookmark'
   }
 ]

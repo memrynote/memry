@@ -54,11 +54,11 @@
 //! quote or callout holding a list or a nested quote, a callout of a
 //! user-defined type or with a body this port cannot serialize back) keeps its
 //! block's source lines as literal text, one paragraph per non-blank line, and
-//! is reported in [`SeedPlan::fallbacks`]. A construct that changes how desktop reads the
-//! whole text (CriticMarkup, a link reference definition, column regions, a
-//! colour marker above a toggle that is not one the seed reads) sends every
-//! line there. A fallback drops no text; the
-//! document then differs from desktop's in those blocks only.
+//! is reported in [`SeedPlan::fallbacks`]. A construct that changes how desktop
+//! reads the whole text (CriticMarkup, a link reference definition, column
+//! regions, a colour marker above a toggle the seed does not read, a `%%`
+//! comment holding a link-card marker line) sends every line there. A fallback
+//! drops no text; the document then differs from desktop's in those blocks only.
 //!
 //! **A table keeps every cell, as desktop's does.** A `|` inside a code span
 //! splits no cell, and a body row wider than the header row widens the table,
@@ -114,7 +114,7 @@ use yrs::{ReadTxn as _, XmlFragment as _};
 
 use nesting::{MAX_NESTING, TOO_DEEP};
 
-pub use link_cards::WikiLink;
+pub use link_cards::{LinkSize, WikiLink};
 pub(crate) use links::destination as link_destination;
 pub use sidecars::SeedStyle;
 
@@ -335,8 +335,8 @@ pub fn plan(markdown: &str) -> SeedPlan {
             // `markdownToBlocks`: every comment is masked before any line is
             // split.
             let masked = comments::mask_document(markdown);
-            if masked.multiline_html {
-                Err(Unsupported("HTML"))
+            if let Some(reason) = masked.refused {
+                Err(Unsupported(reason))
             } else {
                 parse_masked(
                     &media::separate_block_images(&masked.text),

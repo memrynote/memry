@@ -70,8 +70,8 @@ impl Patch {
             .or_else(|| link_cards::marker(trimmed).map(Patch::LinkCard))
     }
 
-    /// Sets the patch on `block`. `Err` when this port cannot decide what
-    /// desktop makes of it on that block; the marker lines then stay literal.
+    /// `Err` when this port cannot decide what desktop makes of the patch on
+    /// that block; the marker lines then stay literal.
     pub(super) fn apply(self, block: &mut SeedBlock) -> Result<(), Unsupported> {
         match self {
             Patch::Style(style) => block.style.merge(style),
@@ -109,7 +109,7 @@ pub(super) fn block_colors(trimmed: &str) -> Option<SeedStyle> {
 }
 
 /// The colours of one marker object: string `textColor` and `backgroundColor`
-/// values only. `None` for anything else, which this port does not decide.
+/// values only.
 pub(super) fn colors_of(colors: serde_json::Map<String, Value>) -> Option<SeedStyle> {
     let mut style = SeedStyle::default();
     for (key, value) in colors {

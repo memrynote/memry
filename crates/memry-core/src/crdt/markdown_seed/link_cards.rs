@@ -11,6 +11,7 @@
 //! an `htmlComment` node ([`super::comments`] builds it).
 
 use std::borrow::Cow;
+use std::sync::LazyLock;
 
 use serde_json::Value;
 
@@ -21,6 +22,33 @@ use super::{SeedBlock, SeedInline, SeedKind, SeedMarks};
 
 pub(super) const PREFIX: &str = "<!-- link-card:";
 
+/// A wiki link's card size (`LinkCardSize`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkSize {
+    None,
+    Small,
+    Medium,
+}
+
+impl LinkSize {
+    fn named(name: &str) -> Option<Self> {
+        match name {
+            "none" => Some(Self::None),
+            "small" => Some(Self::Small),
+            "medium" => Some(Self::Medium),
+            _ => None,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Small => "small",
+            Self::Medium => "medium",
+        }
+    }
+}
+
 /// A `wikiLink` node: `target` and `alias` as the link reads, the marks of the
 /// text it was promoted from, and its display.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,8 +56,7 @@ pub struct WikiLink {
     pub target: String,
     pub alias: String,
     pub marks: SeedMarks,
-    /// `none`, `small` or `medium`.
-    pub size: &'static str,
+    pub size: LinkSize,
     pub cover: bool,
     pub preview: bool,
 }
@@ -38,7 +65,7 @@ pub struct WikiLink {
 /// takes the default.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Display {
-    size: Option<&'static str>,
+    size: Option<LinkSize>,
     cover: Option<bool>,
     preview: Option<bool>,
 }
@@ -46,12 +73,12 @@ pub(super) struct Display {
 /// What a line shaped like a link-card marker says.
 enum Reading {
     Marker(Display),
-    /// Desktop's parse refuses it: bad JSON, an unknown size, a non-boolean
-    /// flag or no setting.
+    /// The JSON is an object and desktop's `parseLinkCardMarker` refuses it: an
+    /// unknown size, a non-boolean flag or no setting.
     Invalid,
-    /// `serde_json` refuses text `JSON.parse` may accept (a lone surrogate
-    /// escape, a number past `f64`, nesting past its limit), so this port
-    /// cannot tell.
+    /// `serde_json` refuses the text. `JSON.parse` may accept it (a lone
+    /// surrogate escape, a number past `f64`, nesting past its limit), and
+    /// which texts it does is not something this port guesses at.
     Undecided,
 }
 
@@ -65,17 +92,7 @@ fn shape(line: &str) -> Option<&str> {
 
 fn read(json: &str) -> Reading {
     let Ok(Value::Object(settings)) = serde_json::from_str::<Value>(json) else {
-        let json_rs_may_differ = json.contains("\\u")
-            || json
-                .as_bytes()
-                .windows(2)
-                .any(|pair| pair[0].is_ascii_digit() && matches!(pair[1], b'e' | b'E'))
-            || json.bytes().filter(|b| matches!(b, b'{' | b'[')).count() > 100;
-        return if json_rs_may_differ && serde_json::from_str::<Value>(json).is_err() {
-            Reading::Undecided
-        } else {
-            Reading::Invalid
-        };
+        return Reading::Undecided;
     };
     let mut display = Display {
         size: None,
@@ -83,12 +100,10 @@ fn read(json: &str) -> Reading {
         preview: None,
     };
     if let Some(size) = settings.get("size") {
-        display.size = match size.as_str() {
-            Some("none") => Some("none"),
-            Some("small") => Some("small"),
-            Some("medium") => Some("medium"),
-            _ => return Reading::Invalid,
-        };
+        match size.as_str().and_then(LinkSize::named) {
+            Some(size) => display.size = Some(size),
+            None => return Reading::Invalid,
+        }
     }
     for (key, set) in [
         ("cover", &mut display.cover),
@@ -119,7 +134,7 @@ pub(super) fn marker(trimmed: &str) -> Option<Display> {
 impl WikiLink {
     /// `{ ...props, ...DEFAULT_WIKI_LINK_DISPLAY, ...display }`.
     fn show(&mut self, display: &Display) {
-        self.size = display.size.unwrap_or("none");
+        self.size = display.size.unwrap_or(LinkSize::None);
         self.cover = display.cover.unwrap_or(false);
         self.preview = display.preview.unwrap_or(false);
     }
@@ -149,6 +164,7 @@ fn promote(content: &[SeedInline]) -> Option<WikiLink> {
     for piece in content {
         let (text, marks) = match piece {
             SeedInline::Text { text, marks } => (text.as_str(), marks),
+            // A line break is one `\n` of a run in the editor, as it is here.
             SeedInline::HardBreak { marks } => ("\n", marks),
             _ => return None,
         };
@@ -160,13 +176,12 @@ fn promote(content: &[SeedInline]) -> Option<WikiLink> {
         shared.get_or_insert(marks);
         joined.push_str(text);
     }
-    // A line break is one `\n` of a run in the editor, as it is here.
     let (target, alias) = wiki_text(&joined)?;
     same_style.then(|| WikiLink {
         target,
         alias,
         marks: shared.cloned().unwrap_or_default(),
-        size: "none",
+        size: LinkSize::None,
         cover: false,
         preview: false,
     })
@@ -217,10 +232,9 @@ fn is_link_paragraph(line: &str) -> bool {
 
 /// For each line, whether `linkParagraphFollows` holds from its start: it is a
 /// link paragraph, or a whole-line `<!-- … -->` comment with a newline after it
-/// and the answer for the next line. One pass from the bottom.
+/// and the answer for the next line.
 fn link_paragraph_follows(lines: &[&str]) -> Vec<bool> {
-    // `<!--  -->`, each of the two spaces its own.
-    const COMMENT_LINE_MIN_LENGTH: usize = 9;
+    const COMMENT_LINE_MIN_LENGTH: usize = "<!--  -->".len();
     let mut follows = vec![false; lines.len()];
     for (at, line) in lines.iter().enumerate().rev() {
         let comment_line = at + 1 < lines.len()
@@ -237,8 +251,9 @@ fn link_paragraph_follows(lines: &[&str]) -> Vec<bool> {
 }
 
 /// The word a set-aside marker's `<!--` becomes (`LINK_CARD_KEEP`).
-fn keep_word() -> String {
-    format!("MEMRYLINKCARD{}", mask_word())
+pub(super) fn keep_word() -> &'static str {
+    static WORD: LazyLock<String> = LazyLock::new(|| format!("MEMRYLINKCARD{}", mask_word()));
+    &WORD
 }
 
 /// The note with each marker line `maskHtmlComments` keeps set aside, so the
@@ -263,7 +278,7 @@ pub(super) fn set_aside(markdown: &str) -> Cow<'_, str> {
                     Reading::Undecided => true,
                 });
             if aside {
-                Cow::Owned(line.replacen("<!--", &keep, 1))
+                Cow::Owned(line.replacen("<!--", keep, 1))
             } else {
                 Cow::Borrowed(*line)
             }
@@ -275,17 +290,18 @@ pub(super) fn set_aside(markdown: &str) -> Cow<'_, str> {
 /// [`set_aside`] undone.
 pub(super) fn restore(masked: String) -> String {
     let keep = keep_word();
-    if masked.contains(&keep) {
-        masked.replace(&keep, "<!--")
+    if masked.contains(keep) {
+        masked.replace(keep, "<!--")
     } else {
         masked
     }
 }
 
-/// Whether the comment walk makes a node of `source`: a link-card comment on
-/// one line that no marker claimed.
+/// Whether the comment walk makes a node of `source`: a closed link-card
+/// comment on one line that no marker claimed. `<!-- link-card:` ends in a
+/// colon, so the `-->` that closes it cannot overlap the prefix.
 pub(super) fn is_comment(source: &str) -> bool {
-    source.starts_with(PREFIX) && !source.contains('\n')
+    source.starts_with(PREFIX) && source.ends_with("-->") && !source.contains('\n')
 }
 
 impl WikiLink {
@@ -305,7 +321,7 @@ impl WikiLink {
             ("cover", Any::Bool(self.cover)),
             ("italic", Any::Bool(self.marks.italic)),
             ("preview", Any::Bool(self.preview)),
-            ("size", text(self.size)),
+            ("size", text(self.size.name())),
             ("strike", Any::Bool(self.marks.strike)),
             ("target", text(&self.target)),
             ("textColor", text("default")),
@@ -328,8 +344,8 @@ mod tests {
     #[test]
     fn a_marker_names_one_valid_setting() {
         for (json, size, cover, preview) in [
-            (r#"{"size":"small"}"#, Some("small"), None, None),
-            (r#"{"size":"none"}"#, Some("none"), None, None),
+            (r#"{"size":"small"}"#, Some(LinkSize::Small), None, None),
+            (r#"{"size":"none"}"#, Some(LinkSize::None), None, None),
             (r#"{"cover":true,"x":1}"#, None, Some(true), None),
             (r#"{"preview":false}"#, None, None, Some(false)),
         ] {
@@ -360,7 +376,22 @@ mod tests {
             Reading::Undecided
         ));
         assert!(matches!(read(r#"{"cover":1e999}"#), Reading::Undecided));
-        assert!(matches!(read(r#"{"cover":tru}"#), Reading::Invalid));
+        assert!(matches!(read(r#"{"cover":tru}"#), Reading::Undecided));
+        assert!(matches!(read(r#"{"cover":1}"#), Reading::Invalid));
+    }
+
+    #[test]
+    fn only_a_closed_one_line_comment_is_a_node() {
+        for (source, node) in [
+            (r#"<!-- link-card:{"size":"small"} -->"#, true),
+            ("<!-- link-card:-->", true),
+            ("<!-- link-card:{", false),
+            (r#"<!-- link-card:{"size":"small"} unfinished"#, false),
+            ("<!-- link-card:{\n-->", false),
+            ("<!-- note -->", false),
+        ] {
+            assert_eq!(is_comment(source), node, "{source:?}");
+        }
     }
 
     #[test]
@@ -388,7 +419,7 @@ mod tests {
             (format!("{line}\n"), false),
         ] {
             let masked = set_aside(&text).into_owned();
-            assert_eq!(masked.contains(&keep_word()), aside, "{text:?}");
+            assert_eq!(masked.contains(keep_word()), aside, "{text:?}");
             assert_eq!(kept(&text), text);
         }
     }

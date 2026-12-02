@@ -91,8 +91,7 @@ impl TablePatch {
                 }
             }
             TablePatch::Layout(widths) => {
-                // The column count is the table's own: a longer marker is cut
-                // and a null slot keeps the width the column has.
+                // `applyTableLayout` (`shared/block-markers.ts`).
                 for row in rows {
                     for (cell, width) in row.cells.iter_mut().zip(&widths) {
                         if width.is_some() {

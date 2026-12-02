@@ -50,9 +50,10 @@ pub(super) fn split_by_toggles(markdown: &str) -> Result<Vec<Segment>, Unsupport
             .flatten()
             .and_then(|open| {
                 let closers = closers.get_or_insert_with(|| Closers::new(&lines));
-                toggle_region(&lines, index, open, closers)
+                let (summary, body, end) = toggle_region(&lines, index, closers)?;
+                Some((open, summary, body, end))
             });
-        let Some((mut toggle, end)) = region else {
+        let Some((open, summary, body, end)) = region else {
             buffer.push(if inside_fence {
                 line.to_owned()
             } else {
@@ -63,10 +64,12 @@ pub(super) fn split_by_toggles(markdown: &str) -> Result<Vec<Segment>, Unsupport
         };
         let style = pop_colors_marker(&mut buffer)?;
         flush(&mut buffer, &mut segments);
-        if let Segment::Toggle { style: props, .. } = &mut toggle {
-            *props = style;
-        }
-        segments.push(toggle);
+        segments.push(Segment::Toggle {
+            summary,
+            body,
+            open,
+            style,
+        });
         index = end + 1;
     }
     flush(&mut buffer, &mut segments);
@@ -77,7 +80,7 @@ pub(super) fn split_by_toggles(markdown: &str) -> Result<Vec<Segment>, Unsupport
 /// line before a toggle leaves the buffer and is the toggle's props. The blank
 /// lines after it stay, as the gap against the toggle. A line that starts like
 /// the marker and is not one the seed reads (`block_colors`) keeps the whole
-/// text literal, as no port decides what desktop makes of it.
+/// text literal.
 fn pop_colors_marker(buffer: &mut Vec<String>) -> Result<SeedStyle, Unsupported> {
     let Some(at) = buffer.iter().rposition(|line| !js_trim(line).is_empty()) else {
         return Ok(SeedStyle::default());
@@ -151,23 +154,21 @@ fn details_open_line(line: &str) -> bool {
     rest.is_empty() || (rest.starts_with(is_js_whitespace) && !rest.contains('>'))
 }
 
-/// `readToggleRegion`: the toggle and the index of its `</details>` line.
+/// `readToggleRegion`: the toggle's summary and body, and the index of its
+/// `</details>` line.
 fn toggle_region(
     lines: &[&str],
     open_index: usize,
-    open: bool,
     closers: &Closers,
-) -> Option<(Segment, usize)> {
+) -> Option<(String, String, usize)> {
     let summary = summary_line(js_trim(lines.get(open_index + 1)?))?;
     let index = closers.close_from(open_index + 2)?;
     let body = lines[open_index + 2..index].join("\n");
-    let toggle = Segment::Toggle {
-        summary: js_trim(summary).to_owned(),
-        body: js_trim(&body).to_owned(),
-        open,
-        style: SeedStyle::default(),
-    };
-    Some((toggle, index))
+    Some((
+        js_trim(summary).to_owned(),
+        js_trim(&body).to_owned(),
+        index,
+    ))
 }
 
 /// `readToggleRegion`'s scan, answered for every start at once.
@@ -380,7 +381,7 @@ mod tests {
             }
             let closers = Closers::new(&lines);
             for open_index in 0..lines.len() {
-                let found = toggle_region(&lines, open_index, false, &closers).map(|(_, end)| end);
+                let found = toggle_region(&lines, open_index, &closers).map(|(_, _, end)| end);
                 closed += usize::from(found.is_some());
                 assert_eq!(
                     found,

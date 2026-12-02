@@ -94,9 +94,7 @@ pub(super) fn tokenize(markdown: &str) -> Vec<Token> {
                 i += 1;
             }
             // A fence that runs to the end of the text keeps no newline that
-            // ends it, however many (the `fence marker:` vectors). A text ends
-            // in one only where the lines above a marker line inside the fence
-            // are read on their own.
+            // ends it, however many (the `fence marker:` vectors).
             while !closed && code.last() == Some(&"") {
                 code.pop();
             }

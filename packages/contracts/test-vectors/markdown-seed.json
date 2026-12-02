@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 309
+    "caseCount": 311
   },
   "cases": [
     {
@@ -1469,6 +1469,18 @@
       "pins": "a file marker line drops the marker above it, the paragraph after it keeps the defaults, and a marker with no block after it is dropped",
       "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- file:{\"url\":\"memry-file://x.pdf\",\"name\":\"x.pdf\",\"size\":3,\"mimeType\":\"application/pdf\"} -->\nafter\n<!-- colors:{\"textColor\":\"red\"} -->",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element file align=\"left\" display=\"embed\" height=0 mimeType=\"application/pdf\" name=\"x.pdf\" size=3 url=\"memry-file://x.pdf\" width=0\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "sidecar: an indented line under a marker, then a callout",
+      "pins": "the converter cuts the newlines off the lines between the marker and the callout, so the one indented line is an indented code block that takes the alignment",
+      "markdown": "x\n\n<!-- align:justify -->\n    indented\n\n> [!info]\n> body",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"x\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"indented\"\n1 element blockContainer\n2 element callout fold=\"none\" textAlignment=\"left\" textColor=\"default\" type=\"info\"\n3 text \"body\""
+    },
+    {
+      "name": "sidecar: an indented line under a file marker, then a bookmark",
+      "pins": "a file marker is no paragraph start for the indented line after it, which is an indented code block before the bookmark",
+      "markdown": "<!-- file:{\"url\":\"memry-file://x.pdf\",\"name\":\"x.pdf\",\"size\":3,\"mimeType\":\"application/pdf\"} -->\n    indented\n\n![bookmark](https://example.com/x)",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element file align=\"left\" display=\"embed\" height=0 mimeType=\"application/pdf\" name=\"x.pdf\" size=3 url=\"memry-file://x.pdf\" width=0\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"indented\"\n1 element blockContainer\n2 element bookmark description=\"\" domain=\"example.com\" favicon=\"\" image=\"\" siteName=\"\" title=\"\" url=\"https://example.com/x\""
     },
     {
       "name": "table marker: cell colours",
