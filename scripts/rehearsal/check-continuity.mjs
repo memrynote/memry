@@ -38,17 +38,15 @@
 // the profile, not the system temp dir (as `electron_import/scratch.rs`), removed on every exit.
 import { createHash } from 'node:crypto'
 import {
-  closeSync,
   copyFileSync,
+  createReadStream,
   cpSync,
   existsSync,
   lstatSync,
   mkdtempSync,
-  openSync,
   readdirSync,
   readFileSync,
   readlinkSync,
-  readSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -85,17 +83,10 @@ function vaultDirName(vaultUuid) {
 
 const sha256 = (value) => createHash('sha256').update(value).digest('hex')
 
-function hashFile(file) {
+/** Streams the file, so the event loop runs a signal handler while a large file is read. */
+async function hashFile(file) {
   const hash = createHash('sha256')
-  const buffer = Buffer.alloc(1 << 20)
-  const fd = openSync(file, 'r')
-  try {
-    for (let read; (read = readSync(fd, buffer, 0, buffer.length, null)) > 0;) {
-      hash.update(buffer.subarray(0, read))
-    }
-  } finally {
-    closeSync(fd)
-  }
+  for await (const chunk of createReadStream(file)) hash.update(chunk)
   return hash.digest('hex')
 }
 
@@ -103,9 +94,9 @@ function hashFile(file) {
  * One hash over every entry under `root`: its path, kind and, for a file, size and content hash,
  * for a link its target. Any added, removed, renamed or rewritten entry changes it.
  */
-function treeHash(root) {
+async function treeHash(root) {
   const lines = []
-  const walk = (dir, rel) => {
+  const walk = async (dir, rel) => {
     for (const name of readdirSync(dir).toSorted()) {
       const full = path.join(dir, name)
       const relPath = rel ? `${rel}/${name}` : name
@@ -113,11 +104,11 @@ function treeHash(root) {
       if (stat.isSymbolicLink()) lines.push(`link\0${relPath}\0${readlinkSync(full)}`)
       else if (stat.isDirectory()) {
         lines.push(`dir\0${relPath}`)
-        walk(full, relPath)
-      } else lines.push(`file\0${relPath}\0${stat.size}\0${hashFile(full)}`)
+        await walk(full, relPath)
+      } else lines.push(`file\0${relPath}\0${stat.size}\0${await hashFile(full)}`)
     }
   }
-  walk(root, '')
+  await walk(root, '')
   return { hash: sha256(lines.join('\n')), entries: lines.length }
 }
 
@@ -279,9 +270,10 @@ async function snapshot({ app, vault, electronProfile, appData, notes, appProces
     throw new Error(`--app is electron or tauri, got "${app}"`)
   }
   if (app === 'tauri' && !appData) throw new Error('--app tauri needs --app-data')
-  while (isRunning(appProcess)) {
+  if (isRunning(appProcess)) {
     if (!waitExit) throw new Error(`${appProcess} is running: quit it before the snapshot`)
-    await sleep(200)
+    console.error(`waiting for ${appProcess} to exit`)
+    while (isRunning(appProcess)) await sleep(200)
   }
   const scratch = mkdtempSync(
     path.join(path.dirname(path.resolve(electronProfile)), '.memry-continuity-')
@@ -323,7 +315,7 @@ async function readState({ app, vault, electronProfile, appData, notes, scratch 
     app,
     counts,
     stateVectors: vectors,
-    electronProfile: treeHash(electronProfile),
+    electronProfile: await treeHash(electronProfile),
     account: accountOf(config)
   }
 }

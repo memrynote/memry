@@ -12,6 +12,8 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import { open } from 'node:fs/promises'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { createRequire } from 'node:module'
 import os from 'node:os'
 import path from 'node:path'
@@ -206,17 +208,44 @@ function snapshotOf(app, env) {
 /** Whatever a snapshot left beside the profile: its scratch copies hold vault data. */
 const scratchLeft = ({ root }) => readdirSync(root).filter((name) => name.startsWith('.memry-'))
 
+/** Resolves once `stream` has printed `text`; rejects when `child` exits first. */
+function printed(child, stream, text) {
+  return new Promise((resolve, reject) => {
+    let seen = ''
+    stream.setEncoding('utf8')
+    stream.on('data', (chunk) => {
+      seen += chunk
+      if (seen.includes(text)) resolve()
+    })
+    child.once('exit', (code) => reject(new Error(`exit ${code} before "${text}": ${seen}`)))
+  })
+}
+
 /**
  * A running process named like the app: node started through a symlink of that name, which names
- * the process on macOS and Linux (a copied system binary is killed on macOS).
+ * the process on macOS and Linux (a copied system binary is killed on macOS). On SIGTERM it runs
+ * `onQuit`, the writes an app makes on its way out, then exits.
  */
-async function fakeApp(root) {
+async function fakeApp(root, onQuit = '') {
   const name = `mcr${process.pid}`
   const binary = path.join(root, name)
   symlinkSync(process.execPath, binary)
-  const child = spawn(binary, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' })
-  await once(child, 'spawn')
+  const program = `process.on('SIGTERM', () => { ${onQuit}; process.exit(0) })
+process.stdout.write('ready\\n')
+setInterval(() => {}, 1 << 30)`
+  const child = spawn(binary, ['-e', program], { stdio: ['ignore', 'pipe', 'inherit'] })
+  await printed(child, child.stdout, 'ready')
   return { name, child }
+}
+
+/**
+ * A FIFO in the profile: the tree hash blocks on it, so the opener of the write end holds the
+ * snapshot mid-read, its copies made, until it writes and closes.
+ */
+async function holdMidRead(env) {
+  const fifo = path.join(env.profile, 'gate')
+  assert.equal(spawnSync('mkfifo', [fifo]).status, 0)
+  return open(fifo, 'w')
 }
 
 /** Every file of the profile with its bytes, read independently of the script's tree hash. */
@@ -312,7 +341,12 @@ describe('check-continuity', () => {
 
   it('refuses to read while the app runs, and with --wait-exit reads once it quits', async () => {
     const env = await fixture()
-    const app = await fakeApp(env.root)
+    const electronDb = path.join(env.vault, '.memry', 'data.db')
+    const lastWrite = `const { DatabaseSync } = require('node:sqlite')
+const db = new DatabaseSync(${JSON.stringify(electronDb)}, { enableForeignKeyConstraints: false })
+db.exec("INSERT INTO tasks (id, project_id, title, created_at, modified_at) VALUES ('t3', 'p', 't', '0', '0')")
+db.close()`
+    const app = await fakeApp(env.root, lastWrite)
     try {
       const refused = cli(...snapshotArgs('electron', env, NOTES, app.name))
       assert.notEqual(refused.status, 0)
@@ -327,12 +361,62 @@ describe('check-continuity', () => {
         '--wait-exit'
       ])
       const exited = once(waiting, 'exit')
-      app.child.kill()
+      await printed(waiting, waiting.stderr, `waiting for ${app.name} to exit`)
+      app.child.kill('SIGTERM')
       const [status] = await exited
       assert.equal(status, 0)
-      assert.ok(existsSync(path.join(env.root, 'electron.json')))
+      const snapshot = JSON.parse(readFileSync(path.join(env.root, 'electron.json'), 'utf8'))
+      assert.equal(snapshot.counts.tasks, 3, "the snapshot missed the app's last write")
     } finally {
       app.child.kill()
+    }
+  })
+
+  it('fails when the app starts while the snapshot reads', async () => {
+    const env = await fixture()
+    const fakeName = `mcr${process.pid}`
+    const snapshot = spawn(process.execPath, [
+      script,
+      ...snapshotArgs('electron', env, NOTES, fakeName)
+    ])
+    const exited = once(snapshot, 'exit')
+    let output = ''
+    snapshot.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk))
+    const gate = await holdMidRead(env)
+    const app = await fakeApp(env.root)
+    try {
+      await gate.write('x')
+      await gate.close()
+      const [status] = await exited
+      assert.notEqual(status, 0)
+      assert.match(output, new RegExp(`${fakeName} started during the snapshot`))
+      assert.deepEqual(scratchLeft(env), [])
+    } finally {
+      app.child.kill()
+    }
+  })
+
+  it('keeps its copies beside the profile and removes them when stopped mid-read', async () => {
+    const env = await fixture()
+    const snapshot = spawn(process.execPath, [script, ...snapshotArgs('electron', env)])
+    const exited = once(snapshot, 'exit')
+    const gate = await holdMidRead(env)
+    let gateOpen = true
+    try {
+      const [copies] = scratchLeft(env)
+      assert.ok(copies, 'no copies beside the profile mid-read')
+      assert.ok(existsSync(path.join(env.root, copies, 'data.db')))
+      snapshot.kill('SIGTERM')
+      // The exit handler removes the copies, then the exit waits for the read blocked on the gate.
+      const running = () => snapshot.exitCode === null && snapshot.signalCode === null
+      while (running() && scratchLeft(env).length > 0) await sleep(20)
+      assert.deepEqual(scratchLeft(env), [])
+      await gate.close()
+      gateOpen = false
+      const [status] = await exited
+      assert.equal(status, 128 + os.constants.signals.SIGTERM)
+    } finally {
+      if (gateOpen) await gate.close()
     }
   })
 })
