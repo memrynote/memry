@@ -6,6 +6,7 @@
 
 pub mod body_state;
 pub(crate) mod corrupt;
+pub mod declined;
 pub mod history;
 pub mod manifest;
 pub mod manifest_watermark;

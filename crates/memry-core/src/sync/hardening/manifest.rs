@@ -9,8 +9,9 @@
 //!
 //! - **Server only.** A live server row this device holds no row of is pulled
 //!   by id (`:226-243`, #3391). Not `task_activity` (pruned here by design,
-//!   `:229-235`), not an undeclared type, not one the refused-items ledger or
-//!   a permanent quarantine holds (`:241-242`). A local row of any state
+//!   `:229-235`), not an undeclared type, not one the refused-items ledger,
+//!   a permanent quarantine (`:241-242`) or the [`declined`] set holds
+//!   (`:262`, pruned at a check that lists every row, `:288`). A local row of any state
 //!   counts as held: a tombstone, a metadata-only row or a corrupt one each
 //!   have their own path, and pulling them here would undo it.
 //! - **Local only.** A live, clocked, fully stored row the server does not
@@ -69,7 +70,7 @@ use crate::sync::pull::{MAX_PULL_IDS, PullError, PullLoop};
 use crate::sync::{refused_items, store};
 
 use super::manifest_watermark::{self as watermark, FORMAT_VERSION, Watermark};
-use super::{purged, quarantine};
+use super::{declined, purged, quarantine};
 
 /// `MIN_INTERVAL_MS` (`manifest-check.ts:47`).
 pub const MIN_INTERVAL_MS: i64 = 30 * 60 * 1000;
@@ -490,10 +491,11 @@ fn diff(
         .iter()
         .flat_map(|(item_type, id)| spellings(item_type, id))
         .collect();
+    let declined = declined::read(conn)?;
     let (left_alone, server_only): (Keys, Keys) = server
         .iter()
         .filter(|(item_type, _)| item_type != "task_activity" && declared.contains(item_type))
-        .filter(|key| !held.contains(*key))
+        .filter(|key| !held.contains(*key) && !declined.contains(*key))
         .cloned()
         .partition(|key| excluded.contains(key));
     if !every_row {
@@ -504,6 +506,7 @@ fn diff(
         };
         return Ok((outcome, Vec::new(), !left_alone.is_empty()));
     }
+    declined::retain_listed(conn, &declined, server)?;
 
     let server_spellings: BTreeSet<(String, String)> = server
         .iter()

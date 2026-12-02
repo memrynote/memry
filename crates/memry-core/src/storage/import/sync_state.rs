@@ -10,6 +10,7 @@
 //! - `crdtUnmergedDebt` not yet converted (36c5): a [`body_debt`] for every live markdown note
 //!   and journal day, as Electron's engine start converts it (`convertUnmergedDebtMirror`).
 //! - `journalDayMerge:<id>`: [`journal_day_merge`]'s owed merge of the same foreign id.
+//! - `declinedSyncRefs`: [`declined`], the refs the manifest check skips.
 //! - `sync_history`: `sync_history`, which keeps the newest [`history::KEEP`] rows.
 
 use rusqlite::{Connection, params};
@@ -21,7 +22,7 @@ use crate::storage::nested_tx;
 use crate::sync::body_debt;
 use crate::sync::first_sync::META_FIRST_SYNC_COMPLETED;
 use crate::sync::first_sync_store::{read_meta, write_meta};
-use crate::sync::hardening::history;
+use crate::sync::hardening::{declined, history};
 use crate::sync::journal_day_merge::{self, OwedMerge};
 use crate::sync::pause;
 use crate::sync::pull::{META_CURSOR_SKIP_REPAIR, META_RECORD_DECLARATION};
@@ -69,6 +70,7 @@ pub struct ImportSyncState {
     pub owe_every_body: bool,
     /// Ordered by foreign id, the order [`journal_day_merge::owed`] reads them in.
     pub journal_merges: Vec<OwedMerge>,
+    pub declined: declined::Refs,
 }
 
 /// One `sync_history` row in the core's shape: `kind` is Electron's `type`, `created_at` ms.
@@ -138,6 +140,9 @@ impl ImportWriter {
         for merge in &state.journal_merges {
             write_owed_merge(&tx, merge)?;
         }
+        if !state.declined.is_empty() {
+            declined::write(&tx, &state.declined)?;
+        }
         tx.commit().map_err(failed)
     }
 
@@ -162,6 +167,7 @@ impl ImportWriter {
                 live_bodies(conn)?.iter().all(|id| owed.contains(id))
             },
             journal_merges: journal_day_merge::owed(conn)?,
+            declined: declined::read(conn)?,
         })
     }
 
