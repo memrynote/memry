@@ -77,6 +77,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
                 return;
             }
             blur_rule(window.app_handle(), BlurRule::shown);
+            tracing::info!(scope = "QuickCapture", "QCWIN shown");
             if let Err(error) = window.show().and_then(|()| window.set_focus()) {
                 tracing::warn!(
                     scope = "QuickCapture",
@@ -88,6 +89,7 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
         builder = builder.position(position.x, position.y);
     }
     blur_rule(app, BlurRule::opened);
+    tracing::info!(scope = "QuickCapture", "QCWIN opened");
     let window = builder.build()?;
     navigation_guard::install(app, &window);
     Ok(window)
@@ -167,13 +169,22 @@ pub fn on_focus_changed(app: &AppHandle<Wry>, focused: bool) {
             rule.blurred()
         }
     });
+    tracing::info!(
+        scope = "QuickCapture",
+        "QCWIN focused={focused} ticket={ticket:?}"
+    );
     let Some(ticket) = ticket else {
         return;
     };
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(BLUR_CLOSE_DELAY).await;
-        if blur_rule(&app, |rule| rule.closes(ticket)) {
+        let closes = blur_rule(&app, |rule| rule.closes(ticket));
+        tracing::info!(
+            scope = "QuickCapture",
+            "QCWIN close ticket={ticket} closes={closes}"
+        );
+        if closes {
             close(&app);
         }
     });
