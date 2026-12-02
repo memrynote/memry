@@ -11,7 +11,9 @@ mod context;
 mod folders;
 mod locale;
 mod migrate_installer;
+mod note_record;
 mod notes;
+mod notes_write;
 pub mod output;
 pub mod parse;
 mod registry;
@@ -194,8 +196,22 @@ fn run(parsed: &ParsedCli, io: &mut dyn CliIo, deps: &CliDeps) -> CliResult {
         None => registry::resolve_default_vault_path(&deps.registry()?)?,
     };
     vault::check_path(&vault, &deps.cwd)?;
-    let vault = context::open(&vault, deps)?;
+    let vault = if writes(parsed) {
+        context::open_writer(&vault, deps)?
+    } else {
+        context::open(&vault, deps)?
+    };
     route(parsed, io, &vault)
+}
+
+/// The commands that write notes or folders, which open the vault through the headless writer.
+fn writes(parsed: &ParsedCli) -> bool {
+    let subcommand = parsed.subcommand.as_deref().unwrap_or_default();
+    match parsed.command.as_deref() {
+        Some("notes") => notes::WRITES.contains(&subcommand),
+        Some("folders") => folders::WRITES.contains(&subcommand),
+        _ => false,
+    }
 }
 
 fn route(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &context::VaultContext) -> CliResult {
