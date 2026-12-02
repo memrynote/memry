@@ -1,0 +1,191 @@
+//! The note record the `notes` commands print: `readNote` of `apps/cli/src/app-core/notes.ts:116-135`
+//! over the vault's row and the note's file, with `wordCount` and `snippet` of
+//! `packages/app-core/src/markdown.ts:145-176`.
+
+use std::path::Path;
+use std::sync::LazyLock;
+
+use memry_core::domain::note_list::ListedNote;
+use memry_core::markdown::frontmatter::{
+    YamlMap, YamlValue, is_js_whitespace, iso_string, js_trim, number_to_string,
+    parse_markdown_note,
+};
+use memry_desktop::notes::frontmatter::{to_json, user_properties};
+use regex::Regex;
+use serde_json::{Map, Value, json};
+
+use crate::CliError;
+use crate::folders::node_error;
+
+/// `readNote`: the body after the frontmatter, the `tags` list of the frontmatter, its user
+/// properties, the row's dates as ISO text, and the body's word count and snippet.
+pub fn record(root: &Path, row: &ListedNote) -> Result<Value, CliError> {
+    let file = root.join(row.path.split('/').collect::<std::path::PathBuf>());
+    let bytes = std::fs::read(&file).map_err(|error| node_error(&error, "open", &file))?;
+    let raw = String::from_utf8_lossy(&bytes);
+    let parsed = parse_markdown_note(&raw).map_err(|error| CliError(error.to_string()))?;
+    let frontmatter = match &parsed.frontmatter {
+        YamlValue::Map(map) => (**map).clone(),
+        _ => YamlMap::new(),
+    };
+    let properties: Map<String, Value> = user_properties(&frontmatter)
+        .iter()
+        .map(|(name, value)| (name.to_owned(), to_json(value)))
+        .collect();
+    let date = |ms: Option<i64>| ms.map_or(Value::Null, |ms| Value::String(iso_string(ms)));
+    let content = parsed.content;
+    Ok(json!({
+        "id": row.id,
+        "path": row.path,
+        "title": row.title,
+        "content": content,
+        "tags": tags(&frontmatter),
+        "properties": properties,
+        "emoji": row.emoji,
+        "localOnly": row.local_only,
+        "createdAt": date(row.created_at),
+        "modifiedAt": date(row.modified_at),
+        "journalDate": row.journal_date,
+        "wordCount": word_count(&content),
+        "snippet": snippet(&content),
+    }))
+}
+
+/// `tagsFromFrontmatter`: a `tags` list only, each `String(tag).trim()`, empty ones and
+/// case-insensitive repeats dropped, the first casing kept.
+pub fn tags(frontmatter: &YamlMap) -> Vec<String> {
+    let Some(YamlValue::Seq(items)) = frontmatter.get("tags") else {
+        return Vec::new();
+    };
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for item in items.iter() {
+        let text = match item {
+            YamlValue::String(text) => text.clone(),
+            YamlValue::Number(x) => number_to_string(*x),
+            YamlValue::Bool(flag) => flag.to_string(),
+            YamlValue::Null => "null".to_owned(),
+            other => match to_json(other) {
+                Value::String(text) => text,
+                value => value.to_string(),
+            },
+        };
+        let trimmed = js_trim(&text);
+        if !trimmed.is_empty() && seen.insert(trimmed.to_lowercase()) {
+            out.push(trimmed.to_owned());
+        }
+    }
+    out
+}
+
+/// `wordCount`: the runs of non-white-space in the body.
+fn word_count(content: &str) -> usize {
+    content
+        .split(is_js_whitespace)
+        .filter(|word| !word.is_empty())
+        .count()
+}
+
+/// JavaScript's `\s`, which Rust's differs from (U+FEFF in, U+0085 out).
+const WS: &str = r"[\t\n\x0B\x0C\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}]";
+
+fn regex(pattern: &str) -> Regex {
+    Regex::new(&pattern.replace(r"\s", WS)).expect("valid regex")
+}
+
+static COMMENT: LazyLock<Regex> = LazyLock::new(|| regex(r"(?s)<!--.*?-->"));
+static WIKI_LINK_RUN: LazyLock<Regex> =
+    LazyLock::new(|| regex(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]"));
+static FENCE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?s)```.*?```"));
+static INLINE_CODE: LazyLock<Regex> = LazyLock::new(|| regex(r"`([^`]+)`"));
+static IMAGE: LazyLock<Regex> = LazyLock::new(|| regex(r"!\[([^\]]*)\]\([^)]+\)"));
+static LINK: LazyLock<Regex> = LazyLock::new(|| regex(r"\[([^\]]+)\]\([^)]+\)"));
+static HEADING: LazyLock<Regex> = LazyLock::new(|| regex(r"(?m)^#{1,6}\s+"));
+static QUOTE: LazyLock<Regex> = LazyLock::new(|| regex(r"(?m)^>\s?"));
+static BULLET: LazyLock<Regex> = LazyLock::new(|| regex(r"(?m)^\s*[-*+]\s+"));
+static ORDERED: LazyLock<Regex> = LazyLock::new(|| regex(r"(?m)^\s*[0-9]+\.\s+"));
+static EMPHASIS: LazyLock<Regex> = LazyLock::new(|| regex(r"[*_~]{1,3}"));
+static RUN: LazyLock<Regex> = LazyLock::new(|| regex(r"\s+"));
+
+/// The longest `snippet`, in UTF-16 units (`slice(0, 180)`).
+const SNIPPET_UNITS: usize = 180;
+
+/// `snippet`: the body without markup, white space runs as one space, trimmed, its first 180
+/// UTF-16 units. A cut through a surrogate pair drops the pair.
+fn snippet(content: &str) -> String {
+    let stripped = strip_markup(content);
+    let flat = RUN.replace_all(&stripped, " ");
+    let mut units = 0;
+    js_trim(&flat)
+        .chars()
+        .take_while(|ch| {
+            units += ch.len_utf16();
+            units <= SNIPPET_UNITS
+        })
+        .collect()
+}
+
+/// `stripMarkup`.
+fn strip_markup(markdown: &str) -> String {
+    // One pass can form a new comment from the text either side of a removed one.
+    let mut text = markdown.to_owned();
+    loop {
+        let next = COMMENT.replace_all(&text, "").into_owned();
+        if next == text {
+            break;
+        }
+        text = next;
+    }
+    let text = WIKI_LINK_RUN.replace_all(&text, |found: &regex::Captures<'_>| {
+        wiki_link_label(&found[1], found.get(2).map(|alias| alias.as_str()))
+    });
+    let text = FENCE.replace_all(&text, |found: &regex::Captures<'_>| {
+        found[0].replace("```", "")
+    });
+    let text = INLINE_CODE.replace_all(&text, "$1");
+    let text = IMAGE.replace_all(&text, "$1");
+    let text = LINK.replace_all(&text, "$1");
+    let text = HEADING.replace_all(&text, "");
+    let text = QUOTE.replace_all(&text, "");
+    let text = BULLET.replace_all(&text, "");
+    let text = ORDERED.replace_all(&text, "");
+    EMPHASIS.replace_all(&text, "").into_owned()
+}
+
+/// `wikiLinkLabel` (`packages/shared/src/wiki-target.ts:114-122`): the alias when it has text,
+/// else the note half, else the heading half.
+fn wiki_link_label(target: &str, alias: Option<&str>) -> String {
+    let chosen = alias.map(js_trim).unwrap_or("");
+    if !chosen.is_empty() {
+        return chosen.to_owned();
+    }
+    let raw = js_trim(target);
+    let Some(hash) = raw.find('#') else {
+        return raw.to_owned();
+    };
+    let note = js_trim(&raw[..hash]);
+    if !note.is_empty() {
+        return note.to_owned();
+    }
+    js_trim(raw[hash + 1..].rsplit('#').next().unwrap_or("")).to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    /// The expected values are the TypeScript `snippet` and `wordCount` run on the same input.
+    fn word_count_and_snippet_read_the_body_as_the_typescript_does() {
+        assert_eq!(word_count("  one\ttwo\u{feff}three \n"), 3);
+        assert_eq!(word_count(""), 0);
+        let body = "# Title\n\n- **bold** item\n1. [link](http://x) and ![alt](i.png)\n> [[Note|alias]] [[Other#Head]] [[#Only]]\n```\ncode\n```\n<!-- a <!-- b --> -->`tick`";
+        assert_eq!(
+            snippet(body),
+            "Title bold item link and alt alias Other Only code -->tick"
+        );
+        let long = "é".repeat(200);
+        assert_eq!(snippet(&long).chars().count(), 180);
+        assert_eq!(snippet(&"😀".repeat(100)).chars().count(), 90);
+    }
+}
