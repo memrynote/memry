@@ -309,6 +309,8 @@ mod inbox_jobs_voice;
 mod inbox_link_editor;
 #[path = "inbox_review.rs"]
 mod inbox_review;
+#[path = "index_note_date_reminders.rs"]
+mod index_note_date_reminders;
 #[path = "index_tag_definitions.rs"]
 mod index_tag_definitions;
 #[path = "indexer_facts.rs"]

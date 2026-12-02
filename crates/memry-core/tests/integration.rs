@@ -277,6 +277,8 @@ mod domain_reminders_fire;
 mod domain_reminders_fire_sync;
 #[path = "domain_reminders_list.rs"]
 mod domain_reminders_list;
+#[path = "domain_reminders_note_dates.rs"]
+mod domain_reminders_note_dates;
 #[path = "domain_reminders_readers.rs"]
 mod domain_reminders_readers;
 #[path = "domain_reminders_task.rs"]
