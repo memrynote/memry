@@ -27,6 +27,7 @@ use memry_desktop::session::at_rest_key::AtRestKeys;
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use memry_tauri::commands::agent_chat::*;
 use memry_tauri::commands::agent_mcp::*;
+use memry_tauri::commands::agent_preview::*;
 use memry_tauri::events::{
     AgentConversationUpdatedEvent, AgentConversationsChangedEvent, AgentMessageUpsertedEvent,
     AgentTurnEndedEvent,
@@ -181,6 +182,7 @@ pub(crate) fn chat_on(
             agent_set_stream_target::<MockRuntime>,
             agent_mcp_get_status::<MockRuntime>,
             agent_mcp_rotate_token::<MockRuntime>,
+            agent_preview_diff::<MockRuntime>,
         ]);
     let mocked = Mocked::open(&[], commands);
     let app = mocked.webview.app_handle().clone();
