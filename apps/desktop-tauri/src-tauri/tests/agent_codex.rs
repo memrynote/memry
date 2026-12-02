@@ -337,8 +337,10 @@ fn alive(pid: &str) -> bool {
 #[cfg(windows)]
 fn install(bin: &Path, version: &str, body: &str) {
     let out = bin.parent().unwrap().display();
+    // PATH is `bin` alone, as on Unix: `findstr` needs System32 back, or cmd skips it and leaves
+    // the stdin file empty.
     let script = format!(
-        "@echo off\r\nif \"%~1\"==\"--version\" (\r\n  echo codex-cli {version}\r\n  exit /b 0\r\n)\r\n\
+        "@echo off\r\nset \"PATH=%SystemRoot%\\System32\"\r\nif \"%~1\"==\"--version\" (\r\n  echo codex-cli {version}\r\n  exit /b 0\r\n)\r\n\
          echo %*> \"{out}\\argv\"\r\nfindstr \"^\" > \"{out}\\stdin\"\r\n{body}\r\n"
     );
     std::fs::write(bin.join("codex.cmd"), script).unwrap();
