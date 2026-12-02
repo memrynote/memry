@@ -424,16 +424,25 @@ describe('ci tier e2e model leg', () => {
     'apps/desktop-tauri/e2e/specs/voice-capture.e2e.ts',
     'apps/desktop-tauri/e2e/harness/embedding-model.ts',
     'apps/desktop-tauri/e2e/harness/pw-compat/page.ts',
+    'apps/desktop-tauri/e2e/harness/app-process.ts',
+    'apps/desktop-tauri/e2e/harness/app-ready.ts',
+    'apps/desktop-tauri/e2e/wdio.shared.ts',
     'apps/desktop-tauri/e2e/fixtures/record.html',
     'apps/desktop-tauri/e2e/fixtures/record.tsx',
     'apps/desktop-tauri/vite.config.ts',
     'apps/desktop-tauri/e2e/models.lock',
     '.github/actions/ort-static/action.yml',
+    '.github/actions/apt-install/action.yml',
+    '.github/actions/free-disk/action.yml',
+    '.github/actions/libsodium-dist/action.yml',
+    '.github/actions/sccache/action.yml',
+    '.github/actions/setup-pnpm/action.yml',
     '.github/workflows/desktop-tauri-ci.yml'
   ]
   const unrelated = [
     'apps/desktop-tauri/src/renderer/src/components/tasks/task-row.tsx',
     'apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts',
+    'apps/desktop-tauri/e2e/harness/tasks.ts',
     'crates/memry-desktop/src/tasks/mod.rs',
     'apps/docs/src/contribute/testing.md'
   ]
@@ -1677,6 +1686,75 @@ describe('ci concurrency of the feat/tauri-v2 push runs', () => {
       pushMain: false,
       ...others
     })
+  })
+})
+
+// Swatinem/rust-cache saves by default, and an entry saved on a PR's merge ref is scoped to that ref:
+// no other run restores it, and its gigabytes evict the feat/tauri-v2 entries every run restores
+// (#5321). So every rust-cache step turns saving off or ANDs the feat/tauri-v2 ref guard into save-if.
+describe('ci rust-cache saves', () => {
+  const guard = "github.ref == 'refs/heads/feat/tauri-v2'"
+
+  // The top-level `&&` operands of a GitHub expression, or null when a top-level `||` can bypass them.
+  function conjuncts(expression) {
+    const parts = []
+    let depth = 0
+    let quoted = false
+    let start = 0
+    for (let i = 0; i < expression.length; i++) {
+      const c = expression[i]
+      if (c === "'") quoted = !quoted
+      if (quoted) continue
+      if (c === '(') depth++
+      if (c === ')') depth--
+      if (depth !== 0) continue
+      const pair = expression.slice(i, i + 2)
+      if (pair === '||') return null
+      if (pair === '&&') {
+        parts.push(expression.slice(start, i).trim())
+        start = i + 2
+      }
+    }
+    parts.push(expression.slice(start).trim())
+    return parts
+  }
+
+  // Every rust-cache step under .github, as `path:line` and its save-if value (undefined when unset).
+  function rustCacheSteps() {
+    const files = readdirSync(join(repo, '.github/workflows'))
+      .filter((name) => /\.ya?ml$/.test(name))
+      .map((name) => `.github/workflows/${name}`)
+    for (const name of readdirSync(join(repo, '.github/actions'))) {
+      const action = `.github/actions/${name}/action.yml`
+      if (existsSync(join(repo, action))) files.push(action)
+    }
+    const steps = []
+    for (const file of files) {
+      const lines = readFileSync(join(repo, file), 'utf8').split('\n')
+      lines.forEach((line, i) => {
+        const uses = line.match(/^( *)(- )?uses: Swatinem\/rust-cache@/)
+        if (!uses) return
+        const indent = uses[1].length + (uses[2] ? 2 : 0)
+        let saveIf
+        for (let j = i + 1; j < lines.length; j++) {
+          if (lines[j].trim() === '') continue
+          if (lines[j].length - lines[j].trimStart().length < indent) break
+          saveIf ??= lines[j].match(/^ *save-if: (.+)$/)?.[1]
+        }
+        steps.push({ at: `${file}:${i + 1}`, saveIf })
+      })
+    }
+    return steps
+  }
+
+  it('saves only on feat/tauri-v2 or never', () => {
+    const steps = rustCacheSteps()
+    assert.ok(steps.length > 0)
+    for (const { at, saveIf } of steps) {
+      if (saveIf === 'false') continue
+      const expression = saveIf?.match(/^\$\{\{(.+)\}\}$/)?.[1]
+      assert.ok(conjuncts(expression ?? '')?.includes(guard), `${at}: save-if ${saveIf}`)
+    }
   })
 })
 
