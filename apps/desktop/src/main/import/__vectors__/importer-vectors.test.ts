@@ -56,6 +56,7 @@ import type { ImportTasksDomain } from '../todoist/todoist-importer'
 import { htmlImporter } from '../html/html-importer'
 import { evernoteImporter } from '../evernote/evernote-importer'
 import { appleJournalImporter } from '../apple-journal/apple-journal-importer'
+import { notionImporter } from '../notion/notion-importer'
 
 interface StoredJournal {
   content: string
@@ -187,6 +188,8 @@ interface VectorCase {
   journals?: Record<string, StoredJournal>
   /** Record `created` as written: it comes from the source, not from the file's birth time. */
   exactCreated?: boolean
+  /** The process time zone the case runs in (`new Date(text)` reads a zone-less time in it). */
+  timeZone?: string
 }
 
 /** NotePlan's task side, recorded: ids come from a counter. */
@@ -402,6 +405,27 @@ const SOURCES: {
         exactCreated: true
       }
     ]
+  },
+  {
+    source: 'notion',
+    importer: notionImporter,
+    // A Notion page's times are zone-less text (`@January 1, 2024 10:00 AM`), read in the
+    // machine's zone: a zone with daylight saving, a fold included.
+    cases: [
+      { name: 'export', sources: ['Export.zip'], exactCreated: true, timeZone: 'America/New_York' },
+      {
+        name: 'two-zips',
+        sources: ['Export.zip', 'More.zip'],
+        exactCreated: true,
+        timeZone: 'America/New_York'
+      },
+      {
+        name: 'electron-fixture',
+        sources: ['electron-fixture.zip'],
+        exactCreated: true,
+        timeZone: 'America/New_York'
+      }
+    ]
   }
 ]
 
@@ -481,7 +505,14 @@ async function runCase(
     const input: ImportInput = { sourcePaths: c.sources.map((s) => path.join(work, s)) }
     const preview = c.preview ? await previewCase?.(input, controller.signal) : undefined
     const ctx = createImportContext('vector', controller.signal)
-    await (run ? run(input, ctx, c) : importer.run(input, ctx))
+    const previousZone = process.env.TZ
+    if (c.timeZone) process.env.TZ = c.timeZone
+    try {
+      await (run ? run(input, ctx, c) : importer.run(input, ctx))
+    } finally {
+      if (previousZone === undefined) delete process.env.TZ
+      else process.env.TZ = previousZone
+    }
     // A failed item names the picked file; a `done` snapshot an importer emits carries it too.
     const unrootSummary = (summary: ImportSummary): ImportSummary => ({
       ...summary,

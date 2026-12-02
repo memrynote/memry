@@ -18,6 +18,8 @@ use super::{
     TaskActivityCreatedEvent, broadcast,
 };
 use crate::commands::inbox::opened;
+use crate::commands::inbox_crud::calendar_effects;
+use crate::commands::tasks::request_push;
 
 /// Sends the typed event of one supervisor event.
 pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
@@ -163,6 +165,26 @@ pub fn broadcast_sync_event<R: Runtime>(app: &AppHandle<R>, event: &SyncEvent) {
                 status: transfer_status(step),
             },
         ),
+        SyncEvent::InboxAttachments {
+            uploaded,
+            downloaded,
+        } => {
+            // Each upload is a local edit naming it: `syncInboxUpdate` pushes it and tells the
+            // calendar, then `inbox:updated` (`inbox/attachment-sync.ts:153-154`).
+            if !uploaded.is_empty() {
+                request_push(app);
+                calendar_effects(app, uploaded);
+            }
+            for id in uploaded.iter().chain(downloaded) {
+                broadcast(
+                    app,
+                    InboxUpdatedEvent {
+                        id: id.clone(),
+                        changes: InboxItemChanges::default(),
+                    },
+                );
+            }
+        }
     }
 }
 

@@ -43,6 +43,25 @@ pub const CLAUDE: Cli = Cli {
     version_on_stderr: false,
 };
 
+/// `codex-binary.ts:5-7`. Only the first-run wizard looks for it until the Codex backend ports.
+pub const CODEX: Cli = Cli {
+    name: "codex",
+    label: "Codex CLI",
+    minimum: "0.130.0",
+    install_hint: "Install Codex CLI, then run `codex login` to sign in to your OpenAI account.",
+    version_on_stderr: true,
+};
+
+/// `agy-binary.ts:12-15`. Only the first-run wizard looks for it until the Antigravity backend
+/// ports.
+pub const AGY: Cli = Cli {
+    name: "agy",
+    label: "Antigravity CLI",
+    minimum: "1.2.7",
+    install_hint: "Install Antigravity CLI (agy) from https://antigravity.google/docs/cli, then run `agy` once to sign in to your Google account.",
+    version_on_stderr: true,
+};
+
 /// `BinaryStatus` of `ipc-agent.ts`, plus where the CLI was found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BinaryStatus {
@@ -117,8 +136,8 @@ impl Detector {
     }
 }
 
-/// `probeClaudeBinary` and its twins.
-async fn probe(cli: Cli, path_var: OsString) -> BinaryStatus {
+/// `probeClaudeBinary` and its twins, uncached.
+pub async fn probe(cli: Cli, path_var: OsString) -> BinaryStatus {
     let missing = |path: Option<PathBuf>| BinaryStatus {
         path,
         version: None,

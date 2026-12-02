@@ -69,8 +69,8 @@ impl NotesService {
             return Err(NotesError::InvalidAliases);
         }
         let id = input.id.as_str();
-        let writer = open.vault.notes_writer(self.store.clone())?;
-        let seam = AppEdit::new(&self.tier, &self.store, open)?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
+        let seam = AppEdit::new(&self.tier, open)?;
         self.order.run(id, |turn| {
             let title = title_of(open, id)?.ok_or_else(|| NotesError::NotFound(id.to_owned()))?;
             // The list the file holds after the edit, and whether the edit changed it.

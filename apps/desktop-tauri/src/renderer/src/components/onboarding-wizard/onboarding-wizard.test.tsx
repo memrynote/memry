@@ -28,7 +28,7 @@ vi.mock('@/contexts/auth-context', () => ({
 }))
 
 import { trackTelemetry } from '@/lib/telemetry'
-import { commands } from '../../../../generated/bindings'
+import { commands, type ImporterMeta } from '../../../../generated/bindings'
 import { FirstRunGate } from './first-run-gate'
 import { finishFirstRunWizard } from './first-run-store'
 
@@ -51,6 +51,15 @@ const toReady = async (): Promise<void> => {
   await press(/keys\.continue/) // agent
   await press(/keys\.continue/) // storage
 }
+
+const importer = (id: string, name: string, label: string): ImporterMeta => ({
+  id,
+  name,
+  descriptionKey: `import.sources.${id}`,
+  fileSpec: { label, extensions: [], allowMultiple: true },
+  supportsPreview: false,
+  accountBased: false
+})
 
 const startedCalls = (): unknown[][] =>
   vi.mocked(trackTelemetry).mock.calls.filter(([name]) => name === 'onboarding_started')
@@ -75,8 +84,10 @@ describe('first-run wizard', () => {
     api.vault.getAll = vi.fn().mockResolvedValue({ vaults: [], currentVault: null })
     api.vault.getDefaultParent = vi.fn().mockResolvedValue('/Users/k/Documents/Memry')
     api.vault.create = vi.fn().mockResolvedValue({ success: true, vault: { path: '/x' } })
-    api.import = { list: vi.fn().mockResolvedValue([]), start: vi.fn(), pickFiles: vi.fn() }
-    api.onboarding = { detectAgents: vi.fn().mockResolvedValue([]) }
+    // The import list, the import runs and agent detection go through the bindings, never the
+    // not-ported `window.api`: a call there would throw and crash the onboarding boundary.
+    api.import = { pickFiles: vi.fn() }
+    delete api.onboarding
     api.settings.setGeneralSettings = vi.fn().mockResolvedValue({ success: true })
     api.settings.setFeaturesSettings = vi.fn().mockResolvedValue({ success: true })
     api.settings.setAISettings = vi.fn().mockResolvedValue({ success: true })
@@ -168,9 +179,9 @@ describe('first-run wizard', () => {
       obsidianVaults: [{ name: 'Research', path: '/Users/k/Research' }],
       installedApps: ['bear']
     })
-    api.import.list.mockResolvedValue([
-      { id: 'bear', name: 'Bear', accountBased: false, fileSpec: { label: 'Bear' } },
-      { id: 'evernote', name: 'Evernote', accountBased: false, fileSpec: { label: 'ENEX' } }
+    vi.mocked(commands.importList).mockResolvedValue([
+      importer('bear', 'Bear', 'Bear export'),
+      importer('evernote', 'Evernote', 'Evernote export')
     ])
     render(<FirstRunGate />)
     await press(/welcome\.getStarted/)
@@ -181,6 +192,60 @@ describe('first-run wizard', () => {
     // Installed apps are featured; the rest wait under "Other apps".
     expect(screen.getByRole('checkbox', { name: /Bear/ })).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /Evernote/ })).not.toBeInTheDocument()
+  })
+
+  it('preselects the agent the bindings found ready', async () => {
+    vi.mocked(commands.onboardingDetectAgents).mockResolvedValue([
+      { backend: 'claude_cli', state: 'missing', version: null },
+      { backend: 'codex_cli', state: 'found', version: '0.130.0' },
+      { backend: 'antigravity_cli', state: 'outdated', version: '1.0.0' },
+      { backend: 'local_openai_compatible', state: 'not_running', version: null }
+    ])
+    render(<FirstRunGate />)
+    await press(/welcome\.getStarted/)
+    await press(/keys\.continue/) // theme
+    await press(/keys\.continue/) // modules
+    await press(/keys\.continue/) // import
+
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: /codex_cli/ })).toHaveAttribute(
+        'aria-checked',
+        'true'
+      )
+    )
+    expect(screen.getByRole('radio', { name: /claude_cli/ })).toHaveAttribute(
+      'aria-checked',
+      'false'
+    )
+  })
+
+  it('imports the chosen Obsidian vault through the bindings once the vault opens', async () => {
+    vi.mocked(commands.onboardingDetectSources).mockResolvedValue({
+      obsidianVaults: [{ name: 'Research', path: '/Users/k/Research' }],
+      installedApps: []
+    })
+    render(<FirstRunGate />)
+    await press(/welcome\.getStarted/)
+    await press(/keys\.continue/) // theme
+    await press(/keys\.continue/) // modules
+    await act(async () => {
+      fireEvent.click(await screen.findByRole('checkbox', { name: /Research/ }))
+    })
+    await press(/keys\.continue/) // import
+    await press(/keys\.continue/) // agent
+    await press(/keys\.continue/) // storage
+    await press(/ready\.open/)
+
+    await waitFor(() =>
+      expect(commands.importStart).toHaveBeenCalledWith({
+        importId: expect.any(String),
+        importerId: 'markdown',
+        sourcePaths: ['/Users/k/Research'],
+        options: null
+      })
+    )
+    const [openAt] = api.vault.create.mock.invocationCallOrder
+    expect(vi.mocked(commands.importStart).mock.invocationCallOrder[0]).toBeGreaterThan(openAt)
   })
 
   it('sends no onboarding event while the wizard shows, before the metrics choice', async () => {

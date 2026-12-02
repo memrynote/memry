@@ -67,7 +67,7 @@ pub(super) fn adopt(
             Some((at, file.file.filter(|_| asks)?))
         })
         .collect();
-    let types = definition_types(ctx.root, ctx.vault, identity.store.clone());
+    let types = definition_types(ctx.root, ctx.vault, &identity.device);
     let read: Vec<_> = asked
         .iter()
         .map(|(_, text)| (file_values(text, &types), aliases::of_new_file(text)))

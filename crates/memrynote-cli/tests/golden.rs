@@ -93,8 +93,12 @@ fn expand(value: &Value, dirs: &Dirs, aliases: &[(String, String)]) -> Value {
     }
 }
 
+/// A uuid, a TypeScript note id or a Rust note id (`normalize.mjs`).
 static UUID: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}").expect("regex")
+    Regex::new(
+        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?-u:\b)note_[A-Za-z0-9_-]{12}|(?-u:\b)[0-9a-f]{32}(?-u:\b)",
+    )
+    .expect("regex")
 });
 static ISO: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})")

@@ -68,6 +68,12 @@ pub enum SyncEvent {
     UploadProgress(TransferStep),
     /// An attachment download a user waits on moved on (`sync-attachment-handlers.ts:252`).
     DownloadProgress(TransferStep),
+    /// The Inbox pass uploaded the files of these captures, each now naming its upload, and
+    /// landed the files of these pulled ones (`inbox/attachment-sync.ts:153-154,215`).
+    InboxAttachments {
+        uploaded: Vec<String>,
+        downloaded: Vec<String>,
+    },
 }
 
 /// One step of an attachment transfer: its phase and the whole percent of its chunks done.

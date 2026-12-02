@@ -175,7 +175,7 @@ impl NotesService {
         let root = open.path.as_path();
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
         let identity = self.tier.identity();
         let mut lane = rows.lane_of(session)?;
         let not_found = || NotesError::NotFound(note_id.to_owned());

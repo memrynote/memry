@@ -136,6 +136,9 @@
       "title": "Tietosi ovat nyt tässä versiossa",
       "body": "Muistiinpanosi, asetuksesi ja kirjautumisesi ovat nyt tässä MemryNote-versiossa. Aiemman sovelluksen tiedot säilyvät koskemattomina kohteessa {path}."
     },
+    "completedKept": {
+      "body": "Muistiinpanosi, asetuksesi ja kirjautumisesi ovat nyt tässä MemryNote-versiossa. Aiemman sovelluksen tiedot säilyvät koskemattomina kohteessa {path}.\n\n{count, plural, one {Tämä holvi säilyttää aiemmin siirretyn kopion, koska MemryNote on jo avannut sen:} other {Nämä holvit säilyttävät aiemmin siirretyn kopion, koska MemryNote on jo avannut ne:}}\n{vaults}\n\nAiemmassa MemryNote-sovelluksessa sen jälkeen tehtyjä muutoksia ei siirretty. Ne ovat yhä siellä: tee ne uudelleen MemryNotessa."
+    },
     "notice": {
       "title": "Muutokset aiemmassa sovelluksessa",
       "body": "Holvia muutettiin aiemmassa MemryNote-sovelluksessa sen jälkeen, kun se siirrettiin tähän versioon. Ne muutokset eivät ole täällä: ne säilyvät aiemman sovelluksen tiedoissa kohteessa {path}. Synkronoidut muutokset saapuvat synkronoinnin kautta."

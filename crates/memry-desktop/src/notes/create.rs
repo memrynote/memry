@@ -207,16 +207,18 @@ impl NotesService {
         after_file: &mut dyn FnMut() -> Result<(), NotesError>,
     ) -> Result<NoteView, NotesError> {
         let note = note.checked()?;
-        let templates =
-            Templates::new(open.path.clone(), open.vault.templates(self.store.clone())?);
+        let templates = Templates::new(
+            open.path.clone(),
+            self.tier.device().templates(&open.vault)?,
+        );
         let template =
             templates.for_new_note(note.template.as_deref(), &note.tags, note.folder.as_deref())?;
         let note = note.merged(template)?;
         let root = open.path.as_path();
         let rows = self.tier.rows();
         let session = rows.session_for(&open.vault)?;
-        let writer = open.vault.notes_writer(self.store.clone())?;
-        let feed = open.vault.external_feed(self.store.clone())?;
+        let writer = self.tier.device().notes_writer(&open.vault)?;
+        let feed = self.tier.device().external_feed(&open.vault)?;
         let mut lane = rows.lane_of(session)?;
         let folder = note.folder.as_deref().filter(|folder| !folder.is_empty());
         let notes_dir = match folder {
@@ -515,7 +517,7 @@ impl Seed<'_> {
             split.body,
             self.rel,
         );
-        let settings = self.open.vault.app_settings(service.store.clone()).ok();
+        let settings = service.tier.device().app_settings(&self.open.vault).ok();
         let input = FeedInput {
             note_id: self.id,
             markdown: split.body,

@@ -136,6 +136,9 @@
       "title": "Your data moved to this version",
       "body": "Your notes, settings and sign-in now live in this version of MemryNote. The previous app's data stays untouched at {path}."
     },
+    "completedKept": {
+      "body": "Your notes, settings and sign-in now live in this version of MemryNote. The previous app's data stays untouched at {path}.\n\n{count, plural, one {This vault keeps the copy moved earlier, because MemryNote already opened it:} other {These vaults keep the copy moved earlier, because MemryNote already opened them:}}\n{vaults}\n\nChanges made to {count, plural, one {it} other {them}} in the previous MemryNote app after that weren't moved. They're still there: make them again in MemryNote."
+    },
     "notice": {
       "title": "Changes made in the previous app",
       "body": "A vault changed in the previous MemryNote app after it moved to this version. Those changes aren't here: they stay in the previous app's data at {path}. Changes that were synced arrive through sync."

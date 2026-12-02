@@ -336,6 +336,10 @@ pub struct VaultSync {
     /// a round or the first sync's bodies pass met, for the wait the server
     /// asked for (#5247).
     drain_resume_at: std::sync::Mutex<Option<tokio::time::Instant>>,
+    /// Desktop's vault folder, where the Inbox pass reads and lands capture
+    /// files; `None` on iOS, whose files live under `directory`
+    /// ([`Self::with_vault_root`]).
+    vault_root: Option<PathBuf>,
 }
 
 impl VaultSync {
@@ -356,6 +360,7 @@ impl VaultSync {
             declaration,
             at_rest,
             drain_resume_at: std::sync::Mutex::default(),
+            vault_root: None,
         }
     }
 

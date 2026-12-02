@@ -117,6 +117,12 @@ export const commands = {
 	 *  Electron's does without a vault (`No vault is open`) or without a running server.
 	 */
 	agentMcpRotateToken: () => __TAURI_INVOKE<AgentMcpStatus>("agent_mcp_rotate_token"),
+	/**
+	 *  The card `tool_call_id` of `conversation_id`, previewed over the open vault. A card that
+	 *  settled, belongs to another conversation or has no preview kind is refused with Electron's
+	 *  message.
+	 */
+	agentPreviewDiff: (conversationId: string, toolCallId: string) => __TAURI_INVOKE<PreviewDiffResponse>("agent_preview_diff", { conversationId, toolCallId }),
 	/**  `settings:getAIModelStatus`: the local text model's state and the open vault's note vectors. */
 	aiGetModelStatus: () => __TAURI_INVOKE<AiModelStatus>("ai_get_model_status"),
 	/**
@@ -336,11 +342,24 @@ export const commands = {
 	 */
 	importCancel: (input: ImportCancelInput) => __TAURI_INVOKE<null>("import_cancel", { input }),
 	/**
+	 *  `import:list`: the importers of this build, sorted by name (`listImporterMeta`). It needs no
+	 *  open vault: the first-run wizard lists them before it creates one.
+	 */
+	importList: () => __TAURI_INVOKE<ImporterMeta[]>("import_list"),
+	/**
 	 *  `import:pick-files`: a folder, or files of the importer's type, which `import_start` may read
 	 *  next, with the picks before it not read yet. A cancel grants nothing. `message` is the
 	 *  panel's message on macOS and shown nowhere else, as Electron's `showOpenDialog` does.
 	 */
 	importPickFiles: (input: ImportPickFilesInput) => __TAURI_INVOKE<ImportPickFilesResult>("import_pick_files", { input }),
+	/**
+	 *  `import:preview`: what a run of the picked paths would import, nothing written, with no
+	 *  vault needed (`previewImport`; `ImportPreviewSchema` is `ImportStartSchema`). It reads only what `import_start` may read, and leaves the
+	 *  picks for that run (`ImportGrants::admits_preview`); any other path refuses the call with
+	 *  `import_path_refused`. An unknown importer, or one without a preview, rejects with
+	 *  Electron's message. `import_cancel` with the same `importId` stops it.
+	 */
+	importPreview: (input: ImportStartInput) => __TAURI_INVOKE<ImportPreview>("import_preview", { input }),
 	/**
 	 *  `import:start`: runs the import and answers its summary. A run that failed as a whole (an
 	 *  unknown importer, a folder that could not be listed) rejects with its message, as
@@ -348,6 +367,21 @@ export const commands = {
 	 *  `import_path_refused`, and nothing is read.
 	 */
 	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
+	/**  `import:apple-notes:check-unlock`: refused as the folder scan is; the password is dropped. */
+	importAppleNotesCheckUnlock: (input: AppleNotesCheckUnlockInput) => __TAURI_INVOKE<Refused>("import_apple_notes_check_unlock", { input }),
+	/**  `import:apple-notes:folders`: refused, since this build cannot read an Apple Notes library. */
+	importAppleNotesFolders: (input: AppleNotesFoldersInput) => __TAURI_INVOKE<Refused>("import_apple_notes_folders", { input }),
+	/**  `import:onenote:connect`: `connectOneNote` without a client id refuses before any sign-in. */
+	importOnenoteConnect: () => __TAURI_INVOKE<Refused>("import_onenote_connect"),
+	/**
+	 *  `import:onenote:disconnect`: this build never signed in to Microsoft, so no token is held
+	 *  and nothing is left to forget.
+	 */
+	importOnenoteDisconnect: () => __TAURI_INVOKE<void>("import_onenote_disconnect"),
+	/**  `import:onenote:notebooks`: refused without a client id, before any request. */
+	importOnenoteNotebooks: () => __TAURI_INVOKE<Refused>("import_onenote_notebooks"),
+	/**  `import:onenote:status`: `getOneNoteAuthStatus` without a client id. */
+	importOnenoteStatus: () => __TAURI_INVOKE<OneNoteAuthStatus>("import_onenote_status"),
 	/**  `import:readwise:ack-error-toast`: `first` once per parked episode. */
 	importReadwiseAckErrorToast: () => __TAURI_INVOKE<boolean>("import_readwise_ack_error_toast"),
 	/**  `import:readwise:cancel`: stops the run in progress at its next book. */
@@ -729,6 +763,11 @@ export const commands = {
 	ocrLanguagesRetry: () => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_retry"),
 	/**  Stores the chosen languages (English is always added) and starts converging on them. */
 	ocrLanguagesSet: (languages: OcrLanguage[]) => __TAURI_INVOKE<OcrLanguagesState>("ocr_languages_set", { languages }),
+	/**
+	 *  `onboarding:detect-agents`: which agent CLIs are on the PATH the agent backends spawn with,
+	 *  at what version, and whether Ollama or LM Studio answers.
+	 */
+	onboardingDetectAgents: () => __TAURI_INVOKE<OnboardingAgentStatus[]>("onboarding_detect_agents"),
 	/**
 	 *  `onboarding:detect-sources`: note apps installed on this computer, and Obsidian's vaults,
 	 *  which an import run may then read (`onboarding::detect_and_grant`).
@@ -1939,6 +1978,17 @@ export type AppendedBlocks = {
 	targetPath: string,
 };
 
+/**  `AppleNotesCheckUnlockSchema`. The password is never stored or logged. */
+export type AppleNotesCheckUnlockInput = {
+	sourcePath: string,
+	password: string,
+};
+
+/**  `AppleNotesFoldersSchema`. */
+export type AppleNotesFoldersInput = {
+	sourcePath: string,
+};
+
 /**  `ApplyTemplateSchema`. */
 export type ApplyTemplateInput = {
 	noteId: string,
@@ -2877,6 +2927,45 @@ export type CategoryOrderInput = {
  */
 export type ChangeHold = { kind: "settings"; path: string } | { kind: "taken"; path: string } | { kind: "refused" } | { kind: "unknown" };
 
+/**  `ChangePreviewSchema` (`ipc-agent.ts:660`). */
+export type ChangePreview = {
+	kind: PreviewKind,
+	item: ChangePreviewItem,
+	intent: ChangePreviewIntent,
+	fields: ChangePreviewField[],
+	body: ChangePreviewBody | null,
+	/**  What a delete takes with it, as already-humanized counts. */
+	loss: string[],
+	destructive: boolean,
+};
+
+export type ChangePreviewBody = {
+	current: string,
+	candidate: string,
+};
+
+/**  `ChangePreviewFieldSchema`: one metadata change, `None` for unset. */
+export type ChangePreviewField = {
+	key: string,
+	before: string | null,
+	after: string | null,
+};
+
+/**  `ChangePreviewIntentSchema` (`ipc-agent.ts:632`). */
+export type ChangePreviewIntent = "create" | "update" | "delete" | "move" | "reorder";
+
+export type ChangePreviewItem = {
+	type: ChangePreviewItemType,
+	/**  `None` for a create, which has no id until the write lands. */
+	id: string | null,
+	title: string,
+	/**  Where the item lives: folder path, project name, journal date. */
+	context: string | null,
+};
+
+/**  `ChangePreviewItemTypeSchema` (`ipc-agent.ts:620`). */
+export type ChangePreviewItemType = "note" | "folder" | "task" | "journal" | "inbox" | "project" | "status" | "canvas";
+
 export type CheckoutCadence = "monthly" | "annual" | "lifetime";
 
 export type CheckoutPlan = "plus" | "pro" | "believer";
@@ -3392,6 +3481,19 @@ export type FileResponse = {
 	noteId?: string | null,
 	error?: string | null,
 	fellBackToLink?: boolean | null,
+};
+
+/**  `ImporterMeta.fileSpec`: what the picker offers. */
+export type FileSpec = {
+	label: string,
+	extensions: string[],
+	allowMultiple: boolean,
+	directory?: boolean | null,
+	allowDirectory?: boolean | null,
+	chooseLabelKey?: string | null,
+	folderHintKey?: string | null,
+	defaultPath?: string | null,
+	message?: string | null,
 };
 
 export type FileType = "markdown" | "pdf" | "image" | "audio" | "video";
@@ -3936,6 +4038,16 @@ export type ImportedFileInfo = {
 	/**  The name the file had where it came from. */
 	filename: string,
 	fileType: FileType,
+};
+
+/**  `ImporterMeta`: one row of the Settings import catalog. */
+export type ImporterMeta = {
+	id: string,
+	name: string,
+	descriptionKey: string,
+	fileSpec: FileSpec,
+	supportsPreview: boolean,
+	accountBased: boolean,
 };
 
 /**  `{ success, error? }`, the answer of every edit but `inbox:update`. */
@@ -5205,6 +5317,16 @@ export type OcrLanguagesState = {
 	statuses: Partial<{ [key in OcrLanguage]: OcrLanguageStatus }>,
 };
 
+/**  `OnboardingAgentState`. */
+export type OnboardingAgentState = "found" | "outdated" | "missing" | "not_running";
+
+/**  `OnboardingAgentStatus`: one row of the wizard's Agent step. */
+export type OnboardingAgentStatus = {
+	backend: AgentBackendId,
+	state: OnboardingAgentState,
+	version: string | null,
+};
+
 /**  `OnboardingObsidianVault` (`packages/contracts/src/onboarding-api.ts`). */
 export type OnboardingObsidianVault = {
 	name: string,
@@ -5215,6 +5337,19 @@ export type OnboardingObsidianVault = {
 export type OnboardingSources = {
 	obsidianVaults: OnboardingObsidianVault[],
 	installedApps: string[],
+};
+
+/**  `OneNoteAccountInfo`. */
+export type OneNoteAccountInfo = {
+	name: string,
+	email: string,
+};
+
+/**  `OneNoteAuthStatusResult`: `account` is `null` when no account is signed in. */
+export type OneNoteAuthStatus = {
+	configured: boolean,
+	connected: boolean,
+	account: OneNoteAccountInfo | null,
 };
 
 export type OpenSettingsResult = {
@@ -5366,6 +5501,17 @@ export type PresetState = "add" | "add-fields" | "added";
 export type PreviewCount = {
 	labelKey: string,
 	value: number,
+};
+
+/**
+ *  `PreviewDiffResponseSchema` (`ipc-agent.ts:676`). `title`, `current` and `candidate` are the
+ *  legacy note-body triple, filled from `preview`.
+ */
+export type PreviewDiffResponse = {
+	title: string,
+	current: string,
+	candidate: string,
+	preview: ChangePreview,
 };
 
 /**  `ImportPreviewGroup`: what one file or project would import. */
@@ -5840,6 +5986,12 @@ export type RefreshBillingInput = {
  *  the file (a frontmatter that does not parse, a document a markdown file cannot hold).
  */
 export type RefsKept = "changing" | "unreadable";
+
+/**
+ *  What a command of an importer this build lacks answers besides its refusal: nothing, so the
+ *  binding's answer is `never`.
+ */
+export type Refused = never;
 
 /**  `reindexEmbeddings`'s answer. `error` is the lane's English reason, as Electron answers it. */
 export type ReindexResult = {
