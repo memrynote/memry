@@ -3,9 +3,11 @@
 //! `(provider, kind, remote id)` an Electron device already held under another
 //! id (`calendar-source-handler.ts:78-99`). The manifest check skips them, or
 //! each would count as server-only and be pulled at every check
-//! (`manifest-check.ts:184-185,262`), and a check that listed every row drops
-//! the ones the server no longer lists (`:288`), so an id listed again later is
-//! pulled again.
+//! (`manifest-check.ts:184-185,262`), and a check that listed every row, every
+//! page to the last, drops the ones the server no longer lists (`:288`), so an
+//! id listed again later is pulled again. A listing a stalled cursor cut short
+//! drops nothing: the core declines nothing at apply, so a ref dropped there
+//! would pull a duplicate source at the next check.
 //!
 //! The core declines nothing at apply; the Electron import carries the set
 //! (`storage::import::sync_state`). Stored in `meta` under [`META_DECLINED_REFS`]
@@ -54,7 +56,7 @@ pub fn write(conn: &Connection, refs: &Refs) -> Result<(), StorageError> {
 }
 
 /// Drops the refs `listed` does not name (`retainDeclinedRefs`); `listed` is
-/// every live row the server holds.
+/// every live row the server holds, every page read.
 pub(super) fn retain_listed(
     conn: &Connection,
     declined: &Refs,

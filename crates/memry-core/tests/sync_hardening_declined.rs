@@ -172,3 +172,48 @@ async fn a_declined_source_the_server_stops_listing_is_pulled_when_listed_again(
     assert_eq!(pulled(&transport), vec![json!(["cs-dup"])]);
     assert!(held(&db, "cs-dup"));
 }
+
+/// A manifest page of calendar sources that names the next page's cursor.
+fn page(items: &[(&str, i64)], next: i64) -> String {
+    let mut body: serde_json::Value = serde_json::from_str(&listed(items)).expect("json");
+    body["nextCursor"] = json!(next);
+    body.to_string()
+}
+
+#[tokio::test]
+async fn only_a_listing_read_to_its_end_drops_a_declined_source() {
+    let db = scratch_db();
+    decline(
+        &db,
+        r#"[{"type":"calendar_source","id":"cs-dup"},{"type":"calendar_source","id":"cs-gone"}]"#,
+    );
+    let both = BTreeSet::from([
+        pair("calendar_source", "cs-dup"),
+        pair("calendar_source", "cs-gone"),
+    ]);
+    let at = now_ms();
+
+    // The cursor stalls on the second page: the pages past it, where both
+    // declined sources may be listed, were never read.
+    let transport = check(&db, vec![page(&[], 5), page(&[], 5)], at).await;
+    assert!(pulled(&transport).is_empty());
+    assert_eq!(declined_refs(&db), both, "a partial listing drops nothing");
+
+    // Read to its end, the listing names cs-dup and not cs-gone: cs-dup stays
+    // declined and is not pulled, cs-gone is dropped.
+    let transport = check(
+        &db,
+        vec![page(&[("cs-dup", 7)], 7), listed(&[])],
+        at + 31 * MINUTE_MS,
+    )
+    .await;
+    assert!(
+        pulled(&transport).is_empty(),
+        "a declined source is never pulled"
+    );
+    assert!(!held(&db, "cs-dup"));
+    assert_eq!(
+        declined_refs(&db),
+        BTreeSet::from([pair("calendar_source", "cs-dup")])
+    );
+}
