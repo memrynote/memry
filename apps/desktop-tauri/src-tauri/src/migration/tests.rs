@@ -430,6 +430,60 @@ fn without_a_kept_vault_the_completion_message_says_everything_moved() {
     assert_eq!(completed_body("en", &missing, backup), everything);
 }
 
+#[derive(Clone, Default)]
+struct Logged(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Logged {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A report this build cannot read (cut short, or written by another report version) names no
+/// vault as kept: the message is the plain completion one, and the reason is logged.
+#[test]
+fn an_unreadable_report_gives_the_plain_completion_message_and_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let backup = std::path::Path::new("/electron-profile");
+    let everything = completed_body("en", &dir.path().join("none.json"), backup);
+    let kept = write_report(dir.path(), &[("/vaults/Work", VaultStatus::Kept)]);
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&kept).unwrap()).unwrap();
+    old["version"] = serde_json::json!(0);
+    let old_version = dir.path().join("old.json");
+    std::fs::write(&old_version, serde_json::to_vec(&old).unwrap()).unwrap();
+    let full = std::fs::read(&kept).unwrap();
+    let corrupt = dir.path().join("corrupt.json");
+    std::fs::write(&corrupt, &full[..full.len() / 2]).unwrap();
+
+    for report in [old_version, corrupt] {
+        let logged = Logged::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer({
+                let logged = logged.clone();
+                move || logged.clone()
+            })
+            .with_ansi(false)
+            .finish();
+        let body = tracing::subscriber::with_default(subscriber, || {
+            tracing::callsite::rebuild_interest_cache();
+            completed_body("en", &report, backup)
+        });
+        assert_eq!(body, everything, "{}", report.display());
+        let text = String::from_utf8(logged.0.lock().unwrap().clone()).unwrap();
+        assert!(
+            text.contains("WARN") && text.contains("import report not read"),
+            "{}: {text}",
+            report.display()
+        );
+    }
+}
+
 /// The production backend's events: the closed name list, counts and the check only. Red with
 /// a path in any field, or a name `Service::admit` drops.
 #[test]
