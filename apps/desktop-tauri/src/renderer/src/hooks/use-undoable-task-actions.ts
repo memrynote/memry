@@ -149,7 +149,7 @@ export const useUndoableTaskActions = ({
 
   // Occurrences a picked done status closed against the current `tasks`
   // snapshot. The status menu writes the status and asks for the completion in
-  // one click (inline-status-popover.tsx:45-49), before `tasks` shows either.
+  // one click (inline-status-popover.tsx:46-49), before `tasks` shows either.
   const closedByStatusRef = useRef({ tasks, ids: new Set<string>() })
 
   /** `pickedStatusId`: the done status the user chose, kept over main's default. */

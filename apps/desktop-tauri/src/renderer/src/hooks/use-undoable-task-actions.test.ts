@@ -510,7 +510,7 @@ describe('useUndoableTaskActions', () => {
     })
 
     // The row status menu writes the status, then asks for the completion
-    // (inline-status-popover.tsx:45-49). Main closes the occurrence and rolls
+    // (inline-status-popover.tsx:46-49). Main closes the occurrence and rolls
     // the series on a done status (update.rs, commands.ts updateTask), so a
     // completion that lands after that write finds nothing left to roll.
     function coreSeries() {
