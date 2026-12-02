@@ -279,6 +279,8 @@ mod importer_google_keep;
 mod importer_html_fetch;
 #[path = "importer_noteplan.rs"]
 mod importer_noteplan;
+#[path = "importer_notion.rs"]
+mod importer_notion;
 #[path = "importer_raindrop.rs"]
 mod importer_raindrop;
 #[path = "importer_roam.rs"]

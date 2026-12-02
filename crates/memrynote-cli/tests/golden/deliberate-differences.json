@@ -26,5 +26,33 @@
     "rust": "A read command (`vault config`) leaves the file as it is and prints the same view. `vault update-config` and `vault set-icon` write through the app's own writer (memry_desktop::vault::config::update): the same keys and values as the TypeScript, in the file's own key order with any missing defaults after it, and no trailing newline. On a config the app wrote (excludePatterns first, every default present) the trailing newline is the only difference.",
     "approval": "Pending Kaan's review on the Step 35 B2a PR (#3552); conservative default meanwhile.",
     "test": "crates/memrynote-cli/tests/context.rs vault_config_leaves_a_partial_config_as_it_is"
+  },
+  {
+    "case": "`notes create|update|rename|move|delete|set-local-only` and `folders create|rename|delete` when the app's data folder holds no `device-id.pub` (or a damaged one)",
+    "typescript": "Wrote the file and a row with no clock; only the delete tombstone ticked a clock, under the deviceId the database held (apps/cli/src/app-core/note-sync-delete.ts:28-69).",
+    "rust": "Every write exits 1 before the vault is opened or created: `Open MemryNote once, then run this command again.` when the file is missing, `<path> does not hold this device's key. Open MemryNote, which writes it again, then run this command again.` when it is damaged. The command line never makes a key; the reads still run.",
+    "approval": "#3552 design comment 7262880155 section 3 (\"No key yet\") and option (b') taken in #6226/#6245.",
+    "test": "crates/memrynote-cli/tests/notes_write.rs without_device_id_pub_every_write_is_refused_and_nothing_is_created, device_id_pub_is_read_from_the_app_data_folder_only"
+  },
+  {
+    "case": "what the note and folder writes do beyond the golden scenarios: the path a title collision takes, the file text and frontmatter, templates, the refusals of a write, and where a deleted note's file goes",
+    "typescript": "Its own fs code: a taken name became `Title-2.md`, no template applied, folder and path checks with `Refusing to ...` messages (apps/cli/src/app-core/paths.ts:71-104), `--tag` wrote the list as given, and `notes delete` removed the file for good.",
+    "rust": "The app's own NotesService on the headless writer (memry_desktop::session::open_headless_writer): the app's free name (`Title 1.md`), the app's file text, a tag's or folder's template on create, the app's refusal messages (locked folders, outside the vault, case twins, a note the app has not finished writing), `--tag` as an add/remove of header tags (a kept tag keeps its place), the row lane's `MemryNote is busy writing this vault. Try again in a moment.` after 30 s and `This vault is on a drive that cannot lock files...` on a volume without locks, and a deleted note's file goes to the trash first (removed for good only when the trash refuses it, `--yes` being the confirmation).",
+    "approval": "#3552 handoff comment 7313236176 step 5 (path naming and frontmatter follow the app's NotesService); one owner per operation (root AGENTS.md).",
+    "test": "crates/memry-desktop/tests/headless_writer.rs with_the_app_closed_the_cli_writes_files_only_and_the_app_takes_each_once, a_vault_whose_rows_cannot_be_locked_is_refused; crates/memrynote-cli/tests/notes_write.rs a_cli_write_lands_once_and_the_next_app_open_takes_it_once"
+  },
+  {
+    "case": "`folders list` when `.memry/config.json` cannot be read or is not valid JSON: the reason inside the parentheses",
+    "typescript": "`<path> cannot be read (<Node or V8 error message>); the folders it excludes are unknown. Fix the file and retry.`",
+    "rust": "The same sentence and exit 1, with the app's config reader's reason inside the parentheses (the system's words for a read error, `not valid JSON: <serde message>`). `not a JSON object` and an `excludePatterns` that is not a list read the same as the TypeScript (golden scenarios folders-config-unusable, folders-config-patterns).",
+    "approval": "#3552 Low from 6a (handoff comment 7311656653); the reason text belongs to memry_desktop::vault::config, the owner of the file.",
+    "test": "crates/memrynote-cli/tests/notes_write.rs folders_list_fails_on_an_unreadable_folder_or_config_as_the_typescript_does"
+  },
+  {
+    "case": "`notes update` (with --content, --append, --tag or --properties), `notes move` and `notes set-local-only` on a journal day",
+    "typescript": "Wrote the day's file and its noteMetadata row like a note's: the body, tags and properties, a move into another folder, and the localOnly flag (apps/cli/src/app-core/notes.ts:354-431, 442-470, 558-565).",
+    "rust": "Exits 1 with `Refusing to <update|move|set-local-only> \"<id>\": it is a journal day, which the command line cannot change. Change it in MemryNote.` before anything is written. A title alone changes nothing, as in the TypeScript. `notes delete <day> --yes` deletes the day through the app's day delete (NotesService::delete_day: the body kept as a version, the file, the journal tombstone, the row).",
+    "approval": "REVIEW-6265 Low 3: the app's journal writers (journal/update.rs) go through its editor save and the key store, which the headless writer never holds; the app's note writers read notes only. Fail closed until a headless day writer exists.",
+    "test": "crates/memrynote-cli/tests/notes_write.rs a_journal_day_edit_is_refused_and_the_day_stays_as_it_was, deleting_a_journal_day_removes_its_file_record_and_row_together"
   }
 ]

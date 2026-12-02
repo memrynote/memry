@@ -136,6 +136,9 @@
       "title": "Dina data finns nu i den här versionen",
       "body": "Dina anteckningar, inställningar och din inloggning finns nu i den här versionen av MemryNote. Den tidigare appens data ligger orörda i {path}."
     },
+    "completedKept": {
+      "body": "Dina anteckningar, inställningar och din inloggning finns nu i den här versionen av MemryNote. Den tidigare appens data ligger orörda i {path}.\n\n{count, plural, one {Det här valvet behåller kopian som flyttades tidigare, eftersom MemryNote redan har öppnat det:} other {De här valven behåller kopian som flyttades tidigare, eftersom MemryNote redan har öppnat dem:}}\n{vaults}\n\nÄndringar som gjordes i den tidigare MemryNote-appen efter det flyttades inte. De finns kvar där: gör dem igen i MemryNote."
+    },
     "notice": {
       "title": "Ändringar i den tidigare appen",
       "body": "Ett valv ändrades i den tidigare MemryNote-appen efter att det flyttats till den här versionen. De ändringarna finns inte här: de ligger kvar i den tidigare appens data i {path}. Synkade ändringar kommer via synkningen."

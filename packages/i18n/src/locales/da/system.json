@@ -136,6 +136,9 @@
       "title": "Dine data er nu i denne version",
       "body": "Dine noter, indstillinger og dit login er nu i denne version af MemryNote. Den tidligere apps data ligger urørt i {path}."
     },
+    "completedKept": {
+      "body": "Dine noter, indstillinger og dit login er nu i denne version af MemryNote. Den tidligere apps data ligger urørt i {path}.\n\n{count, plural, one {Denne boks beholder kopien, der blev flyttet tidligere, fordi MemryNote allerede har åbnet den:} other {Disse bokse beholder kopien, der blev flyttet tidligere, fordi MemryNote allerede har åbnet dem:}}\n{vaults}\n\nÆndringer, der blev lavet i den tidligere MemryNote-app efter det, blev ikke flyttet. De ligger der stadig: lav dem igen i MemryNote."
+    },
     "notice": {
       "title": "Ændringer i den tidligere app",
       "body": "En boks blev ændret i den tidligere MemryNote-app, efter den blev flyttet til denne version. Ændringerne er ikke her: de ligger i den tidligere apps data i {path}. Synkroniserede ændringer kommer via synkroniseringen."
