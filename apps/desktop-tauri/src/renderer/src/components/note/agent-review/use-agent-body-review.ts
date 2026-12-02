@@ -226,6 +226,8 @@ export function useAgentBodyReview(target: AgentReviewTarget | null): AgentBodyR
   const decide = useCallback(
     async (kind: 'accept' | 'reject') => {
       if (!pending || !approveTool || decidingRef.current) return
+      // No preview, no approval: a review whose preview never loaded can only be rejected.
+      if (kind === 'accept' && live?.candidate == null) return
       decidingRef.current = true
       update({ submitting: true })
       if (kind === 'reject') {

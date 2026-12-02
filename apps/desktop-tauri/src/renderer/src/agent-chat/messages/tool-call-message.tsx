@@ -265,7 +265,9 @@ function InlineDiffApproval({
         onReject={deny}
         editLabel={editableBody && !editing ? t('agentChat.diff.editBody') : undefined}
         onEdit={editableBody && !editing ? () => setEditing(true) : undefined}
-        onAllowAlways={canBeAlwaysAllowed(pending.previewKind) ? allowAlways : undefined}
+        // Nothing is approved, once or for good, without a preview: a card whose
+        // preview failed to load leaves only Deny.
+        onAllowAlways={preview && canBeAlwaysAllowed(pending.previewKind) ? allowAlways : undefined}
         toolLabel={toolLabel}
       />
     </Confirmation>

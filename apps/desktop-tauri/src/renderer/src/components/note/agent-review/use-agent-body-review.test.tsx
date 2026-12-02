@@ -126,6 +126,22 @@ describe('useAgentBodyReview', () => {
     })
   })
 
+  it('accepts nothing while no preview has loaded, and still rejects', async () => {
+    previewDiff.mockRejectedValue(new Error('agent_preview_not_ported'))
+    const { result } = renderHook(() => useAgentBodyReview(target))
+    await waitFor(() => expect(result.current?.error).toBe('agent_preview_not_ported'))
+
+    await act(() => result.current!.accept())
+    expect(mocks.approveTool).not.toHaveBeenCalled()
+
+    await act(() => result.current!.reject())
+    expect(mocks.approveTool).toHaveBeenCalledWith({
+      conversationId: 'conversation-1',
+      toolCallId: 'gate-1',
+      decision: { kind: 'deny' }
+    })
+  })
+
   it('rejects as a deny', async () => {
     const { result } = renderHook(() => useAgentBodyReview(target))
     await waitFor(() => expect(result.current?.candidate).not.toBeNull())

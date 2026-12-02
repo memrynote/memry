@@ -1317,6 +1317,109 @@ describe('MessageStream', () => {
     })
   })
 
+  it('leaves only Deny on a diff card whose preview did not load', async () => {
+    mockPreviewDiff.mockRejectedValue(new Error('agent_preview_not_ported'))
+    mockUseAgentOptional.mockReturnValue({
+      state: {
+        pendingApprovals: [
+          {
+            kind: 'tool_call_pending_approval',
+            conversationId: 'conversation-1',
+            toolCallId: 'tool-1',
+            name: 'vault_rename_note',
+            args: { id: 'note-1', title: 'Renamed' },
+            requiresDiff: true,
+            previewKind: 'fields'
+          }
+        ]
+      },
+      approveTool: mockApproveTool
+    })
+
+    render(
+      <MessageStream
+        messages={[
+          message({
+            id: 'tool-call-1',
+            role: 'tool_call',
+            toolCallId: 'tool-1',
+            content: {
+              role: 'tool_call',
+              data: {
+                tool: 'vault_rename_note',
+                args: { id: 'note-1', title: 'Renamed' },
+                status: 'pending'
+              }
+            }
+          })
+        ]}
+      />
+    )
+
+    expect(await screen.findByText('agent_preview_not_ported')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Always allow/i })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(mockApproveTool).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    expect(mockApproveTool).toHaveBeenCalledWith({
+      conversationId: 'conversation-1',
+      toolCallId: 'tool-1',
+      decision: { kind: 'deny' }
+    })
+  })
+
+  it('offers no accept on an in-page review pointer whose preview did not load', async () => {
+    mockPreviewDiff.mockRejectedValue(new Error('Note not found: note-1'))
+    mockUseAgentOptional.mockReturnValue({
+      state: {
+        pendingApprovals: [
+          {
+            kind: 'tool_call_pending_approval',
+            conversationId: 'conversation-1',
+            toolCallId: 'tool-1',
+            name: 'vault_update_note',
+            args: { id: 'note-1', mode: 'append', content_markdown: 'new' },
+            requiresDiff: true,
+            previewKind: 'body',
+            reviewTarget: { kind: 'note', id: 'note-1' }
+          }
+        ]
+      },
+      approveTool: mockApproveTool
+    })
+
+    render(
+      <MessageStream
+        messages={[
+          message({
+            id: 'tool-call-1',
+            role: 'tool_call',
+            toolCallId: 'tool-1',
+            content: {
+              role: 'tool_call',
+              data: {
+                tool: 'vault_update_note',
+                args: { id: 'note-1', mode: 'append', content_markdown: 'new' },
+                status: 'pending'
+              }
+            }
+          })
+        ]}
+      />
+    )
+
+    expect(await screen.findByText('Note not found: note-1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    expect(mockApproveTool).toHaveBeenCalledWith({
+      conversationId: 'conversation-1',
+      toolCallId: 'tool-1',
+      decision: { kind: 'deny' }
+    })
+  })
+
   it.each([
     ['create', 'vault_create_note', 'The agent wants to create Planning note.'],
     ['update', 'vault_update_note', 'The agent wants to update Planning note.'],
