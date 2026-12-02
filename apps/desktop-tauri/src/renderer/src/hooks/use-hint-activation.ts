@@ -7,8 +7,8 @@ export const useHintActivation = (): void => {
   // Actions only: the hint state object changes on every typed character, and
   // subscribing to it here would re-render the whole app shell and tear the
   // capture-phase window listener down and back up per keystroke. Active-ness is
-  // read from hintModeActiveRef, the same gate use-keyboard-shortcuts-base,
-  // use-chord-shortcuts and use-modifier-held already read at keypress time.
+  // read from hintModeActiveRef, the same gate use-keyboard-shortcuts-base, the
+  // command dispatcher and use-modifier-held already read at keypress time.
   const { activate, deactivate, typeChar, backspace } = useHintModeActions()
 
   useEffect(() => {

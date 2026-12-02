@@ -442,15 +442,10 @@ test.describe('Edge Cases', () => {
   })
 })
 
-// Both chords are fixme: ⌘K also opens the command palette, which takes the focus, and the chord
-// hook ignores a second key whose target is a text field, so ⌘K ⌘M and ⌘K ⌘= never run. The
-// same holds in Electron, whose cases skipped before reaching the chord (no DOM split menu).
-// defect: #5955
+// ⌘K outside a field waits for a chord key before it opens search (VS Code's model). Electron
+// opened search at once, so these chords never ran there (#5955).
 test.describe('Chord Shortcuts', () => {
-  test.fixme('toggle-maximize chord collapses then restores sibling panes', async ({
-    app,
-    page
-  }) => {
+  test('toggle-maximize chord collapses then restores sibling panes', async ({ app, page }) => {
     await splitTasksRight(app, page)
 
     await chord(page, 'm')
@@ -460,7 +455,7 @@ test.describe('Chord Shortcuts', () => {
     await expect(page.locator(SELECTORS.tabPane)).toHaveCount(2)
   })
 
-  test.fixme('reset-splits chord restores even ratios', async ({ app, page }) => {
+  test('reset-splits chord restores even ratios', async ({ app, page }) => {
     await splitTasksRight(app, page)
     const panes = page.locator(SELECTORS.tabPane)
     const widths = () =>
