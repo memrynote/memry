@@ -107,6 +107,10 @@ export const PAGE_ROUTES: readonly { path: string; Component: PageComponent }[] 
     Component: lazyPage(() => import('@/pages/WebClipper'), 'WebClipperFeaturePage')
   },
   { path: '/download', Component: lazyPage(() => import('@/pages/Download'), 'DownloadPage') },
+  {
+    path: '/download/thanks',
+    Component: lazyPage(() => import('@/pages/DownloadStarted'), 'DownloadStartedPage')
+  },
   { path: '/cli', Component: lazyPage(() => import('@/pages/Cli'), 'CliPage') },
   { path: '/use-cases', Component: lazyPage(() => import('@/pages/UseCases'), 'UseCasesPage') },
   { path: '/about', Component: lazyPage(() => import('@/pages/About'), 'AboutPage') },
