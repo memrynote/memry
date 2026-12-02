@@ -36,10 +36,10 @@ for four writes and no others:
 
 | Write                                | Entry point                                                                                                                                                                                                                                          | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| a journal day opened from a template | `seed_document` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:424`), called through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:250`) by `open_day_from_template` (`crates/memry-core/src/domain/journal_ops/seed.rs:112`) | seeds an **empty** body only. A body that holds anything is refused, because a second tree beside the first is the whole-fragment replace §12.5.0.1 forbids (`crates/memry-core/src/crdt/markdown_seed/mod.rs:421-423`, `:430-432`)                                                                                                                                                                                                                                                                                                                                                     |
+| a journal day opened from a template | `seed_document` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:443`), called through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:250`) by `open_day_from_template` (`crates/memry-core/src/domain/journal_ops/seed.rs:112`) | seeds an **empty** body only. A body that holds anything is refused, because a second tree beside the first is the whole-fragment replace §12.5.0.1 forbids (`crates/memry-core/src/crdt/markdown_seed/mod.rs:440-442`, `:449-451`)                                                                                                                                                                                                                                                                                                                                                     |
 | a note created from a template       | `seed_document`, through `seed_empty_body_in` (`crates/memry-core/src/domain/body_write.rs:250`), called by `create_note` in the note's create transaction (`crates/memry-core/src/domain/templates.rs:155`)                                         | seeds the new, empty body with the `{{title}}`-substituted content, the same bytes as the payload `content` and `seed_markdown`. The same empty-body rule as the journal row                                                                                                                                                                                                                                                                                                                                                                                                            |
-| a filed inbox article                | `append_markdown_in` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:444`), through `append_markdown` (`crates/memry-core/src/domain/body_write.rs:116`)                                                                                           | appends after whatever the body holds, under the article's link mention, as desktop's `generateNoteContent` does (`apps/desktop/src/main/inbox/filing.ts:427-431`)                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| text pasted into a block on iOS      | `plan` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:309`), through `BlockEdit::PasteMarkdown` (`crates/memry-core/src/crdt/body_edit/paste.rs:25`)                                                                                              | reads the text as desktop's converter reads a vault file, not as BlockNote's own paste of `text/plain` (`apps/desktop/src/renderer/src/components/note/content-area/table-cell-paste.ts:69-88`), which builds no callout, math block, toggle or embed (`crates/memry-core/src/crdt/markdown_seed/mod.rs:18-22`); each `\r\n` and `\r` reads as `\n` (`:309-310`). The blocks go in at the caret: below the text before it, above the text after it, which moves to a block of the target's type, and in place of an empty block (`crates/memry-core/src/crdt/body_edit/paste.rs:50-60`) |
+| a filed inbox article                | `append_markdown_in` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:463`), through `append_markdown` (`crates/memry-core/src/domain/body_write.rs:116`)                                                                                           | appends after whatever the body holds, under the article's link mention, as desktop's `generateNoteContent` does (`apps/desktop/src/main/inbox/filing.ts:427-431`)                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| text pasted into a block on iOS      | `plan` (`crates/memry-core/src/crdt/markdown_seed/mod.rs:327`), through `BlockEdit::PasteMarkdown` (`crates/memry-core/src/crdt/body_edit/paste.rs:25`)                                                                                              | reads the text as desktop's converter reads a vault file, not as BlockNote's own paste of `text/plain` (`apps/desktop/src/renderer/src/components/note/content-area/table-cell-paste.ts:69-88`), which builds no callout, math block, toggle or embed (`crates/memry-core/src/crdt/markdown_seed/mod.rs:18-22`); each `\r\n` and `\r` reads as `\n` (`:327-328`). The blocks go in at the caret: below the text before it, above the text after it, which moves to a block of the target's type, and in place of an empty block (`crates/memry-core/src/crdt/body_edit/paste.rs:50-60`) |
 
 **The seeded document MUST be the one desktop builds from the same bytes.** Each stage of
 desktop's conversion is ported with its quirks, and
@@ -51,26 +51,55 @@ heading, or inline in a table cell), the YouTube, bookmark, whiteboard and file 
 callouts, `$$` math blocks, quotes of more than one paragraph or heading, Memry's
 `<details data-memry-toggle>` toggles, inline bold, italic, strike, code and links, the
 `((date:…))` and `((mention:…))` tokens of an unstyled run as their nodes (§12.1.1.1,
-§12.1.1.2), and raw HTML the editor has no node for, as text (`:24-42`). A block colour marker
-(`<!-- colors:{…} -->` holding only string `textColor` and `backgroundColor` values) or an
-alignment marker (`<!-- align:center|right|justify -->`) on a line of its own, outside a fence,
-sets those props on the next block written, a claimed callout, quote or math block included, and
-leaves no text. A block type that declares no such prop drops it, a file, YouTube, bookmark or
-whiteboard marker line drops the markers above it, and so does the end of the text. Under a
-marker the next line is read at a paragraph start (`packages/shared/src/block-colors.ts:13`,
-`packages/shared/src/block-markers.ts:30`, `:305`;
-`packages/editor-schema/src/note-markdown.ts:278`, `:297`, `:373`, `:383`;
-`crates/memry-core/src/crdt/markdown_seed/sidecars.rs:51`,
-`crates/memry-core/src/crdt/markdown_seed/markers.rs:44`, `:69`, `:152`). The table colour,
-alignment and layout markers and the link-card marker are not built: they stay lines of their
-block. A construct outside the built set keeps its source lines as literal text, one paragraph
-per non-blank line, and a marker above a run kept that way stays a literal line above it. A
-construct that changes how desktop reads the whole text, such as CriticMarkup,
+§12.1.1.2), and raw HTML the editor has no node for, as text (`:24-48`).
+
+**Marker lines.** Desktop writes a block's settings as whole comment lines above it, and the
+seed reads each one as desktop's converter does: it leaves no text and patches the next block
+written, a claimed callout, quote or math block included
+(`packages/shared/src/block-markers.ts:305`;
+`packages/editor-schema/src/note-markdown.ts:278`, `:373`;
+`crates/memry-core/src/crdt/markdown_seed/sidecars.rs:65`, `:75`,
+`crates/memry-core/src/crdt/markdown_seed/markers.rs:46`, `:156`).
+
+- `<!-- colors:{…} -->` sets the block's `textColor` and `backgroundColor`, and
+  `<!-- align:center|right|justify -->` its `textAlignment`. A block type that declares no such
+  prop drops it (`packages/shared/src/block-colors.ts:13`,
+  `packages/shared/src/block-markers.ts:30`;
+  `crates/memry-core/src/crdt/markdown_seed/sidecars.rs:99`).
+- `<!-- table-colors:{…} -->`, `<!-- table-align:{…} -->` and `<!-- table-layout:{…} -->` set the
+  cells of the table after them, keyed `"<row>:<cell>"`; a key naming a missing cell is skipped,
+  a column width is `colwidth` on every cell of its column, and on a block that is no table they
+  change nothing (`packages/shared/src/block-colors.ts:159`,
+  `packages/shared/src/block-markers.ts:113`, `:207`;
+  `crates/memry-core/src/crdt/markdown_seed/table_sidecars.rs:33`, `:69`).
+- The last non-blank line before a toggle, when it is a colour marker, is the toggle's colours;
+  an alignment marker there is dropped (`packages/editor-schema/src/blocks/markdown.ts:850`,
+  `packages/editor-schema/src/note-markdown.ts:209`;
+  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:81`).
+- `<!-- link-card:{…} -->` directly before a paragraph that is one `[[link]]`, after other
+  whole-line comments or none, makes that paragraph a `wikiLink` node with the card's display;
+  a link-card line anywhere else is an `htmlComment` node
+  (`packages/shared/src/html-comments.ts:129`, `:141`,
+  `packages/shared/src/link-card-marker.ts:106`, `:134`;
+  `crates/memry-core/src/crdt/markdown_seed/link_cards.rs:112`, `:130`, `:248`).
+- A marker line inside a code fence is read as a marker, because desktop's check is not
+  fence-guarded: it ends the code block there (`packages/editor-schema/src/note-markdown.ts:369`;
+  `crates/memry-core/src/crdt/markdown_seed/markers.rs:46`).
+- A file, YouTube, bookmark or whiteboard marker line drops the markers above it, and so does
+  the end of the text. Under a marker the next line is read at a paragraph start
+  (`packages/editor-schema/src/note-markdown.ts:297`, `:383`).
+- A marker whose value this port cannot decide (a colour that is not a string, a key or a
+  setting desktop spreads without checking) stays a line of its block, so the block falls back.
+  A marker above a run kept as literal text stays a literal line above it.
+
+A construct outside the built set keeps its source lines as literal text, one paragraph per
+non-blank line. A construct that changes how desktop reads the whole text, such as CriticMarkup,
 a link reference definition or a column region, sends every line there. A fallback drops no
-text (`:44-54`). A built table keeps every cell, as desktop's converter does: a `|` inside a code
+text (`crates/memry-core/src/crdt/markdown_seed/mod.rs:50-61`). A built table keeps every cell, as desktop's converter does: a `|` inside a code
 span splits no cell, and a body row wider than the header row widens the table, the header and the
 shorter rows padded with empty cells. A header row spelled like a delimiter row (`| --- |`) widens
-like any other (`:56-61`, `crates/memry-core/src/crdt/markdown_seed/table.rs:22-38`;
+like any other (`crates/memry-core/src/crdt/markdown_seed/mod.rs:63-68`,
+`crates/memry-core/src/crdt/markdown_seed/table.rs:22-38`;
 `packages/editor-schema/src/inline/cell-code-spans.ts:178-197`,
 `packages/editor-schema/src/table-width.ts:82-91`, `:119-142`). A callout or a structured quote is
 claimed as desktop claims it: when serializing its parsed body gives back its bytes, or when
@@ -147,7 +176,7 @@ takes the tilde fence as it takes any other.
   The core walks the text the same way and masks each `%%` comment to one word, then turns the
   word into a node once the blocks exist, in the block's marks, and back into its bytes inside a
   code span, a link label and a code block, and in a prop
-  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:106`, `:333`;
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:122`, `:358`;
   `crates/memry-core/src/crdt/markdown_seed/comment_nodes.rs:88`;
   `packages/editor-schema/src/parse-markdown.ts:241`, `:313`, `:323`). A `%%` that never closes,
   or sits in code, is text. The scan reads a code span within one line and BlockNote pairs the
@@ -180,7 +209,7 @@ takes the tilde fence as it takes any other.
   later lines are left out: whether a fence under one leaves the item depends on the item's
   content indent. The comment walk and the search for a comment's close share that test
   (`packages/shared/src/markdown-code.ts:149`, `:176`, `:324`, `:508`;
-  `crates/memry-core/src/crdt/markdown_seed/comments.rs:152`, `:368`, `:375`;
+  `crates/memry-core/src/crdt/markdown_seed/comments.rs:172`, `:393`, `:400`;
   `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:93`;
   `crates/memry-core/src/crdt/markdown_seed/comment_closes.rs:42`, `:89`). A span crosses lines within its paragraph or its
   quote, and stops at a heading, a list item's first line, a table row and any line that starts
@@ -237,14 +266,16 @@ takes the tilde fence as it takes any other.
   `crates/memry-core/src/crdt/markdown_seed/inline.rs:188`, `:285`). Seed, write, seed builds the
   document the first seed built, and the second write the bytes of the first
   (`apps/desktop/src/main/sync/writeback-fixed-point.test.ts`).
-- **A `<!--` comment is not built.** It keeps the block-level fallback above, and a `<!--`
-  comment that spans lines sends every line to it, because desktop reads the lines around it
-  as one word (`crates/memry-core/src/crdt/markdown_seed/comments.rs:310`).
+- **A `<!--` comment is not built, but for a link-card line.** A link-card line that is no
+  marker is an `htmlComment` node (marker lines, above). Any other `<!--` comment keeps the
+  block-level fallback above, and a `<!--` comment that spans lines sends every line to it,
+  because desktop reads the lines around it as one word
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:108`, `:335`).
   The one place a `<!--` comment is built is the `<summary>` line of a `<details>` block that is no
   toggle: desktop has masked it to a word by then, so it is a node among the line's text, and the
   core turns each closed one outside a code span into the same token before it hides the line's `<`
-  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:281`,
-  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:235`).
+  (`crates/memry-core/src/crdt/markdown_seed/comments.rs:305`,
+  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:252`).
 - **A mask's word never reaches a document.** The read path hides a construct behind a word drawn
   once per process (`MEMRYCMT…X`, `MEMRYHBK…;`, a code span's blanks, a `<details>` tag, a spaced
   address, a raw-HTML tag, a `((mention:…))` token) and swaps it back in every string a block carries: a run's
@@ -287,11 +318,11 @@ takes the tilde fence as it takes any other.
   `crates/memry-core/src/crdt/markdown_seed/runs.rs:355`). Once the blocks exist, each token in
   a run with no mark, of any block but a code block or a diagram, table cells and children
   included, becomes the node `inline_tokens` decides
-  (`crates/memry-core/src/crdt/markdown_seed/mod.rs:344`,
+  (`crates/memry-core/src/crdt/markdown_seed/mod.rs:362`,
   `crates/memry-core/src/crdt/markdown_seed/mentions.rs:185-198`,
   `crates/memry-core/src/crdt/inline_tokens/mod.rs:161`). That includes the literal paragraphs
   a block's fallback keeps. A fallback of the whole text returns before the promotion, so its
-  tokens stay text (`crates/memry-core/src/crdt/markdown_seed/mod.rs:332-342`). A token the core
+  tokens stay text (`crates/memry-core/src/crdt/markdown_seed/mod.rs:350-360`). A token the core
   cannot decide keeps its block's lines as literal text, reported as "mention or date token this
   port cannot decide" (`crates/memry-core/src/crdt/markdown_seed/prepare.rs:181-182`,
   `crates/memry-core/src/crdt/markdown_seed/mentions.rs:177`): a link whose host the core's URL
@@ -367,7 +398,7 @@ takes the tilde fence as it takes any other.
   `packages/editor-schema/src/note-markdown.ts:302`, `packages/editor-schema/src/blocks/markdown.ts:580`,
   `packages/editor-schema/src/blocks/quote.ts:105`;
   `crates/memry-core/src/crdt/markdown_seed/block_starts.rs:66`, `:159`,
-  `crates/memry-core/src/crdt/markdown_seed/markers.rs:58`,
+  `crates/memry-core/src/crdt/markdown_seed/markers.rs:60`,
   `crates/memry-core/src/crdt/markdown_seed/claims.rs:273`, `:385`).
 - **An image that would be a marker line is that block, and an unreadable file marker is a
   comment.** After each unclaimed run of lines is parsed, an image block whose caption is empty
@@ -379,7 +410,7 @@ takes the tilde fence as it takes any other.
   address it cannot judge keeps the run literal
   (`packages/editor-schema/src/note-markdown.ts:275`, `:389`, `:494`;
   `crates/memry-core/src/crdt/markdown_seed/media.rs:145`, `:157`,
-  `crates/memry-core/src/crdt/markdown_seed/markers.rs:38`, `:181`).
+  `crates/memry-core/src/crdt/markdown_seed/markers.rs:38`, `:192`).
 - **Raw HTML the editor has no node for is text.** A lossless parse hides each such tag from
   the markdown parser, which would drop it or split its paragraph, and writes it back as the
   characters it was written with. Hidden are `<kbd>`, `<sup>`, `<mark>`, `<div>`, `<p>`,
@@ -504,8 +535,8 @@ takes the tilde fence as it takes any other.
   `packages/editor-schema/src/blocks/markdown.ts:707`, `:764`, `:778`,
   `packages/editor-schema/src/blocks/quote.ts:126`,
   `packages/editor-schema/src/parse-markdown.ts:416`;
-  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:250`,
-  `crates/memry-core/tests/markdown_seed_vectors.rs:55-67`,
+  `crates/memry-core/src/crdt/markdown_seed/toggles.rs:267`,
+  `crates/memry-core/tests/markdown_seed_vectors.rs:55-75`,
   `crates/memry-core/tests/markdown_seed_details_lines.rs`,
   `apps/desktop/src/main/sync/details-line-roundtrip.test.ts`).
 - **A block nesting marker, or a run indented under a list item, keeps the whole source

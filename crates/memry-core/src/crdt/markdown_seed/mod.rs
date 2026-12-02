@@ -48,13 +48,13 @@
 //! keeps them ([`raw_html`]).
 //!
 //! **Fallback**: a construct outside that set (a tag the editor handles, such as
-//! `<b>` or `<a>`, other `<!--` comments and marker lines, an image in a list or a quote, a video beside
-//! text, a token whose node this port cannot decide, a task block or
-//! plain-checkbox marker, a quote or callout holding a
-//! list or a nested quote, a callout of a user-defined type or with a body
-//! this port cannot serialize back) keeps its block's source lines as literal
-//! text, one paragraph per non-blank line, and is reported in
-//! [`SeedPlan::fallbacks`]. A construct that changes how desktop reads the
+//! `<b>` or `<a>`, other `<!--` comments, a marker line whose value this port
+//! cannot decide, an image in a list or a quote, a video beside text, a token
+//! whose node this port cannot decide, a task block or plain-checkbox marker, a
+//! quote or callout holding a list or a nested quote, a callout of a
+//! user-defined type or with a body this port cannot serialize back) keeps its
+//! block's source lines as literal text, one paragraph per non-blank line, and
+//! is reported in [`SeedPlan::fallbacks`]. A construct that changes how desktop reads the
 //! whole text (CriticMarkup, a link reference definition, column regions, a
 //! colour marker above a toggle that is not one the seed reads) sends every
 //! line there. A fallback drops no text; the
