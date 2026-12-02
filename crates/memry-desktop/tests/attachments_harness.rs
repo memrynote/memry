@@ -15,7 +15,7 @@
 //!
 //! A peer's replacement of a file note's bytes: `attachments_harness/replace.rs`. A file note
 //! pulled on a fresh desktop vault: `attachments_harness/fresh.rs`. The progress a transfer tells
-//! the renderer: `attachments_harness/progress.rs`.
+//! the renderer: `attachments_harness/progress.rs`. A landed download's text: [`file_text`].
 //! [`landing`] holds a file note's download on [`Wire::hold`] while a pull replaces the file;
 //! [`upload_record`] holds its upload there while the file changes or a pull replaces it.
 //! [`own_upload`]: a file note names its own upload, and an edit of a pulled one reaches the other
@@ -27,6 +27,10 @@
 mod device_key;
 #[path = "attachments_harness/events.rs"]
 mod events;
+#[path = "attachments_harness/file_text.rs"]
+mod file_text;
+#[path = "file_text_env.rs"]
+mod file_text_env;
 #[path = "attachments_harness/fresh.rs"]
 mod fresh;
 #[path = "harness_server/mod.rs"]
