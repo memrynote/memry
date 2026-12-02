@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -167,10 +170,16 @@ function cli(...args) {
   return { status: result.status, output: result.stdout + result.stderr }
 }
 
-function snapshotOf(app, { root, vault, profile, appData }) {
+/**
+ * The app process a snapshot waits for: a name no process on the host has, since other sessions
+ * on a shared host run MemryNote builds.
+ */
+const NO_APP = `mca${process.pid}`
+
+function snapshotArgs(app, { root, vault, profile, appData }, notes = NOTES, appProcess = NO_APP) {
+  const tauri = app === 'tauri' ? ['--app-data', appData] : []
   const out = path.join(root, `${app}.json`)
-  const extra = app === 'tauri' ? ['--app-data', appData] : []
-  const result = cli(
+  return [
     'snapshot',
     '--app',
     app,
@@ -179,13 +188,35 @@ function snapshotOf(app, { root, vault, profile, appData }) {
     '--electron-profile',
     profile,
     '--notes',
-    NOTES.join(','),
+    notes.join(','),
     '--out',
     out,
-    ...extra
-  )
+    '--process',
+    appProcess,
+    ...tauri
+  ]
+}
+
+function snapshotOf(app, env) {
+  const result = cli(...snapshotArgs(app, env))
   assert.equal(result.status, 0, result.output)
-  return out
+  return path.join(env.root, `${app}.json`)
+}
+
+/** Whatever a snapshot left beside the profile: its scratch copies hold vault data. */
+const scratchLeft = ({ root }) => readdirSync(root).filter((name) => name.startsWith('.memry-'))
+
+/**
+ * A running process named like the app: node started through a symlink of that name, which names
+ * the process on macOS and Linux (a copied system binary is killed on macOS).
+ */
+async function fakeApp(root) {
+  const name = `mcr${process.pid}`
+  const binary = path.join(root, name)
+  symlinkSync(process.execPath, binary)
+  const child = spawn(binary, ['-e', 'setInterval(() => {}, 1 << 30)'], { stdio: 'ignore' })
+  await once(child, 'spawn')
+  return { name, child }
 }
 
 /** Every file of the profile with its bytes, read independently of the script's tree hash. */
@@ -213,6 +244,7 @@ describe('check-continuity', () => {
 
       const result = cli('compare', before, snapshotOf('tauri', env))
       assert.equal(result.status, 0, result.output)
+      assert.deepEqual(scratchLeft(env), [])
       assert.doesNotMatch(result.output, /FAIL/)
       assert.match(result.output, /ok {3}notes count: 3 -> 3/)
       assert.match(result.output, /ok {3}tasks count: 2 -> 2/)
@@ -269,14 +301,38 @@ describe('check-continuity', () => {
 
   it('refuses a chosen note without Yjs state and a wrong number of notes', async () => {
     const env = await fixture()
-    const args = ['snapshot', '--app', 'tauri', '--vault', env.vault]
-    const rest = ['--electron-profile', env.profile, '--app-data', env.appData]
-    const out = ['--out', path.join(env.root, 'x.json')]
-    const missing = cli(...args, ...rest, '--notes', 'note-a,note-b,note-x', ...out)
+    const missing = cli(...snapshotArgs('tauri', env, ['note-a', 'note-b', 'note-x']))
     assert.notEqual(missing.status, 0)
     assert.match(missing.output, /note note-x has no Yjs state/)
-    const two = cli(...args, ...rest, '--notes', 'note-a,note-b', ...out)
+    assert.deepEqual(scratchLeft(env), [], 'a failed snapshot left its copies')
+    const two = cli(...snapshotArgs('tauri', env, ['note-a', 'note-b']))
     assert.notEqual(two.status, 0)
     assert.match(two.output, /three distinct note ids, got 2/)
+  })
+
+  it('refuses to read while the app runs, and with --wait-exit reads once it quits', async () => {
+    const env = await fixture()
+    const app = await fakeApp(env.root)
+    try {
+      const refused = cli(...snapshotArgs('electron', env, NOTES, app.name))
+      assert.notEqual(refused.status, 0)
+      assert.match(
+        refused.output,
+        new RegExp(`${app.name} is running: quit it before the snapshot`)
+      )
+
+      const waiting = spawn(process.execPath, [
+        script,
+        ...snapshotArgs('electron', env, NOTES, app.name),
+        '--wait-exit'
+      ])
+      const exited = once(waiting, 'exit')
+      app.child.kill()
+      const [status] = await exited
+      assert.equal(status, 0)
+      assert.ok(existsSync(path.join(env.root, 'electron.json')))
+    } finally {
+      app.child.kill()
+    }
   })
 })
