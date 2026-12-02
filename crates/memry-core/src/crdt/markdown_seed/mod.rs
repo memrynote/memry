@@ -34,9 +34,11 @@
 //! or `((mention:…))` token in an unstyled run becomes its `dateMention` or
 //! `linkMention` node, as desktop's seed promotes it (§12.1.1.1, [`mentions`]).
 //! A colour or alignment marker line above a block (`<!-- colors:{…} -->`,
-//! `<!-- align:… -->`) is that block's props ([`sidecars`]), and a table's
-//! cell colour, cell alignment and column width markers are its cells'
-//! ([`table_sidecars`]).
+//! `<!-- align:… -->`) is that block's props ([`sidecars`]), a table's cell
+//! colour, cell alignment and column width markers are its cells'
+//! ([`table_sidecars`]), a colour marker above a toggle is the toggle's
+//! ([`toggles`]), and a marker line inside a code fence is read as a marker,
+//! as desktop reads it.
 //! Wiki links, tags and `{{…}}` tokens stay plain text, which is what
 //! desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
@@ -52,7 +54,8 @@
 //! text, one paragraph per non-blank line, and is reported in
 //! [`SeedPlan::fallbacks`]. A construct that changes how desktop reads the
 //! whole text (CriticMarkup, a link reference definition, column regions, a
-//! coloured toggle) sends every line there. A fallback drops no text; the
+//! colour marker above a toggle that is not one the seed reads) sends every
+//! line there. A fallback drops no text; the
 //! document then differs from desktop's in those blocks only.
 //!
 //! **A table keeps every cell, as desktop's does.** A `|` inside a code span
@@ -376,6 +379,7 @@ fn parse_masked(
                 summary,
                 body,
                 open,
+                style,
             } => {
                 // `parseToggleSegment`: the summary's first block's content.
                 let mut parsed = Vec::new();
@@ -400,7 +404,7 @@ fn parse_masked(
                     kind: SeedKind::Toggle { open },
                     content: first.map(|block| block.content).unwrap_or_default(),
                     children,
-                    style: SeedStyle::default(),
+                    style,
                 });
             }
             toggles::Segment::Gap(count) => {

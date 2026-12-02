@@ -52,7 +52,7 @@ fn without_block_ids(canonical: &str) -> String {
 /// which the core does not build). A
 /// fallback is lossless (every line stays text), so each must fall back, and
 /// the run it keeps literal is checked below.
-const KEPT_LITERAL: [&str; 11] = [
+const KEPT_LITERAL: [&str; 14] = [
     "comment: %% in a callout body and a quote",
     "callout: a body holding a table",
     "quote: a run opening on a table",
@@ -64,6 +64,14 @@ const KEPT_LITERAL: [&str; 11] = [
     "list item child: a structured quote",
     "list item child: a numbered item's callout",
     "writer: a code span with an underscore before touching runs",
+    // Desktop pops the colour marker above a toggle whether or not its JSON
+    // reads, and spreads any value into the props; the core builds only
+    // string `textColor` and `backgroundColor` values.
+    "toggle colour: a colour marker that is not JSON above a toggle",
+    "toggle colour: a colour marker with a non-string value above a toggle",
+    // An unclosed fence makes the toggle's lines code, and the raw `<details>`
+    // tag in it is HTML the core does not decide.
+    "fence marker: a marker line inside a fence that never closes, then a toggle",
 ];
 
 #[test]

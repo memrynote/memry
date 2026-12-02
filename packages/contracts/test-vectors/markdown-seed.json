@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 256
+    "caseCount": 289
   },
   "cases": [
     {
@@ -1547,6 +1547,204 @@
       "pins": "a blank header row builds no header, so row 0 is the first body row",
       "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"}} -->\n|  |  |\n| --- | --- |\n| c | d |",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "toggle colour: a text colour above a toggle",
+      "pins": "the marker is no paragraph text: the toggle takes the text colour",
+      "markdown": "intro\n<!-- colors:{\"textColor\":\"red\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"intro\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"red\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "toggle colour: a background colour above a toggle",
+      "pins": "a marker at the start of the text sets the background of the toggle under it",
+      "markdown": "<!-- colors:{\"backgroundColor\":\"blue\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"blue\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: both colours above an open toggle",
+      "pins": "the colours and `open` are the toggle props together",
+      "markdown": "<!-- colors:{\"textColor\":\"red\",\"backgroundColor\":\"blue\"} -->\n<details data-memry-toggle open>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"blue\" open=true textAlignment=\"left\" textColor=\"red\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a coloured toggle inside a coloured toggle",
+      "pins": "each toggle takes the marker above its own opening line, in the body too",
+      "markdown": "<!-- colors:{\"textColor\":\"green\"} -->\n<details data-memry-toggle open>\n<summary>Outer</summary>\n\nlead\n\n<!-- colors:{\"backgroundColor\":\"gray\"} -->\n<details data-memry-toggle>\n<summary>Inner</summary>\n\ndeep\n\n</details>\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=true textAlignment=\"left\" textColor=\"green\"\n3 text \"Outer\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"lead\"\n3 element blockContainer\n4 element toggleListItem backgroundColor=\"gray\" open=false textAlignment=\"left\" textColor=\"default\"\n5 text \"Inner\"\n4 element blockGroup\n5 element blockContainer\n6 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n7 text \"deep\""
+    },
+    {
+      "name": "toggle colour: blank lines between the marker and the toggle",
+      "pins": "the marker is popped across the blanks, which stay the gap before the toggle",
+      "markdown": "before\n\n<!-- colors:{\"textColor\":\"red\"} -->\n\n\n\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"before\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"red\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a marker above each of two toggles",
+      "pins": "two toggles, each with its own colour",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>\n<!-- colors:{\"textColor\":\"blue\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"red\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"blue\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: stacked markers above a toggle",
+      "pins": "only the marker nearest the toggle is popped, and the one above it is a pending marker with no block after it",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- colors:{\"textColor\":\"blue\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"blue\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: an empty colour object above a toggle",
+      "pins": "a marker that sets nothing is still popped",
+      "markdown": "<!-- colors:{} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: an alignment marker above a toggle",
+      "pins": "only a colour marker is popped, so the alignment marker has no block after it and is dropped",
+      "markdown": "<!-- align:center -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a colour above an alignment marker above a toggle",
+      "pins": "the nearest line is the alignment marker, so nothing is popped and both markers are dropped",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- align:center -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a coloured toggle after a coloured paragraph",
+      "pins": "the paragraph and the toggle each take their own marker",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\npara\n\n<!-- colors:{\"textColor\":\"blue\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"para\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"blue\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "fence marker: a colour marker line inside a code fence",
+      "pins": "a marker line inside a fence is read as a marker, not as code",
+      "markdown": "```\n<!-- colors:{\"textColor\":\"red\"} -->\ncode\n```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: an alignment marker line inside a code fence",
+      "pins": "an alignment marker line inside a fence is read as a marker, not as code",
+      "markdown": "```\n<!-- align:center -->\ncode\n```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"center\" textColor=\"default\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: a colour marker line as the only fence line",
+      "pins": "a marker line last in a fence",
+      "markdown": "```js\ncode\n<!-- colors:{\"backgroundColor\":\"blue\"} -->\n```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"js\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: blank lines and an alignment marker inside a fence",
+      "pins": "a marker line between blank lines in a fence: the fence splits at it, and the marker sets the block after it",
+      "markdown": "```\na\n\n<!-- align:right -->\n\nb\n```\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"after\""
+    },
+    {
+      "name": "fence marker: a colour marker line and a heading inside a tilde fence",
+      "pins": "a tilde fence read the same way, with a heading line under the marker",
+      "markdown": "~~~\n<!-- colors:{\"textColor\":\"red\"} -->\n# h\n~~~\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"red\"\n3 text \"h\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: a marker line directly after a list item and as the last fence line",
+      "pins": "a marker line whose fence closes right after it",
+      "markdown": "- a\n```\n<!-- colors:{\"textColor\":\"red\"} -->\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: two marker lines stacked inside a fence",
+      "pins": "both markers set the block after them, as outside a fence",
+      "markdown": "```\n<!-- colors:{\"textColor\":\"red\"} -->\n<!-- align:center -->\ncode\n```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"center\" textColor=\"red\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\nafter\""
+    },
+    {
+      "name": "fence marker: a marker line last in a fence that never closes",
+      "pins": "a marker with no block after it is dropped",
+      "markdown": "```\ncode\n<!-- align:center -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"code\""
+    },
+    {
+      "name": "fence marker: two blank lines and a marker line inside a fence",
+      "pins": "the lines above a marker line in a fence end in blank lines, which the fence keeps but for the newline that ends the text",
+      "markdown": "```\na\n\n\n<!-- colors:{\"textColor\":\"red\"} -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: three blank lines and a marker line inside a fence",
+      "pins": "the newlines that end the lines above the marker are all dropped, however many",
+      "markdown": "```\na\n\n\n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a spaces-only line and a marker line inside a fence",
+      "pins": "a spaces-only line stays in the code: only newlines are dropped at the end",
+      "markdown": "```\na\n  \n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\\n  \"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a tab line, a blank line and a marker line inside a fence",
+      "pins": "a tab-only line stays, and the blank line after it goes",
+      "markdown": "```\na\n\t\n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a\\n\\t\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: only blank lines then a marker line inside a fence",
+      "pins": "a fence holding only blank lines above the marker is an empty code block",
+      "markdown": "```\n\n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: trailing spaces and a blank line above a marker line inside a fence",
+      "pins": "trailing spaces on the last code line stay",
+      "markdown": "```\na  \n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"a  \"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a blank line above a marker line inside an indented fence",
+      "pins": "an indented fence opener, a blank line, then a marker line",
+      "markdown": "   ```\n   a\n\n<!-- align:right -->\nb\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"   a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a blank line above a marker line inside a tilde fence with a language",
+      "pins": "a tilde fence with a language, a blank line, then a marker line",
+      "markdown": "~~~ts\nlet a\n\n<!-- align:right -->\nb\n~~~",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"ts\"\n3 text \"let a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"right\" textColor=\"default\"\n3 text \"b\"\n1 element blockContainer\n2 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a marker line inside a fence under a list item",
+      "pins": "a marker line inside a fence indented under a list item",
+      "markdown": "- a\n  ```\n  <!-- colors:{\"textColor\":\"red\"} -->\n  code\n  ```\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n2 element blockGroup\n3 element blockContainer\n4 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"code\"\n3 element hardBreak\n3 text \"```\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "toggle colour: a colour marker that is not JSON above a toggle",
+      "pins": "a marker the regex takes and JSON does not is popped and its colours dropped, which the seed keeps as literal text",
+      "markdown": "<!-- colors:{nope} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "toggle colour: a colour marker with a non-string value above a toggle",
+      "pins": "a colour that is no string is spread into the props, which the seed keeps as literal text",
+      "markdown": "<!-- colors:{\"textColor\":5} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=5\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "fence marker: a marker line inside a fence in a toggle body",
+      "pins": "a marker line inside a fence in a toggle body",
+      "markdown": "<details data-memry-toggle>\n<summary>More</summary>\n\n```\n<!-- colors:{\"textColor\":\"red\"} -->\ncode\n```\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element codeBlock language=\"\"\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n5 text \"code\"\n3 element blockContainer\n4 element codeBlock language=\"\""
+    },
+    {
+      "name": "fence marker: a marker line inside a fence before a toggle",
+      "pins": "a fence closes before the toggle, so the marker in it is not the line above the toggle",
+      "markdown": "```\n<!-- colors:{\"textColor\":\"red\"} -->\ncode\n```\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"code\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element toggleListItem backgroundColor=\"default\" open=false textAlignment=\"left\" textColor=\"default\"\n3 text \"More\"\n2 element blockGroup\n3 element blockContainer\n4 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n5 text \"body\""
+    },
+    {
+      "name": "fence marker: a marker line inside a fence that never closes, then a toggle",
+      "pins": "a toggle inside an open fence is code, with a marker line above it",
+      "markdown": "```\n<!-- colors:{\"textColor\":\"red\"} -->\n<details data-memry-toggle>\n<summary>More</summary>\n\nbody\n\n</details>",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 text \"<details data-memry-toggle>\"\n3 element hardBreak\n3 text \"<summary>More</summary>\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"body\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"</details>\""
     }
   ]
 }
