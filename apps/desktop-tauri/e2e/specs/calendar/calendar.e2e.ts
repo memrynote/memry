@@ -2,10 +2,13 @@
 // `tests/e2e/calendar.e2e.ts` (Step 29, #3546). `e2e_seed_calendar_projection` seeds today with
 // a due task, a journal reminder, a snoozed capture and an imported Google event, the four kinds
 // the projection merges; the views, the event editor and the journal day panel read them back.
-// Once 11:00 or 15:30 has passed, the reminder and the snooze land 10 minutes from now instead,
-// later the same day, since both owners refuse a past time (`calendar_seed::ahead`).
+// Once 11:00 or 15:30 is less than 10 minutes away, the reminder and the snooze land 10 minutes
+// from now instead, capped at 23:59 of the day, since both owners refuse a past time
+// (`calendar_seed::ahead`).
 import type { Page } from '../../harness/pw-compat/page'
 import { ensureDayPanelOpen, waitForAppReady } from '../../harness/app-helpers'
+import { TEST_TIMEOUT_MS } from '../../harness/budgets'
+import { waitForRoomInDay } from '../../harness/day-room'
 import { invokeTest } from '../../harness/invoke-test'
 import { vaultOpen } from '../../harness/notes'
 import { expect, test as base } from '../../harness/test'
@@ -50,7 +53,19 @@ const test = base.extend<{ page: Page }>({
   }
 })
 
+/**
+ * A case runs at most `TEST_TIMEOUT_MS` after this hook, and a seeded reminder or snooze lands
+ * no earlier than the sooner of 23:59 and 10 minutes after the seed. With this much of the day left, the case
+ * ends before 23:58: nothing it seeded fires or resurfaces, and midnight never moves the views
+ * off the seeded day. With less left, the case starts after midnight.
+ */
+const DAY_ROOM_MS = TEST_TIMEOUT_MS + 2 * 60_000
+
 test.describe('Calendar milestone e2e', () => {
+  test.beforeEach(async function (this: Mocha.Context) {
+    await waitForRoomInDay(DAY_ROOM_MS, (ms) => this.timeout(ms))
+  })
+
   test('opens the Calendar workspace, switches views, renders projected items, and creates/edits a Memry event', async ({
     page
   }) => {
