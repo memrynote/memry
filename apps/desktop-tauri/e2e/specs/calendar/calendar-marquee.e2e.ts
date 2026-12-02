@@ -71,7 +71,7 @@ async function installDiag(page: Page): Promise<void> {
     const log: string[] = []
     w.__calDiag = log
     const desc = (el: EventTarget | null): string => {
-      if (!(el instanceof Element)) return String(el)
+      if (!(el instanceof Element)) return 'non-element'
       const id = el.getAttribute('data-testid') ?? ''
       const dis = el instanceof HTMLButtonElement ? ` disabled=${el.disabled}` : ''
       return `${el.tagName}#${id}.${(el.textContent ?? '').slice(0, 20)}${dis}`
