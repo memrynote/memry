@@ -34,8 +34,7 @@ pub use attachments::{
     ImportAssetRelease, ImportAttachmentFile, ImportAttachmentUpload, ImportDownloadFailure,
 };
 pub use crdt::{
-    DocumentState, ImportBodyPush, ImportBodySync, ImportBodyVersion, ImportDocument,
-    ImportFileHash, document_state,
+    DocumentState, ImportBodyPush, ImportBodySync, ImportDocument, ImportFileHash, document_state,
 };
 #[cfg(feature = "vec")]
 pub use embeddings::{DerivedTable, ImportEmbeddedNote};

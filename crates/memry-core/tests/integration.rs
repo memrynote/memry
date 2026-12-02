@@ -583,6 +583,8 @@ mod roundtrip_acceptance;
 mod scratch_dirs;
 #[path = "search_body_cache.rs"]
 mod search_body_cache;
+#[path = "search_task_writes.rs"]
+mod search_task_writes;
 #[path = "session_refresh_errors.rs"]
 mod session_refresh_errors;
 #[path = "snapshot_embeds.rs"]
