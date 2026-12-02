@@ -11,8 +11,10 @@ use super::create::NewNoteFile;
 use super::error::NotesError;
 use crate::vault::file_types::FileType;
 
-/// `NoteCreateSchema`: `title` is at most 200 UTF-16 units.
+/// `NoteCreateSchema`: `title` is at most 200 UTF-16 units, `tags` at most 50 of at most 50.
 const MAX_TITLE_UNITS: usize = 200;
+const MAX_TAGS: usize = 50;
+const MAX_TAG_UNITS: usize = 50;
 
 /// `NoteCreateSchema`.
 #[derive(Debug, Clone, Default, Deserialize, specta::Type)]
@@ -41,20 +43,25 @@ pub struct NoteCreateInput {
 }
 
 impl NoteCreateInput {
-    /// The note `notes:create` makes. The 200-unit title limit is this command's alone: Electron
-    /// checks `NoteCreateSchema` at its IPC handler (`notes-handlers.ts`) and never in
+    /// The note `notes:create` makes. The title and tag limits are this command's alone:
+    /// Electron checks `NoteCreateSchema` at its IPC handler (`notes-handlers.ts`) and never in
     /// `createNote`, so an importer's longer title is kept, its file name cut to 200 units
-    /// (`sanitize_filename`, #6292).
+    /// (`sanitize_filename`, #6292), and so are its tags (#6294).
     pub fn into_new_note(self) -> Result<NewNoteFile, NotesError> {
-        if self.title.encode_utf16().count() > MAX_TITLE_UNITS {
+        let units = |text: &str| text.encode_utf16().count();
+        if units(&self.title) > MAX_TITLE_UNITS {
             return Err(NotesError::InvalidTitle);
+        }
+        let tags = self.tags.unwrap_or_default();
+        if tags.len() > MAX_TAGS || tags.iter().any(|tag| units(tag) > MAX_TAG_UNITS) {
+            return Err(NotesError::InvalidTags);
         }
         Ok(NewNoteFile {
             id: None,
             title: self.title,
             content: self.content.unwrap_or_default(),
             folder: self.folder,
-            tags: self.tags.unwrap_or_default(),
+            tags,
             properties: self.properties.unwrap_or_default(),
             emoji: self.emoji,
             template: self.template,

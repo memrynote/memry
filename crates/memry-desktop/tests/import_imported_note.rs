@@ -323,12 +323,16 @@ impl Run {
     }
 }
 
-/// 51 header tags: `NoteCreateSchema` takes 50, so the note write is refused after its
+/// `b.md`'s note, which lands at the excluded `Markdown/b.md`: its write is refused after its
 /// checklist rows exist.
-fn refused_note(existing: &str) -> String {
-    let tags: String = (0..51).map(|n| format!("  - t{n}\n")).collect();
+fn refused_note(run: &Run, existing: &str) -> String {
+    run.sink
+        .open
+        .vault
+        .excluded()
+        .set(|path| path == "Markdown/b.md");
     format!(
-        "---\ntags:\n{tags}---\n- [ ] Doomed parent\n  - [x] Doomed child\n\
+        "- [ ] Doomed parent\n  - [x] Doomed child\n\
          - [ ] Kept {{task:{existing}}}\n  - [ ] Doomed under kept\n"
     )
 }
@@ -361,7 +365,7 @@ async fn a_note_whose_write_fails_takes_back_exactly_its_own_tasks() {
     let run = Run::new();
     let existing = run.existing_task("Held before the import");
     run.source_file("a.md", "- [ ] First\n");
-    run.source_file("b.md", &refused_note(&existing));
+    run.source_file("b.md", &refused_note(&run, &existing));
     run.source_file("c.md", "- [ ] Third\n");
 
     let summary = run.import().await;
@@ -515,4 +519,31 @@ async fn an_imported_title_over_200_units_is_kept_and_its_file_name_cut() {
         .expect("the note at the cut name");
     assert_eq!(note.title, title);
     assert!(run.e.read(&path).contains("Body"));
+}
+
+/// Tags past `NoteCreateSchema`'s 50 x 50 units import whole: Electron checks the schema only at
+/// the `notes:create` handler, never in `createNote`, which its importers call (#6294).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_import_keeps_more_than_50_tags_and_a_tag_past_50_units() {
+    let run = Run::new();
+    let long = "t".repeat(70);
+    let mut tags: Vec<String> = (0..59).map(|n| format!("tag{n}")).collect();
+    tags.push(long.clone());
+    let list: String = tags.iter().map(|tag| format!("  - {tag}\n")).collect();
+    run.source_file("tagged.md", &format!("---\ntags:\n{list}---\nBody\n"));
+
+    let summary = run.import_into(run.core_sink()).await;
+
+    assert_eq!(
+        (summary.imported, summary.failed.len()),
+        (1, 0),
+        "{summary:?}"
+    );
+    let note = read::get_by_path(&run.sink.open, "Markdown/tagged.md", None)
+        .unwrap()
+        .expect("the imported note");
+    for tag in &tags {
+        assert!(note.tags.contains(tag), "{tag} is missing: {:?}", note.tags);
+    }
+    assert!(run.e.read("Markdown/tagged.md").contains(&long));
 }
