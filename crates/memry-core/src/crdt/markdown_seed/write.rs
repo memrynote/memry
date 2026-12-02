@@ -177,7 +177,8 @@ fn write_block(txn: &mut TransactionMut, container: &XmlElementRef, block: &Seed
                 SeedInline::HardBreak { .. }
                 | SeedInline::InlineImage { .. }
                 | SeedInline::HtmlComment { .. }
-                | SeedInline::Token(_) => None,
+                | SeedInline::Token(_)
+                | SeedInline::WikiLink(_) => None,
             })
             .collect();
         if !code.is_empty() {
@@ -251,6 +252,11 @@ fn write_inline(txn: &mut TransactionMut, element: &XmlElementRef, content: &[Se
                 run = None;
                 let node = element.push_back(txn, XmlElementPrelim::empty(token.tag()));
                 token.write_attributes(txn, &node);
+            }
+            SeedInline::WikiLink(link) => {
+                run = None;
+                let node = element.push_back(txn, XmlElementPrelim::empty("wikiLink"));
+                link.write_attributes(txn, &node);
             }
         }
     }

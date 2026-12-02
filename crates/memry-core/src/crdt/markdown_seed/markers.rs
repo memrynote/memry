@@ -41,7 +41,9 @@ pub(super) fn parse_content(
             index += 1;
             continue;
         }
-        if !inside_fence && let Some(patch) = Patch::of_line(js_trim(line)) {
+        // Not fence-guarded, as desktop's is not (`parseContentWithMarkers`): a
+        // marker line inside a fence is read as a marker, and splits the fence.
+        if let Some(patch) = Patch::of_line(js_trim(line)) {
             flush(&mut buffer, out, fallbacks, &mut pending);
             pending.push(js_trim(line), patch);
             index += 1;

@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 243
+    "caseCount": 263
   },
   "cases": [
     {
@@ -1469,6 +1469,126 @@
       "pins": "a file marker line drops the marker above it, the paragraph after it keeps the defaults, and a marker with no block after it is dropped",
       "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- file:{\"url\":\"memry-file://x.pdf\",\"name\":\"x.pdf\",\"size\":3,\"mimeType\":\"application/pdf\"} -->\nafter\n<!-- colors:{\"textColor\":\"red\"} -->",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element file align=\"left\" display=\"embed\" height=0 mimeType=\"application/pdf\" name=\"x.pdf\" size=3 url=\"memry-file://x.pdf\" width=0\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "link card: a wiki link with no marker",
+      "pins": "the link stays plain text, as desktop builds it",
+      "markdown": "[[Target]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[Target]]\""
+    },
+    {
+      "name": "link card: a small card over a link",
+      "pins": "the paragraph is one wikiLink node with size small, every other display prop at its default, and the marker leaves no text",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\n[[Target]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"Target\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: an aliased link with every setting",
+      "pins": "the node holds the alias and all three settings",
+      "markdown": "<!-- link-card:{\"size\":\"medium\",\"cover\":true,\"preview\":true} -->\n[[Target|Alias]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"Alias\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=true size=\"medium\" strike=false target=\"Target\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: a size of none and an extra key",
+      "pins": "size none is a valid setting, and a key a later build adds is ignored",
+      "markdown": "<!-- link-card:{\"size\":\"none\"} -->\n[[A]]\n\n<!-- link-card:{\"cover\":true,\"later\":1} -->\n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"B\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: links with spaces, a pipe in the alias and an escaped bracket",
+      "pins": "target and alias are trimmed, an alias keeps its pipes, a blank alias is empty, and a link written with an escaped bracket reads as the link it spells",
+      "markdown": "<!-- link-card:{\"cover\":true} -->\n[[ Target | Alias ]]\n\n<!-- link-card:{\"cover\":true} -->\n[[A|B|C]]\n\n<!-- link-card:{\"cover\":true} -->\n[[a| ]]\n\n<!-- link-card:{\"cover\":true} -->\n[[b\\]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"Alias\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"Target\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"B|C\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"a\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"b\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: a link under bold, italic, strike and code",
+      "pins": "the marks of the text become the node's mark props",
+      "markdown": "<!-- link-card:{\"cover\":true} -->\n**[[A]]**\n\n<!-- link-card:{\"cover\":true} -->\n_[[B]]_\n\n<!-- link-card:{\"cover\":true} -->\n~~[[C]]~~\n\n<!-- link-card:{\"cover\":true} -->\n***[[D]]***\n\n<!-- link-card:{\"cover\":true} -->\n`[[E]]`",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=true code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=true preview=false size=\"none\" strike=false target=\"B\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=true target=\"C\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=true code=false cover=true italic=true preview=false size=\"none\" strike=false target=\"D\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n3 element hardBreak\n3 text \"[[E]]\" code={}"
+    },
+    {
+      "name": "link card: a paragraph that is not one link",
+      "pins": "a marker not before a lone link is a comment node in the paragraph, joined to the text by a break; the third marker is read but changes nothing, and its line leaves no text",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\nplain [[Target]]\n\n<!-- link-card:{\"size\":\"small\"} -->\n[[Target]] tail\n\n<!-- link-card:{\"cover\":true} -->\n[[A]]\n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 element hardBreak\n3 text \"plain [[Target]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 element hardBreak\n3 text \"[[Target]] tail\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[A]]\"\n3 element hardBreak\n3 text \"[[B]]\""
+    },
+    {
+      "name": "link card: a marker that names no valid setting",
+      "pins": "an unknown size, no setting, only an unknown key, a non-boolean flag and bad JSON each leave a comment node above a link that stays text",
+      "markdown": "<!-- link-card:{\"size\":\"huge\"} -->\n[[A]]\n\n<!-- link-card:{} -->\n[[B]]\n\n<!-- link-card:{\"x\":1} -->\n[[C]]\n\n<!-- link-card:{\"cover\":\"yes\"} -->\n[[D]]\n\n<!-- link-card:{\"cover\":true -->\n[[E]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"huge\\\"} -->\"\n3 element hardBreak\n3 text \"[[A]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{} -->\"\n3 element hardBreak\n3 text \"[[B]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"x\\\":1} -->\"\n3 element hardBreak\n3 text \"[[C]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":\\\"yes\\\"} -->\"\n3 element hardBreak\n3 text \"[[D]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true -->\"\n3 element hardBreak\n3 text \"[[E]]\""
+    },
+    {
+      "name": "link card: stacked with a colour marker",
+      "pins": "the colour sets the paragraph and the card sets its link, in either order",
+      "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- link-card:{\"preview\":true} -->\n[[A]]\n\n<!-- link-card:{\"cover\":true} -->\n<!-- colors:{\"textColor\":\"red\"} -->\n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=true size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"red\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"B\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: two markers on one link",
+      "pins": "the later marker puts every setting it leaves out back to its default",
+      "markdown": "<!-- link-card:{\"size\":\"small\",\"preview\":true} -->\n<!-- link-card:{\"cover\":true} -->\n[[T]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"T\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: the marker at the end of the text",
+      "pins": "a line with no newline after it is a comment node, after a break",
+      "markdown": "[[A]]\n<!-- link-card:{\"size\":\"small\"} -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[A]]\"\n3 element hardBreak\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\""
+    },
+    {
+      "name": "link card: markers and nothing else",
+      "pins": "neither line is before a link paragraph, so both are comment nodes",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\n<!-- link-card:{\"cover\":true} -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 element hardBreak\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\""
+    },
+    {
+      "name": "link card: a blank line between the marker and the link",
+      "pins": "the marker is a comment node of its own paragraph and the link stays text",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\n\n[[Target]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[Target]]\""
+    },
+    {
+      "name": "link card: a marker under text and under a list",
+      "pins": "a marker after a paragraph or a list item sets the link paragraph under it",
+      "markdown": "before\n<!-- link-card:{\"cover\":true} -->\n[[A]]\n\n- a\n<!-- link-card:{\"size\":\"small\"} -->\n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"before\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"B\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: above a list item, a heading, a quote and a table",
+      "pins": "a link inside another block is no link paragraph, so the marker is a comment node",
+      "markdown": "<!-- link-card:{\"cover\":true} -->\n- [[A]]\n\n<!-- link-card:{\"cover\":true} -->\n## [[B]]\n\n<!-- link-card:{\"cover\":true} -->\n> [[C]]\n\n<!-- link-card:{\"cover\":true} -->\n| a |\n|---|\n| [[D]] |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[A]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=2 textAlignment=\"left\" textColor=\"default\"\n3 text \"[[B]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element quote backgroundColor=\"default\" textColor=\"default\"\n3 text \"[[C]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"[[D]]\""
+    },
+    {
+      "name": "link card: an indented marker",
+      "pins": "two spaces in, the line is a comment node, which the comment walk makes of it; four spaces in after a blank line the walk leaves it raw, and the trimmed line is a marker",
+      "markdown": "  <!-- link-card:{\"cover\":true} -->\n[[A]]\n\n    <!-- link-card:{\"size\":\"small\"} -->\n[[B]]\n\npara\n\n    <!-- link-card:{\"size\":\"small\"} -->\n[[C]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n3 element hardBreak\n3 text \"[[A]]\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"B\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"para\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"C\" textColor=\"default\" underline=false"
+    },
+    {
+      "name": "link card: a comment in running text",
+      "pins": "a link-card comment outside a marker line, or with spaces after it, is a comment node",
+      "markdown": "text <!-- link-card:{\"size\":\"small\"} --> more\n\n[[A]] <!-- link-card:{\"cover\":true} -->\n\n<!-- link-card:{\"size\":\"small\"} -->  \n[[B]]",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"text \"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 text \" more\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"[[A]] \"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 element hardBreak\n3 element hardBreak\n3 text \"[[B]]\""
+    },
+    {
+      "name": "link card: a comment in a tag the editor has no node for and in a heading",
+      "pins": "the comment is a node among the characters of the tag, and in a heading and an item",
+      "markdown": "a <kq><!-- link-card:{\"size\":\"small\"} --></kq> b\n\n# h <!-- link-card:{\"cover\":true} -->\n\n- item <!-- link-card:{\"size\":\"small\"} -->",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"a <kq>\"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\"\n3 text \"</kq> b\"\n1 element blockContainer\n2 element heading backgroundColor=\"default\" isToggleable=false level=1 textAlignment=\"left\" textColor=\"default\"\n3 text \"h \"\n3 element htmlComment source=\"<!-- link-card:{\\\"cover\\\":true} -->\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"item \"\n3 element htmlComment source=\"<!-- link-card:{\\\"size\\\":\\\"small\\\"} -->\""
+    },
+    {
+      "name": "link card: two cards",
+      "pins": "each marker sets the link under it",
+      "markdown": "<!-- link-card:{\"size\":\"small\"} -->\n[[A]]\n\n<!-- link-card:{\"cover\":true} -->\n[[B]]\n\ntail",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"small\" strike=false target=\"A\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=true italic=false preview=false size=\"none\" strike=false target=\"B\" textColor=\"default\" underline=false\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"tail\""
+    },
+    {
+      "name": "link card: a marker inside a code fence",
+      "pins": "a marker line is read inside a fence, as desktop does not guard it, and it splits the fence",
+      "markdown": "```\nx\n<!-- link-card:{\"size\":\"small\"} -->\n```\n\npara\n\n```\n<!-- colors:{\"textColor\":\"red\"} -->\n```",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"x\"\n1 element blockContainer\n2 element codeBlock language=\"\"\n3 text \"\\npara\\n\"\n1 element blockContainer\n2 element codeBlock language=\"\""
     }
   ]
 }

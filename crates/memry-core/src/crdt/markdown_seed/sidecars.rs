@@ -2,12 +2,14 @@
 //! a whole line that sets props on the block after it. The seed builds the two
 //! that set a block's own props, the colours (`<!-- colors:{…} -->`,
 //! `shared/src/block-colors.ts` `BLOCK_COLORS_LINE_REGEX`) and the text
-//! alignment (`<!-- align:… -->`, `BLOCK_ALIGN_LINE_REGEX`). A table colour,
-//! alignment or layout marker and a link-card marker stay lines of their block,
-//! which sends it to the fallback.
+//! alignment (`<!-- align:… -->`, `BLOCK_ALIGN_LINE_REGEX`), and the link
+//! card (`<!-- link-card:{…} -->`, [`super::link_cards`]), which sets a wiki
+//! link's display. A table colour, alignment or layout marker stays a line of
+//! its block, which sends it to the fallback.
 
 use serde_json::Value;
 
+use super::link_cards::{self, Display};
 use super::{SeedBlock, Unsupported};
 
 /// The props marker lines set on one block. `None` keeps the block type's
@@ -50,6 +52,8 @@ impl SeedStyle {
 pub(super) enum Patch {
     /// The block's own colours or alignment.
     Style(SeedStyle),
+    /// The display of the wiki link that is the whole paragraph.
+    LinkCard(Display),
 }
 
 impl Patch {
@@ -59,6 +63,7 @@ impl Patch {
         block_align(trimmed)
             .or_else(|| block_colors(trimmed))
             .map(Patch::Style)
+            .or_else(|| link_cards::marker(trimmed).map(Patch::LinkCard))
     }
 
     /// Sets the patch on `block`. `Err` when this port cannot decide what
@@ -66,6 +71,7 @@ impl Patch {
     pub(super) fn apply(self, block: &mut SeedBlock) -> Result<(), Unsupported> {
         match self {
             Patch::Style(style) => block.style.merge(style),
+            Patch::LinkCard(display) => link_cards::apply(&display, block),
         }
         Ok(())
     }

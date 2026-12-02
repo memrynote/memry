@@ -34,8 +34,11 @@
 //! or `((mention:…))` token in an unstyled run becomes its `dateMention` or
 //! `linkMention` node, as desktop's seed promotes it (§12.1.1.1, [`mentions`]).
 //! A colour or alignment marker line above a block (`<!-- colors:{…} -->`,
-//! `<!-- align:… -->`) is that block's props ([`sidecars`]).
-//! Wiki links, tags and `{{…}}` tokens stay plain text, which is what
+//! `<!-- align:… -->`) is that block's props ([`sidecars`]). A link-card
+//! marker (`<!-- link-card:{…} -->`) before a paragraph that is one `[[link]]`
+//! makes that link a `wikiLink` node, and a link-card line anywhere else is an
+//! `htmlComment` node ([`link_cards`]).
+//! Wiki links, tags and `{{…}}` tokens stay plain text otherwise, which is what
 //! desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
 //! `<div>`, a `<script>` and its body): its characters stay as text, as desktop
@@ -80,6 +83,7 @@ mod html_tag;
 mod inline;
 mod items;
 mod lift;
+mod link_cards;
 mod link_join;
 mod links;
 mod markers;
@@ -105,6 +109,7 @@ use yrs::{ReadTxn as _, XmlFragment as _};
 
 use nesting::{MAX_NESTING, TOO_DEEP};
 
+pub use link_cards::WikiLink;
 pub(crate) use links::destination as link_destination;
 pub use sidecars::SeedStyle;
 
@@ -249,6 +254,9 @@ pub enum SeedInline {
     },
     /// A `((date:…))` or `((mention:…))` token's node (chapter 12 §12.1.1.1).
     Token(InlineToken),
+    /// A `wikiLink` node, which only a link-card marker line makes
+    /// ([`link_cards`]).
+    WikiLink(WikiLink),
 }
 
 /// The marks on one text run.
@@ -316,7 +324,7 @@ pub fn plan(markdown: &str) -> SeedPlan {
         None => {
             // `markdownToBlocks`: every comment is masked before any line is
             // split.
-            let masked = comments::mask(markdown);
+            let masked = comments::mask_document(markdown);
             if masked.multiline_html {
                 Err(Unsupported("HTML"))
             } else {
