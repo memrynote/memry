@@ -264,8 +264,10 @@ final class BlockTextView: UITextView {
     /// access drop the request (`dropCameraRequest`): an input method's
     /// composition after it is typing, never a preview (VERIFY-6134).
     private var cameraAsked = false
-    /// Camera access is granted. No preview can come without it.
-    var cameraAuthorized: () -> Bool = { SystemCaptureAuthorization().status() == .authorized }
+    /// The app's camera access, which decides as `CameraTextCapture` offers
+    /// Scan text: refused, no preview can come. The system's camera input
+    /// never asks for it, so a fresh install scans at `.notDetermined`.
+    var cameraAccess: () -> CaptureAuthorizationStatus = { SystemCaptureAuthorization().status() }
     /// The request ended with no preview.
     var cameraRequestDropped: (() -> Void)?
     /// The keyboard observers of a pending request, and whether the keys hid
@@ -337,7 +339,7 @@ final class BlockTextView: UITextView {
     /// before the preview changes it.
     private func cameraPreviewArrives() {
         guard cameraAsked else { return }
-        guard cameraAuthorized() else { return dropCameraRequest() }
+        guard CameraTextCapture.allows(cameraAccess()) else { return dropCameraRequest() }
         endCameraRequest()
         cameraScanStarts?()
         beforeScan = (NSAttributedString(attributedString: attributedText ?? NSAttributedString()), selectedRange)

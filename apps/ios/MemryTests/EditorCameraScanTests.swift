@@ -62,8 +62,9 @@ struct EditorCameraScanTests {
         window.rootViewController?.view.addSubview(field.textView)
         window.makeKeyAndVisible()
         #expect(field.textView.becomeFirstResponder())
-        // Camera access granted, as a preview needs; the Simulator's is not.
-        field.textView.cameraAuthorized = { true }
+        // A fresh install's camera access: the system's Scan Text never asks
+        // for it, and its preview still lands.
+        field.textView.cameraAccess = { .notDetermined }
         field.textView.selectedRange = NSRange(location: caret ?? (text as NSString).length, length: 0)
         let read = try #require(try await reader.blocks(id: noteId))
         session.blocks = { read }
@@ -342,7 +343,7 @@ struct EditorCameraScanTests {
         fix.view.beginCameraScan()
         switch unanswered {
         case .notAuthorized:
-            fix.view.cameraAuthorized = { false }
+            fix.view.cameraAccess = { .denied }
         case .keysCameBack:
             NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
             NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil)
