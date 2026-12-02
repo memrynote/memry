@@ -8,7 +8,10 @@ import {
   type RefObject
 } from 'react'
 import { findOffsets } from '@/lib/find-text'
+import { createLogger } from '@/lib/logger'
 import { isShortcutRecording } from './use-keyboard-shortcuts-base'
+
+const log = createLogger('Hook:FindInPage')
 
 /**
  * How long the find bar waits after the last keystroke before searching.
@@ -65,6 +68,101 @@ function findTextRanges(element: HTMLElement, query: string): Range[] {
   return ranges
 }
 
+/**
+ * The CSS Custom Highlight API that paints matches (`::highlight()` in main.css)
+ * arrived in WebKit 17.2. The app's floor still admits older engines: WKWebView on
+ * macOS 13 without the Safari 17.2 update, and WebKitGTK before 2.42. Electron never
+ * needs this (Chromium 105+ ships the API). Checked once per renderer.
+ */
+let highlightApi: boolean | undefined
+
+function hasHighlightApi(): boolean {
+  if (highlightApi === undefined) {
+    highlightApi =
+      typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight === 'function'
+    if (!highlightApi) {
+      log.warn('CSS Custom Highlight API missing; find marks the current match with an overlay')
+    }
+  }
+  return highlightApi
+}
+
+function scrollBehavior(): ScrollBehavior {
+  const reduce =
+    document.documentElement.dataset.reduceMotion === 'on' ||
+    (typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  return reduce ? 'auto' : 'smooth'
+}
+
+const CLIPS = new Set(['auto', 'scroll', 'hidden', 'clip'])
+
+/** The part of the viewport `container` shows: every clipping ancestor cuts it down. */
+function visibleArea(container: HTMLElement): Pick<DOMRect, 'top' | 'left' | 'bottom' | 'right'> {
+  const area = { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth }
+  for (let el: HTMLElement | null = container; el; el = el.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(el)
+    if (!CLIPS.has(overflowX) && !CLIPS.has(overflowY)) continue
+    const rect = el.getBoundingClientRect()
+    area.top = Math.max(area.top, rect.top)
+    area.left = Math.max(area.left, rect.left)
+    area.bottom = Math.min(area.bottom, rect.bottom)
+    area.right = Math.min(area.right, rect.right)
+  }
+  return area
+}
+
+/**
+ * Marks the current match where the Highlight API is missing: one fixed layer of
+ * boxes over the match's client rects, outside the editor's DOM, so neither the
+ * editor nor the find MutationObserver sees it. It is not the DOM selection:
+ * selecting text inside an editable element makes WebKit focus that element
+ * (FrameSelection::setFocusedElementIfNeeded), so the next key meant for the find
+ * bar would replace the match in the note.
+ */
+function paintCurrentMatch(
+  layerRef: RefObject<HTMLDivElement | null>,
+  range: Range | null,
+  container: HTMLElement | null
+): void {
+  if (!range || !container) {
+    layerRef.current?.remove()
+    layerRef.current = null
+    return
+  }
+  let layer = layerRef.current
+  if (!layer) {
+    layer = document.createElement('div')
+    layer.setAttribute('aria-hidden', 'true')
+    layer.dataset.findCurrentFallback = ''
+    Object.assign(layer.style, { position: 'fixed', inset: '0', pointerEvents: 'none' })
+    document.body.append(layer)
+    layerRef.current = layer
+  }
+  const area = visibleArea(container)
+  const boxes: HTMLDivElement[] = []
+  for (const rect of range.getClientRects()) {
+    const top = Math.max(rect.top, area.top)
+    const left = Math.max(rect.left, area.left)
+    const bottom = Math.min(rect.bottom, area.bottom)
+    const right = Math.min(rect.right, area.right)
+    if (bottom <= top || right <= left) continue
+    const box = document.createElement('div')
+    // Client rects are physical coordinates, so the box is placed with physical ones.
+    Object.assign(box.style, {
+      position: 'absolute',
+      top: `${top}px`,
+      left: `${left}px`,
+      width: `${right - left}px`,
+      height: `${bottom - top}px`,
+      borderRadius: '2px',
+      backgroundColor: 'rgba(245, 158, 11, 0.45)'
+    })
+    boxes.push(box)
+  }
+  layer.replaceChildren(...boxes)
+}
+
 export function useFindInPage(
   containerRef: RefObject<HTMLElement | null>,
   enabled = true
@@ -75,35 +173,50 @@ export function useFindInPage(
   const [currentIndex, setCurrentIndex] = useState(-1)
   const matchesRef = useRef<Range[]>([])
   const inputRef = useRef<HTMLInputElement | null>(null)
+  // Fallback only: the overlay layer and the match it marks, repainted on scroll.
+  const fallbackLayerRef = useRef<HTMLDivElement | null>(null)
+  const fallbackRangeRef = useRef<Range | null>(null)
+
+  const paintFallback = useCallback(
+    (range: Range | null) => {
+      fallbackRangeRef.current = range
+      paintCurrentMatch(fallbackLayerRef, range, containerRef.current)
+    },
+    [containerRef]
+  )
 
   const clearHighlights = useCallback(() => {
-    try {
-      CSS.highlights.delete('find-matches')
-      CSS.highlights.delete('find-current')
-    } catch {
-      // CSS Highlight API not supported
-    }
-  }, [])
-
-  const highlightCurrent = useCallback((index: number, scroll: boolean) => {
-    try {
-      CSS.highlights.delete('find-current')
-    } catch {
+    if (!hasHighlightApi()) {
+      paintFallback(null)
       return
     }
-    const matches = matchesRef.current
-    if (index >= 0 && index < matches.length) {
+    CSS.highlights.delete('find-matches')
+    CSS.highlights.delete('find-current')
+  }, [paintFallback])
+
+  const highlightCurrent = useCallback(
+    (index: number, scroll: boolean) => {
+      const highlights = hasHighlightApi()
+      if (highlights) CSS.highlights.delete('find-current')
+      const matches = matchesRef.current
+      if (index < 0 || index >= matches.length) {
+        if (!highlights) paintFallback(null)
+        return
+      }
       try {
-        CSS.highlights.set('find-current', new Highlight(matches[index]))
+        if (highlights) CSS.highlights.set('find-current', new Highlight(matches[index]))
         if (scroll) {
           const el = matches[index].startContainer.parentElement
-          el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          el?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
         }
       } catch {
         // Range may have been invalidated
       }
-    }
-  }, [])
+      // After the scroll call: an instant scroll has already moved the match.
+      if (!highlights) paintFallback(matches[index])
+    },
+    [paintFallback]
+  )
 
   const currentIndexRef = useRef(-1)
   // The match `openAt` asked for, until the document has rendered enough of them.
@@ -134,11 +247,7 @@ export function useFindInPage(
       setMatchCount(ranges.length)
 
       if (ranges.length > 0) {
-        try {
-          CSS.highlights.set('find-matches', new Highlight(...ranges))
-        } catch {
-          // CSS Highlight API not supported
-        }
+        if (hasHighlightApi()) CSS.highlights.set('find-matches', new Highlight(...ranges))
         const pending = pendingIndexRef.current
         let start = keepIndex && currentIndexRef.current >= 0 ? currentIndexRef.current : 0
         let scroll = !keepIndex
@@ -207,6 +316,29 @@ export function useFindInPage(
       observer.disconnect()
     }
   }, [isOpen, query, containerRef])
+
+  // The fallback layer is fixed to the viewport, so it follows the match by hand:
+  // a scroll anywhere (the editor's scroller, a smooth scroll in flight) or a resize.
+  useEffect(() => {
+    if (hasHighlightApi() || !isOpen) return undefined
+    let scheduled = false
+    let frame = 0
+    const repaint = () => {
+      if (scheduled) return
+      scheduled = true
+      frame = requestAnimationFrame(() => {
+        scheduled = false
+        if (fallbackRangeRef.current) paintFallback(fallbackRangeRef.current)
+      })
+    }
+    window.addEventListener('scroll', repaint, { capture: true, passive: true })
+    window.addEventListener('resize', repaint)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', repaint, { capture: true })
+      window.removeEventListener('resize', repaint)
+    }
+  }, [isOpen, paintFallback])
 
   const open = useCallback(() => {
     setAutoClose(false)
