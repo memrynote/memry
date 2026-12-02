@@ -62,62 +62,63 @@ async function dragSelection(page: Page, columnXOffset: number, durationHours = 
   await page.mouse.up()
 }
 
-// TEMP-DIAG (#3546): records what the Save click dispatches and invokes; removed before review.
-async function installDiag(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    const w = window as unknown as Record<string, unknown> & {
-      __TAURI_INTERNALS__: { invoke: (...a: unknown[]) => Promise<unknown> }
+/**
+ * Clicks Save as a real mouse does. Save submits on `pointerdown` and cancels it, and a cancelled
+ * `pointerdown` suppresses the press's `mousedown` and `mouseup`. The driver's click sends its
+ * `mousedown` anyway, which the time grid behind the portal takes as a new marquee: the popover
+ * closes and the release lands on whatever is under the point once it is gone: on the 686 px tall
+ * macOS window a date button `26`, and the day view's new event never showed (run 46792822113).
+ * The press and the release run in separate scripts, so React renders between them as it does
+ * between real events.
+ */
+async function pressSave(page: Page): Promise<void> {
+  const save = page.getByTestId('quick-create-popover').getByTestId('quick-create-save')
+  await expect(save).toBeEnabled()
+  const box = await save.boundingBox()
+  if (!box) throw new Error('Save has no bounding box')
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const cancelled = await page.evaluate(({ x, y }: { x: number; y: number }) => {
+    const el = document.elementFromPoint(x, y) ?? document.body
+    const mouse = {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      button: 0,
+      clientX: x,
+      clientY: y
     }
-    const log: string[] = []
-    w.__calDiag = log
-    const desc = (el: EventTarget | null): string => {
-      if (!(el instanceof Element)) return 'non-element'
-      const id = el.getAttribute('data-testid') ?? ''
-      const dis = el instanceof HTMLButtonElement ? ` disabled=${el.disabled}` : ''
-      return `${el.tagName}#${id}.${(el.textContent ?? '').slice(0, 20)}${dis}`
-    }
-    const save = document.querySelector('[data-testid="quick-create-save"]') as HTMLElement
-    const r = save.getBoundingClientRect()
-    log.push(
-      `win=${innerWidth}x${innerHeight} save=${JSON.stringify(r)} atCentre=${desc(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))}`
-    )
-    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
-      window.addEventListener(
-        type,
-        (e) => {
-          log.push(
-            `${type} trusted=${e.isTrusted} button=${(e as MouseEvent).button} target=${desc(e.target)} prevented=${e.defaultPrevented} dialog=${!!document.querySelector('[data-testid="quick-create-popover"]')}`
-          )
-        },
-        false
-      )
-    }
-    const original = w.__TAURI_INTERNALS__.invoke.bind(w.__TAURI_INTERNALS__)
-    w.__TAURI_INTERNALS__.invoke = (...args: unknown[]) => {
-      const cmd = String(args[0])
-      const result = original(...args)
-      if (cmd.includes('calendar')) {
-        log.push(`invoke ${cmd}`)
-        result.then(
-          (v) => log.push(`ok ${cmd} ${JSON.stringify(v).slice(0, 160)}`),
-          (e: unknown) => log.push(`err ${cmd} ${String(e)}`)
-        )
+    const pointer = { ...mouse, pointerId: 1, pointerType: 'mouse', isPrimary: true }
+    const go = el.dispatchEvent(new PointerEvent('pointerdown', { ...pointer, buttons: 1 }))
+    if (go) el.dispatchEvent(new MouseEvent('mousedown', { ...mouse, buttons: 1, detail: 1 }))
+    ;(window as unknown as { __pressed: Element }).__pressed = el
+    return !go
+  }, at)
+  await page.evaluate(
+    ({ x, y, suppressed }: { x: number; y: number; suppressed: boolean }) => {
+      const pressed = (window as unknown as { __pressed: Element }).__pressed
+      const el = document.elementFromPoint(x, y) ?? document.body
+      const mouse = {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        button: 0,
+        clientX: x,
+        clientY: y
       }
-      return result
-    }
-  })
-}
-
-async function dumpDiag(page: Page, label: string): Promise<void> {
-  await page.waitForTimeout(3000)
-  console.log(
-    'TEMP-DIAG',
-    label,
-    JSON.stringify(
-      await page.evaluate(() => (window as unknown as { __calDiag: string[] }).__calDiag),
-      null,
-      1
-    )
+      const pointer = { ...mouse, pointerId: 1, pointerType: 'mouse', isPrimary: true }
+      el.dispatchEvent(new PointerEvent('pointerup', pointer))
+      if (!suppressed) el.dispatchEvent(new MouseEvent('mouseup', { ...mouse, detail: 1 }))
+      // A click goes to the element pressed and released on; a disabled button gets none.
+      const button = el.closest('button')
+      if (
+        pressed.isConnected &&
+        (pressed.contains(el) || el.contains(pressed)) &&
+        !button?.disabled
+      ) {
+        el.dispatchEvent(new MouseEvent('click', { ...mouse, detail: 1 }))
+      }
+    },
+    { ...at, suppressed: cancelled }
   )
 }
 
@@ -156,11 +157,9 @@ test.describe('Calendar — marquee quick-create', () => {
     await expect(dialog).toBeVisible()
 
     await dialog.getByPlaceholder('New Event').fill(title)
-    await installDiag(page)
-    await dialog.getByTestId('quick-create-save').click()
+    await pressSave(page)
 
     await expect(dialog).toBeHidden()
-    await dumpDiag(page, 'day')
     await expect(chipNamed(page, title).first()).toBeVisible()
   })
 
@@ -177,11 +176,9 @@ test.describe('Calendar — marquee quick-create', () => {
     await expect(dialog).toBeVisible()
 
     await dialog.getByPlaceholder('New Event').fill(title)
-    await installDiag(page)
-    await dialog.getByTestId('quick-create-save').click()
+    await pressSave(page)
 
     await expect(dialog).toBeHidden()
-    await dumpDiag(page, 'week')
     await expect(chipNamed(page, title).first()).toBeVisible()
   })
 
@@ -198,7 +195,7 @@ test.describe('Calendar — marquee quick-create', () => {
     await expect(dialog).toBeVisible()
 
     await dialog.getByPlaceholder('New Event').fill(title)
-    await dialog.getByTestId('quick-create-save').click()
+    await pressSave(page)
 
     await expect(dialog).toBeHidden()
     const chip = chipNamed(page, title).first()
@@ -226,7 +223,7 @@ test.describe('Calendar — marquee quick-create', () => {
     await expect(dialog).toBeVisible()
 
     await dialog.getByPlaceholder('New Event').fill(title)
-    await dialog.getByTestId('quick-create-save').click()
+    await pressSave(page)
 
     await expect(dialog).toBeHidden()
     const chip = chipNamed(page, title).first()
