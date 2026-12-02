@@ -58,6 +58,11 @@ pub fn dispatch(window: &Window<Wry>, event: &WindowEvent) {
             super::quick_capture::on_focus_changed(app, *focused);
         }
         WindowEvent::Focused(focused) if is_main => {
+            tracing::info!(
+                scope = "QuickCapture",
+                "QCWIN main focused={focused} {}",
+                super::quick_capture::qcwin_diag(app)
+            );
             services::on_focus(app, *focused);
             if *focused {
                 crate::commands::calendar_google::on_focus(app);

@@ -77,13 +77,28 @@ fn build(app: &AppHandle<Wry>) -> tauri::Result<WebviewWindow<Wry>> {
                 return;
             }
             blur_rule(window.app_handle(), BlurRule::shown);
-            tracing::info!(scope = "QuickCapture", "QCWIN shown");
-            if let Err(error) = window.show().and_then(|()| window.set_focus()) {
+            tracing::info!(
+                scope = "QuickCapture",
+                "QCWIN shown {}",
+                qcwin_diag(window.app_handle())
+            );
+            let result = window.show();
+            tracing::info!(
+                scope = "QuickCapture",
+                "QCWIN after show {}",
+                qcwin_diag(window.app_handle())
+            );
+            if let Err(error) = result.and_then(|()| window.set_focus()) {
                 tracing::warn!(
                     scope = "QuickCapture",
                     "could not show quick capture: {error}"
                 );
             }
+            tracing::info!(
+                scope = "QuickCapture",
+                "QCWIN after set_focus {}",
+                qcwin_diag(window.app_handle())
+            );
         });
     if let Some(position) = centred(app) {
         builder = builder.position(position.x, position.y);
@@ -171,7 +186,8 @@ pub fn on_focus_changed(app: &AppHandle<Wry>, focused: bool) {
     });
     tracing::info!(
         scope = "QuickCapture",
-        "QCWIN focused={focused} ticket={ticket:?}"
+        "QCWIN focused={focused} ticket={ticket:?} {}",
+        qcwin_diag(app)
     );
     let Some(ticket) = ticket else {
         return;
@@ -182,7 +198,8 @@ pub fn on_focus_changed(app: &AppHandle<Wry>, focused: bool) {
         let closes = blur_rule(&app, |rule| rule.closes(ticket));
         tracing::info!(
             scope = "QuickCapture",
-            "QCWIN close ticket={ticket} closes={closes}"
+            "QCWIN close ticket={ticket} closes={closes} {}",
+            qcwin_diag(&app)
         );
         if closes {
             close(&app);
@@ -228,4 +245,45 @@ pub fn open_settings<R: Runtime>(app: &AppHandle<R>, section: Option<String>) {
         );
     }
     close(app);
+}
+
+/// Temporary: the focus state of the quick capture and main windows, for the Windows e2e run.
+#[allow(unused_mut)]
+pub fn qcwin_diag(app: &AppHandle<Wry>) -> String {
+    let qc = app.get_webview_window(LABEL);
+    let main = app.get_webview_window(super::MAIN_LABEL);
+    let mut out = format!(
+        "qc.is_focused={:?} qc.visible={:?} main.is_focused={:?}",
+        qc.as_ref().map(|w| w.is_focused()),
+        qc.as_ref().map(|w| w.is_visible()),
+        main.as_ref().map(|w| w.is_focused()),
+    );
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{GetActiveWindow, GetFocus};
+        use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+        // SAFETY: plain Win32 queries on the main thread or any thread; no pointers kept.
+        let (fg, active, focus) = unsafe { (GetForegroundWindow(), GetActiveWindow(), GetFocus()) };
+        let mut title = [0u16; 128];
+        // SAFETY: `title` outlives the call.
+        let len = unsafe { GetWindowTextW(fg, &mut title) };
+        let qc_hwnd = qc
+            .as_ref()
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as usize);
+        let main_hwnd = main
+            .as_ref()
+            .and_then(|w| w.hwnd().ok())
+            .map(|h| h.0 as usize);
+        out.push_str(&format!(
+            " fg={:#x} fg_title={:?} active={:#x} focus={:#x} qc_hwnd={:x?} main_hwnd={:x?}",
+            fg.0 as usize,
+            String::from_utf16_lossy(&title[..len.max(0) as usize]),
+            active.0 as usize,
+            focus.0 as usize,
+            qc_hwnd,
+            main_hwnd,
+        ));
+    }
+    out
 }
