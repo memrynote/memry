@@ -1,19 +1,23 @@
 //! `agent_preview_diff` through the IPC a renderer calls, on a mock app over a real vault, for a
 //! card the agent's real tools raise: a note body edit and a journal body edit preview the
-//! stored body against the one the write lands, in Electron's `PreviewDiffResponse` shape; a
-//! card of another conversation, and a tool with no builder yet, are refused.
+//! stored body against the one the write lands, in Electron's `PreviewDiffResponse` shape, and
+//! the approved write lands that body; a card of another conversation, and a tool with no
+//! builder yet, are refused.
 
 use std::sync::Arc;
 
+use memry_desktop::journal;
 use memry_desktop::journal::write::NewDay;
 use memry_desktop::notes::read;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::session::Session;
+use memry_tauri::events::{JournalEntryCreatedEvent, JournalEntryUpdatedEvent};
 use serde_json::{Value, json};
 use tauri::Manager as _;
+use tauri_specta::Event as _;
 
 use crate::agent_chat::{Chat, Script};
-use crate::agent_tools::{cards, chat, write};
+use crate::agent_tools::{cards, chat, heard, write};
 
 /// Sends `tool` with `args` in a turn of `conversation` and leaves its card on screen.
 fn pending(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> String {
@@ -108,10 +112,33 @@ fn a_journal_body_edit_previews_the_days_body() {
     // A day with no file yet previews against nothing. The first card holds its conversation.
     let second = chat.create();
     let args = json!({ "date": "2024-05-02", "content_markdown": "New day" });
-    let card = pending(&chat, &second, "vault_update_journal_entry", args);
+    let new_card = pending(&chat, &second, "vault_update_journal_entry", args);
     let item = json!({ "type": "journal", "id": null, "title": "2024-05-02", "context": null });
-    let previewed = preview(&chat, &second, &card).unwrap();
-    assert_eq!(previewed, body(item, "", "New day"));
+    let new_previewed = preview(&chat, &second, &new_card).unwrap();
+    assert_eq!(new_previewed, body(item, "", "New day"));
+
+    // Each candidate is the body the approved write lands, the missing day made by it, and the
+    // journal page hears each as it hears the app's own save.
+    let updated = heard(&chat, JournalEntryUpdatedEvent::NAME);
+    let created = heard(&chat, JournalEntryCreatedEvent::NAME);
+    let journal = notes.journal(&open).unwrap();
+    let landed = [
+        (&conversation, &card, "2024-05-01", &previewed),
+        (&second, &new_card, "2024-05-02", &new_previewed),
+    ];
+    for (conversation, card, date, previewed) in landed {
+        let written = chat.results().len();
+        chat.approve(conversation, card);
+        chat.wait("the approved write", |chat| chat.results().len() > written);
+        let stored = journal::entry(&open, &journal, date).unwrap().unwrap();
+        assert_eq!(stored.content.trim_end(), previewed["candidate"]);
+    }
+    let heard_dates = |log: &std::sync::Mutex<Vec<Value>>| -> Vec<Value> {
+        let log = log.lock().unwrap();
+        log.iter().map(|event| event["date"].clone()).collect()
+    };
+    assert_eq!(heard_dates(&updated), [json!("2024-05-01")]);
+    assert_eq!(heard_dates(&created), [json!("2024-05-02")]);
 }
 
 #[test]
