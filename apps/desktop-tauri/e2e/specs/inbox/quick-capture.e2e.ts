@@ -10,7 +10,7 @@ import { pollUntil } from '../../harness/wait'
 import { ready, uniqueLabel } from '../tasks/task-specs'
 import type { InboxItem } from './inbox-specs'
 
-const MOD = process.platform === 'darwin' ? 'Meta' : 'Control'
+const MOD_KEY = process.platform === 'darwin' ? { metaKey: true } : { ctrlKey: true }
 const PLACEHOLDER = 'Capture anything...'
 
 interface WindowSwitcher {
@@ -57,7 +57,19 @@ test.describe('Quick Capture E2E', () => {
 
     const content = uniqueLabel('Quick Capture Inbox')
     await page.getByPlaceholder(PLACEHOLDER).fill(content)
-    await page.keyboard.press(`${MOD}+Enter`)
+    // Electron presses Mod+Enter. The WebDriver sends Enter without the held
+    // modifier, so the chord is a key event in the page (as `keyboard-shortcuts.e2e.ts` does).
+    await page.evaluate((modifier) => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          code: 'Enter',
+          bubbles: true,
+          cancelable: true,
+          ...modifier
+        })
+      )
+    }, MOD_KEY)
 
     // The window answers the capture before it closes: its input gives way to the success view.
     // Until then the input says what the window holds, for a capture that never answers.
