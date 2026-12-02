@@ -34,7 +34,9 @@
 //! or `((mention:…))` token in an unstyled run becomes its `dateMention` or
 //! `linkMention` node, as desktop's seed promotes it (§12.1.1.1, [`mentions`]).
 //! A colour or alignment marker line above a block (`<!-- colors:{…} -->`,
-//! `<!-- align:… -->`) is that block's props ([`sidecars`]).
+//! `<!-- align:… -->`) is that block's props ([`sidecars`]), and a table's
+//! cell colour, cell alignment and column width markers are its cells'
+//! ([`table_sidecars`]).
 //! Wiki links, tags and `{{…}}` tokens stay plain text, which is what
 //! desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
@@ -96,6 +98,7 @@ mod runs;
 mod shapes;
 mod sidecars;
 mod table;
+mod table_sidecars;
 mod toggles;
 mod tokens;
 pub(crate) mod web_url;
@@ -221,6 +224,11 @@ pub struct SeedRow {
 pub struct SeedCell {
     pub header: bool,
     pub content: Vec<SeedInline>,
+    /// The colours and alignment the table marker lines set on the cell.
+    pub style: SeedStyle,
+    /// The column width (`colwidth`) a `table-layout` marker set; unset keeps
+    /// the editor's own.
+    pub width: Option<serde_json::Number>,
 }
 
 /// One piece of inline content.

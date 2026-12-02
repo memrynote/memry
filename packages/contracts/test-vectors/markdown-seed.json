@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 243
+    "caseCount": 256
   },
   "cases": [
     {
@@ -1469,6 +1469,84 @@
       "pins": "a file marker line drops the marker above it, the paragraph after it keeps the defaults, and a marker with no block after it is dropped",
       "markdown": "<!-- colors:{\"textColor\":\"red\"} -->\n<!-- file:{\"url\":\"memry-file://x.pdf\",\"name\":\"x.pdf\",\"size\":3,\"mimeType\":\"application/pdf\"} -->\nafter\n<!-- colors:{\"textColor\":\"red\"} -->",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element file align=\"left\" display=\"embed\" height=0 mimeType=\"application/pdf\" name=\"x.pdf\" size=3 url=\"memry-file://x.pdf\" width=0\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "table marker: cell colours",
+      "pins": "the header cell b takes a text colour and the body cell c both colours, and the other cells keep the defaults",
+      "markdown": "<!-- table-colors:{\"0:1\":{\"textColor\":\"red\"},\"1:0\":{\"textColor\":\"blue\",\"backgroundColor\":\"yellow\"}} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"yellow\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"blue\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: cell alignments",
+      "pins": "each named cell takes its text alignment, the marker leaves no text",
+      "markdown": "<!-- table-align:{\"0:0\":\"center\",\"1:1\":\"right\",\"1:0\":\"justify\"} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"center\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"justify\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"right\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: column widths",
+      "pins": "the first column's cells hold the width and the second column's hold none",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[120,null]} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[120] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[120] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: a fractional column width",
+      "pins": "a width that is no whole number is kept as written",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[120.5,200]} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[120.5] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[200] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[120.5] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[200] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: a layout longer and a layout shorter than the table",
+      "pins": "a layout is cut to the two columns of the table it sits above, and a short one leaves the columns it does not reach without a width",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[100,150,200]} -->\n| a | b |\n| --- | --- |\n| c | d |\n\n<!-- table-layout:{\"columnWidths\":[90]} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[100] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[150] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[100] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[150] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[90] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[90] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: all three stacked",
+      "pins": "the three markers set one table, in any of their orders, and the paragraph after it keeps the defaults",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"backgroundColor\":\"gray\"}} -->\n<!-- table-align:{\"0:0\":\"center\",\"1:1\":\"right\"} -->\n<!-- table-layout:{\"columnWidths\":[null,180]} -->\n| a | b |\n| --- | --- |\n| c | d |\n\nafter",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"gray\" colspan=1 rowspan=1 textAlignment=\"center\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[180] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[180] rowspan=1 textAlignment=\"right\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"after\""
+    },
+    {
+      "name": "table marker: the layout above the colours and the alignments",
+      "pins": "the order the marker lines come in changes nothing, as each sets a different prop",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[140,160]} -->\n<!-- table-align:{\"1:0\":\"center\"} -->\n<!-- table-colors:{\"1:0\":{\"textColor\":\"green\"}} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[140] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[160] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[140] rowspan=1 textAlignment=\"center\" textColor=\"green\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[160] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: keys naming cells the table lacks",
+      "pins": "a key for a missing row or cell is skipped, and the cells that exist take theirs",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"},\"5:0\":{\"textColor\":\"blue\"},\"0:9\":{\"textColor\":\"blue\"}} -->\n<!-- table-align:{\"7:7\":\"center\",\"1:1\":\"right\"} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"right\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: above a block that is no table",
+      "pins": "on a block that is no table the markers change nothing, and the lines are still consumed",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"}} -->\n<!-- table-align:{\"0:0\":\"center\"} -->\n<!-- table-layout:{\"columnWidths\":[120]} -->\npara\n\n<!-- table-layout:{\"columnWidths\":[120]} -->\n- item",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"para\"\n1 element blockContainer\n2 element bulletListItem backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"item\""
+    },
+    {
+      "name": "table marker: beside a colour marker",
+      "pins": "the table's own props are its text colour only, so the background colour and the alignment drop, and the table colour marker sets its cell",
+      "markdown": "<!-- colors:{\"textColor\":\"blue\",\"backgroundColor\":\"gray\"} -->\n<!-- table-colors:{\"1:1\":{\"textColor\":\"red\"}} -->\n<!-- align:center -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"blue\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: colour values outside the palette and an empty cell object",
+      "pins": "a cell takes any string as its colour, an empty object sets nothing, and a default colour is the default",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"#ff0000\",\"backgroundColor\":\"\"},\"0:1\":{},\"1:1\":{\"textColor\":\"default\"}} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"#ff0000\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: two layouts stacked",
+      "pins": "a later layout sets the widths it has and keeps the widths an earlier one set where it has a null or none",
+      "markdown": "<!-- table-layout:{\"columnWidths\":[100,null]} -->\n<!-- table-layout:{\"columnWidths\":[null,250]} -->\n| a | b |\n| --- | --- |\n| c | d |\n\n<!-- table-layout:{\"columnWidths\":[100,200]} -->\n<!-- table-layout:{\"columnWidths\":[300]} -->\n| a | b |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[100] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[250] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[100] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[250] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\"\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[300] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"a\"\n4 element tableHeader backgroundColor=\"default\" colspan=1 colwidth=[200] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"b\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[300] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 colwidth=[200] rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
+    },
+    {
+      "name": "table marker: above a table with a blank header row",
+      "pins": "a blank header row builds no header, so row 0 is the first body row",
+      "markdown": "<!-- table-colors:{\"0:0\":{\"textColor\":\"red\"}} -->\n|  |  |\n| --- | --- |\n| c | d |",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element table textColor=\"default\"\n3 element tableRow\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"red\"\n5 element tableParagraph\n6 text \"c\"\n4 element tableCell backgroundColor=\"default\" colspan=1 rowspan=1 textAlignment=\"left\" textColor=\"default\"\n5 element tableParagraph\n6 text \"d\""
     }
   ]
 }
