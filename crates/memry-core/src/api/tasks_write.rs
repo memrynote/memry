@@ -7,7 +7,7 @@
 //!
 //! - **Activity** (`task_activity`): one user row per change, desktop's
 //!   encoding. Best effort: a task write that landed is not reported as failed
-//!   because its audit row did not.
+//!   because its audit row did not; the miss is logged instead.
 //! - **The note line** (FR-058): completing or reopening a task that came
 //!   from a note flips its `{task:<id>}` line there; deleting one removes only
 //!   its own line.
@@ -96,42 +96,63 @@ fn sql_failed(error: rusqlite::Error) -> StorageError {
     }
 }
 
-/// Activity rows and note lines for a write that has committed.
+/// Logs a bookkeeping step [`after`] could not do and keeps it in `missed`: the write it
+/// follows has committed, so the step's failure does not fail the write.
+fn noted<T, E: std::fmt::Display>(
+    missed: &mut Vec<String>,
+    step: &str,
+    task_id: &str,
+    result: Result<T, E>,
+) -> Option<T> {
+    result
+        .map_err(|error| {
+            let miss = format!("{step} of task {task_id}: {error}");
+            eprintln!("memry-core: a task write landed, but its {miss}");
+            missed.push(miss);
+        })
+        .ok()
+}
+
+/// Activity rows and note lines for a write that has committed. Answers the steps it
+/// missed, each already logged.
 pub(crate) fn after(
     conn: &Connection,
     write: &TaskWrite,
     before: &HashMap<String, (String, String)>,
     device_id: &str,
     now_ms: i64,
-) {
-    let current: HashMap<String, task_records::TaskRecord> = task_records::all(conn)
-        .map(|all| {
-            all.into_iter()
-                .map(|task| (task.id.clone(), task))
-                .collect()
-        })
-        .unwrap_or_default();
-    let payload_value = |task_id: &str, field: &str| -> Value {
-        crate::storage::repositories::sync_items::load(conn, tasks::ITEM_TYPE, task_id)
-            .ok()
-            .flatten()
-            .and_then(|row| row.payload)
-            .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-            .and_then(|payload| payload.get(field).cloned())
-            .unwrap_or(Value::Null)
+) -> Vec<String> {
+    let mut missed = Vec::new();
+    let current: HashMap<String, task_records::TaskRecord> =
+        noted(&mut missed, "record read", "(all)", task_records::all(conn))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|task| (task.id.clone(), task))
+            .collect();
+    let payload_of = |task_id: &str| -> Result<Value, String> {
+        let row = crate::storage::repositories::sync_items::load(conn, tasks::ITEM_TYPE, task_id)
+            .map_err(|error| error.to_string())?;
+        match row.and_then(|row| row.payload) {
+            Some(raw) => serde_json::from_str(&raw).map_err(|error| error.to_string()),
+            None => Ok(Value::Null),
+        }
     };
 
     for id in &write.created {
         if let Some(task) = current.get(id) {
-            let _ = task_activity::record_created(conn, id, &task.title, device_id, now_ms);
+            let row = task_activity::record_created(conn, id, &task.title, device_id, now_ms);
+            noted(&mut missed, "created activity row", id, row);
         }
     }
     for prior in &write.changed {
+        let payload = payload_of(&prior.task_id);
+        let payload = noted(&mut missed, "payload read", &prior.task_id, payload);
+        let payload = payload.unwrap_or(Value::Null);
         let news: Vec<(String, Value, Value)> = prior
             .fields
             .iter()
             .flat_map(|(field, old)| {
-                let new = payload_value(&prior.task_id, field);
+                let new = payload.get(field).cloned().unwrap_or(Value::Null);
                 if field != "fields" {
                     return vec![(field.clone(), old.clone(), new)];
                 }
@@ -164,11 +185,21 @@ pub(crate) fn after(
             if changes.is_empty() {
                 continue;
             }
-            let _ = if moved {
-                task_activity::record_moved(conn, &prior.task_id, &changes, device_id, now_ms)
+            let (step, row) = if moved {
+                let row =
+                    task_activity::record_moved(conn, &prior.task_id, &changes, device_id, now_ms);
+                ("moved activity row", row)
             } else {
-                task_activity::record_updated(conn, &prior.task_id, &changes, device_id, now_ms)
+                let row = task_activity::record_updated(
+                    conn,
+                    &prior.task_id,
+                    &changes,
+                    device_id,
+                    now_ms,
+                );
+                ("updated activity row", row)
             };
+            noted(&mut missed, step, &prior.task_id, row);
         }
         // FR-058: a completion flip reaches the task's line in its note.
         if let Some((_, _, new)) = news.iter().find(|(field, _, _)| field == "completedAt")
@@ -176,7 +207,7 @@ pub(crate) fn after(
                 .get(&prior.task_id)
                 .and_then(|task| task.source_note_id.clone())
         {
-            let _ = note_tasks::set_task_checked(
+            let flip = note_tasks::set_task_checked(
                 conn,
                 &note,
                 &prior.task_id,
@@ -184,22 +215,26 @@ pub(crate) fn after(
                 device_id,
                 now_ms,
             );
+            noted(&mut missed, "note line check", &prior.task_id, flip);
         }
     }
     note_status::refresh(conn, write, &current, before, device_id, now_ms);
     for id in &write.deleted {
         let known = before.get(id);
-        let _ = task_activity::record_deleted(
+        let row = task_activity::record_deleted(
             conn,
             id,
             known.map(|(_, title)| title.as_str()),
             device_id,
             now_ms,
         );
+        noted(&mut missed, "deleted activity row", id, row);
         if let Some((note, _)) = known {
-            let _ = note_tasks::remove_task_lines(conn, note, id, device_id, now_ms);
+            let removal = note_tasks::remove_task_lines(conn, note, id, device_id, now_ms);
+            noted(&mut missed, "note line removal", id, removal);
         }
     }
+    missed
 }
 
 impl Tasks {
@@ -550,3 +585,7 @@ impl Tasks {
         self.write(move |conn, device, now| tasks::bulk_unarchive(conn, &ids, device, now))
     }
 }
+
+#[cfg(test)]
+#[path = "tasks_write_tests.rs"]
+mod tests;
