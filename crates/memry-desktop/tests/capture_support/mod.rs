@@ -211,15 +211,33 @@ impl Env {
     }
 }
 
-/// A loopback port another program holds, low enough that the seven after it exist.
-pub async fn busy_port() -> (tokio::net::TcpListener, u16) {
-    loop {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        if port < 65_000 {
-            return (listener, port);
+/// [`capture::PROBE_RANGE`] consecutive loopback ports, every one bound by this test, which
+/// releases the ones a server under test should take. The ports sit below every OS's ephemeral
+/// range (Linux starts at 32768, macOS and Windows at 49152): next to an ephemeral port, the
+/// ports belong to whatever another test process binds to port 0 next, and Windows hands those
+/// out in order. The ports come in aligned slots whose first port the holder keeps, so a test
+/// process searching for a slot of its own never binds a port of this one.
+pub async fn held_ports() -> Vec<tokio::net::TcpListener> {
+    const FIRST: u16 = 20_000;
+    const SLOTS: u16 = 1_500;
+    let size = capture::PROBE_RANGE;
+    // Test processes start their search at different slots.
+    let start = u16::try_from(std::process::id() % u32::from(SLOTS)).unwrap();
+    for slot in (0..SLOTS).map(|i| (start + i) % SLOTS) {
+        let first = FIRST + slot * size;
+        let mut held = Vec::new();
+        for port in first..first + size {
+            match tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await {
+                Ok(listener) => held.push(listener),
+                // Taken, or reserved by the OS (Windows reports those as access denied).
+                Err(_) => break,
+            }
+        }
+        if held.len() == usize::from(size) {
+            return held;
         }
     }
+    panic!("no free slot of {size} loopback ports from {FIRST}");
 }
 
 /// A multi-threaded runtime, so the blocking session calls of a test never run on it. Dropping
