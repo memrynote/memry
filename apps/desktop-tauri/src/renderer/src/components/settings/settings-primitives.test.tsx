@@ -33,4 +33,19 @@ describe('settings rows name their controls', () => {
     const group = screen.getByRole('group', { name: 'Journal path' })
     expect(within(group).getByRole('textbox')).toBeInTheDocument()
   })
+
+  it('SettingRowTall keeps the row gap between several children', () => {
+    render(
+      <SettingRowTall label="Journal path">
+        <input type="text" />
+        <p>Preview</p>
+      </SettingRowTall>
+    )
+
+    const row = document.querySelector('[data-settings-label="Journal path"]')
+    const group = screen.getByRole('group', { name: 'Journal path' })
+    expect(row).toHaveClass('flex', 'flex-col', 'gap-2.5')
+    expect(group).toHaveClass('flex', 'flex-col', 'gap-2.5')
+    expect(within(group).getByText('Preview')).toBeInTheDocument()
+  })
 })

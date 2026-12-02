@@ -174,6 +174,7 @@ export function SettingRowTall({
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- names the row's controls after the label; a fieldset adds min-width and layout of its own
         role="group"
         aria-labelledby={labelId}
+        className="flex flex-col gap-2.5"
       >
         {children}
       </div>
