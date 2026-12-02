@@ -782,3 +782,58 @@ async fn filing_an_unsynced_capture_uploads_it_into_the_note() {
     );
     assert_eq!(env.attachment_id(&id), None);
 }
+
+/// Desktop's sync over its vault folder (#4188): the capture's file is read from there and no
+/// copy is kept under `images/`.
+#[tokio::test]
+async fn a_desktop_vault_root_uploads_from_it_and_keeps_no_core_copy() {
+    let env = env(upload_script());
+    let root = support::scratch_dir("api-inbox-attachments-root");
+    let id = env.capture("a.png", &[1, 2, 3]);
+    let rel = format!("attachments/inbox/{id}/a.png");
+    std::fs::create_dir_all(root.path().join(format!("attachments/inbox/{id}"))).expect("dir");
+    std::fs::rename(env.dir.join(&rel), root.path().join(&rel)).expect("move to the root");
+    let sync = env.sync.with_vault_root(root.path().to_path_buf());
+
+    let summary = sync
+        .sync_inbox_attachments(Reachable::Wifi)
+        .await
+        .expect("pass");
+
+    assert_eq!((summary.uploaded, summary.failed), (1, 0));
+    let attachment_id = env.attachment_id(&id).expect("the id is recorded");
+    assert!(!env.dir.join("images").join(attachment_id).exists());
+    assert_eq!(
+        std::fs::read(root.path().join(&rel)).expect("kept"),
+        [1, 2, 3]
+    );
+}
+
+/// Desktop lands a peer's capture file under its vault folder and keeps no copy under `images/`.
+#[tokio::test]
+async fn a_desktop_vault_root_lands_a_peers_file_there_and_keeps_no_core_copy() {
+    let fx = fixture();
+    let env = env(download_script(&fx));
+    let root = support::scratch_dir("api-inbox-attachments-root");
+    env.peer_capture("attachments/inbox/inbox-1/a.png", ATTACHMENT, 1);
+    let sync = env.sync.with_vault_root(root.path().to_path_buf());
+
+    let summary = sync
+        .sync_inbox_attachments(Reachable::Wifi)
+        .await
+        .expect("pass");
+
+    assert_eq!((summary.downloaded, summary.failed), (1, 0));
+    assert_eq!(
+        std::fs::read(root.path().join("attachments/inbox/inbox-1/a.png")).expect("the file"),
+        fx.plaintext
+    );
+    assert!(
+        !env.dir.join("attachments").exists(),
+        "nothing under the core directory"
+    );
+    assert!(
+        !env.dir.join("images").join(ATTACHMENT).exists(),
+        "no core copy"
+    );
+}

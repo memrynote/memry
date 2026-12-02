@@ -6,7 +6,7 @@
 //! import picker returned (`ImportGrants::admit_run`): an unpicked path, or a link below a
 //! picked folder that points out of it, refuses the run before anything is read. Picks
 //! accumulate until a run reads them, a detected Obsidian vault is granted by main, and a call
-//! refused before reading takes no pick.
+//! refused before reading takes no pick. A Notion export goes through the same path into the vault.
 
 use std::fs::{self, File};
 use std::path::Path;
@@ -597,4 +597,87 @@ fn an_import_of_notes_alone_requests_one_push() {
     assert_eq!(summary["imported"], 2, "{summary}");
     assert!(f.task_ids(false).is_empty());
     one_push(&passes, 1, "the import");
+}
+
+/// A Notion HTML export (`packages/contracts/test-vectors/importers/notion/input/Export.zip`:
+/// one `…-Part-1.zip` inside the picked zip) imported into the vault: pages land in their parent
+/// pages' folders, a link between pages becomes a wikilink, a property table becomes tags and
+/// properties, and an attachment whose name holds spaces and accents is written beside the note
+/// the image link points at.
+#[test]
+fn a_notion_export_imports_its_pages_in_folders_with_their_attachments() {
+    let f = opened(&[]);
+    let export = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../packages/contracts/test-vectors/importers/notion/input/Export.zip");
+    let zip = f.source.path().join("Export.zip");
+    fs::copy(export, &zip).unwrap();
+    f.pick_source();
+
+    let summary = invoke_on(
+        &f.mocked.webview,
+        "import_start",
+        json!({ "input": {
+            "importId": "run-1",
+            "importerId": "notion",
+            "sourcePaths": [zip.to_string_lossy()],
+        } }),
+    )
+    .expect("the run");
+
+    // The long title (`stripTo200` keeps whole words, so 203 UTF-16 units) is refused by the
+    // notes service, whose 200-unit limit Electron's `createNote` did not apply to an import.
+    assert_eq!(summary["imported"], 10, "{summary}");
+    assert_eq!(
+        summary["failed"],
+        json!([{
+            "item": "Longwordnumber01 1234abcd1234abcd1234abcd1234abcd.html",
+            "error": "the title is empty or longer than 200 characters",
+        }])
+    );
+    assert_eq!(summary["attachments"], 6, "{summary}");
+    let projects = f.vault_text("Notion/Projects.md").expect("the parent page");
+    assert!(
+        projects.contains("Next: [[Roadmap]], the [Notion copy]"),
+        "{projects}"
+    );
+    let roadmap = f
+        .vault_text("Notion/Projects/Roadmap.md")
+        .expect("the child page");
+    assert!(
+        roadmap.contains("Back to [[Projects]]; deeper in [[Deep dive]]."),
+        "{roadmap}"
+    );
+    assert!(
+        f.vault_text("Notion/Projects/Roadmap/Deep dive.md")
+            .is_some()
+    );
+    assert!(f.vault_text("Notion/Tasks/Notes 2.md").is_some());
+    // The image link names the file the attachment was written to, under the note's id.
+    let link = projects
+        .split("![](")
+        .nth(1)
+        .and_then(|rest| rest.split(')').next())
+        .expect("the image link");
+    let folder = f
+        .mocked
+        .vault
+        .join("attachments")
+        .join(f.note_id("Notion/Projects.md"));
+    let saved = fs::read_dir(&folder)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().ends_with("Café-menu-é.png"))
+        .expect("the saved image");
+    let name = saved.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        link.starts_with("memry-file://") && link.ends_with(&name),
+        "{link}"
+    );
+    assert!(fs::read(&saved).unwrap().ends_with(b"cafe"));
+    let spec = read::get(&f.open(), &f.note_id("Notion/Tasks/Write spec.md"), None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(spec.tags, ["docs", "urgent"]);
+    assert_eq!(spec.properties["Status"], "Done");
+    assert_eq!(spec.properties["Files"], json!(["brief.txt"]));
 }

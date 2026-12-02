@@ -136,6 +136,9 @@
       "title": "Vos données sont dans cette version",
       "body": "Vos notes, réglages et connexion se trouvent maintenant dans cette version de MemryNote. Les données de l'ancienne app restent intactes dans {path}."
     },
+    "completedKept": {
+      "body": "Vos notes, réglages et connexion se trouvent maintenant dans cette version de MemryNote. Les données de l'ancienne app restent intactes dans {path}.\n\n{count, plural, one {Ce coffre garde la copie transférée plus tôt, car MemryNote l'a déjà ouvert :} many {Ces coffres gardent la copie transférée plus tôt, car MemryNote les a déjà ouverts :} other {Ces coffres gardent la copie transférée plus tôt, car MemryNote les a déjà ouverts :}}\n{vaults}\n\nLes modifications faites ensuite dans l'ancienne app MemryNote n'ont pas été transférées. Elles y sont toujours : refaites-les dans MemryNote."
+    },
     "notice": {
       "title": "Modifications faites dans l'ancienne app",
       "body": "Un coffre a été modifié dans l'ancienne app MemryNote après son transfert vers cette version. Ces modifications ne sont pas ici : elles restent dans les données de l'ancienne app, dans {path}. Les modifications synchronisées arrivent par la synchronisation."

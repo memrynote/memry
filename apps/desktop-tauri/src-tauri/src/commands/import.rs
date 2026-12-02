@@ -342,3 +342,46 @@ pub async fn import_cancel<R: Runtime>(
     runner(&app)?.cancel(&input.import_id);
     Ok(())
 }
+
+/// `import:preview`: what a run of the picked paths would import, nothing written, with no
+/// vault needed (`previewImport`; `ImportPreviewSchema` is `ImportStartSchema`). It reads only what `import_start` may read, and leaves the
+/// picks for that run (`ImportGrants::admits_preview`); any other path refuses the call with
+/// `import_path_refused`. An unknown importer, or one without a preview, rejects with
+/// Electron's message. `import_cancel` with the same `importId` stops it.
+#[tauri::command]
+#[specta::specta]
+pub async fn import_preview<R: Runtime>(
+    app: AppHandle<R>,
+    input: ImportStartInput,
+) -> Result<memry_desktop::import::ImportPreview, CommandError> {
+    if input.import_id.is_empty() {
+        return Err(invalid("importId"));
+    }
+    if input.importer_id.is_empty() {
+        return Err(invalid("importerId"));
+    }
+    if input.source_paths.iter().any(String::is_empty) {
+        return Err(invalid("sourcePaths"));
+    }
+    let runner = runner(&app)?;
+    let grants = grants(&app)?;
+    let paths = input.source_paths.clone();
+    blocking("import_preview", move || {
+        grants.admits_preview(&paths).map_err(|refused| {
+            CommandError::new(
+                ErrorKind::Invalid,
+                "import_path_refused",
+                refused.to_string(),
+            )
+        })
+    })
+    .await?;
+    let source = ImportInput {
+        source_paths: input.source_paths,
+        options: input.options,
+    };
+    runner
+        .preview(&input.import_id, &input.importer_id, source)
+        .await
+        .map_err(|error| failed(&error))
+}

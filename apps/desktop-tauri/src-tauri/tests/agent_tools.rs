@@ -98,7 +98,7 @@ fn tools(
 }
 
 /// A chat whose agent calls the tools the app builds.
-fn chat() -> Chat {
+pub(crate) fn chat() -> Chat {
     chat_on(
         Some(Box::new(|app, open, store| {
             let session = app.state::<Session>().inner().clone();
@@ -108,7 +108,7 @@ fn chat() -> Chat {
     )
 }
 
-fn cards(chat: &Chat) -> Vec<String> {
+pub(crate) fn cards(chat: &Chat) -> Vec<String> {
     let cards = chat.cards.lock().unwrap();
     cards
         .iter()
@@ -121,7 +121,7 @@ fn cards(chat: &Chat) -> Vec<String> {
 
 /// Runs `tool` with `args` in a turn of `conversation`, allows the card it raises, and returns
 /// what the tool answered.
-fn write(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
+pub(crate) fn write(chat: &Chat, conversation: &str, tool: &'static str, args: Value) -> Value {
     let raised = cards(chat).len();
     let sent = chat.send(conversation, "claude_cli", Some(Script::Write(tool, args)));
     chat.wait("the write's approval card", |chat| {
