@@ -34,6 +34,9 @@ use crate::device_key::with_device_key;
 
 const PRIMARY: &str = "/calendar/v3/calendars/me%40example.com/events";
 const WORK: &str = "/calendar/v3/calendars/work%40group.calendar.google.com/events";
+const PRIMARY_WATCH: &str = "/calendar/v3/calendars/me%40example.com/events/watch";
+const WORK_WATCH: &str = "/calendar/v3/calendars/work%40group.calendar.google.com/events/watch";
+const STOP: &str = "/calendar/v3/channels/stop";
 
 fn utc() -> CalendarFeedZones {
     CalendarFeedZones {
@@ -108,6 +111,16 @@ fn answer(base: &impl Fn(&Seen) -> Reply, seen: &Seen) -> Reply {
             ),
         },
         WORK => reply(500, json!({})),
+        PRIMARY_WATCH => reply(
+            200,
+            json!({"id": "watched", "resourceId": "res-mine", "expiration": "1800000000000"}),
+        ),
+        WORK_WATCH => reply(
+            400,
+            json!({"error": {"status": "INVALID_ARGUMENT",
+                "errors": [{"reason": "pushNotSupportedForRequestedResource"}]}}),
+        ),
+        STOP => reply(200, json!({})),
         OTHER => reply(200, json!({"nextSyncToken": "o", "items": []})),
         _ => base(seen),
     }
@@ -954,3 +967,205 @@ async fn a_retry_of_a_calendar_gone_answers_not_found() {
 
 #[path = "calendar_google_sync/push_hint.rs"]
 mod push_hint;
+
+mod push_channels {
+    //! The pass keeps a push channel on each calendar it pulls (`google-channel-manager.ts`,
+    //! `push-runtime.ts`): registered on the sync server, watched at Google, its resource id
+    //! sent back; refused calendars are kept off, a channel near its end is replaced, one whose
+    //! calendar left the pass stops, and a runner stop stops them all. Signed out, none starts.
+
+    use memry_desktop::calendar_providers::google::channels::{
+        ChannelServer, GoogleChannels, MemrySession, PUSH_UNSUPPORTED_KEY, ROTATION_MARGIN, TTL,
+    };
+
+    use super::*;
+    use crate::caldav_server::{Harness, serve_for};
+
+    const WEBHOOK: &str = "https://sync.example/webhooks/google-calendar";
+
+    struct Signed(Option<&'static str>);
+
+    #[async_trait::async_trait]
+    impl MemrySession for Signed {
+        async fn access_token(&self) -> Option<String> {
+            self.0.map(str::to_owned)
+        }
+    }
+
+    async fn sync_server() -> Harness {
+        serve_for(&["sync.example"], |seen: &Seen| {
+            match seen.method.as_str() {
+                "POST" => reply(201, json!({})),
+                _ => reply(200, json!({})),
+            }
+        })
+        .await
+    }
+
+    fn channels(server: &Harness, signed: Signed, ttl: Duration) -> GoogleChannels {
+        let http = server.builder().build().unwrap();
+        let server = ChannelServer::new(http, "https://sync.example", Arc::new(signed));
+        GoogleChannels::with_ttl(server, WEBHOOK.into(), ttl, ROTATION_MARGIN)
+    }
+
+    fn body(seen: &Seen) -> Value {
+        serde_json::from_str(&seen.body).unwrap()
+    }
+
+    /// The sync server's requests as `METHOD path`.
+    fn calls(server: &Harness) -> Vec<String> {
+        server
+            .seen()
+            .iter()
+            .map(|s| format!("{} {}", s.method, url_of(s).path()))
+            .collect()
+    }
+
+    async fn select(open: &OpenVault, title: &str, on: bool) {
+        let (calendar, id) = (
+            open.vault.calendar(with_device_key()).unwrap(),
+            calendar_source(open, title).id,
+        );
+        tokio::task::spawn_blocking(move || calendar.set_source_selected(id, on))
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    fn unsupported(open: &OpenVault) -> Option<Value> {
+        let settings = open.vault.app_settings(with_device_key()).unwrap();
+        settings.get_local(PUSH_UNSUPPORTED_KEY).unwrap()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_pass_registers_and_watches_each_pulled_calendar_once() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        select(&open, "Work", true).await;
+        let server = sync_server().await;
+        rig.sync
+            .enable_push(channels(&server, Signed(Some("memry-session")), TTL));
+
+        let _ = rig.sync.sync_now(&open).await;
+        let (mine, work) = (
+            calendar_source(&open, "Mine"),
+            calendar_source(&open, "Work"),
+        );
+        let watched = rig.fake.seen(PRIMARY_WATCH);
+        assert_eq!(watched.len(), 1);
+        let watch = body(&watched[0]);
+        let registered = server.seen();
+        let posted: Vec<Value> = registered
+            .iter()
+            .filter(|s| s.method == "POST")
+            .map(body)
+            .collect();
+        let mine_post = posted
+            .iter()
+            .find(|p| p["sourceId"] == mine.id.as_str())
+            .unwrap();
+        assert_eq!(mine_post["channelId"], watch["id"]);
+        assert_eq!(mine_post["token"], watch["token"]);
+        let token = watch["token"].as_str().unwrap();
+        assert!(token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert_eq!(watch["address"], WEBHOOK);
+        assert_eq!(watch["type"], "web_hook");
+        let now = i64::try_from(
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs(),
+        )
+        .unwrap();
+        let expires = mine_post["expiresAt"].as_i64().unwrap();
+        assert!((now + 604_800 - 60..=now + 604_800).contains(&expires));
+        assert!(
+            registered
+                .iter()
+                .all(|s| s.authorization.as_deref() == Some("Bearer memry-session"))
+        );
+        let channel = watch["id"].as_str().unwrap().to_owned();
+        let patch = registered
+            .iter()
+            .find(|s| s.method == "PATCH")
+            .expect("the resource id goes to the server");
+        assert_eq!(
+            url_of(patch).path(),
+            format!("/calendar/channels/{channel}")
+        );
+        assert_eq!(body(patch), json!({"resourceId": "res-mine"}));
+
+        // Google refuses the work calendar: its server row goes and it is never asked again.
+        assert_eq!(rig.fake.seen(WORK_WATCH).len(), 1);
+        let work_post = posted
+            .iter()
+            .find(|p| p["sourceId"] == work.id.as_str())
+            .unwrap();
+        let work_channel = work_post["channelId"].as_str().unwrap();
+        assert!(calls(&server).contains(&format!("DELETE /calendar/channels/{work_channel}")));
+        assert_eq!(unsupported(&open), Some(json!([work.id])));
+
+        let before = server.seen().len();
+        let _ = rig.sync.sync_now(&open).await;
+        assert_eq!(server.seen().len(), before, "a live channel is kept");
+        assert_eq!(rig.fake.seen(PRIMARY_WATCH).len(), 1);
+        assert_eq!(rig.fake.seen(WORK_WATCH).len(), 1);
+
+        // Deselected, the calendar's channel stops at Google and on the server.
+        select(&open, "Mine", false).await;
+        let _ = rig.sync.sync_now(&open).await;
+        let stopped = rig.fake.seen(STOP);
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(
+            body(&stopped[0]),
+            json!({"id": channel, "resourceId": "res-mine"})
+        );
+        assert!(calls(&server).contains(&format!("DELETE /calendar/channels/{channel}")));
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_channel_near_its_end_is_replaced_and_a_runner_stop_stops_it() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        let server = sync_server().await;
+        // A lifetime no longer than the margin: the next pass rotates.
+        rig.sync.enable_push(channels(
+            &server,
+            Signed(Some("memry-session")),
+            ROTATION_MARGIN,
+        ));
+        let runner = idle_runner(&rig, &open).await;
+        eventually(|| rig.fake.seen(PRIMARY_WATCH).len() == 1).await;
+        let first = body(&rig.fake.seen(PRIMARY_WATCH)[0])["id"].clone();
+
+        assert_eq!(runner.trigger(Trigger::Resume), Triggered::Pass);
+        eventually(|| rig.fake.seen(PRIMARY_WATCH).len() == 2 && runner.is_idle()).await;
+        let stopped = rig.fake.seen(STOP);
+        assert_eq!(stopped.len(), 1);
+        assert_eq!(body(&stopped[0])["id"], first);
+        assert!(calls(&server).contains(&format!(
+            "DELETE /calendar/channels/{}",
+            first.as_str().unwrap()
+        )));
+        let second = body(&rig.fake.seen(PRIMARY_WATCH)[1])["id"].clone();
+        assert_ne!(first, second);
+
+        assert!(runner.stop(Duration::from_secs(5)));
+        eventually(|| rig.fake.seen(STOP).len() == 2).await;
+        assert_eq!(body(&rig.fake.seen(STOP)[1])["id"], second);
+        let delete = format!("DELETE /calendar/channels/{}", second.as_str().unwrap());
+        eventually(|| calls(&server).contains(&delete)).await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn signed_out_of_memry_no_channel_starts() {
+        let rig = Rig::new().await;
+        let open = rig.connected().await;
+        let server = sync_server().await;
+        rig.sync.enable_push(channels(&server, Signed(None), TTL));
+
+        rig.sync.sync_now(&open).await.unwrap();
+        assert!(rig.fake.seen(PRIMARY_WATCH).is_empty());
+        assert!(server.seen().is_empty());
+    }
+}

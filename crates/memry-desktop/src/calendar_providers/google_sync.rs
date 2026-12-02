@@ -19,7 +19,7 @@
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, TryRecvError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use memry_core::api::calendar_records::CalendarSourceRecord;
@@ -28,6 +28,7 @@ use tokio::sync::{Notify, broadcast};
 use tokio_util::sync::CancellationToken;
 
 use super::google::auth::PROVIDER;
+use super::google::channels::GoogleChannels;
 use super::google_accounts::{GoogleAccountError, GoogleAccounts, blocking};
 use super::runner::STOP_WAIT;
 use crate::session::{OpenStage, OpenVault, Session};
@@ -62,6 +63,8 @@ pub struct GoogleSync {
     /// One pass or push sends at a time, so no queued item is written to Google twice.
     pub(super) sending: tokio::sync::Mutex<()>,
     on_changed: OnCalendarChanged,
+    /// Push channels, once the shell turns them on ([`GoogleSync::enable_push`]).
+    pub(super) push: OnceLock<Arc<GoogleChannels>>,
 }
 
 impl GoogleSync {
@@ -71,6 +74,7 @@ impl GoogleSync {
             running: tokio::sync::Mutex::new(()),
             sending: tokio::sync::Mutex::new(()),
             on_changed,
+            push: OnceLock::new(),
         })
     }
 
@@ -164,6 +168,11 @@ impl GoogleSync {
             if let Some(error) = self.pull_one(&calendar, source, false).await? {
                 first.get_or_insert(error);
             }
+        }
+        // `armPushIfSignedIn` (`google-sync-runner.ts:203`): the calendars this pass pulled.
+        if let Some(push) = self.push.get() {
+            let watched: Vec<_> = sources.iter().filter(|s| pulled(s, &local)).collect();
+            push.ensure(open, &self.accounts, &watched).await;
         }
         first.map_or(Ok(()), Err)
     }
@@ -510,6 +519,12 @@ impl GoogleRunner {
             return true;
         };
         running.cancel.cancel();
+        // `stopGoogleCalendarSyncRunner`: `void pushRuntime.stopAll()`.
+        if let Some(push) = self.sync.push.get().cloned() {
+            let accounts = self.sync.accounts.clone();
+            self.runtime
+                .spawn(async move { push.stop_all(&accounts).await });
+        }
         match running.ended.recv_timeout(wait) {
             Ok(()) | Err(RecvTimeoutError::Disconnected) => true,
             Err(RecvTimeoutError::Timeout) => {
