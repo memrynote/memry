@@ -145,9 +145,9 @@ function parseAnchor(hash: string): MemryAnchor | null {
  * The link's kind (its host) and the path after it, whichever way the engine
  * parsed a `memry://` URL. Under the URL Standard `memry://calendar/event/e1`
  * is hostname 'calendar' and pathname '/event/e1' (WebKit, Node, Chromium 130+).
- * An engine without standard non-special-scheme parsing (WebView2 on Windows)
- * keeps the authority in an opaque path: hostname '' and pathname
- * '//calendar/event/e1'. Read without this, every link there is null and no
+ * An engine without standard non-special-scheme parsing keeps the authority in
+ * an opaque path: hostname '' and pathname '//calendar/event/e1'. WebView2 131
+ * on Windows does (CI run 46816030787); WebView2 158 follows the standard. Read without this, every link there is null and no
  * click on a `memry://` link opens anything.
  */
 function hostAndPath(url: URL): { host: string; path: string } {
