@@ -14,13 +14,19 @@ use std::sync::Arc;
 
 use index_support::until;
 use memry_core::seams::secure_store::SecureStore;
+use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
+use memry_desktop::notes::project_links::{Repaired, repair};
 use memry_desktop::notes::service::NotesService;
+use memry_desktop::notes::write_order::WriteOrder;
 use memry_desktop::session::OpenVault;
+use memry_desktop::tasks::project_contract::ProjectRefView;
 use memry_desktop::tasks::project_contract::{ProjectMutation, ProjectWithStatusesView};
 use memry_desktop::tasks::project_notes::ProjectWrite;
 use memry_desktop::tasks::service::{TaskEvent, TasksService};
+use memry_desktop::vault::app_edit::{AppEdit, Edited, Precondition};
+use memry_desktop::vault::consumer::ChangeSource;
 use memry_desktop::vault::hash::content_hash;
 use serde_json::{Map, Value, json};
 use vault_env::{Env, env, indexed};
@@ -255,4 +261,106 @@ fn a_rename_whose_note_file_will_not_write_still_lands() {
         Some(json!(["Garden"])),
         "the record follows its file"
     );
+}
+
+/// A crash after a property edit wrote the note's file and its row, and before the record took
+/// the edit (#5348.3): the row names the file, so no walk takes it again. The next start takes
+/// the file again once its index build ended: the note is linked to the live project it names,
+/// a deleted project it names is not brought back, and the file is not written.
+#[test]
+fn a_start_restores_a_link_a_crash_lost_between_the_file_and_the_record() {
+    let rel = "Plan.md";
+    let mut kept: Option<Arc<dyn SecureStore>> = None;
+    let mut e = env(|store| {
+        kept = Some(store.clone());
+        Some(NotesIdentity::new(store))
+    });
+    e.write(rel, PLAN);
+    e.open();
+    e.facts_until(indexed);
+    let store = kept.expect("the store");
+    let open = e.session.current().unwrap();
+    let notes = NotesService::new(e.tier.clone(), store.clone());
+    let tasks = TasksService::open(&open, store).unwrap();
+    let id = e.rows().into_iter().find(|(_, p)| p == rel).unwrap().0;
+    let create = |name: &str| {
+        let created = tasks
+            .create_project(input(json!({ "name": name })))
+            .unwrap();
+        let project: ProjectWithStatusesView = created.mutation.project.unwrap();
+        project.project.id
+    };
+    let garden = create("Garden");
+    let old = create("Old");
+    let deleted = tasks.delete_project(&old).unwrap();
+    assert!(deleted.finish(&notes, &open, |_| {}).success);
+
+    // The property edit's file and row land; the process dies before its record mirror.
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
+    let crashed = WriteOrder::default()
+        .run(&id, |turn| {
+            edit.run_then(
+                turn,
+                Precondition::Held,
+                ChangeSource::AppEdit,
+                |text| {
+                    let named = "stage: Draft\nproject:\n  - Garden\n  - Old\n";
+                    Ok::<_, NotesError>(Some(text.replace("stage: Draft\n", named)))
+                },
+                || Ok(false),
+                &mut || {},
+            )
+        })
+        .unwrap();
+    assert!(
+        matches!(crashed, Edited::Wrote { held: true, .. }),
+        "{crashed:?}"
+    );
+    let written = e.read(rel);
+    let listed = |e: &vault_env::Env| {
+        let files = e.core().note_files();
+        files.listed_by_id(&id).unwrap().unwrap().properties
+    };
+    assert_eq!(listed(&e).get("project"), None, "the record never took it");
+    assert!(tasks.project_links(&garden).unwrap().is_empty());
+    drop((tasks, notes, edit, open));
+
+    let mut again: Option<Arc<dyn SecureStore>> = None;
+    let mut e = e.restart(|store| {
+        again = Some(store.clone());
+        Some(NotesIdentity::new(store))
+    });
+    let index = NoteIndex::new(e.tier.clone(), |_| {}, |_| {}, |_| {});
+    index.register(&e.session);
+    e.open();
+    let open = e.session.current().unwrap();
+    let store = again.expect("the store");
+    let tasks = TasksService::open(&open, store.clone()).unwrap();
+    until("the start linked the note again", || {
+        tasks.project_links(&garden).unwrap().len() == 1
+    });
+    assert_eq!(listed(&e).get("project"), Some(&json!(["Garden", "Old"])));
+    let linked: Vec<ProjectRefView> = tasks
+        .projects_for_item(input(json!({ "itemType": "note", "itemId": id })))
+        .unwrap();
+    let names: Vec<&str> = linked.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["Garden"], "the deleted project is not brought back");
+    assert!(tasks.project(&old).unwrap().is_none());
+    assert_eq!(e.read(rel), written, "the repair writes no note file");
+
+    // Again: the record already holds what the file names, and the deleted name is reported.
+    let rerun = repair(
+        &e.tier,
+        &open,
+        &open.vault.task_store(&store).unwrap(),
+        &|| false,
+    );
+    let reported = Repaired {
+        candidates: 1,
+        unresolved: 1,
+        ..Repaired::default()
+    };
+    assert_eq!(rerun.unwrap(), reported);
+    assert_eq!(listed(&e).get("project"), Some(&json!(["Garden", "Old"])));
+    assert_eq!(tasks.project_links(&garden).unwrap().len(), 1);
 }

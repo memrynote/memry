@@ -298,6 +298,12 @@ impl TaskStore {
             .read_blocking(|conn| projects::projects_for_item(conn, item_type, item_id))
     }
 
+    /// Each live markdown note's linked live projects by name
+    /// ([`projects::markdown_note_project_names`]).
+    pub fn markdown_note_project_names(&self) -> Result<Vec<(String, String)>, StorageError> {
+        self.db.read_blocking(projects::markdown_note_project_names)
+    }
+
     /// One project write on the vault's writer.
     fn project_write<T, F>(&self, work: F) -> Result<T, StorageError>
     where
