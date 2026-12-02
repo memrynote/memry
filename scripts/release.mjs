@@ -9,9 +9,15 @@ import { stdin as input, stdout as output } from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 import {
+  appVersionFromReleaseTag,
   assertDraftReadyForDispatch,
+  assertPromotable,
+  assertSameChannel,
+  buildDiscordReleaseDispatchArgs,
+  buildHomebrewCaskDispatchArgs,
   buildHumanizeReleaseArgs,
   buildDateReleaseVersion,
+  buildPromoteReleaseArgs,
   extractWorkflowRunId,
   getReleaseListFields,
   parseReleaseArgs,
@@ -20,6 +26,7 @@ import {
 } from './release-utils.mjs'
 import {
   bridgeRelease,
+  draftProblems,
   feedProblems,
   isReleasePublished,
   listPortableExecutables,
@@ -65,7 +72,6 @@ import {
 
 const workflowFile = 'publish-release.yml'
 const workflowName = 'Publish Desktop Release'
-const homebrewWorkflowFile = 'publish-homebrew-cask.yml'
 const releaseTimeZone = process.env.RELEASE_TIME_ZONE || 'Europe/Istanbul'
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -92,6 +98,11 @@ async function runCli() {
 
   runGh(['auth', 'status'], { stdio: 'inherit' })
 
+  if (options.promote) {
+    await promoteRelease(options)
+    return
+  }
+
   if (!options.dryRun) {
     assertSigningPrerequisites()
     await requireSigningSession()
@@ -116,6 +127,7 @@ async function runCli() {
   }
 
   let state = readState(workDir, draftTag, draftCreatedAt)
+  assertSameChannel(state, options)
 
   if (isStepDone(state, 'publish')) {
     console.log(`Release ${state.tag} is already published. Nothing to do.`)
@@ -166,9 +178,15 @@ async function runCli() {
     verify: () => verifyRelease({ assetDir, metadata, workDir }),
     upload: () => uploadVerifiedAssets({ assetDir, ...draft }),
     publish: () => {
-      publishVerifiedRelease({ assetDir, gh: ghRunner, metadata, repo: repoSlug() })
+      publishVerifiedRelease({
+        assetDir,
+        canary: options.canary,
+        gh: ghRunner,
+        metadata,
+        repo: repoSlug()
+      })
       console.log(
-        `Published ${metadata.tag} with the ${readdirSync(assetDir).length} verified assets`
+        `Published ${metadata.tag}${options.canary ? ' as a canary' : ''} with the ${readdirSync(assetDir).length} verified assets`
       )
     }
   }
@@ -179,17 +197,77 @@ async function runCli() {
     writeState(workDir, state)
   }
 
-  dispatchHomebrewCask(metadata)
-  stampAgentApiReference(metadata)
+  // A canary reaches only users who download it by hand: the cask and the agent API reference
+  // follow at promotion.
+  if (!options.canary) {
+    dispatchHomebrewCask(metadata)
+    stampAgentApiReference(metadata)
+  }
 
   if (options.smoke) {
     dispatchSmokeTest({ metadata, releases })
   }
 
   console.log('')
-  console.log(`Published ${metadata.releaseName}`)
-  console.log(`  Next: pnpm release:reddit -- --tag ${metadata.tag}`)
+  if (options.canary) {
+    console.log(`Published ${metadata.releaseName} as a canary (prerelease, not latest)`)
+    console.log(`  Next: pnpm release -- --promote ${metadata.tag}`)
+  } else {
+    console.log(`Published ${metadata.releaseName}`)
+    console.log(`  Next: pnpm release:reddit -- --tag ${metadata.tag}`)
+  }
   console.log(`  Working files: ${path.relative(repoRoot, workDir)} (safe to delete)`)
+}
+
+/**
+ * Makes a published canary the latest release. The verify step runs again on the assets as GitHub
+ * serves them, then the cask bump and the Discord post go out: a prerelease turned into a release
+ * fires `released`, never `published`, so neither runs on its own.
+ */
+async function promoteRelease({ promote: tag, yes }) {
+  const release = readGhJson([
+    'release',
+    'view',
+    tag,
+    '--json',
+    'databaseId,isDraft,isPrerelease,tagName,url'
+  ])
+  assertPromotable(release)
+
+  if (!hasCommand('osslsigncode')) {
+    throw new Error(
+      '--promote verifies the signatures with osslsigncode: brew install osslsigncode'
+    )
+  }
+
+  const metadata = { appVersion: appVersionFromReleaseTag(tag), tag }
+  const workDir = path.join(stateRoot, tag.replaceAll('/', '-'), 'promote')
+  const assetDir = path.join(workDir, 'assets')
+  const published = { gh: ghRunner, releaseId: String(release.databaseId), repo: repoSlug() }
+  rmSync(workDir, { force: true, recursive: true })
+  mkdirSync(assetDir, { recursive: true })
+
+  runGh(['release', 'download', tag, '--dir', assetDir], { stdio: 'inherit' })
+  const problems = draftProblems({ assetDir, ...published })
+  if (problems.length > 0) {
+    throw new Error(
+      `The download of ${tag} does not match its published assets. Nothing was promoted.\n${problems.join('\n')}`
+    )
+  }
+  verifyRelease({ assetDir, metadata, workDir })
+
+  console.log('')
+  console.log(`Promote ${release.url} (${metadata.appVersion}) to the latest release`)
+  if (!yes && !(await confirmDispatch('Promote it? [y/N] '))) {
+    throw new Error('Promotion cancelled')
+  }
+
+  runGh(buildPromoteReleaseArgs({ releaseId: published.releaseId, repo: repoSlug() }))
+  console.log(`Promoted ${tag}: latest, no longer a prerelease`)
+  dispatchHomebrewCask(metadata)
+  dispatchWorkflow('Discord announcement', buildDiscordReleaseDispatchArgs({ tag }))
+  stampAgentApiReference(metadata)
+  console.log(`  Next: pnpm release:reddit -- --tag ${tag}`)
 }
 
 function resolveDraftTag(releases, options) {
@@ -264,7 +342,7 @@ async function prepareDraft({ draftTag, options, releases }) {
     expectedTag: preview.tag
   })
 
-  printPlan({ draft: draftDetails, dryRun: options.dryRun, preview })
+  printPlan({ canary: options.canary, draft: draftDetails, dryRun: options.dryRun, preview })
 
   if (!options.yes) {
     const confirmed = await confirmDispatch()
@@ -306,7 +384,10 @@ async function ensureWorkflowRun({ draftTag, options, state, workDir }) {
   }
 
   console.log(`Workflow: ${workflowRunUrl(runId)}`)
-  const dispatched = markStepDone(clearStepsFrom(state, 'build'), 'dispatch', { runId })
+  const dispatched = markStepDone(clearStepsFrom(state, 'build'), 'dispatch', {
+    canary: options.canary,
+    runId
+  })
   writeState(workDir, dispatched)
 
   if (!options.watch) {
@@ -540,24 +621,16 @@ function listReleaseAssets(tag) {
 }
 
 function dispatchHomebrewCask(metadata) {
+  dispatchWorkflow('Homebrew cask bump', buildHomebrewCaskDispatchArgs(metadata))
+}
+
+function dispatchWorkflow(label, args) {
   try {
-    runGh([
-      'workflow',
-      'run',
-      homebrewWorkflowFile,
-      '--ref',
-      'main',
-      '-f',
-      `tag=${metadata.tag}`,
-      '-f',
-      `app_version=${metadata.appVersion}`
-    ])
-    console.log('Dispatched the Homebrew cask bump')
+    runGh(args)
+    console.log(`Dispatched the ${label}`)
   } catch (error) {
-    console.log(`Homebrew cask bump was not dispatched: ${errorMessage(error)}`)
-    console.log(
-      `  Run: gh workflow run ${homebrewWorkflowFile} -f tag=${metadata.tag} -f app_version=${metadata.appVersion}`
-    )
+    console.log(`${label} was not dispatched: ${errorMessage(error)}`)
+    console.log(`  Run: gh ${args.join(' ')}`)
   }
 }
 
@@ -757,7 +830,7 @@ function runHumanizeReleaseNotes(options) {
   }
 }
 
-function printPlan({ draft, dryRun, preview }) {
+function printPlan({ canary, draft, dryRun, preview }) {
   console.log('')
   console.log('Release draft')
   console.log(`  Tag: ${draft.tagName}`)
@@ -768,6 +841,9 @@ function printPlan({ draft, dryRun, preview }) {
   console.log('')
   console.log('Publish workflow')
   console.log(`  Mode: ${dryRun ? 'build and download only' : 'build, sign on this Mac, publish'}`)
+  if (canary) {
+    console.log('  Channel: canary (prerelease, not latest, no Homebrew cask bump)')
+  }
   console.log(`  Final tag: ${preview.tag}`)
   console.log(`  App version: ${preview.appVersion}`)
   console.log(`  Release name: ${preview.releaseName}`)
@@ -775,14 +851,14 @@ function printPlan({ draft, dryRun, preview }) {
   console.log('')
 }
 
-async function confirmDispatch() {
+async function confirmDispatch(question = 'Dispatch publish workflow? [y/N] ') {
   if (!input.isTTY) {
     throw new Error('Use --yes to dispatch from a non-interactive shell')
   }
 
   const reader = createInterface({ input, output })
   try {
-    const answer = await reader.question('Dispatch publish workflow? [y/N] ')
+    const answer = await reader.question(question)
     return answer.trim().toLowerCase() === 'y' || answer.trim().toLowerCase() === 'yes'
   } finally {
     reader.close()
@@ -966,6 +1042,13 @@ Options:
   --no-watch     Dispatch the workflow and stop. Re-run to finish the release.
   --restart      Discard saved progress for this draft and start over.
   --smoke        Dispatch the Velopack smoke test after publishing.
+  --canary       Publish as a prerelease that is not latest, with no Homebrew
+                 cask bump. A resumed canary needs --canary again.
+  --promote <tag>
+                 Make the published canary <tag> the latest release: download
+                 its assets to .release-state/<tag>/promote, verify them again,
+                 then dispatch the Homebrew cask bump and the Discord post.
+                 Takes only --yes.
   --yes, -y      Skip the interactive confirmation prompt.
   --help, -h     Show this help.
 

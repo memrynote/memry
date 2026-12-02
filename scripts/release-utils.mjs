@@ -52,9 +52,11 @@ export function selectDraftRelease(releases, tag) {
 
 export function parseReleaseArgs(argv) {
   const options = {
+    canary: false,
     dryRun: false,
     help: false,
     humanize: false,
+    promote: undefined,
     restart: false,
     smoke: false,
     tag: undefined,
@@ -77,6 +79,22 @@ export function parseReleaseArgs(argv) {
 
     if (arg.startsWith('--tag=')) {
       options.tag = arg.slice('--tag='.length)
+      continue
+    }
+
+    if (arg === '--promote') {
+      options.promote = readRequiredValue(argv, index, arg)
+      index += 1
+      continue
+    }
+
+    if (arg.startsWith('--promote=')) {
+      options.promote = arg.slice('--promote='.length)
+      continue
+    }
+
+    if (arg === '--canary') {
+      options.canary = true
       continue
     }
 
@@ -126,7 +144,104 @@ export function parseReleaseArgs(argv) {
     )
   }
 
+  // Promotion publishes nothing new: it flips a published canary, so no build or draft flag applies.
+  if (options.promote !== undefined) {
+    const rejected = [
+      ['--canary', options.canary],
+      ['--dry-run', options.dryRun],
+      ['--humanize', options.humanize],
+      ['--no-watch', !options.watch],
+      ['--restart', options.restart],
+      ['--smoke', options.smoke],
+      ['--tag', options.tag !== undefined]
+    ].filter(([, set]) => set)
+
+    if (rejected.length > 0) {
+      throw new Error(
+        `--promote takes no ${rejected.map(([flag]) => flag).join(', ')}: it promotes a published canary and accepts only --yes.`
+      )
+    }
+  }
+
   return options
+}
+
+/**
+ * The app version a release tag `v<YYYY>-<MM>-<DD>[.n]` carries, the inverse of
+ * `buildDateReleaseVersion`.
+ */
+export function appVersionFromReleaseTag(tag) {
+  const match = /^v(\d{4})-(\d{2})-(\d{2})(?:\.(\d+))?$/.exec(tag)
+
+  if (!match) {
+    throw new Error(`${tag} is not a release tag (v<YYYY>-<MM>-<DD>[.n])`)
+  }
+
+  const [, year, month, day, index = '1'] = match
+  return `${year}.${Number(month)}${day}.${Number(index)}`
+}
+
+/** Only a published canary is promoted: a draft was never checked, a release is already public. */
+export function assertPromotable(release) {
+  if (release.isDraft) {
+    throw new Error(
+      `Release ${release.tagName} is a draft. Publish it as a canary first: pnpm release -- --canary`
+    )
+  }
+
+  if (!release.isPrerelease) {
+    throw new Error(`Release ${release.tagName} is not a prerelease. Only a canary is promoted.`)
+  }
+}
+
+/**
+ * A resumed release keeps the channel it was dispatched with. Otherwise a canary resumed without
+ * `--canary` would publish as the latest release and bump the Homebrew cask.
+ */
+export function assertSameChannel(state, { canary }) {
+  if (!state.completed.includes('dispatch') || state.canary === canary) {
+    return
+  }
+
+  const started = state.canary ? 'as a canary' : 'as a release'
+  const rerun = state.canary ? 'with --canary' : 'without --canary'
+  throw new Error(
+    `${state.draftTag} was dispatched ${started}. Rerun ${rerun}, or add --restart to start over.`
+  )
+}
+
+export function buildPromoteReleaseArgs({ releaseId, repo }) {
+  return [
+    'api',
+    '--method',
+    'PATCH',
+    '--silent',
+    `repos/${repo}/releases/${releaseId}`,
+    '-F',
+    'prerelease=false',
+    '-f',
+    'make_latest=true'
+  ]
+}
+
+export function buildHomebrewCaskDispatchArgs({ appVersion, tag }) {
+  return [
+    'workflow',
+    'run',
+    'publish-homebrew-cask.yml',
+    '--ref',
+    'main',
+    '-f',
+    `tag=${tag}`,
+    '-f',
+    `app_version=${appVersion}`
+  ]
+}
+
+// Flipping a prerelease to a release emits `released`, not `published`, so discord-release.yml
+// never runs on its own for a promoted canary.
+export function buildDiscordReleaseDispatchArgs({ tag }) {
+  return ['workflow', 'run', 'discord-release.yml', '--ref', 'main', '-f', `tag=${tag}`]
 }
 
 /**

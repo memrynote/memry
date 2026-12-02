@@ -3,15 +3,22 @@ import { describe, it } from 'node:test'
 
 import { buildHumanizedReleaseMarker } from './release-notes-utils.mjs'
 import {
+  appVersionFromReleaseTag,
   assertDraftReadyForDispatch,
+  assertPromotable,
+  assertSameChannel,
   buildDateReleaseVersion,
+  buildDiscordReleaseDispatchArgs,
+  buildHomebrewCaskDispatchArgs,
   buildHumanizeReleaseArgs,
+  buildPromoteReleaseArgs,
   extractWorkflowRunId,
   getReleaseListFields,
   parseReleaseArgs,
   selectDispatchedWorkflowRun,
   selectDraftRelease
 } from './release-utils.mjs'
+import { markStepDone, parseReleaseState } from './velopack-release-utils.mjs'
 
 describe('release helpers', () => {
   it('builds publish-day date tags and semver-safe app versions', () => {
@@ -99,9 +106,11 @@ describe('release helpers', () => {
     assert.deepEqual(
       parseReleaseArgs(['--', '--tag', 'vnext', '--humanize', '--no-watch', '--yes']),
       {
+        canary: false,
         dryRun: false,
         help: false,
         humanize: true,
+        promote: undefined,
         restart: false,
         smoke: false,
         tag: 'vnext',
@@ -161,15 +170,136 @@ describe('release helpers', () => {
 
   it('parses the local pipeline flags', () => {
     assert.deepEqual(parseReleaseArgs(['--restart', '--smoke']), {
+      canary: false,
       dryRun: false,
       help: false,
       humanize: false,
+      promote: undefined,
       restart: true,
       smoke: true,
       tag: undefined,
       watch: true,
       yes: false
     })
+  })
+
+  it('parses --canary with the publish flags it runs with', () => {
+    const options = parseReleaseArgs(['--', '--canary', '--smoke', '--yes'])
+    assert.deepEqual(
+      [options.canary, options.smoke, options.yes, options.promote],
+      [true, true, true, undefined]
+    )
+    assert.equal(parseReleaseArgs([]).canary, false)
+  })
+
+  it('parses --promote <tag> and refuses every build and draft flag with it', () => {
+    assert.equal(parseReleaseArgs(['--promote', 'v2026-12-02']).promote, 'v2026-12-02')
+    assert.equal(parseReleaseArgs(['--promote=v2026-12-02.2', '-y']).promote, 'v2026-12-02.2')
+    assert.throws(() => parseReleaseArgs(['--promote']), /--promote requires a value/)
+
+    for (const [flag, ...argv] of [
+      ['--canary', '--canary'],
+      ['--dry-run', '--dry-run'],
+      ['--humanize', '--humanize'],
+      ['--no-watch', '--no-watch'],
+      ['--restart', '--restart'],
+      ['--smoke', '--smoke'],
+      ['--tag', '--tag', 'vnext']
+    ]) {
+      assert.throws(
+        () => parseReleaseArgs(['--promote', 'v2026-12-02', ...argv]),
+        new RegExp(`--promote takes no ${flag}: .*accepts only --yes`),
+        flag
+      )
+    }
+  })
+
+  it('reads the app version back from a release tag', () => {
+    for (const date of ['2026-05-08T10:00:00Z', '2026-12-02T10:00:00Z']) {
+      for (const existingTags of [[], ['v2026-05-08', 'v2026-12-02', 'v2026-12-02.2']]) {
+        const { appVersion, tag } = buildDateReleaseVersion({
+          date: new Date(date),
+          existingTags,
+          timeZone: 'Europe/Istanbul'
+        })
+        assert.equal(appVersionFromReleaseTag(tag), appVersion, tag)
+      }
+    }
+    for (const tag of ['vnext', 'ort-static-1.31.0-r3', 'v2026-12-2', 'v2026-12-02-rc']) {
+      assert.throws(() => appVersionFromReleaseTag(tag), /is not a release tag/, tag)
+    }
+  })
+
+  it('promotes only a published prerelease', () => {
+    assert.doesNotThrow(() =>
+      assertPromotable({ isDraft: false, isPrerelease: true, tagName: 'v2026-12-02' })
+    )
+    assert.throws(
+      () => assertPromotable({ isDraft: false, isPrerelease: false, tagName: 'v2026-12-01' }),
+      /v2026-12-01 is not a prerelease/
+    )
+    assert.throws(
+      () => assertPromotable({ isDraft: true, isPrerelease: true, tagName: 'vnext' }),
+      /vnext is a draft.*--canary/
+    )
+  })
+
+  it('pins the promotion PATCH and the cask and Discord dispatches', () => {
+    assert.deepEqual(buildPromoteReleaseArgs({ releaseId: '42', repo: 'o/r' }), [
+      'api',
+      '--method',
+      'PATCH',
+      '--silent',
+      'repos/o/r/releases/42',
+      '-F',
+      'prerelease=false',
+      '-f',
+      'make_latest=true'
+    ])
+    assert.deepEqual(
+      buildHomebrewCaskDispatchArgs({ appVersion: '2026.1202.1', tag: 'v2026-12-02' }),
+      [
+        'workflow',
+        'run',
+        'publish-homebrew-cask.yml',
+        '--ref',
+        'main',
+        '-f',
+        'tag=v2026-12-02',
+        '-f',
+        'app_version=2026.1202.1'
+      ]
+    )
+    assert.deepEqual(buildDiscordReleaseDispatchArgs({ tag: 'v2026-12-02' }), [
+      'workflow',
+      'run',
+      'discord-release.yml',
+      '--ref',
+      'main',
+      '-f',
+      'tag=v2026-12-02'
+    ])
+  })
+
+  it('resumes a dispatched release only on the channel it was dispatched with', () => {
+    const fresh = parseReleaseState(null, { draftTag: 'vnext' })
+    const reread = (state) =>
+      parseReleaseState(JSON.parse(JSON.stringify(state)), { draftTag: 'vnext' })
+    const canary = reread(markStepDone(fresh, 'dispatch', { canary: true, runId: '7' }))
+    const release = reread(markStepDone(fresh, 'dispatch', { canary: false, runId: '7' }))
+    const { canary: _dropped, ...older } = markStepDone(fresh, 'dispatch', { runId: '7' })
+
+    assert.doesNotThrow(() => assertSameChannel(fresh, { canary: true }))
+    assert.doesNotThrow(() => assertSameChannel(canary, { canary: true }))
+    assert.throws(
+      () => assertSameChannel(canary, { canary: false }),
+      /vnext was dispatched as a canary\. Rerun with --canary, or add --restart/
+    )
+    assert.throws(
+      () => assertSameChannel(release, { canary: true }),
+      /dispatched as a release\. Rerun without --canary/
+    )
+    assert.doesNotThrow(() => assertSameChannel(reread(older), { canary: false }))
   })
 
   it('builds humanizer args from release flags', () => {
