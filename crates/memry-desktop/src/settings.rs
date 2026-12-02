@@ -91,6 +91,23 @@ fn object(value: Value) -> Map<String, Value> {
     }
 }
 
+/// Electron's read-time coercion (`apps/desktop/src/main/ipc/settings-handlers.ts:1123-1130`):
+/// older builds stored the widths `narrow`/`medium`/`wide`, so only `full` and `link` read as
+/// written. The stored value is left as it is.
+fn coerce_legacy_editor(editor: &mut Map<String, Value>) {
+    for (field, kept, otherwise) in [
+        ("width", "full", "normal"),
+        ("pdfDisplayMode", "link", "embed"),
+    ] {
+        let value = if editor.get(field).and_then(Value::as_str) == Some(kept) {
+            kept
+        } else {
+            otherwise
+        };
+        editor.insert(field.to_owned(), Value::from(value));
+    }
+}
+
 impl SettingsService {
     pub fn new(store: Arc<dyn SecureStore>, config: Arc<AppConfig>) -> Self {
         Self { store, config }
@@ -126,8 +143,12 @@ impl SettingsService {
             });
         };
         let read = self.settings(vault)?.get_group(group)?;
+        let mut value = object(read.value);
+        if group == "editor" {
+            coerce_legacy_editor(&mut value);
+        }
         Ok(Read {
-            value: object(read.value),
+            value,
             corrupt_reset: read.corrupt_reset,
         })
     }

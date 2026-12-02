@@ -527,6 +527,8 @@ mod seams_tls;
 mod seams_transport;
 #[path = "search_reasons.rs"]
 mod search_reasons;
+#[path = "settings_editor_legacy.rs"]
+mod settings_editor_legacy;
 #[path = "settings_service.rs"]
 mod settings_service;
 #[path = "sticky_drafts.rs"]
