@@ -5,7 +5,6 @@ import { buildHumanizedReleaseMarker } from './release-notes-utils.mjs'
 import {
   appVersionFromReleaseTag,
   assertDraftReadyForDispatch,
-  assertPromotable,
   assertSameChannel,
   buildDateReleaseVersion,
   buildDiscordReleaseDispatchArgs,
@@ -15,6 +14,7 @@ import {
   extractWorkflowRunId,
   getReleaseListFields,
   parseReleaseArgs,
+  planPromotion,
   selectDispatchedWorkflowRun,
   selectDraftRelease
 } from './release-utils.mjs'
@@ -231,17 +231,85 @@ describe('release helpers', () => {
   })
 
   it('promotes only a published prerelease', () => {
-    assert.doesNotThrow(() =>
-      assertPromotable({ isDraft: false, isPrerelease: true, tagName: 'v2026-12-02' })
-    )
+    const canary = { isDraft: false, isPrerelease: true, tagName: 'v2026-12-02' }
+    assert.deepEqual(planPromotion({ progress: {}, release: canary, releases: [] }), {
+      appVersion: '2026.1202.1',
+      dispatches: ['cask', 'discord'],
+      promote: true
+    })
     assert.throws(
-      () => assertPromotable({ isDraft: false, isPrerelease: false, tagName: 'v2026-12-01' }),
-      /v2026-12-01 is not a prerelease/
-    )
-    assert.throws(
-      () => assertPromotable({ isDraft: true, isPrerelease: true, tagName: 'vnext' }),
+      () =>
+        planPromotion({
+          progress: {},
+          release: { isDraft: true, isPrerelease: false, tagName: 'vnext' },
+          releases: []
+        }),
       /vnext is a draft.*--canary/
     )
+  })
+
+  it('refuses a canary older than the latest release, comparing versions as numbers', () => {
+    const plan = (tag, latest) =>
+      planPromotion({
+        progress: {},
+        release: { isDraft: false, isPrerelease: true, tagName: tag },
+        releases: [
+          { isLatest: false, tagName: 'v2026-12-20' },
+          { isLatest: true, tagName: latest },
+          { isLatest: false, tagName: tag }
+        ]
+      })
+
+    for (const [tag, latest] of [
+      ['v2026-12-02', 'v2026-12-05'],
+      ['v2026-12-01.2', 'v2026-12-01.3'],
+      ['v2026-09-30', 'v2026-10-01'],
+      ['v2026-12-31', 'v2027-01-01']
+    ]) {
+      assert.throws(
+        () => plan(tag, latest),
+        new RegExp(`latest release ${latest} .* is newer than ${tag}`),
+        `${tag} under ${latest}`
+      )
+    }
+    for (const [tag, latest] of [
+      ['v2026-12-01', 'v2026-09-30'],
+      ['v2026-12-01.2', 'v2026-12-01'],
+      ['v2027-01-01', 'v2026-12-31']
+    ]) {
+      assert.equal(plan(tag, latest).promote, true, `${tag} over ${latest}`)
+    }
+    assert.throws(
+      () => plan('v2026-12-02', 'ort-static-1.31.0-r3'),
+      /Cannot tell whether v2026-12-02 is newer than the latest release ort-static-1\.31\.0-r3/
+    )
+  })
+
+  it('runs only the dispatches a promotion recorded as still owed', () => {
+    const promoted = { isDraft: false, isPrerelease: false, tagName: 'v2026-12-02' }
+    const rerun = (progress) => planPromotion({ progress, release: promoted, releases: [] })
+
+    assert.deepEqual(rerun({ cask: false, discord: false, promoted: true }), {
+      appVersion: '2026.1202.1',
+      dispatches: ['cask', 'discord'],
+      promote: false
+    })
+    assert.deepEqual(rerun({ cask: true, discord: false, promoted: true }).dispatches, ['discord'])
+    assert.deepEqual(rerun({ cask: true, discord: true, promoted: true }).dispatches, [])
+
+    for (const progress of [{}, null]) {
+      assert.throws(
+        () => rerun(progress),
+        (error) =>
+          /v2026-12-02 is not a prerelease\. Only a canary is promoted\./.test(error.message) &&
+          error.message.includes(
+            'gh workflow run publish-homebrew-cask.yml --ref main -f tag=v2026-12-02 -f app_version=2026.1202.1'
+          ) &&
+          error.message.includes(
+            'gh workflow run discord-release.yml --ref main -f tag=v2026-12-02'
+          )
+      )
+    }
   })
 
   it('pins the promotion PATCH and the cask and Discord dispatches', () => {

@@ -9,9 +9,7 @@ import { stdin as input, stdout as output } from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 import {
-  appVersionFromReleaseTag,
   assertDraftReadyForDispatch,
-  assertPromotable,
   assertSameChannel,
   buildDiscordReleaseDispatchArgs,
   buildHomebrewCaskDispatchArgs,
@@ -21,6 +19,7 @@ import {
   extractWorkflowRunId,
   getReleaseListFields,
   parseReleaseArgs,
+  planPromotion,
   selectDispatchedWorkflowRun,
   selectDraftRelease
 } from './release-utils.mjs'
@@ -222,17 +221,63 @@ async function runCli() {
 /**
  * Makes a published canary the latest release. The verify step runs again on the assets as GitHub
  * serves them, then the cask bump and the Discord post go out: a prerelease turned into a release
- * fires `released`, never `published`, so neither runs on its own.
+ * fires `released`, never `published`, so neither runs on its own. Progress goes to
+ * `.release-state/<tag>/promote-progress.json`, so a rerun after the PATCH runs only what is owed.
  */
 async function promoteRelease({ promote: tag, yes }) {
-  const release = readGhJson([
-    'release',
-    'view',
-    tag,
-    '--json',
-    'databaseId,isDraft,isPrerelease,tagName,url'
-  ])
-  assertPromotable(release)
+  const progressFile = path.join(stateRoot, tag.replaceAll('/', '-'), 'promote-progress.json')
+  let progress = readJsonOrNull(progressFile) ?? {}
+  const saveProgress = (patch) => {
+    progress = { ...progress, ...patch }
+    mkdirSync(path.dirname(progressFile), { recursive: true })
+    writeFileSync(progressFile, `${JSON.stringify(progress, null, 2)}\n`)
+  }
+  // Read again right before the PATCH: a release published during the verify is newer.
+  const readPlan = () => {
+    const release = readGhJson([
+      'release',
+      'view',
+      tag,
+      '--json',
+      'databaseId,isDraft,isPrerelease,tagName,url'
+    ])
+    const releases = readGhJson(['release', 'list', '--limit', '100', '--json', 'tagName,isLatest'])
+    return { plan: planPromotion({ progress, release, releases }), release }
+  }
+
+  const { plan, release } = readPlan()
+  const metadata = { appVersion: plan.appVersion, tag }
+
+  if (plan.promote) {
+    await verifyAndPromote({ metadata, readPlan, release, saveProgress, yes })
+  } else {
+    console.log(
+      `${tag} is already the promoted release. Still owed: ${plan.dispatches.join(', ') || 'nothing'}`
+    )
+  }
+
+  const dispatches = {
+    cask: ['Homebrew cask bump', buildHomebrewCaskDispatchArgs(metadata)],
+    discord: ['Discord announcement', buildDiscordReleaseDispatchArgs({ tag })]
+  }
+  for (const step of plan.dispatches) {
+    if (dispatchWorkflow(...dispatches[step])) {
+      saveProgress({ [step]: true })
+    }
+  }
+  stampAgentApiReference(metadata)
+
+  const owed = plan.dispatches.filter((step) => progress[step] !== true)
+  if (owed.length > 0) {
+    console.log(
+      `Still owed: ${owed.join(', ')}. Run the commands above, or rerun pnpm release -- --promote ${tag}`
+    )
+  }
+  console.log(`  Next: pnpm release:reddit -- --tag ${tag}`)
+}
+
+async function verifyAndPromote({ metadata, readPlan, release, saveProgress, yes }) {
+  const { tag } = metadata
 
   if (!hasCommand('osslsigncode')) {
     throw new Error(
@@ -240,7 +285,6 @@ async function promoteRelease({ promote: tag, yes }) {
     )
   }
 
-  const metadata = { appVersion: appVersionFromReleaseTag(tag), tag }
   const workDir = path.join(stateRoot, tag.replaceAll('/', '-'), 'promote')
   const assetDir = path.join(workDir, 'assets')
   const published = { gh: ghRunner, releaseId: String(release.databaseId), repo: repoSlug() }
@@ -262,12 +306,12 @@ async function promoteRelease({ promote: tag, yes }) {
     throw new Error('Promotion cancelled')
   }
 
+  if (!readPlan().plan.promote) {
+    throw new Error(`${tag} changed during the verify. Nothing was promoted; rerun --promote.`)
+  }
   runGh(buildPromoteReleaseArgs({ releaseId: published.releaseId, repo: repoSlug() }))
+  saveProgress({ cask: false, discord: false, promoted: true })
   console.log(`Promoted ${tag}: latest, no longer a prerelease`)
-  dispatchHomebrewCask(metadata)
-  dispatchWorkflow('Discord announcement', buildDiscordReleaseDispatchArgs({ tag }))
-  stampAgentApiReference(metadata)
-  console.log(`  Next: pnpm release:reddit -- --tag ${tag}`)
 }
 
 function resolveDraftTag(releases, options) {
@@ -628,9 +672,11 @@ function dispatchWorkflow(label, args) {
   try {
     runGh(args)
     console.log(`Dispatched the ${label}`)
+    return true
   } catch (error) {
     console.log(`${label} was not dispatched: ${errorMessage(error)}`)
     console.log(`  Run: gh ${args.join(' ')}`)
+    return false
   }
 }
 

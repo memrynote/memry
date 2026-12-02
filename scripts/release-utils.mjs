@@ -181,17 +181,73 @@ export function appVersionFromReleaseTag(tag) {
   return `${year}.${Number(month)}${day}.${Number(index)}`
 }
 
-/** Only a published canary is promoted: a draft was never checked, a release is already public. */
-export function assertPromotable(release) {
+const promoteDispatches = ['cask', 'discord']
+
+/**
+ * What `pnpm release -- --promote <tag>` does. A fresh promotion verifies, PATCHes and dispatches
+ * the cask and Discord workflows. When this Mac recorded that the PATCH landed (`progress`), a rerun
+ * runs only the dispatches still owed. Refused: a draft; a release that is not a prerelease, naming
+ * the dispatches an interrupted promotion may still owe; a canary older than the latest release,
+ * which would move the cask and the landing download back to it.
+ */
+export function planPromotion({ progress, release, releases }) {
+  const tag = release.tagName
+
   if (release.isDraft) {
     throw new Error(
-      `Release ${release.tagName} is a draft. Publish it as a canary first: pnpm release -- --canary`
+      `Release ${tag} is a draft. Publish it as a canary first: pnpm release -- --canary`
     )
   }
 
+  const appVersion = appVersionFromReleaseTag(tag)
+
   if (!release.isPrerelease) {
-    throw new Error(`Release ${release.tagName} is not a prerelease. Only a canary is promoted.`)
+    if (progress?.promoted) {
+      return {
+        appVersion,
+        dispatches: promoteDispatches.filter((step) => progress[step] !== true),
+        promote: false
+      }
+    }
+
+    const commands = [
+      buildHomebrewCaskDispatchArgs({ appVersion, tag }),
+      buildDiscordReleaseDispatchArgs({ tag })
+    ].map((args) => `  gh ${args.join(' ')}`)
+    throw new Error(
+      `Release ${tag} is not a prerelease. Only a canary is promoted.\nIf a --promote of it stopped after the release became latest, the cask and Discord dispatches may still be owed:\n${commands.join('\n')}`
+    )
   }
+
+  const latest = releases.find((candidate) => candidate.isLatest && candidate.tagName !== tag)
+
+  if (latest) {
+    const latestVersion = releaseTagVersionOrThrow(latest.tagName, tag)
+    if (compareAppVersions(latestVersion, appVersion) > 0) {
+      throw new Error(
+        `The latest release ${latest.tagName} (${latestVersion}) is newer than ${tag} (${appVersion}). Promoting ${tag} would move the cask and the download back to it.`
+      )
+    }
+  }
+
+  return { appVersion, dispatches: [...promoteDispatches], promote: true }
+}
+
+function releaseTagVersionOrThrow(latestTag, tag) {
+  try {
+    return appVersionFromReleaseTag(latestTag)
+  } catch (error) {
+    throw new Error(`Cannot tell whether ${tag} is newer than the latest release ${latestTag}.`, {
+      cause: error
+    })
+  }
+}
+
+function compareAppVersions(left, right) {
+  const a = left.split('.').map(Number)
+  const b = right.split('.').map(Number)
+  const index = a.findIndex((part, position) => part !== b[position])
+  return index === -1 ? 0 : a[index] - b[index]
 }
 
 /**
