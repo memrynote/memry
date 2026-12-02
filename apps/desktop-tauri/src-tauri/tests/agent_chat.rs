@@ -6,6 +6,7 @@
 //! window's stream channel goes with its page.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -13,8 +14,8 @@ use async_trait::async_trait;
 use futures_util::StreamExt as _;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::agent::chat::{
-    AgentBackendId, BackendEvent, BackendEvents, BackendRun, ChatBackend, ChatBackends,
-    StreamTargets,
+    AgentBackendId, AgentBackendOptions, BackendEvent, BackendEvents, BackendRun, ChatBackend,
+    ChatBackends, StreamTargets,
 };
 use memry_desktop::agent::mcp::{CallContext, ToolError, ToolRegistry, ToolReply, VaultToolHost};
 use memry_desktop::agent::runtime::{
@@ -71,10 +72,16 @@ struct Fake {
     registry: Mutex<Option<Arc<ToolRegistry>>>,
     /// What each [`Script::Write`] call answered.
     results: Arc<Mutex<Vec<Value>>>,
+    /// The model takes no tools this turn, as a local model that failed its probe.
+    tools_off: AtomicBool,
 }
 
 #[async_trait]
 impl ChatBackend for Fake {
+    async fn turn_has_tools(&self, _: &AgentBackendOptions) -> bool {
+        !self.tools_off.load(Ordering::SeqCst)
+    }
+
     async fn run_turn(&self, run: BackendRun) -> Result<BackendEvents, String> {
         let script = self.scripts.lock().unwrap().pop_front().expect("a script");
         let ctx = CallContext {
@@ -497,7 +504,59 @@ fn a_turn_streams_in_electrons_order_and_keeps_its_reply() {
     // The backend ran under the turn's grant, which no longer exists.
     let runs = chat.fake.runs.lock().unwrap();
     assert_eq!(runs[0].write_grant.len(), 64);
-    assert_eq!(runs[0].prompt, "plan my week");
+    assert!(runs[0].prompt.starts_with("# Identity\n"));
+    assert!(runs[0].prompt.ends_with("\n\nUser: plan my week"));
+}
+
+/// `assemblePrompt` in `runTurn`: the backend gets the whole conversation under Electron's
+/// header, the turn's own message last, and never the turn's grant or a tool row.
+#[test]
+fn each_turn_sends_the_backend_the_assembled_prompt_with_the_turns_before_it() {
+    let chat = chat();
+    let conversation = chat.create();
+    let first = Script::Events(vec![
+        delta("Hel"),
+        BackendEvent::ToolUse {
+            tool_use_id: "t1".into(),
+            name: "vault_search_notes".into(),
+            args: json!({ "query": "week" }),
+        },
+        BackendEvent::ToolResult {
+            tool_use_id: "t1".into(),
+            ok: true,
+            data: Some(json!({ "items": [] })),
+            error: None,
+        },
+        delta("lo"),
+    ]);
+    let sent = chat.send(&conversation, "claude_cli", Some(first));
+    chat.ended(sent["turnId"].as_str().unwrap());
+    chat.fake.tools_off.store(true, Ordering::SeqCst);
+    let sent = chat.send(&conversation, "claude_cli", Some(Script::Events(vec![])));
+    chat.ended(sent["turnId"].as_str().unwrap());
+
+    let runs = chat.fake.runs.lock().unwrap();
+    let (first, second) = (&runs[0].prompt, &runs[1].prompt);
+    assert!(first.starts_with(
+        "# Identity\nYou are the memrynote agent. You help the user understand and act"
+    ));
+    assert!(first.contains("\n\n# Context\nDate: "));
+    assert!(!first.contains("--- Prior turns ---"));
+    assert!(first.ends_with(
+        "# Active Permissions\nVault-only access for this turn.\nWeb search is off for this turn.\n\
+         Use only tools exposed by this runtime. If a requested capability is not available, say \
+         so instead of pretending it ran.\n\nUser: plan my week"
+    ));
+    // The tool row stays in the transcript but out of the prompt.
+    assert!(second.contains(
+        "\n--- Prior turns ---\nUser: plan my week\nAssistant: Hello\n\n# Active Permissions\n"
+    ));
+    assert!(!second.contains("vault_search_notes\nArgs"));
+    assert!(second.contains("Tools are off for this turn."));
+    assert!(second.ends_with("Web search is off for this turn.\n\nUser: plan my week"));
+    for run in runs.iter() {
+        assert!(!run.prompt.contains(&run.write_grant));
+    }
 }
 
 #[test]
