@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import {
   tasksService,
   tasksServiceLogger,
@@ -6,7 +6,9 @@ import {
   onTaskCreated,
   onTaskUpdated,
   onTaskDeleted,
-  onProjectUpdated
+  onTaskCompleted,
+  onProjectUpdated,
+  onProjectDeleted
 } from './tasks-service'
 
 const commands = vi.hoisted(() => ({
@@ -24,12 +26,14 @@ const commands = vi.hoisted(() => ({
   tasksProjectListForItem: vi.fn()
 }))
 type Handler = (event: { payload: unknown }) => void
-const handlers = vi.hoisted(() => new Map<string, Handler>())
+const handlers = vi.hoisted(() => new Map<string, Set<Handler>>())
 const events = vi.hoisted(() => {
   const event = (name: string) => ({
     listen: vi.fn((handler: Handler) => {
-      handlers.set(name, handler)
-      return Promise.resolve(() => handlers.delete(name))
+      const listening = handlers.get(name) ?? new Set<Handler>()
+      handlers.set(name, listening)
+      listening.add(handler)
+      return Promise.resolve(() => listening.delete(handler))
     })
   })
   return {
@@ -78,11 +82,27 @@ const view = {
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+const emit = (name: string, id: string) => {
+  for (const handler of handlers.get(name) ?? []) handler({ payload: { id } })
+}
+/** A read-back the test answers by hand. */
+const pendingRead = () => {
+  let answer: (value: unknown) => void = () => undefined
+  const read = new Promise((resolve) => (answer = resolve))
+  return { read, answer: (value: unknown) => answer(value) }
+}
 
 describe('tasks-service', () => {
+  const subscriptions: Array<() => void> = []
+  const subscribe = (off: () => void) => subscriptions.push(off)
+
   beforeEach(() => {
-    handlers.clear()
     for (const command of Object.values(commands)) command.mockReset()
+  })
+
+  afterEach(async () => {
+    subscriptions.splice(0).forEach((off) => off())
+    await flush()
   })
 
   it('answers a write in its envelope and passes a rejected command on', async () => {
@@ -163,48 +183,119 @@ describe('tasks-service', () => {
   it('delivers Electron payloads, reading the record back by the event id', async () => {
     commands.tasksGet.mockResolvedValue(view)
     commands.tasksProjectGet.mockResolvedValue({ id: 'p1', name: 'P', statuses: [] })
-    const created = vi.fn()
-    const updated = vi.fn()
-    const deleted = vi.fn()
-    const project = vi.fn()
-    onTaskCreated(created)
-    onTaskUpdated(updated)
-    onTaskDeleted(deleted)
-    onProjectUpdated(project)
+    const received: unknown[] = []
+    subscribe(onTaskCreated((event) => received.push(event)))
+    subscribe(onTaskUpdated((event) => received.push(event)))
+    subscribe(onTaskDeleted((event) => received.push(event)))
+    subscribe(onProjectUpdated((event) => received.push(event)))
+    subscribe(onProjectDeleted((event) => received.push(event)))
     await flush()
 
-    handlers.get('taskCreated')?.({ payload: { id: 'task-1' } })
-    handlers.get('taskUpdated')?.({ payload: { id: 'task-1' } })
-    handlers.get('taskDeleted')?.({ payload: { id: 'task-9' } })
-    handlers.get('projectUpdated')?.({ payload: { id: 'p1' } })
+    emit('taskCreated', 'task-1')
+    emit('taskUpdated', 'task-1')
+    emit('taskDeleted', 'task-9')
+    emit('projectUpdated', 'p1')
+    emit('projectDeleted', 'p9')
     await flush()
 
     expect(commands.tasksGet).toHaveBeenCalledWith('task-1')
-    expect(created).toHaveBeenCalledWith({ task: view })
-    expect(updated).toHaveBeenCalledWith({ id: 'task-1', task: view, changes: {} })
-    expect(deleted).toHaveBeenCalledWith({ id: 'task-9' })
-    expect(project).toHaveBeenCalledWith({
-      id: 'p1',
-      project: { id: 'p1', name: 'P', statuses: [] }
-    })
+    expect(received).toEqual([
+      { id: 'task-9' },
+      { id: 'p9' },
+      { task: view },
+      { id: 'task-1', task: view, changes: {} },
+      { id: 'p1', project: { id: 'p1', name: 'P', statuses: [] } }
+    ])
+  })
+
+  it('reads the record back once per event, however many listeners it has', async () => {
+    commands.tasksGet.mockResolvedValue(view)
+    const received: unknown[] = []
+    for (let block = 0; block < 30; block += 1) {
+      subscribe(onTaskUpdated((event) => received.push(event)))
+      subscribe(onTaskCompleted((event) => received.push(event)))
+    }
+    await flush()
+
+    emit('taskUpdated', 'task-1')
+    await flush()
+
+    expect(commands.tasksGet).toHaveBeenCalledTimes(1)
+    expect(received).toHaveLength(30)
+  })
+
+  it('tells listeners that take no payload even when the read-back fails or finds nothing', async () => {
+    let invalidations = 0
+    const received: unknown[] = []
+    subscribe(onTaskUpdated(() => (invalidations += 1)))
+    subscribe(onTaskUpdated((event) => received.push(event)))
+    await flush()
+
+    const failure = new Error('storage')
+    commands.tasksGet.mockRejectedValueOnce(failure)
+    emit('taskUpdated', 'task-1')
+    await flush()
+    commands.tasksGet.mockResolvedValueOnce(null)
+    emit('taskUpdated', 'gone')
+    await flush()
+
+    expect(invalidations).toBe(2)
+    expect(received).toEqual([])
+    expect(tasksServiceLogger.warn).toHaveBeenCalledWith(
+      'could not read back the record of an event',
+      failure
+    )
+  })
+
+  it('drops a read-back that a delete or a newer event of the same record overtook', async () => {
+    const received: unknown[] = []
+    subscribe(onTaskUpdated((event) => received.push(event)))
+    subscribe(onProjectUpdated((event) => received.push(event)))
+    await flush()
+
+    const beforeDelete = pendingRead()
+    commands.tasksGet.mockReturnValueOnce(beforeDelete.read)
+    emit('taskUpdated', 'task-1')
+    emit('taskDeleted', 'task-1')
+    beforeDelete.answer(view)
+    await flush()
+
+    const projectBeforeDelete = pendingRead()
+    commands.tasksProjectGet.mockReturnValueOnce(projectBeforeDelete.read)
+    emit('projectUpdated', 'p1')
+    emit('projectDeleted', 'p1')
+    projectBeforeDelete.answer({ id: 'p1', name: 'P', statuses: [] })
+    await flush()
+    expect(received).toEqual([])
+
+    const older = pendingRead()
+    const newer = pendingRead()
+    commands.tasksGet.mockReturnValueOnce(older.read).mockReturnValueOnce(newer.read)
+    emit('taskUpdated', 'task-1')
+    emit('taskUpdated', 'task-1')
+    newer.answer({ ...view, title: 'New' })
+    await flush()
+    older.answer({ ...view, title: 'Old' })
+    await flush()
+    expect(received).toEqual([{ id: 'task-1', task: { ...view, title: 'New' }, changes: {} }])
   })
 
   it('skips a task gone before its read-back, and a listener unsubscribed meanwhile', async () => {
-    const updated = vi.fn()
-    const unsubscribe = onTaskUpdated(updated)
+    const received: unknown[] = []
+    const unsubscribe = onTaskUpdated((event) => received.push(event))
     await flush()
 
     commands.tasksGet.mockResolvedValueOnce(null)
-    handlers.get('taskUpdated')?.({ payload: { id: 'gone' } })
+    emit('taskUpdated', 'gone')
     await flush()
-    expect(updated).not.toHaveBeenCalled()
+    expect(received).toEqual([])
 
-    let answer: (value: unknown) => void = () => undefined
-    commands.tasksGet.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
-    handlers.get('taskUpdated')?.({ payload: { id: 'task-1' } })
+    const pending = pendingRead()
+    commands.tasksGet.mockReturnValueOnce(pending.read)
+    emit('taskUpdated', 'task-1')
     unsubscribe()
-    answer(view)
+    pending.answer(view)
     await flush()
-    expect(updated).not.toHaveBeenCalled()
+    expect(received).toEqual([])
   })
 })
