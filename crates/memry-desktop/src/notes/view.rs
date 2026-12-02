@@ -7,7 +7,12 @@ use memry_core::domain::note_stats::measure;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use super::create::NewNoteFile;
+use super::error::NotesError;
 use crate::vault::file_types::FileType;
+
+/// `NoteCreateSchema`: `title` is at most 200 UTF-16 units.
+const MAX_TITLE_UNITS: usize = 200;
 
 /// `NoteCreateSchema`.
 #[derive(Debug, Clone, Default, Deserialize, specta::Type)]
@@ -33,6 +38,30 @@ pub struct NoteCreateInput {
     /// The body's checkbox lines stay checklists (`NewNoteFile::plain_checklists`).
     #[serde(default)]
     pub plain_checklists: Option<bool>,
+}
+
+impl NoteCreateInput {
+    /// The note `notes:create` makes. The 200-unit title limit is this command's alone: Electron
+    /// checks `NoteCreateSchema` at its IPC handler (`notes-handlers.ts`) and never in
+    /// `createNote`, so an importer's longer title is kept, its file name cut to 200 units
+    /// (`sanitize_filename`, #6292).
+    pub fn into_new_note(self) -> Result<NewNoteFile, NotesError> {
+        if self.title.encode_utf16().count() > MAX_TITLE_UNITS {
+            return Err(NotesError::InvalidTitle);
+        }
+        Ok(NewNoteFile {
+            id: None,
+            title: self.title,
+            content: self.content.unwrap_or_default(),
+            folder: self.folder,
+            tags: self.tags.unwrap_or_default(),
+            properties: self.properties.unwrap_or_default(),
+            emoji: self.emoji,
+            template: self.template,
+            plain_checklists: self.plain_checklists.unwrap_or(false),
+            ..NewNoteFile::default()
+        })
+    }
 }
 
 /// `NoteSizeClass`.

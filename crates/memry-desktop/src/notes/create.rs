@@ -80,8 +80,6 @@ use crate::vault::watch::EchoGuard;
 
 /// Names tried before a create gives up: `<title>.md`, then `<title> 1.md` up to this.
 const MAX_CANDIDATES: usize = 10_000;
-/// `NoteCreateSchema`: `title` is 1 to 200 UTF-16 units.
-const MAX_TITLE_UNITS: usize = 200;
 /// `NoteCreateSchema`: at most 50 tags of at most 50 UTF-16 units each.
 const MAX_TAGS: usize = 50;
 const MAX_TAG_UNITS: usize = 50;
@@ -115,12 +113,13 @@ pub struct NewNoteFile {
 }
 
 impl NewNoteFile {
-    /// `NoteCreateSchema` and `createNote`'s reading of it: the title's and the tags' limits,
-    /// checked on what the caller gave, and a body of whitespace alone made empty.
+    /// `createNote`'s reading of its input: a title, the tags' limits checked on what the caller
+    /// gave, and a body of whitespace alone made empty. A title past 200 units is kept, as
+    /// `createNote` keeps an importer's; only `notes:create` refuses one
+    /// (`NoteCreateInput::into_new_note`).
     fn checked(mut self) -> Result<Self, NotesError> {
         let units = |text: &str| text.encode_utf16().count();
-        let title_units = units(&self.title);
-        if title_units == 0 || title_units > MAX_TITLE_UNITS {
+        if self.title.is_empty() {
             return Err(NotesError::InvalidTitle);
         }
         if self.tags.len() > MAX_TAGS || self.tags.iter().any(|tag| units(tag) > MAX_TAG_UNITS) {

@@ -710,3 +710,32 @@ fn an_applied_template_answers_the_note_and_sends_an_external_notes_updated() {
     let error = tauri::async_runtime::block_on(call).unwrap_err();
     assert_eq!(error.code, "template_not_found");
 }
+
+/// `NoteCreateSchema` and `NoteRenameSchema` at the commands the renderer calls: a title of 201
+/// UTF-16 units is refused with `invalid_title` (shown as `errors:note.invalidTitle`), one of
+/// 200 is taken. The create's limit is the command's, not the create every importer calls
+/// (#6292).
+#[test]
+fn the_create_and_rename_commands_refuse_a_title_over_200_units() {
+    let f = opened();
+    let create = |title: &str| {
+        let input = NoteCreateInput {
+            title: title.into(),
+            ..NoteCreateInput::default()
+        };
+        tauri::async_runtime::block_on(notes_create(f.app.handle().clone(), input))
+            .map(|note| note.title)
+            .map_err(|error| error.code)
+    };
+    // `😀` is two UTF-16 units: 100 of them are the limit, one `x` more is past it.
+    let at = "😀".repeat(100);
+    let over = format!("{at}x");
+    assert_eq!(create(&over), Err("invalid_title".into()));
+    assert_eq!(create(""), Err("invalid_title".into()));
+    assert_eq!(create(&at), Ok(at.clone()));
+
+    let id = f.create("Short", "");
+    assert_eq!(f.rename(&id, &over), Err("invalid_title".into()));
+    let long = "y".repeat(200);
+    assert_eq!(f.rename(&id, &long), Ok((format!("{long}.md"), long)));
+}

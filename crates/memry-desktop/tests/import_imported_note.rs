@@ -10,6 +10,7 @@ use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::tasks::Tasks;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::attachments::SavedAttachment;
+use memry_desktop::import::core_sink::CoreSink;
 use memry_desktop::import::imported_note::create_imported_note;
 use memry_desktop::import::markdown::MarkdownImporter;
 use memry_desktop::import::runner::{ImportRunner, RunRequest, RunTarget};
@@ -21,6 +22,7 @@ use memry_desktop::import::{
 };
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::identity::NotesIdentity;
+use memry_desktop::notes::read;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::session::OpenVault;
 use memry_desktop::tasks::reminder_service::ReminderService;
@@ -114,6 +116,14 @@ impl ImportSink for NoteSink {
     }
 }
 
+fn task_writes(open: &OpenVault, store: &Arc<dyn SecureStore>) -> ImportTaskWrites {
+    ImportTaskWrites::new(
+        TasksService::open(open, store.clone()).unwrap(),
+        ReminderService::new(open.vault.db_handle(), || Ok("device-1".into())),
+        |_| {},
+    )
+}
+
 struct Run {
     e: Env,
     tasks: Arc<Tasks>,
@@ -122,6 +132,7 @@ struct Run {
     runner: Arc<ImportRunner>,
     source: tempfile::TempDir,
     project: String,
+    store: Arc<dyn SecureStore>,
 }
 
 impl Run {
@@ -139,13 +150,9 @@ impl Run {
         let tasks = open.vault.tasks(store.clone()).unwrap();
         let project = tasks.create_project(draft("Work")).unwrap();
         let service = TasksService::open(&open, store.clone()).unwrap();
-        let writes = ImportTaskWrites::new(
-            TasksService::open(&open, store.clone()).unwrap(),
-            ReminderService::new(open.vault.db_handle(), || Ok("device-1".into())),
-            |_| {},
-        );
+        let writes = task_writes(&open, &store);
         let sink = Arc::new(NoteSink {
-            notes: NotesService::new(e.tier.clone(), store),
+            notes: NotesService::new(e.tier.clone(), store.clone()),
             open,
             writes,
             written: Mutex::new(Vec::new()),
@@ -161,7 +168,15 @@ impl Run {
             runner: Arc::new(ImportRunner::new(Arc::new(registry))),
             source: tempfile::tempdir().unwrap(),
             project,
+            store,
         }
+    }
+
+    /// The sink the app's import runs write through (`import_start`).
+    fn core_sink(&self) -> Arc<CoreSink> {
+        let open = self.sink.open.clone();
+        let writes = task_writes(&open, &self.store);
+        Arc::new(CoreSink::new(self.sink.notes.clone(), open, writes))
     }
 
     fn source_file(&self, name: &str, text: &str) {
@@ -169,6 +184,10 @@ impl Run {
     }
 
     async fn import(&self) -> ImportSummary {
+        self.import_into(self.sink.clone()).await
+    }
+
+    async fn import_into(&self, sink: Arc<dyn ImportSink>) -> ImportSummary {
         let request = RunRequest {
             import_id: "import-1".to_owned(),
             importer_id: "markdown".to_owned(),
@@ -179,7 +198,7 @@ impl Run {
         };
         let target = RunTarget {
             vault_root: self.e.vault.clone(),
-            sink: self.sink.clone(),
+            sink,
             activity: None,
         };
         self.runner.run(request, target, |_| {}).await.unwrap()
@@ -470,4 +489,30 @@ async fn an_import_whose_preset_id_a_note_holds_is_refused_and_overwrites_nothin
         2,
         "both checklist rows were made, then deleted"
     );
+}
+
+/// A title past `NoteCreateSchema`'s 200 UTF-16 units imports whole, through the sink the app
+/// imports with: Electron's importers call `createNote`, and the schema runs only at the
+/// `notes:create` handler (#6292). The file name is the title cut to 200 units, as
+/// `sanitizeFilename` cuts it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_imported_title_over_200_units_is_kept_and_its_file_name_cut() {
+    let run = Run::new();
+    let title = format!("Quarterly plan {}", "x".repeat(215));
+    assert_eq!(title.encode_utf16().count(), 230);
+    run.source_file("long.md", &format!("---\ntitle: {title}\n---\nBody\n"));
+
+    let summary = run.import_into(run.core_sink()).await;
+
+    assert_eq!(
+        (summary.imported, summary.failed.len()),
+        (1, 0),
+        "{summary:?}"
+    );
+    let path = format!("Markdown/{}.md", &title[..200]);
+    let note = read::get_by_path(&run.sink.open, &path, None)
+        .unwrap()
+        .expect("the note at the cut name");
+    assert_eq!(note.title, title);
+    assert!(run.e.read(&path).contains("Body"));
 }
