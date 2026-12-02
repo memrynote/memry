@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { isBlockReference, splitWikiTarget } from '@memry/shared/wiki-target'
 import { buildMemryHref, parseMemryHref, tabFromMemryHref } from './memry-links'
 
@@ -47,6 +47,61 @@ describe('parseMemryHref', () => {
     ['a calendar path that is not an event', 'memry://calendar/day/2026-08-17'],
     ['a calendar event with no id', 'memry://calendar/event/']
   ])('rejects %s', (_label, href) => {
+    expect(parseMemryHref(href)).toBeNull()
+  })
+})
+
+/**
+ * `URL` as an engine without standard non-special-scheme parsing shapes a
+ * `memry://` link: no host, the authority left at the head of the path
+ * (`memry://calendar/event/e1` is hostname '' and pathname '//calendar/event/e1').
+ * Chromium before 130 parses that way, and so does WebView2 on Windows.
+ */
+class OpaquePathURL extends URL {
+  override get hostname(): string {
+    return ''
+  }
+  override get host(): string {
+    return ''
+  }
+  override get pathname(): string {
+    return `//${super.hostname}${super.pathname}`
+  }
+}
+
+describe.each([
+  ['a standard URL parser', URL],
+  ['an opaque-path URL parser (WebView2)', OpaquePathURL]
+])('memry links under %s', (_engine, Parser) => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('opens a calendar event link on the Calendar, on its day', () => {
+    vi.stubGlobal('URL', Parser)
+    const href = buildMemryHref({ kind: 'calendar_event', id: 'e 1', date: '2026-08-08' })
+    expect(href && tabFromMemryHref(href, { now: 7 })).toMatchObject({
+      type: 'calendar',
+      viewState: { focusCalendarEventId: 'e 1', focusDate: '2026-08-08', focusedAt: 7 }
+    })
+  })
+
+  it.each([
+    ['memry://note/n1?label=Plan#Goals', { kind: 'note', id: 'n1', label: 'Plan' }],
+    ['memry://folder/Work%2FNotes', { kind: 'folder', id: 'Work/Notes', label: null }],
+    ['memry://task/t1', { kind: 'task', id: 't1', label: null }]
+  ])('reads the kind and the id of %s', (href, expected) => {
+    vi.stubGlobal('URL', Parser)
+    expect(parseMemryHref(href)).toMatchObject(expected)
+  })
+
+  it.each([
+    ['an unknown host', 'memry://widget/abc'],
+    ['an empty id', 'memry://note/'],
+    ['a host with no path', 'memry://note'],
+    ['a calendar path that is not an event', 'memry://calendar/day/2026-08-17']
+  ])('rejects %s', (_label, href) => {
+    vi.stubGlobal('URL', Parser)
     expect(parseMemryHref(href)).toBeNull()
   })
 })

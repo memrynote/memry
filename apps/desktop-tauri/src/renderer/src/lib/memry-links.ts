@@ -141,6 +141,26 @@ function parseAnchor(hash: string): MemryAnchor | null {
   return text ? { type: 'heading', text } : null
 }
 
+/**
+ * The link's kind (its host) and the path after it, whichever way the engine
+ * parsed a `memry://` URL. Under the URL Standard `memry://calendar/event/e1`
+ * is hostname 'calendar' and pathname '/event/e1' (WebKit, Node, Chromium 130+).
+ * An engine without standard non-special-scheme parsing (WebView2 on Windows)
+ * keeps the authority in an opaque path: hostname '' and pathname
+ * '//calendar/event/e1'. Read without this, every link there is null and no
+ * click on a `memry://` link opens anything.
+ */
+function hostAndPath(url: URL): { host: string; path: string } {
+  if (url.hostname || !url.pathname.startsWith('//')) {
+    return { host: url.hostname, path: url.pathname }
+  }
+  const authorityAndPath = url.pathname.slice(2)
+  const slash = authorityAndPath.indexOf('/')
+  return slash === -1
+    ? { host: authorityAndPath, path: '' }
+    : { host: authorityAndPath.slice(0, slash), path: authorityAndPath.slice(slash) }
+}
+
 export function parseMemryHref(href: string): ParsedMemryHref | null {
   let url: URL
   try {
@@ -151,11 +171,11 @@ export function parseMemryHref(href: string): ParsedMemryHref | null {
 
   if (url.protocol !== 'memry:') return null
 
-  const id = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+  const { host, path } = hostAndPath(url)
+  const id = decodeURIComponent(path.replace(/^\/+/, ''))
   if (!id) return null
 
   const label = url.searchParams.get('label')
-  const host = url.hostname
 
   if (isSimpleHost(host)) {
     if (host === 'note') {
@@ -168,7 +188,7 @@ export function parseMemryHref(href: string): ParsedMemryHref | null {
   }
 
   if (host === 'calendar') {
-    const parts = url.pathname.split('/').filter(Boolean)
+    const parts = path.split('/').filter(Boolean)
     if (parts[0] !== 'event' || !parts[1]) return null
     return {
       kind: 'calendar_event',
