@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Anderen Bereich fokussieren",
         "moveTabToPane": "Tab in Bereich verschieben",
-        "maximizePane": "Aktuellen Bereich maximieren"
+        "maximizePane": "Aktuellen Bereich maximieren",
+        "resetPaneSizes": "Bereichsgrößen zurücksetzen"
       },
       "inbox": {
         "nextItem": "Nächstes Element",

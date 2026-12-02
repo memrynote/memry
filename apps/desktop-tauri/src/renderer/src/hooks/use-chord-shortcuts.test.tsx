@@ -14,7 +14,7 @@ import { PANE_CHORD_TIMEOUT_MS } from './pane-chord'
 import { registerCommands, resetCommandStoreForTests } from '@/commands/store'
 import { useCommandDispatcher } from '@/commands/use-command-dispatcher'
 import { LOCAL_COMMAND_MENU_ATTR } from '@/commands/local-command-menu'
-import { takeSearchPaletteSeed } from '@/components/search/search-palette-seed'
+import { SEARCH_SEED_TTL_MS, takeSearchPaletteSeed } from '@/components/search/search-palette-seed'
 import { TabProvider, useTabs } from '@/contexts/tabs'
 import type { TabSystemState, TabGroup, Tab, SplitLayout } from '@/contexts/tabs/types'
 
@@ -604,13 +604,108 @@ describe('⌘K as the pane chord prefix and the search shortcut', () => {
 
     press('k', { meta: true })
     const typed = press('a')
+    expect(takeSearchPaletteSeed()).toBe('a')
     act(() => {
       vi.advanceTimersByTime(PANE_CHORD_TIMEOUT_MS * 2)
     })
 
     expect(typed.defaultPrevented).toBe(true)
     expect(openSearch).toHaveBeenCalledTimes(1)
-    expect(takeSearchPaletteSeed()).toBe('a')
+  })
+
+  it('drops the typed character when no palette takes it in time', () => {
+    renderApp(splitState().state)
+
+    press('k', { meta: true })
+    press('a')
+    act(() => {
+      vi.advanceTimersByTime(SEARCH_SEED_TTL_MS)
+    })
+
+    expect(openSearch).toHaveBeenCalledTimes(1)
+    expect(takeSearchPaletteSeed()).toBeNull()
+  })
+
+  it('keeps the chord pending through Shift alone, then moves the tab on ⇧→', () => {
+    const { state, g2 } = splitState()
+    const moving = state.tabGroups[state.activeGroupId].tabs[0]
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    press('Shift', { shift: true })
+    expect(chordPendingRef.current).toBe(true)
+    press('ArrowRight', { shift: true })
+
+    expect(getState().tabGroups[g2.id].tabs.some((tab) => tab.id === moving.id)).toBe(true)
+    expect(openSearch).not.toHaveBeenCalled()
+  })
+
+  it('leaves an IME composition key alone and keeps the chord pending', () => {
+    const { state, g1 } = splitState()
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    const composing = new KeyboardEvent('keydown', {
+      key: 'Process',
+      isComposing: true,
+      bubbles: true,
+      cancelable: true
+    })
+    act(() => {
+      document.body.dispatchEvent(composing)
+    })
+    expect(composing.defaultPrevented).toBe(false)
+    expect(chordPendingRef.current).toBe(true)
+
+    press('m', { meta: true })
+    expect(getState().layout).toEqual({ type: 'leaf', tabGroupId: g1.id })
+    expect(openSearch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the window loses focus', () => window.dispatchEvent(new Event('blur'))],
+    [
+      'a click lands anywhere',
+      () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    ],
+    [
+      'the focus moves',
+      () => {
+        const input = document.createElement('input')
+        document.body.append(input)
+        input.focus()
+      }
+    ]
+  ])('abandons the chord when %s: no search, no chord', (_, interrupt) => {
+    const { state } = splitState()
+    const { getState } = renderApp(state)
+
+    press('k', { meta: true })
+    act(interrupt)
+    expect(chordPendingRef.current).toBe(false)
+    act(() => {
+      vi.advanceTimersByTime(PANE_CHORD_TIMEOUT_MS * 2)
+    })
+    press('m', { meta: true })
+
+    expect(openSearch).not.toHaveBeenCalled()
+    expect(getState().layout).toEqual(state.layout)
+  })
+
+  it('hands the key after ⌘K to no later capture listener (the large-file find on ⌘F)', () => {
+    renderApp(splitState().state)
+    const find = vi.fn()
+    const listener = (e: KeyboardEvent): void => {
+      if (e.key === 'f') find()
+    }
+    window.addEventListener('keydown', listener, { capture: true })
+
+    press('k', { meta: true })
+    press('f', { meta: true })
+    window.removeEventListener('keydown', listener, { capture: true })
+
+    expect(openSearch).toHaveBeenCalledTimes(1)
+    expect(find).not.toHaveBeenCalled()
   })
 
   it('opens search without text for a key that types nothing', () => {

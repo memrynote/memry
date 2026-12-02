@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Focus another pane",
         "moveTabToPane": "Move tab to pane",
-        "maximizePane": "Maximize current pane"
+        "maximizePane": "Maximize current pane",
+        "resetPaneSizes": "Reset pane sizes"
       },
       "inbox": {
         "nextItem": "Next item",

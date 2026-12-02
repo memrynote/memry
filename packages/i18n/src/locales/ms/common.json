@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Fokus pada anak tetingkap lain",
         "moveTabToPane": "Alihkan tab ke anak tetingkap",
-        "maximizePane": "Maksimumkan anak tetingkap semasa"
+        "maximizePane": "Maksimumkan anak tetingkap semasa",
+        "resetPaneSizes": "Tetapkan semula saiz anak tetingkap"
       },
       "inbox": {
         "nextItem": "Item seterusnya",

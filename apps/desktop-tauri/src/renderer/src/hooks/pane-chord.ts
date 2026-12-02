@@ -22,8 +22,22 @@ let pending: { fallback: PaneChordFallback | null; timer: ReturnType<typeof setT
   null
 const listeners = new Set<() => void>()
 
+/**
+ * The window losing focus, a click, or a focus change (a tab or pane picked with the
+ * mouse) abandons the chord: nothing runs, and the next key goes where the focus went.
+ */
+const abandon = (): void => setPending(null)
+const ABANDON_EVENTS = ['pointerdown', 'focusin'] as const
+
 function setPending(next: typeof pending): void {
   if (pending) clearTimeout(pending.timer)
+  if (next && !pending) {
+    window.addEventListener('blur', abandon)
+    ABANDON_EVENTS.forEach((type) => window.addEventListener(type, abandon, { capture: true }))
+  } else if (!next && pending) {
+    window.removeEventListener('blur', abandon)
+    ABANDON_EVENTS.forEach((type) => window.removeEventListener(type, abandon, { capture: true }))
+  }
   pending = next
   chordPendingRef.current = next !== null
   listeners.forEach((listener) => listener())
@@ -68,10 +82,14 @@ export function armPaneChord(fallback: PaneChordFallback | null): boolean {
 
 /**
  * The keydown after ⌘K. Returns true when the pending chord consumed it. Modifier
- * presses (⌘ held for ⌘M) and a held key's repeats keep the chord pending.
+ * presses (⌘ held for ⌘M), IME composition keys and a held key's repeats keep the
+ * chord pending.
  */
 export function takePaneChordKey(e: KeyboardEvent, mac: boolean): boolean {
   if (pending === null || MODIFIER_KEYS.has(e.key)) return false
+  // An IME composing text owns the key, and the chord waits on.
+  // oxlint-disable-next-line typescript/no-deprecated -- keyCode 229 is the only IME-composition marker WebKit sets on the keydown that follows compositionend; KeyboardEvent.key is "Process" or the raw key there
+  if (e.isComposing || e.keyCode === 229) return false
   if (e.repeat) return true
 
   const fallback = settle()

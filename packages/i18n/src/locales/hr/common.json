@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Fokusiraj drugo okno",
         "moveTabToPane": "Premjesti karticu u okno",
-        "maximizePane": "Maksimiziraj trenutno okno"
+        "maximizePane": "Maksimiziraj trenutno okno",
+        "resetPaneSizes": "Vrati veličine okna"
       },
       "inbox": {
         "nextItem": "Sljedeća stavka",

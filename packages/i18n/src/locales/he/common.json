@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "מעבר לחלונית אחרת",
         "moveTabToPane": "העברת הכרטיסייה לחלונית",
-        "maximizePane": "הגדלת החלונית הנוכחית"
+        "maximizePane": "הגדלת החלונית הנוכחית",
+        "resetPaneSizes": "איפוס גודלי החלוניות"
       },
       "inbox": {
         "nextItem": "הפריט הבא",

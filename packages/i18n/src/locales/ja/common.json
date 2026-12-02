@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "別のペインにフォーカス",
         "moveTabToPane": "タブをペインへ移動",
-        "maximizePane": "現在のペインを最大化"
+        "maximizePane": "現在のペインを最大化",
+        "resetPaneSizes": "ペインのサイズをリセット"
       },
       "inbox": {
         "nextItem": "次の項目",

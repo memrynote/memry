@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Fokusér på en anden rude",
         "moveTabToPane": "Flyt fane til rude",
-        "maximizePane": "Maksimér den aktuelle rude"
+        "maximizePane": "Maksimér den aktuelle rude",
+        "resetPaneSizes": "Nulstil rudestørrelser"
       },
       "inbox": {
         "nextItem": "Næste element",

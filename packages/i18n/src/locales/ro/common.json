@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Focalizează alt panou",
         "moveTabToPane": "Mută fila în panou",
-        "maximizePane": "Maximizează panoul curent"
+        "maximizePane": "Maximizează panoul curent",
+        "resetPaneSizes": "Resetează dimensiunile panourilor"
       },
       "inbox": {
         "nextItem": "Elementul următor",

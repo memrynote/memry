@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Kohdista toiseen ruutuun",
         "moveTabToPane": "Siirrä välilehti ruutuun",
-        "maximizePane": "Suurenna nykyinen ruutu"
+        "maximizePane": "Suurenna nykyinen ruutu",
+        "resetPaneSizes": "Palauta ruutujen koot"
       },
       "inbox": {
         "nextItem": "Seuraava kohde",

@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Een ander deelvenster activeren",
         "moveTabToPane": "Tabblad naar deelvenster verplaatsen",
-        "maximizePane": "Huidig deelvenster maximaliseren"
+        "maximizePane": "Huidig deelvenster maximaliseren",
+        "resetPaneSizes": "Paneelgroottes herstellen"
       },
       "inbox": {
         "nextItem": "Volgend item",

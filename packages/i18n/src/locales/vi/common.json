@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Chuyển sang ngăn khác",
         "moveTabToPane": "Chuyển tab sang ngăn",
-        "maximizePane": "Phóng to ngăn hiện tại"
+        "maximizePane": "Phóng to ngăn hiện tại",
+        "resetPaneSizes": "Đặt lại kích thước ngăn"
       },
       "inbox": {
         "nextItem": "Mục tiếp theo",

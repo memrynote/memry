@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Přejít do jiného podokna",
         "moveTabToPane": "Přesunout kartu do podokna",
-        "maximizePane": "Maximalizovat aktuální podokno"
+        "maximizePane": "Maximalizovat aktuální podokno",
+        "resetPaneSizes": "Obnovit velikosti podoken"
       },
       "inbox": {
         "nextItem": "Další položka",

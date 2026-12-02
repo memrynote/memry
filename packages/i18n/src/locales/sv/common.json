@@ -1175,7 +1175,8 @@
       "tabs": {
         "focusPane": "Fokusera en annan panel",
         "moveTabToPane": "Flytta flik till panel",
-        "maximizePane": "Maximera aktuell panel"
+        "maximizePane": "Maximera aktuell panel",
+        "resetPaneSizes": "Återställ rutstorlekar"
       },
       "inbox": {
         "nextItem": "Nästa objekt",

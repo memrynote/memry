@@ -89,9 +89,11 @@ export function useCommandDispatcher(): void {
           folderShortcuts: folderNoteShortcutsRef.current,
           isAvailable: isCommandAvailable
         }
+        // Immediate: a capture listener bound after this one (the large-file viewer's ⌘F)
+        // must not also act on the key a chord took.
         if (phase === 'capture' && takesPaneChord(e, env)) {
           e.preventDefault()
-          e.stopPropagation()
+          e.stopImmediatePropagation()
           return
         }
 
