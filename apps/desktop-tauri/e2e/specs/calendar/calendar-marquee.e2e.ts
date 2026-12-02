@@ -62,6 +62,65 @@ async function dragSelection(page: Page, columnXOffset: number, durationHours = 
   await page.mouse.up()
 }
 
+// TEMP-DIAG (#3546): records what the Save click dispatches and invokes; removed before review.
+async function installDiag(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as Record<string, unknown> & {
+      __TAURI_INTERNALS__: { invoke: (...a: unknown[]) => Promise<unknown> }
+    }
+    const log: string[] = []
+    w.__calDiag = log
+    const desc = (el: EventTarget | null): string => {
+      if (!(el instanceof Element)) return String(el)
+      const id = el.getAttribute('data-testid') ?? ''
+      const dis = el instanceof HTMLButtonElement ? ` disabled=${el.disabled}` : ''
+      return `${el.tagName}#${id}.${(el.textContent ?? '').slice(0, 20)}${dis}`
+    }
+    const save = document.querySelector('[data-testid="quick-create-save"]') as HTMLElement
+    const r = save.getBoundingClientRect()
+    log.push(
+      `win=${innerWidth}x${innerHeight} save=${JSON.stringify(r)} atCentre=${desc(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))}`
+    )
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+      window.addEventListener(
+        type,
+        (e) => {
+          log.push(
+            `${type} trusted=${e.isTrusted} button=${(e as MouseEvent).button} target=${desc(e.target)} prevented=${e.defaultPrevented} dialog=${!!document.querySelector('[data-testid="quick-create-popover"]')}`
+          )
+        },
+        false
+      )
+    }
+    const original = w.__TAURI_INTERNALS__.invoke.bind(w.__TAURI_INTERNALS__)
+    w.__TAURI_INTERNALS__.invoke = (...args: unknown[]) => {
+      const cmd = String(args[0])
+      const result = original(...args)
+      if (cmd.includes('calendar')) {
+        log.push(`invoke ${cmd}`)
+        result.then(
+          (v) => log.push(`ok ${cmd} ${JSON.stringify(v).slice(0, 160)}`),
+          (e) => log.push(`err ${cmd} ${String(e)}`)
+        )
+      }
+      return result
+    }
+  })
+}
+
+async function dumpDiag(page: Page, label: string): Promise<void> {
+  await page.waitForTimeout(3000)
+  console.log(
+    'TEMP-DIAG',
+    label,
+    JSON.stringify(
+      await page.evaluate(() => (window as unknown as { __calDiag: string[] }).__calDiag),
+      null,
+      1
+    )
+  )
+}
+
 const chipNamed = (page: Page, title: string | RegExp) =>
   page
     .getByTestId('calendar-page')
@@ -97,9 +156,11 @@ test.describe('Calendar — marquee quick-create', () => {
     await expect(dialog).toBeVisible()
 
     await dialog.getByPlaceholder('New Event').fill(title)
+    await installDiag(page)
     await dialog.getByTestId('quick-create-save').click()
 
     await expect(dialog).toBeHidden()
+    await dumpDiag(page, 'day')
     await expect(chipNamed(page, title).first()).toBeVisible()
   })
 
@@ -116,9 +177,11 @@ test.describe('Calendar — marquee quick-create', () => {
     await expect(dialog).toBeVisible()
 
     await dialog.getByPlaceholder('New Event').fill(title)
+    await installDiag(page)
     await dialog.getByTestId('quick-create-save').click()
 
     await expect(dialog).toBeHidden()
+    await dumpDiag(page, 'week')
     await expect(chipNamed(page, title).first()).toBeVisible()
   })
 
