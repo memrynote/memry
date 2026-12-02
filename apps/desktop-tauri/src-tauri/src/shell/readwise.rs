@@ -146,9 +146,8 @@ fn build(app: &AppHandle<Wry>, open: &OpenVault) -> Result<Arc<ReadwiseRuns>, St
         Arc::clone(&sync),
     ));
     let clock = Arc::new(now_ms);
-    let client = test_origin(&app.state::<LaunchEnv>()).map_or_else(ReadwiseClient::new, |url| {
-        ReadwiseClient::with_origin(memry_desktop::http::client(), url)
-    });
+    let client = test_origin(&app.state::<LaunchEnv>())
+        .map_or_else(ReadwiseClient::new, ReadwiseClient::at_origin);
     let engine = Engine::new(
         client.clone(),
         Arc::clone(&gate) as Arc<dyn RunGate>,
