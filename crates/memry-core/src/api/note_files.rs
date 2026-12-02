@@ -267,13 +267,6 @@ impl NoteFiles {
             .call_blocking(move |conn| note_pulled_marks::fail_pulled(conn, &id, pulls))
     }
 
-    /// [`note_pulled_marks::forget_pulled`].
-    pub fn forget_pulled(&self, id: &str) -> Result<(), StorageError> {
-        let id = id.to_owned();
-        self.db
-            .call_blocking(move |conn| note_pulled_marks::forget_pulled(conn, &id))
-    }
-
     /// [`note_pulled_marks::pulled_notes`].
     pub fn pulled_notes(&self, tries: u32) -> Result<Vec<String>, StorageError> {
         self.db
