@@ -672,6 +672,8 @@ export function createGeneratedRpcApi({
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "duplicate": ((id) => invoke("canvas:duplicate", id)) as GeneratedRpcApi["canvas"]["duplicate"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
+      "restoreDeleted": ((input) => invoke("canvas:restore-deleted", input)) as GeneratedRpcApi["canvas"]["restoreDeleted"],
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "revealInFinder": ((id) => invoke("canvas:reveal-in-finder", id)) as GeneratedRpcApi["canvas"]["revealInFinder"],
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the IPC invoke result type is wider than the public API contract; the cast pins the contract
       "openExternal": ((id) => invoke("canvas:open-external", id)) as GeneratedRpcApi["canvas"]["openExternal"],

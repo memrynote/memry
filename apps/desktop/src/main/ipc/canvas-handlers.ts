@@ -16,6 +16,7 @@ import {
   CanvasGetAssetSchema,
   CanvasListAssetsSchema,
   CanvasLibrarySaveSchema,
+  CanvasRestoreDeletedSchema,
   type CanvasLibraryListResponse,
   type CanvasLibrarySaveResponse,
   type CanvasCreatedEvent,
@@ -40,6 +41,7 @@ import {
 } from '../canvas/store'
 import { resolveCanvasFile } from '../canvas/scene-file'
 import { removeCanvas } from '../canvas/delete'
+import { restoreNoteCanvas } from '../canvas/note-owned'
 import { readCanvasLibrary, writeCanvasLibrary } from '../canvas/library-file'
 import { syncCanvasCreate, syncCanvasUpdate } from '../canvas/sync-bridge'
 import {
@@ -221,6 +223,20 @@ export function registerCanvasHandlers(): void {
     })
   )
 
+  // canvas:restore-deleted - A board deleted with its note, back for the restored note
+  ipcMain.handle(
+    CanvasChannels.invoke.RESTORE_DELETED,
+    createValidatedHandler(CanvasRestoreDeletedSchema, async ({ canvasId, noteId }) => {
+      const restored = restoreNoteCanvas(canvasId, noteId)
+      if (!restored) return null
+      const { scene, ...summary } = restored
+      const synced = syncCanvasCreate(restored.id, scene)
+      emitCanvasEvent(CanvasChannels.events.CREATED, { canvas: summary })
+      if (!synced) emitCanvasEvent(CanvasChannels.events.TOO_LARGE, { id: restored.id })
+      return summary
+    })
+  )
+
   // canvas:reveal-in-finder - Show the canvas document in Finder/Explorer
   ipcMain.handle(
     CanvasChannels.invoke.REVEAL_IN_FINDER,
@@ -361,6 +377,7 @@ export function unregisterCanvasHandlers(): void {
   ipcMain.removeHandler(CanvasChannels.invoke.DELETE)
   ipcMain.removeHandler(CanvasChannels.invoke.LIST)
   ipcMain.removeHandler(CanvasChannels.invoke.DUPLICATE)
+  ipcMain.removeHandler(CanvasChannels.invoke.RESTORE_DELETED)
   ipcMain.removeHandler(CanvasChannels.invoke.REVEAL_IN_FINDER)
   ipcMain.removeHandler(CanvasChannels.invoke.OPEN_EXTERNAL)
   ipcMain.removeHandler(CanvasChannels.invoke.UPLOAD_ASSET)

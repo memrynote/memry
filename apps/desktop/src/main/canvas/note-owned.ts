@@ -1,0 +1,145 @@
+/**
+ * A note's whiteboards go with the note (#6668, Kaan's call). Deleting a note
+ * tombstones every canvas it owns, conflict copies included, so no device keeps
+ * a board nothing can reach (`use-canvas-tree.ts` leaves owned canvases out of
+ * the sidebar).
+ *
+ * The note's file goes to the OS Trash, and a note put back from there comes
+ * back under a new id with its `![whiteboard](memry://canvas/<id>)` line still
+ * naming the deleted canvas (#3002). So the canvas documents are not trashed:
+ * they move to `.memry/deleted-canvases/<id>.excalidraw`, where the restored
+ * note's whiteboard block finds them and brings the board back as a new canvas
+ * the note owns. The old id stays a tombstone, as with every restore, so no
+ * device has to undo a delete. A stashed document is kept for the asset grace
+ * period, as long as its images are.
+ *
+ * @module canvas/note-owned
+ */
+
+import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'fs'
+import path from 'path'
+import { and, eq, isNull } from 'drizzle-orm'
+import { shell } from 'electron'
+import type { Canvas } from '@memry/contracts/canvas-api'
+import { canvasAssets, canvases } from '@memry/db-schema/data-schema'
+import { getNoteCacheById } from '@main/database/queries/notes'
+import { getIndexDatabase } from '../database'
+import { createLogger } from '../lib/logger'
+import { trackMainError } from '../telemetry/diagnostics'
+import { ASSET_RELEASE_GRACE_MS } from './assets/asset-store'
+import { removeCanvas } from './delete'
+import { errnoCode } from './errno'
+import { CANVAS_FILE_EXT, stripCanvasMeta } from './scene-file'
+import { createCanvas } from './store'
+import { getCanvasContext } from './vault-key'
+
+const log = createLogger('NoteCanvases')
+
+const STASH_DIR = path.join('.memry', 'deleted-canvases')
+
+function stashPath(vaultPath: string, canvasId: string): string {
+  return path.join(vaultPath, STASH_DIR, `${canvasId}${CANVAS_FILE_EXT}`)
+}
+
+/**
+ * Tombstones the canvases `noteId` owns and stashes their documents. A canvas
+ * that fails is logged and left live: the note is already gone, and a kept
+ * board is better than a lost one.
+ */
+export async function removeNoteCanvases(noteId: string, now = Date.now()): Promise<void> {
+  const { db, vaultPath } = getCanvasContext()
+  pruneStash(vaultPath, now)
+  const owned = db
+    .select({ id: canvases.id })
+    .from(canvases)
+    .where(and(eq(canvases.ownerNoteId, noteId), isNull(canvases.deletedAt)))
+    .all()
+  for (const { id } of owned) {
+    try {
+      await removeCanvas(id, async (absolutePath) => stashDocument(absolutePath, vaultPath, id))
+    } catch (error) {
+      log.error('Could not delete a canvas with its note; keeping it', { id, error })
+      trackMainError('canvas', 'note_delete', error)
+    }
+  }
+}
+
+/**
+ * The trash step of `removeCanvas`. When the move fails the document goes to
+ * the OS Trash instead, which still lets the user put it back by hand.
+ */
+async function stashDocument(absolutePath: string, vaultPath: string, id: string): Promise<void> {
+  const target = stashPath(vaultPath, id)
+  try {
+    mkdirSync(path.dirname(target), { recursive: true })
+    renameSync(absolutePath, target)
+    // The grace period starts at the delete, not at the last edit.
+    const now = new Date()
+    utimesSync(target, now, now)
+  } catch (error) {
+    log.warn('Could not stash a deleted note canvas; trashing it', { id, error })
+    await shell.trashItem(absolutePath)
+  }
+}
+
+function pruneStash(vaultPath: string, now: number): void {
+  const dir = path.join(vaultPath, STASH_DIR)
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch {
+    // No stash yet.
+    return
+  }
+  for (const name of names) {
+    const file = path.join(dir, name)
+    try {
+      if (statSync(file).mtimeMs < now - ASSET_RELEASE_GRACE_MS) rmSync(file, { force: true })
+    } catch (error) {
+      log.warn('Could not prune a stashed canvas', { name, error })
+    }
+  }
+}
+
+/**
+ * Brings back a canvas deleted with its note as a new canvas owned by `noteId`,
+ * with the deleted canvas's title, icon and image rows. Null when there is
+ * nothing to bring back: the canvas is live, it was deleted on its own (no
+ * stash), its stash expired, or `noteId` is not a live note. The stash is
+ * removed, so a second block or window asking gets null.
+ */
+export function restoreNoteCanvas(canvasId: string, noteId: string): Canvas | null {
+  const { db, vaultId, vaultPath } = getCanvasContext()
+  const row = db.select().from(canvases).where(eq(canvases.id, canvasId)).get()
+  if (!row || row.deletedAt === null) return null
+  if (!getNoteCacheById(getIndexDatabase(), noteId)) return null
+  const stashed = stashPath(vaultPath, canvasId)
+  let content: string
+  try {
+    content = readFileSync(stashed, 'utf8')
+  } catch (error) {
+    if (errnoCode(error) === 'ENOENT') return null
+    throw error
+  }
+  const restored = createCanvas(db, vaultPath, vaultId, {
+    title: row.title,
+    folder: row.folder,
+    icon: row.icon,
+    ownerNoteId: noteId,
+    scene: stripCanvasMeta(content)
+  })
+  // Images resolve through rows keyed by canvas id; a deleted canvas keeps its
+  // rows for this (#2960), as `duplicateCanvas` copies them.
+  for (const asset of db
+    .select()
+    .from(canvasAssets)
+    .where(eq(canvasAssets.canvasId, canvasId))
+    .all()) {
+    db.insert(canvasAssets)
+      .values({ ...asset, canvasId: restored.id })
+      .onConflictDoNothing()
+      .run()
+  }
+  rmSync(stashed, { force: true })
+  return restored
+}

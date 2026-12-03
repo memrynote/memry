@@ -903,6 +903,11 @@ export const CanvasChannels = {
     LIST: 'canvas:list',
     /** Copy scene + canvas_assets rows into a new canvas in the same folder. */
     DUPLICATE: 'canvas:duplicate',
+    /**
+     * Bring back a board deleted with its note (#6668), as a new canvas owned
+     * by the note put back from the Trash.
+     */
+    RESTORE_DELETED: 'canvas:restore-deleted',
     /** Mirrors notes:reveal-in-finder, canvas-id scoped. */
     REVEAL_IN_FINDER: 'canvas:reveal-in-finder',
     /** Mirrors notes:open-external, canvas-id scoped. */

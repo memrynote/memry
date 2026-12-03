@@ -1,0 +1,150 @@
+/**
+ * A note's whiteboards go with it, and come back with a note put back from the
+ * Trash (#6668). Real data db and vault directory; only the sync queue, the
+ * window broadcast and the index lookup are stand-ins.
+ */
+
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { eq } from 'drizzle-orm'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { canvasAssets, canvases } from '@memry/db-schema/data-schema'
+import { asClientDb, createTestDataDb, type TestDatabaseResult } from '@tests/utils/test-db'
+
+const ctx = vi.hoisted(() => ({
+  db: null as unknown,
+  vaultPath: '',
+  liveNotes: new Set<string>()
+}))
+
+vi.mock('electron', () => ({ shell: { trashItem: vi.fn() } }))
+vi.mock('./vault-key', () => ({
+  getCanvasContext: () => ({ db: ctx.db, vaultId: 'vault-1', vaultPath: ctx.vaultPath })
+}))
+vi.mock('../database', () => ({
+  getDatabase: () => ctx.db,
+  getIndexDatabase: () => ({})
+}))
+vi.mock('@main/database/queries/notes', () => ({
+  getNoteCacheById: (_db: unknown, id: string) => (ctx.liveNotes.has(id) ? { id } : undefined)
+}))
+vi.mock('./sync-bridge', () => ({ syncCanvasDelete: vi.fn() }))
+vi.mock('../lib/window-broadcast', () => ({ broadcastToAllWindows: vi.fn() }))
+
+import { removeNoteCanvases, restoreNoteCanvas } from './note-owned'
+import { syncCanvasDelete } from './sync-bridge'
+import { ASSET_RELEASE_GRACE_MS } from './assets/asset-store'
+import { createCanvas, deleteCanvas, getCanvas, readCanvasScene } from './store'
+
+const SCENE = JSON.stringify({ type: 'excalidraw', version: 2, elements: [{ id: 'ink' }] })
+const stashDir = (): string => path.join(ctx.vaultPath, '.memry', 'deleted-canvases')
+
+describe('note-owned canvases', () => {
+  let testDb: TestDatabaseResult
+  const db = () => asClientDb(testDb.db)
+
+  beforeEach(() => {
+    testDb = createTestDataDb()
+    ctx.db = db()
+    ctx.vaultPath = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-note-canvases-'))
+    ctx.liveNotes = new Set(['note-restored'])
+    vi.mocked(syncCanvasDelete).mockClear()
+  })
+
+  afterEach(() => {
+    testDb.close()
+    fs.rmSync(ctx.vaultPath, { recursive: true, force: true })
+  })
+
+  const board = (title: string, ownerNoteId: string | null) =>
+    createCanvas(db(), ctx.vaultPath, 'vault-1', { title, ownerNoteId, scene: SCENE })
+
+  it("tombstones and syncs the note's board and its conflict copy, and keeps the others", async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    const copy = board('Plan whiteboard (conflict copy)', 'note-1')
+    const free = board('Free', null)
+    const other = board('Other', 'note-2')
+    const ownPath = db().select().from(canvases).where(eq(canvases.id, own.id)).get()!.filePath!
+
+    await removeNoteCanvases('note-1')
+
+    expect(getCanvas(db(), ctx.vaultPath, own.id)).toBeNull()
+    expect(getCanvas(db(), ctx.vaultPath, copy.id)).toBeNull()
+    expect(
+      vi
+        .mocked(syncCanvasDelete)
+        .mock.calls.map(([id]) => id)
+        .toSorted()
+    ).toEqual([own.id, copy.id].toSorted())
+    expect(getCanvas(db(), ctx.vaultPath, free.id)).not.toBeNull()
+    expect(getCanvas(db(), ctx.vaultPath, other.id)).not.toBeNull()
+    // Out of the vault's canvases, kept for a restore.
+    expect(fs.existsSync(path.join(ctx.vaultPath, ownPath))).toBe(false)
+    expect(fs.readdirSync(stashDir()).toSorted()).toEqual(
+      [`${own.id}.excalidraw`, `${copy.id}.excalidraw`].toSorted()
+    )
+  })
+
+  it('brings the board back, with its images, for the note put back from the Trash', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    testDb.db
+      .insert(canvasAssets)
+      .values({
+        vaultId: 'vault-1',
+        canvasId: own.id,
+        contentHash: 'hash-1',
+        attachmentId: 'att-1',
+        fileId: 'file-1',
+        filename: 'a.png',
+        mimeType: 'image/png',
+        sizeBytes: 1,
+        chunkHashes: [],
+        createdAt: 1
+      })
+      .run()
+    await removeNoteCanvases('note-1')
+
+    const restored = restoreNoteCanvas(own.id, 'note-restored')
+
+    expect(restored).not.toBeNull()
+    expect(restored!.id).not.toBe(own.id)
+    expect(restored!.ownerNoteId).toBe('note-restored')
+    expect(restored!.title).toBe('Plan whiteboard')
+    expect(JSON.parse(restored!.scene).elements).toEqual([{ id: 'ink' }])
+    const row = db().select().from(canvases).where(eq(canvases.id, restored!.id)).get()!
+    expect(JSON.parse(readCanvasScene(ctx.vaultPath, row.filePath)!).elements).toEqual([
+      { id: 'ink' }
+    ])
+    expect(
+      db().select().from(canvasAssets).where(eq(canvasAssets.canvasId, restored!.id)).all()
+    ).toHaveLength(1)
+    // The old id stays deleted, and a second ask finds nothing to bring back.
+    expect(getCanvas(db(), ctx.vaultPath, own.id)).toBeNull()
+    expect(fs.readdirSync(stashDir())).toEqual([])
+    expect(restoreNoteCanvas(own.id, 'note-restored')).toBeNull()
+  })
+
+  it('restores nothing for a deleted note, a live canvas, or a canvas deleted on its own', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    const live = board('Live', 'note-restored')
+    const alone = board('Alone', 'note-3')
+    await deleteCanvas(db(), ctx.vaultPath, alone.id, async (file) => fs.rmSync(file))
+    await removeNoteCanvases('note-1')
+
+    expect(restoreNoteCanvas(own.id, 'note-gone')).toBeNull()
+    expect(restoreNoteCanvas(live.id, 'note-restored')).toBeNull()
+    expect(restoreNoteCanvas(alone.id, 'note-restored')).toBeNull()
+    expect(fs.readdirSync(stashDir())).toEqual([`${own.id}.excalidraw`])
+  })
+
+  it('drops a stashed board once the grace period has passed', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+
+    await removeNoteCanvases('note-none', Date.now() + ASSET_RELEASE_GRACE_MS + 60_000)
+
+    expect(fs.readdirSync(stashDir())).toEqual([])
+    expect(restoreNoteCanvas(own.id, 'note-restored')).toBeNull()
+  })
+})
