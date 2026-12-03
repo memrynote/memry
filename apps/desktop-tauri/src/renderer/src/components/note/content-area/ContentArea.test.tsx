@@ -14,6 +14,7 @@ import {
 import { WIKI_LINK_EDIT_PLUGIN_KEY } from './wiki-link-edit-plugin'
 import type * as AttachmentPickerDialogModule from './attachment-picker-dialog'
 import type * as BlockSideMenuModule from './block-side-menu'
+import type { ReviewMarksDocWriter } from './types'
 
 type NoteEventHandler = (event: { id: string }) => void
 const noteEvents = vi.hoisted(() => new Set<NoteEventHandler>())
@@ -1242,6 +1243,61 @@ describe('ContentArea', () => {
     // own (`useCriticMarkupReview.replaceMarksFromYjs`), so the echo of this
     // editor's write renders nothing.
     const replaceMarksFromYjs = vi.fn()
+    let writeMarks: ReviewMarksDocWriter | null = null
+    render(
+      <ContentArea
+        noteId="note-1"
+        review={{
+          plainMarkdown: '',
+          marks: [],
+          hoveredMarkId: null,
+          onReplaceMarksFromYjs: replaceMarksFromYjs,
+          onMarksDocBound: (writer) => {
+            writeMarks = writer
+          }
+        }}
+      />
+    )
+    await waitFor(() => expect(writeMarks).not.toBeNull())
+
+    act(() => writeMarks!({ upsert: [comment], remove: [] }))
+    expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-1'])
+    act(() => writeMarks!({ upsert: [], remove: ['c-1'] }))
+    expect(marksArray.toArray()).toEqual([])
+    expect(replaceMarksFromYjs).toHaveBeenCalledTimes(1)
+
+    // Another device adds a comment: the doc hands the review its marks, and
+    // the deleted one is not among them.
+    act(() => doc.transact(() => marksArray.push([remoteComment]), 'remote'))
+    expect(replaceMarksFromYjs).toHaveBeenLastCalledWith([remoteComment])
+  })
+
+  // The review's marks reach the doc only through its writer, one action at a
+  // time. A render whose marks lag the doc (another device's comment arrived
+  // after the render committed) must not write that copy back: a rewrite of
+  // the array deleted the other device's comment, and the delete synced.
+  it("keeps another device's new comment when this window renders marks that lack it", async () => {
+    const doc = new Y.Doc()
+    contentAreaMocks.useSyncState = { status: 'idle' }
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      readOnly: null,
+      isRemoteUpdateRef: { current: false }
+    }
+    const ours: CriticMarkupMark = {
+      id: 'c-here',
+      kind: 'comment',
+      visibleText: 'x',
+      start: 5,
+      end: 6,
+      body: 'b'
+    }
+    const theirs: CriticMarkupMark = { ...ours, id: 'c-there', start: 7, end: 8 }
+    const marksArray = doc.getArray<CriticMarkupMark>('criticMarkupMarks')
+    // The owner has not taken the doc's marks yet when this window renders.
     const renderMarks = (marks: CriticMarkupMark[]) => (
       <ContentArea
         noteId="note-1"
@@ -1249,21 +1305,19 @@ describe('ContentArea', () => {
           plainMarkdown: '',
           marks,
           hoveredMarkId: null,
-          onReplaceMarksFromYjs: replaceMarksFromYjs
+          onReplaceMarksFromYjs: vi.fn()
         }}
       />
     )
-    const { rerender } = render(renderMarks([]))
+    const { rerender } = render(renderMarks([ours]))
+    await waitFor(() => expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-here']))
 
-    rerender(renderMarks([comment]))
-    await waitFor(() => expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-1']))
-    rerender(renderMarks([]))
-    await waitFor(() => expect(marksArray.toArray()).toEqual([]))
+    act(() => doc.transact(() => marksArray.push([theirs]), 'remote'))
+    // Typing here moves this window's mark: a new marks array without theirs.
+    rerender(renderMarks([{ ...ours, start: 6, end: 7 }]))
+    await act(async () => {})
 
-    // Another device adds a comment: the doc hands the review its marks, and
-    // the deleted one is not among them.
-    act(() => doc.transact(() => marksArray.push([remoteComment]), 'remote'))
-    expect(replaceMarksFromYjs).toHaveBeenLastCalledWith([remoteComment])
+    expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-here', 'c-there'])
   })
 
   // #4425: the window owns an open note's marks, and the host no longer rewrites

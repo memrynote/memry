@@ -49,8 +49,7 @@ import {
   readCriticMarkupMarksFromYDoc,
   serializeCriticMarkup,
   updateCriticMarkupMarksInYDoc,
-  writeCriticMarkupMarksToYDoc,
-  type CriticMarkupMark
+  writeCriticMarkupMarksToYDoc
 } from '@memry/shared'
 import { cn } from '@/lib/utils'
 import { blockNoteShadCNComponents } from '@/lib/blocknote-shadcn-components'
@@ -403,14 +402,6 @@ const relinkTask = (taskId: string, change: { unlink?: string; link?: string }):
   )
 }
 
-function withoutOffsets({
-  start: _start,
-  end: _end,
-  ...mark
-}: CriticMarkupMark): Omit<CriticMarkupMark, 'start' | 'end'> {
-  return mark
-}
-
 const ContentAreaEditor = memo(function ContentAreaEditor({
   noteId,
   notePath,
@@ -524,10 +515,6 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   // This editor's writes of review marks to the Y.Doc. The observer skips their
   // echo by this origin; a sibling editor on the same doc still sees them.
   const criticMarkupYjsOriginRef = useRef({})
-  // The marks the write effect last saw. Only a new `review.marks` is a local
-  // change: a doc that arrives or rebinds alone leaves the marks to the
-  // observer, which lets the doc's marks win over this editor's stale ones.
-  const criticMarkupYjsSeenMarksRef = useRef(review?.marks)
   const isReviewEnabled = Boolean(review)
   const onReviewEditorReady = review?.onEditorReady
   const onReplaceMarksFromYjs = review?.onReplaceMarksFromYjs
@@ -863,30 +850,6 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
       onMarksDocBound?.(null)
     }
   }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, yjsDoc])
-
-  useEffect(() => {
-    const marks = review?.marks
-    const changed = marks !== criticMarkupYjsSeenMarksRef.current
-    criticMarkupYjsSeenMarksRef.current = marks
-    if (!changed || !isReviewEnabled || !yjsDoc) return
-    // Marks the observer handed over from the doc are already in it. Compared
-    // as read, so a mark field this build does not know is not stripped by a
-    // rewrite of the array. Offsets are left out: the window moves them with
-    // its typing and keeps them (#4425). Writing them made it a writer of the
-    // whole array on every keystroke, so another device's resolve or typing
-    // merged with it brought a mark back or doubled it.
-    const next = marks ?? []
-    if (
-      JSON.stringify(readCriticMarkupMarksFromYDoc(yjsDoc).map(withoutOffsets)) ===
-      JSON.stringify(next.map(withoutOffsets))
-    ) {
-      return
-    }
-    yjsDoc.transact(
-      () => writeCriticMarkupMarksToYDoc(yjsDoc, next),
-      criticMarkupYjsOriginRef.current
-    )
-  }, [isReviewEnabled, review?.marks, yjsDoc])
 
   useEffect(() => {
     if (!isReviewEnabled) return undefined
