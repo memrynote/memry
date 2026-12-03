@@ -1032,6 +1032,61 @@ describe('CanvasTree', () => {
     expect(screen.getByText('Beta')).toBeInTheDocument()
   })
 
+  /** Expand `paths` in the order given, then pull `folders` re-read under their ids. */
+  async function pullRenames(
+    before: CanvasFolder[],
+    expand: string[],
+    after: CanvasFolder[]
+  ): Promise<void> {
+    setData([], before)
+    renderTree()
+    await rowsRendered()
+    for (const path of expand) fireEvent.click(screen.getByText(path))
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem('sidebar-canvas-tree-expanded') ?? '[]')).toEqual(
+        expand
+      )
+    )
+    setData([], after)
+    act(() =>
+      synced.callback?.(
+        after.map((f) => ({ itemId: f.id, type: 'canvas_folder', itemOperation: 'update' }))
+      )
+    )
+  }
+
+  const storedExpanded = (): string[] =>
+    (
+      JSON.parse(localStorage.getItem('sidebar-canvas-tree-expanded') ?? '[]') as string[]
+    ).toSorted()
+
+  it('keeps the right folder expanded through a chain of pulled renames', async () => {
+    // Another device renamed Notes to "Notes 2024", then Inbox to Notes. Only
+    // Inbox was expanded here, so only the folder now called Notes may be.
+    await pullRenames(
+      [folder('Inbox'), folder('Notes')],
+      ['Inbox'],
+      [
+        { ...folder('Inbox'), path: 'Notes' },
+        { ...folder('Notes'), path: 'Notes 2024' }
+      ]
+    )
+    await waitFor(() => expect(screen.getByText('Notes 2024')).toBeInTheDocument())
+    expect(storedExpanded()).toEqual(['Notes'])
+  })
+
+  it('keeps the right folder expanded when a pull swaps two folder paths', async () => {
+    await pullRenames(
+      [folder('Alpha'), folder('Beta')],
+      ['Alpha'],
+      [
+        { ...folder('Alpha'), path: 'Beta' },
+        { ...folder('Beta'), path: 'Alpha' }
+      ]
+    )
+    await waitFor(() => expect(storedExpanded()).toEqual(['Beta']))
+  })
+
   /**
    * A rename is not a promise that the name asked for is the name given: the
    * store canonicalises anything it cannot use as a directory. A folder row's
