@@ -56,6 +56,7 @@ mod delete_wins;
 mod gate;
 mod pre_push_hook;
 mod settle;
+mod tombstone_intent;
 
 use super::outbox::{self, Batch, Collapsed, OutboxRow};
 use super::pull::PullLoop;
@@ -127,8 +128,8 @@ pub struct PushReport {
     pub rejected: usize,
     /// Rows that will never succeed and were acked locally (§A.2).
     pub retired: usize,
-    /// Sealed agent rows left queued because they could not be opened for
-    /// the wire: no at-rest key installed, or a value it does not open.
+    /// Rows left queued because they cannot be built yet: a sealed agent row
+    /// that does not open, or a delete whose row is gone and was not pulled.
     pub held: usize,
     pub crdt_updates: usize,
     /// The batch ceiling in force after the wave. Below
@@ -148,6 +149,9 @@ enum Built {
     Ready(Box<PendingRecord>),
     Retired(String),
     Held(String),
+    /// A delete whose row was gone pulled its id and stayed deleted: the next
+    /// iteration builds it ([`tombstone_intent`]).
+    Refetched,
 }
 
 /// The push half of a pass. One per vault.
@@ -330,6 +334,7 @@ impl PushCoordinator {
                 // large. Both are acked locally with a recorded reason,
                 // because a retry reproduces the same failure for ever.
                 Built::Retired(reason) => self.retire(&item, reason, report).await?,
+                Built::Refetched => {}
             }
         }
         let mut sealed: Vec<Json> = Vec::with_capacity(ready.len());
@@ -443,12 +448,7 @@ impl PushCoordinator {
             })
             .await?;
         let (Some(row), sealed_pending) = loaded else {
-            // §6.5.2 P2 has no answer for a queued key whose row is gone:
-            // there is nothing live to rebuild from, and inventing a payload
-            // is the freeze the rule forbids.
-            return Ok(Built::Retired(
-                "no live sync_items row at send time".to_owned(),
-            ));
+            return self.without_row(item).await;
         };
         if let Some(built) = self.gate(&item.row, &row).await? {
             return Ok(built);

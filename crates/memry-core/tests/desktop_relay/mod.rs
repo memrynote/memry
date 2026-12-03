@@ -16,6 +16,7 @@
 //! crosses as the bytes the push read from the row.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use memry_core::api::errors::StorageError;
@@ -91,6 +92,31 @@ impl Device {
 
     pub fn db(&self) -> Db {
         self.vault.db_handle()
+    }
+
+    /// Closes the vault, hands its `data.db` to `between`, and opens it again,
+    /// as a repair between two runs of the app does. No at-rest key is
+    /// installed after.
+    pub fn reopen_after(self, between: impl FnOnce(&Path)) -> Self {
+        let Self {
+            vault,
+            id,
+            _dir: dir,
+        } = self;
+        // The last handle closing checkpoints the WAL into data.db.
+        drop(vault);
+        assert!(
+            !dir.path().join("data.db-wal").exists(),
+            "the WAL was checkpointed away"
+        );
+        between(&dir.path().join("data.db"));
+        let vault =
+            Vault::open("vault-1".to_owned(), dir.path().display().to_string()).expect("reopen");
+        Self {
+            vault,
+            id,
+            _dir: dir,
+        }
     }
 
     /// The stored payload of `(item_type, item_id)`.
@@ -351,25 +377,6 @@ impl Relay {
             .map(|sent| json!({"id": sent.item_id, "type": sent.item_type}))
             .collect();
         let deleted: Vec<&str> = deleted.iter().map(|sent| sent.item_id.as_str()).collect();
-        let items: Vec<Json> = records
-            .values()
-            .map(|sent| {
-                let mut item = json!({
-                    "id": sent.item_id, "type": sent.item_type,
-                    "operation": if sent.deleted_at.is_some() { "delete" } else { "update" },
-                    "signature": "AAAA", "signerDeviceId": "relay",
-                    "blob": {"encryptedKey": "AAAA", "keyNonce": "AAAA",
-                             "encryptedData": "AAAA", "dataNonce": "AAAA"},
-                });
-                if let Some(clock) = &sent.clock {
-                    item["clock"] = json!(clock);
-                }
-                if let Some(deleted_at) = sent.deleted_at {
-                    item["deletedAt"] = json!(deleted_at);
-                }
-                item
-            })
-            .collect();
         let transport = FakeTransport::new(vec![
             response(
                 200,
@@ -377,29 +384,36 @@ impl Relay {
                         "nextCursor": cursor.to_string()})
                 .to_string(),
             ),
-            response(200, &json!({ "items": items }).to_string()),
+            response(200, &json!({ "items": items(&records) }).to_string()),
         ]);
-        let plaintexts = records
-            .into_iter()
-            .map(|(identity, sent)| (identity, sent.payload))
-            .collect();
-        PullLoop::new(
-            http(transport),
-            device.db(),
-            Declaration::desktop(),
-            Arc::new(Opener(plaintexts)),
-        )
-        .with_clock_device(device.id)
-        .with_at_rest_key(device.vault.at_rest_key())
-        .with_observers(observers)
-        .pull_page()
-        .await
-        .expect("the page")
+        pull_loop(device, transport, records)
+            .with_observers(observers)
+            .pull_page()
+            .await
+            .expect("the page")
     }
 
     /// Drains the device's outbox into the relay and returns what it sent,
     /// each item with the server's verdict.
     pub async fn push(&self, device: &Device) -> Vec<Sent> {
+        self.push_with(device, None).await
+    }
+
+    /// [`Relay::push`] with the by-id pull the sync driver wires
+    /// (`PushCoordinator::with_pull`). Its one `POST /sync/pull` is answered
+    /// with every record the server holds.
+    pub async fn push_pulling(&self, device: &Device) -> Vec<Sent> {
+        let records = self.snapshot();
+        let body = json!({ "items": items(&records) }).to_string();
+        let pull = pull_loop(
+            device,
+            FakeTransport::new(vec![response(200, &body)]),
+            records,
+        );
+        self.push_with(device, Some(pull)).await
+    }
+
+    async fn push_with(&self, device: &Device, pull: Option<PullLoop>) -> Vec<Sent> {
         let queued: i64 = device.count("SELECT COUNT(*) FROM outbox");
         if queued == 0 {
             return Vec::new();
@@ -409,17 +423,19 @@ impl Relay {
             held: self.snapshot(),
             sealed: sealed.clone(),
         });
-        let report = PushCoordinator::new(
+        let coordinator = PushCoordinator::new(
             http(server),
             device.db(),
             Declaration::desktop(),
             sealed.clone(),
             device.id,
         )
-        .with_at_rest_key(device.vault.at_rest_key())
-        .drain_wave()
-        .await
-        .expect("the wave");
+        .with_at_rest_key(device.vault.at_rest_key());
+        let coordinator = match pull {
+            Some(pull) => coordinator.with_pull(Arc::new(pull)),
+            None => coordinator,
+        };
+        let report = coordinator.drain_wave().await.expect("the wave");
         assert_eq!(report.held, 0, "nothing waits in the outbox");
         let sent = sealed.0.lock().unwrap().clone();
         assert!(
@@ -432,6 +448,46 @@ impl Relay {
         }
         sent
     }
+}
+
+/// The pull loop a page or a by-id fetch of `records` runs through.
+fn pull_loop(device: &Device, transport: Arc<FakeTransport>, records: Held) -> PullLoop {
+    let plaintexts = records
+        .into_iter()
+        .map(|(identity, sent)| (identity, sent.payload))
+        .collect();
+    PullLoop::new(
+        http(transport),
+        device.db(),
+        Declaration::desktop(),
+        Arc::new(Opener(plaintexts)),
+    )
+    .with_clock_device(device.id)
+    .with_at_rest_key(device.vault.at_rest_key())
+}
+
+/// `records` as the items of a `POST /sync/pull` answer: a live record as an
+/// `update`, a deleted one as a `delete` with its `deletedAt` (§5.12).
+fn items(records: &Held) -> Vec<Json> {
+    records
+        .values()
+        .map(|sent| {
+            let mut item = json!({
+                "id": sent.item_id, "type": sent.item_type,
+                "operation": if sent.deleted_at.is_some() { "delete" } else { "update" },
+                "signature": "AAAA", "signerDeviceId": "relay",
+                "blob": {"encryptedKey": "AAAA", "keyNonce": "AAAA",
+                         "encryptedData": "AAAA", "dataNonce": "AAAA"},
+            });
+            if let Some(clock) = &sent.clock {
+                item["clock"] = json!(clock);
+            }
+            if let Some(deleted_at) = sent.deleted_at {
+                item["deletedAt"] = json!(deleted_at);
+            }
+            item
+        })
+        .collect()
 }
 
 /// The id a peer's record of `item_type` carries here.

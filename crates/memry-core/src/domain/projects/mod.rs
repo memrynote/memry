@@ -343,11 +343,13 @@ pub fn summaries(
 const NESTED_ARRAYS: [&str; 2] = ["statuses", "links"];
 
 /// Applies an inbound `project` record through §6.3.1 and §6.3, with the
-/// nested arrays by §6.7.2.
+/// nested arrays by §6.7.2. `clock_device` is this device's clock id, which a
+/// delete queued for a lost row ticks.
 pub fn apply_remote(
     conn: &Connection,
     record: &InboundRecord,
     now_ms: i64,
+    clock_device: Option<&str>,
 ) -> Result<Inbound, StorageError> {
     task_merge::apply_remote_merged(
         conn,
@@ -356,6 +358,7 @@ pub fn apply_remote(
         &NESTED_ARRAYS,
         task_merge::Carry::Remote,
         now_ms,
+        clock_device,
     )
 }
 

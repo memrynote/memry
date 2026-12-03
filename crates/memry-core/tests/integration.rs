@@ -667,6 +667,9 @@ mod sync_record_packs;
 #[path = "sync_refused_items.rs"]
 mod sync_refused_items;
 #[cfg(feature = "markdown")]
+#[path = "sync_repair_queued_delete.rs"]
+mod sync_repair_queued_delete;
+#[cfg(feature = "markdown")]
 #[path = "sync_requeue_convergence.rs"]
 mod sync_requeue_convergence;
 #[cfg(feature = "markdown")]

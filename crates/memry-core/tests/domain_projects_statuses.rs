@@ -603,7 +603,7 @@ fn after_a_local_no_op_a_pulled_row_applies_whole() {
             updated_at: NOW + 1,
             deleted_at: None,
         };
-        projects::apply_remote(conn, &pulled, NOW + 1)?;
+        projects::apply_remote(conn, &pulled, NOW + 1, None)?;
 
         let payload = payload_of(conn, "project", "proj-s");
         assert_eq!(payload["statuses"], base["statuses"], "A's list, whole");

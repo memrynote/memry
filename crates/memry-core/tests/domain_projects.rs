@@ -161,6 +161,7 @@ fn a_concurrent_project_merges_over_the_nine_fields_including_modified_at() {
                 }),
             ),
             NOW + 1_000,
+            None,
         )?;
 
         assert_eq!(
@@ -329,6 +330,7 @@ fn a_remote_null_statuses_clears_on_both_branches() {
                     }),
                 ),
                 NOW + 1_000,
+                None,
             )?;
             assert_eq!(
                 matches!(outcome, Inbound::Merged { .. }),
