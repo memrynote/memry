@@ -123,12 +123,20 @@ pub(crate) fn after(
     now_ms: i64,
 ) -> Vec<String> {
     let mut missed = Vec::new();
-    let current: HashMap<String, task_records::TaskRecord> =
-        noted(&mut missed, "record read", "(all)", task_records::all(conn))
-            .unwrap_or_default()
-            .into_iter()
-            .map(|task| (task.id.clone(), task))
-            .collect();
+    // Only the tasks this write created or edited: every step below looks up one of them, and
+    // reading every task would make each write cost the size of the vault.
+    let mut written = write.created.clone();
+    written.extend(write.changed_ids());
+    let current: HashMap<String, task_records::TaskRecord> = noted(
+        &mut missed,
+        "record read",
+        "(written)",
+        task_records::by_ids(conn, &written),
+    )
+    .unwrap_or_default()
+    .into_iter()
+    .map(|task| (task.id.clone(), task))
+    .collect();
     let payload_of = |task_id: &str| -> Result<Value, String> {
         let row = crate::storage::repositories::sync_items::load(conn, tasks::ITEM_TYPE, task_id)
             .map_err(|error| error.to_string())?;
