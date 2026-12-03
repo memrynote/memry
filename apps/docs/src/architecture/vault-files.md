@@ -67,6 +67,17 @@ A note whose app is killed before its write still reaches its file: when the vau
 
 `.memry/config.json` and `.memry/properties.md` are read and written by the Electron app too, and by older and newer builds of both. The Tauri writers change only the keys they own and keep every other key in value and order. The readers read every file Electron's own writers produce as Electron reads it. `tests/config_compat.rs` and `tests/properties_file.rs` check this against files made by running the Electron code (`tests/fixtures/gen-config-vectors.mjs`, `gen-properties-vectors.mjs`).
 
+### Renamed options
+
+A select, multi-select or status option is stored in each note by its label, such as `Stage: Draft` or a `Labels:` list. The Tauri app does not add an option id to the frontmatter, so every build and other tools read the same value as before. When an option is renamed in Settings, the notes holding it are rewritten too (`notes/option_rename.rs`). Electron renamed only the definition, so notes kept the old label and stopped matching the option.
+
+1. The rename is queued in `data.db` (`meta` key `properties.optionRenameJobs`, this device only) before `.memry/properties.md` changes.
+2. The command returns once the definition is written. A background thread then waits for the note index and visits only the notes and journal days the index lists with the old label under that property. Each one is a property edit in its own write turn: the one value changes in place, every other key keeps its bytes, and the body is untouched. A note that does not hold the old label is not written, so a run that runs again changes nothing it already changed.
+3. Each rewritten note's record takes the new value and syncs. Another device's write-back gives its file the new label, beside any edit that device made to the note.
+4. The job is cleared and the count is logged. A note held by an edit the write-back has not caught up with, or a locked note, keeps the job. The next open runs the queue again after its index build, and so does an unlock. A job whose definition lists the old option again (the rename never landed, or was renamed back) is dropped.
+
+The rewrite is not one undoable batch: each note is its own write and its own synced edit. Renaming the option back queues the inverse rename.
+
 ## Measured cost
 
 Measured on 30 October 2026 on an Apple M5 Pro running other builds (load average 7 to 20), release build:

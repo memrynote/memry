@@ -505,6 +505,8 @@ mod property_definitions;
 mod property_definitions_seed;
 #[path = "property_definitions_sync.rs"]
 mod property_definitions_sync;
+#[path = "property_option_rename.rs"]
+mod property_option_rename;
 #[path = "property_usage.rs"]
 mod property_usage;
 #[path = "reminder_commands.rs"]

@@ -19,8 +19,13 @@
 //!   another key that folds to `to` (`toLowerCase`) is refused with
 //!   [`NotesError::PropertyExists`] and keeps both. Every key counts there, not only the user
 //!   properties: Electron's merge wrote the value over a `cover` the note had.
+//! - **RenameOption** (an option renamed, `notes::option_rename`, #3517): a value of the
+//!   property that is the old option takes the new one in place, a list's entries too, and a
+//!   list that already holds the new one keeps it once. A note whose value is not the old option
+//!   keeps its frontmatter as it is, so it is not written. Electron renamed the option in the
+//!   definition only, and every note holding it stopped matching it.
 
-use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml};
+use memry_core::markdown::frontmatter::{YamlMap, YamlValue, json_to_yaml, number_to_string};
 use serde_json::{Map, Value};
 
 use crate::notes::error::NotesError;
@@ -39,6 +44,11 @@ pub enum PropertyEdit {
         to: String,
     },
     RenameField {
+        from: String,
+        to: String,
+    },
+    RenameOption {
+        name: String,
         from: String,
         to: String,
     },
@@ -115,6 +125,50 @@ pub fn edited(frontmatter: &YamlMap, edit: &PropertyEdit) -> Result<YamlMap, Not
             }
             Ok(renamed)
         }
+        PropertyEdit::RenameOption { name, from, to } => {
+            let held = user_properties(frontmatter).get(name).cloned();
+            match held.and_then(|value| option_renamed(&value, from, to)) {
+                Some(value) => {
+                    next.insert(name.clone(), value);
+                    Ok(next)
+                }
+                None => Ok(frontmatter.clone()),
+            }
+        }
+    }
+}
+
+/// `value` with the option `from` named `to`: a scalar that is `from`, or a list with `from`
+/// in it, where `to` takes the first `from`'s place unless the list holds `to` already. `None`
+/// when `value` does not hold `from`.
+fn option_renamed(value: &YamlValue, from: &str, to: &str) -> Option<YamlValue> {
+    let is = |held: &YamlValue, option: &str| option_text(held).is_some_and(|t| t == option);
+    match value {
+        YamlValue::Seq(items) if items.iter().any(|item| is(item, from)) => {
+            let mut placed = items.iter().any(|item| is(item, to));
+            let mut out = Vec::with_capacity(items.len());
+            for item in items.iter() {
+                if !is(item, from) {
+                    out.push(item.clone());
+                } else if !placed {
+                    out.push(YamlValue::String(to.to_owned()));
+                    placed = true;
+                }
+            }
+            Some(YamlValue::seq(out))
+        }
+        scalar if is(scalar, from) => Some(YamlValue::String(to.to_owned())),
+        _ => None,
+    }
+}
+
+/// An option as the note's value spells it: a string, or a number read as its text
+/// (`Priority: 1` holds the option `1`).
+fn option_text(value: &YamlValue) -> Option<String> {
+    match value {
+        YamlValue::String(text) => Some(text.clone()),
+        YamlValue::Number(number) => Some(number_to_string(*number)),
+        _ => None,
     }
 }
 
@@ -263,6 +317,58 @@ mod tests {
                 "{yaml} to {to}"
             );
         }
+    }
+
+    #[test]
+    fn an_option_rename_changes_only_the_old_option_and_leaves_any_other_note_as_it_is() {
+        let rename = |file: &YamlMap, name: &str| {
+            edited(
+                file,
+                &PropertyEdit::RenameOption {
+                    name: name.into(),
+                    from: "Draft".into(),
+                    to: "Ready".into(),
+                },
+            )
+            .unwrap()
+        };
+        let file = map("tags: [t]\nStage: Draft\nOther: Draft");
+        let next = rename(&file, "Stage");
+        assert_eq!(keys(&next), ["tags", "Stage", "Other"]);
+        assert_eq!(next.get("Stage"), Some(&YamlValue::String("Ready".into())));
+        assert_eq!(next.get("Other"), Some(&YamlValue::String("Draft".into())));
+        let list = |next: &YamlMap| match next.get("Labels") {
+            Some(YamlValue::Seq(items)) => items.iter().map(option_text).collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        };
+        let next = rename(&map("Labels: [a, Draft, b]"), "Labels");
+        assert_eq!(
+            list(&next),
+            [Some("a".into()), Some("Ready".into()), Some("b".into())]
+        );
+        let next = rename(&map("Labels: [Ready, Draft]"), "Labels");
+        assert_eq!(list(&next), [Some("Ready".into())]);
+        // Not the old option, not the property, a nested envelope it is not in: left whole.
+        for yaml in [
+            "Stage: Drafted",
+            "Other: Draft",
+            "Labels: [a, b]",
+            "properties:\n  a: 1\nStage: Done",
+        ] {
+            let file = map(yaml);
+            assert_eq!(rename(&file, "Stage"), file, "{yaml}");
+            assert_eq!(rename(&file, "Labels"), file, "{yaml}");
+        }
+        let number = PropertyEdit::RenameOption {
+            name: "Priority".into(),
+            from: "1".into(),
+            to: "High".into(),
+        };
+        let next = edited(&map("Priority: 1"), &number).unwrap();
+        assert_eq!(
+            next.get("Priority"),
+            Some(&YamlValue::String("High".into()))
+        );
     }
 
     #[test]

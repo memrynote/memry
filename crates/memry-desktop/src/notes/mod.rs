@@ -25,6 +25,7 @@ pub mod links;
 pub mod local_only;
 pub mod mentions;
 pub mod moves;
+pub mod option_rename;
 pub(crate) mod owed_moves;
 pub mod portals;
 pub mod positions;

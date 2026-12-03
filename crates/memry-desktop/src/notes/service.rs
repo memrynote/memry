@@ -48,6 +48,8 @@ pub struct NotesService {
     pub(crate) renaming: Mutex<()>,
     /// Held while a field rename runs (`tags::schema::rename`): one at a time.
     pub(crate) field_renaming: Mutex<()>,
+    /// Held while the option renames run (`notes::option_rename`): one run at a time.
+    pub(crate) option_renaming: Mutex<()>,
     /// Test hook: runs once inside the next journal save, after the day's new file is written
     /// aside and before it lands ([`Self::before_next_day_file_lands`]).
     pub(crate) day_file_lands: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -101,6 +103,7 @@ impl NotesService {
             undos: Undos::default(),
             renaming: Mutex::new(()),
             field_renaming: Mutex::new(()),
+            option_renaming: Mutex::new(()),
             day_file_lands: Mutex::new(None),
             #[cfg(feature = "test-hooks")]
             rename_lands: Mutex::new(None),
