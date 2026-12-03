@@ -1,9 +1,7 @@
-import { getI18n } from 'react-i18next'
 import type { Task } from '@/data/task-model'
 import type { Project, StatusType } from '@/data/tasks-data'
 import { startOfDay, addDays, endOfWeek, isSameDay, isBefore, isAfter } from './task-date-utils'
 import { isTaskCompleted } from './task-status-helpers'
-import { getActiveLocale } from '@/lib/active-locale'
 import {
   getCompletedTasks as getCompletedTasksAt,
   getCompletedTasksInDueWindow as getCompletedTasksInDueWindowAt,
@@ -237,47 +235,6 @@ export const getCompletedTasksInDueWindow = (
   window: TaskDueWindow,
   now = new Date()
 ): Task[] => getCompletedTasksInDueWindowAt(tasks, window, now)
-
-export interface DayHeaderText {
-  primary: string
-  secondary: string
-}
-
-export const getDayHeaderText = (date: Date): DayHeaderText => {
-  const now = new Date()
-  const todayStart = startOfDay(now)
-  const tomorrowStart = addDays(todayStart, 1)
-  const locale = getActiveLocale()
-  const t = getI18n().getFixedT(null, 'common')
-
-  const secondary = date.toLocaleDateString(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric'
-  })
-
-  if (isSameDay(date, todayStart)) {
-    return {
-      primary: t('dateRelative.today').toLocaleUpperCase(locale),
-      secondary
-    }
-  }
-
-  if (isSameDay(date, tomorrowStart)) {
-    return {
-      primary: t('dateRelative.tomorrow').toLocaleUpperCase(locale),
-      secondary
-    }
-  }
-
-  const dayName = date.toLocaleDateString(locale, { weekday: 'long' }).toLocaleUpperCase(locale)
-  const shortDate = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
-
-  return {
-    primary: dayName,
-    secondary: shortDate
-  }
-}
 
 // ============================================================================
 // COMPLETED VIEW HELPERS

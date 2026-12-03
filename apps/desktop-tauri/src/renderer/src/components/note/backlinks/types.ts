@@ -3,8 +3,6 @@ import type {
   LinkVia,
   ReferenceSourceFacets
 } from '@memry/contracts/notes-api'
-import { getI18n } from 'react-i18next'
-import { getActiveLocale } from '@/lib/active-locale'
 
 export interface Mention {
   id: string
@@ -53,26 +51,6 @@ export interface BacklinksSectionProps {
   onSortChange?: (sort: BacklinkSortOption) => void
   onBacklinkClick: (noteId: string, mention?: Mention) => void
   onShowMore?: () => void // For lazy loading
-}
-
-// Format date for display
-export function formatBacklinkDate(date: Date): string {
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-
-  const t = getI18n().getFixedT(null, 'common')
-  if (diffDays === 0) return t('dateRelative.today')
-  if (diffDays === 1) return t('dateRelative.yesterday')
-  if (diffDays < 7) return t('dateRelative.daysAgoShort', { count: diffDays })
-
-  // Format as "Dec 3" or "Dec 3, 2023" if different year
-  const options: Intl.DateTimeFormatOptions = {
-    month: 'short',
-    day: 'numeric',
-    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' })
-  }
-  return date.toLocaleDateString(getActiveLocale(), options)
 }
 
 /**
