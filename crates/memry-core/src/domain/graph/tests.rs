@@ -13,7 +13,7 @@ use serde_json::Value;
 use super::layouts::{self, GraphLayout, LayoutNode};
 use super::{GraphData, graph_data, local_graph};
 use crate::storage::test_support::{TempDir, temp_dir};
-use crate::storage::{Db, open_data, open_index};
+use crate::storage::{Db, nested_tx, open_data, open_index};
 
 struct Vault {
     data: Db,
@@ -445,7 +445,7 @@ fn a_local_graph_does_not_read_the_links_of_unrelated_tasks() {
     let steps = |links_each: usize| {
         let vault = seeded(&format!("graph-unrelated-links-{links_each}"));
         vault.with(|data, index| {
-            let tx = data.unchecked_transaction().expect("begin");
+            let tx = nested_tx::begin(data).expect("begin");
             for i in 0..TASKS {
                 let notes: Vec<String> = (0..links_each).map(|k| format!("far-{i}-{k}")).collect();
                 let notes: Vec<&str> = notes.iter().map(String::as_str).collect();
