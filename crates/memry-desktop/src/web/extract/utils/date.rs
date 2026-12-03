@@ -378,6 +378,16 @@ mod tests {
     }
 
     #[test]
+    fn am_or_pm_before_the_time_is_a_stray_word_as_in_v8() {
+        assert_v8(&[
+            ("Jan 1 2024 PM 5:30", None),
+            ("1/1/2024 PM 5:30", None),
+            ("PM Jan 1 2024 5:30", Some(1704087000000.0)),
+            ("Mon PM Jan 1 2024 5:30", Some(1704087000000.0)),
+        ]);
+    }
+
+    #[test]
     fn a_minute_past_59_without_seconds_is_a_date_number_as_in_v8() {
         assert_v8(&[
             ("Jan 1 2024 23:60", Some(1704150000000.0)),
