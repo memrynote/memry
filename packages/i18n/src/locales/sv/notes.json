@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Det gick inte att skapa mallen",
-      "saveFailed": "Det gick inte att spara mallen"
+      "saveFailed": "Det gick inte att spara mallen",
+      "duplicateFailed": "Det gick inte att duplicera mallen",
+      "deleteFailed": "Det gick inte att ta bort mallen"
     }
   },
   "reminders": {

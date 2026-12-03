@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Vorlage konnte nicht erstellt werden",
-      "saveFailed": "Vorlage konnte nicht gespeichert werden"
+      "saveFailed": "Vorlage konnte nicht gespeichert werden",
+      "duplicateFailed": "Vorlage konnte nicht dupliziert werden",
+      "deleteFailed": "Vorlage konnte nicht gelöscht werden"
     }
   },
   "reminders": {

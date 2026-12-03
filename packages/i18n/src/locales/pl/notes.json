@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nie udało się utworzyć szablonu",
-      "saveFailed": "Nie udało się zapisać szablonu"
+      "saveFailed": "Nie udało się zapisać szablonu",
+      "duplicateFailed": "Nie udało się zduplikować szablonu",
+      "deleteFailed": "Nie udało się usunąć szablonu"
     }
   },
   "reminders": {

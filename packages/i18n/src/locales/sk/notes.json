@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nepodarilo sa vytvoriť šablónu",
-      "saveFailed": "Nepodarilo sa uložiť šablónu"
+      "saveFailed": "Nepodarilo sa uložiť šablónu",
+      "duplicateFailed": "Nepodarilo sa duplikovať šablónu",
+      "deleteFailed": "Nepodarilo sa odstrániť šablónu"
     }
   },
   "reminders": {

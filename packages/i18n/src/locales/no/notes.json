@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Kunne ikke opprette mal",
-      "saveFailed": "Kunne ikke lagre malen"
+      "saveFailed": "Kunne ikke lagre malen",
+      "duplicateFailed": "Kunne ikke duplisere malen",
+      "deleteFailed": "Kunne ikke slette malen"
     }
   },
   "reminders": {

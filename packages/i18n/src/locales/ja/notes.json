@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "テンプレートを作成できませんでした",
-      "saveFailed": "テンプレートを保存できませんでした"
+      "saveFailed": "テンプレートを保存できませんでした",
+      "duplicateFailed": "テンプレートを複製できませんでした",
+      "deleteFailed": "テンプレートを削除できませんでした"
     }
   },
   "reminders": {

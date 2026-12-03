@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Impossibile creare il modello",
-      "saveFailed": "Impossibile salvare il modello"
+      "saveFailed": "Impossibile salvare il modello",
+      "duplicateFailed": "Impossibile duplicare il modello",
+      "deleteFailed": "Impossibile eliminare il modello"
     }
   },
   "reminders": {

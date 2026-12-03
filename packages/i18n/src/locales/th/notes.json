@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "สร้างเทมเพลตไม่สำเร็จ",
-      "saveFailed": "บันทึกเทมเพลตไม่สำเร็จ"
+      "saveFailed": "บันทึกเทมเพลตไม่สำเร็จ",
+      "duplicateFailed": "ทำสำเนาเทมเพลตไม่สำเร็จ",
+      "deleteFailed": "ลบเทมเพลตไม่สำเร็จ"
     }
   },
   "reminders": {

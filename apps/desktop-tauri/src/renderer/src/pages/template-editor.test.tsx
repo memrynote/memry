@@ -237,7 +237,7 @@ vi.mock('@/components/icon-picker-button', () => ({
 }))
 
 // Radix-based Picker never opens in jsdom; the stand-in renders each item as a
-// button that reports its value, so the ⋯ menu actions can be driven.
+// role="option" button that reports its value, so the ⋯ menu actions can be driven.
 vi.mock('@/components/ui/picker', async () => {
   const { createContext, useContext } = await import('react')
   const PickerValue = createContext<(value: string) => void>(() => {})
@@ -258,7 +258,13 @@ vi.mock('@/components/ui/picker', async () => {
         Item: function Item({ value, label }: { value: string; label: string }) {
           const onValueChange = useContext(PickerValue)
           return (
-            <button type="button" onClick={() => onValueChange(value)}>
+            <button
+              type="button"
+              // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- mirrors the real PickerItem
+              role="option"
+              aria-selected={false}
+              onClick={() => onValueChange(value)}
+            >
               {label}
             </button>
           )
@@ -472,7 +478,7 @@ describe('TemplateEditorPage', () => {
       render(<TemplateEditorPage templateId="tpl-1" />)
 
       await user.type(screen.getByLabelText('template title'), ' Notes')
-      await user.click(screen.getByRole('button', { name: 'Delete Template' }))
+      await user.click(screen.getByRole('option', { name: 'Delete Template' }))
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to delete template'))
       expect(deleteTemplate).toHaveBeenCalledWith('tpl-1')
@@ -490,7 +496,7 @@ describe('TemplateEditorPage', () => {
       const user = userEvent.setup()
       render(<TemplateEditorPage templateId="tpl-1" />)
 
-      await user.click(screen.getByRole('button', { name: 'Delete Template' }))
+      await user.click(screen.getByRole('option', { name: 'Delete Template' }))
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Vault is busy'))
       expect(closeTab).not.toHaveBeenCalled()
@@ -502,7 +508,7 @@ describe('TemplateEditorPage', () => {
       const user = userEvent.setup()
       render(<TemplateEditorPage templateId="tpl-1" />)
 
-      await user.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await user.click(screen.getByRole('option', { name: 'Duplicate' }))
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to duplicate template'))
       expect(openTab).not.toHaveBeenCalled()
@@ -514,7 +520,7 @@ describe('TemplateEditorPage', () => {
       const user = userEvent.setup()
       render(<TemplateEditorPage templateId="tpl-1" />)
 
-      await user.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await user.click(screen.getByRole('option', { name: 'Duplicate' }))
 
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Vault is busy'))
       expect(openTab).not.toHaveBeenCalled()
@@ -525,11 +531,11 @@ describe('TemplateEditorPage', () => {
       const user = userEvent.setup()
       render(<TemplateEditorPage templateId="tpl-1" />)
 
-      await user.click(screen.getByRole('button', { name: 'Duplicate' }))
+      await user.click(screen.getByRole('option', { name: 'Duplicate' }))
       await waitFor(() =>
         expect(openTab).toHaveBeenCalledWith(expect.objectContaining({ entityId: 'tpl-copy' }))
       )
-      await user.click(screen.getByRole('button', { name: 'Delete Template' }))
+      await user.click(screen.getByRole('option', { name: 'Delete Template' }))
       await waitFor(() => expect(closeTab).toHaveBeenCalledWith('tab-1'))
       expect(toast.error).not.toHaveBeenCalled()
     })
