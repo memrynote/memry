@@ -132,7 +132,10 @@ impl Vault {
         let open = self.e.session.current().unwrap();
         open.vault
             .db_handle()
-            .call_blocking(move |conn| Ok(conn.execute_batch(sql).unwrap()))
+            .call_blocking(move |conn| {
+                conn.execute_batch(sql).unwrap();
+                Ok(())
+            })
             .unwrap();
     }
 
