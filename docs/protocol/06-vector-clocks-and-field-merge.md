@@ -89,8 +89,8 @@ order is irrelevant to the sum.
    whichever branch won (`:154`).
 8. `merged[f] = winner` **even when the winner is `undefined`**; the caller's
    spread then leaves that column untouched
-   (`apps/desktop/src/main/sync/item-handlers/task-handler.ts:170-171`,
-   `:178-180`).
+   (`crates/memry-core/src/sync/field_merge.rs:168-171`,
+   `crates/memry-core/src/domain/task_merge.rs:200-211`).
 
 Three things a second implementation must get exactly right:
 
@@ -119,7 +119,8 @@ Three things a second implementation must get exactly right:
 
 **Remote wins on `equal` here too.** On the apply path the remote's field clocks
 are stored verbatim
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:244`, `:269-270`).
+(`crates/memry-core/src/domain/task_merge.rs:302-308`,
+`crates/memry-core/src/storage/repositories/sync_items.rs:491`, `:508`).
 
 ### 6.3.2 Worked examples
 
@@ -141,7 +142,7 @@ values; `vL`/`vR` are the local and remote values.
 
 Rows 1 and 8 are the cases where the **sum overrides causality**. Row 1 is pinned
 by `packages/sync-client/src/field-merge.test.ts:120-141`, row 4 by
-`apps/desktop/src/main/sync/item-handlers/task-handler.test.ts:81-124`, row 3 by
+`crates/memry-core/src/sync/field_merge.rs:358-378`, row 3 by
 `packages/sync-client/src/field-merge.test.ts:107-118`.
 
 ## 6.4 Value equality — Q06.3
@@ -201,12 +202,12 @@ emitting, which is also what `JSON.stringify(-0)` already does.
 `differ` flips true → false **only** for pairs that are JSON-equal modulo key
 order and number formatting.
 
-| Consumer                          | Effect                                                                                                                                                                                                                                                |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| winner rules 1 and 2 (`:129-132`) | do not read `differ`; unaffected                                                                                                                                                                                                                      |
-| winner rule 3 (`:136`)            | for an order-only difference both sides hold the same value, so only the stored serialisation changes: remote's key order persists instead of local's. **No semantic change.**                                                                        |
-| the conflict flag (`:141`)        | stops firing for such pairs, so there are fewer `'conflict'` returns (`apps/desktop/src/main/sync/item-handlers/task-handler.ts:242`) and fewer `superseded` activity rows. **This is the only user-visible effect, and it removes false positives.** |
-| the wire                          | nothing changes; the clock union is untouched                                                                                                                                                                                                         |
+| Consumer                          | Effect                                                                                                                                                                                                                                      |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| winner rules 1 and 2 (`:129-132`) | do not read `differ`; unaffected                                                                                                                                                                                                            |
+| winner rule 3 (`:136`)            | for an order-only difference both sides hold the same value, so only the stored serialisation changes: remote's key order persists instead of local's. **No semantic change.**                                                              |
+| the conflict flag (`:141`)        | stops firing for such pairs, so there are fewer `'conflict'` returns (`crates/memry-core/src/domain/task_merge.rs:227-230`) and fewer `superseded` activity rows. **This is the only user-visible effect, and it removes false positives.** |
+| the wire                          | nothing changes; the clock union is untouched                                                                                                                                                                                               |
 
 **Disposition of Q06.3: answered and implemented (canonical comparison, #2185).**
 
@@ -244,22 +245,17 @@ and a client that breaks any of them reintroduces divergence.**
     incoming component exceeds the stored one. A concurrent push overwrites the
     row, so the earlier concurrent payload stops existing.
 - **P2 — a queued push is rebuilt from the live row at dequeue.**
-  `resolvePushPayload` → `buildPushPayload`
-  (`apps/desktop/src/main/sync/engine/push-coordinator.ts:598-641`),
-  `{...task}` from the current row
-  (`apps/desktop/src/main/sync/item-handlers/task-handler.ts:367-379`), same for
-  projects (`apps/desktop/src/main/sync/item-handlers/project-handler.ts:340`).
+  `push_payload` reads the payload from the live `sync_items` row at send time
+  (`crates/memry-core/src/storage/repositories/sync_items.rs:368-383`).
+  Electron does the same through `resolvePushPayload` → `buildPushPayload`,
+  which spreads the current task or project row.
 - **P3 — a merge apply re-queues the merged row, and the union clock makes that
-  push dominate the server's row.** The handler itself stores the union clock
-  and enqueues nothing
-  (`apps/desktop/src/main/sync/item-handlers/task-handler.ts:178-186`; union
-  from `packages/sync-client/src/field-merge.ts:155` and
+  push dominate the server's row.** Electron's task handler itself stores the
+  union clock and enqueues nothing (union from
+  `packages/sync-client/src/field-merge.ts:155` and
   `packages/sync-client/src/item-handlers/types.ts:66`), but a `'conflict'`
-  return re-queues the item one level up, in the pull coordinator
-  (`apps/desktop/src/main/sync/engine/conflict-report.ts:12-36`, called from
-  `apps/desktop/src/main/sync/engine/pull-coordinator.ts:861-864`, `:559-562`,
-  `:648-651` and `:942`), and an enqueue requests a push
-  (`apps/desktop/src/main/sync/runtime.ts:907`). The queued row is rebuilt from
+  return re-queues the item one level up, in Electron's pull coordinator, and
+  an enqueue requests a push. The queued row is rebuilt from
   the live — merged — row by P2, and its union clock has one component the
   stored row lacks, so `detectReplay` accepts it. Rust core: every §6.3.1
   `concurrent` branch re-queues the row in the transaction that stores the
@@ -275,7 +271,7 @@ and a client that breaks any of them reintroduces divergence.**
   This is what settles the two devices whose P3 re-pushes collide: the first is
   accepted, the second is refused as a replay
   (`apps/sync-server/src/services/sync.ts:189-200`) and marked done anyway
-  (`apps/desktop/src/main/sync/engine/push-coordinator.ts:299-305`), and the
+  (`crates/memry-core/src/sync/push.rs:406-407`), and the
   refused device then pulls the accepted row under the same clock and takes it.
   **The one exception is an identical payload** (#2294): an equal clock MAY be
   skipped when the local row's push payload, parsed by the type's payload
@@ -350,10 +346,10 @@ valsDiffer` test at `:114` nested under the `else` of `:102`/`:104`).
 **A concurrent pair with unequal totals is resolved by the larger total and is
 not a conflict: an edit is lost with nothing surfaced to the user.**
 `hadConflicts` stays false, the handler returns `'applied'` rather than
-`'conflict'` (`apps/desktop/src/main/sync/item-handlers/task-handler.ts:242`),
+`'conflict'` (`crates/memry-core/src/domain/task_merge.rs:227-230`),
 and no `superseded` activity row is written
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:228-236` iterates
-`result.conflicts`). Pinned by
+(`crates/memry-core/src/domain/task_activity/superseded.rs:170` iterates
+the conflict set). Pinned by
 `packages/sync-client/src/field-merge.test.ts:120-141`.
 
 **Decision — freeze.** Changing it would rewrite desktop's activity log and break
@@ -388,8 +384,8 @@ create or update of a type with no `handleMissingDevice`, and for every delete
 (`packages/sync-core/src/record-sync.ts`); settings tick the field the same way
 (`packages/sync-client/src/settings-sync.ts`, `updateField`). The first push
 that can sign under a registered device rebinds them before it dequeues
-(`apps/desktop/src/main/sync/engine/offline-queue-rebind.ts`, called from
-`push-coordinator.ts`): a queued create or update goes back through its
+(Electron's offline queue rebind, called from its push coordinator): a queued
+create or update goes back through its
 service, whose `recoverPendingChange` rebinds the stored clock first; a queued
 delete has no row left, so its payload is rebound in place
 (`rebindOfflinePayloadClocks` in `packages/sync-client/src/offline-clock.ts`);
@@ -408,8 +404,7 @@ The rebind is skipped while the device row and the signing keys disagree (the
 #2866 repair window), and it can fail. The push is therefore fail-closed on
 its own: an item whose resolved `clock` or `fieldClocks` names `_offline` is
 held back, left queued with its attempts untouched, and logged once per row
-per session (`holdBackOfflineClocks` in
-`apps/desktop/src/main/sync/engine/push-coordinator.ts`).
+per session (`holdBackOfflineClocks` in Electron's push coordinator).
 
 **Known risk, downgrade.** A build older than #2897 has neither the rebind nor
 the hold-back. Downgrading with `_offline` rows still queued pushes them as
@@ -419,12 +414,11 @@ they are, with the consequences §6.6.1 describes.
 
 Desktop used to violate the rule above. `recoverDirtyItems` routes
 `syncedAt IS NULL` rows to `enqueueCreate`, not `enqueueRecoveredUpdate`
-(`enqueueCreateOrRecoveredUpdate` in
-`apps/desktop/src/main/sync/dirty-recovery.ts`), and rebinding ran only
+(`enqueueCreateOrRecoveredUpdate` in Electron's dirty recovery), and
+rebinding ran only
 from `recoverPendingChange`, which only `enqueueRecoveredUpdate` called;
 `applyLocalChange` increments the real device id but never strips `_offline`,
-and `seedUnclocked` only touches `clock IS NULL` rows
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:385-386`), so an
+and `seedUnclocked` only touches `clock IS NULL` rows, so an
 offline-created task carrying `{_offline:1}` was never seeded either. Using the
 app with no account, creating and editing a task, then signing in shipped
 `clock = {_offline: 2, A: 1}` on the first recovery.
@@ -434,7 +428,7 @@ before `applyLocalChange` (`packages/sync-core/src/record-sync.ts`), so every
 create _and_ update of a record-shaped item rebinds and persists first. A row
 with nothing offline about it returns `null` and is untouched. Pinned by
 `packages/sync-core/src/record-sync.test.ts` and the create-path case in
-`apps/desktop/src/main/sync/dirty-recovery.test.ts`.
+Electron's dirty-recovery tests.
 
 **Residual, still open.** The fix reaches the types that implement
 `recoverPendingChange`: tasks and projects (field clocks), since #2286 the
@@ -471,19 +465,17 @@ carry.** The race itself is real to describe: two devices can both run
 holding `vx`, both under clock `{X:2,Y:2}`. **It does not leave them there.**
 
 On desktop the window is additionally narrow, because a push drain and a pull
-apply cannot interleave: both take the same engine sync lock
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts:70`,
-`apps/desktop/src/main/sync/engine/pull-coordinator.ts:133`,
-`apps/desktop/src/main/sync/engine.ts:630-643`), which is held across the whole
-push including its `POST /sync/push`. Only the stale-lock watchdog
-(`apps/desktop/src/main/sync/engine.ts:686-697`, 15 minutes) can overlap them.
-The socket fast path (chapter 09 §9.13) applies without that lock, so it is
-held to the rule the lock enforces for the pull: **it never applies while a
-push is in flight**, from lock acquisition to release
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts:71`); it waits for the
-push to settle instead. The stale-lock watchdog caveat above applies to this
-rule too: a push the watchdog abandons stops holding the gate
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts:98`), so its late ack
+apply cannot interleave: the core runs both inside one pass under the vault's
+pass gate (`crates/memry-core/src/sync/engine.rs:8-9`), which is held across
+the whole push including its `POST /sync/push`. Electron takes one engine sync
+lock for both, and only its stale-lock watchdog (15 minutes) can overlap them.
+The socket fast path (chapter 09 §9.13) is held to the rule the gate enforces
+for the pull: **it never applies while a push is in flight**. The core applies
+a frame's items under the same pass gate and waits for it
+(`crates/memry-core/src/sync/driver/socket_items.rs:53-68`). Electron's socket
+path applies without the lock and waits for the push to settle instead, and the
+stale-lock watchdog caveat above applies to it too: a push the watchdog
+abandons stops holding that gate, so its late ack
 can still delete a requeue coalesced into a row it dequeued. The rule matters
 for P3: a conflict requeue carries the placeholder payload `'{}'`, and one
 coalesced into a row that push already dequeued (itself a `'{}'` requeue) is
@@ -502,7 +494,7 @@ What happens from the mirrored state, by P3 and P4 of §6.5.2:
    `resolveClockConflict` applies it wholesale (P4).
 
 Both devices end on the value whose re-push landed first, within one sync cycle.
-Pinned by `apps/desktop/src/main/sync/engine/conflict-report.test.ts` and
+Pinned by `crates/memry-core/tests/sync_requeue_convergence.rs:154` and
 `packages/sync-client/src/item-handlers/types.test.ts`.
 
 **Residual, cosmetic.** Both devices also write a `superseded` activity row with
@@ -518,17 +510,17 @@ permanent divergence this section once described.
 ### 6.6.3 The `superseded` activity id
 
 A task field this device lost in a merge (`mergedValue` differs from
-`localValue`, `apps/desktop/src/main/sync/item-handlers/task-handler.ts:250-258`)
+`localValue`, `crates/memry-core/src/sync/apply/feed.rs:131`)
 is written as one `task_activity` row with `action: 'superseded'`
-(`apps/desktop/src/main/tasks/activity-log.ts:409-448`). Its id is
+(`crates/memry-core/src/domain/task_activity/superseded.rs:72-113`). Its id is
 
 ```
 "tac_" + hex(sha256(taskId + "\0" + field + "\0" + canonicalJson(mergedClock)))[0..20]
 ```
 
-(`apps/desktop/src/main/tasks/activity-log.ts:391-400`). The separators are
+(`crates/memry-core/src/domain/task_activity/superseded.rs:53-63`). The separators are
 U+0000 bytes, not spaces. `canonicalJson` writes object keys sorted by UTF-16
-code unit, with no whitespace (`apps/desktop/src/main/tasks/activity-log.ts:372-380`).
+code unit, with no whitespace (`crates/memry-core/src/sync/field_merge.rs:299-304`).
 `mergedClock` is the field's merged clock, which both devices of one conflict
 compute alike, so both mint the same id. Inbound, a `task_activity` id that is
 already present is skipped, never merged
@@ -586,10 +578,10 @@ a client uses when a row has a document clock but no field clocks yet
 `TASK_SYNCABLE_FIELDS` and carry no field clock. On §6.3.1's concurrent branch
 of a `task` apply, a client MUST replace each of the three lists that the remote
 payload carries with the union of the local list and the remote list
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:221-242`):
+(`crates/memry-core/src/domain/task_merge/carried.rs:63-92`, `:200-232`):
 
 1. **Presence.** The union runs only for a list the remote carries
-   (`if (data.tags)`, `:228`, `:233`, `:238`). A remote that omits the key or
+   (`if (data.tags)`, `:53-58`, `:73-75`). A remote that omits the key or
    carries `null` leaves the local list unchanged. A remote empty array is
    present, so the result is the local list. A remote list of any other shape
    is refused: `TaskSyncPayloadSchema` accepts only an array of strings
@@ -598,36 +590,37 @@ payload carries with the union of the local list and the remote list
    (`crates/memry-core/src/domain/task_merge/carried.rs:200-232`).
 2. **Order.** Order is not part of the rule, and a reader MUST NOT depend on
    it. Electron builds the union as the local entries, then the remote's new
-   ones (`[...new Set([...local, ...remote])]`, `:230`, `:235`, `:240`), but
+   ones (`[...new Set([...local, ...remote])]`), but
    stores it in junction tables and reads it back in index order: `task_tags`
    has the primary key `(task_id, tag)` on a `NOCASE` column
    (`packages/db-schema/src/schema/task-relations.ts:35-44`), and `queryTags`
-   has no `ORDER BY` (`task-handler.ts:69-76`). Electron stores
+   has no `ORDER BY`. Electron stores
    `["Alpha", "beta", "gamma", "zeta"]` where the core stores
    `["zeta", "Alpha", "beta", "gamma"]`. Both hold the same set.
-3. **Tags.** `writeTags` stores the result (`:100-115`). It trims each tag with
+3. **Tags.** `writeTags` stores the result
+   (`crates/memry-core/src/domain/task_merge/carried.rs:223-229`). It trims each tag with
    JavaScript `trim`, drops an empty tag, and dedupes by `foldTag`
    (`packages/shared/src/tag-fold.ts:25`; vector class `tag-fold`), keeping the
    first spelling. A local `urgent` and a remote `Urgent` give `urgent`.
 4. **Links.** Note and canvas ids dedupe by exact string equality, so `n1` and
-   `N1` are two links (`:117-133`).
+   `N1` are two links (`crates/memry-core/src/domain/task_merge/carried.rs:230-231`).
 5. **No removal set.** The union cannot express a removal. When one device
    removes an entry and the other device makes any concurrent edit to the task
    while it still holds the entry, the merge brings the entry back on every
-   device. Electron accepts this trade (`:222-227`): a stray link is visible and
+   device. Electron accepts this trade: a stray link is visible and
    removable, and a silently dropped link is not.
 6. **Wholesale branch.** On §6.3.1's apply branch (the remote dominates, or
    there is nothing to compare), a client MUST keep each of the three lists
    that the remote omits or carries as `null` at its local value. Electron
-   writes a junction list only when the remote carries it
-   (`task-handler.ts:312-321`). Electron builds from before #1879
+   writes a junction list only when the remote carries it. Electron builds
+   from before #1879
    (2026-08-28) push no `linkedCanvasIds`, builds from before 2026-03-19 push
    no `tags` or `linkedNoteIds` either, and the write floor (chapter 11
    §11.11) lets them push. A client that stored such a row verbatim would drop
    the local list and push the shorter list with its next edit. The core copies
    the local value into the remote payload before it stores the row
    (`crates/memry-core/src/domain/task_merge/carried.rs:244-296`, called at
-   `crates/memry-core/src/domain/task_merge.rs:180`).
+   `crates/memry-core/src/domain/task_merge.rs:181`).
    A tombstone, a remote that will not parse, and a deleted or corrupt local
    row keep nothing.
 
@@ -636,7 +629,8 @@ reaches the server and the peer. A client that kept only the local lists would
 re-push them under a clock that dominates the peer's row, and an entry the peer
 added would be lost on every device. Desktop's Rust core does the union in
 `crates/memry-core/src/domain/task_merge/carried.rs` (`union_list`), on the one apply
-path that pull, first sync and relay share (`crates/memry-core/src/sync/apply/record.rs:85`).
+path that pull, first sync and relay share
+(`crates/memry-core/src/sync/apply/record.rs:96`).
 
 The `field-merge` vector class does not cover this rule: the union is inline in
 the task handler and not in `mergeTaskFields`. The two-device tests in
@@ -649,22 +643,22 @@ carry no field clock (Kaan, 18 Nov: match Electron). On every `project` apply
 that §6.3.1 does not skip, a client MUST replace each of the two arrays that the
 remote payload carries with the remote's array, and MUST keep each array that
 the remote omits at its local value. Electron runs `if (data.statuses)` and
-`if (data.links)` after the field merge of the concurrent branch (`:204-238`)
-and after the apply branch (`:239-257`) alike
-(`apps/desktop/src/main/sync/item-handlers/project-handler.ts:259-265`):
+`if (data.links)` after the field merge of the concurrent branch and after the
+apply branch alike, and the core passes the two arrays to both of its branches
+(`crates/memry-core/src/domain/task_merge.rs:180-183`, `:212-219`):
 
 1. **Concurrent branch.** The remote's array wins whole. The arrays are not
    unioned and not merged entry by entry: `reconcileStatuses` deletes every
-   local status the remote does not list and writes the remote's
-   (`:39-78`), and `reconcileLinks` does the same for the links
-   (`:116-168`). When one device renames a status and the other device
+   local status the remote does not list and writes the remote's, and
+   `reconcileLinks` does the same for the links; the core writes the remote's
+   array (`crates/memry-core/src/domain/task_merge/carried.rs:77-84`). When
+   one device renames a status and the other device
    concurrently retitles the project, the device that merges takes the other
    device's statuses, and §6.5.2 P3's re-push carries that result to every
    device. The rename survives only when the renaming device pushes first.
    A status that one device adds, with tasks moved onto it, is dropped the
    same way, and those tasks keep a `statusId` no status has: Electron clears
-   it to `null` on receipt (`resolveStatusId`,
-   `apps/desktop/src/main/sync/item-handlers/task-handler.ts:45-65`), the core
+   it to `null` on receipt (`resolveStatusId`), the core
    reads it as a to-do status
    (`crates/memry-core/src/domain/tasks/structure.rs:164`), and no task data
    is lost.
@@ -693,7 +687,7 @@ and after the apply branch (`:239-257`) alike
 5. **A markdown note's link.** A markdown note's membership is its own
    `project` property, a list of project names, and Electron derives the
    note's link row from it. `reconcileLinks` deletes only table-owned rows
-   (`:116-137`, `listTableOwnedProjectLinks`), so no inbound project removes a
+   (`listTableOwnedProjectLinks`), so no inbound project removes a
    markdown note from a project. The core mirrors that link into the `links`
    array (`crates/memry-core/src/domain/projects/links.rs:1-19`), so on both
    branches it keeps each local `links` entry whose item is a markdown note
@@ -704,10 +698,10 @@ and after the apply branch (`:239-257`) alike
 
 **Known divergence, inside an entry.** The core stores the remote array as the
 payload. Electron reconciles rows: a remote link without `pinned` keeps the
-local row's pin (`:150`), a remote status keeps the local row's `createdAt`
-(`:53-61`), and a markdown note's link applies only `pinned` and `position` to
+local row's pin, a remote status keeps the local row's `createdAt`, and a
+markdown note's link applies only `pinned` and `position` to
 the row this device derived from the note's `project` property, never
-membership (`:94-114`, `:119-131`). The core has no per-device derived link
+membership. The core has no per-device derived link
 row. A markdown note's remote entry, `pinned` and `position` included, replaces
 the local one, and a remote that lists a markdown note this device's property
 does not name still adds it to the hub. Item 5 keeps the membership the remote
@@ -715,7 +709,7 @@ omits; it does not remove membership the remote adds.
 
 The core runs the rule in
 `crates/memry-core/src/domain/task_merge/carried.rs` (`Carry::Remote`), passed
-by `crates/memry-core/src/domain/projects/mod.rs:323-340`. The `field-merge`
+by `crates/memry-core/src/domain/projects/mod.rs:347-360`. The `field-merge`
 vector class does not cover it: the rule is inline in the project handler and
 not in `mergeProjectFields`. The two-device tests in
 `crates/memry-core/tests/sync_project_nested_arrays.rs` pin it.
@@ -738,7 +732,7 @@ not in `mergeProjectFields`. The two-device tests in
 The field-level path exists only where a payload carries `fieldClocks`
 (chapter 13 §13.5), and `journal` carries them for two keys only (§6.12); the task and project lists live in
 `packages/sync-client/src/field-merge.ts:11-40`, the calendar event list in
-`apps/desktop/src/main/calendar/field-merge-calendar.ts:4`. Every other type carries only
+`crates/memry-core/src/domain/calendar_items/merge.rs:50`. Every other type carries only
 `clock` and takes the `resolveClockConflict` path
 (`packages/sync-client/src/item-handlers/types.ts:58-68`).
 
@@ -757,20 +751,20 @@ whatever the row's algorithm decided.
 clock. When a client applies a remote `note` over a live local note, on
 §6.3.1's concurrent branch and on its apply branch alike, it MUST store the
 union of the local list and the remote list in place of the remote list
-(`apps/desktop/src/main/sync/item-handlers/note-handler.ts:135-145`, `:537-553`):
+(`crates/memry-core/src/domain/notes/merge.rs:27-71`, `:98-130`):
 
 1. **Presence.** A remote list that is absent, `null` or `[]` leaves the local
-   list unchanged (`if (!remote?.length) return undefined`, `:139`). Desktop
-   pushes the key only when the list is non-empty
-   (`apps/desktop/src/main/sync/item-handlers/note-handler-sync-helpers.ts:79-81`),
-   so a peer that removed its last reference sends no key.
+   list unchanged (`:107-114`). Electron pushes the key only when the list is
+   non-empty, so a peer that removed its last reference sends no key.
 2. **Order.** The result starts with the local entries in their order, local
    duplicates kept, then adds each remote id the result does not hold yet, in
-   the remote's order (`:140-144`). Ids compare by exact string equality.
+   the remote's order (`crates/memry-core/src/domain/notes/merge.rs:115-121`).
+   Ids compare by exact string equality.
 3. **Prune.** The client then drops each id it has itself proved gone, and
    only when all three of these hold
    (`pruneUnresolvableReferences`,
-   `packages/sync-client/src/attachment-download-state.ts:324-366`; `:541-543`;
+   `packages/sync-client/src/attachment-download-state.ts:324-366`;
+   `crates/memry-core/src/domain/notes/merge.rs:122-128`;
    `crates/memry-core/src/sync/attachments/store/download_failures.rs:213-246`):
    - this device recorded `MISSING_PROBE_LIMIT` (3) failures of reason
      `missing` for the id under this note, each probe at least 24 h after the
@@ -793,9 +787,9 @@ union of the local list and the remote list in place of the remote list
    that device's next push of the note brings it back everywhere. Only the
    prune of rule 3 drops an id for good.
 5. **Scope.** A new note, a tombstone and a skip store the remote's value
-   unchanged (`:702-704`). Desktop leaves the list of a local binary note
-   untouched (`:255-342`); desktop pushes no list for one (`:40-52`), so a
-   remote binary note carries none and rule 1 gives the same result.
+   unchanged (`crates/memry-core/src/domain/notes/merge.rs:33-39`, `:104-106`).
+   Electron leaves the list of a local binary note untouched and pushes no
+   list for one, so a remote binary note carries none and rule 1 gives the same result.
 
 On the concurrent branch the union is part of the merged row that §6.5.2 P3
 re-queues at the union clock, so it reaches the server and the peer. A client
@@ -807,7 +801,7 @@ unions the merged row over its own list on the apply branch.
 
 The Rust core runs the union in `crates/memry-core/src/domain/notes/merge.rs`,
 on the one apply path that pull, first sync and relay share
-(`crates/memry-core/src/sync/apply/record.rs:89`). No vector class covers this
+(`crates/memry-core/src/sync/apply/record.rs:99`). No vector class covers this
 rule. The two-device tests in
 `crates/memry-core/tests/sync_note_attachment_union.rs` pin it.
 
@@ -823,28 +817,28 @@ blob is **one sync item** with `itemId = 'synced_settings'`
 
 **The settings item is never deleted.** A receiver MUST skip a pulled
 `settings` tombstone: the item stays live, its queued edit stays queued, and
-later edits keep syncing (`apps/desktop/src/main/sync/item-handlers/settings-handler.ts:80-82`,
-`crates/memry-core/src/sync/apply.rs:267-275`, #5433). A core that marked it
+later edits keep syncing
+(`crates/memry-core/src/sync/apply/tombstone.rs:63-71`, #5433). A core that marked it
 deleted on an earlier build clears that delete on the item's next merged write
-(`crates/memry-core/src/domain/settings.rs:233-241`). When that earlier build
+(`crates/memry-core/src/domain/settings.rs:260-275`). When that earlier build
 left the row with no payload, a local edit seeds an empty payload, and its push
 waits until a by-id re-pull merges the server's copy, so the edit cannot
 replace the account's settings with one key
-(`crates/memry-core/src/domain/settings.rs:148-156`,
-`crates/memry-core/src/sync/unknown_signer.rs:89-95`, `:113-119`).
+(`crates/memry-core/src/domain/settings.rs:173-181`,
+`crates/memry-core/src/sync/unknown_signer.rs:95-101`, `:119-138`).
 
 **Every unknown-signer hold follows one rule, settings or not.** A pulled
 record refused only because its signer is missing from the pass's device
 directory records a hold on its `(type, id)`, and a queued edit of that row
 stays out of the push while the hold waits
-(`crates/memry-core/src/sync/unknown_signer.rs:89-95`, `:113-119`). Each pass
+(`crates/memry-core/src/sync/unknown_signer.rs:95-101`, `:119-138`). Each pass
 re-pulls every waiting hold by id over that pass's fresh directory: each
 settings hold on its own, so another record's answer never counts toward it,
-and every other hold in one batch (`:125-143`). A verified record for the id
-ends the hold (`:99-108`). Otherwise the hold gives up after 5 attempts or 50
+and every other hold in one batch (`:146-163`). A verified record for the id
+ends the hold (`:105-115`). Otherwise the hold gives up after 5 attempts or 50
 failures, whichever comes first, and the queued edit then pushes
-(`:62`, `:67`, `:234-236`). One re-pull counts as follows
-(`:161-177`, `:183-231`):
+(`:68`, `:73`, `:277`). One re-pull counts as follows
+(`:197-225`, `:227-256`):
 
 - **Attempt**: only a well-formed page that leaves the id out, with no dropped
   page and no record still unverifiable.
@@ -863,13 +857,10 @@ failures, whichever comes first, and the queued edit then pushes
   limit, or a 426 upgrade-required
   (`crates/memry-core/src/protocol/http.rs:427-461`).
 
-**Desktop divergence.** Desktop has no hold and no re-pull. It skips a pulled
+**Electron divergence.** Electron has no hold and no re-pull. It skips a pulled
 record whose signer has no public key as a decrypt failure that is not a crypto
-error, and applies the rest of the page
-(`apps/desktop/src/main/sync/sync-crypto-batch.ts:174-184`, `:240-250`;
-`apps/desktop/src/main/sync/engine-pull.test.ts:306`). The page's corrupt
-re-fetch takes only crypto and parse failures, so it never retries that record
-(`apps/desktop/src/main/sync/engine/pull-coordinator.ts:1041`).
+error, and applies the rest of the page. The page's corrupt re-fetch takes only
+crypto and parse failures, so it never retries that record.
 
 Some sub-objects are deliberately single-clocked as a unit, and the reasons are
 in the schema comments:
@@ -927,7 +918,7 @@ first stated was the opposite — remove the path — on the premise that §13.2
 makes a settings payload carry every preference its sender holds, so an absent
 path could only mean a removal. **Desktop breaks that premise.** It parses a
 settings payload with a closed schema
-(`apps/desktop/src/main/sync/apply-item.ts`, `SettingsSyncPayloadSchema`), so a
+(`SettingsSyncPayloadSchema`, `packages/contracts/src/settings-sync.ts:236`), so a
 build that does not model a path strips its **value** while `fieldClocks`, a
 plain record, keeps its **clock**; the build then echoes that clock without the
 value on its next push. Removing on absence turns that echo into a deletion on
@@ -972,9 +963,8 @@ does not push again.
 build (tick max, local keeps a tie) and a #2383 build can pick different winners
 for the same concurrent pair. Whichever device merges first re-pushes the union
 clock, which dominates the other device's clock for that path, so the other
-device takes the row as `before` and applies it under either rule. Pinned by
-`apps/desktop/src/main/sync/settings-sync.merge-rule.test.ts`, which runs the
-old rule as a peer.
+device takes the row as `before` and applies it under either rule. Electron pinned this
+with a settings merge-rule test that runs the old rule as a peer.
 
 **The shared vectors are `settings-merge.json`**
 (`packages/contracts/test-vectors/`), generated from `mergeSettingsPayloads` and
@@ -1074,8 +1064,7 @@ Three shipped peers can deliver an old value under a newer document clock:
 
 - a desktop before #2265 strips a key it does not model and pushes without it;
 - a desktop since #2265 echoes the key it captured from the last pulled payload,
-  and the capture runs before the clock gate
-  (`apps/desktop/src/main/sync/apply-item.ts:161`), so it can come from a payload
+  and the capture runs before the clock gate, so it can come from a payload
   the gate skipped;
 - a Rust core before #3310 keeps its local copy of an unmodelled key on a
   concurrent task merge (§6.9.2).
@@ -1112,8 +1101,8 @@ value, and a union of vector clocks on a tie is not associative.
 
 The join is commutative, associative and idempotent and uses no device id. It
 MUST run on every apply path, insert, apply, merge and a document-gate skip
-included (`apps/desktop/src/main/sync/item-handlers/task-handler.ts:159`,
-`apps/desktop/src/main/sync/item-handlers/tag-definition-handler.ts:54`). A skip
+included (`crates/memry-core/src/domain/tasks/mod.rs:379`,
+`crates/memry-core/src/sync/apply/record.rs:128-130`). A skip
 still joins because a #2265 capture can carry a value the receiver never saw
 directly. A client writes the joined value only when it differs from its own.
 
@@ -1140,8 +1129,7 @@ After an apply, or a merge that does not return `'conflict'`, whose join left th
 remote behind (the key was absent, older, or missing entries), a client that
 models the key MUST re-push the item (`packages/shared/src/versioned.ts:181-187`).
 Desktop enqueues a local update after the apply's transaction
-(`apps/desktop/src/main/sync/item-handlers/task-handler.ts:384`,
-`apps/desktop/src/main/sync/item-handlers/tag-definition-handler.ts:152`). The
+(`crates/memry-core/src/sync/versioned_apply.rs:117-134`). The
 enqueue ticks this device into the document clock, which is what lets the
 re-push pass the server's replay check
 (`apps/sync-server/src/services/sync.ts:239-250`): the apply stored the remote's
@@ -1152,8 +1140,8 @@ field, so it ticks no field clock (`packages/sync-client/src/task-sync.ts:87-88`
   clock (§6.5.2 P3), so it enqueues nothing more. A desktop tag definition merge
   always returns it. The Rust core re-queues every concurrent merge, the tag
   definition's and the task's included, so it heals only after a wholesale
-  apply (`crates/memry-core/src/sync/apply/record.rs:113-115`, `:163-174`,
-  `crates/memry-core/src/sync/versioned_apply.rs:102-110`).
+  apply (`crates/memry-core/src/sync/apply/record.rs:128-130`, `:183-194`,
+  `crates/memry-core/src/sync/versioned_apply.rs:103-111`).
 - A skip, an insert and a remote `null` never heal, and `'conflict'` is never
   used as a heal signal, because it shows the user a conflict count.
 - An echo of a client's own push joins to an identical value and heals nothing,
@@ -1169,7 +1157,7 @@ test over the production join, stamps and heal rule
 | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | desktop before #2265              | strips both on apply and never sends them                                                                                                                                            | a newer desktop keeps its value (absent keeps) and heals                           |
 | desktop since #2265, before §6.11 | keeps them in `sync_unknown_fields` and echoes the last capture, possibly stale, under a newer clock                                                                                 | the join rejects the stale value by `t`, and the receiver heals                    |
-| desktop upgrading to §6.11        | data migration 0073 adopts a captured object into the new column once (`apps/desktop/src/main/database/drizzle-data/0073_tag_schema_task_fields.sql:14-50`)                          | the values show at once and push as stored                                         |
+| desktop upgrading to §6.11        | data migration 0073 adopts a captured object into the new column once                                                                                                                | the values show at once and push as stored                                         |
 | Rust core before #3310            | stores both verbatim, keeps local `fields` on a concurrent task merge, takes the remote payload on a concurrent tag definition, copies `fields` to a duplicate and a next occurrence | desktop joins and heals for it (`crates/memry-core/tests/versioned_keys_carry.rs`) |
 | Rust core before #4002            | joins and heals `fields`; stores `schema` verbatim, takes the remote payload on a concurrent tag definition and never edits it                                                       | desktop joins and heals for it                                                     |
 | server                            | stores ciphertext                                                                                                                                                                    | no change, and no version floor: an Electron desktop sends no client header        |
@@ -1182,8 +1170,8 @@ stamps (`crates/memry-core/src/sync/versioned.rs:73`, `:107`, `:155`, `:177`),
 and one apply step that joins either key after its type's apply and heals
 (`crates/memry-core/src/sync/versioned_apply.rs:39`, `:46`, `:74`), run by the
 task apply and by the tag definition apply
-(`crates/memry-core/src/domain/tasks/mod.rs:354-356`,
-`crates/memry-core/src/sync/apply/record.rs:113-115`). It edits
+(`crates/memry-core/src/domain/tasks/mod.rs:379`,
+`crates/memry-core/src/sync/apply/record.rs:128-130`). It edits
 `tag_definition.schema` since #4002, so a core that joins the schema is the
 only one that edits it. The vectors below are reproduced by an independent
 implementation in its tests and asserted against the production functions.
@@ -1259,8 +1247,8 @@ everything an untrusted record proves goes into the floor:
   does the next edit, which carries the floor (§6.12.2). The floor also covers
   units the device never held but the record's writer saw removed
   (`issue-5572-relay`, `issue-5572-relay-pulls-stale-copy`). The core stores
-  the stamped payload (`crates/memry-core/src/sync/journal_merge.rs:519-544`), and desktop keeps it as the synced
-  base (`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:134`). An equal-clock re-pull of the same record
+  the stamped payload (`crates/memry-core/src/sync/journal_merge.rs:517-542`), and Electron keeps it as the synced
+  base. An equal-clock re-pull of the same record
   compares against the stamped payload, so it is still §6.5.2 P4's skip.
 
 That is the version gate. No version byte covers a JSON record payload
@@ -1272,8 +1260,7 @@ today's rule and never below it, and needs no client version floor. For
 released build between them:
 
 - An older desktop parses with a plain `z.object`, which strips an unknown key
-  into the `sync_unknown_fields` remainder (§13.2.1,
-  `apps/desktop/src/main/sync/apply-item.ts:209`), and pushes it back under its
+  into the `sync_unknown_fields` remainder (§13.2.1), and pushes it back under its
   own payload with its own ticked `clock`. The stamp no longer matches, so a
   newer build ignores the stale floors with the stale `fieldClocks` and reads
   the push whole at its clock (`older-build-echo-of-field-floors-is-whole`). A
@@ -1307,18 +1294,16 @@ cannot tell which units it wrote since it last synced (`journal-merge.json`,
 `no-base`). The core restamps on every journal write, in the one function every
 local edit goes through
 (`crates/memry-core/src/storage/repositories/sync_items.rs:285`,
-`crates/memry-core/src/sync/journal_merge.rs:452-457`). Desktop reads tags and properties from the day file, so it
+`crates/memry-core/src/sync/journal_merge.rs:452-457`). Electron reads tags and properties from the day file, so it
 diffs against a base kept in `sync_state` under `journal.fields:<id>`, written
-on every apply and on every push build that has a base
-(`apps/desktop/src/main/sync/journal-fields.ts:19`, `apps/desktop/src/main/sync/item-handlers/journal-handler.ts:232`,
-`:419`). A day last synced by an older build has no base. Desktop
+on every apply and on every push build that has a base. A day last synced by an
+older build has no base. Electron
 pushes it without the stamp keys, so peers read it whole at its clock as they
-read an older build's push, and writes no base (`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:419`). A
+read an older build's push, and writes no base. A
 concurrent pull reads its local side untrusted (§6.12.1), and the next pull
 that applies writes the base. The §6.5.2 P4 identity check builds the same
 payload without unit clocks and compares it to the remote with the stamp keys
-removed, so an identical legacy row still skips and the check writes no base
-(`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:360`).
+removed, so an identical legacy row still skips and the check writes no base.
 
 ### 6.12.3 The merge
 
@@ -1370,9 +1355,8 @@ device's unpushed edit (`packages/sync-client/src/journal-merge.ts:298`). The co
 clock device id and enqueues in the apply's transaction, as settings do; a pull
 with no clock device id stores nothing and records the item corrupt, as a
 diverged canvas does
-(`crates/memry-core/src/sync/journal_merge.rs:482`, `:505`). Desktop ticks under its sync device id
-and returns `'conflict'`, which re-queues the day, only on `requeue`
-(`apps/desktop/src/main/sync/item-handlers/journal-handler.ts:154`, `:173`). Every key other than `tags`,
+(`crates/memry-core/src/sync/journal_merge.rs:482`, `:505`). Electron ticks under its sync device id
+and returns `'conflict'`, which re-queues the day, only on `requeue`. Every key other than `tags`,
 `properties`, `clock` and the stamp keys is the remote's.
 
 **Tombstones are never collected.** A removed unit keeps its clock in

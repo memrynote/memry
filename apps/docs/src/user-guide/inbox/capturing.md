@@ -1,6 +1,6 @@
 # Capturing to Inbox
 
-The inbox is a capture surface for things you want to process later: links, files, voice memos, video, PDFs, web clips, and social posts. Get them in fast; triage them later.
+The inbox is a capture surface for things you want to process later: links, files, voice memos, video, PDFs, web clips, and social posts. Get them in fast; process them later.
 
 <!-- screenshot: inbox view with mixed item types -->
 
@@ -28,7 +28,7 @@ Alongside the article it captures a property set:
 - `created` — when you captured it
 - `tags` — defaults to `clippings`
 
-When you [file the item to a note](/user-guide/inbox/triage), the readable article becomes the note
+When you [file the item to a note](/user-guide/inbox/triage#filing-as-a-note), the readable article becomes the note
 body and these properties become the note's frontmatter, so a clipped article opens as a clean,
 attributed note.
 
@@ -203,9 +203,9 @@ dependencies before they are used.
 
 If you've connected social capture (e.g. saving tweets), those land in inbox under the **social** content type. The original URL is preserved so you can revisit the source.
 
-## Pending vs Triaged
+## Pending vs Processed
 
-Captured items default to **pending**. They stay in the active inbox list until you triage them — see [Triage Mode](/user-guide/inbox/triage).
+Captured items default to **pending**. They stay in the active inbox list until you file, convert, snooze, or archive them — see [Processing the Inbox](/user-guide/inbox/triage).
 
 ## Capture from Inside memrynote
 
@@ -221,11 +221,11 @@ These are convenience actions for when you want to defer something without leavi
 Capture is fast on purpose. It does not:
 
 - Auto-tag items
-- Auto-file into projects (use [Triage](/user-guide/inbox/triage) for that)
+- Auto-file or convert items (you do that from the [detail panel](/user-guide/inbox/triage#the-detail-panel))
 - Send anything to the network (until sync runs and uploads encrypted state)
 
 ## See Also
 
-- [Triage Mode](/user-guide/inbox/triage)
+- [Processing the Inbox](/user-guide/inbox/triage)
 - [Filters & Views](/user-guide/inbox/filters)
 - [Snooze & Archive](/user-guide/inbox/snooze-archive)

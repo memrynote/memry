@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { VersionHistory } from './version-history'
@@ -182,6 +182,23 @@ describe('VersionHistory', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  // The preview's delete control is an icon; without a name, assistive tech announces "button".
+  it('names the preview delete button and deletes through it', async () => {
+    renderHistory()
+    fireEvent.click(await screen.findByText('Latest draft'))
+    fireEvent.click(screen.getByText('versionHistory.showPreview'))
+    await screen.findByText('# Draft')
+
+    fireEvent.click(screen.getByRole('button', { name: 'button.delete' }))
+    const dialog = screen.getByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'button.delete' }))
+
+    await waitFor(() => {
+      expect(mocks.deleteVersion).toHaveBeenCalledWith('version-1')
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('versionHistory.toast.deleted')
+    })
   })
 
   it('reports preview, restore, and delete failures', async () => {
