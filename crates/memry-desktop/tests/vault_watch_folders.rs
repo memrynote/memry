@@ -13,6 +13,7 @@
 //! | a folder removed outside the app loses its records           | `syncFolderConfigDelete`, #2850       |
 //! | a folder removed and made again at once keeps its record     | an editor's atomic swap               |
 //! | the app's folder delete writes one tombstone                 | the app owns its delete's records     |
+//! | a folder found while its pulled delete applies goes          | `scheduleDeletedFolderPrune`, #2512   |
 
 #[allow(unused_imports)]
 use crate::index_support;
@@ -28,6 +29,9 @@ use index_support::until;
 use memry_core::api::vault::Vault;
 use memry_core::domain::note_files::NoteFileStat;
 use memry_core::storage::OpenOptions;
+use memry_core::storage::repositories::projectors;
+use memry_core::sync::store::mark_deleted;
+use memry_desktop::vault::empty_folder::Quiet;
 use memry_desktop::vault::hash::content_hash;
 use memry_desktop::vault::trash::move_to_trash;
 use memry_desktop::vault::watch::folders::DIR_UNLINK_SETTLE;
@@ -295,4 +299,43 @@ fn the_apps_folder_delete_writes_one_tombstone() {
         .collect();
     assert_eq!(again, tombstones, "no second tombstone");
     assert_eq!(recorded(&e), Vec::<String>::new());
+}
+
+/// A pulled delete with no clock, of a folder with no record here, leaves no tombstone: the
+/// watcher finding the folder while the delete applies must not record it, or the prune takes it
+/// for made again and keeps it, and the record pushes it back over the delete.
+#[test]
+fn a_folder_found_while_its_pulled_delete_applies_gets_no_record_and_goes() {
+    let (mut e, notes, _store) = opened_with(move_to_trash);
+    let open = e.session.current().unwrap();
+    notes.create_folder(&open, "Old").unwrap();
+    settled(&mut e);
+    // As a pull applies a delete that carries no clock (`apply_tombstone`): the record and its
+    // projection deleted and its queued push dropped, no tombstone clock kept.
+    (e.core().db_handle())
+        .call_blocking(|conn| {
+            mark_deleted(conn, "folder_config", "Old", 1, None, 1)?;
+            projectors::delete(conn, "folder_config", "Old", 1)?;
+            let sql = "DELETE FROM outbox WHERE item_type = 'folder_config' AND item_id = 'Old'";
+            conn.execute(sql, []).unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let quiet = Quiet {
+        window: Duration::ZERO,
+        timeout: Duration::from_secs(1),
+    };
+    // Between the prune's wait and its check, the watcher finds the folder and is answered.
+    let mut found = |_: &str| {
+        fs::remove_dir(e.vault.join("Old")).unwrap();
+        fs::create_dir(e.vault.join("Old")).unwrap();
+        settled(&mut e);
+    };
+    let removed = notes
+        .prune_deleted_folders_checked(&open, "Old", true, quiet, &mut found)
+        .unwrap();
+    assert_eq!(removed, ["Old"]);
+    assert!(!e.vault.join("Old").exists());
+    assert_eq!(recorded(&e), Vec::<String>::new());
+    assert_eq!(queued(&e, "Old"), None, "nothing pushed back");
 }

@@ -16,18 +16,22 @@
 //! checks fold the same way. A found folder deleted in any form gets no record, as at the open's
 //! backfill: the watcher reports a folder after its debounce and on any touch of it, so a delete
 //! pulled meanwhile, whose folder the prune removes next, would be undone and pushed back. That
-//! check and the create are one core transaction (`NotesWriter::record_found_folder`).
+//! check and the create are one core transaction (`NotesWriter::record_found_folder`). A pulled
+//! delete with no clock, of a folder that had no record here, leaves no tombstone to find, so its
+//! prune holds the folder while it applies ([`DeletesApplying`]): Electron's prune removes it
+//! all the same (#2512), and a record found meanwhile would keep it and push it back.
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use memry_core::domain::folders::valid_path;
 
 use super::{NotesIdentity, SCOPE};
 use crate::notes::folders::tree_filter;
 use crate::vault::app_move::on_disk;
-use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
+use crate::vault::consumer::identity::{FolderDeleteHold, IdentityCtx, IdentityError};
 use crate::vault::folder_file;
 use crate::vault::path_key::folded_key;
 use crate::vault::watch::gone::is_gone_from_disk;
@@ -68,7 +72,18 @@ impl NotesIdentity {
             );
             return Ok(());
         }
+        // Held across the writes: a delete that starts to apply waits for them, so its prune
+        // sees each record written before its hold, and none after it.
+        let applying = self.deletes_applying.lock();
         for folder in missing {
+            let key = folded_key(&folder);
+            if (applying.iter()).any(|(root, held)| root == ctx.root && within(&key, held)) {
+                tracing::info!(
+                    scope = SCOPE,
+                    "a found folder whose pulled delete applies gets no record"
+                );
+                continue;
+            }
             if valid_path(&folder).is_err() {
                 tracing::warn!(
                     scope = SCOPE,
@@ -144,6 +159,29 @@ impl NotesIdentity {
             }
         }
         Ok(())
+    }
+}
+
+/// The folders whose pulled delete applies, by vault root and folded key
+/// ([`crate::vault::consumer::identity::NoteIdentity::hold_folder_delete`]).
+#[derive(Default)]
+pub(super) struct DeletesApplying(Arc<Mutex<Vec<(PathBuf, String)>>>);
+
+impl DeletesApplying {
+    pub(super) fn hold(&self, root: &Path, path: &str) -> FolderDeleteHold {
+        let entry = (root.to_path_buf(), folded_key(path));
+        self.lock().push(entry.clone());
+        let held = Arc::clone(&self.0);
+        FolderDeleteHold::new(move || {
+            let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some(at) = held.iter().position(|at| *at == entry) {
+                held.swap_remove(at);
+            }
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Vec<(PathBuf, String)>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
