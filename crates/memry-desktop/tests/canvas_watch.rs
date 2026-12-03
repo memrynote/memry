@@ -12,6 +12,7 @@
 //! | the app's own delete finds nothing to delete again                | `delete.ts:68-70`            |
 //! | a removed folder deletes the canvases in it                       | chokidar unlinks each file   |
 //! | a removed folder reads each unowned document once                 | departure: `delete.ts:129`   |
+//! | a removed folder keeps the canvas moved out of it                 | `delete.ts:113-150`          |
 //! | a save racing the removal keeps the canvas; a save after it fails | `delete.ts:82-85`            |
 //! | a document removed while the app was closed is deleted at open    | `watcher.ts:503-560`         |
 //! | a canvas with no document on this device is kept at open          | `watcher.ts:552-553`         |
@@ -169,6 +170,44 @@ fn a_removed_folder_reads_each_unowned_document_once() {
         .filter(|line| line.contains("cannot be read"))
         .count();
     assert_eq!(reads, 1, "one read for three removed canvases: {lines:?}");
+}
+
+#[test]
+fn a_removed_folder_keeps_the_canvas_moved_out_of_it() {
+    let w = world();
+    let [a, b, c] =
+        ["A", "B", "C"].map(|title| w.create(title, Some("Trip"), "x").canvas.summary.id);
+    fs::create_dir_all(w.vault.join("canvases/Moved")).unwrap();
+    fs::rename(
+        w.vault.join("canvases/Trip/A.excalidraw"),
+        w.vault.join("canvases/Moved/A.excalidraw"),
+    )
+    .unwrap();
+    fs::remove_dir_all(w.vault.join("canvases/Trip")).unwrap();
+
+    let mut deleted = w.canvases.removed_outside("canvases/Trip", LATER).unwrap();
+    deleted.sort();
+    let mut expected = vec![b.clone(), c.clone()];
+    expected.sort();
+
+    assert_eq!(
+        deleted, expected,
+        "only the canvases whose documents left with the folder"
+    );
+    assert!(
+        w.core.canvas(a.clone()).unwrap().is_some(),
+        "A's document is still on disk"
+    );
+    assert!(w.canvases.get(&a).unwrap().is_some());
+    for id in [b, c] {
+        assert!(
+            w.core.canvas(id.clone()).unwrap().is_none(),
+            "tombstoned for sync"
+        );
+        assert!(w.canvases.get(&id).unwrap().is_none());
+    }
+    assert!(w.file("canvases/Moved/A.excalidraw").contains(&a));
+    assert!(!w.vault.join("canvases/Trip").exists());
 }
 
 #[test]
