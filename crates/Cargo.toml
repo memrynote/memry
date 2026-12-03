@@ -142,4 +142,7 @@ image-webp = { git = "https://github.com/memrynote/image-webp", rev = "4bbebaf8c
 # This fork is v0.5.6 (the commit crates.io's 0.5.6 was published from) plus upstream's 4-line fix
 # that sets `OPENSSL_NO_ASM` there. NASM plays no part: BoringSSL uses it only on x86 Windows.
 # Upstream: https://github.com/0x676e67/btls/pull/256. Remove when btls-sys > 0.5.6 ships it.
-btls-sys = { git = "https://github.com/memrynote/btls", rev = "ee22f942e34f0508aaa6970e0a43dcf47e5eb215" }
+# The fork also removes the copied BoringSSL `.git` on ReFS (read-only pack files) and fails when
+# `git apply` skips a patch: a leftover `.git` there built unpatched bindings that lack
+# `SSL_OP_NO_PSK_DHE_KE` (windows-2022 D: drive moved to ReFS on 2026-11-30). Not upstream yet.
+btls-sys = { git = "https://github.com/memrynote/btls", rev = "6652eb302cca6cb987520d113650813896695a5a" }
