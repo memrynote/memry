@@ -237,7 +237,8 @@ carries a key that is neither in the local row's clock nor a known signer
 signers are server-assigned ids
 (`crates/memry-core/src/sync/driver/cipher.rs:196-199`), so a delete made on a
 core device can be refused on a device that never saw that device edit the
-item. That is a known defect; the reader fix is #6546.
+item. That is a known defect; the reader fix is #6546. The Electron desktop's
+guard refuses the same way; #6546 fixes the core's reader only.
 
 **The device signing key is random, not derived.** `crypto_sign_keypair()`
 (`crates/memry-core/src/api/auth/identity.rs:82`) — it comes from neither the master

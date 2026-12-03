@@ -1485,8 +1485,9 @@ per-note pull, and that pull settles it.
   document and the page goes on
   (`crates/memry-core/src/sync/note_body_feed.rs:172-185`). Electron makes one
   attempt and stops the page at the first transport failure. On an outage the
-  core can therefore spend minutes on one page; #6547 changes this to one
-  attempt and a page stop on any transport failure or 5xx.
+  core can therefore spend minutes on one page, with the pass held. This is a
+  known defect, not a rule a client follows; #6547 changes it to one attempt
+  and a page stop on any transport failure or 5xx.
 - **No vault-key guard.** A body that fails to open (a wrong key fails the
   AEAD or the signature) yields nothing, and its document is owed
   (`crates/memry-core/src/sync/note_body_feed.rs:266-293`). The cursor may pass

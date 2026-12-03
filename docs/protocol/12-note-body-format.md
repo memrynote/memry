@@ -605,8 +605,9 @@ markdown parse and export.
   offsets alone (`crates/memry-core/src/markdown/convert/roots.rs:327-340`). Doc offsets are a
   hint. A reader re-places each mark by the file diff, then by the doc's range, then by a text
   match of its words (`crates/memry-core/src/markdown/convert/note_body.rs:150-168`). For the
-  text match the core takes the first free copy of the words (`:279`); the Electron desktop takes
-  the copy nearest the stored offset, and writes moved offsets back after a local edit.
+  text match the core takes the first free copy of the words (`:279`), a known defect; the
+  Electron desktop takes the copy nearest the stored offset, and writes moved offsets back after
+  a local edit.
 
 The renderer and main build their block and inline specs from one factory (§12.1), so the block
 grammar of §12.6 and §12.7 is the same in both. **The out-of-band layer of §12.8 runs only on
@@ -984,11 +985,10 @@ verbatim when unedited (`crates/memry-core/src/markdown/frontmatter/note.rs:285-
   updates. **A sender MAY re-send create-time `content` on updates. A receiver MUST ignore
   `content` for a note it already holds, and MAY use it as a best-effort initial body for a note
   it does not hold. The CRDT doc is authoritative.** The Electron desktop writes a new remote
-  note's file from `content`. **The core never writes a file from `content`**: a new file gets
-  the record's frontmatter and an empty body
-  (`crates/memry-desktop/src/vault/writeback/unfiled.rs:172-184`), and is held until the note's
-  body is pulled (`crates/memry-desktop/src/vault/writeback/pass.rs:505`), when the write-back
-  writes the body. **So "a client that cannot serialise markdown cannot write a vault file" is
+  note's file from `content`. **The core never writes a file from `content`**: it builds a new
+  file from the record's frontmatter (`crates/memry-desktop/src/vault/writeback/unfiled.rs:172-185`)
+  and the document's body, and writes nothing until the body is pulled
+  (`crates/memry-desktop/src/vault/writeback/pass.rs:472-505`). **So "a client that cannot serialise markdown cannot write a vault file" is
   false as stated for the Electron desktop: the invariant is scoped to _existing_ notes, and the
   create-time `content` path is the exception.** A duplicate is not part of it. The core sends
   `content: ''` and copies the document
