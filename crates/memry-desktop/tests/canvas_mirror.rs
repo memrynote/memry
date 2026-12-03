@@ -6,6 +6,7 @@
 //! | ----------------------------------------------------------------- | ------------------------------ |
 //! | a remote create writes the document                               | `canvas-handler.ts:186-197`    |
 //! | a remote update with no disk edit rewrites the document           | `canvas-handler.ts:300`        |
+//! | a remote title change keeps the document's file name              | `canvas-handler.ts:266-270`    |
 //! | a remote update over a disk edit keeps that edit as a copy        | departure: Electron overwrites |
 //! | a remote move moves the document, and the watcher sees no delete  | `canvas-handler.ts:262-297`    |
 //! | a remote tombstone trashes the document, and no open adopts it    | `canvas-handler.ts:390-400`    |
@@ -137,6 +138,22 @@ fn a_remote_update_with_no_disk_edit_rewrites_the_document() {
     let text = w.file("canvases/Plan.excalidraw");
     assert!(text.contains("second") && !text.contains("first"));
     assert_eq!(w.mirrored(), vec![Some("Plan".to_owned())], "no copy");
+}
+
+#[test]
+fn a_remote_title_change_keeps_the_documents_file_name() {
+    let w = world();
+    w.remote(1, "Plan", None, "ink");
+
+    w.remote(2, "Renamed", None, "ink");
+
+    assert_eq!(w.mirrored(), vec![Some("Renamed".to_owned())]);
+    assert_eq!(
+        w.canvases.document_path(ID).unwrap().unwrap(),
+        w.vault.join("canvases/Plan.excalidraw")
+    );
+    assert!(w.file("canvases/Plan.excalidraw").contains(ID));
+    assert!(!w.vault.join("canvases/Renamed.excalidraw").exists());
 }
 
 #[test]

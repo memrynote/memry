@@ -11,6 +11,7 @@
 //! | a document still on disk keeps its canvas                         | `watcher.ts:1316-1322`       |
 //! | the app's own delete finds nothing to delete again                | `delete.ts:68-70`            |
 //! | a removed folder deletes the canvases in it                       | chokidar unlinks each file   |
+//! | a removed folder reads each unowned document once                 | departure: `delete.ts:129`   |
 //! | a save racing the removal keeps the canvas; a save after it fails | `delete.ts:82-85`            |
 //! | a document removed while the app was closed is deleted at open    | `watcher.ts:503-560`         |
 //! | a canvas with no document on this device is kept at open          | `watcher.ts:552-553`         |
@@ -33,9 +34,12 @@ use memry_desktop::vault::watch::rename::RENAME_WINDOW;
 use memry_desktop::vault::watch::{EchoGuard, VaultEvent};
 
 use crate::canvas_service::{NOW, scene, world};
+use crate::on_warning::logged;
 use crate::vault_env::env;
 
 const LATER: i64 = NOW + 1_000;
+/// What `canvas::watch` logs, the unreadable-document warning included.
+const CANVAS_WATCH: &str = "memry_desktop::canvas::watch";
 
 #[test]
 fn a_document_unlinked_outside_the_app_deletes_its_canvas() {
@@ -132,6 +136,39 @@ fn a_removed_folder_deletes_the_canvases_in_it() {
 
     assert_eq!(deleted, expected);
     assert!(w.core.canvas(kept).unwrap().is_some());
+}
+
+#[test]
+fn a_removed_folder_reads_each_unowned_document_once() {
+    let w = world();
+    let ids: Vec<String> = ["A", "B", "C"]
+        .map(|title| w.create(title, Some("Trip"), "x").canvas.summary.id)
+        .into();
+    // A second hard link makes the document unreadable, and so a document that may be any canvas.
+    fs::write(w.vault.join("elsewhere.txt"), "{}").unwrap();
+    fs::hard_link(
+        w.vault.join("elsewhere.txt"),
+        w.vault.join("canvases/Linked.excalidraw"),
+    )
+    .unwrap();
+    fs::remove_dir_all(w.vault.join("canvases/Trip")).unwrap();
+
+    let (deleted, lines) = logged(CANVAS_WATCH, || {
+        w.canvases.removed_outside("canvases/Trip", LATER).unwrap()
+    });
+
+    assert!(
+        deleted.is_empty(),
+        "the unreadable document may be any of them"
+    );
+    for id in ids {
+        assert!(w.core.canvas(id).unwrap().is_some());
+    }
+    let reads = lines
+        .iter()
+        .filter(|line| line.contains("cannot be read"))
+        .count();
+    assert_eq!(reads, 1, "one read for three removed canvases: {lines:?}");
 }
 
 #[test]
