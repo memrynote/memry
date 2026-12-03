@@ -1,32 +1,23 @@
 //! Subscribed-calendar links (split from [`super::ics`] at the 600-line
 //! ceiling): desktop's `normalizeIcsUrl` and `icsSourceIdForUrl`, so the same
-//! pasted link lands on the same source row on every device. A source stored
+//! pasted link lands on the same source row on every device, through the
+//! WHATWG `url` crate as desktop goes through Node's `URL`. A source stored
 //! under an id hashed from an older build's string keeps that id: the string
 //! only names new subscriptions.
 
-mod idna;
-mod url_host;
-
 use sha2::{Digest, Sha256};
+use url::{Position, Url};
 
 use crate::domain::journal_rules::{js_trim, utf16_len};
 
 /// Desktop's contract caps a link at 4096 UTF-16 units after `trim()`
-/// (`packages/contracts/src/calendar-api.ts:136`); the cap also bounds
-/// Punycode, which is quadratic in a label's length.
+/// (`packages/contracts/src/calendar-api.ts:136`).
 const MAX_URL: usize = 4096;
 
-/// WHATWG percent-encode sets, beyond C0 controls and bytes above `~`.
-const SPECIAL_QUERY: &[u8] = b" \"#<>'";
-const PATH: &[u8] = b" \"#<>?^`{}";
-const USERINFO: &[u8] = b" \"#<>?^`{}/:;=@[\\]|";
-
 /// `normalizeIcsUrl`: `input.trim()`, a leading `webcal(s)://` becomes
-/// `https://`, then `new URL(..)` with the fragment cleared, http(s) only.
-/// Below is the WHATWG URL parser and serializer for those two schemes,
-/// written out because the `url` crate is not in the iOS build: the source id
-/// hashes this string, so one byte that differs from desktop's is a second
-/// source row for the same link.
+/// `https://`, then `new URL(..)` with the fragment cleared, http(s) with a
+/// host only. The source id hashes this string, so one byte that differs
+/// from desktop's is a second source row for the same link.
 pub fn normalize_url(input: &str) -> Option<String> {
     let trimmed = js_trim(input);
     if utf16_len(trimmed) > MAX_URL {
@@ -41,141 +32,18 @@ pub fn normalize_url(input: &str) -> Option<String> {
         })
         .map(|prefix| format!("https://{}", &trimmed[prefix.len()..]))
         .unwrap_or_else(|| trimmed.to_owned());
-    // C0 controls and spaces go from both ends, tabs and newlines from anywhere.
-    let url: String = rewritten
-        .trim_matches(|c: char| c <= ' ')
-        .chars()
-        .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
-        .collect();
-    let (scheme, rest) = url.split_once(':')?;
-    let mut scheme_chars = scheme.chars();
-    if !scheme_chars.next().is_some_and(|c| c.is_ascii_alphabetic())
-        || !scheme_chars.all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
-    {
+    let mut url = Url::parse(&rewritten).ok()?;
+    if !matches!(url.scheme(), "https" | "http") || url.host_str().is_none_or(str::is_empty) {
         return None;
     }
-    let scheme = scheme.to_ascii_lowercase();
-    let default_port = match scheme.as_str() {
-        "https" => 443,
-        "http" => 80,
-        _ => return None,
-    };
-    // A special scheme skips every slash after the `:`; the fragment is cleared.
-    let rest = rest.trim_start_matches(['/', '\\']);
-    let rest = rest.split('#').next().unwrap_or(rest);
-    let (authority, tail) = rest.split_at(rest.find(['/', '\\', '?']).unwrap_or(rest.len()));
-    let (userinfo, host_port) = match authority.rsplit_once('@') {
-        Some((credentials, host_port)) => (serialize_userinfo(credentials), host_port),
-        None => (String::new(), authority),
-    };
-    let (host, port) = split_port(host_port);
-    if host.is_empty() {
-        return None;
-    }
-    let host = url_host::parse(host)?;
-    let port = port.map_or(Some(None), parse_port)?;
-    let port = port
-        .filter(|port| *port != default_port)
-        .map(|port| format!(":{port}"))
-        .unwrap_or_default();
-    let (path, query) = match tail.split_once('?') {
-        Some((path, query)) => (path, Some(query)),
-        None => (tail, None),
-    };
-    let mut out = format!("{scheme}://{userinfo}{host}{port}{}", resolve_path(path));
-    if let Some(query) = query {
-        out.push('?');
-        out.push_str(&percent_encode(query, SPECIAL_QUERY));
-    }
-    Some(out)
-}
-
-/// Everything before the last `@`: the username up to the first `:`, the
-/// password after it, `user:pass@` only when either is non-empty.
-fn serialize_userinfo(credentials: &str) -> String {
-    let (username, password) = credentials.split_once(':').unwrap_or((credentials, ""));
-    let (username, password) = (
-        percent_encode(username, USERINFO),
-        percent_encode(password, USERINFO),
-    );
-    match (username.is_empty(), password.is_empty()) {
-        (true, true) => String::new(),
-        (_, true) => format!("{username}@"),
-        _ => format!("{username}:{password}@"),
-    }
-}
-
-/// The port starts at the first `:` outside an IPv6 literal's brackets.
-fn split_port(host_port: &str) -> (&str, Option<&str>) {
-    let mut in_brackets = false;
-    for (at, byte) in host_port.bytes().enumerate() {
-        match byte {
-            b'[' => in_brackets = true,
-            b']' => in_brackets = false,
-            b':' if !in_brackets => return (&host_port[..at], Some(&host_port[at + 1..])),
-            _ => {}
-        }
-    }
-    (host_port, None)
-}
-
-/// `None` refuses the URL; `Some(None)` is an empty port, which is dropped.
-/// Leading zeros are fine (`:0443` is 443).
-fn parse_port(text: &str) -> Option<Option<u16>> {
-    if text.is_empty() {
-        return Some(None);
-    }
-    if !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let port = text.bytes().try_fold(0u32, |port, digit| {
-        let port = port * 10 + u32::from(digit - b'0');
-        (port <= u32::from(u16::MAX)).then_some(port)
-    })?;
-    u16::try_from(port).ok().map(Some)
-}
-
-/// The path state: `/` and `\` separate segments, `.` and `..` (also written
-/// `%2e`) resolve, and one at the end leaves an empty last segment.
-fn resolve_path(path: &str) -> String {
-    let body = path.strip_prefix(['/', '\\']).unwrap_or(path);
-    let pieces: Vec<&str> = body.split(['/', '\\']).collect();
-    let mut segments: Vec<String> = Vec::with_capacity(pieces.len());
-    for (index, piece) in pieces.iter().enumerate() {
-        let at_end = index + 1 == pieces.len();
-        let segment = percent_encode(piece, PATH);
-        let lower = segment.to_ascii_lowercase();
-        if matches!(lower.as_str(), ".." | ".%2e" | "%2e." | "%2e%2e") {
-            segments.pop();
-            if at_end {
-                segments.push(String::new());
-            }
-        } else if matches!(lower.as_str(), "." | "%2e") {
-            if at_end {
-                segments.push(String::new());
-            }
-        } else {
-            segments.push(segment);
-        }
-    }
-    segments
-        .iter()
-        .map(|segment| format!("/{segment}"))
-        .collect()
-}
-
-/// UTF-8 percent-encoding: C0 controls, bytes above `~` and the set's own
-/// bytes; an existing `%XX` stays.
-fn percent_encode(text: &str, set: &[u8]) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if !(0x20..=0x7E).contains(&byte) || set.contains(&byte) {
-            out.push_str(&format!("%{byte:02X}"));
-        } else {
-            out.push(char::from(byte));
-        }
-    }
-    out
+    url.set_fragment(None);
+    // `^` is in Node's path percent-encode set and not in the `url` crate's.
+    Some(format!(
+        "{}{}{}",
+        &url[..Position::BeforePath],
+        url[Position::BeforePath..Position::AfterPath].replace('^', "%5E"),
+        &url[Position::AfterPath..]
+    ))
 }
 
 /// `icsSourceIdForUrl`.
@@ -388,6 +256,14 @@ mod tests {
             ("https://xn--abc-.de/", None),
             ("https://xn--a.de/", None),
             ("https://a\u{200d}b.com/", None),
+            (
+                "https://\u{645}\u{62b}\u{627}\u{644}.com/",
+                Some("https://xn--mgbh0fb.com/"),
+            ),
+            (
+                "https://\u{13e3}\u{13b3}\u{13a9}.com/",
+                Some("https://xn--f9dt7l.com/"),
+            ),
             ("https://\u{301}a.com/", None),
         ];
         for (input, expected) in cases {
@@ -402,18 +278,5 @@ mod tests {
         assert_eq!(utf16_len(&at_cap), MAX_URL);
         assert!(normalize_url(&at_cap).is_some_and(|url| url.starts_with("https://xn--")));
         assert_eq!(normalize_url(&format!("{at_cap}a")), None);
-    }
-
-    /// Hosts desktop accepts that this parser refuses rather than guess: UTS 46
-    /// checks right-to-left labels against the Bidi rule and maps Cherokee by
-    /// case folding, and neither table is in this crate. Desktop's answers:
-    /// `xn--mgbh0fb.com` and `xn--f9dt7l.com`.
-    #[test]
-    fn hosts_without_a_sure_mapping_are_refused() {
-        assert_eq!(
-            normalize_url("https://\u{645}\u{62b}\u{627}\u{644}.com/"),
-            None
-        );
-        assert_eq!(normalize_url("https://\u{13e3}\u{13b3}\u{13a9}.com/"), None);
     }
 }
