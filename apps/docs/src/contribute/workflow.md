@@ -40,12 +40,15 @@ One **logical** change per commit. Use the atomic-commit skill (`/atomic-commit`
 - Body has **Summary** and **Test plan** as a checklist.
 - Push with `-u` on the first push to set upstream.
 
-Use `gh pr create` to keep formatting clean. PR CI enforces:
+Use `gh pr create` to keep formatting clean. On a pull request, these checks run:
 
-- Lint + typecheck CI gate
-- Tests (vitest) gate
-- IPC contract check gate
-- Visual review for renderer changes
+- `Static checks` (`desktop-tauri-ci.yml`): lint, typecheck, format and the repo script checks. The typecheck step also runs `ipc:check` for both desktop apps, through the Turbo cache.
+- `Renderer tests (1/3)` to `(3/3)` (`desktop-tauri-ci.yml`): the desktop-tauri Vitest suite in three shards, plus its script tests and the export-icon check.
+- The `Build` and `E2E` jobs (`desktop-tauri-ci.yml`), on the platforms described below.
+- `Desktop Tauri CI gate` (`desktop-tauri-ci.yml`): fails when any job above failed or was cancelled.
+- `React Doctor` (`react-doctor.yml`): scans the React code the pull request changes for correctness, performance, security and accessibility issues, and fails on errors. It skips diffs that only touch `apps/docs`, `apps/ios`, `crates` or `packages/swift`.
+
+No job reviews the UI visually. Check a renderer change in the running app yourself: start it as described in the Run section of [Desktop app (Tauri)](/contribute/desktop-tauri#run-it).
 
 The WebdriverIO end-to-end specs run in `desktop-tauri-ci.yml`. A pull request that can change the app runs the `linux-x64` jobs, plus `windows-x64` and `macos-arm64` when the diff can break them. The `full-ci` label, the merge queue and the scheduled run of `feat/tauri-v2` add other platforms. See [End-to-end tests](/contribute/testing#end-to-end-tests-webdriverio) and the Build section of [Desktop app (Tauri)](/contribute/desktop-tauri#build-it).
 

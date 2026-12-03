@@ -213,8 +213,7 @@
     "now": "now",
     "minutesShort": "{count}m",
     "hoursShort": "{count}h",
-    "daysShort": "{count}d",
-    "daysAgoShort": "{count}d ago"
+    "daysShort": "{count}d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Every day} other {Every # days}}",
