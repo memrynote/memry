@@ -18,6 +18,9 @@
 //! pulled meanwhile, whose folder the prune removes next or keeps for the files in it, would be
 //! undone and pushed back. That check and the create are one core transaction
 //! (`NotesWriter::record_found_folder`), and a pulled delete with no clock counts as well.
+//! User-visible cost, accepted by Kaan on 3 Dec: an empty folder made outside the app at a path
+//! whose delete this device holds gets no record and does not reach other devices; Electron
+//! records every found folder (`folder-config-effects.ts:38-43`).
 
 use std::collections::HashMap;
 use std::fs;

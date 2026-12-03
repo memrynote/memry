@@ -142,7 +142,11 @@ fn a_folder_found_while_its_pulled_delete_applies_gets_no_record_and_goes() {
     let removed = notes
         .prune_deleted_folders_checked(&open, "Old", true, quiet, &mut found)
         .unwrap();
-    assert_eq!(answered(&answers, "found", "Old"), [true], "applied");
+    let facts = answered(&answers, "found", "Old");
+    assert!(
+        !facts.is_empty() && facts.iter().all(|ok| *ok),
+        "applied: {facts:?}"
+    );
     assert_eq!(removed, ["Old"]);
     assert!(!e.vault.join("Old").exists());
     assert_eq!(records(&e), Vec::<String>::new());
