@@ -1,14 +1,22 @@
 //! Desktop notifications, one path for everything the app shows. macOS posts through
-//! `UNUserNotificationCenter` (`mac.rs`), Windows and Linux through the official plugin
-//! (`plugin.rs`). Both report a click by id, and [`init`] runs at boot, before anything can be
-//! shown, so every click is reported. Reminders are scheduled in process by Step 21 (#3538), which
+//! `UNUserNotificationCenter` (`mac.rs`), Windows through WinRT toasts (`win.rs`) and Linux
+//! through the official plugin (`plugin.rs`). Each reports a click by id, and [`init`] runs at
+//! boot, before anything can be shown, so every click is reported. Reminders are scheduled in process by Step 21 (#3538), which
 //! calls [`NotificationService::show`] at fire time; the core seam
 //! `memry_core::seams::notifications::Notifications` has no desktop implementation on purpose.
 
 #[cfg(target_os = "macos")]
 mod mac;
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 mod plugin;
+#[cfg(windows)]
+mod win;
+
+// Windows and Linux share one shape, so the code below names whichever one this build has.
+#[cfg(not(any(target_os = "macos", windows)))]
+use plugin as platform;
+#[cfg(windows)]
+use win as platform;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -87,8 +95,22 @@ fn init(app: &AppHandle<Wry>) -> Result<(), CommandError> {
     }
     #[cfg(not(target_os = "macos"))]
     {
-        plugin::init(app)
+        platform::init(app)
     }
+}
+
+/// Names this launch's notifications where the platform keeps them after the app quits
+/// (Notification Center, Action Center), so an earlier launch's notification with the same id is
+/// neither taken for this launch's nor withdrawn in its place.
+#[cfg(any(target_os = "macos", windows))]
+fn launch() -> &'static str {
+    static LAUNCH: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    LAUNCH.get_or_init(|| {
+        let millis = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        format!("memry-{millis}")
+    })
 }
 
 /// A click on notification `id`, `None` when the platform could not say which one.
@@ -160,14 +182,14 @@ impl NotificationService {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            plugin::permission(app)
+            platform::permission(app)
         }
     }
 
     /// Withdraws the notifications shown under `key`, delivered or still to come: a reminder
     /// dismissed, snoozed or deleted in the app (Electron's `removeDeliveredNotification`). On
     /// macOS it waits for a show in progress, so a banner posted under `key` just before is
-    /// withdrawn too. Windows cannot withdraw a delivered toast (`plugin::withdraw`).
+    /// withdrawn too.
     pub async fn withdraw(&self, app: &AppHandle<Wry>, key: &str) {
         #[cfg(target_os = "macos")]
         {
@@ -182,7 +204,7 @@ impl NotificationService {
         {
             let ids = self.live().forget(key);
             if !ids.is_empty() {
-                plugin::withdraw(app, ids);
+                platform::withdraw(app, ids);
             }
         }
     }
@@ -208,9 +230,9 @@ impl NotificationService {
         {
             let (id, replaced) = self.live().register(&request.key, request.route.into());
             if !replaced.is_empty() {
-                plugin::withdraw(app, replaced);
+                platform::withdraw(app, replaced);
             }
-            plugin::post(app, id, request.title, request.body, request.silent)
+            platform::post(app, id, request.title, request.body, request.silent)
         }
     }
 }
