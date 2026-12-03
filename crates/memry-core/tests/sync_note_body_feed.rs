@@ -14,12 +14,12 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use http_fakes::{FakeTransport, response};
-use memry_core::api::errors::StorageError;
+use http_fakes::{FakeTransport, RecordingSleeper, response};
+use memry_core::api::errors::{StorageError, TransportError};
 use memry_core::crdt::epoch::HeldBody;
 use memry_core::crdt::update_log::{self, Namespace};
 use memry_core::protocol::envelope::{EnvelopeError, RecordEnvelope, SyncOperation};
-use memry_core::protocol::http::{ClientIdentity, HttpClient};
+use memry_core::protocol::http::{ClientIdentity, HttpClient, Sleeper, TokioSleeper};
 use memry_core::protocol::types::Declaration;
 use memry_core::storage::{Db, open_data};
 use memry_core::sync::body_debt;
@@ -126,11 +126,16 @@ fn body_page(entries: Vec<Json>, deleted: &[&str], next_cursor: i64) -> String {
 }
 
 fn feed(db: &Db, transport: Arc<FakeTransport>) -> PullLoop {
+    feed_sleeping_on(db, transport, Arc::new(TokioSleeper))
+}
+
+fn feed_sleeping_on(db: &Db, transport: Arc<FakeTransport>, sleeper: Arc<dyn Sleeper>) -> PullLoop {
     let http = HttpClient::new(
         transport,
         "https://sync.example",
         ClientIdentity::new("ios", "1.2.3").expect("a valid identity"),
-    );
+    )
+    .with_sleeper(sleeper);
     PullLoop::new(
         Arc::new(http),
         db.clone(),
@@ -786,6 +791,59 @@ async fn after_a_429_the_page_sends_no_further_request_and_owes_the_rest() {
     assert!(!report.refused);
     assert_eq!(owed(&db), [NOTE_B, NOTE_C, NOTE_D]);
     assert_eq!(stored_cursor(&db).as_deref(), Some("13"));
+}
+
+/// #3517 drift item 6, §7.17.5: a ref GET is sent once, never through the
+/// retry ladder, and a request that gets no answer or a 5xx stops the page's
+/// requests as a `429` does (Electron `note-body-feed.ts:519-532`). A network
+/// drop then costs one GET per page instead of the whole ladder per entry, and
+/// every entry still needing a request owes its document.
+#[tokio::test]
+async fn a_ref_fetch_without_an_answer_or_with_a_5xx_is_sent_once_and_stops_the_page() {
+    let failures = [
+        (
+            "transport",
+            Err(TransportError::Failed {
+                what: "connection reset".to_owned(),
+            }),
+        ),
+        (
+            "5xx",
+            response(
+                503,
+                r#"{"error":{"code":"INTERNAL_ERROR","message":"down"}}"#,
+            ),
+        ),
+    ];
+    for (label, failure) in failures {
+        let db = scratch_db(label);
+        seed_cursor(&db, "10");
+        for doc in [NOTE_B, NOTE_C, NOTE_D] {
+            hold(&db, doc, "0");
+        }
+        let page = body_page(
+            vec![
+                update_entry(NOTE_B, 11, 1, None),
+                update_entry(NOTE_C, 12, 1, None),
+                snapshot_entry(NOTE_D, 13, "rev-d"),
+            ],
+            &[],
+            13,
+        );
+        let transport = FakeTransport::new(vec![response(200, &page), failure]);
+        let sleeper = RecordingSleeper::new();
+
+        let report = feed_sleeping_on(&db, transport.clone(), sleeper.clone())
+            .pull_page()
+            .await
+            .expect("the page");
+
+        assert_eq!(transport.call_count(), 2, "{label}: one fetch, then none");
+        assert!(sleeper.slept().is_empty(), "{label}: no retry wait");
+        assert!(!report.refused, "{label}");
+        assert_eq!(owed(&db), [NOTE_B, NOTE_C, NOTE_D], "{label}");
+        assert_eq!(stored_cursor(&db).as_deref(), Some("13"), "{label}");
+    }
 }
 
 /// #2297 review B-4, A-3/B-5: a document this device holds no body state for
