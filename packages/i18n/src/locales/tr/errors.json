@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": "Özellik değişiklikleri kaydedilemiyor çünkü .memry/properties.md okunamıyor. Bu dosyayı düzeltin ya da kaldırın, sonra yeniden deneyin.",
     "definitionsFileWriteFailed": ".memry/properties.md dosyasına yazılamadığı için özellik değişiklikleri kaydedilemiyor.",
     "noteChanged": "Bu notun özellikleri kaydedilirken not değişti. Tekrar dene.",
-    "noteNotPulled": "Bu notun metninin eşitlenmesi henüz bitmedi, bu yüzden özellikleri henüz değiştirilemez."
+    "noteNotPulled": "Bu notun metninin eşitlenmesi henüz bitmedi, bu yüzden özellikleri henüz değiştirilemez.",
+    "optionExists": "“{value}” bu özelliğin zaten bir seçeneği. Başka bir ad seçin.",
+    "optionRenameUnfinished": "{property} içinde “{from}” seçeneğinin “{to}” olarak yeniden adlandırılması {count, plural, one {# notu} other {# notu}} değiştirmedi. Bu notlarda hâlâ “{from}” var: elle ayarlayın."
   },
   "reminder": {
     "notFound": "Hatırlatıcı bulunamadı",
