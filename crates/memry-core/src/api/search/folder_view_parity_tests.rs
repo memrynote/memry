@@ -5,7 +5,7 @@
 //! both together. Sort, grouping and filters run in the renderer and are not compared.
 //!
 //! Electron's folder `total` counts the page, the offset and one more while `hasMore`
-//! (`folder-view-handlers.ts:358`); [`Search::folder_rows`] counts every row. A page with more
+//! (`folder-view-handlers.ts:434-435`); [`Search::folder_rows`] counts every row. A page with more
 //! after it compares everything but `total`.
 
 use std::path::PathBuf;
