@@ -217,12 +217,13 @@ describe('ColumnSelector', () => {
     await waitFor(() => expect(onFormulaAdd).toHaveBeenCalledWith('createdFormula', '1 + 2'))
 
     const formulaRow = screen.getByText('Score').closest('div')!
-    fireEvent.click(within(formulaRow).getAllByRole('button')[0])
+    // Icon-only row actions: the tooltip text is their accessible name.
+    fireEvent.click(within(formulaRow).getByRole('button', { name: 'edit' }))
     expect(screen.getByText('formula editor Score')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'save formula' }))
     await waitFor(() => expect(onFormulaEdit).toHaveBeenCalledWith('Score', 'priority * 2'))
 
-    fireEvent.click(within(formulaRow).getAllByRole('button')[1])
+    fireEvent.click(within(formulaRow).getByRole('button', { name: 'delete2' }))
     fireEvent.click(screen.getByRole('button', { name: 'delete' }))
 
     await waitFor(() => expect(onFormulaDelete).toHaveBeenCalledWith('Score'))

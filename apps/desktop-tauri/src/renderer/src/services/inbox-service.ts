@@ -61,7 +61,6 @@ import {
 } from './inbox-capture-view'
 import { toFilingHistory, toJobs, toListResponse, toPattern, toStats } from './inbox-query-view'
 import { subscribeToEvent } from './tauri-event'
-import { createWindowApiForwarder } from './window-api-forwarder'
 
 export type {
   BulkArchiveInput,
@@ -160,7 +159,7 @@ function toFileResponse(view: FileResponseView): FileResponse {
 }
 
 /**
- * The names that run over Rust commands. Transcription (Step 24, #3541): dictation and a voice
+ * Electron's inbox client over Rust commands. Transcription (Step 24, #3541): dictation and a voice
  * memo capture send the recording as a raw body, a retry resolves once the memo is transcribed
  * again. Bulk file,
  * archive, tag and snooze (Step 27): each answers Electron's `BulkResponse`. Link capture,
@@ -173,10 +172,10 @@ function toFileResponse(view: FileResponseView): FileResponse {
  * dates as `Date`, each optional input sent as `options ?? {}`. Text capture, get, list, update,
  * archive, tags, viewed, filing and the undo calls (Step 27, #3541): Electron's
  * `inbox-crud-handlers.ts`, `inbox-query-handlers.ts` and `inbox-handlers.ts` answers. A pasted or
- * dropped file capture (#6143) sends the file as a raw body, as a voice memo does. Only
- * `linkToNote`, which has no Rust command, still reaches `window.api.inbox`.
+ * dropped file capture (#6143) sends the file as a raw body, as a voice memo does. `linkToNote`
+ * is left out: no renderer calls it and no Rust command serves it.
  */
-const ported = {
+export const inboxService: Omit<InboxClientAPI, 'linkToNote'> = {
   captureText: async (input: CaptureTextInput): Promise<CaptureResponse> =>
     toCaptureResponse(await commands.inboxCaptureText(input)),
   get: async (id: string): Promise<InboxItem | null> => {
@@ -268,11 +267,6 @@ const ported = {
   getJobs: async (options?: GetJobsInput): Promise<JobsResponse> =>
     toJobs(await commands.inboxGetJobs(options ?? {}))
 }
-
-export const inboxService: InboxClientAPI = createWindowApiForwarder<
-  InboxClientAPI,
-  keyof typeof ported
->(() => window.api.inbox, ported)
 
 export function onInboxCaptured(callback: (event: InboxCapturedEvent) => void): () => void {
   return subscribeToEvent(events.inboxCapturedEvent, callback)

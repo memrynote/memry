@@ -721,6 +721,7 @@ function FormulaItem({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6"
+                    aria-label={tPhaseF('phaseF.componentsFolderViewColumnSelector.edit')}
                     onClick={(e) => {
                       e.stopPropagation()
                       onEdit()
@@ -743,6 +744,7 @@ function FormulaItem({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6 text-destructive hover:text-destructive"
+                    aria-label={tPhaseF('phaseF.componentsFolderViewColumnSelector.delete2')}
                     onClick={(e) => {
                       e.stopPropagation()
                       onDelete()

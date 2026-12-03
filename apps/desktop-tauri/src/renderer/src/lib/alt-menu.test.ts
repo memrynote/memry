@@ -1,6 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { renderHook } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { watchAltMenu, type AltMenuHost } from './alt-menu'
+import { commands } from '../../../generated/bindings'
+import { useAltMenuToggle, watchAltMenu, type AltMenuHost } from './alt-menu'
 
 function host() {
   const listeners = new Map<string, EventListener>()
@@ -59,6 +61,32 @@ describe('watchAltMenu', () => {
     expect(hide).toHaveBeenCalledTimes(1)
   })
 
+  it('opens the docs on a bare F1, once per press, and cancels the key', () => {
+    const { target, listeners } = host()
+    const openDocs = vi.fn()
+    watchAltMenu(target, { toggle: vi.fn(), hide: vi.fn(), openDocs })
+    const press = (init: KeyboardEventInit): KeyboardEvent => {
+      const event = new KeyboardEvent('keydown', { cancelable: true, ...init })
+      listeners.get('keydown')?.(event)
+      return event
+    }
+    expect(press({ key: 'F1' }).defaultPrevented).toBe(true)
+    press({ key: 'F1', repeat: true })
+    press({ key: 'F1', ctrlKey: true })
+    press({ key: 'F1', shiftKey: true })
+    press({ key: 'F1', altKey: true })
+    press({ key: 'F1', metaKey: true })
+    expect(openDocs).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves F1 alone without an openDocs report', () => {
+    const { target, listeners } = host()
+    watchAltMenu(target, { toggle: vi.fn(), hide: vi.fn() })
+    const event = new KeyboardEvent('keydown', { key: 'F1', cancelable: true })
+    listeners.get('keydown')?.(event)
+    expect(event.defaultPrevented).toBe(false)
+  })
+
   it('removes its listeners', () => {
     const { target, listeners } = host()
     const stop = watchAltMenu(target, {
@@ -68,5 +96,30 @@ describe('watchAltMenu', () => {
     expect(listeners.size).toBe(4)
     stop()
     expect(listeners.size).toBe(0)
+  })
+})
+
+describe('useAltMenuToggle', () => {
+  afterEach(() => {
+    document.documentElement.removeAttribute('data-platform')
+    vi.restoreAllMocks()
+  })
+
+  const pressF1 = (platform: string): void => {
+    document.documentElement.setAttribute('data-platform', platform)
+    vi.spyOn(commands, 'shellOpenLink').mockResolvedValue(null)
+    const { unmount } = renderHook(() => useAltMenuToggle())
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F1', cancelable: true }))
+    unmount()
+  }
+
+  it('opens the docs in the browser on F1 on Windows', () => {
+    pressF1('win32')
+    expect(commands.shellOpenLink).toHaveBeenCalledWith('https://docs.memrynote.com')
+  })
+
+  it('does not take F1 on Linux, where the menu is attached to the window', () => {
+    pressF1('linux')
+    expect(commands.shellOpenLink).not.toHaveBeenCalled()
   })
 })
