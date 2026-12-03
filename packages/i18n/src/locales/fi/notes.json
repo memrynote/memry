@@ -983,6 +983,7 @@
     "zoomOut": "Loitonna",
     "resize": "Muuta kansikuvan kokoa vetämällä",
     "credit": "Kuva: {name} (Unsplash)",
+    "creditOtherSource": "Kuva: {name}",
     "focusFailed": "Kansikuvan sijainnin tallentaminen epäonnistui",
     "picker": {
       "title": "Muistiinpanon kansikuva",

@@ -983,6 +983,7 @@
     "zoomOut": "Zooma ut",
     "resize": "Dra för att ändra storlek på omslaget",
     "credit": "Foto av {name} på Unsplash",
+    "creditOtherSource": "Foto av {name}",
     "focusFailed": "Det gick inte att spara omslagets position",
     "picker": {
       "title": "Anteckningsomslag",

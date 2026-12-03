@@ -983,6 +983,7 @@
     "zoomOut": "Kicsinyítés",
     "resize": "Húzással átméretezheti a borítót",
     "credit": "Fotó: {name} az Unsplash oldalon",
+    "creditOtherSource": "Fotó: {name}",
     "focusFailed": "Nem sikerült menteni a borítókép pozícióját",
     "picker": {
       "title": "Jegyzet borítóképe",

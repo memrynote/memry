@@ -983,6 +983,7 @@
     "zoomOut": "ซูมออก",
     "resize": "ลากเพื่อปรับขนาดภาพปก",
     "credit": "ภาพโดย {name} จาก Unsplash",
+    "creditOtherSource": "ภาพโดย {name}",
     "focusFailed": "บันทึกตำแหน่งภาพหน้าปกไม่สำเร็จ",
     "picker": {
       "title": "ภาพหน้าปกโน้ต",

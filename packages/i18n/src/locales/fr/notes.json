@@ -983,6 +983,7 @@
     "zoomOut": "Zoom arrière",
     "resize": "Faites glisser pour redimensionner la couverture",
     "credit": "Photo de {name} sur Unsplash",
+    "creditOtherSource": "Photo de {name}",
     "focusFailed": "Impossible d'enregistrer la position de la couverture",
     "picker": {
       "title": "Couverture de la note",
