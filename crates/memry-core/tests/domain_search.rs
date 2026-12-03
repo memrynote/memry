@@ -558,9 +558,11 @@ fn tasks_rank_in_their_own_corpus() {
     assert_eq!(ids(&notes(&data, &index, "ferry")), vec!["n1"]);
 }
 
-/// Desktop's `truncateQuery` (`search.ts:554`). 300 `NOT`s build an expression
-/// deeper than FTS5 accepts, and a word past the cap narrows neither the index
-/// hits nor the fuzzy title fallback (`lpha` finds `alpha` only by title).
+/// Desktop's `truncateQuery` (`search.ts:554`): 300 `NOT`s build an expression
+/// deeper than FTS5 accepts, and a word past the cap does not narrow the index
+/// hits. The last case is a departure: desktop's fuzzy title fallback reads the
+/// uncut text (`search.ts:605`), so its `zebra` would drop `alpha`; here the
+/// fallback gets the cut text too (`lpha` finds `alpha` only by title).
 #[test]
 fn a_query_past_five_hundred_units_searches_its_first_five_hundred() {
     let (data, index) = databases();

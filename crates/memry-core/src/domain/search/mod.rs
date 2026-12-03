@@ -200,9 +200,14 @@ pub struct Groups {
 }
 
 /// Searches every type `filter` wants, at most `limit` hits per group, as
-/// desktop's `searchAll` does. Like it, this reads only the text's first 500
-/// UTF-16 units (`query::truncated`), so the fuzzy and alias fallbacks see
-/// the text the index query saw.
+/// desktop's `searchAll` does. The text is cut once to its first 500 UTF-16
+/// units (`query::truncated`), the cut desktop makes before the index query
+/// and the alias leg (`search.ts:554,632,644`).
+///
+/// Departure: desktop hands the fuzzy title fallback the uncut text
+/// (`search.ts:605`), so a huge paste costs fuzzy work per title for every
+/// word in it. Here the fallback gets the cut text too, and words past unit
+/// 500 no longer narrow which titles it matches.
 ///
 /// `data` is consulted for every hit, so a tombstone applied since the last
 /// [`reindex`] cannot surface: the index is allowed to be stale, the answer is
