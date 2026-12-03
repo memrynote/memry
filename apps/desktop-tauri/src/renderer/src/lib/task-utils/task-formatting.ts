@@ -1,5 +1,11 @@
 import { getI18n } from 'react-i18next'
-import { startOfDay, addDays, isSameDay, isBefore, differenceInDays } from './task-date-utils'
+import {
+  startOfDay,
+  addDays,
+  isSameDay,
+  isBefore,
+  differenceInCalendarDays
+} from './task-date-utils'
 import { getActiveLocale } from '@/lib/active-locale'
 import { formatTimeString } from '@/lib/time-format'
 import type { ClockFormat } from '@/lib/time-format'
@@ -17,7 +23,7 @@ export const getDaysOverdue = (dueDate: Date | null): number => {
   const today = startOfDay(new Date())
   const taskDate = startOfDay(dueDate)
   if (!isBefore(taskDate, today)) return 0
-  return differenceInDays(today, taskDate)
+  return differenceInCalendarDays(today, taskDate)
 }
 
 export const getOverdueTier = (daysOverdue: number): OverdueTier => {
@@ -60,7 +66,7 @@ export const formatDayName = (date: Date): string => {
 
 export const formatOverdueRelative = (dueDate: Date): string => {
   const t = getI18n().getFixedT(null, 'common')
-  const days = differenceInDays(startOfDay(new Date()), startOfDay(dueDate))
+  const days = differenceInCalendarDays(startOfDay(new Date()), startOfDay(dueDate))
   if (days <= 0) return t('dateRelative.today')
   return t('dateRelative.daysLate', { count: days })
 }
@@ -96,7 +102,7 @@ export const formatRelativeDateHint = (
   if (!date || options.isCompleted) return null
 
   const t = getI18n().getFixedT(null, 'common')
-  const days = differenceInDays(startOfDay(date), startOfDay(options.now ?? new Date()))
+  const days = differenceInCalendarDays(date, options.now ?? new Date())
 
   if (days === 0) return { label: t('dateRelative.today'), tone: 'neutral' }
   if (days === 1) return { label: t('dateRelative.tomorrow'), tone: 'neutral' }

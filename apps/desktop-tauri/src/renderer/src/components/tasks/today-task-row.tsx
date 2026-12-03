@@ -1,5 +1,5 @@
 import { cn } from '@/lib/utils'
-import { formatTime, differenceInDays, startOfDay } from '@/lib/task-utils'
+import { formatTime, differenceInCalendarDays, startOfDay } from '@/lib/task-utils'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import {
   TaskCheckbox,
@@ -66,7 +66,7 @@ export const TodayTaskRow = ({
   const daysOverdue =
     isOverdue && task.dueDate
       ? // oxlint-disable-next-line react/purity -- 'now' must stay current across midnight; a mount-time snapshot would go stale
-        differenceInDays(startOfDay(new Date()), startOfDay(task.dueDate))
+        differenceInCalendarDays(startOfDay(new Date()), startOfDay(task.dueDate))
       : 0
 
   const handleRowClick = (): void => {
