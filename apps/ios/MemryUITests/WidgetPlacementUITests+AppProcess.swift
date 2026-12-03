@@ -8,7 +8,7 @@ import XCTest
 // container, which the runner reaches through the host's file system.
 extension WidgetPlacementUITests {
     func testTasksCheckboxInApp() throws {
-        let group = try XCTUnwrap(appGroupWidgets(), "no app group container for group.com.memrynote.app")
+        let group = try appGroupWidgets()
         let title = "Fixture water plants"
         board.clearHomeScreen()
         let tile = board.add("Tasks", family: "Large")
@@ -52,7 +52,7 @@ extension WidgetPlacementUITests {
     /// applies the tap, and the Tasks page shows it when the app comes back,
     /// with no relaunch.
     func testTasksCheckboxInAppBackground() throws {
-        let group = try XCTUnwrap(appGroupWidgets(), "no app group container for group.com.memrynote.app")
+        let group = try appGroupWidgets()
         let title = "Fixture urgent call"
         board.clearHomeScreen()
         let tile = board.add("Tasks", family: "Large")
@@ -94,19 +94,6 @@ extension WidgetPlacementUITests {
         )
         attachScreen("tasks-large-inapp-background-app")
         app.terminate()
-    }
-
-    /// `<group>/widgets` in this simulator's data folder, found by the group
-    /// id in each shared container's metadata.
-    private func appGroupWidgets() -> URL? {
-        let home = NSHomeDirectory()
-        guard let range = home.range(of: "/data/Containers/") else { return nil }
-        let groups = URL(fileURLWithPath: String(home[..<range.lowerBound]) + "/data/Containers/Shared/AppGroup")
-        let folders = (try? FileManager.default.contentsOfDirectory(at: groups, includingPropertiesForKeys: nil)) ?? []
-        return folders.first { folder in
-            let meta = folder.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
-            return NSDictionary(contentsOf: meta)?["MCMMetadataIdentifier"] as? String == "group.com.memrynote.app"
-        }?.appendingPathComponent("widgets")
     }
 
     private func outboxNames(_ group: URL) -> [String] {

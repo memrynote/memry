@@ -983,6 +983,7 @@
     "zoomOut": "Diminuir zoom",
     "resize": "Arraste para redimensionar a capa",
     "credit": "Foto de {name} no Unsplash",
+    "creditOtherSource": "Foto de {name}",
     "focusFailed": "Não foi possível salvar a posição da capa",
     "picker": {
       "title": "Capa da nota",

@@ -983,6 +983,7 @@
     "zoomOut": "Mag-zoom out",
     "resize": "I-drag para baguhin ang laki ng cover",
     "credit": "Larawan ni {name} sa Unsplash",
+    "creditOtherSource": "Larawan ni {name}",
     "focusFailed": "Hindi ma-save ang posisyon ng cover",
     "picker": {
       "title": "Cover ng tala",

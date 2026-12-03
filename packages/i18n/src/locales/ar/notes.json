@@ -983,6 +983,7 @@
     "zoomOut": "تصغير",
     "resize": "اسحب لتغيير حجم الغلاف",
     "credit": "تصوير {name} على Unsplash",
+    "creditOtherSource": "تصوير {name}",
     "focusFailed": "تعذّر حفظ موضع صورة الغلاف",
     "picker": {
       "title": "غلاف الملاحظة",

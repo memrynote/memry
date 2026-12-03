@@ -983,6 +983,7 @@
     "zoomOut": "Zum keluar",
     "resize": "Seret untuk mengubah saiz kulit",
     "credit": "Foto oleh {name} di Unsplash",
+    "creditOtherSource": "Foto oleh {name}",
     "focusFailed": "Tidak dapat menyimpan kedudukan kulit",
     "picker": {
       "title": "Kulit nota",

@@ -983,6 +983,7 @@
     "zoomOut": "縮小",
     "resize": "ドラッグしてカバーをリサイズ",
     "credit": "{name} さんによる写真（Unsplash）",
+    "creditOtherSource": "{name} さんによる写真",
     "focusFailed": "カバー画像の位置を保存できませんでした",
     "picker": {
       "title": "ノートのカバー画像",

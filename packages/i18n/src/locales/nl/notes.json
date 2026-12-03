@@ -983,6 +983,7 @@
     "zoomOut": "Uitzoomen",
     "resize": "Sleep om het formaat van de omslag te wijzigen",
     "credit": "Foto van {name} op Unsplash",
+    "creditOtherSource": "Foto van {name}",
     "focusFailed": "Kan de omslagpositie niet opslaan",
     "picker": {
       "title": "Notitieomslag",
