@@ -305,6 +305,18 @@ fn basename(path: &str) -> String {
         .to_owned()
 }
 
+/// The `{6-char nanoid}-` prefix desktop's `generateUniqueFilename` puts on
+/// every stored file, matching desktop's `STORED_PREFIX_RE` (`^[0-9a-z]{6}-`).
+fn stored_prefix(name: &str) -> Option<&str> {
+    let prefix = name.get(..7)?;
+    let (id, dash) = prefix.split_at(6);
+    (dash == "-"
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()))
+    .then_some(prefix)
+}
+
 /// Whether a url names something outside the vault.
 ///
 /// The same three shapes desktop refuses: a scheme, a leading `/`, a leading
@@ -336,6 +348,14 @@ fn is_remote(url: &str) -> bool {
 ///
 /// Scoped to **this note's** references, which is why two notes both holding a
 /// `screenshot.png` never collide: each has its own directory.
+///
+/// **A file renamed on desktop binds by its stored prefix (#6671).** Desktop's
+/// rename keeps the `{6-char nanoid}-` prefix every stored file carries,
+/// rewrites the block url, and re-uploads nothing, so the manifest keeps the
+/// upload name. When no row matches the basename, the block binds to the one
+/// row of this note whose manifest basename shares that prefix, the "exactly
+/// one" rule of desktop's `planAttachmentRenames`. Two such rows are
+/// `Ambiguous`, none is `Unknown`.
 pub fn resolve_for_block(
     conn: &Connection,
     note_id: &str,
@@ -351,15 +371,23 @@ pub fn resolve_for_block(
     }
 
     let wanted = basename(&percent_decode(url));
-    let matches: Vec<CachedAttachment> = for_note(conn, note_id)?
-        .into_iter()
-        .filter(|row| {
-            row.filename
-                .as_deref()
-                .map(|name| basename(name) == wanted)
-                .unwrap_or(false)
-        })
-        .collect();
+    let rows = for_note(conn, note_id)?;
+    let named = |matches: &dyn Fn(&str) -> bool| -> Vec<CachedAttachment> {
+        rows.iter()
+            .filter(|row| {
+                row.filename
+                    .as_deref()
+                    .is_some_and(|n| matches(&basename(n)))
+            })
+            .cloned()
+            .collect()
+    };
+    let mut matches = named(&|name| name == wanted);
+    if matches.is_empty()
+        && let Some(prefix) = stored_prefix(&wanted)
+    {
+        matches = named(&|name| name.starts_with(prefix));
+    }
 
     Ok(match matches.len() {
         0 => BlockAttachment::Unknown,

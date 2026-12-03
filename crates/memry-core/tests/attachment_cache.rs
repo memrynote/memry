@@ -401,6 +401,91 @@ fn an_ambiguous_basename_is_refused_rather_than_guessed() {
     .expect("the refusal");
 }
 
+/// #6671: desktop's rename keeps the `{6-char nanoid}-` prefix, changes the
+/// rest of the file name and the block url, and re-uploads nothing, so the
+/// manifest keeps the upload name. The block still binds through the prefix.
+#[test]
+fn a_block_renamed_on_desktop_binds_by_its_stored_prefix() {
+    let db = vault("renamed");
+    db.call_blocking(|conn: &mut Connection| {
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
+        attachments::put_manifest(conn, "att-2", "{}", 10, "zzz999-photo.png", "image/png")?;
+        attachment_refs::merge_note_references(
+            conn,
+            "note-1",
+            Some(&["att-1".to_owned(), "att-2".to_owned()]),
+        )?;
+
+        for (url, expected) in [
+            ("attachments/note-1/abc123-new.pdf", "att-1"),
+            (
+                "../attachments/note-1/abc123-Grandma's%20cookbook.pdf",
+                "att-1",
+            ),
+            ("attachments/note-1/zzz999-renamed.png", "att-2"),
+        ] {
+            match attachments::resolve_for_block(conn, "note-1", url)? {
+                attachments::BlockAttachment::Bound { attachment } => {
+                    assert_eq!(attachment.attachment_id, expected, "{url}");
+                }
+                other => panic!("{url}: expected a binding, got {other:?}"),
+            }
+        }
+        Ok(())
+    })
+    .expect("the renamed bindings");
+}
+
+/// The prefix fallback follows desktop's `planAttachmentRenames`: exactly one
+/// candidate or nothing. Two rows sharing the prefix are refused, a name
+/// without the prefix shape never falls back, and another note's row with the
+/// prefix never binds.
+#[test]
+fn the_stored_prefix_binds_only_a_single_row_of_this_note() {
+    let db = vault("renamed-refused");
+    db.call_blocking(|conn: &mut Connection| {
+        attachments::put_manifest(conn, "att-a", "{}", 10, "abc123-one.pdf", "application/pdf")?;
+        attachments::put_manifest(conn, "att-b", "{}", 10, "abc123-two.pdf", "application/pdf")?;
+        attachments::put_manifest(conn, "att-c", "{}", 10, "Report old.pdf", "application/pdf")?;
+        attachments::put_manifest(
+            conn,
+            "att-d",
+            "{}",
+            10,
+            "qqq111-other.pdf",
+            "application/pdf",
+        )?;
+        attachment_refs::merge_note_references(
+            conn,
+            "note-1",
+            Some(&["att-a".to_owned(), "att-b".to_owned(), "att-c".to_owned()]),
+        )?;
+        attachment_refs::merge_note_references(conn, "note-2", Some(&["att-d".to_owned()]))?;
+
+        match attachments::resolve_for_block(conn, "note-1", "attachments/note-1/abc123-new.pdf")? {
+            attachments::BlockAttachment::Ambiguous { basename } => {
+                assert_eq!(basename, "abc123-new.pdf");
+            }
+            other => panic!("a shared prefix must be refused, got {other:?}"),
+        }
+        for url in [
+            "attachments/note-1/qqq111-renamed.pdf",
+            "attachments/note-1/Report%20new.pdf",
+            "attachments/note-1/ABC123-new.pdf",
+        ] {
+            assert!(
+                matches!(
+                    attachments::resolve_for_block(conn, "note-1", url)?,
+                    attachments::BlockAttachment::Unknown
+                ),
+                "{url} must stay unknown"
+            );
+        }
+        Ok(())
+    })
+    .expect("the refusals");
+}
+
 /// A remote image is ordinary content, not a failed download. Desktop refuses
 /// to resolve these against the vault for the same reason.
 #[test]
