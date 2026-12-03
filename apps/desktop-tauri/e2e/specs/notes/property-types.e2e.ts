@@ -179,7 +179,6 @@ async function recordFocus(page: Page): Promise<void> {
 }
 
 async function typeNewOption(page: Page, option: string): Promise<void> {
-  await recordFocus(page)
   await page.getByRole('button', { name: 'New option' }).click()
   const optionInput = page.getByRole('textbox', { name: 'Option name' })
   try {
@@ -229,6 +228,7 @@ async function setEveryType(page: Page, file: string): Promise<void> {
   await url.press('Enter')
   await waitForValue(file, 'URL', (value) => value === URL_VALUE)
 
+  await recordFocus(page)
   await addProperty(page, 'Multiselect')
   await waitForValue(file, 'Multiselect', (value) => Array.isArray(value) && value.length === 0)
   for (const [index, option] of ['alpha', 'beta'].entries()) {
@@ -240,6 +240,10 @@ async function setEveryType(page: Page, file: string): Promise<void> {
     )
   }
   await page.keyboard.press('Escape')
+  const fx = await page.evaluate(
+    () => (window as unknown as { __fx?: string[] }).__fx?.join('\n') ?? 'no trace'
+  )
+  console.log(`FIX6751 TRACE (ok):\n${fx}`)
   await waitForValue(file, 'Multiselect', (value) => Array.isArray(value) && value.length === 2)
 }
 
