@@ -223,10 +223,13 @@ final class AppLinkUITests: XCTestCase {
         // title shows), the app in the background, then the widget's link.
         // A short or empty day bounces back and never collapses its title,
         // which is the hang's precondition: skip then, a pass proves nothing.
-        let page = element("journal.day.page.\(today())")
-        let collapsedTitle = app.navigationBars.staticTexts[inlineTitle(today())].firstMatch
+        // `journal.day` also tags small buttons; the scroll view is the collection view.
+        let scroller = app.collectionViews["journal.day"].firstMatch
+        // `.toolbarTitleMenu` makes the collapsed title a button, so match by label whatever the type.
+        let collapsedTitle = app.navigationBars.descendants(matching: .any)
+            .matching(NSPredicate(format: "label == %@", inlineTitle(today()))).firstMatch
         for _ in 0..<3 where !collapsedTitle.exists {
-            page.swipeUp()
+            scroller.swipeUp()
             _ = collapsedTitle.waitForExistence(timeout: 3)
         }
         try XCTSkipUnless(
