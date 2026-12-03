@@ -134,8 +134,9 @@ struct VaultListView: View {
                     RemovedVaultNotice(export: removed, dismiss: model.dismissRemovedVaultNotice)
                 }
                 switch model.phase {
-                case .loading:
-                    working("Looking for your vaults")
+                case .loading, .opening:
+                    // Drawn by `workingNotice`, centred over the whole screen.
+                    EmptyView()
                 case let .choosing(summaries):
                     header(
                         "Choose a vault",
@@ -160,8 +161,6 @@ struct VaultListView: View {
                     header("Your vaults could not be loaded", nil)
                     ErrorNotice(error: error, code: nil)
                     retry("Try again")
-                case let .opening(summary):
-                    working("Opening \(VaultLabel(summary).text)")
                 case let .opened(summary):
                     OpenedVaultNotice(label: VaultLabel(summary))
                     if model.isSwitchable {
@@ -179,8 +178,27 @@ struct VaultListView: View {
             .padding(.vertical, Tokens.Space.screenBlock)
         }
         .background(Tokens.Canvas.background.color)
+        // A screen with nothing else on it centres its wait in the window, as
+        // `LaunchView` does, instead of hanging it from the top. It is an
+        // overlay so the scroll view, the column and the padding are the same
+        // in every phase: the list or the error that replaces it lays out
+        // where it always did, and nothing is measured, so the spinner is at
+        // the centre on the first frame (#6680).
+        .overlay { workingNotice }
         .calmAnimation(.normal, value: model.phase)
         .task { await model.load() }
+    }
+
+    @ViewBuilder
+    private var workingNotice: some View {
+        switch model.phase {
+        case .loading:
+            working("Looking for your vaults")
+        case let .opening(summary):
+            working("Opening \(VaultLabel(summary).text)")
+        default:
+            EmptyView()
+        }
     }
 
     private func header(_ title: String, _ detail: String?) -> some View {
@@ -208,7 +226,9 @@ struct VaultListView: View {
             .progressViewStyle(.circular)
             .font(Tokens.Typography.supporting.font)
             .tint(Tokens.Text.secondary.color)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, Tokens.Space.screenInline)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func retry(_ title: String) -> some View {
