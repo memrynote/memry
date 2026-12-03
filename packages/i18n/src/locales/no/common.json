@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, one {Forfalt for # dag siden} other {Forfalt for # dager siden}}",
     "daysLate": "{count, plural, one {#d forsinket} other {#d forsinket}}",
     "inDays": "{count, plural, one {om # dag} other {om # dager}}",
-    "inWeeks": "{count, plural, one {om # uke} other {om # uker}}"
+    "inWeeks": "{count, plural, one {om # uke} other {om # uker}}",
+    "now": "nå",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} t",
+    "daysShort": "{count} d",
+    "daysAgoShort": "for {count} d siden"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Hver dag} other {Hver #. dag}}",

@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, one {kasni # dan} few {kasni # dana} other {kasni # dana}}",
     "daysLate": "{count, plural, one {kasni #d} few {kasni #d} other {kasni #d}}",
     "inDays": "{count, plural, one {za # dan} few {za # dana} other {za # dana}}",
-    "inWeeks": "{count, plural, one {za # tjedan} few {za # tjedna} other {za # tjedana}}"
+    "inWeeks": "{count, plural, one {za # tjedan} few {za # tjedna} other {za # tjedana}}",
+    "now": "sada",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} d",
+    "daysAgoShort": "prije {count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Svaki dan} one {Svaki # dan} few {Svaka # dana} other {Svakih # dana}}",

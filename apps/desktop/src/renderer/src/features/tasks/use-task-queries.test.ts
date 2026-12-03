@@ -50,3 +50,25 @@ describe('dbTaskToUiTask start date', () => {
     expect(dbTaskToUiTask(baseDbTask).startDate).toBeNull()
   })
 })
+
+describe('dbTaskToUiTask repeat end date', () => {
+  const withEnd = (endDate: string) =>
+    dbTaskToUiTask({
+      ...baseDbTask,
+      repeatConfig: {
+        frequency: 'daily',
+        interval: 1,
+        endType: 'date',
+        endDate,
+        completedCount: 0,
+        createdAt: '2026-01-01T00:00:00.000Z'
+      }
+    }).repeatConfig?.endDate
+
+  it('loads a date-only end date at local midnight of that day', () => {
+    expect(withEnd('2026-03-11')).toEqual(new Date(2026, 2, 11))
+  })
+  it('keeps the instant of an end date with a time part', () => {
+    expect(withEnd('2026-03-11T15:00:00.000Z')).toEqual(new Date('2026-03-11T15:00:00.000Z'))
+  })
+})

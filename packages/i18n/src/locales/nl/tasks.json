@@ -452,7 +452,10 @@
       "removeDate": "Datum verwijderen",
       "clearTime": "Tijd wissen",
       "addTime": "Tijd toevoegen",
-      "time": "Tijd"
+      "time": "Tijd",
+      "today": "Vandaag",
+      "tomorrow": "Morgen",
+      "nextWeek": "Volgende week"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Project verwijderen: \"",

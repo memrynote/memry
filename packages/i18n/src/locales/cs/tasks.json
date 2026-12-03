@@ -452,7 +452,10 @@
       "removeDate": "Odebrat datum",
       "clearTime": "Vymazat čas",
       "addTime": "Přidat čas",
-      "time": "Čas"
+      "time": "Čas",
+      "today": "Dnes",
+      "tomorrow": "Zítra",
+      "nextWeek": "Příští týden"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Smazat projekt \"",

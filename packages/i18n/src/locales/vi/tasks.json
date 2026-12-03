@@ -452,7 +452,10 @@
       "removeDate": "Gỡ ngày",
       "clearTime": "Xóa giờ",
       "addTime": "Thêm giờ",
-      "time": "Giờ"
+      "time": "Giờ",
+      "today": "Hôm nay",
+      "tomorrow": "Ngày mai",
+      "nextWeek": "Tuần tới"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Xóa \"",

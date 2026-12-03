@@ -87,6 +87,8 @@ mod attachment_delete_records;
 mod attachment_download;
 #[path = "attachment_holds.rs"]
 mod attachment_holds;
+#[path = "attachment_manifest_id.rs"]
+mod attachment_manifest_id;
 #[path = "attachment_manifest_vectors.rs"]
 mod attachment_manifest_vectors;
 #[path = "attachment_plan.rs"]
@@ -131,6 +133,8 @@ mod body_edit_split;
 mod body_tags_reindex;
 #[path = "body_write_handles.rs"]
 mod body_write_handles;
+#[path = "calendar_caldav_merge_export.rs"]
+mod calendar_caldav_merge_export;
 #[path = "calendar_cursor_device_local.rs"]
 mod calendar_cursor_device_local;
 #[path = "calendar_desktop_reads.rs"]
@@ -259,6 +263,8 @@ mod domain_note_positions;
 mod domain_note_tasks;
 #[path = "domain_notes.rs"]
 mod domain_notes;
+#[path = "domain_notes_delete_project_links.rs"]
+mod domain_notes_delete_project_links;
 #[path = "domain_project_note_property.rs"]
 mod domain_project_note_property;
 #[path = "domain_projects.rs"]
@@ -277,6 +283,8 @@ mod domain_reminders_fire;
 mod domain_reminders_fire_sync;
 #[path = "domain_reminders_list.rs"]
 mod domain_reminders_list;
+#[path = "domain_reminders_note_dates.rs"]
+mod domain_reminders_note_dates;
 #[path = "domain_reminders_readers.rs"]
 mod domain_reminders_readers;
 #[path = "domain_reminders_task.rs"]
@@ -439,6 +447,8 @@ mod link_reads_load;
 mod link_rewrite_file;
 #[path = "link_rewrite_text.rs"]
 mod link_rewrite_text;
+#[path = "linking_approver.rs"]
+mod linking_approver;
 #[path = "linking_vectors.rs"]
 mod linking_vectors;
 #[path = "local_device_writers.rs"]

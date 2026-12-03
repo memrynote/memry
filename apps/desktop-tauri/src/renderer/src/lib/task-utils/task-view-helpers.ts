@@ -1,3 +1,4 @@
+import { getI18n } from 'react-i18next'
 import type { Task } from '@/data/task-model'
 import type { Project, StatusType } from '@/data/tasks-data'
 import { startOfDay, addDays, endOfWeek, isSameDay, isBefore, isAfter } from './task-date-utils'
@@ -216,42 +217,6 @@ export const getTaskCounts = (
   return { total, dueToday, overdue, completed }
 }
 
-export const formatTaskSubtitle = (
-  counts: TaskCounts,
-  selectedId: string,
-  selectedType: 'view' | 'project'
-): string => {
-  if (selectedType === 'view') {
-    switch (selectedId) {
-      case 'all': {
-        const parts = [`${counts.total} tasks`]
-        if (counts.dueToday > 0) parts.push(`${counts.dueToday} due today`)
-        if (counts.overdue > 0) parts.push(`${counts.overdue} overdue`)
-        return parts.join(' · ')
-      }
-
-      case 'today': {
-        const parts = [`${counts.total + counts.overdue} tasks due`]
-        if (counts.overdue > 0) parts.push(`${counts.overdue} overdue`)
-        return parts.join(' · ')
-      }
-
-      case 'upcoming':
-        return `${counts.total} tasks in the next 7 days`
-
-      case 'completed':
-        return `${counts.completed} tasks completed`
-
-      default:
-        return `${counts.total} tasks`
-    }
-  }
-
-  const parts = [`${counts.total} tasks`]
-  if (counts.dueToday > 0) parts.push(`${counts.dueToday} due today`)
-  return parts.join(' · ')
-}
-
 // ============================================================================
 // TODAY & UPCOMING VIEW HELPERS
 // ============================================================================
@@ -283,6 +248,7 @@ export const getDayHeaderText = (date: Date): DayHeaderText => {
   const todayStart = startOfDay(now)
   const tomorrowStart = addDays(todayStart, 1)
   const locale = getActiveLocale()
+  const t = getI18n().getFixedT(null, 'common')
 
   const secondary = date.toLocaleDateString(locale, {
     weekday: 'long',
@@ -292,14 +258,14 @@ export const getDayHeaderText = (date: Date): DayHeaderText => {
 
   if (isSameDay(date, todayStart)) {
     return {
-      primary: 'TODAY',
+      primary: t('dateRelative.today').toLocaleUpperCase(locale),
       secondary
     }
   }
 
   if (isSameDay(date, tomorrowStart)) {
     return {
-      primary: 'TOMORROW',
+      primary: t('dateRelative.tomorrow').toLocaleUpperCase(locale),
       secondary
     }
   }
