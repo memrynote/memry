@@ -1,16 +1,21 @@
 //! A file capture filed into a folder (`fileBinaryToFolder`, `inbox/filing.ts:651`) moves its
-//! file there (`filing.ts:696-706`) on a real vault: no copy is made under the filing lock, and a
-//! filing that fails or crashes after the move leaves the capture whole, so a retry into another
-//! folder leaves one file.
+//! file there (`filing.ts:696-706`) on a real vault: no copy is made under the filing lock. A
+//! filed mark that fails puts the file back at once; a crash after the move is rolled forward
+//! (the capture is filed to the moved file) at the next open or filing, and archiving or deleting
+//! a capture never touches a folder file.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
+use memry_core::domain::inbox::attachments::{pending_ids, plan_upload};
+use memry_core::domain::inbox::{self, attachments::UploadPlan};
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::service::NotesService;
-use memry_desktop::services::inbox_items::{FileResponse, FileTarget, InboxItems};
+use memry_desktop::services::inbox_items::{
+    FileResponse, FileTarget, InboxItems, register_filing_recovery,
+};
 
 use crate::vault_env::{Env, env, indexed};
 
@@ -139,6 +144,45 @@ impl Vault {
             .unwrap();
     }
 
+    /// Closes the vault and opens it again, as the next app run would, with a fresh service.
+    /// The old service holds the open vault, so it goes before the close.
+    fn reopen(self) -> Vault {
+        let Vault {
+            mut e,
+            notes,
+            store,
+            items,
+        } = self;
+        drop(items);
+        e.close();
+        e.open();
+        let items = InboxItems::open(&e.session.current().unwrap(), store.clone()).unwrap();
+        Vault {
+            e,
+            notes,
+            store,
+            items,
+        }
+    }
+
+    fn pending_uploads(&self) -> Vec<String> {
+        let open = self.e.session.current().unwrap();
+        open.vault
+            .db_handle()
+            .call_blocking(|conn| Ok(pending_ids(conn).unwrap()))
+            .unwrap()
+    }
+
+    /// What the inbox upload pass does with the capture's upload mark.
+    fn upload_plan(&self, id: &str) -> UploadPlan {
+        let open = self.e.session.current().unwrap();
+        let id = id.to_owned();
+        open.vault
+            .db_handle()
+            .call_blocking(move |conn| Ok(plan_upload(inbox::get(conn, &id).unwrap().as_ref())))
+            .unwrap()
+    }
+
     fn filed_to(&self, id: &str) -> Option<String> {
         let item = self.items.get(id.to_owned()).unwrap().expect("the capture");
         item.filed_at?;
@@ -206,6 +250,8 @@ fn a_failed_filing_retried_into_another_folder_leaves_one_file() {
     assert_eq!(std::fs::read(v.e.vault.join(&source)).unwrap(), CLIP);
     assert!(v.names_in("Media").is_empty(), "{:?}", v.names_in("Media"));
     assert_eq!(v.filed_to(&id), None);
+    let journal = std::fs::read_to_string(v.journal(&id)).unwrap_or_default();
+    assert!(!journal.contains("\"file\""), "{journal}");
     v.heal_filed_marks();
 
     let retried = v.file(&id, "Other");
@@ -221,9 +267,10 @@ fn a_failed_filing_retried_into_another_folder_leaves_one_file() {
 }
 
 /// A crash right after the move leaves the file where the journal names it and none in the
-/// inbox. Filing again, into another folder or the same one, files that file with no second one.
+/// inbox. The capture is filed to that file before any filing takes it (rolled forward), so a
+/// retry, into another folder or the same one, answers "already filed" and leaves one file.
 #[test]
-fn a_crash_after_the_move_files_the_moved_file_on_a_retry() {
+fn a_crash_after_the_move_answers_already_filed_on_a_retry() {
     let v = opened();
     let (elsewhere, source) = v.capture();
     let moved = v.crashed_after_the_move(&elsewhere, &source, "Media");
@@ -231,45 +278,124 @@ fn a_crash_after_the_move_files_the_moved_file_on_a_retry() {
 
     let retried = v.file(&elsewhere, "Other");
 
-    assert!(retried.success, "{retried:?}");
-    assert!(!v.e.vault.join(&moved).exists(), "no copy left in Media");
-    let filed = retried.filed_to.expect("the filed file");
-    assert!(filed.starts_with("Other/"), "{filed}");
-    assert_eq!(std::fs::read(v.e.vault.join(&filed)).unwrap(), CLIP);
-    assert_eq!(v.names_in("Other").len(), 1, "{:?}", v.names_in("Other"));
+    assert!(!retried.success, "{retried:?}");
+    assert_eq!(
+        retried.error.as_deref(),
+        Some("Item has already been filed"),
+        "{retried:?}"
+    );
+    assert_eq!(std::fs::read(v.e.vault.join(&moved)).unwrap(), CLIP);
+    assert_eq!(v.filed_to(&elsewhere), Some(moved));
+    assert!(v.names_in("Other").is_empty(), "{:?}", v.names_in("Other"));
     assert!(!v.journal(&elsewhere).exists());
 
-    v.crashed_after_the_move(&same, &other_source, "Kept");
+    let kept = v.crashed_after_the_move(&same, &other_source, "Kept");
     let again = v.file(&same, "Kept");
 
-    assert!(again.success, "{again:?}");
-    assert_eq!(v.names_in("Kept").len(), 1, "{:?}", v.names_in("Kept"));
-    let filed = again.filed_to.expect("the filed file");
-    assert_eq!(std::fs::read(v.e.vault.join(&filed)).unwrap(), CLIP);
-    assert_eq!(v.filed_to(&same), Some(filed));
+    assert!(!again.success, "{again:?}");
+    assert_eq!(v.names_in("Kept"), ["clip.mp4"]);
+    assert_eq!(v.filed_to(&same), Some(kept));
 }
 
-/// Archiving a capture whose filing crashed after the move brings its file back to it, so the
-/// archived capture keeps its file and no stray one is left in the folder.
+/// A crash right after the move, then the next vault open: the open files the capture to the
+/// moved file before the watcher and sync start, so the file stays one vault file and the inbox
+/// keeps no copy. The capture's upload mark is then one the upload pass drops, which is right:
+/// the bytes are the file note's now, and they sync as that note's file.
 #[test]
-fn archiving_after_a_crashed_move_brings_the_file_back() {
+fn a_crash_after_the_move_is_filed_at_the_next_open() {
     let v = opened();
+    register_filing_recovery(&v.e.session, v.store.clone());
     let (id, source) = v.capture();
-    v.crashed_after_the_move(&id, &source, "Media");
+    assert_eq!(
+        v.pending_uploads(),
+        std::slice::from_ref(&id),
+        "a file capture owes an upload"
+    );
+    let moved = v.crashed_after_the_move(&id, &source, "Media");
 
-    let archived = v.items.archive(id.clone()).response;
+    let v = v.reopen();
 
-    assert!(archived.success, "{archived:?}");
-    assert_eq!(std::fs::read(v.e.vault.join(&source)).unwrap(), CLIP);
-    assert!(v.names_in("Media").is_empty(), "{:?}", v.names_in("Media"));
+    assert_eq!(v.filed_to(&id), Some(moved.clone()));
+    assert_eq!(v.names_in("Media"), ["clip.mp4"]);
+    assert_eq!(std::fs::read(v.e.vault.join(&moved)).unwrap(), CLIP);
+    assert!(!v.e.vault.join(format!("attachments/inbox/{id}")).exists());
+    assert!(!v.journal(&id).exists());
+    assert_eq!(v.upload_plan(&id), UploadPlan::Drop);
+}
+
+/// A crash right after the move, then a reopen, then a permanent delete of the capture: the
+/// capture is filed, so its delete leaves the folder file, the user's only copy, in place.
+#[test]
+fn deleting_a_capture_after_a_crashed_move_and_a_reopen_keeps_the_folder_file() {
+    let v = opened();
+    register_filing_recovery(&v.e.session, v.store.clone());
+    let (id, source) = v.capture();
+    let moved = v.crashed_after_the_move(&id, &source, "Media");
+    let v = v.reopen();
+
+    let deleted = v.items.delete_permanent(id.clone()).response;
+
+    assert!(deleted.success, "{deleted:?}");
+    assert_eq!(std::fs::read(v.e.vault.join(&moved)).unwrap(), CLIP);
     assert!(!v.journal(&id).exists());
 }
 
-/// A filing that copied (a rename across volumes) and crashed before the filed mark leaves the
-/// copy beside the inbox file. Filing again into another folder removes that copy when it still
-/// equals the capture's file, and keeps one the user changed since.
+/// A permanent delete in the crash state itself, before any open or filing rolls it forward,
+/// never moves the folder file back to the inbox to delete it with the capture.
 #[test]
-fn a_left_copy_goes_on_a_retry_elsewhere_unless_it_was_changed() {
+fn deleting_a_capture_right_after_a_crashed_move_keeps_the_folder_file() {
+    let v = opened();
+    let (id, source) = v.capture();
+    let moved = v.crashed_after_the_move(&id, &source, "Media");
+
+    let deleted = v.items.delete_permanent(id.clone()).response;
+
+    assert!(deleted.success, "{deleted:?}");
+    assert_eq!(std::fs::read(v.e.vault.join(&moved)).unwrap(), CLIP);
+    assert!(!v.e.vault.join(format!("attachments/inbox/{id}")).exists());
+    assert!(!v.journal(&id).exists());
+}
+
+/// A filed capture whose folder journal outlived its filed mark (a crash between the mark and
+/// the journal's removal, or a removal that failed): archiving and deleting it only drop the
+/// journal, and the filed file stays in its folder.
+#[test]
+fn a_filed_capture_with_a_stale_journal_keeps_its_file_on_archive_and_delete() {
+    let v = opened();
+    let (archived, _) = v.capture();
+    let (deleted, _) = v.capture();
+    let archived_file = v.file(&archived, "Media").filed_to.expect("filed");
+    let deleted_file = v.file(&deleted, "Media").filed_to.expect("filed");
+    v.write_journal(&archived, "Media", &archived_file);
+    v.write_journal(&deleted, "Media", &deleted_file);
+
+    let archive = v.items.archive(archived.clone()).response;
+    let delete = v.items.delete_permanent(deleted.clone()).response;
+
+    assert!(archive.success, "{archive:?}");
+    assert!(delete.success, "{delete:?}");
+    assert_eq!(std::fs::read(v.e.vault.join(&archived_file)).unwrap(), CLIP);
+    assert_eq!(std::fs::read(v.e.vault.join(&deleted_file)).unwrap(), CLIP);
+    assert!(
+        !v.e.vault
+            .join(format!("attachments/inbox/{archived}"))
+            .exists()
+    );
+    assert!(
+        !v.e.vault
+            .join(format!("attachments/inbox/{deleted}"))
+            .exists()
+    );
+    assert!(!v.journal(&archived).exists());
+    assert!(!v.journal(&deleted).exists());
+}
+
+/// A filing that copied (a rename across volumes) and crashed before the filed mark leaves the
+/// copy beside the inbox file. The filing cannot prove that copy its own, so a retry into
+/// another folder moves the capture's file there and the copy stays as a vault file, changed
+/// or not.
+#[test]
+fn a_left_copy_stays_as_a_vault_file_on_a_retry_elsewhere() {
     let v = opened();
     let (equal, _) = v.capture();
     let (changed, _) = v.capture();
@@ -284,46 +410,12 @@ fn a_left_copy_goes_on_a_retry_elsewhere_unless_it_was_changed() {
 
     assert!(first.success, "{first:?}");
     assert!(second.success, "{second:?}");
-    assert_eq!(v.names_in("Media"), ["changed.mp4"]);
+    assert_eq!(v.names_in("Media"), ["changed.mp4", "equal.mp4"]);
     assert_eq!(
         std::fs::read(v.e.vault.join("Media/changed.mp4")).unwrap(),
         b"edited since"
     );
     assert_eq!(v.names_in("Other").len(), 2, "{:?}", v.names_in("Other"));
-}
-
-/// A moved file that cannot go back to the inbox (here a file holds the inbox folder's name)
-/// stays journaled: filing into another folder refuses and leaves it where it is, and once it
-/// can go back the filing goes through with one file.
-#[test]
-fn a_moved_file_that_cannot_go_back_refuses_a_filing_elsewhere() {
-    let v = opened();
-    let (id, source) = v.capture();
-    let moved = v.crashed_after_the_move(&id, &source, "Media");
-    let inbox = v.e.vault.join(format!("attachments/inbox/{id}"));
-    std::fs::remove_dir(&inbox).unwrap();
-    std::fs::write(&inbox, b"in the way").unwrap();
-
-    let refused = v.file(&id, "Other");
-
-    assert!(!refused.success, "{refused:?}");
-    assert!(
-        refused
-            .error
-            .as_deref()
-            .is_some_and(|error| error.contains(&moved)),
-        "{refused:?}"
-    );
-    assert_eq!(std::fs::read(v.e.vault.join(&moved)).unwrap(), CLIP);
-    assert!(v.names_in("Other").is_empty(), "{:?}", v.names_in("Other"));
-    assert!(v.journal(&id).is_file());
-    std::fs::remove_file(&inbox).unwrap();
-
-    let retried = v.file(&id, "Other");
-
-    assert!(retried.success, "{retried:?}");
-    assert!(v.names_in("Media").is_empty(), "{:?}", v.names_in("Media"));
-    assert_eq!(v.names_in("Other").len(), 1, "{:?}", v.names_in("Other"));
 }
 
 /// A capture whose file is gone refuses before anything is journaled, so no later filing takes
