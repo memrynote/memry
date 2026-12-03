@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Kan sjabloon niet maken",
-      "saveFailed": "Kan sjabloon niet opslaan"
+      "saveFailed": "Kan sjabloon niet opslaan",
+      "duplicateFailed": "Kan sjabloon niet dupliceren",
+      "deleteFailed": "Kan sjabloon niet verwijderen"
     }
   },
   "reminders": {

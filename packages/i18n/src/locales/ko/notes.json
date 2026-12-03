@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "템플릿을 만들지 못했습니다",
-      "saveFailed": "템플릿을 저장하지 못했습니다"
+      "saveFailed": "템플릿을 저장하지 못했습니다",
+      "duplicateFailed": "템플릿을 복제하지 못했습니다",
+      "deleteFailed": "템플릿을 삭제하지 못했습니다"
     }
   },
   "reminders": {

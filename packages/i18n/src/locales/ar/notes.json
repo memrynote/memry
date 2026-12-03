@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "تعذّر إنشاء القالب",
-      "saveFailed": "تعذّر حفظ القالب"
+      "saveFailed": "تعذّر حفظ القالب",
+      "duplicateFailed": "تعذّر تكرار القالب",
+      "deleteFailed": "تعذّر حذف القالب"
     }
   },
   "reminders": {

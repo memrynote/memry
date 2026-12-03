@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Gagal membuat templat",
-      "saveFailed": "Gagal menyimpan templat"
+      "saveFailed": "Gagal menyimpan templat",
+      "duplicateFailed": "Gagal menduplikasi templat",
+      "deleteFailed": "Gagal memadam templat"
     }
   },
   "reminders": {

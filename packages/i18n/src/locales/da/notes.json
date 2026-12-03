@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Kunne ikke oprette skabelonen",
-      "saveFailed": "Kunne ikke gemme skabelonen"
+      "saveFailed": "Kunne ikke gemme skabelonen",
+      "duplicateFailed": "Kunne ikke duplikere skabelonen",
+      "deleteFailed": "Kunne ikke slette skabelonen"
     }
   },
   "reminders": {
