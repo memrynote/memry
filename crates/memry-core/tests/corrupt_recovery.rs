@@ -343,6 +343,192 @@ fn corrupt_recovery_pulls_the_bodies_again_when_the_update_log_was_damaged() {
     );
 }
 
+/// Every row of `sql`, each column quoted, read from the file at `path` without the storage
+/// layer, so the damaged file can be read before its recovery.
+fn raw_rows(path: &Path, sql: &str) -> Vec<String> {
+    let conn = rusqlite::Connection::open(path).expect("open raw");
+    let mut statement = conn.prepare(sql).expect("prepare");
+    let columns = statement.column_count();
+    statement
+        .query_map([], |row| {
+            (0..columns)
+                .map(|i| {
+                    row.get::<_, rusqlite::types::Value>(i)
+                        .map(|v| format!("{v:?}"))
+                })
+                .collect::<Result<Vec<_>, _>>()
+                .map(|values| values.join("|"))
+        })
+        .expect("query")
+        .collect::<Result<_, _>>()
+        .expect("rows")
+}
+
+/// #3517 (REVIEW-6624 item 2): the rebuild runs over every payload, so a projection row that
+/// survived the damage is written from the same payload and must come out exactly as it was.
+#[test]
+fn corrupt_recovery_leaves_a_surviving_projection_row_as_it_was() {
+    let damaged = vault_with_damage_in("survivors", "tasks");
+    let path = damaged.path.clone();
+    const SURVIVORS: [&str; 2] = [
+        "SELECT * FROM projects ORDER BY id",
+        "SELECT * FROM project_statuses ORDER BY project_id, id",
+    ];
+    let before: Vec<Vec<String>> = SURVIVORS.iter().map(|sql| raw_rows(&path, sql)).collect();
+    assert!(before.iter().all(|rows| !rows.is_empty()), "{before:?}");
+
+    quarantine_and_rebuild(&path).expect("recover");
+
+    let after: Vec<Vec<String>> = SURVIVORS.iter().map(|sql| raw_rows(&path, sql)).collect();
+    assert_eq!(after, before);
+}
+
+const DAY: &str = "2026-01-05";
+const CANONICAL: &str = "j2026-01-05";
+/// A foreign journal id for `DAY`: not `j<date>`, so the pull never projects it (§1.9.1).
+const FOREIGN: &str = "abcdefabcdef";
+
+/// A journal payload for `DAY`.
+fn day_payload(device: &str) -> String {
+    format!(r#"{{"date":"{DAY}","clock":{{"{device}":1}}}}"#)
+}
+
+fn journal_rows(db: &Db) -> Vec<String> {
+    db.read_blocking(|conn| {
+        let mut statement = conn
+            .prepare("SELECT id, date, deleted_at FROM journal_entries ORDER BY id")
+            .map_err(failed)?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok(format!(
+                    "{} {} {:?}",
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<i64>>(2)?
+                ))
+            })
+            .map_err(failed)?;
+        rows.collect::<Result<_, _>>().map_err(failed)
+    })
+    .expect("journal rows")
+}
+
+/// #3517 (VERIFY-6624 item 1): a merged day's leftover is a foreign journal row that was
+/// tombstoned with its payload and `date` kept (`store::mark_deleted`). Rebuilt with the
+/// day's canonical row, it took the day's one row (`journal_entries.date` is UNIQUE), the
+/// salvage failed on every open, and the vault never opened again. The rebuild follows the
+/// pull's rule: the canonical id takes its day back, the leftover stays out.
+#[test]
+fn corrupt_recovery_rebuilds_a_merged_journal_day_and_leaves_its_leftover_out() {
+    let scratch = Scratch::new("journal-leftover");
+    let path = scratch.0.join("data.db");
+    let db = open_data(&path).expect("open");
+    let (canonical, foreign) = (day_payload("a"), day_payload("b"));
+    db.call_blocking(move |conn| {
+        conn.execute(
+            "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at, deleted_at)
+             VALUES ('journal', ?1, ?2, 'full', 10, NULL), ('journal', ?3, ?4, 'full', 20, 15)",
+            rusqlite::params![CANONICAL, canonical, FOREIGN, foreign],
+        )
+        .map_err(failed)?;
+        conn.execute(
+            "INSERT INTO journal_entries (id, date, synced_at) VALUES (?1, ?2, 10)",
+            [CANONICAL, DAY],
+        )
+        .map(drop)
+        .map_err(failed)
+    })
+    .expect("seed");
+    drop(db);
+    damage_root_page_of(&path, "journal_entries");
+
+    quarantine_and_rebuild(&path).expect("the salvage finishes");
+
+    let db = open_data(&path).expect("the vault opens");
+    assert_eq!(journal_rows(&db), [format!("{CANONICAL} {DAY} None")]);
+}
+
+/// #3517 (REVIEW-6624 item 1, the #5763 state): a held foreign day has a tombstoned
+/// `sync_items` row and a live entry until the drain folds it. The rebuild keeps the entry's
+/// own `deleted_at` (`shown_deleted_at`): projected deleted, the day would vanish and the next
+/// edit would purge its unpushed text.
+#[test]
+fn corrupt_recovery_keeps_a_held_foreign_journal_day_shown() {
+    let scratch = Scratch::new("journal-held");
+    let path = scratch.0.join("data.db");
+    let db = open_data(&path).expect("open");
+    let foreign = day_payload("b");
+    db.call_blocking(move |conn| {
+        conn.execute(
+            "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at, deleted_at)
+             VALUES ('journal', ?1, ?2, 'full', 20, 15)",
+            rusqlite::params![FOREIGN, foreign],
+        )
+        .map_err(failed)?;
+        conn.execute_batch(&format!(
+            "INSERT INTO journal_entries (id, date, synced_at) VALUES ('{FOREIGN}', '{DAY}', 20);
+             INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at)
+             VALUES ('other', 1, x'00', 1), ('other', 2, x'00', 1);"
+        ))
+        .map_err(failed)
+    })
+    .expect("seed");
+    drop(db);
+    damage_root_page_of(&path, "yjs_updates");
+
+    quarantine_and_rebuild(&path).expect("recover");
+
+    let db = open_data(&path).expect("open");
+    assert_eq!(journal_rows(&db), [format!("{FOREIGN} {DAY} None")]);
+}
+
+/// #3517 (VERIFY-6624 item 2): a failed salvage stays pending and runs before every open, so
+/// a record whose projection cannot be written must cost that record only. Here the fresh
+/// database a resumed salvage writes into refuses one task; the salvage finishes and every
+/// other task comes back.
+#[test]
+fn corrupt_recovery_passes_over_a_record_that_cannot_be_rebuilt() {
+    let damaged = vault_with_damage_in("isolation", "tasks");
+    let path = damaged.path.clone();
+    let refused: String = raw_rows(
+        &path,
+        "SELECT item_id FROM sync_items WHERE item_type = 'task' ORDER BY item_id LIMIT 1",
+    )
+    .remove(0)
+    .trim_start_matches("Text(\"")
+    .trim_end_matches("\")")
+    .to_owned();
+    // The app died after the move: the quarantine and its marker are on disk, and the
+    // database the salvage resumes into exists already, here with a trigger that refuses one
+    // task.
+    let parked = damaged.dir.join("data.db.corrupt-1");
+    std::fs::rename(&path, &parked).expect("quarantine");
+    std::fs::write(
+        damaged.dir.join("data.db.recovering"),
+        parked.display().to_string(),
+    )
+    .expect("marker");
+    let fresh = Scratch::new("isolation-fresh");
+    drop(open_data(&fresh.0.join("data.db")).expect("a fresh database"));
+    std::fs::copy(fresh.0.join("data.db"), &path).expect("the database to salvage into");
+    rusqlite::Connection::open(&path)
+        .expect("open raw")
+        .execute_batch(&format!(
+            "CREATE TRIGGER refuse_one BEFORE INSERT ON tasks WHEN NEW.id = '{refused}'
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;"
+        ))
+        .expect("the trigger");
+
+    quarantine_and_rebuild(&path).expect("the salvage finishes");
+
+    let db = open_data(&path).expect("the vault opens");
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM tasks"),
+        TASKS as i64 - 1,
+        "every other task is back"
+    );
+}
+
 #[test]
 fn corrupt_recovery_moves_the_damaged_file_aside_and_keeps_it() {
     let damaged = vault_with_a_damaged_page("quarantine");

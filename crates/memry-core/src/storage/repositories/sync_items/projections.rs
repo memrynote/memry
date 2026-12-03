@@ -26,26 +26,6 @@ pub fn rebuild_projections(conn: &Connection, now_ms: i64) -> Result<usize, Stor
     )
 }
 
-/// Projects every stored payload again after a recovery salvage lost rows of a
-/// projection table while their `sync_items` row came over (#3517): the feed
-/// re-reads such a row as an identical skip (§6.5.2 P4) and the manifest counts
-/// it as held, so nothing else would bring the projection back. Runs inside the
-/// salvage transaction ([`crate::storage::recovery`]).
-///
-/// Each row takes its `sync_items.updated_at` as its apply instant, as in
-/// [`heal_projections`], so a row that survived is written back as it was and a
-/// table listed by recency keeps its order. A row held corrupt stays out: its
-/// reader already refused it.
-pub(crate) fn restore_projections(conn: &Connection) -> Result<usize, StorageError> {
-    replay(
-        conn,
-        "SELECT item_type, item_id FROM sync_items
-         WHERE payload IS NOT NULL AND corrupt_reason IS NULL
-         ORDER BY item_type, item_id",
-        None,
-    )
-}
-
 /// Projects every `canvas` payload whose `canvases` row (migration `0037`) is
 /// missing or older than the payload, on every open of `data.db`, in one
 /// transaction. Payloads reach `sync_items` without this build's projector:
