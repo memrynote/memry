@@ -130,7 +130,7 @@ private struct DayHost: View {
     var body: some View {
         JournalDayPage(
             store: store, date: JournalTestVault.today, model: page, isShown: shown.value, open: { _ in },
-            titleCollapsed: .constant(false), fog: .constant(nil)
+            titleCollapsed: .constant(false), fog: JournalFog.Shown()
         )
     }
 }
