@@ -62,7 +62,6 @@ export {
   getTaskWorkspaceCounts,
   type TaskCounts,
   getTaskCounts,
-  formatTaskSubtitle,
   type TaskDueWindow,
   getTasksInDueWindow,
   getCompletedTasksInDueWindow,
