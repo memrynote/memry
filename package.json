@@ -82,6 +82,7 @@
     "check:native": "node apps/desktop/scripts/check-native.js",
     "check:staged-secrets": "node scripts/check-staged-secrets.mjs",
     "check:staged-renderer-guards": "node scripts/check-staged-renderer-guards.mjs",
+    "check:staged-ipc": "node scripts/check-staged-ipc.mjs",
     "ipc:generate": "pnpm --filter @memry/desktop ipc:generate && pnpm --filter @memry/desktop-tauri ipc:generate",
     "ipc:check": "pnpm --filter @memry/desktop ipc:check && pnpm --filter @memry/desktop-tauri ipc:check",
     "sync:clean": "rm -rf apps/sync-server/.wrangler",
