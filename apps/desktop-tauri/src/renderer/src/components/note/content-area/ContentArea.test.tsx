@@ -1514,6 +1514,40 @@ describe('ContentArea', () => {
     }
   })
 
+  // A comment's write to the doc waited for the render after it: another
+  // device's marks arriving first replaced the window's marks with the doc's,
+  // which lacked the new comment, so it was never written and was gone.
+  it('writes a new comment that another device changed the marks before it rendered', async () => {
+    const doc = new Y.Doc()
+    const plain = 'alpha and gamma.'
+    const theirs: CriticMarkupMark = {
+      id: 'c-there',
+      kind: 'comment',
+      visibleText: 'alpha',
+      start: 0,
+      end: 5,
+      body: 'from there'
+    }
+    const { shown, windowMarks } = bindReviewWindow(doc, plain)
+    act(() => shown.review!.openCommentComposer({ text: 'gamma', isEmpty: false }))
+
+    act(() => {
+      shown.review!.submitComment({
+        body: 'from here',
+        mentions: [],
+        attachments: [],
+        formatRanges: []
+      })
+      doc.transact(() => doc.getArray('criticMarkupMarks').push([theirs]), 'remote')
+    })
+
+    const here = (marks: Array<Array<string | number>>) =>
+      marks.filter(([id]) => id !== 'c-there').map(([, start, end]) => [start, end])
+    await waitFor(() => expect(here(docMarks(doc))).toEqual([[10, 15]]))
+    expect(docMarks(doc).map(([id]) => id)).toContain('c-there')
+    expect(here(windowMarks())).toEqual([[10, 15]])
+  })
+
   // A save from another editor of the note (a canvas card, a project overview:
   // no review, so its text carries no marks) comes back as a content event.
   it("takes the text of another editor's save and leaves the marks to the doc", async () => {

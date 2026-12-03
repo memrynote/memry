@@ -48,6 +48,7 @@ import {
   CRITIC_MARKUP_MARKS_ARRAY,
   readCriticMarkupMarksFromYDoc,
   serializeCriticMarkup,
+  updateCriticMarkupMarksInYDoc,
   writeCriticMarkupMarksToYDoc,
   type CriticMarkupMark
 } from '@memry/shared'
@@ -518,6 +519,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   const firedDatePillAnchors = useFiredDatePillAnchors(noteId)
   useTriggeredDatePills(editorContainerRef, firedDatePillAnchors)
   const reviewMarksRef = useRef(review?.marks ?? [])
+  const reviewPlainMarkdownRef = useRef(review?.plainMarkdown ?? '')
   const reviewMarkdownToEditorOffsetRef = useRef(review?.getEditorOffsetForMarkdownSourceOffset)
   // This editor's writes of review marks to the Y.Doc. The observer skips their
   // echo by this origin; a sibling editor on the same doc still sees them.
@@ -822,12 +824,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
   useEffect(() => {
     reviewMarksRef.current = review?.marks ?? []
+    reviewPlainMarkdownRef.current = review?.plainMarkdown ?? ''
     reviewMarkdownToEditorOffsetRef.current = review?.getEditorOffsetForMarkdownSourceOffset
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
     const tiptap = (editor as any)._tiptapEditor
     if (!tiptap?.view?.dispatch) return
     tiptap.view.dispatch(tiptap.state.tr.setMeta('criticMarkupDecorations', true))
-  }, [editor, review?.getEditorOffsetForMarkdownSourceOffset, review?.marks])
+  }, [editor, review?.getEditorOffsetForMarkdownSourceOffset, review?.marks, review?.plainMarkdown])
 
   useEffect(() => {
     if (!isReviewEnabled || !yjsDoc) return undefined
@@ -849,10 +852,15 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     }
 
     array.observe(onArrayChange)
-    onMarksDocBound?.(true)
+    // A review action writes its change here at once: a remote change of the
+    // marks between the action and the render after it would otherwise replace
+    // the window's marks with the doc's, which lack the change.
+    onMarksDocBound?.((change) =>
+      yjsDoc.transact(() => updateCriticMarkupMarksInYDoc(yjsDoc, change), origin)
+    )
     return () => {
       array.unobserve(onArrayChange)
-      onMarksDocBound?.(false)
+      onMarksDocBound?.(null)
     }
   }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, yjsDoc])
 
@@ -885,6 +893,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
     const plugin = createCriticMarkupDecorationPlugin(
       () => reviewMarksRef.current,
+      () => reviewPlainMarkdownRef.current,
       (sourceOffset) => reviewMarkdownToEditorOffsetRef.current?.(sourceOffset) ?? null
     )
     return registerEditorPlugin(editor, plugin)
