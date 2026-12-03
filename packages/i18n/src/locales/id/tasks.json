@@ -452,7 +452,10 @@
       "removeDate": "Hapus tanggal",
       "clearTime": "Hapus waktu",
       "addTime": "Tambahkan waktu",
-      "time": "Waktu"
+      "time": "Waktu",
+      "today": "Hari ini",
+      "tomorrow": "Besok",
+      "nextWeek": "Minggu depan"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Hapus \"",

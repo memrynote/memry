@@ -452,7 +452,10 @@
       "removeDate": "Ta bort datum",
       "clearTime": "Rensa tid",
       "addTime": "Lägg till tid",
-      "time": "Tid"
+      "time": "Tid",
+      "today": "Idag",
+      "tomorrow": "Imorgon",
+      "nextWeek": "Nästa vecka"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Radera \"",

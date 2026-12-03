@@ -390,7 +390,7 @@ describe('task filter surfaces', () => {
     )
 
     fireEvent.click(screen.getByText('Due date'))
-    fireEvent.click(screen.getByText('Today'))
+    fireEvent.click(screen.getByText('phaseF.componentsTasksDatePickerContent.today'))
     expect(onUpdateFilters).toHaveBeenCalledWith({
       dueDate: { type: 'today', customStart: null, customEnd: null }
     })

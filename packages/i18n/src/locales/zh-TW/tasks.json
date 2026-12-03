@@ -452,7 +452,10 @@
       "removeDate": "移除日期",
       "clearTime": "清除時間",
       "addTime": "新增時間",
-      "time": "時間"
+      "time": "時間",
+      "today": "今天",
+      "tomorrow": "明天",
+      "nextWeek": "下週"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "刪除 \"",

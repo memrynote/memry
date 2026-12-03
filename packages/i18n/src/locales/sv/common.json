@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, one {# dag försenad} other {# dagar försenad}}",
     "daysLate": "{count, plural, one {# d försenad} other {# d försenad}}",
     "inDays": "{count, plural, one {om # dag} other {om # dagar}}",
-    "inWeeks": "{count, plural, one {om # vecka} other {om # veckor}}"
+    "inWeeks": "{count, plural, one {om # vecka} other {om # veckor}}",
+    "now": "nu",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} tim",
+    "daysShort": "{count} d",
+    "daysAgoShort": "för {count, plural, one {# dag} other {# dagar}} sedan"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Varje dag} other {Varje # dagar}}",
