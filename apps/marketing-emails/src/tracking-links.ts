@@ -18,7 +18,8 @@ export const WAITLIST_CAMPAIGNS = {
   betaUpdateAugust: 'beta_update_2026_08',
   betaUpdateSeptember: 'beta_update_2026_09',
   betaUpdateOctober: 'beta_update_2026_10',
-  testflightTauri: 'testflight_tauri_2026_11'
+  testflightTauri: 'testflight_tauri_2026_11',
+  betaUpdateDecember: 'beta_update_2026_12'
 } as const
 
 export type WaitlistCampaignId = (typeof WAITLIST_CAMPAIGNS)[keyof typeof WAITLIST_CAMPAIGNS]
