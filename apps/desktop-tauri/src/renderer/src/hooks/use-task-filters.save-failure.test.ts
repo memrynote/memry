@@ -22,7 +22,7 @@ vi.mock('@/services/saved-filters-service', () => ({
 
 vi.mock('@/services/sync-service', () => ({ onSyncedRecords: vi.fn(() => () => {}) }))
 
-const NAME_LIMIT = 'a saved filter name is 1 to 100 characters'
+const NAME_LIMIT = 'refused: a saved filter name is 1 to 100 characters'
 // The shape a rejected Tauri command carries (`CommandError`, src-tauri/src/commands/error.rs).
 const nameRejected = { kind: 'invalid', code: 'invalid', message: NAME_LIMIT }
 
@@ -41,20 +41,46 @@ describe('useSavedFilters write failures', () => {
     vi.mocked(savedFiltersService.create).mockRejectedValueOnce(nameRejected)
     const result = await renderLoaded()
 
-    act(() => result.current.saveFilter('x'.repeat(101), defaultFilters))
+    let saved: boolean | undefined
+    await act(async () => {
+      saved = await result.current.saveFilter('x'.repeat(101), defaultFilters)
+    })
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(NAME_LIMIT))
+    expect(saved).toBe(false)
+    expect(toast.error).toHaveBeenCalledWith(NAME_LIMIT)
+  })
+
+  it('resolves true and shows no error once a save and a delete land', async () => {
+    vi.mocked(savedFiltersService.create).mockResolvedValueOnce({
+      success: true,
+      savedFilter: null
+    })
+    vi.mocked(savedFiltersService.delete).mockResolvedValueOnce({ success: true })
+    const result = await renderLoaded()
+
+    let landed: boolean[] = []
+    await act(async () => {
+      landed = [
+        await result.current.saveFilter('Sprint', defaultFilters),
+        await result.current.deleteFilter('sf-1')
+      ]
+    })
+
+    expect(landed).toEqual([true, true])
+    expect(toast.error).not.toHaveBeenCalled()
   })
 
   it('shows the generic error when a delete fails without a message', async () => {
     vi.mocked(savedFiltersService.delete).mockRejectedValueOnce(new Error(''))
     const result = await renderLoaded()
 
-    act(() => result.current.deleteFilter('sf-1'))
+    let deleted: boolean | undefined
+    await act(async () => {
+      deleted = await result.current.deleteFilter('sf-1')
+    })
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith('Something went wrong. Please try again.')
-    )
+    expect(deleted).toBe(false)
+    expect(toast.error).toHaveBeenCalledWith('Something went wrong. Please try again.')
   })
 
   it('shows the core error when renaming a filter is rejected', async () => {

@@ -934,6 +934,27 @@ describe('TasksPage', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Storage is busy'))
   })
 
+  it('confirms a saved-filter save or delete only once the write lands', async () => {
+    const user = userEvent.setup()
+    renderPage()
+
+    mocks.saveFilter.mockResolvedValueOnce(false)
+    await user.click(screen.getByRole('button', { name: 'Save filter' }))
+    mocks.deleteSavedFilter.mockResolvedValueOnce(false)
+    await user.click(screen.getByRole('button', { name: 'Delete filter' }))
+    await act(async () => {})
+    expect(toast.success).not.toHaveBeenCalled()
+
+    mocks.saveFilter.mockResolvedValueOnce(true)
+    await user.click(screen.getByRole('button', { name: 'Save filter' }))
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith('toasts.filterSaved', expect.anything())
+    )
+    mocks.deleteSavedFilter.mockResolvedValueOnce(true)
+    await user.click(screen.getByRole('button', { name: 'Delete filter' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('toasts.filterDeleted'))
+  })
+
   it('persists task tab controls and clears saved filters when toggled off', async () => {
     const user = userEvent.setup()
     renderPage()

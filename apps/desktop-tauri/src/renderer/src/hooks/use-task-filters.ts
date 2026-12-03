@@ -328,8 +328,10 @@ export const useFilteredAndSortedTasks = ({
 interface UseSavedFiltersReturn {
   savedFilters: SavedFilter[]
   isLoading: boolean
-  saveFilter: (name: string, filters: TaskFilters, sort?: TaskSort) => void
-  deleteFilter: (id: string) => void
+  /** Resolves true once the write lands; a failure has already been toasted. */
+  saveFilter: (name: string, filters: TaskFilters, sort?: TaskSort) => Promise<boolean>
+  /** Resolves true once the write lands; a failure has already been toasted. */
+  deleteFilter: (id: string) => Promise<boolean>
   updateFilter: (id: string, updates: Partial<SavedFilter>) => void
   toggleStar: (id: string) => void
 }
@@ -500,32 +502,32 @@ export const useSavedFilters = (): UseSavedFiltersReturn => {
   }, [])
 
   const saveFilter = useCallback(
-    (name: string, filters: TaskFilters, sort?: TaskSort): void => {
-      void (async () => {
-        try {
-          const config = frontendToDbConfig(filters, sort)
-          await savedFiltersService.create({ name, config, expression: filters.expression ?? null })
-          // Event subscription will update state
-        } catch (error) {
-          log.error('Failed to save filter:', error)
-          toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
-        }
-      })()
+    async (name: string, filters: TaskFilters, sort?: TaskSort): Promise<boolean> => {
+      try {
+        const config = frontendToDbConfig(filters, sort)
+        await savedFiltersService.create({ name, config, expression: filters.expression ?? null })
+        // Event subscription will update state
+        return true
+      } catch (error) {
+        log.error('Failed to save filter:', error)
+        toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
+        return false
+      }
     },
     [t]
   )
 
   const deleteFilter = useCallback(
-    (id: string): void => {
-      void (async () => {
-        try {
-          await savedFiltersService.delete(id)
-          // Event subscription will update state
-        } catch (error) {
-          log.error('Failed to delete filter:', error)
-          toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
-        }
-      })()
+    async (id: string): Promise<boolean> => {
+      try {
+        await savedFiltersService.delete(id)
+        // Event subscription will update state
+        return true
+      } catch (error) {
+        log.error('Failed to delete filter:', error)
+        toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
+        return false
+      }
     },
     [t]
   )
