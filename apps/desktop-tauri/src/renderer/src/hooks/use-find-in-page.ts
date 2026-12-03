@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { findOffsets } from '@/lib/find-text'
 import { createLogger } from '@/lib/logger'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { isShortcutRecording } from './use-keyboard-shortcuts-base'
 
 const log = createLogger('Hook:FindInPage')
@@ -85,15 +86,6 @@ function hasHighlightApi(): boolean {
     }
   }
   return highlightApi
-}
-
-// TEMP until #6442: use @/lib/scroll-behavior
-function scrollBehavior(): ScrollBehavior {
-  const reduce =
-    document.documentElement.dataset.reduceMotion === 'on' ||
-    (typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-  return reduce ? 'auto' : 'smooth'
 }
 
 const CLIPS = new Set(['auto', 'scroll', 'hidden', 'clip'])
