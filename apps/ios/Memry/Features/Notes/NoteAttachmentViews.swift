@@ -45,8 +45,11 @@ struct NoteImageView: View {
     var remove: ((String) async -> Void)?
 
     var body: some View {
+        // Resolved once per pass: each resolve stats the file and parses the
+        // manifest (#6670).
+        let binding = NoteAttachmentBinding.of(url, resolve)
         VStack(alignment: .leading, spacing: Tokens.Space.small) {
-            picture
+            picture(binding)
             if let caption, !caption.isEmpty {
                 Text(caption)
                     .font(Tokens.Typography.caption.font)
@@ -54,14 +57,11 @@ struct NoteImageView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(AttachmentActions(
-            binding: NoteAttachmentBinding.of(url, resolve), blockId: blockId, readable: true, remove: remove
-        ))
+        .modifier(AttachmentActions(binding: binding, blockId: blockId, readable: true, remove: remove))
     }
 
     @ViewBuilder
-    private var picture: some View {
-        let binding = NoteAttachmentBinding.of(url, resolve)
+    private func picture(_ binding: NoteAttachmentBinding) -> some View {
         switch binding {
         case let .file(path, label, _):
             LocalImage(path: path, label: label, maxWidth: previewWidth)

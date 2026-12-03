@@ -331,3 +331,143 @@ fn done_today_is_the_shells_local_day_across_clock_changes() {
     }
     assert!(wrong.is_empty(), "wrong Done today: {wrong:?}");
 }
+
+/// #6665. With no page filter each view's badge counts the ids the view
+/// lists: on All every open task with its whole branch, done subtasks
+/// included (desktop's `getTaskTabCounts`), on a date view its rows. Holds
+/// with a project picked too.
+#[test]
+fn a_views_badge_counts_the_tasks_it_lists() {
+    let vault = vault();
+    let tasks = tasks(&vault);
+    let work = project(&tasks, "Counts");
+    let parent = task(&tasks, "Parent", &work, None, 0, None);
+    task(&tasks, "Open one", &work, None, 0, Some(&parent));
+    task(&tasks, "Open two", &work, None, 0, Some(&parent));
+    let done = task(&tasks, "Done", &work, None, 0, Some(&parent));
+    let sub = task(
+        &tasks,
+        "Sub tomorrow",
+        &work,
+        Some("2026-01-15"),
+        0,
+        Some(&parent),
+    );
+    let top = task(&tasks, "Top tomorrow", &work, Some("2026-01-15"), 0, None);
+    tasks
+        .complete(done.clone(), NOW.to_string())
+        .expect("complete");
+
+    for scope in [None, Some(work.as_str())] {
+        let all = tasks.view(query("all", scope, None, None)).expect("view");
+        assert_eq!(all.counts.all, 6, "{scope:?}");
+        assert!(all.task_ids.contains(&done), "{scope:?}");
+        for tab in ["all", "today", "tomorrow", "next7"] {
+            let view = tasks.view(query(tab, scope, None, None)).expect("view");
+            let badge = match tab {
+                "all" => view.counts.all,
+                "today" => view.counts.today,
+                "tomorrow" => view.counts.tomorrow,
+                _ => view.counts.next7,
+            };
+            assert_eq!(badge as usize, view.task_ids.len(), "{tab} {scope:?}");
+        }
+        let mut tomorrow = tasks
+            .view(query("tomorrow", scope, None, None))
+            .expect("view")
+            .task_ids;
+        tomorrow.sort();
+        let mut expected = vec![sub.clone(), top.clone()];
+        expected.sort();
+        assert_eq!(tomorrow, expected, "{scope:?}");
+    }
+}
+
+/// #6665. The same promise over generated vaults: subtasks at any depth,
+/// done and reopened tasks under open and done parents, archived ones,
+/// re-parented ones, dates as keys and as timestamps, with and without a
+/// project picked. Without a page filter, a view's badge is its list's length.
+#[test]
+fn a_badge_matches_its_list_over_generated_vaults() {
+    let dues = [
+        None,
+        Some("2026-01-10"),
+        Some("2026-01-14"),
+        Some("2026-01-15"),
+        Some("2026-01-16"),
+        Some("2026-01-15T00:00:00"),
+        Some("2026-01-15T23:30:00.000Z"),
+    ];
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut next = |n: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        usize::try_from(state % n as u64).expect("small")
+    };
+    for round in 0..20 {
+        let vault = vault();
+        let tasks = tasks(&vault);
+        let projects = [project(&tasks, "A"), project(&tasks, "B")];
+        let mut ids: Vec<String> = Vec::new();
+        let mut owners: Vec<usize> = Vec::new();
+        for i in 0..14 {
+            let (parent, owner) = if !ids.is_empty() && next(3) > 0 {
+                let k = next(ids.len());
+                (Some(ids[k].clone()), owners[k])
+            } else {
+                (None, next(2))
+            };
+            let due = dues[next(dues.len())];
+            let title = format!("t{i}");
+            ids.push(task(
+                &tasks,
+                &title,
+                &projects[owner],
+                due,
+                0,
+                parent.as_deref(),
+            ));
+            owners.push(owner);
+        }
+        // Each write may refuse a shape (a loop, an archived target); what
+        // it accepts is the vault under test.
+        for id in &ids {
+            if next(4) == 0 {
+                let _ = tasks.complete(id.clone(), NOW.to_string());
+            }
+        }
+        for id in &ids {
+            if next(5) == 0 {
+                let _ = tasks.uncomplete(id.clone());
+            }
+        }
+        for id in &ids {
+            if next(10) == 0 {
+                let _ = tasks.bulk_archive(vec![id.clone()]);
+            }
+        }
+        for id in &ids {
+            if next(10) == 0 {
+                let other = ids[next(ids.len())].clone();
+                let _ = tasks.set_parent(id.clone(), Some(other));
+            }
+        }
+        for scope in [None, Some(projects[0].as_str()), Some(projects[1].as_str())] {
+            for tab in ["all", "today", "tomorrow", "next7"] {
+                let view = tasks.view(query(tab, scope, None, None)).expect("view");
+                let badge = match tab {
+                    "all" => view.counts.all,
+                    "today" => view.counts.today,
+                    "tomorrow" => view.counts.tomorrow,
+                    _ => view.counts.next7,
+                };
+                assert_eq!(
+                    badge as usize,
+                    view.task_ids.len(),
+                    "round {round} {tab} {scope:?}"
+                );
+            }
+        }
+    }
+}

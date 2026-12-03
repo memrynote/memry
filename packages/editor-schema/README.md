@@ -32,31 +32,35 @@ decides what reaches disk is shared.
 The two ends reach that agreement from opposite directions, which is why it has
 to be stated rather than inferred:
 
-- **Main never parses `[[X]]`.** `WikiLinkSerializationOnly` carries no `parse`
-  rule, so the parser that seeds a note's shared Y.Doc from its vault file
-  (`crdt-provider.seedFromMarkdown` → `markdownToYFragment`) leaves the brackets
-  as plain text. It cannot do otherwise: the editor's `parse` rule promotes any
-  element whose whole text reads `[[X]]`, and in a markdown importer that
-  swallows the `<li>`, `<blockquote>` or `<td>` around the link.
-- **The renderer always promotes.** `normalizeWikiLinks`, called from
-  `use-editor-sync.ts`'s `handleChange`, is not gated on collaboration, so the
-  first change event after a note opens replaces the text with the node — and
-  that write lands in the shared doc through y-prosemirror.
+- **Main's parser does not claim `[[X]]`.** `WikiLinkSerializationOnly`
+  carries no `parse` rule: the editor's rule promotes any element whose whole
+  text reads `[[X]]`, and in a markdown importer that swallows the `<li>`,
+  `<blockquote>` or `<td>` around the link.
+- **Main promotes after the parse.** `prepareFragmentSeed`
+  (`blocknote-converter.ts`), the step both the first seed and every external
+  edit go through, runs `normalizeWikiLinks` (`src/inline/wiki-link-normalize.ts`)
+  over the parsed blocks. The node is in the doc every device receives, so a
+  note written on disk reaches iOS as links without a desktop editor opening it,
+  and two desktops never promote the same text into two nodes (#6673, the same
+  reason as #3871 for mentions).
+- **The renderer promotes with the same function.** `use-editor-sync.ts` runs it
+  on open and on every change, for links typed in the editor and for docs an
+  older build seeded as text. On a doc main seeded it finds nothing to do.
 - **Write-back turns the node back into the same bytes** (`wikiLinkToText`).
 
-So a note's first open converts text → node exactly once, and the round trip is
-a fixed point from then on: a `wikiLink` node carries its target in props, so
-`[[` never reappears in the document and the normalizer stops matching. Opening
-a note does not modify it, which is both the user-visible contract and what
-protects Obsidian fidelity.
+So the round trip is a fixed point: a `wikiLink` node carries its target in
+props, so `[[` never reappears in the document and the normalizer stops
+matching. Opening a note does not modify it, which is both the user-visible
+contract and what protects Obsidian fidelity. Code stays literal, and a marked
+run promotes only when the link is the whole run (next section).
 
-Do not "fix" the asymmetry by giving main a `parse` rule or by dropping the
-renderer's promotion. Each end is the way it is for its own reason, and the
-convergence is gated by test —
+Do not give main a `parse` rule, and do not fork the normalizer: one function
+on both sides is what keeps the editor's open a no-op. The convergence is gated
+by test —
 `apps/desktop/src/main/sync/note-open-byte-stability.test.ts` (five open →
 write-back cycles per fixture, byte-identical, no write) and
 `apps/desktop/src/renderer/src/components/note/content-area/wiki-link-collab-promotion.test.ts`
-(a real editor on a real Y.Doc promotes once and then stops).
+(a real editor on a real Y.Doc seeded with text promotes once and then stops).
 
 ### Where it does not hold: a wiki link that carries an inline mark
 
@@ -93,7 +97,7 @@ writes a sidecar line before it, `<!-- link-card:{"size":"medium","cover":true,"
 through `@memry/shared/block-markers` like `<!-- align:center -->`: keys in the
 order size, cover, preview, defaults omitted, no line at all when every setting
 is default, so existing notes keep their bytes. On read the marker promotes a
-sole `[[X]]` text run to the node (main's seed leaves links as text) and sets the
+sole `[[X]]` text run to the node and sets the
 three props; a marker before any other paragraph, or one that fails validation,
 is ignored. A link inside running text ignores the props. The grammar is in
 `docs/protocol/12-note-body-format.md` §12.7.4, the code in

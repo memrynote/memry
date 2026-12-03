@@ -259,3 +259,12 @@ fn a_list_item_over_many_whitespace_lines_plans_in_linear_time() {
     });
     assert_eq!(plan.blocks.len(), 1);
 }
+
+#[test]
+fn a_long_line_of_unclosed_wiki_links_plans_in_linear_time() {
+    scales_linearly("unclosed wiki links", 2000, |n| "[[a".repeat(n));
+    scales_linearly("unclosed aliased wiki links", 2000, |n| "[[a|b".repeat(n));
+    scales_linearly("unclosed aliased wiki links, one closer", 2000, |n| {
+        format!("{}]]", "[[a|b".repeat(n))
+    });
+}
