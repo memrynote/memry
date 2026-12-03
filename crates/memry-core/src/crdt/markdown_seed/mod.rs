@@ -41,8 +41,9 @@
 //! as desktop reads it. A link-card marker (`<!-- link-card:{…} -->`) before a
 //! paragraph that is one `[[link]]` makes that link a `wikiLink` node, and a
 //! link-card line anywhere else is an `htmlComment` node ([`link_cards`]).
-//! Wiki links, tags and `{{…}}` tokens stay plain text otherwise, which is what
-//! desktop's converter does with them too, and so does a `<details>` block
+//! Any other `[[link]]` becomes a `wikiLink` node by desktop's rules
+//! (§12.1.1.4, [`wiki_links`]). Tags and `{{…}}` tokens stay plain text, which
+//! is what desktop's converter does with them too, and so does a `<details>` block
 //! another app wrote. So is raw HTML the editor has no node for (`<kbd>`,
 //! `<div>`, a `<script>` and its body): its characters stay as text, as desktop
 //! keeps them ([`raw_html`]).
@@ -108,6 +109,7 @@ mod table_sidecars;
 mod toggles;
 mod tokens;
 pub(crate) mod web_url;
+mod wiki_links;
 mod write;
 
 use yrs::{ReadTxn as _, XmlFragment as _};
@@ -264,8 +266,8 @@ pub enum SeedInline {
     },
     /// A `((date:…))` or `((mention:…))` token's node (chapter 12 §12.1.1.1).
     Token(InlineToken),
-    /// A `wikiLink` node, which only a link-card marker line makes
-    /// ([`link_cards`]).
+    /// A `wikiLink` node: a link-card marker line's ([`link_cards`]) or a
+    /// promoted `[[link]]` ([`wiki_links`]).
     WikiLink(WikiLink),
 }
 
@@ -359,6 +361,7 @@ pub fn plan(markdown: &str) -> SeedPlan {
         };
     }
     props::restore_masks(&mut out);
+    wiki_links::promote(&mut out);
     mentions::promote(&mut out);
     for fallback in &mut fallbacks {
         for line in &mut fallback.lines {
