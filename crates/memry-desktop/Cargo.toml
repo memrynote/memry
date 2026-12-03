@@ -286,6 +286,11 @@ path = "tests/electron_secrets_locked.rs"
 name = "editor_perf"
 path = "tests/editor_perf.rs"
 
+# The task commands' time budget; its own binary because the command names it with `--test`.
+[[test]]
+name = "perf_tasks"
+path = "tests/perf_tasks.rs"
+
 [[test]]
 name = "editor_flush_quit"
 path = "tests/editor_flush_quit.rs"
