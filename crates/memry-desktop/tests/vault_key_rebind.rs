@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use tokio::sync::{broadcast, watch};
 
 use crate::account_key_check::{listen, set_sync, verifier};
-use crate::account_service::{Keychain, MASTER};
+use crate::account_service::{Keychain, MASTER, access_token, account_phrase, setup_token};
 use crate::account_teardown::{Signed, count, signed_in, signed_in_over};
 
 /// The key Electron minted before the account existed.
@@ -358,21 +358,36 @@ fn integrity_mark(s: &Signed) -> Option<Value> {
     })
 }
 
-/// An integrity sign-out over a device key that is not the account's: the vault is bound to the
-/// account's key `MASTER` and holds an agent record under it, the keychain holds `LOCAL`, and the
-/// check signs out keeping `LOCAL` (the refresh token and the device key go).
-async fn signed_out_by_integrity() -> (Signed, Arc<Mutex<Vec<VaultRecoveryReason>>>) {
+/// A device whose keychain key is not the account's: the vault is bound to the account's key
+/// `account` and holds an agent record under it, the keychain holds `LOCAL`, and the account's
+/// verifier is cached.
+async fn holding_a_key_not_the_accounts(
+    account: [u8; 32],
+) -> (Signed, Arc<Mutex<Vec<VaultRecoveryReason>>>) {
     let s = signed_in();
-    bound_to(&s, MASTER).await;
+    bound_to(&s, account).await;
     s.keychain
         .set(SecureStoreKey::MasterKey, LOCAL.to_vec())
         .unwrap();
     set_sync(
         &s,
         json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
-                "accountKeyVerifier": verifier(MASTER) }),
+                "accountKeyVerifier": verifier(account) }),
     );
     let heard = listen(&s);
+    (s, heard)
+}
+
+/// [`holding_a_key_not_the_accounts`], then the launch check signs out the integrity way keeping
+/// `LOCAL` (the refresh token and the device key go).
+async fn signed_out_by_integrity() -> (Signed, Arc<Mutex<Vec<VaultRecoveryReason>>>) {
+    integrity_signed_out_of(MASTER).await
+}
+
+async fn integrity_signed_out_of(
+    account: [u8; 32],
+) -> (Signed, Arc<Mutex<Vec<VaultRecoveryReason>>>) {
+    let (s, heard) = holding_a_key_not_the_accounts(account).await;
     let check = s.account.check_sync_integrity(&s.session).await.unwrap();
     assert_eq!(check, AccountKeyCheck::Mismatch);
     assert!(!s.keychain.has(SecureStoreKey::RefreshToken));
@@ -398,24 +413,9 @@ async fn after_an_integrity_sign_out_the_kept_key_rebinds_nothing() {
         )
         .unwrap(),
     );
-    let (keys, vault) = (relaunched.at_rest_keys(), s.open.vault.clone());
-    let runtime = tokio::runtime::Handle::current();
-    let refused = tokio::task::spawn_blocking(move || {
-        drop(AgentStore::open(
-            StoreParts {
-                vault: Arc::clone(&vault),
-                keys: Arc::clone(&keys),
-                device_id: "device-a".to_owned(),
-                gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
-                keychain_recovered: broadcast::Sender::new(4).subscribe(),
-            },
-            &runtime,
-        ));
-        keys.acquire(&vault).err().map(|error| error.to_string())
-    })
-    .await
-    .unwrap()
-    .expect("the kept key is refused");
+    let refused = open_agent_store(&relaunched, &s)
+        .await
+        .expect_err("the kept key is refused");
 
     assert_eq!(
         classify_vault_key_error(&refused),
@@ -434,4 +434,79 @@ async fn a_logout_clears_the_integrity_mark() {
     s.account.sign_out(&s.session).await.unwrap();
 
     assert_eq!(integrity_mark(&s), None);
+}
+
+/// Opens the agent store on the open vault over `account`'s key owner, as the app does at a
+/// launch, then asks for the key once more: whether the vault takes the keychain's key.
+async fn open_agent_store(account: &AccountService, s: &Signed) -> Result<(), String> {
+    let (keys, vault) = (account.at_rest_keys(), s.open.vault.clone());
+    let runtime = tokio::runtime::Handle::current();
+    tokio::task::spawn_blocking(move || {
+        drop(AgentStore::open(
+            StoreParts {
+                vault: Arc::clone(&vault),
+                keys: Arc::clone(&keys),
+                device_id: "device-a".to_owned(),
+                gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
+                keychain_recovered: broadcast::Sender::new(4).subscribe(),
+            },
+            &runtime,
+        ));
+        keys.acquire(&vault)
+            .map(drop)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .unwrap()
+}
+
+/// The mark is written before the integrity sign-out deletes anything: a mark the config refuses
+/// stops the sign-out with both credentials kept, so the agent store never sees a keyless device
+/// without the mark and rebinds nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_integrity_mark_the_config_refuses_deletes_no_credential() {
+    let (s, heard) = holding_a_key_not_the_accounts(MASTER).await;
+    std::fs::write(s.config.path(), "[]").unwrap();
+
+    let error = s.account.check_sync_integrity(&s.session).await;
+
+    assert!(error.is_err(), "{error:?}");
+    assert!(s.keychain.has(SecureStoreKey::RefreshToken));
+    assert!(s.keychain.has(SecureStoreKey::DeviceSigningKey));
+    assert!(open_agent_store(&s.account, &s).await.is_err());
+    untouched(&s, MASTER, &heard);
+}
+
+/// The same account signs back in after an integrity sign-out: the device key is gone, so the
+/// phrase registers the device again, which clears the mark and puts the account's key back. The
+/// agent store reopens on the vault with its records.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_same_account_signs_back_in_and_the_agent_store_reopens_with_its_records() {
+    let (phrase, material) = account_phrase();
+    let seed = memry_core::crypto::recovery::phrase_to_seed(&phrase).unwrap();
+    let derived = keys::derive_master_key(seed.as_slice(), &[3u8; 16]).unwrap();
+    let account: [u8; 32] = derived.as_slice().try_into().unwrap();
+    let (s, heard) = integrity_signed_out_of(account).await;
+    s.script
+        .answer(200, json!({ "success": true, "expiresIn": 600 }));
+    s.script.answer(
+        200,
+        json!({ "success": true, "setupToken": setup_token(), "needsSetup": false }),
+    );
+    s.script.answer(200, material);
+    s.script.answer(
+        200,
+        json!({ "success": true, "deviceId": "server-device-2",
+                "accessToken": access_token("server-device-2"), "refreshToken": "refresh-2" }),
+    );
+
+    s.account.request_otp("a@b.c".into()).await.unwrap();
+    s.account.verify_otp("123456".into()).await.unwrap();
+    s.account.link_via_recovery(phrase).await.unwrap();
+
+    assert_eq!(integrity_mark(&s), None);
+    open_agent_store(&s.account, &s)
+        .await
+        .expect("the account's key opens the vault");
+    untouched(&s, account, &heard);
 }

@@ -29,7 +29,8 @@ use crate::session::Session;
 /// key owner would rebind the vault to that key (`session::at_rest_key`), deleting agent records
 /// the phrase restores; Electron does (`ipc/sync-core-handlers.ts:172-178`,
 /// `crypto/vault-key-state.ts:171-172`). A logout empties `sync` and a device registration
-/// removes it. Additive: a build without it ignores the key.
+/// removes it. The integrity teardown writes it before it deletes anything, and stops when it
+/// cannot. Additive: a build without it ignores the key.
 pub(super) const SIGNED_OUT_BY_INTEGRITY: &str = "signedOutByIntegrity";
 
 /// Whether [`SIGNED_OUT_BY_INTEGRITY`] is set.
@@ -113,6 +114,13 @@ impl AccountService {
             ?reason,
             "session teardown started"
         );
+        if reason == Reason::Integrity {
+            // Before any credential goes: a mark that cannot be written stops the teardown with
+            // both still in the keychain, so a device without them always carries the mark.
+            self.write_sync(|sync| {
+                sync.insert(SIGNED_OUT_BY_INTEGRITY.into(), Value::Bool(true));
+            })?;
+        }
         let stopping = session.clone();
         // The supervisor stops within `STOP_WAIT`; blocking, so off the async workers.
         if let Err(error) = tokio::task::spawn_blocking(move || stopping.detach_sync()).await {

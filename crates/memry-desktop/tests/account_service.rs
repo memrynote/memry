@@ -543,7 +543,7 @@ async fn a_crash_while_the_keys_are_published_reopens_the_unconfirmed_phrase() {
 }
 
 /// A phrase another device set up the account with, and the account's key material for it.
-fn account_phrase() -> (String, Value) {
+pub(crate) fn account_phrase() -> (String, Value) {
     let phrase = memry_core::crypto::recovery::generate_phrase().to_string();
     let salt = [3u8; 16];
     let seed = memry_core::crypto::recovery::phrase_to_seed(&phrase).unwrap();
