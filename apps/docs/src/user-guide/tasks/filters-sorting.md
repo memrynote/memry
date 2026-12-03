@@ -6,15 +6,14 @@ Filter, sort, and group tasks. Save filter sets you reuse.
 
 ## Filter Bar
 
-Above every task view. Filters available:
+Above every task view. The **Filter** menu offers:
 
+- **Priority** — Urgent / High / Medium / Low / None
 - **Status** — multi-select
-- **Priority** — High / Medium / Low / None
-- **Project** — multi-select
 - **Due date** — overdue, today, this week, no date, custom range
+- **Project** — multi-select
 - **Location** — folders and notes, multi-select
 - **Tags** — multi-select
-- **Assignee** (where applicable)
 
 Active filters render as removable chips so you can see the current scope at a glance.
 
@@ -123,18 +122,6 @@ matches more tasks there. Starring or renaming it on that device does not remove
 The same holds the other way: a rule written by a newer version shows as **Rule from a newer
 version** and is skipped until you update.
 
-## Quick Filter Chips
-
-Pre-built chips at the start of the bar for the most common scopes:
-
-- Today
-- Overdue
-- No project
-- High priority
-- Recently created
-
-One-click toggles. Clicking a quick chip layers it on top of any active filters.
-
 ## Saved Filters
 
 Save the current combination of filters under a name. Saved filters appear in a dropdown in the toolbar and can be set as the default view for a project.
@@ -145,31 +132,27 @@ Useful patterns:
 - "Overdue & no project"
 - "This week's writing tasks" (project filter + tag filter)
 
-## Sorting
+## Group and Sort
 
-Sort the visible task list by:
+One picker sets both how the list is grouped and how it is sorted. It is the **Group by**
+button (the layers icon) in the toolbar, right after **Filter**. The button is highlighted
+when the picker is not on its default, Due date ascending. Pick one field:
 
-- Manual (default for projects — preserves drag-drop order)
-- Due date
 - Priority
-- Created date
-- Updated date
-- Title (alphabetical)
-
-Each sort can be ascending or descending. The current sort displays in the toolbar.
-
-The default sort for new tasks is configurable in [Settings → Tasks](/user-guide/settings#tasks).
-
-## Grouping
-
-Group the list by:
-
 - Status
+- Due date (overdue, today, tomorrow, this week, later, no date) — the default
+- Created (today, yesterday, this week, earlier)
+- Title — alphabetical, as one list with no group headers
 - Project
-- Priority
-- Due date (today, this week, later, no date)
 - Folder — the vault folder of the note a task came from
 - Note — the note itself
+
+The field you pick groups the list and sorts it. Picking **Priority**, for example, gives one
+header per priority with Urgent at the top. You cannot group by one field and sort by another,
+and there is no Updated date option.
+
+The **Ascending / Descending** switch at the bottom of the picker flips the order of the groups
+and of the rows inside them.
 
 Group headers show counts. Subtask progress rolls up to the group level when applicable.
 
@@ -193,9 +176,9 @@ folder is not a field of the task. To move a task between folders, move the note
 
 All three compose. Example combinations:
 
-- **Group by Project, Sort by Priority, Filter to Open** — what's on each project's plate
-- **Group by Due Date, Sort by Priority** — your week ahead
-- **Filter to High priority, Sort by Created** — what's been waiting
+- **Group by Project, Filter to Open** — what's on each project's plate
+- **Group by Due date, Filter to Urgent and High priority** — your week ahead, important work only
+- **Filter to High priority, Group by Created** — what's been waiting
 - **Group by Folder, Filter to Open** — what is still open per area of the vault
 
 ## URL / Tab State
