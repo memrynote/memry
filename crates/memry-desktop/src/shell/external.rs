@@ -13,8 +13,20 @@ use super::file_open::{Resolution, resolve_real_under_root};
 const MAX_URL_LEN: usize = 16 * 1024;
 
 pub fn is_allowed_external_url(raw: &str) -> bool {
-    raw.len() <= MAX_URL_LEN
-        && Url::parse(raw).is_ok_and(|url| matches!(url.scheme(), "https" | "http" | "mailto"))
+    external_url_to_open(raw).is_some()
+}
+
+/// The string to hand the OS opener for `raw`: the parsed URL's serialization, never `raw`.
+/// `Url::parse` silently strips surrounding whitespace, tabs and newlines and accepts quotes and
+/// spaces, and on Windows the opener's string lands in the browser's command line
+/// (`firefox.exe -osint -url "%1"`), so a quote or space would be argument injection. Input the
+/// parser would repair is refused; the rest is opened in its percent-encoded form.
+pub fn external_url_to_open(raw: &str) -> Option<String> {
+    if raw.len() > MAX_URL_LEN || raw.chars().any(|c| c.is_control() || c == ' ' || c == '"') {
+        return None;
+    }
+    let url = Url::parse(raw).ok()?;
+    matches!(url.scheme(), "https" | "http" | "mailto").then(|| url.as_str().to_owned())
 }
 
 /// File types the OS runs, installs or mounts when it "opens" them. A note's link or
@@ -239,6 +251,38 @@ mod tests {
             "//example.com",
         ] {
             assert!(!is_allowed_external_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn opens_the_normalized_url_and_refuses_what_the_parser_would_repair() {
+        for url in [
+            "https://e.com/x?y=1#z",
+            "mailto:a@b.c?subject=hi%20there",
+            "https://example.com/",
+        ] {
+            assert_eq!(external_url_to_open(url).as_deref(), Some(url), "{url}");
+        }
+        assert_eq!(
+            external_url_to_open("HTTPS://EXAMPLE.COM/a?b=c#d").as_deref(),
+            Some("https://example.com/a?b=c#d")
+        );
+        assert_eq!(
+            external_url_to_open("https://e.com/caf\u{e9}\u{a0}").as_deref(),
+            Some("https://e.com/caf%C3%A9%C2%A0")
+        );
+        for url in [
+            "https://e.com/a\" --x b",
+            "https://e.com/a\"--new-window",
+            "mailto:a@b.c?subject=x\" y",
+            "  https://e.com/ ",
+            "https://e.c\tom/",
+            "https://e.com/\n",
+            "https://e.com/a b",
+            "https://e.com/\u{0}",
+        ] {
+            assert_eq!(external_url_to_open(url), None, "{url:?}");
+            assert!(!is_allowed_external_url(url), "{url:?}");
         }
     }
 
