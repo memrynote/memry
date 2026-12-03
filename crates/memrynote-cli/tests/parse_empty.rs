@@ -81,7 +81,8 @@ fn notes_update_with_an_empty_content_empties_the_body() {
     );
     let id = created["id"].as_str().expect("id");
     let updated = run(&deps, &vault, &["notes", "update", id, "--content", ""]);
-    assert_eq!(updated["content"], "");
+    // The file ends its body with a line break, as every write does.
+    assert_eq!(updated["content"], "\n");
     let file = std::fs::read_to_string(vault.join("T.md")).unwrap();
     assert!(!file.contains("old body"), "{file:?}");
     assert!(!file.ends_with("true\n"), "{file:?}");
