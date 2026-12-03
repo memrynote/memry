@@ -828,6 +828,8 @@ export const commands = {
 	logWrite: (level: LogLevel, scope: string, message: string, fields: Value | null) => __TAURI_INVOKE<null>("log_write", { level, scope, message, fields }),
 	/**  Escape pressed while the Linux menu bar shows. */
 	menuHideAlt: () => __TAURI_INVOKE<null>("menu_hide_alt"),
+	/**  Runs the menu item of a key the page reported, as a click on it would. */
+	menuShortcut: (shortcut: MenuShortcut) => __TAURI_INVOKE<null>("menu_shortcut", { shortcut }),
 	/**
 	 *  Alt pressed and released alone (the renderer tells a bare Alt from an Alt chord). Linux
 	 *  shows or hides the menu bar, Windows pops the menu up. Returns whether a menu bar shows.
@@ -4819,6 +4821,13 @@ export type MemryAssetDescriptor = {
 export type MenuCommandInvokedEvent = {
 	command: string,
 };
+
+/**
+ *  A window key the Windows and Linux menus show but hold no accelerator for (Electron's role
+ *  accelerators: Ctrl+Q quits on Linux, F11 toggles full screen, Ctrl+M minimizes). The page
+ *  reports it when nothing on the page took the key (`alt-menu.ts`).
+ */
+export type MenuShortcut = "quit" | "toggleFullscreen" | "minimize";
 
 /**  `MergeTagSchema`. */
 export type MergeTagInput = {
