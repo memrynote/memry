@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
+import { pdfjsLegacy } from './scripts/pdfjs-legacy-plugin'
 
 const appRoot = import.meta.dirname
 const workspaceRoot = resolve(appRoot, '../..')
@@ -9,7 +10,7 @@ const pkg = (name: string) => resolve(workspaceRoot, 'packages', name, 'src')
 // Port of the `renderer` project of apps/desktop/config/vitest.config.ts. The shared packages'
 // tests stay in apps/desktop's `shared` project.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), pdfjsLegacy()],
   resolve: {
     alias: {
       '@memry/contracts': pkg('contracts'),
