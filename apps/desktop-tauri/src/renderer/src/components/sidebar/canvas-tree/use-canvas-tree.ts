@@ -23,6 +23,7 @@ import {
   onCanvasFolderDeleted,
   type CanvasFolder
 } from '@/services/canvas-folder-service'
+import { onSyncedRecords } from '@/services/sync-service'
 import { createLogger } from '@/lib/logger'
 
 const log = createLogger('SpatialCanvas')
@@ -151,7 +152,7 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
     }, TREE_REFRESH_COALESCE_MS)
   }, [refresh])
 
-  // Held in a ref so a caller passing an inline closure cannot make the six
+  // Held in a ref so a caller passing an inline closure cannot make the
   // subscriptions tear down and re-attach on every render.
   const pathChangedRef = React.useRef(onFolderPathChanged)
   React.useEffect(() => {
@@ -160,7 +161,10 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
 
   // All six events, because either half of the tree can change on its own: a
   // folder can be created, renamed or deleted with no canvas touched, and a
-  // canvas can move between folders with no folder row touched.
+  // canvas can move between folders with no folder row touched. The folder
+  // events come only from local commands, so a folder another device created,
+  // renamed, moved or deleted arrives as a pulled `canvas_folder` record, which
+  // carries an id and no path: it refreshes the tree and re-keys nothing.
   React.useEffect(() => {
     const unsubscribes = [
       onCanvasCreated(scheduleRefresh),
@@ -174,7 +178,8 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
         if (change) pathChangedRef.current?.(change.from, change.to)
         scheduleRefresh()
       }),
-      onCanvasFolderDeleted(scheduleRefresh)
+      onCanvasFolderDeleted(scheduleRefresh),
+      onSyncedRecords(['canvas_folder'], scheduleRefresh)
     ]
     return () => {
       unsubscribes.forEach((unsubscribe) => unsubscribe())
