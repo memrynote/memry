@@ -213,8 +213,7 @@
     "now": "nu",
     "minutesShort": "{count} min",
     "hoursShort": "{count} tim",
-    "daysShort": "{count} d",
-    "daysAgoShort": "för {count, plural, one {# dag} other {# dagar}} sedan"
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Varje dag} other {Varje # dagar}}",

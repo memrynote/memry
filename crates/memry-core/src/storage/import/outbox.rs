@@ -33,8 +33,9 @@ pub struct ImportQueued {
     /// was queued. It replaces a staged row the delete supersedes (a soft-deleted tag category).
     pub tombstone: Option<ImportDeleted>,
     /// For a create or upsert that minted the record's first clock (Electron's seed of unclocked
-    /// rows, a never-synced row's create): the live record's payload carrying that clock, written
-    /// over the staged one before the row is queued. Its `clock` fills the `clock` column.
+    /// rows, a never-synced row's create) or rebound or cleared its `_offline` ticks: the live
+    /// record's payload carrying those clocks, written over the staged one before the row is
+    /// queued. Its `clock` and `fieldClocks` fill their columns.
     pub minted: Option<String>,
     pub enqueued_at: i64,
 }
@@ -153,11 +154,11 @@ impl ImportWriter {
     }
 }
 
-/// Writes the minted payload over the live record, its clock into the `clock` column, and
-/// projects it again, so the typed tables carry the clock too. A minted record is a local create:
-/// it projects at its enqueue time, as a never-synced import record projects at the import time.
-/// A payload the type's reader refuses, or no live record, fails the call: a create is never
-/// queued for a record the core push would retire.
+/// Writes the minted payload over the live record, its clock and field clocks into their
+/// columns, and projects it again, so the typed tables carry the clock too. A minted record is a
+/// local create: it projects at its enqueue time, as a never-synced import record projects at the
+/// import time. A payload the type's reader refuses, or no live record, fails the call: a create
+/// is never queued for a record the core push would retire.
 fn put_minted(tx: &Connection, item: &ImportQueued, payload: &str) -> Result<(), StorageError> {
     let refused = |what: String| StorageError::Failed {
         what: format!("import record {}/{} {what}", item.item_type, item.item_id),
@@ -171,9 +172,15 @@ fn put_minted(tx: &Connection, item: &ImportQueued, payload: &str) -> Result<(),
     };
     let updated = tx
         .execute(
-            "UPDATE sync_items SET payload = ?3, clock = ?4
+            "UPDATE sync_items SET payload = ?3, clock = ?4, field_clocks = ?5
               WHERE item_type = ?1 AND item_id = ?2 AND deleted_at IS NULL",
-            params![item.item_type, item.item_id, payload, clock],
+            params![
+                item.item_type,
+                item.item_id,
+                payload,
+                clock,
+                projectors::field_clocks_text(&view),
+            ],
         )
         .map_err(failed)?;
     if updated != 1 {

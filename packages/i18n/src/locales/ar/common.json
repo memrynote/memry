@@ -213,8 +213,7 @@
     "now": "الآن",
     "minutesShort": "{count}د",
     "hoursShort": "{count}س",
-    "daysShort": "{count}ي",
-    "daysAgoShort": "منذ {count} ي"
+    "daysShort": "{count}ي"
   },
   "recurrence": {
     "everyNDays": "{count, plural, zero {كل # يوم} one {كل يوم} two {كل يومين} few {كل # أيام} many {كل # يومًا} other {كل # يوم}}",

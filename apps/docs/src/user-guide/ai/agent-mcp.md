@@ -332,7 +332,8 @@ you change the preset, base URL, model, or API key, or restart the app. An unrea
 never remembered: start your local server and the next message picks it up. A temporary provider
 error during the tool check (network failure, timeout, rate limit, or a 5xx server error) does not
 turn tools off. That message keeps its tools, and the next message checks again. If you swap the
-model behind an unchanged configuration, press **Probe Tools** in Settings to force a fresh check.
+model behind an unchanged configuration, change one of those settings or restart the app to force a
+fresh check.
 
 A turn with tools on the built-in backend can make up to 24 model calls, and each tool round uses
 one. The model is told this budget at the start of the turn. The 24th call runs without tools and asks
@@ -707,7 +708,7 @@ inline approval unless you set the Agent Permissions confirmation to **Always al
 | `vault_draw_on_canvas`       | Draw shapes, text, arrows, lines, freedraw, frames, images and embeds             |
 | `vault_edit_canvas_elements` | Move, restyle, retext or delete elements already on a canvas                      |
 
-Canvas tools need the **Spatial Canvas** feature turned on (Settings → Features). With it off they
+Canvas tools need the **Canvas** feature turned on (Settings → Features). With it off they
 return a message saying so rather than failing silently.
 
 There are two ways to read a canvas, for two different questions. `vault_read_canvas` answers "what
