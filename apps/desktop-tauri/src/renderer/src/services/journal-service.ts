@@ -16,7 +16,6 @@ import { commands, events, type JournalEntryView, type Value } from '../../../ge
 import { getI18n } from 'react-i18next'
 import { commandErrorCode } from '../lib/ipc-error'
 import { askPermanentDelete } from '../lib/permanent-delete-question'
-import { getTodayString } from '../lib/journal-utils'
 import { subscribeToEvent } from './tauri-event'
 
 /** A day's entry as Rust sends it, with `properties` left out when the file has none. */
@@ -227,13 +226,6 @@ export function onJournalEventsDropped(callback: () => void, onListening?: () =>
 // ============================================================================
 
 /**
- * Get today's local calendar date in YYYY-MM-DD format.
- */
-export function getTodayDate(): string {
-  return getTodayString()
-}
-
-/**
  * Format a date for display.
  * @param date - Date in YYYY-MM-DD format
  * @returns Formatted date string
@@ -246,28 +238,4 @@ export function formatJournalDate(date: string): string {
     month: 'long',
     day: 'numeric'
   })
-}
-
-/**
- * Check if a date is today.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isToday(date: string): boolean {
-  return date === getTodayDate()
-}
-
-/**
- * Check if a date is in the past.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isPastDate(date: string): boolean {
-  return date < getTodayDate()
-}
-
-/**
- * Check if a date is in the future.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isFutureDate(date: string): boolean {
-  return date > getTodayDate()
 }
