@@ -1,10 +1,13 @@
 //! The checklist step of an imported note ([`convert_checklists_to_tasks`]) over a real vault
 //! through [`ImportTaskWrites`]: each line the editor would convert becomes a task row and is
 //! rewritten to its `{task:<id>}` line, every other line stays byte-identical, and a line's tags
-//! are clamped as Electron's `tagsForCreate` clamps them.
+//! are clamped as Electron's `tagsForCreate` clamps them. The planner tests pin which line
+//! [`plan_checklist_tasks`] files as a subtask of which, as `checklist-tasks.test.ts` does.
 
 use chrono::{DateTime, Utc};
-use memry_desktop::import::checklist::convert_checklists_to_tasks;
+use memry_desktop::import::checklist::{
+    PlannedChecklistTask, convert_checklists_to_tasks, plan_checklist_tasks,
+};
 use memry_desktop::import::task_writes::ImportTaskWrites;
 use memry_desktop::tasks::contract::TaskView;
 use memry_desktop::tasks::reminder_service::ReminderService;
@@ -28,6 +31,97 @@ fn writes(fx: &Fixture) -> ImportTaskWrites {
 
 fn task(fx: &Fixture, id: &str) -> TaskView {
     fx.service.get(id).unwrap().expect("a stored task").task
+}
+
+/// Electron's `plan`: `tasks.nestedSubtasks` off.
+fn plan(markdown: &str) -> Vec<PlannedChecklistTask> {
+    plan_checklist_tasks(markdown, now(), &Utc, false)
+}
+
+fn parents(markdown: &str) -> Vec<(String, Option<usize>)> {
+    plan(markdown)
+        .into_iter()
+        .map(|item| (item.title, item.parent_index))
+        .collect()
+}
+
+fn parent_indexes(markdown: &str) -> Vec<Option<usize>> {
+    plan(markdown)
+        .iter()
+        .map(|item| item.parent_index)
+        .collect()
+}
+
+#[test]
+fn plan_a_checkbox_under_a_plain_bullet_is_not_a_subtask() {
+    let planned = plan("- Groceries\n  - [ ] Milk");
+
+    let [milk] = planned.as_slice() else {
+        panic!("one task: {planned:?}");
+    };
+    assert_eq!(
+        (milk.title.as_str(), milk.indent.as_str(), milk.parent_index),
+        ("Milk", "  ", None)
+    );
+    assert_eq!(milk.parent_task_id, None);
+}
+
+#[test]
+fn plan_a_checkbox_under_an_ordered_item_is_not_a_subtask_and_the_ordered_line_is_skipped() {
+    assert_eq!(
+        parents("1. [ ] Ordered\n   - [ ] Nested"),
+        [("Nested".to_owned(), None)]
+    );
+}
+
+#[test]
+fn plan_a_checkbox_under_a_blocked_parent_stays_top_level() {
+    // The block link leaves the parent as markdown, and a task that is never created
+    // parents nothing.
+    assert_eq!(
+        parents("- [ ] Parent ^block-id\n  - [ ] Child"),
+        [("Child".to_owned(), None)]
+    );
+}
+
+#[test]
+fn plan_an_unindented_paragraph_closes_the_list() {
+    assert_eq!(
+        parent_indexes("- [ ] Before\n\nSome prose\n\n  - [ ] After"),
+        [None, None]
+    );
+}
+
+#[test]
+fn plan_a_blank_line_keeps_the_list_open() {
+    assert_eq!(
+        parent_indexes("- [ ] Parent\n\n  - [ ] Child"),
+        [None, Some(0)]
+    );
+}
+
+#[test]
+fn plan_a_tab_indented_child_keeps_its_indentation_and_marker() {
+    let planned = plan("- [ ] Top\n\t- [ ] Tabbed child");
+
+    let shape: Vec<(&str, &str, Option<usize>)> = planned
+        .iter()
+        .map(|item| {
+            (
+                item.indent.as_str(),
+                item.list_marker.as_str(),
+                item.parent_index,
+            )
+        })
+        .collect();
+    assert_eq!(shape, [("", "-", None), ("\t", "-", Some(0))]);
+}
+
+#[test]
+fn plan_skips_checkboxes_inside_a_tilde_fence_and_a_nested_backtick_fence() {
+    let planned = parents("~~~\n- [ ] A\n~~~\n````\n```\n- [ ] B\n```\n````\n- [ ] C");
+
+    assert_eq!(planned, [("C".to_owned(), None)]);
 }
 
 #[test]
