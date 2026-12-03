@@ -213,8 +213,7 @@
     "now": "teraz",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} d",
-    "daysAgoShort": "pred {count} d"
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Každý deň} few {Každé # dni} other {Každých # dní}}",
