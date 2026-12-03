@@ -31,6 +31,7 @@ pub mod pragmas;
 pub(crate) mod quarantine;
 pub mod recovery;
 pub mod recovery_prune;
+mod recovery_sync;
 pub mod repositories;
 mod salvage;
 pub mod task_writes;

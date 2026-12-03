@@ -90,6 +90,11 @@ struct Damaged {
 /// A closed vault directory whose `data.db` holds real tasks written through the
 /// API, their outbox rows, a device id, and a bulk table to damage.
 fn vault_with_a_damaged_page(label: &str) -> Damaged {
+    vault_with_damage_in(label, "sync_items")
+}
+
+/// The same vault with the root page of `table` damaged.
+fn vault_with_damage_in(label: &str, table: &str) -> Damaged {
     let scratch = Scratch::new(label);
     let dir = scratch.0.clone();
     let path = dir.join("data.db");
@@ -163,7 +168,7 @@ fn vault_with_a_damaged_page(label: &str) -> Damaged {
         !dir.join("data.db-wal").exists(),
         "the WAL was checkpointed away"
     );
-    damage_root_page_of(&path, "sync_items");
+    damage_root_page_of(&path, table);
     Damaged {
         _scratch: scratch,
         dir,
@@ -241,6 +246,101 @@ fn corrupt_recovery_salvages_tasks_outbox_and_device_id() {
     // `meta` came over with `vault.id`: the vault keeps its id.
     assert!(!report.vault_id_lost);
     assert!(!report.problems().unwrap_or_default().contains("vault id"));
+}
+
+/// #3517: a projection row the damage took (here every `tasks` row) is rebuilt from its
+/// `sync_items` row, which came over. The re-read feed skips a held row and the manifest
+/// counts it as held, so nothing else would bring the task back.
+#[test]
+fn corrupt_recovery_rebuilds_the_projection_rows_the_damage_took() {
+    let damaged = vault_with_damage_in("projections", "tasks");
+    let path = damaged.path.clone();
+
+    let report = quarantine_and_rebuild(&path).expect("recover");
+
+    let tasks = report
+        .tables
+        .iter()
+        .find(|t| t.table == "tasks")
+        .expect("tasks");
+    assert!(
+        tasks.read_error.is_some(),
+        "the damage took the tasks: {tasks:?}"
+    );
+    let db = open_data(&path).expect("open");
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM tasks WHERE deleted_at IS NULL"),
+        TASKS as i64,
+        "every task is back"
+    );
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM tasks WHERE title = 'Task 7'"),
+        1
+    );
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM outbox"),
+        damaged.outbox_rows,
+        "no change was queued or dropped"
+    );
+}
+
+fn texts(db: &Db, sql: &'static str) -> Vec<String> {
+    db.read_blocking(|conn| {
+        let mut statement = conn.prepare(sql).map_err(failed)?;
+        let rows = statement.query_map([], |row| row.get(0)).map_err(failed)?;
+        rows.collect::<Result<_, _>>().map_err(failed)
+    })
+    .expect("rows")
+}
+
+/// #3517: update rows the damage took sat behind their document's `crdt:` cursor, so a body
+/// pull would resume past them. Every live shared note and journal loses its cursor and is
+/// owed a pull; a deleted note and a local-only one keep theirs and are not asked for.
+#[test]
+fn corrupt_recovery_pulls_the_bodies_again_when_the_update_log_was_damaged() {
+    let scratch = Scratch::new("bodies");
+    let path = scratch.0.join("data.db");
+    let db = open_data(&path).expect("open");
+    db.call_blocking(|conn| {
+        conn.execute_batch(
+            "INSERT INTO sync_items (item_type, item_id, payload_state, updated_at, deleted_at)
+             VALUES ('note', 'shared', 'metadata-only', 1, NULL),
+                    ('journal', 'j2026-01-01', 'metadata-only', 1, NULL),
+                    ('note', 'gone', 'metadata-only', 1, 5),
+                    ('note', 'private', 'metadata-only', 1, NULL);
+             INSERT INTO note_files (note_id, path, local_only, indexed_at)
+             VALUES ('private', 'private.md', 1, 1);
+             INSERT INTO sync_cursors (scope, cursor, updated_at)
+             VALUES ('crdt:shared', '7', 1), ('crdt:j2026-01-01', '3', 1),
+                    ('crdt:gone', '4', 1), ('crdt:private', '2', 1);
+             INSERT INTO yjs_updates (doc_id, seq, update_blob, created_at)
+             VALUES ('shared', 6, x'00', 1), ('shared', 7, x'00', 1);",
+        )
+        .map_err(failed)
+    })
+    .expect("seed");
+    drop(db);
+    damage_root_page_of(&path, "yjs_updates");
+
+    quarantine_and_rebuild(&path).expect("recover");
+
+    let db = open_data(&path).expect("open");
+    assert_eq!(
+        texts(
+            &db,
+            "SELECT scope FROM sync_cursors WHERE scope LIKE 'crdt:%' ORDER BY scope"
+        ),
+        ["crdt:gone", "crdt:private"],
+        "the shared live documents pull from the start"
+    );
+    assert_eq!(
+        texts(
+            &db,
+            "SELECT key FROM meta WHERE key LIKE 'sync.body_owed:%' ORDER BY key"
+        ),
+        ["sync.body_owed:j2026-01-01", "sync.body_owed:shared"],
+        "and are owed that pull"
+    );
 }
 
 #[test]
