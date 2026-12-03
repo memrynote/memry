@@ -29,6 +29,7 @@ use crate::vault::watch::{VaultEvent, WatchHandle};
 use crate::vault::writeback::WriteBack;
 
 mod crossing;
+mod folders;
 mod locked;
 mod owed_record;
 mod read;
@@ -120,6 +121,8 @@ impl Applier {
                 ..
             } => self.renamed(&mut lane, &note_id, &old_path, &new_path),
             VaultEvent::AttachmentFound { .. } => Step::Done,
+            VaultEvent::FolderFound { path } => self.folder_found(&path),
+            VaultEvent::FolderGone { path } => self.folder_gone(&path),
             other => {
                 log_watch(&other);
                 self.report(&other);

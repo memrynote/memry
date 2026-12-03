@@ -213,8 +213,7 @@
     "now": "most",
     "minutesShort": "{count} p",
     "hoursShort": "{count} ó",
-    "daysShort": "{count} n",
-    "daysAgoShort": "{count} napja"
+    "daysShort": "{count} n"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Minden nap} other {# naponta}}",

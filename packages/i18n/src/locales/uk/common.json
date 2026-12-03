@@ -213,8 +213,7 @@
     "now": "зараз",
     "minutesShort": "{count} хв",
     "hoursShort": "{count} год",
-    "daysShort": "{count} д",
-    "daysAgoShort": "{count} дн. тому"
+    "daysShort": "{count} д"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {Щодня} one {Кожен # день} few {Кожні # дні} many {Кожні # днів} other {Кожні # дня}}",

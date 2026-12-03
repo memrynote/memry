@@ -74,18 +74,33 @@ pub struct ResolvedBounds {
     pub full_screen: bool,
 }
 
+/// Widened before the add: a hand-edited `x` near `i32::MAX` must not overflow.
+fn end(start: i32, len: i32) -> i64 {
+    i64::from(start) + i64::from(len)
+}
+
 fn position_visible(rect: Rect, displays: &[WorkArea]) -> bool {
     displays.iter().any(|area| {
-        let overlap_x = i64::from(rect.x + rect.width).min(i64::from(area.x + area.width))
+        let overlap_x = end(rect.x, rect.width).min(end(area.x, area.width))
             - i64::from(rect.x).max(i64::from(area.x));
-        let overlap_y = i64::from(rect.y + rect.height).min(i64::from(area.y + area.height))
+        let overlap_y = end(rect.y, rect.height).min(end(area.y, area.height))
             - i64::from(rect.y).max(i64::from(area.y));
         overlap_x >= MIN_VISIBLE_X && overlap_y >= MIN_VISIBLE_Y
     })
 }
 
+/// `size` capped to the largest of `areas` (never below `min`); unchanged with no display.
+fn fit(size: i32, areas: impl Iterator<Item = i32>, min: i32) -> i32 {
+    areas
+        .max()
+        .map_or(size, |largest| size.min(largest.max(min)))
+}
+
 /// How to open the main window given the saved bounds. No usable size gives the fallback,
-/// centered by the OS. The size returned is the normal (restored) size.
+/// centered by the OS. The size returned is the normal (restored) size. A window the OS centres
+/// is capped to the largest work area: Electron keeps the saved size whatever the displays are
+/// (`apps/desktop/src/main/window-bounds.ts:91-96`), so a size saved on an unplugged 4K monitor
+/// opened larger than the laptop screen with its title bar above the top edge.
 pub fn resolve_startup_bounds(
     saved: Option<&StoredWindowBounds>,
     displays: &[WorkArea],
@@ -116,9 +131,16 @@ pub fn resolve_startup_bounds(
         }
         _ => None,
     };
+    let (width, height) = match position {
+        Some(_) => (saved.width, saved.height),
+        None => (
+            fit(saved.width, displays.iter().map(|a| a.width), MIN_WIDTH),
+            fit(saved.height, displays.iter().map(|a| a.height), MIN_HEIGHT),
+        ),
+    };
     ResolvedBounds {
-        width: saved.width,
-        height: saved.height,
+        width,
+        height,
         position,
         maximize: saved.is_maximized == Some(true),
         full_screen: saved.is_full_screen == Some(true),
@@ -321,6 +343,46 @@ mod tests {
         let r = resolve_startup_bounds(Some(&s), &[PRIMARY], FALLBACK);
         assert_eq!(r.position, None);
         assert_eq!((r.width, r.height), (1200, 800));
+    }
+
+    fn open(s: &StoredWindowBounds, displays: &[WorkArea]) -> (i32, i32, Option<(i32, i32)>) {
+        let r = resolve_startup_bounds(Some(s), displays, FALLBACK);
+        (r.width, r.height, r.position)
+    }
+
+    #[test]
+    fn a_centred_window_is_capped_to_the_largest_work_area() {
+        let s = saved(3600, 2000, Some(5000), Some(0));
+        assert_eq!(open(&s, &[PRIMARY]), (1440, 900, None));
+        let big = Rect {
+            x: 1440,
+            y: 0,
+            width: 2560,
+            height: 1400,
+        };
+        let s = saved(3600, 2000, Some(9000), Some(0));
+        assert_eq!(open(&s, &[PRIMARY, big]), (2560, 1400, None));
+        let tiny = Rect {
+            width: 320,
+            height: 240,
+            ..PRIMARY
+        };
+        assert_eq!(open(&s, &[tiny]), (MIN_WIDTH, MIN_HEIGHT, None));
+        assert_eq!(open(&s, &[]), (3600, 2000, None));
+    }
+
+    #[test]
+    fn a_visible_position_keeps_the_saved_size() {
+        let s = saved(3600, 2000, Some(0), Some(0));
+        assert_eq!(open(&s, &[PRIMARY]), (3600, 2000, Some((0, 0))));
+    }
+
+    #[test]
+    fn a_position_near_i32_max_is_dropped_without_overflow() {
+        let s = saved(1200, 800, Some(i32::MAX), Some(0));
+        assert_eq!(open(&s, &[PRIMARY]), (1200, 800, None));
+        let s = saved(1200, 800, Some(0), Some(i32::MAX));
+        assert_eq!(open(&s, &[PRIMARY]), (1200, 800, None));
     }
 
     #[test]

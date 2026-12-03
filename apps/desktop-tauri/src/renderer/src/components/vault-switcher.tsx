@@ -92,7 +92,7 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
   }, [isAuthenticated, refreshVaults, refreshAccountVaults])
 
   const currentVaultName = status?.path
-    ? status.path.split('/').pop() || 'Vault'
+    ? status.path.split(/[\\/]/).pop() || 'Vault'
     : 'No Vault Selected'
 
   // ⌘⇧O (`nav.switchVault`, see `use-vault-pager-commands.ts`) opens this same picker rather

@@ -21,9 +21,10 @@
 //! Only an earlier sandbox (one with [`SANDBOX_VAULT_ICON`]) is ever replaced: a folder renamed
 //! into the target during the build is put back. A crash leaves a `.<name>.sandbox-*` staging
 //! folder or a `.<name>.replaced-*` previous folder beside the target. Both are this module's:
-//! a previous folder whose target is missing is renamed back, then the next replay deletes the
+//! a previous sandbox whose target is missing is renamed back, then the next replay deletes the
 //! rest, so a rerun converges on one vault. A previous folder that is neither a sandbox nor
-//! empty is someone's folder a failed put-back left there, and is kept. The caller writes the marker ([`super::marker`]) after the replay,
+//! empty is someone's folder a failed put-back left there: it is kept aside, never renamed
+//! back into the target. The caller writes the marker ([`super::marker`]) after the replay,
 //! and runs one replay of a target at a time, as `ensureSandboxVault` does
 //! (`apps/desktop/src/main/vault/sandbox.ts:62-69`): two would sweep each other's staging.
 
@@ -224,7 +225,8 @@ fn is_sandbox(folder: &Path) -> bool {
 }
 
 /// A replay killed between its two renames left the previous sandbox aside and no target:
-/// rename it back, so the sweep never deletes the only copy.
+/// rename it back, so the sweep never deletes the only copy. Only a sandbox is renamed back,
+/// as the sweep tells them apart: someone's folder left aside would block the target.
 fn restore_replaced(target: &Path, parent: &Path, name: &str) -> Result<(), SandboxError> {
     match fs::symlink_metadata(target) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -240,6 +242,7 @@ fn restore_replaced(target: &Path, parent: &Path, name: &str) -> Result<(), Sand
             .file_name()
             .to_str()
             .is_some_and(|file_name| file_name.starts_with(&replaced))
+            && is_sandbox(&entry.path())
     });
     if let Some(entry) = found {
         tracing::warn!(

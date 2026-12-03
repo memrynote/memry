@@ -213,8 +213,7 @@
     "now": "acum",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} z",
-    "daysAgoShort": "acum {count, plural, one {# zi} few {# zile} other {# de zile}}"
+    "daysShort": "{count} z"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {În fiecare zi} few {La fiecare # zile} other {La fiecare # de zile}}",
