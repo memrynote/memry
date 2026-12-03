@@ -32,7 +32,13 @@ pub(super) async fn round(inner: &Inner, live: &Live) {
         inner.db.call(move |conn| owed(conn, &root)).await
     };
     let reachable = *lock(&inner.reachable);
-    match sync.sync_inbox_attachments(reachable).await {
+    // Asked again before each upload: sync may pause while the pass waits for the vault's pass
+    // gate or runs, and a capture made after the pause then waits for the resume.
+    let not_paused = || !inner.paused.load(Ordering::SeqCst);
+    match sync
+        .sync_inbox_attachments_while(reachable, &not_paused)
+        .await
+    {
         Ok(summary) if summary.failed > 0 => {
             tracing::warn!(
                 ?summary,
