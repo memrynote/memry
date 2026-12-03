@@ -259,7 +259,10 @@ impl Run {
         }
         let rescanned = matches!(event, VaultEvent::Rescanned { .. });
         let path = match &event {
-            VaultEvent::Added { path, .. } | VaultEvent::Changed { path, .. } => Some(path.clone()),
+            VaultEvent::Added { path, .. }
+            | VaultEvent::Changed { path, .. }
+            | VaultEvent::FolderFound { path }
+            | VaultEvent::FolderGone { path } => Some(path.clone()),
             _ => None,
         };
         let step = self.applier.apply(event);

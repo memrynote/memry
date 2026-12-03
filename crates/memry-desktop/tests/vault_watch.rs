@@ -890,5 +890,8 @@ fn files_in_a_folder_that_appeared_are_reported_from_the_walk_unsupported_ones_t
             .iter()
             .any(|ev| matches!(ev, VaultEvent::Unsupported { path } if path == "fresh/readme.xyz"))
     );
-    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(events.contains(&VaultEvent::FolderFound {
+        path: "fresh".into()
+    }));
+    assert_eq!(events.len(), 3, "{events:?}");
 }
