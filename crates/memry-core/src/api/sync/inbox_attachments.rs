@@ -236,15 +236,12 @@ impl VaultSync {
     ) -> Result<(), SyncError> {
         let device_id = self.session.device_id()?;
         let pending = self.db.call(|conn| inbox_files::pending_ids(conn)).await?;
-        for (at, item_id) in pending.iter().enumerate() {
+        for item_id in pending {
+            // The rest stay owed: their marks are kept for the next pass.
             if !may_upload() {
-                tracing::info!(
-                    owed = pending.len() - at,
-                    "inbox attachments: uploads stopped; the rest stay owed"
-                );
                 break;
             }
-            match self.upload_pending_one(&device_id, item_id).await {
+            match self.upload_pending_one(&device_id, &item_id).await {
                 Ok(true) => summary.uploaded += 1,
                 Ok(false) => {}
                 Err(SyncError::Locked) => return Err(SyncError::Locked),
