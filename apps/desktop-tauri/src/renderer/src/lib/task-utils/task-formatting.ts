@@ -17,7 +17,7 @@ export const getDaysOverdue = (dueDate: Date | null): number => {
   const today = startOfDay(new Date())
   const taskDate = startOfDay(dueDate)
   if (!isBefore(taskDate, today)) return 0
-  return Math.round((today.getTime() - taskDate.getTime()) / (1000 * 60 * 60 * 24))
+  return differenceInDays(today, taskDate)
 }
 
 export const getOverdueTier = (daysOverdue: number): OverdueTier => {
@@ -85,11 +85,6 @@ export interface RelativeDateHintOptions {
 // instead of a rounded "3 weeks" (#1861).
 const RELATIVE_HINT_DAYS_MAX = 14
 
-// `differenceInDays` floors a raw millisecond diff, so the 23-hour spring-forward
-// day reports 0 for two distinct calendar days. Round instead.
-const diffInCalendarDays = (a: Date, b: Date): number =>
-  Math.round((startOfDay(a).getTime() - startOfDay(b).getTime()) / 86_400_000)
-
 /**
  * Relative distance to a date, for display next to the absolute date rather than
  * instead of it: "Mar 15" alone never says whether that is tomorrow or next month.
@@ -101,7 +96,7 @@ export const formatRelativeDateHint = (
   if (!date || options.isCompleted) return null
 
   const t = getI18n().getFixedT(null, 'common')
-  const days = diffInCalendarDays(date, options.now ?? new Date())
+  const days = differenceInDays(startOfDay(date), startOfDay(options.now ?? new Date()))
 
   if (days === 0) return { label: t('dateRelative.today'), tone: 'neutral' }
   if (days === 1) return { label: t('dateRelative.tomorrow'), tone: 'neutral' }

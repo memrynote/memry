@@ -39,9 +39,21 @@ export const isAfter = (date1: Date, date2: Date): boolean => {
   return date1.getTime() > date2.getTime()
 }
 
+// Whole days elapsed on the local wall clock. A raw millisecond diff would count a span that
+// crosses a 23-hour spring-forward day one day short.
+const wallClockMs = (date: Date): number =>
+  Date.UTC(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+    date.getHours(),
+    date.getMinutes(),
+    date.getSeconds(),
+    date.getMilliseconds()
+  )
+
 export const differenceInDays = (date1: Date, date2: Date): number => {
-  const diffTime = date1.getTime() - date2.getTime()
-  return Math.floor(diffTime / (1000 * 60 * 60 * 24))
+  return Math.floor((wallClockMs(date1) - wallClockMs(date2)) / (1000 * 60 * 60 * 24))
 }
 
 export const nextSaturday = (from: Date = new Date()): Date => {
