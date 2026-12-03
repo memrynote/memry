@@ -321,7 +321,11 @@ export function CanvasRow({
               an <input> nested in a <button> is invalid, and the button would
               swallow the clicks that place the caret. */}
           {edit ? (
-            <CanvasRowNameInput edit={edit} ariaLabel={t('canvas.renameLabel')} />
+            <CanvasRowNameInput
+              key={edit.session}
+              edit={edit}
+              ariaLabel={t('canvas.renameLabel')}
+            />
           ) : (
             <SidebarMenuButton isActive={isActive} className="flex-1">
               <span
