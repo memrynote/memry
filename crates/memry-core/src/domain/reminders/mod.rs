@@ -437,7 +437,7 @@ fn has_local_fire_time(tx: &Connection, id: &str) -> Result<bool, StorageError> 
 
 /// Writes a local fire time, an instant in `toISOString` form, to the
 /// reminder's row. Never queued: no other device reads it.
-pub(super) fn set_local_fire_time(
+pub(crate) fn set_local_fire_time(
     tx: &Connection,
     id: &str,
     remind_at: &str,
