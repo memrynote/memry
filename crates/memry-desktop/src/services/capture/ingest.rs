@@ -20,14 +20,31 @@ use crate::session::OpenVault;
 /// `CaptureSource` of an extension capture.
 pub const CAPTURE_SOURCE: &str = "browser-extension";
 
-/// Captures `capture` into the open vault's Inbox and returns the item id: an existing live
-/// capture of the same URL is enriched unless `force`, else a new one is created.
+/// What a capture did to the Inbox, which the shell announces as `ingestArticleCapture` does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ingested {
+    /// A new capture (`emitCapturedAndSync`, `ingest.ts:160`).
+    Created { id: String },
+    /// A live capture of the same URL took the article's body (`emitUpdated`, `ingest.ts:72`).
+    Enriched { id: String, content: String },
+}
+
+impl Ingested {
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Created { id } | Self::Enriched { id, .. } => id,
+        }
+    }
+}
+
+/// Captures `capture` into the open vault's Inbox: an existing live capture of the same URL is
+/// enriched unless `force`, else a new one is created.
 pub async fn ingest(
     open: OpenVault,
     store: Arc<dyn SecureStore>,
     hero: Option<Arc<dyn HeroDownload>>,
     capture: ArticleCapture,
-) -> Result<String, String> {
+) -> Result<Ingested, String> {
     let (inbox, existing) = blocking({
         let open = open.clone();
         let url = capture.article.url.clone();
@@ -47,10 +64,11 @@ pub async fn ingest(
     let article = capture.article.clone();
     if let Some(id) = existing {
         let hero_path = download_hero(hero.as_deref(), &open, &id, &article).await;
+        let content = article.content_markdown.clone();
         return blocking(move || {
             inbox
                 .enrich_article(id.clone(), article, hero_path)
-                .map(|_| id)
+                .map(|_| Ingested::Enriched { id, content })
                 .map_err(|e| e.to_string())
         })
         .await;
@@ -69,7 +87,9 @@ pub async fn ingest(
     blocking(move || {
         inbox
             .capture_article(id, article, files, tags, CAPTURE_SOURCE.to_owned())
-            .map(|outcome| outcome.item.id)
+            .map(|outcome| Ingested::Created {
+                id: outcome.item.id,
+            })
             .map_err(|e| e.to_string())
     })
     .await

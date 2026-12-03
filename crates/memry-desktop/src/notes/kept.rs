@@ -86,10 +86,8 @@ pub fn delete(
     note_id: &str,
     permanent: bool,
 ) -> Result<(), NotesError> {
+    // `NotesService::delete` takes a day's id to the day's delete.
     let deleted = match notes.recorded(open, note_id)? {
-        Some(Recorded {
-            date: Some(date), ..
-        }) => notes.delete_day(open, &date, permanent).map(drop),
         Some(_) => notes.delete(open, note_id, permanent),
         None => Err(NotesError::NotFound(note_id.to_owned())),
     };

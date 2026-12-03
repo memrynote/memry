@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState, memo } from 'react'
 import { TaskRelationChip } from '@/features/tag-fields/tasks/TaskRelationChip'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { formatDueDate, formatDateShort, formatTime } from '@/lib/task-utils'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { PriorityBars } from '@/components/tasks/task-icons'
@@ -155,7 +156,7 @@ const TaskRowComponent = ({
 
   useEffect(() => {
     if (isSelected && rowRef.current) {
-      rowRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      rowRef.current.scrollIntoView({ behavior: scrollBehavior(), block: 'nearest' })
     }
   }, [isSelected])
 

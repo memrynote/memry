@@ -444,6 +444,7 @@ function VersionHistorySession({
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
+                          aria-label={tCommon('button.delete')}
                           onClick={() => {
                             setVersionToDelete(selectedVersion)
                             setDeleteDialogOpen(true)
