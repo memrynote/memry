@@ -259,6 +259,8 @@ mod domain_note_positions;
 mod domain_note_tasks;
 #[path = "domain_notes.rs"]
 mod domain_notes;
+#[path = "domain_project_name_units.rs"]
+mod domain_project_name_units;
 #[path = "domain_project_note_property.rs"]
 mod domain_project_note_property;
 #[path = "domain_projects.rs"]
