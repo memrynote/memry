@@ -213,8 +213,7 @@
     "now": "지금",
     "minutesShort": "{count}분",
     "hoursShort": "{count}시간",
-    "daysShort": "{count}일",
-    "daysAgoShort": "{count}일 전"
+    "daysShort": "{count}일"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {매일} other {#일마다}}",

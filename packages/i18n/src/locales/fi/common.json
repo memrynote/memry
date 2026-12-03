@@ -213,8 +213,7 @@
     "now": "nyt",
     "minutesShort": "{count} min",
     "hoursShort": "{count} t",
-    "daysShort": "{count} pv",
-    "daysAgoShort": "{count} pv sitten"
+    "daysShort": "{count} pv"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Joka päivä} other {Joka #. päivä}}",

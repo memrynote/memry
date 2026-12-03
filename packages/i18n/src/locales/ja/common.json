@@ -213,8 +213,7 @@
     "now": "たった今",
     "minutesShort": "{count}分",
     "hoursShort": "{count}時間",
-    "daysShort": "{count}日",
-    "daysAgoShort": "{count} 日前"
+    "daysShort": "{count}日"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {毎日} other {# 日ごと}}",
