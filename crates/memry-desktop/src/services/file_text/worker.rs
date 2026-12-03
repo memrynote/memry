@@ -81,6 +81,11 @@ pub trait PdfReader: Send + Sync {
 
     /// Fails the calls in flight now (a stop).
     fn release(&self);
+
+    /// `true` lifts the reader out of background QoS while someone waits on it, such as the
+    /// agent's `vault_view_file`, until the matching `false` ([`Supervisor::foreground`]). The
+    /// file text runner's background reads never call it.
+    fn foreground(&self, _on: bool) {}
 }
 
 /// One open document (`PdfDocument` of `pdf-host.ts:26-39`). Pages count from 1.
@@ -100,6 +105,10 @@ impl PdfReader for WorkerHandle {
 
     fn release(&self) {
         self.stop();
+    }
+
+    fn foreground(&self, on: bool) {
+        self.supervisor.foreground(on);
     }
 }
 

@@ -21,6 +21,28 @@ fn too_short(text: &str) -> bool {
     js_trim(text).encode_utf16().count() < MIN_CONTENT_LENGTH
 }
 
+/// The query embed in flight and the latest query waiting behind it: a search per keystroke on a
+/// held-back model adds no thread and no Embed job past these two.
+#[derive(Default)]
+pub(super) struct Queries {
+    pub(super) running: bool,
+    pub(super) next: Option<Query>,
+}
+
+pub(super) struct Query {
+    text: String,
+    answer: mpsc::SyncSender<Option<Vec<f32>>>,
+}
+
+/// Holds the model's process out of background QoS until dropped.
+struct Lifted<'a>(&'a dyn ModelLoader);
+
+impl Drop for Lifted<'_> {
+    fn drop(&mut self) {
+        self.0.foreground(false);
+    }
+}
+
 impl EmbeddingService {
     /// `generateEmbedding`: the text's vector, or `None` when it is too short, loads back off, or
     /// the model failed.
@@ -43,35 +65,39 @@ impl EmbeddingService {
     /// until the vector is answered (embeddings.ts:296-300,367-379,964-971). A late vector is
     /// still computed, with its bookkeeping, off the search's thread, and dropped.
     ///
+    /// One query embeds at a time. A query that arrives meanwhile waits behind it and replaces
+    /// the one waiting, which answers from the index at once: Electron queues every query's embed
+    /// in the worker (embeddings.ts:968-971) and answers a late one from the index
+    /// (semantic.ts:36-50), so the newest query still gets its vector within the budget.
+    ///
     /// [`Timing::query_budget`]: super::Timing::query_budget
     pub fn embed_query(self: &Arc<Self>, text: &str) -> Option<Vec<f32>> {
         if too_short(text) {
             return None;
         }
         let (answer, vector) = mpsc::sync_channel(1);
-        let (service, text) = (self.clone(), text.to_owned());
-        let started = std::thread::Builder::new()
-            .name("memry-embed-query".into())
-            .spawn(move || {
-                struct Lifted<'a>(&'a dyn ModelLoader);
-                impl Drop for Lifted<'_> {
-                    fn drop(&mut self) {
-                        self.0.foreground(false);
-                    }
+        let query = Query {
+            text: text.to_owned(),
+            answer,
+        };
+        {
+            let mut queries = lock(&self.queries);
+            if queries.running {
+                queries.next = Some(query);
+            } else {
+                let service = self.clone();
+                let started = std::thread::Builder::new()
+                    .name("memry-embed-query".into())
+                    .spawn(move || service.serve_queries(query));
+                if let Err(error) = started {
+                    tracing::warn!(
+                        scope = "Embeddings",
+                        "the query embedding did not start: {error}"
+                    );
+                    return None;
                 }
-                let vector = {
-                    service.loader.foreground(true);
-                    let _lifted = Lifted(&*service.loader);
-                    service.embed_text(&text, None)
-                };
-                let _ = answer.send(vector);
-            });
-        if let Err(error) = started {
-            tracing::warn!(
-                scope = "Embeddings",
-                "the query embedding did not start: {error}"
-            );
-            return None;
+                queries.running = true;
+            }
         }
         match vector.recv_timeout(self.timing.query_budget) {
             Ok(vector) => vector,
@@ -80,6 +106,28 @@ impl EmbeddingService {
                 None
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => None,
+        }
+    }
+
+    /// Embeds `query`, then each query waiting when it is done, with the model's process lifted
+    /// until the last one is answered.
+    fn serve_queries(self: &Arc<Self>, mut query: Query) {
+        self.loader.foreground(true);
+        let lifted = Lifted(&*self.loader);
+        loop {
+            let vector = self.embed_text(&query.text, None);
+            let next = {
+                let mut queries = lock(&self.queries);
+                queries.running = queries.next.is_some();
+                queries.next.take()
+            };
+            let Some(next) = next else {
+                drop(lifted);
+                let _ = query.answer.send(vector);
+                return;
+            };
+            let _ = query.answer.send(vector);
+            query = next;
         }
     }
 

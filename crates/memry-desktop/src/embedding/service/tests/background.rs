@@ -28,6 +28,7 @@ impl Drop for Process {
     }
 }
 
+#[cfg(unix)]
 fn deadline_of(time: Duration) -> Timing {
     Timing {
         request_deadline: time,
@@ -130,4 +131,61 @@ fn a_late_query_vector_is_dropped_and_its_embed_still_completes() {
     });
     assert_eq!(*lock(&c.script.order), ["text"]);
     assert!(c.service.status().loaded && c.service.status().error.is_none());
+}
+
+/// A search per keystroke on a held-back model: one query embeds at a time and only the latest
+/// waits behind it, so twenty queries start one thread and two embeds, not twenty of each.
+#[test]
+fn rapid_queries_share_one_thread_and_embed_only_the_latest_waiting() {
+    let c = case(queries_within(Duration::ZERO));
+    assert!(c.service.load());
+    let (gate, reached) = Gate::new();
+    lock(&c.script.embeds).push_back(Step::Block(gate.clone()));
+
+    assert_eq!(c.service.embed_query(TEXT), None);
+    reached
+        .recv_timeout(HANG)
+        .expect("the first query reached the model");
+    for n in 0..20 {
+        assert_eq!(c.service.embed_query(&format!("{TEXT} {n}")), None);
+    }
+    assert_eq!(*lock(&c.script.lifts), [true], "one query thread");
+    assert_eq!(*lock(&c.script.order), ["text"]);
+    gate.release();
+    until("the queries finished", || {
+        *lock(&c.script.lifts) == [true, false]
+    });
+    assert_eq!(*lock(&c.script.order), ["text", "text"]);
+    assert!(!lock(&c.service.queries).running);
+}
+
+/// A query that arrives while another embeds replaces the one waiting: the replaced search answers
+/// from the index at once, and the newest gets its vector once the model is free.
+#[test]
+fn a_newer_query_replaces_the_one_waiting_and_gets_its_vector() {
+    let c = case(queries_within(HANG));
+    assert!(c.service.load());
+    let (gate, reached) = Gate::new();
+    lock(&c.script.embeds).push_back(Step::Block(gate.clone()));
+    let query = || {
+        let service = c.service.clone();
+        background(move || service.embed_query(TEXT))
+    };
+
+    let first = query();
+    reached
+        .recv_timeout(HANG)
+        .expect("the first query reached the model");
+    let replaced = query();
+    until("the second query waits", || {
+        lock(&c.service.queries).next.is_some()
+    });
+    let newest = query();
+    assert_eq!(replaced.recv_timeout(HANG).expect("answered"), None);
+    gate.release();
+    let vector = Some(vec![0.5; EMBEDDING_DIMENSION]);
+    assert_eq!(first.recv_timeout(HANG).expect("answered"), vector);
+    assert_eq!(newest.recv_timeout(HANG).expect("answered"), vector);
+    assert_eq!(*lock(&c.script.order), ["text", "text"]);
+    assert_eq!(*lock(&c.script.lifts), [true, false]);
 }

@@ -234,6 +234,7 @@ pub struct EmbeddingService {
     progress: ProgressSink,
     timing: Timing,
     state: Mutex<State>,
+    queries: Mutex<text::Queries>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -257,6 +258,7 @@ impl EmbeddingService {
                 audio: EncoderBreaker::new(timing.retry_base),
                 vision: EncoderBreaker::new(timing.retry_base),
             }),
+            queries: Mutex::default(),
         })
     }
 

@@ -271,10 +271,6 @@ impl Searcher<'_> {
             return Vec::new();
         }
         let Some(vector) = model.embed_query(&build_query_embedding_input(query)) else {
-            tracing::warn!(
-                scope = "Search:Semantic",
-                "the query was not embedded, answering from the index"
-            );
             return Vec::new();
         };
         self.vault
