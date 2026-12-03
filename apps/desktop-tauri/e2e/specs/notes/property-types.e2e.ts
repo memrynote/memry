@@ -118,27 +118,80 @@ function isPickedDay(value: unknown): boolean {
   )
 }
 
-/**
- * Types `option` into the multiselect's "New option" field and commits it. The field closes
- * itself when it loses focus while empty, and on macOS it lost focus right after mounting
- * (CI run of PR 6751), so the button is pressed again until the typed name is in the field.
- */
-async function typeNewOption(page: Page, option: string): Promise<void> {
-  const optionInput = page.getByRole('textbox', { name: 'Option name' })
-  await expect
-    .poll(
-      async () => {
-        if (!(await optionInput.isVisible())) {
-          await page.getByRole('button', { name: 'New option' }).click()
+// DIAGNOSTIC (FIX-6751, reverted before review): records what happens around the press.
+async function recordFocus(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const w = window as unknown as { __fx?: string[] }
+    w.__fx = []
+    const t0 = performance.now()
+    const desc = (n: EventTarget | null): string => {
+      if (!(n instanceof Element)) return String(n && (n as Node).nodeName)
+      const label = n.getAttribute('aria-label') ?? n.textContent?.trim().slice(0, 20) ?? ''
+      const pc = n.closest('[data-slot="picker-content"]')
+      return `${n.tagName}[${label}]${pc ? `@pc:${pc.getAttribute('data-state')}` : ''}${n.isConnected ? '' : '(detached)'}`
+    }
+    const log = (s: string) =>
+      w.__fx!.push(`${(performance.now() - t0).toFixed(1)} ${s} hasFocus=${document.hasFocus()}`)
+    for (const type of [
+      'mousedown',
+      'mouseup',
+      'click',
+      'pointerdown',
+      'focusin',
+      'focusout',
+      'keydown'
+    ]) {
+      document.addEventListener(
+        type,
+        (e) => {
+          const r = (e as FocusEvent).relatedTarget ?? null
+          const pt = e instanceof MouseEvent ? ` @${e.clientX},${e.clientY}` : ''
+          log(
+            `${type} trusted=${e.isTrusted} ${desc(e.target)}${pt} rel=${desc(r)} active=${desc(document.activeElement)}`
+          )
+        },
+        true
+      )
+    }
+    new MutationObserver((records) => {
+      for (const rec of records) {
+        for (const n of [...rec.addedNodes, ...rec.removedNodes]) {
+          if (!(n instanceof Element)) continue
+          const hit = n.matches('input[aria-label="Option name"],[data-slot="picker-content"]')
+            ? n
+            : n.querySelector('input[aria-label="Option name"],[data-slot="picker-content"]')
+          if (hit) log(`${rec.addedNodes.length ? 'added' : 'removed'} ${desc(hit)}`)
         }
-        // A field that closed between the check and the fill fails the fill; the next poll
-        // opens it again, and the poll's timeout reports a field that never kept the name.
-        await optionInput.fill(option, { timeout: 2_000 }).catch(() => undefined)
-        return (await optionInput.isVisible()) ? optionInput.inputValue() : ''
-      },
-      { timeout: 30_000 }
+        if (rec.type === 'attributes') log(`attr ${rec.attributeName} ${desc(rec.target)}`)
+      }
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['data-state']
+    })
+    const btn = [...document.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'New option'
     )
-    .toBe(option)
+    const r = btn?.getBoundingClientRect()
+    log(`button box ${r ? `${r.x},${r.y},${r.width}x${r.height}` : 'none'}`)
+  })
+}
+
+async function typeNewOption(page: Page, option: string): Promise<void> {
+  await recordFocus(page)
+  await page.getByRole('button', { name: 'New option' }).click()
+  const optionInput = page.getByRole('textbox', { name: 'Option name' })
+  try {
+    await expect(optionInput).toBeFocused({ timeout: 5_000 })
+  } catch (error) {
+    await page.waitForTimeout(500)
+    const trace = await page.evaluate(
+      () => (window as unknown as { __fx?: string[] }).__fx?.join('\n') ?? 'no trace'
+    )
+    throw new Error(`FIX6751 TRACE (${option}):\n${trace}\n${String(error)}`, { cause: error })
+  }
+  await optionInput.fill(option)
   await optionInput.press('Enter')
 }
 
