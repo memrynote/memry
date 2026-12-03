@@ -200,7 +200,9 @@ pub struct Groups {
 }
 
 /// Searches every type `filter` wants, at most `limit` hits per group, as
-/// desktop's `searchAll` does.
+/// desktop's `searchAll` does. Like it, this reads only the text's first 500
+/// UTF-16 units (`query::truncated`), so the fuzzy and alias fallbacks see
+/// the text the index query saw.
 ///
 /// `data` is consulted for every hit, so a tombstone applied since the last
 /// [`reindex`] cannot surface: the index is allowed to be stale, the answer is
@@ -212,6 +214,7 @@ pub fn search(
     filter: &SearchFilter,
     limit: usize,
 ) -> Result<Groups, StorageError> {
+    let query = query::truncated(query);
     let mut groups = Groups::default();
     for kind in SearchType::ALL
         .into_iter()

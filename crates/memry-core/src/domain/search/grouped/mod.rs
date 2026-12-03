@@ -43,9 +43,6 @@ const QUICK_GROUP_LIMIT: usize = 5;
 const QUICK_LIMIT: usize = 20;
 /// The most index asks one group makes ([`group`]).
 const MAX_ASKS: usize = 4;
-/// `truncateQuery`'s cap in UTF-16 units (`lib/search-utils.ts:29-31`). It also
-/// keeps a run of `NOT`s under FTS5's expression depth limit.
-const MAX_QUERY_UNITS: usize = 500;
 
 /// One search, as desktop's `SearchQuery` (`search-api.ts:116-133`). The date
 /// range and tags ride in `filter`, in core's terms ([`SearchFilter`]).
@@ -172,7 +169,7 @@ pub fn search_all(
     query: &GroupedQuery,
     semantic: &[SemanticHit],
 ) -> GroupedResponse {
-    let text = truncated(&query.text);
+    let text = super::query::truncated(&query.text);
     if super::query::parse(text).is_none() {
         return GroupedResponse::default();
     }
@@ -203,18 +200,6 @@ pub fn search_all(
         groups,
         total_count,
     }
-}
-
-/// The first [`MAX_QUERY_UNITS`] UTF-16 units of `text`, cut at a char boundary.
-fn truncated(text: &str) -> &str {
-    let mut units = 0;
-    for (at, char) in text.char_indices() {
-        units += char.len_utf16();
-        if units > MAX_QUERY_UNITS {
-            return &text[..at];
-        }
-    }
-    text
 }
 
 /// One group, filtered, ordered and cut to the limit.
