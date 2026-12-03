@@ -291,16 +291,19 @@ from the body (`crates/memry-core/src/domain/notes/attachments.rs:38-55`).
 **A reader MUST refuse a manifest whose `id` is not the attachment id it asked
 for**, whether the manifest came from the single GET or under that id's key in
 a batch answer (§14.5.2). It refuses after the signature check and decrypt and
-before it requests a chunk or writes a byte
-(`crates/memry-core/src/api/sync/attachment_fetch.rs:476`). The
+before it requests a chunk or writes a byte: the core's one manifest opener,
+`open_manifest`, refuses it for the single GET and the batch alike
+(`crates/memry-core/src/protocol/attachments.rs:204-235`, the id check
+`:229-234`). The
 signature does not catch this: a server that answers with another attachment's
 manifest sends one that some vault device validly signed, and a reader that
 took it would land that file's bytes under this id (#5652). A reader that reads
-chunk hashes from a manifest for any other purpose MUST refuse it the same way
-(`apps/desktop/src/main/sync/attachments.ts:1412`). Desktop reads them to free
-a deleted note's chunks, which would free the other attachment's, and to check
-a revived note (§14.8.2), which would take the other attachment's live chunks
-for this one's (#5664).
+chunk hashes from a manifest for any other purpose MUST refuse it the same way.
+The core reads them through the same opener
+(`crates/memry-core/src/sync/attachments/server.rs:33-50`) to free a deleted
+note's chunks, which would free the other attachment's, and to check a revived
+note (§14.8.2), which would take the other attachment's live chunks for this
+one's (#5664).
 
 **The refusal is not the server saying the attachment is gone.** A reader MUST
 NOT count it toward abandoning the download or pruning the reference, as it

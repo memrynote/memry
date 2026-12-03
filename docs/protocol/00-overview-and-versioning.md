@@ -96,19 +96,22 @@ an error the user sees (chapter 08).
 
 Top-level mounts, verbatim from `apps/sync-server/src/index.ts:234-247`:
 
-| Prefix               | Router                                        | Chapter        |
-| -------------------- | --------------------------------------------- | -------------- |
-| `/auth`              | auth                                          | 02             |
-| `/auth/linking`      | linking                                       | 03             |
-| `/devices`           | devices                                       | 02             |
-| `/sync`              | sync                                          | 05, 07, 08, 09 |
-| `/sync`              | blob (a **second** router on the same prefix) | 14             |
-| `/sync/bootstrap`    | bootstrap                                     | 10             |
-| `/telemetry`         | telemetry                                     | out of scope   |
-| `/diagnostics`       | diagnostics                                   | out of scope   |
-| `/feedback`          | feedback                                      | out of scope   |
-| `/webhooks`          | webhooks                                      | out of scope   |
-| `/calendar/channels` | calendar channels                             | out of scope   |
+| Prefix                    | Router                                        | Chapter        |
+| ------------------------- | --------------------------------------------- | -------------- |
+| `/auth`                   | auth                                          | 02             |
+| `/auth/billing/app-store` | App Store billing                             | out of scope   |
+| `/auth/linking`           | linking                                       | 03             |
+| `/devices`                | devices                                       | 02             |
+| `/sync`                   | sync                                          | 05, 07, 08, 09 |
+| `/sync`                   | blob (a **second** router on the same prefix) | 14             |
+| `/sync/bootstrap`         | bootstrap                                     | 10             |
+| `/telemetry`              | telemetry                                     | out of scope   |
+| `/diagnostics`            | diagnostics                                   | out of scope   |
+| `/feedback`               | feedback                                      | out of scope   |
+| `/ios-beta`               | iOS beta                                      | out of scope   |
+| `/webhooks`               | webhooks                                      | out of scope   |
+| `/calendar/channels`      | calendar channels                             | out of scope   |
+| `/ocr`                    | OCR                                           | out of scope   |
 
 `GET /health` answers `{"status":"ok"}` unauthenticated
 (`apps/sync-server/src/index.ts:232`).
@@ -147,10 +150,12 @@ Some fields ride **inside** the `error` object rather than beside it; the
 **A client MUST also tolerate a bare-string form**, `{ "error": "some message" }`.
 Several routes emit it directly — for example
 `apps/sync-server/src/routes/sync.ts:115` and `:120` — and the reference client
-handles both shapes (`packages/sync-client/src/pull/http.ts:107-114`): a string
+handles both shapes (`crates/memry-core/src/protocol/http/error_body.rs:17-51`;
+`packages/sync-client/src/pull/http.ts:108-114`): a string
 `error` becomes the message with no code, an object `error` yields `code` and
 `message`. A non-JSON body degrades to `HTTP <status>` as the message
-(`packages/sync-client/src/pull/http.ts:106`, `:115-117`).
+(`crates/memry-core/src/protocol/http/error_body.rs:18-25`;
+`packages/sync-client/src/pull/http.ts:106`, `:115-117`).
 
 ## 0.5 The error code table
 
@@ -183,7 +188,7 @@ read from every non-test throw site under `apps/sync-server/src`.
 | `SYNC_ITEM_NOT_FOUND`             | 404                       |                                                                                                                                                                                                                                                          |
 | `SYNC_VERSION_CONFLICT`           | —                         | **classified in telemetry only** (`apps/sync-server/src/services/sync-telemetry.ts:200`); no route returns it. See chapter 05, Q05.5                                                                                                                     |
 | `SYNC_INVALID_SIGNATURE`          | 403                       | the item's signature did not verify                                                                                                                                                                                                                      |
-| `SYNC_INVALID_CURSOR`             | 400                       | a non-integer or negative `cursor` on `/sync/manifest` or `/sync/changes` (`apps/sync-server/src/routes/sync.ts:290-298`, `:397-400`, `:428-431`)                                                                                                        |
+| `SYNC_INVALID_CURSOR`             | 400                       | a non-integer or negative `cursor` on `/sync/manifest` or `/sync/changes`, or a malformed one on `/sync/packs` or `/sync/crdt/manifest` (`apps/sync-server/src/routes/sync.ts:290-297`, `:397-400`, `:428-431`, `:714-716`, `:1079-1081`)                |
 | `SYNC_BATCH_TOO_LARGE`            | —                         | **no producer**                                                                                                                                                                                                                                          |
 | `SYNC_INVALID_ITEM`               | per item                  | a **per-item rejection reason** in the push response, never an HTTP status: one item `RecordPushItemSchema` refuses (`apps/sync-server/src/routes/sync.ts:493`, `:509-514`). See chapter 05 §5.4                                                         |
 | `SYNC_REPLAY_DETECTED`            | per item                  | a **per-item rejection reason** in the push response, never an HTTP status (`apps/sync-server/src/services/sync.ts:794`)                                                                                                                                 |
@@ -247,9 +252,11 @@ unrecognised code as "an error with this HTTP status", never as a parse failure.
 
 - speaks JSON over HTTPS and sends `Content-Type: application/json` and
   `Accept: application/json` on every request
-  (`packages/sync-client/src/pull/http.ts:70-76`);
+  (`crates/memry-core/src/protocol/http.rs:348-350`;
+  `packages/sync-client/src/pull/http.ts:70-72`);
 - applies a per-request ceiling of **60 seconds**
   (`DEFAULT_REQUEST_TIMEOUT_MS = 60_000`,
+  `crates/memry-core/src/protocol/http.rs:44-46`;
   `packages/sync-client/src/pull/http.ts:39`) and MUST have one, because a socket
   frozen by an OS backgrounding the app otherwise never resolves and latches the
   engine's in-flight guard permanently
@@ -257,7 +264,7 @@ unrecognised code as "an error with this HTTP status", never as a parse failure.
 - in the Rust core and its shells, also applies an **idle timeout of 60
   seconds** to every request: a request that receives no bytes for that long
   fails as a timeout, whatever its ceiling
-  (`IDLE_TIMEOUT_MS = 60_000`, `crates/memry-core/src/protocol/http.rs:40-42`;
+  (`IDLE_TIMEOUT_MS = 60_000`, `crates/memry-core/src/protocol/http.rs:48-50`;
   `crates/memry-cli/src/transport.rs:49-52`;
   `apps/ios/Memry/Seams/Transport.swift:124-131`);
 - in the Rust core, replaces the ceiling of a pack GET (chapter 08 §8.9) with a
@@ -284,11 +291,13 @@ unrecognised code as "an error with this HTTP status", never as a parse failure.
   pauses the same way (#5389).
   A shell reports a deadline timeout with `elapsed_ms` at or past the request's
   `timeout_ms`
-  (`crates/memry-core/src/protocol/http.rs:112-119`, `:369-375`).
+  (`crates/memry-core/src/protocol/http/retry.rs:35-38`,
+  `crates/memry-core/src/protocol/http.rs:302-303`).
   The Electron desktop's pack GET has no ceiling and resumes a partial file
   with `Range`;
 - reads `retry-after` from a `429` response **in lowercase**
-  (`packages/sync-client/src/pull/http.ts:98-100`);
+  (`RETRY_AFTER_HEADER`, `crates/memry-core/src/protocol/http.rs:57`, read at
+  `:465`; `packages/sync-client/src/pull/http.ts:98-100`);
 - treats a timeout as a transient transport failure and an outer-caller abort as
   an abort (`packages/sync-client/src/pull/http.ts:89-93`).
 
