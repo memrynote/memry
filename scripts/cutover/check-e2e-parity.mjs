@@ -7,7 +7,8 @@
 // row without a reason from DROP_REASONS. A `pending` row whose same-stem port now exists is
 // reported, not failed: open port PRs land without editing this file.
 // --write: rewrites PARITY.md, one fixed-format line per row, so a fill changes only its own line.
-// Same-stem ports fill in, new Electron specs get a `pending` row, removed ones lose theirs. Hand-written cells (a pending note, a renamed port, a drop) are kept.
+// Same-stem ports fill in, new Electron specs get a `pending` row, removed ones lose theirs.
+// Hand-written cells (a pending note, a renamed port, a drop) are kept.
 // --strict (Step 43, before the Electron suite is deleted): also fails on every `pending` row,
 // and on a `pending` row whose port exists.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
