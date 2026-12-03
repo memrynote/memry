@@ -174,7 +174,7 @@ const RegularTabComponent = ({
                 // Smooth fade in/out
                 !isActive && 'opacity-0 group-hover:opacity-100'
               )}
-              aria-label={`Close ${tab.title}`}
+              aria-label={`${tPhaseF('tabs.contextMenu.close')}: ${tab.title}`}
             >
               <X className="w-3 h-3 text-text-tertiary hover:text-foreground transition-colors" />
             </button>
