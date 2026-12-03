@@ -288,12 +288,16 @@ Click the file block menu to:
 
 Attachments live in `<vault>/attachments/`. They are encrypted on sync — see [Cryptography](/architecture/cryptography).
 
-Storage usage is visible in [Settings → Vault](/user-guide/settings#vault) with a stacked bar that breaks out:
+[Settings → Vault](/user-guide/settings#vault) shows how much synced storage your account uses, as used of your plan's limit (for example `1.2 GB of 10 GB used`). The total covers the encrypted data the sync server holds for every synced vault in your account. A stacked bar and its legend split that data into four categories:
 
-- Notes (markdown / Yjs state)
-- Attachments
-- CRDT data
-- Other (indexes, leveldb, caches)
+- **Notes**: synced note and journal items
+- **Attachments**: synced attachment files
+- **CRDT**: the edit state of note and journal bodies that devices merge
+- **Other**: every other synced item, such as tasks, projects, and settings
+
+The totals come from the server, so files that exist only on this device, the search index, and caches never count. The refresh button fetches the latest totals.
+
+The bar appears only when you are signed in to an account on a paid plan. When you are signed out or on the free plan, the section shows **Sign in to view storage usage** instead.
 
 ### File Size Limits vs. Counted Storage
 

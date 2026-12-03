@@ -72,7 +72,7 @@ string carrying 256 bits of entropy
 (`apps/sync-server/src/services/linking.ts:7`, `:134-137`). It is minted only by
 `POST /auth/linking/initiate` (`apps/sync-server/src/routes/linking.ts:92-114`)
 and embedded verbatim in the QR JSON
-(`apps/desktop/src/main/sync/linking-service.ts:196-201`).
+(`crates/memry-core/src/api/linking_approver.rs:179-185`).
 
 The server stores `linking_secret_hash = hex(SHA-256(utf8(base64 string)))`
 (`apps/sync-server/src/services/linking.ts:49-52`, `:137`) and verifies by
@@ -81,7 +81,8 @@ re-hashing and constant-time comparing
 
 **As an HMAC key, both sides use the decoded 32 raw bytes, not the string**
 (`apps/sync-server/src/services/linking.ts:66-73`,
-`apps/desktop/src/main/sync/linking-service.ts:127-134`).
+`crates/memry-core/src/protocol/linking.rs:278-282`,
+`crates/memry-core/src/protocol/linking/mac.rs:103-106`).
 
 **Core obligation.** Treat the value as opaque, echo it back byte-exact in
 `POST /auth/linking/scan`, decode it with standard-alphabet base64 to obtain the
@@ -105,7 +106,7 @@ deletes its storage
 
 **Neither `scan` nor `approve` extends it.** It covers the whole flow through
 `complete`, and on desktop through the deferred vault picker
-(`apps/desktop/src/main/sync/linking-service.ts:439`, `:561`).
+(`apps/desktop/src/main/sync/linking-service.ts:461`, `:583`).
 
 Expiry is enforced by `assertNotExpired` on `scan`, `approve` and `complete`
 (`apps/sync-server/src/services/linking.ts:103-107`, `:169`, `:252`, `:337`) with
@@ -125,22 +126,22 @@ at or below that.
 ## 3.5 Key agreement
 
 **Normative.** Raw X25519. `crypto_box_keypair()` for the ephemeral pair
-(`apps/desktop/src/main/crypto/keys.ts:143-147`),
+(`crates/memry-core/src/protocol/linking.rs:219-230`),
 `crypto_scalarmult(mySecret, theirPublic)` for the shared secret, with explicit
 32-byte length checks on both inputs
-(`apps/desktop/src/main/crypto/keys.ts:155-162`).
+(`crates/memry-core/src/protocol/linking.rs:238-245`).
 
 **The raw scalarmult output is fed directly to the KDF.** There is no
 `crypto_kx`, and the shared secret is not hashed first
-(`apps/desktop/src/main/crypto/keys.ts:165-171`).
+(`crates/memry-core/src/protocol/linking.rs:244`, `:260-271`).
 
 Three subkeys, 32 bytes each, from `crypto_kdf_derive_from_key` over the shared
 secret (chapter 01 §1.2): encryption `memrylnk` id 5, MAC `memrymac` id 6, SAS
-`memrysas` id 7 (`apps/desktop/src/main/crypto/keys.ts:165-171`).
+`memrysas` id 7 (`crates/memry-core/src/protocol/linking.rs:53-63`, `:248-258`).
 
 ## 3.6 The short verification code (SAS)
 
-**Normative** (`apps/desktop/src/main/crypto/keys.ts:173-183`):
+**Normative** (`crates/memry-core/src/protocol/linking.rs:369-384`):
 
 ```
 sasKey = crypto_kdf_derive_from_key(32, 7, "memrysas", sharedSecret)
@@ -151,7 +152,8 @@ code   = u32 % 1_000_000, zero-padded to 6 decimal digits
 
 It is **six decimal digits, not words**. Both sides compute it independently from
 the raw scalarmult output
-(`apps/desktop/src/main/sync/linking-service.ts:279`, `:781`).
+(`crates/memry-core/src/api/linking.rs:259`,
+`crates/memry-core/src/api/linking_approver.rs:215`).
 
 **The modular bias MUST be reproduced, not corrected.** `2^32 = 4_294_967_296`,
 so `2^32 mod 10^6 = 967_296`: each code below `967296` is reachable from 4295
@@ -166,16 +168,16 @@ verifies uses WebCrypto HMAC-SHA-256; anything only devices verify uses
 libsodium `crypto_auth`, which is HMAC-SHA512-256.** Both produce 32-byte tags
 compared in constant time (server
 `apps/sync-server/src/services/otp.ts:42-48`, devices
-`apps/desktop/src/main/crypto/index.ts:68-73`).
+`crates/memry-core/src/protocol/linking/mac.rs:116`, `:141`).
 
-| Channel | Messages                                                                                                          | Key                                            | Algorithm                                                                                  | Verified by                                                                   |
-| ------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
-| scan    | `scanProof` (`LINKING_PROOF` ordering), `scanConfirm` (`SCAN_CONFIRM` ordering)                                   | the **decoded 32-byte `linkingSecret`**        | WebCrypto HMAC-SHA-256 (`apps/desktop/src/main/sync/linking-service.ts:121-159`)           | the **server** (`apps/sync-server/src/services/linking.ts:60-98`, `:181-204`) |
-| confirm | `newDeviceConfirm` (`LINKING_PROOF`), `keyConfirm` (`KEY_CONFIRM`), `providerAuthConfirm`, `vaultTransferConfirm` | `macKey = KDF(sharedSecret, "memrymac", id 6)` | libsodium `crypto_auth` = HMAC-SHA512-256 (`apps/desktop/src/main/crypto/keys.ts:189-229`) | **the peer device only**                                                      |
+| Channel | Messages                                                                                                          | Key                                            | Algorithm                                                                                                     | Verified by                                                                   |
+| ------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| scan    | `scanProof` (`LINKING_PROOF` ordering), `scanConfirm` (`SCAN_CONFIRM` ordering)                                   | the **decoded 32-byte `linkingSecret`**        | WebCrypto HMAC-SHA-256 (`crates/memry-core/src/protocol/linking/mac.rs:103-106`)                              | the **server** (`apps/sync-server/src/services/linking.ts:60-98`, `:181-204`) |
+| confirm | `newDeviceConfirm` (`LINKING_PROOF`), `keyConfirm` (`KEY_CONFIRM`), `providerAuthConfirm`, `vaultTransferConfirm` | `macKey = KDF(sharedSecret, "memrymac", id 6)` | libsodium `crypto_auth` = HMAC-SHA512-256 (`crates/memry-core/src/protocol/linking/mac.rs:26-99`, `:125-128`) | **the peer device only**                                                      |
 
 **`LINKING_PROOF` is used by both families**, over the same CBOR bytes, with
 different keys and different algorithms, and both tags are posted in the same
-`scan` body (`apps/desktop/src/main/sync/linking-service.ts:254`, `:256-261`).
+`scan` body (`crates/memry-core/src/api/linking.rs:269-277`).
 This is the single most missable fact in the chapter.
 
 CBOR orderings (`packages/contracts/src/cbor-ordering.ts:15-19`):
@@ -189,7 +191,7 @@ CBOR orderings (`packages/contracts/src/cbor-ordering.ts:15-19`):
 | `VAULT_TRANSFER_CONFIRM` | `sessionId`, `encryptedVaultTransfer`                |
 
 **In every case the MAC'd value is the base64 _string_ of the ciphertext, not the
-raw bytes** (`apps/desktop/src/main/crypto/keys.ts:198-205`). These lists are
+raw bytes** (`crates/memry-core/src/protocol/linking/mac.rs:60-99`). These lists are
 allowlists, not byte orders; the encoder decides the order (chapter 04 §4.7).
 
 **Why the split, inferred and not documented anywhere.** `git log -S
@@ -209,40 +211,44 @@ implementation that reaches for a SHA-512/256 crate produces wrong tags.
 ## 3.8 The QR payload
 
 **Normative.** `JSON.stringify({ sessionId, ephemeralPublicKey, linkingSecret,
-expiresAt })` (`apps/desktop/src/main/sync/linking-service.ts:196-201`).
+expiresAt })` (`crates/memry-core/src/api/linking_approver.rs:179-185`, read by
+`crates/memry-core/src/protocol/linking/qr.rs:45-87`).
 `expiresAt` is epoch **seconds**, and the scanner refuses an expired session
 **before doing any crypto**
-(`apps/desktop/src/main/sync/linking-service.ts:112`, `:236`).
+(`crates/memry-core/src/api/linking.rs:244-245`, before the key pair at `:256`;
+`crates/memry-core/src/protocol/linking/qr.rs:95-100`).
 
 ## 3.9 Ordering is mandatory on both sides
 
 **Normative.**
 
 - The approving device verifies `newDeviceConfirm` **before it touches the master
-  key** (`apps/desktop/src/main/sync/linking-service.ts:668-673`).
+  key** (`crates/memry-core/src/api/linking_approver.rs:87`, before the seal at
+  `:90`).
 - The new device verifies `keyConfirm` **before it decrypts the master key**
-  (`apps/desktop/src/main/sync/linking-service.ts:348-355`).
+  (`crates/memry-core/src/protocol/linking.rs:344-346`).
 
 Comparisons are constant time
-(`apps/desktop/src/main/crypto/index.ts:68-73`). A failure MUST wipe the shared
+(`crates/memry-core/src/protocol/linking/mac.rs:134-146`). A failure MUST wipe the shared
 secret and both subkeys and clear the pending session.
 
 The master key is transported as XChaCha20-Poly1305 under the linking encryption
 key with **no associated data**
-(`apps/desktop/src/main/crypto/encryption.ts:113-118`), as `encryptedMasterKey`
+(`crates/memry-core/src/protocol/linking.rs:298`), as `encryptedMasterKey`
 plus `encryptedKeyNonce`, both standard base64.
 
 `POST /auth/linking/complete` is polled with
 `{ maxRetries: 3, baseDelayMs: 2000, retryOn429: false }`, because the poll
 cadence is itself the retry
-(`apps/desktop/src/main/sync/linking-service.ts:333`).
+(`apps/desktop/src/main/sync/linking-service.ts:336-340`).
 
 **That policy belongs to a client whose poll loop is internal, and it is wrong
 for one whose poll timer is external.** Added to close spec-defect 126: the
-sentence above describes the desktop, where the retry ladder and the poll
+sentence above describes the Electron desktop, where the retry ladder and the poll
 cadence are the same mechanism. A client that polls from an outside timer —
 which is what a shell with a UI does, and what the iOS core does — MUST use **no
-retry ladder on `complete`**, and issue **exactly one request per poll**. Two
+retry ladder on `complete`**, and issue **exactly one request per poll**
+(`crates/memry-core/src/protocol/linking/routes.rs:132-139`). Two
 reasons, both load-bearing:
 
 1. **A per-session budget cannot be honoured by a client that cannot count its
@@ -265,7 +271,7 @@ and keeps the default ladder.
 
 After completion the new device fetches `GET /auth/recovery-info` and registers
 with `skipSetup`, so it never re-posts `kdfSalt` or `keyVerifier`
-(`apps/desktop/src/main/sync/linking-service.ts:492-512`; chapter 02 §2.8).
+(`apps/desktop/src/main/sync/linking-service.ts:514-534`; chapter 02 §2.8).
 
 ## 3.10 The two optional encrypted blocks — Q03.4
 
@@ -276,35 +282,38 @@ server stores them only when all four of that block's fields are present
 fields are `z.literal(1)` (`packages/contracts/src/linking-api.ts:3`, `:36`,
 `:40`).
 
-| Block                    | Plaintext                                                                                                                                         | AAD                                                              | MAC                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| master key               | the 32-byte master key                                                                                                                            | **none** (`apps/desktop/src/main/crypto/encryption.ts:113-118`)  | `KEY_CONFIRM`                                                            |
-| `encryptedProviderAuth`  | `{version:1, providers:[{provider:'google', accountId, refreshToken}]}` (`apps/desktop/src/main/calendar/google/provider-auth-transfer.ts:11-20`) | `google-provider-auth-transfer-v1:<sessionId>` (`:10`, `:38-39`) | `PROVIDER_AUTH_CONFIRM` over `(sessionId, base64 ciphertext)` (`:79-81`) |
-| `encryptedVaultTransfer` | `{version:1, vaults:[{vaultUuid, itemCount?, createdAt?}]}` (`apps/desktop/src/main/sync/vault-transfer.ts:8-20`)                                 | `vault-transfer-v1:<sessionId>` (`:9`, `:37-38`)                 | `VAULT_TRANSFER_CONFIRM` (`:76-78`)                                      |
+| Block                    | Plaintext                                                                                                                                                                         | AAD                                                                                              | MAC                                                                                   |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| master key               | the 32-byte master key                                                                                                                                                            | **none** (`crates/memry-core/src/protocol/linking.rs:298`)                                       | `KEY_CONFIRM`                                                                         |
+| `encryptedProviderAuth`  | `{version:1, providers:[{provider:'google', accountId, refreshToken}]}` (`apps/desktop/src/main/calendar/google/provider-auth-transfer.ts:15-24`)                                 | `google-provider-auth-transfer-v1:<sessionId>` (`:13`, `:41-42`)                                 | `PROVIDER_AUTH_CONFIRM` over `(sessionId, base64 ciphertext)` (`:82-84`)              |
+| `encryptedVaultTransfer` | `{version:1, vaults:[{vaultUuid, itemCount?, createdAt?}]}` (`crates/memry-core/src/api/linking_approver.rs:98-102`, `crates/memry-core/src/protocol/linking/transfer.rs:64-102`) | `vault-transfer-v1:<sessionId>` (`crates/memry-core/src/protocol/linking/transfer.rs:25`, `:53`) | `VAULT_TRANSFER_CONFIRM` (`crates/memry-core/src/protocol/linking/transfer.rs:48-49`) |
 
 **The AAD asymmetry is real**: the master key block carries **no** AAD; the two
 optional blocks each carry one. All three rows MUST be implemented as written.
 
-**Consumption rules**, from the desktop receiver
-(`apps/desktop/src/main/sync/linking-service.ts:371-425`):
+**Consumption rules**, from the new device's receiver
+(`crates/memry-core/src/api/linking.rs:376-403`):
 
 - **Provider auth is soft-fail.** Present and undecryptable: warn and continue
-  (`:387-394`). Absent: nothing happens. **A client MAY ignore the block
-  entirely**; the only effect is that Google Calendar is not pre-connected. The
-  refresh tokens transited the server as ciphertext either way, so ignoring them
-  costs nothing.
+  (`apps/desktop/src/main/sync/linking-service.ts:400-407`). Absent: nothing
+  happens. **A client MAY ignore the block entirely**
+  (`crates/memry-core/src/api/linking.rs:389-392`); the only effect is that
+  Google Calendar is not pre-connected. The refresh tokens transited the server
+  as ciphertext either way, so ignoring them costs nothing.
 - **Vault transfer is hard-fail.** Present and failing its MAC or its decrypt:
-  the link MUST fail and the session state MUST be cleared (`:414-424`). Absent:
-  the client proceeds with an empty vault list (`:427`). Desktop auto-adopts a
-  single vault and shows a picker for two or more (`:428-454`).
+  the link MUST fail and the session state MUST be cleared
+  (`crates/memry-core/src/api/linking.rs:394`, `:352-353`). Absent: the client
+  proceeds with an empty vault list (`:395`). Desktop auto-adopts a single vault
+  and shows a picker for two or more
+  (`apps/desktop/src/main/sync/linking-service.ts:450-486`).
 
 **Core obligation.** Implement vault-transfer verify-and-decrypt; it is what
 FR-021's first-vault default is built on. Provider auth is optional. Note the
 vault list is a copy of `GET /sync/vaults`
-(`apps/desktop/src/main/sync/linking-service.ts:702-707`), so a client MAY fetch
+(`crates/memry-core/src/api/linking_approver.rs:260-263`), so a client MAY fetch
 it after registration instead; the one thing the transfer adds is the
 initiator's **current** vault as the first entry when the server list is empty
-(`apps/desktop/src/main/sync/vault-transfer.ts:41-46`).
+(`crates/memry-core/src/api/linking_approver.rs:264`).
 
 The "scans while already linked" case is **not** here: it lives in
 `LINKING_CONCURRENT_ATTEMPT` on `complete`
@@ -334,7 +343,7 @@ transition, so a rejected `complete` did not consume the approved session.
 `complete` on cellular receives 403 on every poll. The desktop poll loop treats
 any non-409, non-429 error as terminal, clears the pending completion and zeroes
 `encKey` and `macKey`
-(`apps/desktop/src/main/sync/linking-service.ts:468-481`), and the renderer stops
+(`apps/desktop/src/main/sync/linking-service.ts:490-503`), and the renderer stops
 polling
 (`apps/desktop/src/renderer/src/components/sync/linking-pending.tsx:62-66`, `:73-75`).
 Recovery is a full restart from a new QR. Phones change interface far more often

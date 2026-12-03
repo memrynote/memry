@@ -3,6 +3,7 @@ import type {
   LinkVia,
   ReferenceSourceFacets
 } from '@memry/contracts/notes-api'
+import { getActiveLocale } from '@/lib/active-locale'
 
 export interface Mention {
   id: string
@@ -69,7 +70,7 @@ export function formatBacklinkDate(date: Date): string {
     day: 'numeric',
     ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' })
   }
-  return date.toLocaleDateString('en-US', options)
+  return date.toLocaleDateString(getActiveLocale(), options)
 }
 
 /**
