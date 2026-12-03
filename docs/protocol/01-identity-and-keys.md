@@ -187,14 +187,20 @@ context string with the vault id appended
 the server.
 
 A change in this value means the vault key changed. The Electron desktop then
-purges key-scoped sync state so a stale cursor cannot skip items; the core
-refuses a vault key whose verifier differs from the stored one
-(`crates/memry-core/src/domain/agent_records.rs:143-165`).
+purges key-scoped sync state so a stale cursor cannot skip items. **The core
+currently refuses without purging**: the first key installed binds the
+verifier, and a vault key whose verifier differs from the stored one is
+refused (`crates/memry-core/src/domain/agent_records.rs:143-165`, called only
+when a key is installed, `crates/memry-core/src/api/vault.rs:174`). Nothing in
+the core deletes or rebinds the stored verifier, so a stale verifier (one an
+Electron import carried over, for example) keeps sync refused on every open.
+This is a known defect, not a rule a client follows; the rebind is #6523.
 
 ## 1.5 Device identity
 
-**Normative.** There are two device identity values and only one goes on the
-wire.
+**Normative.** There are two device identity values, and each has its own job
+on the wire: the server-assigned id signs, and the locally derived id keys the
+core's field clocks.
 
 - **Locally derived device id**:
   `hex(crypto_generichash(16, ed25519PublicKey, key = null))`, 32 lowercase hex
@@ -207,10 +213,31 @@ wire.
   identity thereafter (`crates/memry-core/src/api/auth.rs:230-243`,
   `crates/memry-core/src/api/sync/pass.rs:203-206`).
 
-**A conforming client stores and sends the server-assigned id.** It is what
-travels as `signerDeviceId` on a record envelope (chapter 04) and as the clock
-key in a vector clock (chapter 06). The locally derived id is computed at
-registration time and is not the wire identity.
+**A conforming client stores and sends the server-assigned id as its signer.**
+It is what travels as `signerDeviceId` on a record envelope (chapter 04); the
+server looks a signer up among the account's registered devices, so a record
+signed with the locally derived id is refused
+(`crates/memry-core/src/api/auth.rs:222-244`, `registered_device_id`).
+
+**Field clocks are keyed by the locally derived id.** The core stamps every
+local write's clock tick (chapter 06) with the locally derived id, never with
+the server-assigned one: every local writer takes a `LocalDevice`, whose id is
+`local_device_id_hex` of the signing public key
+(`crates/memry-core/src/api/auth/identity.rs:99-119`;
+`crates/memry-core/src/api/notes_write.rs:10-15`), and passes it to the tick
+(`crates/memry-core/src/domain/notes/mod.rs:485-491`,
+`crates/memry-core/src/domain/task_merge.rs:414-419`). The Electron desktop keys
+its ticks by the server-assigned id. The two ids never collide: one is a UUID,
+the other 32 hex characters, and both are fixed by the same signing key, so they
+change together. A clock therefore MAY carry both forms, and a reader MUST NOT
+assume a clock key names a registered device. The purged-tombstone guard
+(chapter 05 §5.12.3) does assume it today: it refuses a marker whose clock
+carries a key that is neither in the local row's clock nor a known signer
+(`crates/memry-core/src/sync/hardening/purged.rs:343-350`), and the known
+signers are server-assigned ids
+(`crates/memry-core/src/sync/driver/cipher.rs:196-199`), so a delete made on a
+core device can be refused on a device that never saw that device edit the
+item. That is a known defect; the reader fix is #6546.
 
 **The device signing key is random, not derived.** `crypto_sign_keypair()`
 (`crates/memry-core/src/api/auth/identity.rs:82`) — it comes from neither the master
@@ -316,13 +343,16 @@ MUST NOT reproduce it.
 
 | Kind                            | Format                       | Validator                                                                          |
 | ------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------- |
-| note id                         | 12 characters from `0-9a-z`  | `/^[0-9a-z]{12}$/`                                                                 |
+| note id                         | any `NoteIdSchema` id        | `/^[a-zA-Z0-9_-]+$/`, at most 128 (`apps/sync-server/src/routes/sync.ts:750-753`)  |
 | journal id                      | `j` followed by `YYYY-MM-DD` | `/^j\d{4}-\d{2}-\d{2}$/` (`crates/memry-core/src/domain/related_items.rs:221-229`) |
 | general id (tasks, projects, …) | 21-character nanoid          | `/^[A-Za-z0-9_-]{21}$/` (`crates/memry-core/src/domain/tasks/model.rs:23-44`)      |
 
-The server is looser: `NoteIdSchema` is `/^[a-zA-Z0-9_-]+$/` capped at 128
-characters (`apps/sync-server/src/routes/sync.ts:750-753`), which both a note id
-and a journal id satisfy.
+Two note id forms exist in shipped vaults. The Electron desktop mints 12
+characters from `0-9a-z`. The core mints 32 lowercase hex characters, 16 random
+bytes (`crates/memry-core/src/api/notes_write.rs:86-91`). No reader enforces
+either form, and a reader MUST accept both (chapter 07 §7.1.0). The server's
+`NoteIdSchema` is the only constraint on the wire, and both a note id and a
+journal id satisfy it.
 
 **Journal ids are the only deterministically generated ids in the product**
 (`crates/memry-core/src/domain/journal_rules/day_identity.rs:19-21`). That is why

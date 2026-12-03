@@ -43,19 +43,22 @@ the Y.Doc on a remote delete (`:301-302`).
 a **note** id is minted, so a port had to invent a scheme and two ports would
 have invented different ones.
 
-Desktop mints a note id as **12 characters drawn from `0123456789` plus `a-z`**,
-lowercase only, via `nanoid`'s `customAlphabet`
-(`apps/desktop/src/main/lib/id.ts:13-14`). The observed ids on a real account —
-`dzxnhc9p3gk3` — are exactly that. Tasks and projects use a different generator:
-plain 21-character URL-safe `nanoid` (`:7`).
+The Electron desktop mints a note id as 12 characters drawn from `0123456789`
+plus `a-z`, lowercase only (`dzxnhc9p3gk3`). The core mints **32 lowercase hex
+characters**, 16 random bytes
+(`crates/memry-core/src/api/notes_write.rs:86-91`), and iOS builds already
+write these ids into real vaults, so both forms exist in shipped vaults.
 
 **Normative, and narrower than it looks.** A note id MUST satisfy
-`NoteIdSchema`, `/^[a-zA-Z0-9_-]+$/` capped at 128 characters; that is the only
-constraint the wire enforces, and a client MUST accept any id meeting it. The
-12-character lowercase form is what desktop **writes**, and a client that mints
-its own note ids SHOULD match it so the two are indistinguishable in a vault —
-but a client MUST NOT reject an id that does not, because journal ids
-(`j2026-08-13`) do not, and neither would an id from any future shell.
+`NoteIdSchema`, `/^[a-zA-Z0-9_-]+$/` capped at 128 characters
+(`apps/sync-server/src/routes/sync.ts:750-753`); that is the only constraint
+the wire enforces, and a client MUST accept any id meeting it. A client mints
+any id that satisfies the grammar and is not shaped like a journal id, `j`
+followed by `YYYY-MM-DD` (`crates/memry-core/src/domain/related_items.rs:220-229`).
+A hex id cannot start with `j`, so a core id is never read as a journal id. A
+client MUST NOT reject an id of another form, because journal ids
+(`j2026-08-13`) differ from both forms, and so would an id from any future
+shell.
 
 **A core that is handed an id MUST validate it against the grammar rather than
 mint a replacement.** Replacing a caller's id is how the same note becomes two.
@@ -894,11 +897,25 @@ form for a document **only when all of**:
 3. the encoded state is non-empty
    (`crates/memry-core/src/crdt/snapshots.rs:162-164`).
 
-**Otherwise the client MUST NOT use the snapshot endpoint.** It MAY push the same
-full state to `POST /sync/crdt/updates`, which prunes nothing
-(`apps/desktop/src/main/sync/crdt-snapshot-push.ts:110`). The payload either way is
-`Y.encodeStateAsUpdate(doc)` in the packed envelope
-(`apps/desktop/src/main/sync/crdt-snapshot-push.ts:102`).
+**Otherwise the client MUST NOT use the snapshot endpoint.** The payload is the
+full state in the packed envelope (`crates/memry-core/src/crdt/snapshots.rs:10`,
+`:72`).
+
+The Electron desktop then pushes the same full state to
+`POST /sync/crdt/updates`, which prunes nothing. **That fallback is
+Electron-only, and the core needs none.** The core pushes every local update
+as its own outbox row through `/sync/crdt/updates`, whatever the document's
+body debt: the update push checks only the `429` cooldown
+(`crates/memry-core/src/sync/push/crdt.rs:143-152`), and rows are never
+coalesced (`crates/memry-core/src/sync/outbox.rs:381-384`). A refused snapshot
+therefore carries no data. A transient refusal (a debt, a purge since load, a
+5xx, the network) asks again, and any other refusal waits for the document's
+next stored update
+(`crates/memry-core/src/api/sync/snapshot_fallback.rs:155-192`,
+`crates/memry-core/src/sync/driver/snapshots.rs:136-162`). The one exception
+is an update too large for the updates route, which travels only as a snapshot
+(`crates/memry-core/src/sync/push/crdt.rs:174`, `:180`, `:192-196`); its batch
+waits, in order, until the debt clears (§7.4.2).
 
 The gate is pinned by
 `apps/sync-server/src/__tests__/crdt-snapshot-batch.test.ts:188` and
@@ -906,16 +923,26 @@ The gate is pinned by
 
 ### 7.13.3 The cadence — SHOULD
 
-Desktop's de facto policy, which a conforming client SHOULD follow so a heavily
-edited document's log does not grow unboundedly:
+The policy a conforming client SHOULD follow so a heavily edited document's log
+does not grow unboundedly. The close and local-compaction triggers are
+Electron-only; the Tauri desktop snapshots on the post-batch debounce and
+flushes every pending request at shutdown, and iOS snapshots only an oversized
+update (below). None of this is a correctness rule (§7.13.1):
 
-| Trigger                         | Rule                                                               | Source                                                                                                                                                                                                  |
-| ------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| after its own incremental batch | 30 s quiet, 120 s cap from the first request                       | `packages/sync-client/src/crdt-snapshot-scheduler.ts:9` (`SNAPSHOT_QUIET_MS = 30_000`), `:16` (`SNAPSHOT_MAX_WAIT_MS = 120_000`), `:51`; requested at `crates/memry-core/src/sync/push/crdt.rs:253-255` |
-| document close                  | when `pendingSnapshotBytes > 0` and the document is not local-only | `apps/desktop/src/main/sync/crdt-provider.ts:1679`; debt is bytes of non-network-origin updates, `:2752-2756`                                                                                           |
-| shutdown                        | `pushAllSnapshots` for documents holding debt                      | `apps/desktop/src/main/sync/crdt-provider.ts:2152`                                                                                                                                                      |
-| local compaction                | encoded size over 1 MiB, no editor open, 60 s check interval       | `apps/desktop/src/main/sync/crdt-provider.ts:98-99`, `:3081`                                                                                                                                            |
-| oversized incremental           | the snapshot is the compaction point                               | `crates/memry-core/src/sync/push/crdt.rs:192-196`, `:279`                                                                                                                                               |
+| Trigger                         | Rule                                                                            | Source                                                                                                                                                                                                  |
+| ------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| after its own incremental batch | 30 s quiet, 120 s cap from the first request                                    | `packages/sync-client/src/crdt-snapshot-scheduler.ts:9` (`SNAPSHOT_QUIET_MS = 30_000`), `:16` (`SNAPSHOT_MAX_WAIT_MS = 120_000`), `:51`; requested at `crates/memry-core/src/sync/push/crdt.rs:253-255` |
+| document close                  | Electron only: when the document holds unsent local bytes and is not local-only | background; the core has no close trigger                                                                                                                                                               |
+| shutdown                        | every pending snapshot request, due or not, until the deadline                  | `crates/memry-core/src/sync/driver/snapshots.rs:56-59`, `crates/memry-desktop/src/sync/backend.rs:144-145`                                                                                              |
+| local compaction                | Electron only: encoded size over 1 MiB, no editor open, 60 s check              | background; the core's compaction pushes nothing (below)                                                                                                                                                |
+| oversized incremental           | the snapshot is the compaction point                                            | `crates/memry-core/src/sync/push/crdt.rs:192-196`, `:279`                                                                                                                                               |
+
+On iOS the pass builds its push coordinator with the oversized-update fallback
+and without the post-batch pacing
+(`crates/memry-core/src/api/sync/pass.rs:235-245`), so it pushes a snapshot
+only for an oversized update, and a document edited only on iOS grows on the
+server until another device snapshots it. Nothing is lost: cold opens read the
+update log (§7.13.1).
 
 The Rust core's local compaction (chapter 12 §12.5.4) is not a snapshot push:
 it folds only this device's local namespace and calls no endpoint
@@ -1436,6 +1463,48 @@ names the documents whose log grew.
   them: a plain record pull (the CLI) records no debt it would never settle.
 
 ### 7.17.5 Desktop applies bodies from the feed (#2297)
+
+This section describes the Electron desktop. The Tauri desktop runs the Rust
+core's feed (§7.17.4,
+`crates/memry-core/src/sync/note_body_feed.rs`), which differs from it in six
+ways. None of them loses a body: every difference leaves the document owed a
+per-note pull, and that pull settles it.
+
+- **One transaction.** The core stores the bodies, records the debts and
+  writes the record cursor in one transaction
+  (`crates/memry-core/src/sync/note_body_feed.rs:350-359`, `land_and_advance`).
+  Electron lands bodies after the record commit and before the cursor write.
+- **Serial fetch with no GET budget.** The core fetches the page's refs one at
+  a time, with no 16-GET cap per page
+  (`crates/memry-core/src/sync/note_body_feed.rs:110-170`).
+- **Retries, and a page stop only on `429`.** Each ref GET takes the polled
+  retry ladder (`crates/memry-core/src/sync/note_body_feed.rs:207`, `:236-237`):
+  up to 3 retries from a 2 s base on a 5xx or a transport failure
+  (`crates/memry-core/src/protocol/http/retry.rs:4`, `:13`, `:57-62`). Only a
+  `429` stops the page's further requests; any other failure owes that entry's
+  document and the page goes on
+  (`crates/memry-core/src/sync/note_body_feed.rs:172-185`). Electron makes one
+  attempt and stops the page at the first transport failure. On an outage the
+  core can therefore spend minutes on one page; #6547 changes this to one
+  attempt and a page stop on any transport failure or 5xx.
+- **No vault-key guard.** A body that fails to open (a wrong key fails the
+  AEAD or the signature) yields nothing, and its document is owed
+  (`crates/memry-core/src/sync/note_body_feed.rs:266-293`). The cursor may pass
+  it without loss, because the per-note pull runs from the document's own
+  `crdt:<docId>` cursor.
+- **Debts are `meta` rows.** A debt is `sync.body_owed:<docId>`, not a
+  `crdt_body_debts` row (`crates/memry-core/src/sync/body_debt.rs:65`); the
+  legacy value `'1'` parses as no failures
+  (`crates/memry-core/src/sync/body_debt.rs:74-80`). The Electron import turns
+  each `crdt_body_debts` and `crdt_body_withheld` row into a debt
+  (`crates/memry-desktop/src/electron_import/vault_db/docs.rs:229-248`).
+- **No `pending` legacy-sweep state.** The first page that serves
+  `noteBodies` owes every held document and records `done` in the same
+  transaction (`crates/memry-core/src/sync/note_body_feed.rs:424-428`); the
+  debts carry the progress. The Electron import skips `noteBodyLegacySweep`
+  (`crates/memry-desktop/src/electron_import/vault_db/sync_state.rs:139-142`).
+
+The rest of this section describes the Electron desktop.
 
 **Declaration.** Desktop declares `note_body` only on the `GET /sync/changes`
 of a pull run that starts past cursor 0
