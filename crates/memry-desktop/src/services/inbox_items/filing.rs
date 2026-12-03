@@ -23,14 +23,15 @@
 //!
 //! A file capture (image, voice, pdf, video) becomes a note as a text one when it is filed as a
 //! new note (`convertToNote` has no file branch). Filed into a folder, its file is moved there
-//! and no note is made ([`super::link_file`]); a file such a filing left before a crash is
-//! settled before any filing takes a capture.
+//! and no note is made ([`super::link_file`]); a filing a crash cut after the move is rolled
+//! forward at the next vault open ([`register_filing_recovery`]) and before any filing.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use chrono::Local;
 use memry_core::api::inbox_records::InboxItemRecord;
 use memry_core::markdown::frontmatter::YamlMap;
+use memry_core::seams::secure_store::SecureStore;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -45,7 +46,7 @@ use crate::notes::error::NotesError;
 use crate::notes::folders::on_disk;
 use crate::notes::read;
 use crate::notes::service::NotesService;
-use crate::session::OpenVault;
+use crate::session::{OpenStage, OpenVault, Session};
 
 /// The folder `handleFileAllStale` files into.
 pub const STALE_FOLDER: &str = "Unsorted";
@@ -55,6 +56,32 @@ const DAY_MS: i64 = 24 * 60 * 60 * 1000;
 /// both find it unfiled and each make a note. Archiving and deleting a capture take it too, so
 /// neither lands between a filing's journal and its end.
 static FILING: Mutex<()> = Mutex::new(());
+
+/// Sweeps the filing journals at every vault open ([`InboxItems::sweep_journals`]), so a folder
+/// filing a crash cut after its move is filed to the moved file before anything meets the
+/// capture without its inbox file. It runs at [`OpenStage::LockGuard`]: before the watcher
+/// ([`OpenStage::Watcher`]), which would index the moved file, and before the inbox job runner
+/// ([`OpenStage::Defaults`]) and the sync start ([`OpenStage::SyncStart`], after the open), whose
+/// upload pass would drop the capture's upload mark. A failure is logged and never stops the
+/// open.
+pub fn register_filing_recovery(session: &Session, store: Arc<dyn SecureStore>) {
+    session.on_open(
+        "inbox-filing-recovery",
+        OpenStage::LockGuard,
+        Arc::new(move |open| {
+            match InboxItems::open(open, store.clone()) {
+                Ok(items) => {
+                    let _filing = one_filing();
+                    items.sweep_journals();
+                }
+                Err(error) => {
+                    tracing::warn!(scope = "Inbox", %error, "the filing journals are not swept at open");
+                }
+            }
+            Ok(())
+        }),
+    );
+}
 
 /// Holds [`FILING`] for one filing, archive or delete.
 pub(super) fn one_filing() -> std::sync::MutexGuard<'static, ()> {
@@ -283,8 +310,8 @@ impl InboxItems {
     }
 
     /// The capture `id` as a filing takes it, under [`one_filing`]: live and not filed. A journal
-    /// a crash left after the filed mark goes, this capture's and any other's, and a file a
-    /// crashed folder filing moved goes back to its capture ([`Self::settle`]).
+    /// a crash left after the filed mark goes, this capture's and any other's, and a folder
+    /// filing a crash cut after its move is filed ([`Self::recover_filing`]).
     pub(super) fn unfiled(&self, id: &str) -> Result<InboxItemRecord, String> {
         self.sweep_journals();
         match self.inbox.get(id.to_owned()) {
@@ -301,7 +328,7 @@ impl InboxItems {
     /// Drops the journals whose capture is filed or gone: a crash between the filed mark and
     /// the journal's removal leaves one behind, which only its own capture's filing, archive or
     /// delete would drop otherwise. A capture not filed keeps its journal, with its folder
-    /// filing's file settled.
+    /// filing recovered.
     fn sweep_journals(&self) {
         let entries = match journal_dir(&self.vault, false) {
             Ok(Some(dir)) => std::fs::read_dir(dir),
@@ -324,9 +351,7 @@ impl InboxItems {
                 continue;
             };
             match self.inbox.get(id.to_owned()) {
-                Ok(Some(item)) if item.filed_at_ms.is_none() => {
-                    self.settle(&item);
-                }
+                Ok(Some(item)) if item.filed_at_ms.is_none() => self.recover_filing(&item),
                 Ok(_) => drop_journal(&self.vault, id),
                 Err(error) => {
                     tracing::warn!(scope = "Inbox", %error, "a filing journal's capture is unreadable");

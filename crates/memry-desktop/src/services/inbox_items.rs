@@ -557,7 +557,7 @@ pub use convert::{
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};
 pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
-    check_bulk_file, check_tags,
+    check_bulk_file, check_tags, register_filing_recovery,
 };
 pub use image::{CaptureImageMeta, check_capture_image};
 pub use link::{FilingTarget, ImageMode};

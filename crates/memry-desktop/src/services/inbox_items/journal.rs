@@ -18,7 +18,7 @@ use crate::vault::fs_atomic::atomic_write;
 /// `"file"` to a link filing's fields, with `"noteId"` the first target and no `tags`; a file
 /// capture's folder filing writes `"folder"` and `"file"` with an empty `"noteId"` before it
 /// moves the file there, and rewrites the journal without both once a failed filing's file is
-/// settled (`link_file::settle`); a filing
+/// back or not proven its own (`link_file::recover_filing`); a filing
 /// into notes staged by title adds `"staged"` ([`Staged`]) to any of them, or writes it alone
 /// with an empty `"noteId"`. Fields are only ever added. A reader tolerates unknown fields, a
 /// journal without `folder`, `tags` or `capture` matches no target, so a retry makes a fresh

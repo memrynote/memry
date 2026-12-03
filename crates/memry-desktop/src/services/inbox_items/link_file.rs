@@ -24,17 +24,17 @@
 //! A folder filing journals the name before it moves the file there, with a plain rename, so a
 //! large video takes no longer than a small note under [`super::filing::one_filing`]. A rename
 //! the volume refuses (`EXDEV`) copies instead and leaves the inbox file until the capture is
-//! filed. Until it is filed, the moved file is still the capture's: a failed filed mark moves it
-//! back at once, and a crash is settled ([`InboxItems::settle`]) before the next filing or the
-//! capture's archive: the file goes back to the inbox, or an equal copy left beside the inbox
-//! file goes. So a retry into another folder leaves one file, never a copy in the first folder.
+//! filed. A filed mark that fails undoes the move (or removes the copy) at once, so a retry into
+//! another folder leaves one file. A crash after the move leaves the file where the journal
+//! names it and no inbox file; the next vault open, before the watcher and sync start, files the
+//! capture to it as the filing would have ([`InboxItems::recover_filing`], rolled forward), so
+//! the file stays one file note and the capture is never deleted with it.
 //!
 //! Two differences from Electron: the filed file carries no tags (Electron wrote the filing's
 //! tags to its local index only, never synced), and a capture whose blob is already on the
 //! server is uploaded again as the file note's (`reuseInboxAttachmentForNote` is not ported).
 
-use std::fs::File;
-use std::io::{BufRead, BufReader, ErrorKind};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -177,23 +177,24 @@ impl InboxItems {
             .as_ref()
             .and_then(|journaled| journaled.file.clone())
             .filter(|file| vault_path(&self.vault, file).is_file());
-        let file = match (journaled, left) {
-            // A copy a crashed link filing left in this folder, or a folder filing's file that
-            // did not go back when the filing took the capture.
+        let (file, placed) = match (journaled, left) {
+            // A copy a crashed link filing left in this folder, or a moved file whose capture
+            // could not be filed when the filing took it.
             (Some(journaled), Some(left))
                 if journaled.folder.as_deref() == Some(folder.as_str()) =>
             {
-                left
+                (left, None)
             }
             (Some(journaled), Some(left)) if is_folder_filing(&journaled) => {
                 return Err(format!(
-                    "The file of this item is still at {left} and could not be moved back; \
-                     close any app using it and try again"
+                    "The file of this item is already at {left}, but the item could not be \
+                     marked filed; try again"
                 ));
             }
             _ => {
                 let name = filed_binary_filename(item, &Local::now());
-                self.move_free(&item.id, source, &folder, &name)?
+                let (file, moved) = self.move_free(&item.id, source, &folder, &name)?;
+                (file, Some(moved))
             }
         };
         let filed = self
@@ -202,15 +203,14 @@ impl InboxItems {
         if let Err(error) = filed {
             tracing::warn!(scope = "Inbox", item_id = %item.id, %error, "a file was moved but it is not filed");
             // A mark that committed before it failed keeps the file where it is filed.
-            match self.inbox.get(item.id.clone()) {
-                Ok(Some(now)) if now.filed_at_ms.is_none() => {
-                    // A file that does not go back stays journaled, and the next filing settles it.
-                    self.settle(item);
+            match (placed, self.inbox.get(item.id.clone())) {
+                (Some(moved), Ok(Some(now))) if now.filed_at_ms.is_none() => {
+                    self.undo_place(&item.id, source, &file, moved);
                 }
-                Ok(_) => {}
-                Err(error) => {
+                (_, Err(error)) => {
                     tracing::warn!(scope = "Inbox", item_id = %item.id, %error, "a capture is unreadable; its moved file stays journaled");
                 }
+                _ => {}
             }
             return Err(message(&error));
         }
@@ -227,18 +227,19 @@ impl InboxItems {
     }
 
     /// Moves the capture's file `source` into `folder` as `name`, else the first free
-    /// `<stem>-<n>.<ext>` (`getUniqueFilePath`); its vault-relative path. The name is journaled
-    /// right before the file moves there, so a crash leaves the file where the journal says or
-    /// still in the inbox; a filing that fails before anything is placed leaves a journal that
-    /// names no file. A rename that fails for another reason than a taken name, after the
-    /// retries of a transient lock, copies instead, and the inbox file stays until it is filed.
+    /// `<stem>-<n>.<ext>` (`getUniqueFilePath`); its vault-relative path, and whether it was
+    /// moved (`false`: copied). The name is journaled right before the file moves there, so a
+    /// crash leaves the file where the journal says or still in the inbox; a filing that fails
+    /// before anything is placed leaves a journal that names no file. A rename that fails for
+    /// another reason than a taken name, after the retries of a transient lock, copies instead,
+    /// and the inbox file stays until it is filed.
     fn move_free(
         &self,
         id: &str,
         source: &str,
         folder: &str,
         name: &str,
-    ) -> Result<String, String> {
+    ) -> Result<(String, bool), String> {
         let from = vault_path(&self.vault, source);
         // Only the capture's own plain file is moved, and nothing is journaled without it.
         match from.symlink_metadata() {
@@ -262,7 +263,7 @@ impl InboxItems {
         from: &Path,
         folder: &str,
         name: &str,
-    ) -> Result<String, String> {
+    ) -> Result<(String, bool), String> {
         let delays = RETRY_DELAYS_MS.map(Duration::from_millis);
         for rel in free_names(folder, name) {
             match resolve_vault_file(&self.vault, &rel) {
@@ -283,7 +284,7 @@ impl InboxItems {
                     // On disk before the filed mark, so a power cut never undoes a filed move.
                     to.parent().into_iter().for_each(sync_dir);
                     from.parent().into_iter().for_each(sync_dir);
-                    return Ok(rel);
+                    return Ok((rel, true));
                 }
                 Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
                 Err(error) => {
@@ -291,7 +292,7 @@ impl InboxItems {
                 }
             }
             match copy_imported_file(&self.vault, from, &rel, false) {
-                Ok(()) => return Ok(rel),
+                Ok(()) => return Ok((rel, false)),
                 Err(NoteFileError::AlreadyExists) => continue,
                 Err(error) => return Err(error.to_string()),
             }
@@ -299,96 +300,87 @@ impl InboxItems {
         Err(format!("{MAX_CANDIDATES} names were taken"))
     }
 
-    /// Rewrites the capture's journal without a folder filing's file and folder.
-    fn forget_file(&self, id: &str) -> bool {
-        let Some(mut journaled) = read_journal(&self.vault, id) else {
-            return true;
+    /// Undoes what this filing placed at `file` after its filed mark failed: the moved file goes
+    /// back to the inbox path `source`, a copy is removed. A file that does not go back stays
+    /// journaled, and the next vault open files the capture to it ([`Self::recover_filing`]).
+    fn undo_place(&self, id: &str, source: &str, file: &str, moved: bool) {
+        let (placed, source) = (
+            vault_path(&self.vault, file),
+            vault_path(&self.vault, source),
+        );
+        let delays = RETRY_DELAYS_MS.map(Duration::from_millis);
+        let undone = match moved {
+            true => with_transient_retry(&delays, || rename_no_replace(&placed, &source)),
+            false => with_transient_retry(&delays, || std::fs::remove_file(&placed)),
         };
-        journaled.file = None;
-        journaled.folder = None;
-        match write_journal(&self.vault, id, &journaled) {
-            Ok(()) => true,
-            Err(error) => {
-                tracing::warn!(scope = "Inbox", item_id = %id, %error, "a filing journal still names a file it did not place");
-                false
+        match undone {
+            Ok(()) => {
+                source.parent().into_iter().for_each(sync_dir);
+                placed.parent().into_iter().for_each(sync_dir);
+                self.forget_file(id);
             }
+            Err(error) => tracing::warn!(
+                scope = "Inbox",
+                item_id = %id,
+                %error,
+                "a failed filing's file does not go back; the journal keeps it"
+            ),
         }
     }
 
-    /// Settles the file a folder filing of the unfiled capture `item` moved or copied before it
-    /// failed or crashed: moved, it goes back to the capture's inbox path; copied, the copy goes
-    /// when it still equals the inbox file. A copy that differs is left as the user changed it.
-    /// The journal then names no file, so no filing takes a file that later lands at that name.
-    /// `false` when a file could not be settled, and the journal still names it.
-    pub(super) fn settle(&self, item: &InboxItemRecord) -> bool {
-        let Some(journaled) = read_journal(&self.vault, &item.id) else {
-            return true;
+    /// Rewrites the capture's journal without a folder filing's file and folder.
+    fn forget_file(&self, id: &str) {
+        let Some(mut journaled) = read_journal(&self.vault, id) else {
+            return;
         };
-        // A link or embed filing's journal holds a copy notes refer to; it stays.
+        journaled.file = None;
+        journaled.folder = None;
+        if let Err(error) = write_journal(&self.vault, id, &journaled) {
+            tracing::warn!(scope = "Inbox", item_id = %id, %error, "a filing journal still names a file it did not place");
+        }
+    }
+
+    /// A folder filing of the unfiled capture `item` that a crash (or a failed undo) cut after
+    /// its move: the journal names a file that is there and the inbox file is gone, so the move
+    /// happened, and the capture is filed to that file as the filing would have been (rolled
+    /// forward). Any other folder filing journal forgets its file: a file at that name the filing
+    /// cannot prove it placed (a copy beside the inbox file, or one that landed there later)
+    /// stays as a vault file. Link and embed journals stay as they are.
+    pub(super) fn recover_filing(&self, item: &InboxItemRecord) {
+        let Some(journaled) = read_journal(&self.vault, &item.id) else {
+            return;
+        };
         let Some(file) = journaled
             .file
-            .clone()
-            .filter(|_| is_folder_filing(&journaled))
+            .filter(|_| journaled.entry.is_none() && journaled.embedded.is_none())
         else {
-            return true;
+            return;
         };
         let Some(source) = inbox_file(&item.id, item.attachment_path.as_deref()) else {
-            return true;
+            return;
         };
-        let (left, source) = (
-            vault_path(&self.vault, &file),
-            vault_path(&self.vault, source),
-        );
-        let left_there = left.symlink_metadata().is_ok_and(|meta| meta.is_file());
-        let delays = RETRY_DELAYS_MS.map(Duration::from_millis);
-        if left_there && source.symlink_metadata().is_err() {
-            let back = source
-                .parent()
-                .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| with_transient_retry(&delays, || rename_no_replace(&left, &source)));
-            if let Err(error) = back {
-                tracing::warn!(
-                    scope = "Inbox",
-                    item_id = %item.id,
-                    %error,
-                    "a capture's moved file does not go back to the inbox; the journal keeps it"
-                );
-                return false;
-            }
-            source.parent().into_iter().for_each(sync_dir);
-            left.parent().into_iter().for_each(sync_dir);
-            tracing::info!(scope = "Inbox", item_id = %item.id, "moved a capture's file back to the inbox");
-        } else if left_there {
-            match same_bytes(&left, &source) {
-                Ok(true) => {
-                    let removed = with_transient_retry(&delays, || std::fs::remove_file(&left));
-                    if let Err(error) = removed {
-                        tracing::warn!(
-                            scope = "Inbox",
-                            item_id = %item.id,
-                            %error,
-                            "a capture's left copy stays; the journal keeps it"
-                        );
-                        return false;
-                    }
-                }
-                Ok(false) => tracing::warn!(
-                    scope = "Inbox",
-                    item_id = %item.id,
-                    "a capture's left copy was changed since; it stays as a vault file"
-                ),
-                Err(error) => {
-                    tracing::warn!(
-                        scope = "Inbox",
-                        item_id = %item.id,
-                        %error,
-                        "a capture's left copy is unreadable; the journal keeps it"
-                    );
-                    return false;
-                }
-            }
+        let placed = vault_path(&self.vault, &file)
+            .symlink_metadata()
+            .is_ok_and(|meta| meta.is_file());
+        let moved = placed
+            && vault_path(&self.vault, source)
+                .symlink_metadata()
+                .is_err_and(|error| error.kind() == ErrorKind::NotFound);
+        if !moved {
+            self.forget_file(&item.id);
+            return;
         }
-        self.forget_file(&item.id)
+        let filed = self
+            .inbox
+            .mark_filed(item.id.clone(), file, "folder".to_owned());
+        if let Err(error) = filed {
+            tracing::warn!(scope = "Inbox", item_id = %item.id, %error, "a moved file's capture is not filed; the journal keeps it");
+            return;
+        }
+        drop_journal(&self.vault, &item.id);
+        remove_files(&self.vault, &item.id);
+        self.reindex(&item.id);
+        tracing::info!(scope = "Inbox", item_id = %item.id, "filed a capture whose filing a crash cut after the move");
     }
 }
 
@@ -402,27 +394,6 @@ fn is_folder_filing(journaled: &Journaled) -> bool {
 fn vault_path(vault: &Path, rel: &str) -> PathBuf {
     rel.split('/')
         .fold(vault.to_path_buf(), |path, part| path.join(part))
-}
-
-/// Whether the files `a` and `b` hold the same bytes, read in step.
-fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
-    let (a, b) = (File::open(a)?, File::open(b)?);
-    if a.metadata()?.len() != b.metadata()?.len() {
-        return Ok(false);
-    }
-    let (mut a, mut b) = (BufReader::new(a), BufReader::new(b));
-    loop {
-        let (left, right) = (a.fill_buf()?, b.fill_buf()?);
-        let n = left.len().min(right.len());
-        if n == 0 {
-            return Ok(left.is_empty() && right.is_empty());
-        }
-        if left[..n] != right[..n] {
-            return Ok(false);
-        }
-        a.consume(n);
-        b.consume(n);
-    }
 }
 
 /// `name` in `folder`, then `<stem>-<n>.<ext>` (`getUniqueFilePath`), vault-relative.

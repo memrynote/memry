@@ -213,23 +213,17 @@ impl InboxItems {
         }
     }
 
-    /// `handleArchive`; an archived capture drops the filing journal a crash left behind, once
-    /// the file a crashed folder filing moved is back with it ([`Self::settle`]). It waits for a
-    /// filing in progress, which would otherwise write its journal after the drop.
+    /// `handleArchive`; an archived capture drops the filing journal a crash left behind. It
+    /// waits for a filing in progress, which would otherwise write its journal after the drop.
     pub fn archive(&self, id: String) -> Written<InboxActionResponse> {
         let _filing = one_filing();
-        let mut archived = None;
         let written = self.edit(
             "archive",
             &id,
             || self.inbox.archive(id.clone()),
-            |record| {
-                let id = record.id.clone();
-                archived = Some(record);
-                Wrote::Archived { id }
-            },
+            |record| Wrote::Archived { id: record.id },
         );
-        if archived.is_some_and(|record| self.settle(&record)) {
+        if written.response.success {
             drop_journal(&self.vault, &id);
         }
         written
@@ -325,24 +319,12 @@ impl InboxItems {
     /// `handleDeletePermanent`: the tombstone, tags and upload bookkeeping commit first, then
     /// `deleteInboxAttachments` removes `attachments/inbox/{id}/`. Desktop removed the files
     /// before the row; after the commit, a failed removal leaves files behind, never a live
-    /// capture without its files. A file a crashed folder filing moved goes with them
-    /// ([`Self::settle`]). It waits for a filing in progress, as [`Self::archive`].
+    /// capture without its files. It waits for a filing in progress, as [`Self::archive`].
     pub fn delete_permanent(&self, id: String) -> Written<InboxActionResponse> {
         let _filing = one_filing();
-        // A file a crashed folder filing moved goes with its capture.
-        let item = match self.inbox.get(id.clone()) {
-            Ok(item) => item,
-            Err(error) => {
-                tracing::warn!(scope = "Inbox", %error, "a deleted capture is unreadable; a file its filing moved stays");
-                None
-            }
-        };
         match self.inbox.delete_permanently(id.clone()) {
             Ok(()) => {
                 self.reindex(&id);
-                if let Some(item) = &item {
-                    self.settle(item);
-                }
                 remove_files(&self.vault, &id);
                 drop_journal(&self.vault, &id);
                 Written {
