@@ -30,9 +30,10 @@ const categories = (page: Page) => invoke<Category[]>(page, 'tags_list_categorie
 const block = (page: Page, name: string) =>
   page.locator('section').filter({ hasText: new RegExp(`^${name}\\d`) })
 
-/** A hub chip; its `title` is `${tag} (${count})`. The sidebar's tag rows carry the same title
- * but sit in no `section`. */
-const chip = (page: Page, tag: string) => page.locator(`section button[title^="${tag} ("]`)
+/** A chip in the hub's Uncategorized block; its `title` is `${tag} (${count})`, which the
+ * sidebar's tag rows carry too. */
+const uncategorized = (page: Page, tag: string) =>
+  block(page, 'Uncategorized').locator(`button[title^="${tag} ("]`)
 
 /** Each tag's name and note count; the category it sits in is left out. */
 const counts = async (page: Page) =>
@@ -141,7 +142,7 @@ test('deleting a category keeps its tags and notes, and a restart keeps it gone'
   expect((await categories(page)).some((c) => c.id === category.id)).toBe(false)
   expect(await counts(page)).toEqual(countsBefore)
   await openTagHub(page, /new category/i)
-  await expect(chip(page, tags[0])).toBeVisible({ timeout: 15_000 })
+  await expect(uncategorized(page, tags[0])).toBeVisible({ timeout: 15_000 })
   await expect(block(page, name)).toHaveCount(0)
 })
 
@@ -178,9 +179,9 @@ test('the A-Z view lists every tag in order, and search filters to a match', asy
 
   const search = page.getByRole('textbox', { name: 'Search categories and tags' })
   await search.fill(alpha)
-  await expect(chip(page, alpha)).toBeVisible()
-  await expect(chip(page, zeta)).toHaveCount(0)
+  await expect(uncategorized(page, alpha)).toBeVisible()
+  await expect(uncategorized(page, zeta)).toHaveCount(0)
   await search.fill(`nomatch${unique()}`)
   await expect(page.getByText('No categories or tags match your search')).toBeVisible()
-  await expect(chip(page, alpha)).toHaveCount(0)
+  await expect(uncategorized(page, alpha)).toHaveCount(0)
 })
