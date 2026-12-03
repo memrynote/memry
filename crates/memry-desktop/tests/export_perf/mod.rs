@@ -20,7 +20,7 @@ use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::read;
 use memry_desktop::notes::service::NotesService;
 
-use super::vault_env::{WAIT, env};
+use super::vault_env::env;
 use super::{print_report, timed};
 
 const ITERATIONS: usize = 200;
@@ -29,6 +29,8 @@ const IMAGES: usize = 3;
 /// Each image's size: a typical pasted screenshot.
 const IMAGE_BYTES: usize = 256 * 1024;
 const NOTE: &str = "Report.md";
+/// Watchdog on the identity reading the note, not a budget.
+const READ_WAIT: Duration = Duration::from_secs(60);
 
 /// A note of [`WORDS`] words in paragraphs of 100, with [`IMAGES`] images spread through it.
 fn note_markdown() -> String {
@@ -68,14 +70,13 @@ fn export_html_perf_report() {
         fs::write(e.vault.join(format!("images/figure-{k}.png")), png).unwrap();
     }
     e.open();
-    let deadline = Instant::now() + WAIT;
-    let id = loop {
-        if let Some((id, _)) = e.rows().into_iter().find(|(_, path)| path == NOTE) {
-            break id;
-        }
+    let listed = || e.rows().into_iter().find(|(_, path)| path == NOTE);
+    let deadline = Instant::now() + READ_WAIT;
+    while listed().is_none() {
         assert!(Instant::now() < deadline, "the note was never read");
         std::thread::sleep(Duration::from_millis(20));
-    };
+    }
+    let (id, _) = listed().expect("the note");
     let store = store.into_inner().unwrap().expect("the store");
     let notes = NotesService::new(e.tier.clone(), store);
     let open = e.session.current().expect("open");
