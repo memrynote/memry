@@ -207,17 +207,19 @@ final class LensUITests: XCTestCase {
         XCTAssertTrue(waitUntil(30) { !progress.exists }, "Vision did not finish")
     }
 
-    /// Taps Save. The shell's toast lives four seconds from the save, so a
-    /// flow that opens it does not wait for the sheet to go first.
+    /// Taps Save.
     private func save() {
         let button = element("lens.review.save")
         XCTAssertTrue(waitUntil { button.isEnabled }, "Save stayed disabled")
         button.tap()
     }
 
+    /// The toast shows once the sheet is gone, however long the sheet took
+    /// to go (#6667).
     private func openFromToast() {
+        XCTAssertTrue(element("lens.review.save").waitForNonExistence(timeout: 30), "the sheet stayed after Save")
         let view = app.buttons["capture.toast.view"].firstMatch
-        XCTAssertTrue(view.waitForExistence(timeout: 30), "the save showed no toast")
+        XCTAssertTrue(view.waitForExistence(timeout: 5), "the save showed no toast")
         view.tap()
     }
 
