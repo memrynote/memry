@@ -67,7 +67,9 @@ extension TasksStore {
             if project(state.projectId) != nil, activeSavedFilter == nil, total > 0 {
                 parts.append(TasksCopy.subtitleDone(counts.done, of: total))
             } else {
-                parts.append(TasksCopy.subtitleTasks(counts.open))
+                // Every open task with its subtasks, as the All badge counts
+                // (desktop's `getTaskTabCounts`), not the top-level rows (#6665).
+                parts.append(TasksCopy.subtitleTasks(result?.taskIds.count ?? 0))
             }
         }
         if showsKanban { parts.append(TasksCopy.subtitleColumns(kanbanEffectiveMode)) }

@@ -20,32 +20,12 @@ import { NoteError, NoteErrorCode } from '../lib/errors'
 import { fromMemryFileUrl, isPathInVault } from '../lib/paths'
 import { remapCrossDeviceAttachmentPath } from '../lib/attachment-path-remap'
 import { healAttachmentPath } from './attachment-heal'
+import { resolveVaultRef } from './attachment-ref'
 import { getVaultRoot } from './notes-io'
 import { markExpectedCondition } from '../telemetry/expected-conditions'
 
 const MEMRY_FILE_PREFIX = 'memry-file://local/'
 const HAS_SCHEME = /^[a-zA-Z][a-zA-Z\d+\-.]*:/
-const SEPARATOR = /[/\\]/
-
-/**
- * Join a vault-relative directory with a relative ref, collapsing `.` and `..`.
- * Returns null if the ref climbs above the vault root. Mirrors the renderer's
- * `resolve-note-relative-url.ts` — restated because that module is not
- * importable from main; both sides are covered by tests over the same cases.
- */
-function joinWithinVault(dir: string, ref: string): string | null {
-  const out: string[] = []
-  for (const segment of [...dir.split(SEPARATOR), ...ref.split(SEPARATOR)]) {
-    if (!segment || segment === '.') continue
-    if (segment === '..') {
-      if (out.length === 0) return null
-      out.pop()
-      continue
-    }
-    out.push(segment)
-  }
-  return out.length > 0 ? out.join('/') : null
-}
 
 function resolveLegacyAbsoluteUrl(url: string, vaultPath: string, noteId: string): string {
   const requested = fromMemryFileUrl(url)
@@ -99,24 +79,11 @@ export function resolveAttachment(noteId: string, url: string): AttachmentResolv
       )
     )
   } else {
-    // Refs are commonly percent-encoded (`my%20file.pdf`).
-    let decoded: string
-    try {
-      decoded = decodeURIComponent(url)
-    } catch {
-      decoded = url
-    }
-
-    const lastSlash = cached.path.lastIndexOf('/')
-    const noteDir = lastSlash === -1 ? '' : cached.path.slice(0, lastSlash)
-    const normalized = decoded.replace(/\\/g, '/')
-    const isRootRelativeAttachmentRef =
-      normalized === `attachments/${noteId}` || normalized.startsWith(`attachments/${noteId}/`)
-    const resolved = joinWithinVault(isRootRelativeAttachmentRef ? '' : noteDir, decoded)
+    const resolved = resolveVaultRef(vaultPath, cached.path, noteId, url)
     if (!resolved) {
       throw new NoteError('Attachment path escapes the vault', NoteErrorCode.INVALID_PATH, noteId)
     }
-    absolutePath = path.join(vaultPath, resolved)
+    absolutePath = resolved
   }
 
   if (!existsSync(absolutePath)) {

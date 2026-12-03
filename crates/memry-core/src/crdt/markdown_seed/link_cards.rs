@@ -2,9 +2,9 @@
 //! `<!-- link-card:{…} -->`): display settings of a wiki link that is the only
 //! content of the paragraph under the line.
 //!
-//! Desktop's converter leaves `[[Target]]` as text. Under a valid marker the
-//! paragraph that is one link becomes a `wikiLink` node (`applyLinkCard`), with
-//! every display prop written. A marker line is one only when `maskHtmlComments`
+//! Under a valid marker the paragraph that is one link becomes a `wikiLink`
+//! node (`applyLinkCard`), with every display prop written, before
+//! [`super::wiki_links`] promotes the links left as text. A marker line is one only when `maskHtmlComments`
 //! (`shared/src/html-comments.ts`) sets it aside: it names a valid setting and
 //! sits directly before a paragraph that is one `[[link]]`, possibly after
 //! other whole-line comments. Any other link-card line is an ordinary comment,

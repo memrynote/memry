@@ -1,10 +1,9 @@
 /**
  * The journal streak: consecutive days with an entry.
  *
- * Pure: the caller supplies `today` as a `YYYY-MM-DD` calendar key. Desktop
- * passes its UTC date (`getJournalStreak`, unchanged behaviour); the phone
- * passes the device's local date (spec 005-journal D3). Day arithmetic runs on
- * calendar keys through UTC dates, so no time zone can shift a day.
+ * Pure: the caller supplies `today` as the device's local `YYYY-MM-DD`
+ * calendar key (spec 005-journal D3). Day arithmetic runs on calendar keys
+ * through UTC dates, so no time zone can shift a day.
  *
  * @module journal/streak
  */
@@ -15,7 +14,7 @@ export interface JournalStreak {
   lastEntryDate: string | null
 }
 
-/** `YYYY-MM-DD` of a UTC instant. What desktop has always used for "today". */
+/** `YYYY-MM-DD` of a UTC instant. */
 export function utcDateKey(instant: Date): string {
   return instant.toISOString().slice(0, 10)
 }

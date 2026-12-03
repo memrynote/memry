@@ -12,6 +12,9 @@ fn literal_lines(markdown: &str) -> Vec<String> {
         .iter()
         .map(|block| match block.content.as_slice() {
             [SeedInline::Text { text, .. }] => text.clone(),
+            // A kept `[[link]]` line is promoted like any other (§12.1.1.4),
+            // and the node writes the same line back.
+            [SeedInline::WikiLink(link)] if link.alias.is_empty() => format!("[[{}]]", link.target),
             other => panic!("{markdown:?}: not one literal run: {other:?}"),
         })
         .collect()

@@ -2288,21 +2288,25 @@ into embeds when the note opens (`normalizeYoutubeImages`, called from `use-edit
 This is byte-neutral: the embed writes the same line the image did.
 
 Some inline nodes have no `parse` rule that could recognise their markdown form, because
-that form is ordinary text: `[[wiki link]]` and a table cell's `[ ]` both reach the shared
-doc as plain text runs. Hash tags are the exception that
+that form is ordinary text: a table cell's `[ ]` reaches the shared doc as a plain text run.
+Hash tags are the exception that
 stays text, because they need the note's tag list and colour map, which only the editor has.
 The renderer promotes the rest back into nodes when the note opens (`use-editor-sync.ts`).
 Every promoter has to be idempotent: the promoted node serialises back to the exact token
 it was built from, so the second open writes no CRDT update at all.
 
-A link mention's `((mention:…))` and a date pill's `((date:…))` are promoted by main
-instead, when it builds the doc from markdown (`prepareFragmentSeed` in
+A `[[wiki link]]`, a link mention's `((mention:…))` and a date pill's `((date:…))` are
+promoted by main instead, when it builds the doc from markdown (`prepareFragmentSeed` in
 `blocknote-converter.ts`, which both the first seed and every external edit, restore and
 file-watcher feed go through). Promoting in each editor is not merge-safe. Two devices that
 open the same seeded note before they sync each replace the same text with their own node,
 and Yjs keeps both: every mention and every date shows up twice (#3871). Promoting at the
 seed also puts the node in the doc a client without desktop's editor reads, so a date shows
-as a date there instead of its base64 payload. Main promotes every token the parser accepts,
+as a date there instead of its base64 payload, and a wiki link in a note written on disk
+reaches iOS as a link without a desktop editor opening the note (#6673). Wiki links use the
+editor's own normalizer (`normalizeWikiLinks` in `@memry/editor-schema/inline`), so the
+editor finds nothing left to promote on open, and the renderer still promotes text typed in
+the editor or seeded as text by an older build. Main promotes every token the parser accepts,
 including link mentions an older build wrote with `_ * ! ~ '` raw (#4478) and dates in the
 base64url alphabet or salvageable from a pre-`remind` payload (#1845). The node writes those
 in today's spelling, so the source record is what keeps the file's bytes: they stay until

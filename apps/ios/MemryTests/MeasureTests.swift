@@ -70,6 +70,15 @@ extension KeyWindowSuites {
             #expect(block.width == text.width)
         }
 
+        /// #6664: beside the iPad note list the page's scroll view runs under
+        /// the list, its content inset past it. The block keeps to the page.
+        @Test func a_wide_block_under_a_leading_inset_stays_in_the_page() async throws {
+            let (text, block, _) = try await page(width: 1376, leadingInset: 610)
+            #expect(block.minX == 610 + Tokens.Space.screenInline)
+            #expect(block.maxX == 1376 - Tokens.Space.screenInline)
+            #expect(text.midX == block.midX)
+        }
+
         /// Inside a column or an embedded note the block keeps its box.
         @Test func a_block_in_its_own_box_does_not_break_out() async throws {
             let (text, block, _) = try await page(width: 1200, breakout: false)
@@ -77,9 +86,65 @@ extension KeyWindowSuites {
             #expect(block.width == text.width)
         }
 
+        /// #6664: beside the note list, a wide block stays inside the note's
+        /// column instead of running under the list and off the screen.
+        @Test(arguments: [NavigationSplitViewVisibility.all, .detailOnly])
+        func a_wide_block_in_a_split_view_stays_in_the_detail_column(
+            _ visibility: NavigationSplitViewVisibility
+        ) async throws {
+            let detail = FrameBox()
+            let block = FrameBox()
+            let text = try await layout(width: 1376, regular: true) { textRow in
+                TabView {
+                    Tab("Notes", systemImage: "doc") {
+                        NavigationSplitView(columnVisibility: .constant(visibility)) {
+                            Color.clear
+                        } detail: {
+                            // A second pane beside the page, as `NotesDetailColumn`
+                            // holds one, so the page is narrower than the column.
+                            HStack(spacing: 0) {
+                                NavigationStack {
+                                    ScrollView {
+                                        VStack(alignment: .leading) {
+                                            textRow
+                                            LazyVStack(alignment: .leading) {
+                                                Color.clear
+                                                    .frame(maxWidth: .infinity, minHeight: 10, maxHeight: 10)
+                                                    .onGeometryChange(for: CGRect.self) {
+                                                        $0.frame(in: .global)
+                                                    } action: { block.frame = $0 }
+                                                    .paneBreakout()
+                                            }
+                                        }
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .readingColumn()
+                                        .padding(.horizontal, Tokens.Space.screenInline)
+                                    }
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+                                        detail.frame = $0
+                                    }
+                                }
+                                Color.clear.frame(width: 290)
+                            }
+                        }
+                        .navigationSplitViewStyle(.balanced)
+                    }
+                }
+                .tabViewStyle(.sidebarAdaptable)
+            }
+            let column = try #require(detail.frame)
+            let wide = try #require(block.frame)
+            #expect(wide.width == column.width - 2 * Tokens.Space.screenInline)
+            #expect(wide.minX == column.minX + Tokens.Space.screenInline)
+            #expect(wide.maxX == column.maxX - Tokens.Space.screenInline)
+            #expect(text.midX == column.midX)
+        }
+
         /// Hosts a note-like page, a text row and a breakout block in a reading
         /// column inside the screen gutter, and returns where both landed.
-        private func page(width: CGFloat, breakout: Bool = true) async throws -> (CGRect, CGRect, CGRect) {
+        private func page(
+            width: CGFloat, breakout: Bool = true, leadingInset: CGFloat = 0
+        ) async throws -> (CGRect, CGRect, CGRect) {
             let block = FrameBox()
             let cell = FrameBox()
             let text = try await layout(width: width) { textRow in
@@ -101,6 +166,7 @@ extension KeyWindowSuites {
                     .readingColumn()
                     .padding(.horizontal, Tokens.Space.screenInline)
                 }
+                .safeAreaPadding(.leading, leadingInset)
                 .environment(\.paneBreakout, breakout)
             }
             return try (text, #require(block.frame), #require(cell.frame))
@@ -110,6 +176,7 @@ extension KeyWindowSuites {
         /// returns where the column landed.
         private func layout(
             width: CGFloat,
+            regular: Bool = false,
             measure: @escaping (AnyView) -> some View
         ) async throws -> CGRect {
             let box = FrameBox()
@@ -118,9 +185,18 @@ extension KeyWindowSuites {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { box.frame = $0 }
             let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
             let window = UIWindow(windowScene: scene)
-            window.frame = CGRect(x: 0, y: 0, width: width, height: 200)
-            let host = UIHostingController(rootView: measure(AnyView(column)).ignoresSafeArea())
-            host.safeAreaRegions = []
+            window.frame = CGRect(x: 0, y: 0, width: width, height: regular ? 1024 : 200)
+            let host: UIViewController
+            if regular {
+                // A split view, with the safe areas its columns give each
+                // other, side by side as at regular width.
+                host = UIHostingController(rootView: measure(AnyView(column)))
+                host.traitOverrides.horizontalSizeClass = .regular
+            } else {
+                let plain = UIHostingController(rootView: measure(AnyView(column)).ignoresSafeArea())
+                plain.safeAreaRegions = []
+                host = plain
+            }
             window.rootViewController = host
             window.makeKeyAndVisible()
             defer { window.isHidden = true }

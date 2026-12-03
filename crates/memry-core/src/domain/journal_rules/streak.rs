@@ -1,9 +1,8 @@
 //! The journal streak: consecutive days with an entry.
 //!
 //! Mirrors `domain-notes/src/journal/streak.ts`. The caller supplies `today`
-//! as a `YYYY-MM-DD` calendar key (desktop its UTC date, the phone its local
-//! date, spec 005-journal D3); day arithmetic runs on calendar keys, so no
-//! time zone can shift a day.
+//! as the device's local `YYYY-MM-DD` calendar key (spec 005-journal D3); day
+//! arithmetic runs on calendar keys, so no time zone can shift a day.
 
 use std::collections::BTreeSet;
 
