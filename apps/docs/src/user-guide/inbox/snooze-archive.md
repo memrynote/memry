@@ -54,17 +54,15 @@ Archived items leave the active inbox but stay in your vault. They're still:
 
 Archive is non-destructive. To truly remove an item, use **Delete**.
 
-### Archiving from a Triage Card
-
-The fastest path: <kbd>Delete</kbd> or <kbd>Backspace</kbd> on a triage card archives and slides to the next.
-
 ### Archiving from the List
 
-Each row has a context menu with **Archive**. Multi-select rows for bulk archive.
+The fastest path: press <kbd>Delete</kbd> or <kbd>Backspace</kbd> on the focused row. The item is archived and focus moves to the next one. You can also hover a row and click its **Archive** button, or press **Archive** at the bottom of the detail panel.
+
+To archive several items, select them and press **Archive** in the bar at the bottom of the inbox. See [Processing the Inbox](/user-guide/inbox/triage#working-on-many-items).
 
 ### Restoring from Archive
 
-Archived view → row context menu → **Move to inbox** brings the item back as pending.
+In the **Archived** view, hover a row and click **Restore to inbox**, or open the item and press **Restore**. The item comes back as pending.
 
 ## Snooze vs Archive
 
@@ -81,5 +79,5 @@ Snooze in the inbox is the same picker used for tasks and note reminders. See [S
 ## See Also
 
 - [Capturing to Inbox](/user-guide/inbox/capturing)
-- [Triage Mode](/user-guide/inbox/triage)
+- [Processing the Inbox](/user-guide/inbox/triage)
 - [Snooze & Reminders](/user-guide/snooze-reminders)

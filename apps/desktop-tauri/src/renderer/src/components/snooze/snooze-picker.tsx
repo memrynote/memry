@@ -283,6 +283,7 @@ function SnoozeCustomDialog({
               <Clock className="h-4 w-4 text-muted-foreground" />
               <Input
                 type="time"
+                aria-label={tPhaseF('convert.time')}
                 value={selectedTime}
                 onChange={(e) => setSelectedTime(e.target.value)}
                 className="flex-1"

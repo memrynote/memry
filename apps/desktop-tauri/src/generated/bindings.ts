@@ -1231,11 +1231,20 @@ export const commands = {
 	 *  `success: false`; a duplicate of a live capture answers it unless `force`.
 	 */
 	inboxCaptureText: (input: CaptureTextInput) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_text", { input }),
-	/**  `inbox:bulkArchive`: a schema refusal rejects. */
+	/**
+	 *  `inbox:bulkArchive`: a schema refusal rejects; with no vault open each item answers
+	 *  `success: false`.
+	 */
 	inboxBulkArchive: (input: BulkArchiveInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_archive", { input }),
-	/**  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do. */
+	/**
+	 *  `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do, and so
+	 *  does each item with no vault open.
+	 */
 	inboxBulkSnooze: (input: BulkSnoozeInput | null) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_snooze", { input }),
-	/**  `inbox:bulkTag`: a schema refusal rejects; device-local, so no push. */
+	/**
+	 *  `inbox:bulkTag`: a schema refusal rejects, and so does a closed vault (desktop calls
+	 *  `requireDatabase` outside its catch); device-local, so no push.
+	 */
 	inboxBulkTag: (input: BulkTagInput) => __TAURI_INVOKE<BulkResponse>("inbox_bulk_tag", { input }),
 	/**  `inbox:capture-clip`: Electron's stub; nothing is written. */
 	inboxCaptureClip: (input: Value) => __TAURI_INVOKE<CaptureResponse>("inbox_capture_clip", { input }),

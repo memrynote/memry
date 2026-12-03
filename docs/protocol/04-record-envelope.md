@@ -61,7 +61,9 @@ passes on every one of them; only the committed frame bytes catch it.
 
 **No gzip touches this frame.** The product's one gzip reader is unrelated: the
 Apple Notes importer unpacks Apple's own note data with `zlib.gunzipSync`
-(`apps/desktop/src/main/import/apple-notes/apple-notes-importer.ts:276`). A client
+(`apps/desktop/src/main/import/apple-notes/apple-notes-importer.ts:292`; the
+Tauri build has not ported that importer,
+`crates/memry-desktop/src/import/registry.rs:117`). A client
 that frames payloads with gzip cannot read any note body, and `compression.json`
 carries a case that MUST fail for exactly that implementation
 (`packages/contracts/test-vectors/compression.json:89-92`).
@@ -112,47 +114,48 @@ merely any deflate.
 envelopes. There is no envelope-level compression field. Order on write is
 compress then encrypt
 (`packages/sync-client/src/push/record-encrypt.ts:50-51`,
-`apps/desktop/src/main/sync/encrypt.ts:47-48`); on read, decrypt then decompress
+`crates/memry-core/src/protocol/envelope.rs:250-264`); on read, decrypt then decompress
 (`packages/sync-client/src/pull/record-decrypt.ts:96-97`, `:149-150`).
 
 Compression before encryption is a deliberate, recorded trade: the compression
 oracle risk is accepted because CRDT updates have low entropy variance and every
-crypto operation uses constant-time primitives
-(`apps/desktop/src/main/sync/encrypt.ts:7-9`).
+crypto operation uses constant-time primitives (recorded in Electron's writer,
+`apps/desktop/src/main/sync/encrypt.ts:8-10`).
 
 ## 4.3 AEAD
 
 **Normative.** XChaCha20-Poly1305-IETF
-(`sodium.crypto_aead_xchacha20poly1305_ietf_encrypt`,
-`apps/desktop/src/main/crypto/encryption.ts:33`) with:
+(`crypto_aead_xchacha20poly1305_ietf_encrypt`,
+`crates/memry-core/src/crypto/sodium.rs:216`, `:232-242`) with:
 
-| Parameter | Value                                     | Citation                                                                                |
-| --------- | ----------------------------------------- | --------------------------------------------------------------------------------------- |
-| nonce     | 24 bytes, `randombytes_buf` per operation | `packages/contracts/src/crypto.ts:35`, `apps/desktop/src/main/crypto/encryption.ts:6-7` |
-| key       | 32 bytes                                  | `packages/contracts/src/crypto.ts:36`                                                   |
-| tag       | 16 bytes, appended to the ciphertext      | `packages/contracts/src/crypto.ts:37`                                                   |
+| Parameter | Value                                     | Citation                                                                                    |
+| --------- | ----------------------------------------- | ------------------------------------------------------------------------------------------- |
+| nonce     | 24 bytes, `randombytes_buf` per operation | `packages/contracts/src/crypto.ts:35`, `crates/memry-core/src/protocol/envelope.rs:198-204` |
+| key       | 32 bytes                                  | `packages/contracts/src/crypto.ts:36`                                                       |
+| tag       | 16 bytes, appended to the ciphertext      | `packages/contracts/src/crypto.ts:37`                                                       |
 
 **The nonce is random per operation and is never a counter.** Record content is
 encrypted with **no associated data**
-(`apps/desktop/src/main/sync/encrypt.ts:48` passes no AAD; the parameter defaults
-to libsodium `null`, `apps/desktop/src/main/crypto/encryption.ts:35`).
+(`crates/memry-core/src/protocol/envelope.rs:259-264` passes `None`, which reaches
+libsodium as a null pointer, `crates/memry-core/src/crypto/sodium.rs:292-297`).
 
 ## 4.4 Key wrap
 
 **Normative.** Every item gets a fresh random 32-byte file key
-(`apps/desktop/src/main/crypto/primitives.ts:4-6`), which is AEAD-encrypted under
-the **vault key** with its own nonce and **no associated data**
-(`apps/desktop/src/main/crypto/encryption.ts:87-93`). The wrapped length is
+(`crates/memry-core/src/protocol/envelope.rs:54`, `:198-204`), which is
+AEAD-encrypted under the **vault key** with its own nonce and **no associated
+data** (`crates/memry-core/src/protocol/envelope.rs:253-258`). The wrapped length is
 therefore exactly **48 bytes**: 32 key + 16 tag.
 
 The file key MUST be zeroed after use
-(`apps/desktop/src/main/sync/encrypt.ts:106-108`,
+(`crates/memry-core/src/protocol/envelope.rs:189`, `:312`,
 `packages/sync-client/src/pull/record-decrypt.ts:98-100`).
 
 ## 4.5 Base64
 
 **Normative.** Standard alphabet with `+` and `/`, **with** `=` padding
-(`sodium.base64_variants.ORIGINAL`, `apps/desktop/src/main/sync/encrypt.ts:52`).
+(`sodium.base64_variants.ORIGINAL`; the `STANDARD` engine in the Rust core,
+`crates/memry-core/src/crypto/keys.rs:9`, `:182-183`).
 **Not** URL-safe.
 
 The dependency-free reference implementation is
@@ -193,7 +196,8 @@ conforming client derives `signerDeviceId` from the same key material it signs
 with, in one step, so the two cannot drift.
 
 **`clock`, `stateVector` and `deletedAt` are omitted entirely when absent, never
-sent as `null`** (`apps/desktop/src/main/sync/encrypt.ts:100-102`,
+sent as `null`** (`crates/memry-core/src/protocol/envelope.rs:469-481` on the
+wire, `:396-416` in the signed payload;
 `packages/sync-client/src/push/record-encrypt.ts:98-100`). This matters: a
 canonical CBOR map with a key whose value is an empty map is a different byte
 string from the same map with the key absent.
@@ -211,8 +215,9 @@ shape and on the signature payload, not on the record push.
 section with it.**
 
 The encoder is `cborg`'s `encode` applied to a JavaScript `Map` built by walking
-the declared field list (`packages/sync-client/src/pull/cbor.ts:9-29`, desktop
-twin `apps/desktop/src/main/crypto/cbor.ts:7-28`).
+the declared field list (`packages/sync-client/src/pull/cbor.ts:9-29`). The Rust
+core writes the same bytes without `cborg`
+(`crates/memry-core/src/crypto/cbor.rs:93-118`).
 
 **What the field list does** (`packages/sync-client/src/pull/cbor.ts:13-27`):
 
@@ -243,16 +248,18 @@ Row 1 is the case where length-first and plain lexicographic order **disagree**:
 a lexicographic encoder produces `a2 6161 01 617a 02` and fails here and nowhere
 else. Row 3 proves recursion.
 
-**Input insertion order has no effect on the bytes.** The implementation's own
-test asserts exactly that for `TOMBSTONE`
-(`apps/desktop/src/main/crypto/cbor.test.ts:73-98`).
+**Input insertion order has no effect on the bytes.** The Rust encoder sorts the
+encoded keys before it writes them
+(`crates/memry-core/src/crypto/cbor.rs:167-184`), and Electron's encoder test
+asserts the same for `TOMBSTONE`
+(`apps/desktop/src/main/crypto/cbor.test.ts:77-97`).
 
 ### 4.7.1 The stale in-code comments — Q04.8
 
 Three comments in the tree claim CBOR preserves a nested object's own key order:
 `packages/sync-client/src/pull/record-decrypt.ts:72-74`,
 `packages/sync-client/src/push/record-encrypt.ts:74-76`, and the section-number
-citation at `apps/desktop/src/main/crypto/cbor.test.ts:68`.
+citation at `apps/desktop/src/main/crypto/cbor.test.ts:70-73`.
 
 **They are wrong about the mechanism.** The encoder sorts. The bytes happen to be
 identical either way here because `clock` (5 bytes) is shorter than `stateVector`
@@ -326,22 +333,22 @@ only).
 
 **Normative.** Assemble the field set, drop absent keys, encode as canonical CBOR
 per §4.7, sign Ed25519 detached, base64 the 64-byte signature
-(`apps/desktop/src/main/sync/encrypt.ts:59-85`,
+(`crates/memry-core/src/protocol/envelope.rs:366-419`, `:284-285`,
 `packages/sync-client/src/push/record-encrypt.ts:59-85`; schema
 `SignaturePayloadV1Schema`, `packages/contracts/src/crypto.ts:179-196`).
 
 Rules a second implementation MUST reproduce:
 
 - **The signed values are the base64 _strings_, not the raw ciphertext bytes**
-  (`apps/desktop/src/main/sync/encrypt.ts:54-57`, `:64-67`).
+  (`crates/memry-core/src/protocol/envelope.rs:271-274`, `:378-393`).
 - `cryptoVersion` is the **literal `1`** on the write side
-  (`apps/desktop/src/main/sync/encrypt.ts:63`), and the schema pins it as
+  (`crates/memry-core/src/protocol/envelope.rs:51`, `:374-377`), and the schema pins it as
   `z.literal(CRYPTO_VERSION)` (`packages/contracts/src/crypto.ts:183`).
 - `deletedAt` is included **only when defined**
-  (`apps/desktop/src/main/sync/encrypt.ts:70-72`).
+  (`crates/memry-core/src/protocol/envelope.rs:396-398`).
 - `metadata` is included **only when `clock` or `stateVector` exists**, and it
   carries only the ones that exist
-  (`apps/desktop/src/main/sync/encrypt.ts:74-79`).
+  (`crates/memry-core/src/protocol/envelope.rs:400-416`).
 
 **A record push MUST NOT sign `stateVector`, and this rule is not derivable
 from the bullet above.** §4.6 already says a record push must not _send_ it, and
@@ -363,7 +370,7 @@ is the safer construction.
 
 `SignaturePayloadV1Schema.metadata` admits `fieldClocks`
 (`packages/contracts/src/crypto.ts:192`). **No writer sets it**: neither
-`apps/desktop/src/main/sync/encrypt.ts:74-79` nor
+`crates/memry-core/src/protocol/envelope.rs:400-416` nor
 `packages/sync-client/src/push/record-encrypt.ts:77-82` nor the server's
 reconstruction (`apps/sync-server/src/services/sync.ts:159-162`) ever does.
 
@@ -400,8 +407,10 @@ Tombstones travel as ordinary signed records with `deletedAt` set (chapter 05
 §5.12).
 
 **Normative — `TOMBSTONE` is reserved and unused.** A conforming client never
-encodes under it. It is exercised only by the encoder's own insertion-order test
-(`apps/desktop/src/main/crypto/cbor.test.ts:73-98`).
+encodes under it. The Rust core names it and never encodes under it
+(`crates/memry-core/src/crypto/cbor.rs:33-35`, `:49`); only Electron's
+insertion-order test encodes it
+(`apps/desktop/src/main/crypto/cbor.test.ts:77-97`).
 
 **Disposition of Q04.6: answered** (this section).
 
@@ -436,9 +445,11 @@ the 64 bytes. The desktop pushes `deletedAt` in seconds and the Rust core in
 milliseconds; the server stores and serves the pushed value, so neither is
 normalised. Readers treat a value below `10^11` as seconds and any other as
 ms, including the server's tombstone expiry
-(`apps/sync-server/src/services/cleanup.ts`, #3053). Writers: `apps/desktop/src/main/sync/encrypt.ts`,
-`packages/sync-client/src/push/record-encrypt.ts`,
-`crates/memry-core/src/protocol/delete_attestation.rs`. Vectors:
+(`apps/sync-server/src/services/cleanup.ts`, #3053). Writers: the Rust core
+(`crates/memry-core/src/protocol/delete_attestation.rs`, called at
+`crates/memry-core/src/protocol/account/seal.rs:255-268`),
+`packages/sync-client/src/push/record-encrypt.ts`, and Electron
+(`apps/desktop/src/main/sync/encrypt.ts:93-102`). Vectors:
 `packages/contracts/test-vectors/delete-attestation.json`.
 
 **Normative — versions (#5247).** v2 binds the vault, so the server cannot
@@ -452,23 +463,23 @@ before #5247 signs it.
   verifies a v2 attestation as v1 and rejects the delete as
   `403 SYNC_INVALID_SIGNATURE`, and a client cannot tell an old server from a
   hostile one, so a writer MUST NOT fall back to v1 on a rejection. Writers:
-  desktop passes no vault id (`apps/desktop/src/main/sync/engine/push-coordinator.ts:329`,
+  Electron passes no vault id (`apps/desktop/src/main/sync/engine/push-coordinator.ts:334`,
   used at `apps/desktop/src/main/sync/encrypt.ts:97`); the Rust core seals
-  without a vault (`crates/memry-core/src/api/sync/pass.rs:166`). The flip to
-  v2 (`AccountSealer::with_vault`, `crates/memry-core/src/protocol/account/seal.rs:195`)
+  without a vault (`crates/memry-core/src/api/sync/pass.rs:214-215`). The flip to
+  v2 (`AccountSealer::with_vault`, `crates/memry-core/src/protocol/account/seal.rs:202`)
   is held until production servers verify v2 and the version floor (chapter 11) excludes builds that refuse a v2 purged marker.
 - A verifier MUST accept v2 whose `vaultId` is the vault it serves or syncs,
   and MUST accept v1 (`packages/contracts/src/delete-attestation.ts:83`;
-  server `apps/sync-server/src/services/sync.ts:225`; desktop
+  server `apps/sync-server/src/services/sync.ts:225`; Electron
   `apps/desktop/src/main/sync/delete-attestation.ts:53`; Rust
-  `crates/memry-core/src/protocol/delete_attestation.rs:144`,
-  `crates/memry-core/src/sync/purged_markers.rs:149`).
+  `crates/memry-core/src/protocol/delete_attestation.rs:141-154`,
+  `crates/memry-core/src/sync/purged_markers.rs:169`).
 - A client that holds an attested purged marker and cannot read its vault id
   MUST end the pull with an error and keep its cursor, never check v1 only
-  (`apps/desktop/src/main/sync/engine/pull-envelope.ts:227`). The Rust core
+  (Electron, `apps/desktop/src/main/sync/engine/pull-envelope.ts:226-228`). The Rust core
   fails the by-id pull that carries one, so the manifest reconcile ends with an
   error and a `SYNC_DELETE_WINS` item is deferred
-  (`crates/memry-core/src/sync/pull/shared_apply.rs:88-98`).
+  (`crates/memry-core/src/sync/pull/shared_apply.rs:85-94`).
 
 The two purposes are disjoint, so a v2 signature never verifies as v1, nor in
 another vault. The signature is 64 bytes in both versions and carries no
@@ -562,13 +573,13 @@ are opaque byte runs: no integers, therefore no endianness.
 |    160 |   rest | ciphertext: compressed Yjs update, AEAD tag included |
 
 `HEADER_LEN = NONCE_LEN + NONCE_LEN + WRAPPED_KEY_LEN + SIGNATURE_LEN = 24 + 24 +
-48 + 64` (`apps/desktop/src/main/sync/crdt-encrypt.ts:11-14`; twin at
+48 + 64` (`crates/memry-core/src/protocol/crdt_envelope.rs:38-49`; twin at
 `packages/sync-client/src/pull/record-decrypt.ts:103-106`). Written at
-`apps/desktop/src/main/sync/crdt-encrypt.ts:32-36`, `:40`; read at `:59-62`,
-`:71-74`.
+`crates/memry-core/src/protocol/crdt_envelope.rs:170-176`, `:183`; read at
+`:205`, `:228-232`.
 
 **Minimum accepted length is 161** — `HEADER_LEN + 1`
-(`apps/desktop/src/main/sync/crdt-encrypt.ts:54`,
+(`crates/memry-core/src/protocol/crdt_envelope.rs:53`, `:189-196`,
 `packages/sync-client/src/pull/record-decrypt.ts:122`). A 160-byte blob is
 rejected with `CRDT update too short: 160 bytes`.
 
@@ -597,9 +608,10 @@ reports an AEAD tag failure for either.
 that also carries a message. The message is one implementation's English and a
 second port must not reproduce it; **the code is the contract**.
 
-**A stale comment at `apps/desktop/src/main/sync/crdt-encrypt.ts:35` says the
-signature slot is at offset 72.** It is at 96. The comment is corrected in the
-change that lands this chapter. No 168-byte figure survives anywhere in the tree.
+**A stale comment in Electron's `crdt-encrypt.ts` once put the signature slot at
+offset 72.** It is at 96 (`crates/memry-core/src/protocol/crdt_envelope.rs:45`),
+and the comment now says so
+(`apps/desktop/src/main/sync/crdt-encrypt.ts:35-36`). No 168-byte figure survives anywhere in the tree.
 
 **Disposition of Q04.1: answered** (this section).
 
@@ -613,19 +625,18 @@ UTF-8(noteId) ‖ packed[0..96) ‖ packed[160..end)
 
 — the 64-byte signature slot is **excised**, and on write the signature is
 computed while that slot is still zero-filled
-(`apps/desktop/src/main/sync/crdt-encrypt.ts:85-93`; the buffer is allocated
-zeroed at `:31` and the signature is written at `:40`, after `:38-39` computes
-it). Read side: `packages/sync-client/src/pull/record-decrypt.ts:129-135`.
+(`crates/memry-core/src/protocol/crdt_envelope.rs:138-144`; the buffer is
+allocated zeroed at `:170` and the signature is written at `:183`, after
+`:179-182` computes it). Read side: `packages/sync-client/src/pull/record-decrypt.ts:129-135`.
 
 **The note id is therefore authenticated, not merely associated**: a packet made
 for one note fails as a **signature** error when read as another, not as an AEAD
 error (`packages/sync-client/src/push/roundtrip.test.ts:173-188`).
 
 **AEAD associated data for the CRDT content is the UTF-8 note id**
-(`apps/desktop/src/main/sync/crdt-encrypt.ts:23`, `:27`, `:78`). **The key unwrap
-uses no AAD** (`apps/desktop/src/main/sync/crdt-encrypt.ts:28` calls
-`wrapFileKey`, which passes none,
-`apps/desktop/src/main/crypto/encryption.ts:91`).
+(`crates/memry-core/src/protocol/crdt_envelope.rs:165`, `:235`). **The key
+unwrap uses no AAD** (`crates/memry-core/src/protocol/crdt_envelope.rs:157-162`,
+`:230` pass `None`).
 
 The platform-free provider interface types AAD as a `string`, a constraint the
 removed React Native binding imposed, with `''` meaning libsodium NULL
@@ -686,7 +697,7 @@ and 11) so the behaviour is fixed rather than discovered.
 
 The check runs **before any crypto** and raises a non-retryable
 `ItemTooLargeError`
-(`apps/desktop/src/main/sync/encrypt.ts:36-42`,
+(`crates/memry-core/src/protocol/envelope.rs:79-84`, `:233-241`, `:248`,
 `packages/sync-client/src/push/record-encrypt.ts:40-46`). It is typed so the
 batch layers can distinguish it from a crypto failure and name the note that
 stopped syncing.
@@ -696,25 +707,25 @@ stopped syncing.
 **Normative.** A vault's display name is its own small envelope, **not** a record
 payload. XChaCha20-Poly1305 under the **vault key** with AAD
 `vault-name-v1:<vaultUuid>`
-(`apps/desktop/src/main/sync/vault-name-crypto.ts:5-9`, `:48-55`), a fresh
+(`crates/memry-core/src/crypto/vault_name.rs:25-32`, `:42-55`), a fresh
 24-byte random nonce per seal, yielding `encryptedName` and `nameNonce`, both
 standard base64 with padding
-(`apps/desktop/src/main/sync/vault-name-crypto.ts:11-17`).
+(`crates/memry-core/src/crypto/vault_name.rs:71-74`).
 
 **Its failure contract differs from every other envelope in this chapter: decrypt
 failure returns `null` rather than throwing**
-(`apps/desktop/src/main/sync/vault-name-crypto.ts:33-46`). A client that reuses
+(`crates/memry-core/src/crypto/vault_name.rs:77-100`). A client that reuses
 the item envelope for a vault name produces the wrong bytes; a client that
 propagates a throw here breaks the vault list. Unpadded base64 and a nonce other
 than 24 bytes are refused. An opened plaintext decodes as `TextDecoder` does:
 bytes that are not UTF-8 become U+FFFD, and one leading byte-order mark (U+FEFF)
-is dropped (`:42`).
+is dropped (`:98-99`).
 
 ## 4.16 The vault-icon envelope
 
 **Normative.** A vault's icon is sealed exactly like its name (§4.15), under the
 same vault key, with its own AAD `vault-icon-v1:<vaultUuid>`
-(`apps/desktop/src/main/sync/vault-name-crypto.ts:6`, `:70-87`), yielding
+(`crates/memry-core/src/crypto/vault_name.rs:29`, `:42-55`), yielding
 `encryptedIcon` and `iconNonce`. The distinct AAD means a name envelope never
 opens as an icon and an icon never opens as a name. Decrypt failure returns
 `null`, and the plaintext decodes, as for the name.
@@ -739,24 +750,26 @@ content and attachments in its local database, never on the wire: the sync
 payload carries them as plain JSON inside the record envelope (§4.6). The
 sealed column is the JSON text `{"version":1,"nonce":<base64>,"ciphertext":<base64>}`,
 in that key order with no whitespace
-(`apps/desktop/src/main/agent/storage/encryption.ts:35-46`,
-`apps/desktop/src/main/agent/storage/conversation-store.ts:53-58`,
-`apps/desktop/src/main/agent/storage/message-store.ts:51-64`).
+(`crates/memry-core/src/crypto/agent_envelope.rs:74-79`, `:101-106`,
+`crates/memry-core/src/crypto/agent_payload.rs:62-67`).
 
 - XChaCha20-Poly1305 (§4.3) under the **vault key**, a fresh 24-byte random
   nonce per seal, and the associated data `memry/1/<purpose>` in UTF-8, where
   `<purpose>` is `agent_conversation_title`, `agent_message_content` or
-  `agent_attachments` (`encryption.ts:9-25`). The purpose keeps a title from
+  `agent_attachments` (`crates/memry-core/src/crypto/agent_envelope.rs:37-48`).
+  The purpose keeps a title from
   opening as a message body.
 - `nonce` and `ciphertext` are standard base64 with padding (§4.5); the
   ciphertext carries the 16-byte tag.
 - The plaintext is the title text, or `JSON.stringify` of the message content
-  or the attachment list (`message-store.ts:51-64`).
-- A reader refuses a `version` other than `1` (`encryption.ts:53-55`) and an
+  or the attachment list (`crates/memry-core/src/crypto/agent_payload.rs:62-66`).
+- A reader refuses a `version` other than `1`
+  (`crates/memry-core/src/crypto/agent_envelope.rs:117-119`) and an
   envelope that does not authenticate, and ignores keys it does not know
   (`JSON.parse`). Plaintext bytes that are not UTF-8 decode with U+FFFD,
   and one leading byte-order mark (U+FEFF) is dropped (`TextDecoder` with
-  `ignoreBOM` false, `encryption.ts:63`). `nonce` must decode to 24 bytes.
+  `ignoreBOM` false, `crates/memry-core/src/crypto/agent_envelope.rs:128-129`).
+  `nonce` must decode to 24 bytes (`:122-124`).
 
 The Rust core implements it in `crates/memry-core/src/crypto/agent_envelope.rs`.
 `packages/contracts/test-vectors/agent-envelope.json`, generated from
