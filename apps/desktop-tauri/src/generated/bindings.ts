@@ -892,6 +892,13 @@ export const commands = {
 	 */
 	settingsSetGroup: (group: string, patch: Value) => __TAURI_INVOKE<null>("settings_set_group", { group, patch }),
 	settingsSetLocal: (key: string, value: Value) => __TAURI_INVOKE<null>("settings_set_local", { key, value }),
+	/**  Clears the recovery phrase now if the clipboard still holds it. */
+	clipboardClearSensitive: () => __TAURI_INVOKE<null>("clipboard_clear_sensitive"),
+	/**
+	 *  Puts `text` (the recovery phrase) on the clipboard and clears it 30 s later unless the user
+	 *  copied something else.
+	 */
+	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
 	/**  The clipboard text, `""` when it holds none. Quick capture (Step 27) prefills from it. */
 	shellClipboardReadText: () => __TAURI_INVOKE<string>("shell_clipboard_read_text"),
 	/**  The renderer painted its first frame: reveals the main window once. */
