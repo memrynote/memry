@@ -9,6 +9,8 @@
 #                 dev sandbox vault is built from), Rust against the oracle
 #   perf          the report-only budget test of #3600 on macOS, Linux and Windows
 #   fuzz          cargo-fuzz, 10 minutes per target; a crash is uploaded
+#   report        opens or comments on the `markdown-fuzz` issue when
+#                 differential or fuzz fails
 #
 # A mismatch is minimised and written to crates/target/markdown-fuzz/<hash>.json,
 # which the job uploads. The fix adds that input to the vectors
@@ -137,7 +139,11 @@ jobs:
       - name: Seed the corpus from the committed vectors
         run: node scripts/markdown-fuzz-seeds.mjs
 
+      # crates/rust-toolchain.toml pins stable for everything under crates/, so
+      # cargo would ignore the nightly installed above (and its -Z flags fail).
       - name: Install cargo-fuzz
+        env:
+          RUSTUP_TOOLCHAIN: nightly-2026-10-25
         run: cargo install cargo-fuzz --version 0.13.2 --locked
 
       - name: Cache cargo
@@ -150,6 +156,8 @@ jobs:
 
       - name: Fuzz, 10 minutes
         working-directory: crates/memry-core
+        env:
+          RUSTUP_TOOLCHAIN: nightly-2026-10-25
         run: |
           cargo fuzz run ${{ matrix.target }} -- -max_total_time=600 -len_control=10 2>&1 | tee fuzz.log
           echo "### cargo-fuzz ${{ matrix.target }}" >> "$GITHUB_STEP_SUMMARY"
@@ -170,7 +178,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, ubuntu-22.04, windows-2022]
+        os: [macos-15, ubuntu-22.04, windows-2022]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -197,3 +205,48 @@ jobs:
       - name: Perf, release build
         working-directory: crates
         run: cargo test -p memry-core --features markdown --release --test markdown_perf -- --ignored --nocapture
+
+  report:
+    name: Report failure
+    needs: [differential, fuzz]
+    if: ${{ always() && (needs.differential.result == 'failure' || needs.fuzz.result == 'failure') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    # Write access to issues only; no checkout, so nothing from the repo runs with it.
+    permissions:
+      issues: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      REF: ${{ github.ref_name }}
+    steps:
+      - name: Open or update the issue
+        run: |
+          set -euo pipefail
+          failed=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "failure") | "- [\(.name)](\(.html_url))"')
+          artifacts=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts?per_page=100" \
+            --jq ".artifacts[] | \"- [\(.name)]($RUN_URL/artifacts/\(.id))\"")
+          {
+            echo "The nightly markdown fuzz run failed on \`$REF\`."
+            echo
+            echo "- Run: $RUN_URL"
+            echo
+            echo "Failed jobs:"
+            echo "${failed:-none listed; see the run}"
+            echo
+            echo "Mismatch and crash artifacts:"
+            echo "${artifacts:-none uploaded}"
+            echo
+            echo "A mismatch goes into the vectors (apps/desktop/scripts/markdown-oracle/cases-parse.ts); a crash replays with \`cargo +nightly-2026-10-25 fuzz run <target> <artifact>\` in crates/memry-core."
+          } > body.md
+          gh label create markdown-fuzz --description "Nightly markdown fuzz failure" --color D93F0B 2>/dev/null || true
+          existing=$(gh issue list --label markdown-fuzz --state open --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --label markdown-fuzz --title "Nightly markdown fuzz failure" --body-file body.md
+          fi
