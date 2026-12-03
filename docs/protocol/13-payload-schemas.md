@@ -515,15 +515,13 @@ complete the same occurrence before syncing each create one, and both survive
 the merge. An undo tombstones only the occurrence its own completion created
 (`crates/memry-core/src/domain/tasks/batch.rs:283-285`).
 
-**Series end day (#3538).** `endDate` names the series' end **day**. Desktop
-writes it as a `YYYY-MM-DD` key
-(`apps/desktop/src/renderer/src/features/tasks/task-update-input.ts:26`). Both
-sides read a date-only key as that calendar day in the device's local zone:
-desktop with `parseRepeatEndDate`, as the day's local midnight
+**Series end day (#3538).** `endDate` names the series' end **day**. The
+Electron desktop writes it as a `YYYY-MM-DD` key. Both sides read a date-only
+key as that calendar day in the device's local zone: desktop with
+`parseRepeatEndDate`, as the day's local midnight
 (`packages/domain-tasks/src/parsing/recurrence.ts:31-33`, called from
-`packages/domain-tasks/src/repeat-completion.ts:28` and the renderer's
-`apps/desktop/src/renderer/src/features/tasks/use-task-queries.ts:109`), and
-the core as a calendar date
+`packages/domain-tasks/src/repeat-completion.ts:28`), and the core as a
+calendar date
 (`crates/memry-core/src/domain/repeat_config.rs:107-111`). Two rules follow, in
 every time zone:
 
