@@ -1,10 +1,11 @@
 // The native application menu is built from the shared command table (inv09 #8).
 import { test, expect } from '../../harness/test'
-import { invokeTest } from '../../harness/invoke-test'
+import { invokeTest, sendTest } from '../../harness/invoke-test'
+import { isAlive } from '../../harness/app-process'
 import { withOsClipboard } from '../../harness/os-clipboard'
 import { appReady } from '../../harness/app-ready'
 import { invoke } from '../../harness/vault-commands'
-import { pollUntil } from '../../harness/wait'
+import { pollUntil, readMainLog } from '../../harness/wait'
 
 interface MenuNode {
   kind: string
@@ -61,6 +62,46 @@ test('the clipboard text reads back, and Paste and Match Style inserts it as pla
   })
 })
 
+// muda runs no edit role on GTK without its libxdo feature, so the shell runs Cut, Copy, Paste
+// and Select All as WebKitGTK editing commands.
+test('Linux: Select All, Copy, Cut and Paste in the Edit menu edit the focused field', async ({
+  app,
+  page
+}) => {
+  test.skip(process.platform !== 'linux', 'macOS and Windows run the edit roles natively')
+  await appReady(page)
+  const text = 'Text the Edit menu moves'
+  await withOsClipboard(async () => {
+    await invokeTest(app, 'e2e_clipboard_write', { text: 'before the copy' })
+    await page.evaluate((value) => {
+      for (const [id, initial] of [
+        ['menu-source', value],
+        ['menu-target', '']
+      ]) {
+        const field = document.createElement('textarea')
+        field.id = id
+        field.value = initial
+        document.body.append(field)
+      }
+      document.getElementById('menu-source')?.focus()
+    }, text)
+    const clipboard = (): Promise<string | null> =>
+      invokeTest<string | null>(app, 'e2e_clipboard_read')
+
+    await invokeTest(app, 'e2e_menu_activate', { id: 'edit.selectAll' })
+    await invokeTest(app, 'e2e_menu_activate', { id: 'edit.copy' })
+    expect(await pollUntil(async () => (await clipboard()) === text)).toBe(true)
+    await expect(page.locator('#menu-source')).toHaveValue(text)
+
+    await invokeTest(app, 'e2e_menu_activate', { id: 'edit.cut' })
+    await expect(page.locator('#menu-source')).toHaveValue('')
+
+    await page.evaluate(() => document.getElementById('menu-target')?.focus())
+    await invokeTest(app, 'e2e_menu_activate', { id: 'edit.paste' })
+    await expect(page.locator('#menu-target')).toHaveValue(text)
+  })
+})
+
 test('Linux: the menu bar is hidden after the window shows, and the first bare Alt shows it', async ({
   app,
   page
@@ -88,4 +129,16 @@ test('Windows: the SC_KEYMENU of a bare Alt leaves the main thread out of menu m
   test.skip(process.platform !== 'win32', 'only Windows has the system menu keyboard mode')
   await appReady(page)
   expect(await invokeTest<boolean>(app, 'e2e_bare_alt_menu_mode')).toBe(false)
+})
+
+// Windows' Exit role posted WM_QUIT, which ended the event loop without the quit sequence that
+// flushes unsaved edits, and GTK has no Quit role: the shell quits through the sequence.
+test('Windows and Linux: File > Quit runs the quit sequence', async ({ app }) => {
+  test.skip(process.platform === 'darwin', 'macOS quits through the Quit role')
+  // The exit can beat the reply to the driver.
+  await sendTest(app, 'e2e_menu_activate', { id: 'app.quit' })
+  expect(await pollUntil(() => !isAlive(app.pid), { timeoutMs: 15_000, intervalMs: 50 })).toBe(true)
+  const log = readMainLog(app.dirs.logDir)
+  expect(log).toContain('starting graceful shutdown')
+  expect(log).toContain('cleanup complete')
 })
