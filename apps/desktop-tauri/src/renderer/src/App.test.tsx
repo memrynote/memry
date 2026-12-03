@@ -428,6 +428,14 @@ vi.mock('@/components/hint-overlay', () => ({
   HintIndicator: () => <div data-testid="hint-indicator" />
 }))
 
+// The window goes idle at once, so the palettes mount without waiting out the 2 s ceiling.
+vi.mock('@/lib/idle-callback', () => ({
+  whenIdle: (callback: () => void) => {
+    const timer = setTimeout(callback, 0)
+    return () => clearTimeout(timer)
+  }
+}))
+
 vi.mock('@/components/commands/commands-palette', () => ({
   CommandsPalette: ({ open }: { open: boolean }) => (
     <div data-testid="commands-palette">{String(open)}</div>

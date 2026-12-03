@@ -105,6 +105,8 @@ mod journal_calendar;
 mod migration;
 #[path = "ml_embedding_lane.rs"]
 mod ml_embedding_lane;
+#[path = "nav_input.rs"]
+mod nav_input;
 #[path = "note_frontmatter.rs"]
 mod note_frontmatter;
 #[path = "notes_excluded.rs"]
