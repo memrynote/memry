@@ -186,7 +186,7 @@ test.describe('Tab drag', () => {
     await expect(panes(page)).toHaveCount(2)
     const [left, right] = await paneIds(page)
     await expect.poll(() => stripTitles(page, right, titles)).toEqual([c.title])
-    expect(await stripTitles(page, left, titles)).toEqual([a.title, b.title])
+    await expect.poll(() => stripTitles(page, left, titles)).toEqual([a.title, b.title])
 
     await dragTo(
       page,
@@ -197,7 +197,8 @@ test.describe('Tab drag', () => {
     await expect
       .poll(async () => (await stripTitles(page, right, titles)).join(' | '), { timeout: 20_000 })
       .toBe([c.title, a.title].join(' | '))
-    expect(await stripTitles(page, left, titles)).toEqual([b.title])
+    // The strip keeps a leaving tab on screen until its exit animation ends.
+    await expect.poll(() => stripTitles(page, left, titles)).toEqual([b.title])
     await expect(panes(page)).toHaveCount(2)
     await expect(tabNamed(page, a.title)).toHaveAttribute('data-group-id', right)
   })
@@ -227,8 +228,8 @@ test.describe('Tab drag', () => {
     const after = await paneIds(page)
     const added = after.find((id) => id !== original)
     if (!added) throw new Error(`no new pane: ${JSON.stringify(after)}`)
-    expect(await stripTitles(page, added, titles)).toEqual([c.title])
-    expect(await stripTitles(page, original, titles)).toEqual([a.title, b.title])
+    await expect.poll(() => stripTitles(page, added, titles)).toEqual([c.title])
+    await expect.poll(() => stripTitles(page, original, titles)).toEqual([a.title, b.title])
 
     const originalBox = await panes(page).nth(after.indexOf(original)).boundingBox()
     const addedBox = await panes(page).nth(after.indexOf(added)).boundingBox()
