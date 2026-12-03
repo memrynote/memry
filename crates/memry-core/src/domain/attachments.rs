@@ -336,6 +336,17 @@ fn is_remote(url: &str) -> bool {
         || url.starts_with("data:")
 }
 
+/// The file name a vault url names, or `None` when the url is remote.
+///
+/// Invariant: a name counts as referenced by the body exactly when
+/// `resolve_for_block` would match a block url to it: same
+/// `basename(percent_decode(url))` rule, one function. The resolver and the
+/// body scan (`notes::read_body_attachment_names`) both call this, so a url
+/// shape the resolver binds can never count as gone from the body (#6671).
+pub(crate) fn url_file_name(url: &str) -> Option<String> {
+    (!is_remote(url)).then(|| basename(&percent_decode(url)))
+}
+
 /// Binds one body block's `url` to one of the note's attachments (Q4).
 ///
 /// **The rule, and why it is this one.** Desktop writes an embedded
@@ -367,13 +378,11 @@ pub fn resolve_for_block(
     if url.is_empty() {
         return Ok(BlockAttachment::Unknown);
     }
-    if is_remote(url) {
+    let Some(wanted) = url_file_name(url) else {
         return Ok(BlockAttachment::Remote {
             url: url.to_owned(),
         });
-    }
-
-    let wanted = basename(&percent_decode(url));
+    };
     let rows = for_note(conn, note_id)?;
     let named = |matches: &dyn Fn(&str) -> bool| -> Vec<CachedAttachment> {
         rows.iter()

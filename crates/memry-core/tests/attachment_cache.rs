@@ -600,6 +600,47 @@ fn a_candidate_the_body_still_names_is_not_renamed_away() {
     .expect("the refusal");
 }
 
+/// The resolver binds any url shape by its basename, so the body scan must
+/// count a name in any shape too: an old name still embedded as
+/// `attachments/images/x` was not renamed away, whichever folder it sits in.
+#[test]
+fn a_name_the_body_uses_in_any_url_shape_is_not_renamed_away() {
+    let mut bound = Vec::new();
+    for (index, shape) in [
+        "attachments/images/",
+        "../attachments/images/",
+        "",
+        "./",
+        "attachments/",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let db = vault(&format!("renamed-shape-{index}"));
+        db.call_blocking(|conn: &mut Connection| {
+            note_with_body(
+                conn,
+                "note-1",
+                &format!("![]({shape}report-q1.pdf)\n\n![]({shape}report-q2.pdf)\n"),
+            )?;
+            attachments::put_manifest(conn, "att-1", "{}", 10, "report-q1.pdf", "application/pdf")?;
+            attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+            let url = format!("{shape}report-q2.pdf");
+            let resolved = resolves_to(conn, &url)?;
+            if !matches!(resolved, attachments::BlockAttachment::Unknown) {
+                bound.push(url);
+            }
+            Ok(())
+        })
+        .expect("the resolution");
+    }
+    assert!(
+        bound.is_empty(),
+        "a name still in the body must not bind a second block: {bound:?}"
+    );
+}
+
 /// A remote image is ordinary content, not a failed download. Desktop refuses
 /// to resolve these against the vault for the same reason.
 #[test]
