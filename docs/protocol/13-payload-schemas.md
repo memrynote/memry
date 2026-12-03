@@ -933,6 +933,21 @@ self-healing from the row (`:348-354`).
 device shows its own notification, so a synced value would suppress it on a
 device that never displayed it. **Dismiss and snooze state does sync.**
 
+**An anchored `note_date` reminder's `remindAt` is device-local.** A row whose
+`targetType` is `note_date` and whose `anchorId` is a non-empty string is
+derived on each device from the note's date pill, at 09:00 in that device's
+time zone, so two devices hold different instants for one pill. A writer omits
+`remindAt` from such a row's payload
+(`packages/sync-client/src/reminder-outbound.ts:63`;
+`crates/memry-core/src/domain/reminders/mod.rs:269`, `:414`). A receiver
+ignores a `remindAt` on such a row, because older builds sent one, and keeps
+its own value (`packages/sync-client/src/item-handlers/reminder-handler.ts:78-82`;
+`crates/memry-core/src/storage/repositories/projectors/reminders.rs:72`, `:90`).
+A receiver that has no row yet derives the time when its copy of the note is
+indexed (`reminder-handler.ts:147`). An unanchored `note_date` row holds a time
+the user set, and its `remindAt` syncs. The schema is unchanged: `remindAt` was
+already optional.
+
 ### 13.7.13 `settings`
 
 `{ settings, fieldClocks }` where `fieldClocks` is keyed by **dotted path**
