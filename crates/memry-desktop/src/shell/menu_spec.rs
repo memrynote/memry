@@ -72,22 +72,32 @@ pub enum EditCommand {
     SelectAll,
 }
 
-/// The shell action for a role muda cannot run on `platform`, with its item id. Windows' Quit
-/// posts `WM_QUIT`, which ends the event loop without the quit sequence, and its Fullscreen does
-/// nothing. GTK runs only About of these, and Cut, Copy, Paste and Select All only with muda's
-/// `libxdo` feature, which the app does not enable.
-fn shell_action(platform: Platform, role: Role) -> Option<(&'static str, Action)> {
+/// The shell action for a role muda cannot run on `platform`: its item id, the action, and the
+/// shortcut its label shows (Electron's role accelerator; the renderer holds the key, `alt-menu.ts`).
+/// Windows' Quit posts `WM_QUIT`, which ends the event loop without the quit sequence, and its
+/// Fullscreen does nothing. GTK runs only About of these, and Cut, Copy, Paste and Select All only
+/// with muda's `libxdo` feature, which the app does not enable.
+fn shell_action(
+    platform: Platform,
+    role: Role,
+) -> Option<(&'static str, Action, Option<&'static str>)> {
     let mac = platform == Platform::Mac;
     let linux = platform == Platform::Linux;
+    let edit = |id, command, keys| (id, Action::Edit(command), Some(keys));
     Some(match role {
-        Role::Quit if !mac => ("app.quit", Action::Quit),
-        Role::Fullscreen if !mac => ("view.toggleFullscreen", Action::ToggleFullscreen),
-        Role::Minimize if linux => ("window.minimize", Action::Minimize),
-        Role::CloseWindow if linux => ("window.close", Action::CloseWindow),
-        Role::Cut if linux => ("edit.cut", Action::Edit(EditCommand::Cut)),
-        Role::Copy if linux => ("edit.copy", Action::Edit(EditCommand::Copy)),
-        Role::Paste if linux => ("edit.paste", Action::Edit(EditCommand::Paste)),
-        Role::SelectAll if linux => ("edit.selectAll", Action::Edit(EditCommand::SelectAll)),
+        Role::Quit if !mac => ("app.quit", Action::Quit, linux.then_some("Ctrl+Q")),
+        Role::Fullscreen if !mac => (
+            "view.toggleFullscreen",
+            Action::ToggleFullscreen,
+            Some("F11"),
+        ),
+        Role::Minimize if linux => ("window.minimize", Action::Minimize, Some("Ctrl+M")),
+        // No Ctrl+W: that is File > Close Tab's key, which closes the window once only Home is left.
+        Role::CloseWindow if linux => ("window.close", Action::CloseWindow, None),
+        Role::Cut if linux => edit("edit.cut", EditCommand::Cut, "Ctrl+X"),
+        Role::Copy if linux => edit("edit.copy", EditCommand::Copy, "Ctrl+C"),
+        Role::Paste if linux => edit("edit.paste", EditCommand::Paste, "Ctrl+V"),
+        Role::SelectAll if linux => edit("edit.selectAll", EditCommand::SelectAll, "Ctrl+A"),
         _ => return None,
     })
 }
@@ -198,9 +208,12 @@ impl Builder<'_> {
     /// The role, or the shell action that stands in for it where muda cannot run it.
     fn role_labelled(&self, role: Role, label: String) -> MenuNode {
         match shell_action(self.input.platform, role) {
-            Some((id, action)) => MenuNode::Action {
+            Some((id, action, shortcut)) => MenuNode::Action {
                 id: id.to_owned(),
-                label,
+                label: match shortcut {
+                    Some(keys) => format!("{label}\t{keys}"),
+                    None => label,
+                },
                 accelerator: None,
                 action,
             },
@@ -362,10 +375,11 @@ impl Builder<'_> {
 
     fn select_all(&self) -> MenuNode {
         let label = self.t("edit.selectAll");
-        let label = if self.is_mac() {
-            label
-        } else {
+        // Linux's shell action brings its own shortcut.
+        let label = if self.input.platform == Platform::Windows {
             format!("{label}\tCtrl+A")
+        } else {
+            label
         };
         self.role_labelled(Role::SelectAll, label)
     }

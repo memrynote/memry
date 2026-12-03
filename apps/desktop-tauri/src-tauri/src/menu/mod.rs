@@ -308,6 +308,11 @@ pub fn on_menu_event(app: &AppHandle<Wry>, event: MenuEvent) {
     }
 }
 
+/// Runs a shell action outside a menu click: a key the page reported (`menu_shortcut`).
+pub fn run_action(app: &AppHandle<Wry>, action: &Action) {
+    actions::run(app, action);
+}
+
 /// What the e2e build reads: the built tree.
 #[cfg(feature = "e2e")]
 pub fn tree(app: &AppHandle<Wry>) -> Vec<MenuNode> {

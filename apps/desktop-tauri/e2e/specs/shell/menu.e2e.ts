@@ -6,6 +6,7 @@ import { withOsClipboard } from '../../harness/os-clipboard'
 import { appReady } from '../../harness/app-ready'
 import { invoke } from '../../harness/vault-commands'
 import { pollUntil, readMainLog } from '../../harness/wait'
+import { createNote, openFromSidebar, vaultOpen, NOTE_EDITOR } from '../../harness/notes'
 
 interface MenuNode {
   kind: string
@@ -102,6 +103,40 @@ test('Linux: Select All, Copy, Cut and Paste in the Edit menu edit the focused f
   })
 })
 
+// The editor runs its own clipboard handlers on the copy, cut and paste events the WebKitGTK
+// editing commands fire, as on the keys.
+test('Linux: the Edit menu selects, copies, cuts and pastes in the note editor', async ({
+  app,
+  page
+}) => {
+  test.skip(process.platform !== 'linux', 'macOS and Windows run the edit roles natively')
+  await vaultOpen(page)
+  const line = `Menu editor line ${Date.now().toString(36)}`
+  const note = await createNote(page, { title: 'Edit menu', content: line, folder: 'notes' })
+  await openFromSidebar(page, note)
+  const editor = page.locator(NOTE_EDITOR).first()
+  await expect(editor).toContainText(line)
+
+  await withOsClipboard(async () => {
+    await invokeTest(app, 'e2e_clipboard_write', { text: 'before the copy' })
+    await page.evaluate(() => {
+      ;(
+        window as unknown as { __memryActiveEditor: { focus: () => void } }
+      ).__memryActiveEditor.focus()
+    })
+    await invokeTest(app, 'e2e_menu_activate', { id: 'edit.selectAll' })
+    await invokeTest(app, 'e2e_menu_activate', { id: 'edit.copy' })
+    await expect.poll(() => invokeTest<string | null>(app, 'e2e_clipboard_read')).toContain(line)
+    await expect(editor).toContainText(line)
+
+    await invokeTest(app, 'e2e_menu_activate', { id: 'edit.cut' })
+    await expect(editor).not.toContainText(line)
+
+    await invokeTest(app, 'e2e_menu_activate', { id: 'edit.paste' })
+    await expect(editor).toContainText(line)
+  })
+})
+
 test('Linux: the menu bar is hidden after the window shows, and the first bare Alt shows it', async ({
   app,
   page
@@ -137,6 +172,18 @@ test('Windows and Linux: File > Quit runs the quit sequence', async ({ app }) =>
   test.skip(process.platform === 'darwin', 'macOS quits through the Quit role')
   // The exit can beat the reply to the driver.
   await sendTest(app, 'e2e_menu_activate', { id: 'app.quit' })
+  expect(await pollUntil(() => !isAlive(app.pid), { timeoutMs: 15_000, intervalMs: 50 })).toBe(true)
+  const log = readMainLog(app.dirs.logDir)
+  expect(log).toContain('starting graceful shutdown')
+  expect(log).toContain('cleanup complete')
+})
+
+// Electron's quit role held Ctrl+Q on Linux; the page reports the key nothing took.
+test('Linux: Ctrl+Q runs the quit sequence', async ({ app, page }) => {
+  test.skip(process.platform !== 'linux', 'Ctrl+Q is the Linux quit key')
+  await appReady(page)
+  // The app can quit before the driver hears back from the key press.
+  await page.keyboard.press('Control+q').catch(() => undefined)
   expect(await pollUntil(() => !isAlive(app.pid), { timeoutMs: 15_000, intervalMs: 50 })).toBe(true)
   const log = readMainLog(app.dirs.logDir)
   expect(log).toContain('starting graceful shutdown')

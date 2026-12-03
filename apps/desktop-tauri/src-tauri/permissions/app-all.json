@@ -247,6 +247,7 @@
           "locale_set",
           "log_write",
           "menu_hide_alt",
+          "menu_shortcut",
           "menu_toggle_alt",
           "migration_localstorage_applied",
           "migration_open_report",

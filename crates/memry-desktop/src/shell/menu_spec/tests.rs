@@ -115,7 +115,11 @@ fn preferences_and_quit_live_in_the_app_menu_on_macos_and_in_file_elsewhere() {
     };
     assert!(find(file, "nav.settings").is_none());
 
-    for (platform, quit) in [(Platform::Windows, "Exit"), (Platform::Linux, "Quit")] {
+    // Electron's quit role holds Ctrl+Q on Linux only.
+    for (platform, quit) in [
+        (Platform::Windows, "Exit"),
+        (Platform::Linux, "Quit\tCtrl+Q"),
+    ] {
         let menu = build(platform, &none);
         let MenuNode::Submenu { items: file, .. } = &menu[0] else {
             panic!()
@@ -193,15 +197,19 @@ fn the_shell_runs_the_roles_muda_cannot_run_on_each_os() {
         assert!(matches!(
             find(menu, "view.toggleFullscreen"),
             Some(MenuNode::Action { action: Action::ToggleFullscreen, label, .. })
-                if label == "Toggle Full Screen"
+                if label == "Toggle Full Screen\tF11"
         ));
     }
     for (id, action, shown) in [
-        ("window.minimize", Action::Minimize, "Minimize"),
+        ("window.minimize", Action::Minimize, "Minimize\tCtrl+M"),
         ("window.close", Action::CloseWindow, "Close"),
-        ("edit.cut", Action::Edit(EditCommand::Cut), "Cut"),
-        ("edit.copy", Action::Edit(EditCommand::Copy), "Copy"),
-        ("edit.paste", Action::Edit(EditCommand::Paste), "Paste"),
+        ("edit.cut", Action::Edit(EditCommand::Cut), "Cut\tCtrl+X"),
+        ("edit.copy", Action::Edit(EditCommand::Copy), "Copy\tCtrl+C"),
+        (
+            "edit.paste",
+            Action::Edit(EditCommand::Paste),
+            "Paste\tCtrl+V",
+        ),
         (
             "edit.selectAll",
             Action::Edit(EditCommand::SelectAll),
