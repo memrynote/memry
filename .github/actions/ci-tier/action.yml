@@ -61,10 +61,10 @@ outputs:
     description: Apple Silicon Rust legs a fast-tier PR adds (none, checks, tests)
     value: ${{ steps.tier.outputs.rust_macos }}
   tauri_windows:
-    description: Windows x64 Tauri build legs a fast-tier PR adds (none, or checks and tests = the debug build; a fast-tier PR runs no e2e specs, see `e2e`)
+    description: Windows x64 Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug and e2e when `e2e` is true)
     value: ${{ steps.tier.outputs.tauri_windows }}
   tauri_macos:
-    description: Apple Silicon Tauri build legs a fast-tier PR adds (none, or checks and tests = the debug build; a fast-tier PR runs no e2e specs, see `e2e`)
+    description: Apple Silicon Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug and e2e when `e2e` is true)
     value: ${{ steps.tier.outputs.tauri_macos }}
   rust_linux_arm64:
     description: The Linux arm64 memry-ml-worker leg runs (full tier, the merge queue included, or a fast-tier PR that touches the worker, its native inputs, the vectors and tessdata its tests read, or their CI)

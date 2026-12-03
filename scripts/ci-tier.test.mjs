@@ -1035,6 +1035,21 @@ describe('ci matrices', () => {
     ])
   })
 
+  // tier.sh gives the merge queue full=true, but the jq rules hold on their own: with full=false an
+  // e2e variant still needs a `tests` leg, so a `checks` leg builds debug only even when e2e is on.
+  it('builds no e2e variant for a `checks` leg of a fast-tier matrix with e2e on', () => {
+    const out = {
+      full: false,
+      macos: false,
+      intel: false,
+      post_merge: false,
+      e2e: true,
+      tauri_windows: 'checks',
+      tauri_macos: 'none'
+    }
+    assert.deepEqual(tauriBuilds(out, true), ['windows-x64 debug', ...linuxTauri])
+  })
+
   // Kaan, 3 Dec: the e2e specs run in the merge queue, not on every PR push. A PR still builds and
   // launches the app; `full-ci` brings the specs back. A PR into main keeps them.
   it('runs the e2e specs on a PR only with full-ci, and on every other trigger', () => {
