@@ -539,6 +539,19 @@ describe('TaskBlockRenderer', () => {
     expect(mocks.toastError).toHaveBeenCalledWith('Failed to update task')
   })
 
+  it('tells the user when the title save on Enter fails outright', async () => {
+    mocks.update.mockRejectedValue(new Error('storage failure'))
+    render(<TaskBlockRenderer block={makeBlock()} editor={makeEditor()} />)
+
+    fireEvent.click(screen.getByText('Loaded task'))
+    const titleInput = screen.getByDisplayValue('Draft task')
+    fireEvent.change(titleInput, { target: { value: 'Renamed task' } })
+    fireEvent.keyDown(titleInput, { key: 'Enter' })
+    await act(async () => Promise.resolve())
+
+    expect(mocks.toastError).toHaveBeenCalledWith('Failed to update task')
+  })
+
   it('tells the user when deleting an emptied task block is refused', async () => {
     mocks.deleteTask.mockResolvedValue({ success: false, error: 'refused' })
     const paragraph = { id: 'paragraph-1', type: 'paragraph', props: {}, children: [] } as any
