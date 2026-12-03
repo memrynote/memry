@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { toast } from 'sonner'
+import { useT } from '@memry/i18n/renderer'
 import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
 
 import type { Task } from '@/data/task-model'
 
@@ -425,6 +428,7 @@ export function frontendToDbConfig(
  */
 export const useSavedFilters = (): UseSavedFiltersReturn => {
   const [savedFilters, setSavedFilters] = useState<SavedFilter[] | undefined>(undefined)
+  const { t } = useT('errors')
 
   // Local commands send the saved-filter events; a filter another device created, edited or
   // deleted arrives only as a synced `filter` page, which names ids, so the list is read again.
@@ -495,28 +499,36 @@ export const useSavedFilters = (): UseSavedFiltersReturn => {
     }
   }, [])
 
-  const saveFilter = useCallback((name: string, filters: TaskFilters, sort?: TaskSort): void => {
-    void (async () => {
-      try {
-        const config = frontendToDbConfig(filters, sort)
-        await savedFiltersService.create({ name, config, expression: filters.expression ?? null })
-        // Event subscription will update state
-      } catch (error) {
-        log.error('Failed to save filter:', error)
-      }
-    })()
-  }, [])
+  const saveFilter = useCallback(
+    (name: string, filters: TaskFilters, sort?: TaskSort): void => {
+      void (async () => {
+        try {
+          const config = frontendToDbConfig(filters, sort)
+          await savedFiltersService.create({ name, config, expression: filters.expression ?? null })
+          // Event subscription will update state
+        } catch (error) {
+          log.error('Failed to save filter:', error)
+          toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
+        }
+      })()
+    },
+    [t]
+  )
 
-  const deleteFilter = useCallback((id: string): void => {
-    void (async () => {
-      try {
-        await savedFiltersService.delete(id)
-        // Event subscription will update state
-      } catch (error) {
-        log.error('Failed to delete filter:', error)
-      }
-    })()
-  }, [])
+  const deleteFilter = useCallback(
+    (id: string): void => {
+      void (async () => {
+        try {
+          await savedFiltersService.delete(id)
+          // Event subscription will update state
+        } catch (error) {
+          log.error('Failed to delete filter:', error)
+          toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
+        }
+      })()
+    },
+    [t]
+  )
 
   const updateFilter = useCallback(
     (id: string, updates: Partial<SavedFilter>): void => {
@@ -537,10 +549,11 @@ export const useSavedFilters = (): UseSavedFiltersReturn => {
           // Event subscription will update state
         } catch (error) {
           log.error('Failed to update filter:', error)
+          toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
         }
       })()
     },
-    [savedFilters]
+    [savedFilters, t]
   )
 
   const toggleStar = useCallback(
