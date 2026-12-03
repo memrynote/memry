@@ -40,6 +40,7 @@ pub fn permission(app: &AppHandle<Wry>) -> Result<NotificationPermission, String
 pub fn post(
     app: &AppHandle<Wry>,
     id: i32,
+    _key: &str,
     title: String,
     body: String,
     silent: bool,
@@ -51,7 +52,7 @@ pub fn post(
     builder.show().map_err(|error| error.to_string())
 }
 
-pub fn withdraw(app: &AppHandle<Wry>, ids: Vec<i32>) {
+pub fn withdraw(app: &AppHandle<Wry>, _key: &str, ids: Vec<i32>) {
     if let Err(error) = app.notification().remove_active(ids) {
         tracing::debug!(
             scope = "Notifications",

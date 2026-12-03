@@ -1,9 +1,12 @@
-//! Windows toasts through WinRT. Each toast carries its notification id as tag and the launch's
-//! name as group, so `ToastNotificationHistory` can take it off the screen and out of Action Center
-//! when its reminder is handled or shown again (Electron's `notification.close()`,
-//! `apps/desktop/src/main/lib/reminders.ts:283`). The notification plugin posts through
-//! `notify-rust`, which sets neither and so could not withdraw a toast it had shown.
+//! Windows toasts through WinRT. Each toast carries its key (a reminder's id) as tag and
+//! `memry-reminders` as group, as Electron's reminder notifications do (`id` and `groupId`,
+//! `apps/desktop/src/main/lib/reminders.ts:347-348`), so `ToastNotificationHistory` can take it off
+//! the screen and out of Action Center when its reminder is handled (Electron's
+//! `notification.close()`, `reminders.ts:283`), and a toast shown again under its key, also after a
+//! restart, replaces the earlier one. The notification plugin posts through `notify-rust`, which
+//! sets neither and so could not withdraw a toast it had shown.
 
+use sha2::{Digest, Sha256};
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::TypedEventHandler;
 use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
@@ -15,26 +18,31 @@ use windows::core::{HSTRING, IInspectable, Result, h};
 pub const POWERSHELL_APP_ID: &str =
     "{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe";
 
-/// Where toasts go: the app user model id they show under, and the group that names this launch's
-/// toasts. Action Center keeps an earlier launch's toasts, and withdrawing this launch's toast
-/// with the same id must not remove one of them.
+/// Electron's `groupId` for reminder notifications. Every toast of the app goes in it; keys tell
+/// them apart.
+pub const GROUP: &str = "memry-reminders";
+
+/// Windows refuses a longer tag.
+const MAX_TAG_UNITS: usize = 64;
+
+/// Where toasts go: the app user model id they show under, and their group.
 #[derive(Debug)]
 pub struct ToastTarget {
     pub app_id: String,
     pub group: String,
 }
 
-/// Shows toast `id`. `on_click` runs on a WinRT thread when the user clicks the toast. Fails when
-/// Windows refuses it.
+/// Shows a toast under `key`, replacing the toast already shown under it. `on_click` runs on a
+/// WinRT thread when the user clicks the toast. Fails when Windows refuses it.
 pub fn show(
     target: &ToastTarget,
-    id: i32,
+    key: &str,
     title: &str,
     body: &str,
     silent: bool,
     on_click: impl Fn() + Send + 'static,
 ) -> Result<()> {
-    let toast = build(target, id, title, body, silent)?;
+    let toast = build(target, key, title, body, silent)?;
     toast.Activated(&TypedEventHandler::<ToastNotification, IInspectable>::new(
         move |_, _| {
             on_click();
@@ -45,30 +53,32 @@ pub fn show(
         .Show(&toast)
 }
 
-/// Takes the toasts `ids` off the screen and out of Action Center. A toast the user already
-/// cleared is not an error. Tries every id and returns the last failure.
-pub fn remove(target: &ToastTarget, ids: &[i32]) -> Result<()> {
-    let history = ToastNotificationManager::History()?;
-    let group = HSTRING::from(&target.group);
-    let app_id = HSTRING::from(&target.app_id);
-    let mut failure = None;
-    for id in ids {
-        if let Err(error) = history.RemoveGroupedTagWithId(&tag(*id), &group, &app_id) {
-            failure = Some(error);
-        }
-    }
-    failure.map_or(Ok(()), Err)
+/// Takes the toast shown under `key` off the screen and out of Action Center. A toast the user
+/// already cleared is not an error.
+pub fn remove(target: &ToastTarget, key: &str) -> Result<()> {
+    ToastNotificationManager::History()?.RemoveGroupedTagWithId(
+        &tag(key),
+        &HSTRING::from(&target.group),
+        &HSTRING::from(&target.app_id),
+    )
 }
 
-fn tag(id: i32) -> HSTRING {
-    HSTRING::from(id.to_string())
+/// The key, or the SHA-256 of a key Windows would refuse as a tag. Stable across launches, so a
+/// restart still finds the toast.
+fn tag(key: &str) -> HSTRING {
+    if key.encode_utf16().count() <= MAX_TAG_UNITS {
+        return HSTRING::from(key);
+    }
+    let digest = Sha256::digest(key.as_bytes());
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    HSTRING::from(format!("sha256-{}", &hex[..32]))
 }
 
 /// The `ToastGeneric` content `notify-rust` builds: the title, then the body. Text goes in as text
 /// nodes, so markup in a reminder's title stays text.
 fn build(
     target: &ToastTarget,
-    id: i32,
+    key: &str,
     title: &str,
     body: &str,
     silent: bool,
@@ -92,7 +102,7 @@ fn build(
     }
     document.AppendChild(&toast)?;
     let notification = ToastNotification::CreateToastNotification(&document)?;
-    notification.SetTag(&tag(id))?;
+    notification.SetTag(&tag(key))?;
     notification.SetGroup(&HSTRING::from(&target.group))?;
     Ok(notification)
 }
@@ -115,20 +125,57 @@ mod tests {
             })
         }
 
-        /// The ids of this group's toasts in Action Center, sorted.
-        fn delivered(&self) -> Vec<i32> {
+        /// This group's toasts in Action Center as (tag, title), sorted.
+        fn delivered(&self) -> Vec<(String, String)> {
             let history = ToastNotificationManager::History().unwrap();
             let toasts = history
                 .GetHistoryWithId(&HSTRING::from(&self.0.app_id))
                 .unwrap();
-            let mut ids: Vec<i32> = toasts
+            let mut shown: Vec<(String, String)> = toasts
                 .into_iter()
                 .filter(|toast| toast.Group().unwrap() == self.0.group)
-                .map(|toast| toast.Tag().unwrap().to_string().parse().unwrap())
+                .map(|toast| {
+                    let title = toast
+                        .Content()
+                        .unwrap()
+                        .GetElementsByTagName(h!("text"))
+                        .unwrap()
+                        .Item(0)
+                        .unwrap()
+                        .InnerText()
+                        .unwrap();
+                    (toast.Tag().unwrap().to_string(), title.to_string())
+                })
                 .collect();
-            ids.sort_unstable();
-            ids
+            shown.sort_unstable();
+            shown
         }
+
+        /// The history once it reads `expected`, or as it reads after 500 tries 10 ms apart.
+        /// Windows records a show or a removal in the history a moment after the call returns
+        /// (1 run in 20 read the earlier state on the VM).
+        fn settled(&self, expected: &[(&str, &str)]) -> Vec<(String, String)> {
+            let mut shown = self.delivered();
+            for _ in 0..500 {
+                if shown
+                    .iter()
+                    .map(|(t, s)| (t.as_str(), s.as_str()))
+                    .eq(expected.iter().copied())
+                {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                shown = self.delivered();
+            }
+            shown
+        }
+    }
+
+    fn owned(shown: &[(&str, &str)]) -> Vec<(String, String)> {
+        shown
+            .iter()
+            .map(|(tag, title)| ((*tag).to_owned(), (*title).to_owned()))
+            .collect()
     }
 
     impl Drop for Scratch {
@@ -145,34 +192,51 @@ mod tests {
     #[test]
     fn a_withdrawn_toast_leaves_action_center_and_the_others_stay() {
         let scratch = Scratch::new("withdraw");
-        show(&scratch.0, 1, "Standup", "in 5 minutes", true, || {}).unwrap();
-        show(&scratch.0, 2, "Review", "in 10 minutes", true, || {}).unwrap();
-        assert_eq!(scratch.delivered(), [1, 2]);
+        show(&scratch.0, "r1", "Standup", "in 5 minutes", true, || {}).unwrap();
+        show(&scratch.0, "r2", "Review", "in 10 minutes", true, || {}).unwrap();
+        let both = [("r1", "Standup"), ("r2", "Review")];
+        assert_eq!(scratch.settled(&both), owned(&both));
 
-        remove(&scratch.0, &[1]).unwrap();
-        assert_eq!(scratch.delivered(), [2]);
+        remove(&scratch.0, "r1").unwrap();
+        assert_eq!(scratch.settled(&both[1..]), owned(&both[1..]));
 
-        remove(&scratch.0, &[2, 1]).unwrap();
-        assert_eq!(scratch.delivered(), [] as [i32; 0]);
+        remove(&scratch.0, "r2").unwrap();
+        remove(&scratch.0, "r1").unwrap();
+        assert_eq!(scratch.settled(&[]), owned(&[]));
+    }
+
+    /// A launch shows its toasts with nothing remembered from the launch before, so a reminder that
+    /// fires again after a restart is shown without a withdraw first.
+    #[test]
+    fn a_reminder_shown_again_after_a_restart_replaces_its_earlier_toast() {
+        let scratch = Scratch::new("refire");
+        show(&scratch.0, "r1", "Standup", "first", true, || {}).unwrap();
+        show(&scratch.0, "r2", "Review", "first", true, || {}).unwrap();
+        show(&scratch.0, "r1", "Standup again", "second", true, || {}).unwrap();
+        let expected = [("r1", "Standup again"), ("r2", "Review")];
+        assert_eq!(scratch.settled(&expected), owned(&expected));
     }
 
     #[test]
-    fn another_launchs_toast_with_the_same_id_is_left_alone() {
-        let earlier = Scratch::new("earlier");
-        let current = Scratch::new("current");
-        show(&earlier.0, 1, "Earlier", "launch", true, || {}).unwrap();
-        show(&current.0, 1, "Current", "launch", true, || {}).unwrap();
+    fn a_key_too_long_for_a_tag_still_shows_and_withdraws() {
+        let scratch = Scratch::new("long");
+        let key = "k".repeat(200);
+        show(&scratch.0, &key, "Long", "key", true, || {}).unwrap();
+        show(&scratch.0, &key, "Long again", "key", true, || {}).unwrap();
+        let tag = tag(&key).to_string();
+        assert!(tag.encode_utf16().count() <= MAX_TAG_UNITS);
+        let expected = [(tag.as_str(), "Long again")];
+        assert_eq!(scratch.settled(&expected), owned(&expected));
 
-        remove(&current.0, &[1]).unwrap();
-        assert_eq!(current.delivered(), [] as [i32; 0]);
-        assert_eq!(earlier.delivered(), [1]);
+        remove(&scratch.0, &key).unwrap();
+        assert_eq!(scratch.settled(&[]), owned(&[]));
     }
 
     #[test]
     fn the_toast_shows_title_and_body_as_text_and_is_silent_only_when_asked() {
         let scratch = Scratch::new("content");
         let xml = |silent| {
-            build(&scratch.0, 3, "Rent < 5 & bills", "<due today", silent)
+            build(&scratch.0, "r3", "Rent < 5 & bills", "<due today", silent)
                 .unwrap()
                 .Content()
                 .unwrap()

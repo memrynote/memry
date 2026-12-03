@@ -39,6 +39,19 @@ const DENIED: &str =
 
 static APP: OnceLock<AppHandle<Wry>> = OnceLock::new();
 
+/// Names this launch's notifications, so a click on one left in Notification Center by an
+/// earlier launch is not taken for this launch's notification with the same number.
+static LAUNCH: OnceLock<String> = OnceLock::new();
+
+fn launch() -> &'static str {
+    LAUNCH.get_or_init(|| {
+        let millis = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis());
+        format!("memry-{millis}")
+    })
+}
+
 /// Whether the process runs from an app bundle, the only place the center exists. A binary next
 /// to an `Info.plist`-less `.app` folder has no bundle id, and the center would raise there too.
 pub fn is_bundled() -> bool {
@@ -81,10 +94,7 @@ define_class!(
                 && let Some(app) = APP.get()
             {
                 let identifier = response.notification().request().identifier().to_string();
-                super::route_click(
-                    app,
-                    id_from_platform_identifier(super::launch(), &identifier),
-                );
+                super::route_click(app, id_from_platform_identifier(launch(), &identifier));
             }
             completion_handler.call(());
         }
@@ -145,20 +155,14 @@ pub async fn post(
     if !replaced.is_empty() {
         withdraw(replaced);
     }
-    add(
-        &platform_identifier(super::launch(), id),
-        title,
-        body,
-        silent,
-    )
-    .await
+    add(&platform_identifier(launch(), id), title, body, silent).await
 }
 
 /// Takes notifications out of Notification Center, also those macOS has not shown yet.
 pub(super) fn withdraw(ids: &[i32]) {
     let identifiers: Vec<Retained<NSString>> = ids
         .iter()
-        .map(|id| NSString::from_str(&platform_identifier(super::launch(), *id)))
+        .map(|id| NSString::from_str(&platform_identifier(launch(), *id)))
         .collect();
     let identifiers = NSArray::from_retained_slice(&identifiers);
     let center = UNUserNotificationCenter::currentNotificationCenter();

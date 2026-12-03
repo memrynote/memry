@@ -140,9 +140,10 @@ rust-ini = "=0.21.1"
 # built for crash-handler and memry-desktop.
 libc = "0.2"
 
-# Windows and Linux only: on macOS it posts through the deprecated `NSUserNotificationCenter`,
-# which macOS refuses for a bundle id that used the modern center (`notifications/mac.rs`).
-[target.'cfg(not(target_os = "macos"))'.dependencies]
+# Linux and the BSDs only: on macOS it posts through the deprecated `NSUserNotificationCenter`,
+# which macOS refuses for a bundle id that used the modern center (`notifications/mac.rs`), and on
+# Windows it cannot withdraw a toast it has shown (`notifications/win.rs`).
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 tauri-plugin-notification = "2.7.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
