@@ -47,6 +47,7 @@ import { ThemeProvider } from 'next-themes'
 import { useAltMenuToggle } from '@/lib/alt-menu'
 import { useNativeEditMenu } from '@/lib/native-edit-menu'
 import { useWindowChromeSync } from '@/lib/window-chrome'
+import { whenIdle } from '@/lib/idle-callback'
 
 // Tab System imports
 import { TabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
@@ -242,15 +243,7 @@ const AppContent = (): React.JSX.Element => {
         (error: unknown) => log.warn('Commands palette preload failed', error)
       )
     }
-    // jsdom has no requestIdleCallback; Chromium always does.
-    if (typeof window.requestIdleCallback !== 'function') {
-      const timer = setTimeout(mountPalette, 0)
-      return () => clearTimeout(timer)
-    }
-    const handle = window.requestIdleCallback(mountPalette, {
-      timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS
-    })
-    return () => window.cancelIdleCallback(handle)
+    return whenIdle(mountPalette, { timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS })
   }, [])
 
   // Fire `page_viewed` whenever the active tab type changes. Only ever surface enums,

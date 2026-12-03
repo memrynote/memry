@@ -2,6 +2,7 @@ import type { Task } from '@/data/task-model'
 import type { Project, StatusType } from '@/data/tasks-data'
 import { startOfDay, addDays, endOfWeek, isSameDay, isBefore, isAfter } from './task-date-utils'
 import { isTaskCompleted } from './task-status-helpers'
+import { getActiveLocale } from '@/lib/active-locale'
 import {
   getCompletedTasks as getCompletedTasksAt,
   getCompletedTasksInDueWindow as getCompletedTasksInDueWindowAt,
@@ -281,8 +282,9 @@ export const getDayHeaderText = (date: Date): DayHeaderText => {
   const now = new Date()
   const todayStart = startOfDay(now)
   const tomorrowStart = addDays(todayStart, 1)
+  const locale = getActiveLocale()
 
-  const secondary = date.toLocaleDateString('en-US', {
+  const secondary = date.toLocaleDateString(locale, {
     weekday: 'long',
     month: 'short',
     day: 'numeric'
@@ -302,8 +304,8 @@ export const getDayHeaderText = (date: Date): DayHeaderText => {
     }
   }
 
-  const dayName = date.toLocaleDateString('en-US', { weekday: 'long' }).toUpperCase()
-  const shortDate = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const dayName = date.toLocaleDateString(locale, { weekday: 'long' }).toLocaleUpperCase(locale)
+  const shortDate = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
 
   return {
     primary: dayName,
