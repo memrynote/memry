@@ -100,7 +100,6 @@ for (const [module, other] of CASES) {
     app,
     page
   }) => {
-    test.slow()
     await ready(page)
     await setOpenPagesInNewTab(page, true)
     const otherTab = await openModule(page, other)
@@ -142,7 +141,6 @@ for (const [module, other] of CASES) {
 }
 
 test('a pinned Journal tab is not brought back once Journal is off', async ({ app, page }) => {
-  test.slow()
   await ready(page)
   await setOpenPagesInNewTab(page, true)
   const tabMenu = async (id: string): Promise<void> => {
