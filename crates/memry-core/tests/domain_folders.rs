@@ -13,11 +13,13 @@
 //! | a tree delete of a folder with no config     | a folder made in a file manager  |
 //! | a folder is deleted with no record and a tombstone | `isDeletedFolder`, the prune |
 //! | a found folder is recorded unless named or deleted | a delete in any case, one transaction |
+//! | a found folder a clockless pulled delete names gets no record | the delete, not a window |
 //! | a gone folder's records are kept for a note in it | the note is still in that folder |
 
 use memry_core::domain::{folders, note_positions, notes};
-use memry_core::storage::repositories::sync_items;
+use memry_core::storage::repositories::{projectors, sync_items};
 use memry_core::storage::{Db, open_data};
+use memry_core::sync::store;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
@@ -515,6 +517,32 @@ fn a_found_folder_is_recorded_unless_a_record_or_a_delete_names_it() {
         assert!(found("New", Some("x"))?);
         assert_eq!(live_folders(conn), ["Live", "New", "live"]);
         assert_eq!(payload_of(conn, "folder_config", "New")["icon"], "x");
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A pulled delete that carries no clock marks the record deleted and keeps no tombstone clock
+/// (`apply_tombstone`). A folder found after it, in any case or Unicode form, gets no record: the
+/// record would push the folder back over the delete to every device.
+#[test]
+fn a_found_folder_a_clockless_pulled_delete_names_gets_no_record() {
+    let db = open("folders-found-clockless");
+    db.call_blocking(|conn| {
+        let pulled_delete = |path: &str| {
+            store::mark_deleted(conn, folders::ITEM_TYPE, path, NOW + 1, Some(7), NOW + 1)?;
+            projectors::delete(conn, folders::ITEM_TYPE, path, NOW + 1)
+        };
+        folders::create(conn, "Old", None, DEVICE, NOW)?.acknowledge();
+        pulled_delete("Old")?;
+        pulled_delete("Cafe\u{301}")?;
+
+        let found = |path| folders::create_unless_deleted(conn, path, None, DEVICE, NOW + 2);
+        assert!(!found("Old")?);
+        assert!(!found("old")?);
+        assert!(!found("café")?);
+        assert!(found("Older")?);
+        assert_eq!(live_folders(conn), ["Older"]);
         Ok(())
     })
     .unwrap();

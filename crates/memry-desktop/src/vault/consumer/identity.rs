@@ -311,33 +311,6 @@ pub trait NoteIdentity: Send + Sync {
     fn folder_gone(&self, _ctx: &IdentityCtx<'_>, _path: &str) -> Result<(), IdentityError> {
         Ok(())
     }
-
-    /// A pulled delete of the folder at `path` in the vault at `root` applies until the hold
-    /// drops (`NotesService::prune_deleted_folders`): a folder found at or under `path`
-    /// meanwhile gets no record from [`Self::folder_found`]. That record would read as the folder
-    /// made again, keep it, and push it back over the delete. Called by the notes service, not
-    /// the consumer.
-    fn hold_folder_delete(&self, _root: &Path, _path: &str) -> FolderDeleteHold {
-        FolderDeleteHold(None)
-    }
-}
-
-/// [`NoteIdentity::hold_folder_delete`]'s hold, released when dropped.
-#[must_use]
-pub struct FolderDeleteHold(Option<Box<dyn FnOnce() + Send>>);
-
-impl FolderDeleteHold {
-    pub fn new(release: impl FnOnce() + Send + 'static) -> Self {
-        Self(Some(Box::new(release)))
-    }
-}
-
-impl Drop for FolderDeleteHold {
-    fn drop(&mut self) {
-        if let Some(release) = self.0.take() {
-            release();
-        }
-    }
 }
 
 /// The identity of a tier nothing set one on ([`super::VaultTier::set_identity`]): adopts

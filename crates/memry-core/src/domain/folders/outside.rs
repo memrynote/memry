@@ -52,12 +52,17 @@ pub fn delete_unless_held(
     Ok(Some(removal))
 }
 
-/// The tombstoned folder ids that name `path` in any case or Unicode form (NFC, lowercase:
-/// one folder on APFS and NTFS).
-fn tombstoned_spellings(conn: &Connection, path: &str) -> Result<Vec<String>, StorageError> {
+/// The deleted folder ids that name `path` in any case or Unicode form (NFC, lowercase: one
+/// folder on APFS and NTFS): a tombstone clock, or a record marked deleted. A pulled delete that
+/// carries no clock leaves only the mark (`apply_tombstone`), and a record found after it would
+/// push the folder back over the delete to every device.
+fn deleted_spellings(conn: &Connection, path: &str) -> Result<Vec<String>, StorageError> {
     let key = folded(path);
     let mut statement = conn
-        .prepare("SELECT item_id FROM sync_tombstone_clocks WHERE item_type = ?1")
+        .prepare(
+            "SELECT item_id FROM sync_tombstone_clocks WHERE item_type = ?1
+             UNION SELECT item_id FROM sync_items WHERE item_type = ?1 AND deleted_at IS NOT NULL",
+        )
         .map_err(failed)?;
     let rows = statement
         .query_map([ITEM_TYPE], |row| row.get::<_, String>(0))
@@ -73,14 +78,14 @@ fn tombstoned_spellings(conn: &Connection, path: &str) -> Result<Vec<String>, St
 }
 
 /// Whether the folder at `path` was deleted, as [`super::deleted`] says, in any case or
-/// Unicode form: a tombstone names it ([`tombstoned_spellings`]) and no live record does.
+/// Unicode form: a delete names it ([`deleted_spellings`]) and no live record does.
 fn deleted_in_any_spelling(
     conn: &Connection,
     live: &[String],
     path: &str,
 ) -> Result<bool, StorageError> {
     let key = folded(path);
-    Ok(!live.iter().any(|at| folded(at) == key) && !tombstoned_spellings(conn, path)?.is_empty())
+    Ok(!live.iter().any(|at| folded(at) == key) && !deleted_spellings(conn, path)?.is_empty())
 }
 
 fn live_paths(conn: &Connection) -> Result<Vec<String>, StorageError> {

@@ -77,8 +77,8 @@ use memry_core::seams::secure_store::SecureStore;
 use crate::vault::app_move::on_disk;
 use crate::vault::consumer::converter_of;
 use crate::vault::consumer::identity::{
-    Adoption, Candidate, FolderDeleteHold, IdentityCtx, IdentityError, NewFile, NoteIdentity,
-    Removal, Rename, Settled,
+    Adoption, Candidate, IdentityCtx, IdentityError, NewFile, NoteIdentity, Removal, Rename,
+    Settled,
 };
 use crate::vault::device::Device;
 use crate::vault::embeds::Resolved;
@@ -115,8 +115,6 @@ pub struct NotesIdentity {
     settled: Mutex<HashSet<PathBuf>>,
     /// The journal days of the last config read, kept while the config says the same.
     days: Mutex<Option<JournalDays>>,
-    /// The folders whose pulled delete applies ([`folder_records`]).
-    deletes_applying: folder_records::DeletesApplying,
 }
 
 impl NotesIdentity {
@@ -143,7 +141,6 @@ impl NotesIdentity {
             notices,
             settled: Mutex::default(),
             days: Mutex::default(),
-            deletes_applying: Default::default(),
         })
     }
 
@@ -322,10 +319,6 @@ impl NoteIdentity for NotesIdentity {
 
     fn folder_gone(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<(), IdentityError> {
         self.drop_gone_folder(ctx, path)
-    }
-
-    fn hold_folder_delete(&self, root: &Path, path: &str) -> FolderDeleteHold {
-        self.deletes_applying.hold(root, path)
     }
 
     fn file_returned(&self, ctx: &IdentityCtx<'_>, note_id: &str) {

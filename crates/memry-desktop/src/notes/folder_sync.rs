@@ -107,9 +107,6 @@ impl NotesService {
         let root = open.path.as_path();
         let writer = self.tier.device().notes_writer(&open.vault)?;
         let mut current = vault_folder(root, path)?;
-        // The watcher would record the folder it finds meanwhile, which reads as made again.
-        let _applying =
-            folder_config_deleted.then(|| self.tier.identity().hold_folder_delete(root, &current));
         let mut known_deleted = folder_config_deleted;
         let mut removed = Vec::new();
         while remote_folder(root, &current)?.is_some() {
@@ -119,8 +116,7 @@ impl NotesService {
             // The wait gives a pulled upsert or the user time to make the folder again, so it
             // goes only when that did not happen meanwhile. The folder whose delete the caller
             // applied may have no record or tombstone clock here (Electron prunes it all the
-            // same, #2512): for it only a live record says it was made again, and the hold
-            // above keeps the watcher from writing one for the folder it finds.
+            // same, #2512): for it only a live record says it was made again.
             let applied = std::mem::take(&mut known_deleted);
             let mut confirm = || {
                 let gone = if applied {
