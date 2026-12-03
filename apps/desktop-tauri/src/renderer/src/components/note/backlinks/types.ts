@@ -3,6 +3,7 @@ import type {
   LinkVia,
   ReferenceSourceFacets
 } from '@memry/contracts/notes-api'
+import { getI18n } from 'react-i18next'
 import { getActiveLocale } from '@/lib/active-locale'
 
 export interface Mention {
@@ -60,9 +61,10 @@ export function formatBacklinkDate(date: Date): string {
   const diffMs = now.getTime() - date.getTime()
   const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
 
-  if (diffDays === 0) return 'Today'
-  if (diffDays === 1) return 'Yesterday'
-  if (diffDays < 7) return `${diffDays}d ago`
+  const t = getI18n().getFixedT(null, 'common')
+  if (diffDays === 0) return t('dateRelative.today')
+  if (diffDays === 1) return t('dateRelative.yesterday')
+  if (diffDays < 7) return t('dateRelative.daysAgoShort', { count: diffDays })
 
   // Format as "Dec 3" or "Dec 3, 2023" if different year
   const options: Intl.DateTimeFormatOptions = {

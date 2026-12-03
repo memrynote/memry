@@ -452,7 +452,10 @@
       "removeDate": "Убрать дату",
       "clearTime": "Очистить время",
       "addTime": "Добавить время",
-      "time": "Время"
+      "time": "Время",
+      "today": "Сегодня",
+      "tomorrow": "Завтра",
+      "nextWeek": "Следующая неделя"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Удалить \"",

@@ -35,7 +35,7 @@ mod rescan;
 mod runtime;
 pub mod safety;
 
-pub use echo::EchoGuard;
+pub use echo::{EchoGuard, Sighting};
 pub use event::{EventSink, VaultEvent};
 pub use handle::{NewFiles, WatchHandle};
 pub use rescan::{MASS_REMOVAL_MIN_COUNT, MASS_REMOVAL_MIN_SHARE};

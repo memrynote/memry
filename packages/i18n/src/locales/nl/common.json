@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, one {# dag te laat} other {# dagen te laat}}",
     "daysLate": "{count, plural, one {#d te laat} other {#d te laat}}",
     "inDays": "{count, plural, one {over # dag} other {over # dagen}}",
-    "inWeeks": "{count, plural, one {over # week} other {over # weken}}"
+    "inWeeks": "{count, plural, one {over # week} other {over # weken}}",
+    "now": "nu",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} u",
+    "daysShort": "{count} d",
+    "daysAgoShort": "{count} d geleden"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Elke dag} other {Elke # dagen}}",

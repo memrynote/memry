@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, one {# den po termínu} few {# dny po termínu} many {# dne po termínu} other {# dní po termínu}}",
     "daysLate": "{count, plural, one {# d po termínu} few {# d po termínu} many {# d po termínu} other {# d po termínu}}",
     "inDays": "{count, plural, one {Za # den} few {Za # dny} other {Za # dní}}",
-    "inWeeks": "{count, plural, one {Za # týden} few {Za # týdny} other {Za # týdnů}}"
+    "inWeeks": "{count, plural, one {Za # týden} few {Za # týdny} other {Za # týdnů}}",
+    "now": "teď",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} d",
+    "daysAgoShort": "před {count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Každý den} few {Každé # dny} other {Každých # dní}}",

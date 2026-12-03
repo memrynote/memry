@@ -538,7 +538,7 @@ mod image;
 mod journal;
 mod link;
 mod link_file;
-mod queries;
+pub(crate) mod queries;
 mod snooze;
 mod suggest;
 #[cfg(test)]

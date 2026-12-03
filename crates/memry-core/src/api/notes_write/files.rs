@@ -20,7 +20,7 @@ use crate::domain::notes::large_file;
 use crate::domain::notes::new_files::{self, NewFileNote};
 use crate::domain::notes::{self, NewNote};
 use crate::domain::properties;
-use crate::domain::{folders, journal};
+use crate::domain::{folders, journal, note_status};
 use crate::markdown::convert::EmbedResolver;
 use crate::markdown::convert::api::Converter;
 use crate::storage::repositories::schema::Object;
@@ -411,6 +411,18 @@ impl NotesWriter {
         self.db.call_blocking(move |conn| {
             properties::mirror_file(conn, id, &before, after, &device_id, now_ms())
         })
+    }
+
+    /// The status a status property the user just added, still empty, takes from the tasks the
+    /// note holds (desktop `fillHeaderStatus`): its name and value, or `None` when it holds a
+    /// value or nothing is to be written ([`note_status::implied`]). The caller writes it into
+    /// the note's file, which the record then mirrors ([`Self::file_properties`]).
+    pub fn header_status_fill(
+        &self,
+        note_id: &str,
+    ) -> Result<Option<(String, String)>, StorageError> {
+        self.db
+            .call_blocking(move |conn| note_status::implied(conn, note_id, None, true))
     }
 
     /// An edit outside the app, or a file the tier named, left the note's or journal day's

@@ -1,6 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Project, ProjectWithStats, Status, Task } from '@memry/rpc/tasks'
+import { parseRepeatEndDate } from '@memry/domain-tasks/parsing'
 import { formatDateKey, parseDueDate } from '@/lib/task-utils'
 import type { Task as UiTask, RepeatConfig as UiRepeatConfig } from '@/data/task-model'
 import type { Project as UiProject, Status as UiStatus, StatusType } from '@/data/tasks-data'
@@ -106,7 +107,7 @@ function dbRepeatConfigToUiRepeatConfig(dbConfig: unknown): UiRepeatConfig | nul
     weekOfMonth: config.weekOfMonth,
     dayOfWeekForMonth: config.dayOfWeekForMonth,
     endType: config.endType,
-    endDate: config.endDate ? new Date(config.endDate) : null,
+    endDate: parseRepeatEndDate(config.endDate),
     endCount: config.endCount,
     completedCount: config.completedCount ?? 0,
     createdAt: config.createdAt ? new Date(config.createdAt) : new Date()

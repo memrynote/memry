@@ -71,11 +71,23 @@ export function DatePickerContent({
     tomorrow.setDate(tomorrow.getDate() + 1)
     const nextMon = getNextMonday(today)
     return [
-      { label: 'Today', date: today, dateLabel: formatPresetDate(today) },
-      { label: 'Tomorrow', date: tomorrow, dateLabel: formatPresetDate(tomorrow) },
-      { label: 'Next week', date: nextMon, dateLabel: formatPresetDate(nextMon) }
+      {
+        label: tPhaseF('phaseF.componentsTasksDatePickerContent.today'),
+        date: today,
+        dateLabel: formatPresetDate(today)
+      },
+      {
+        label: tPhaseF('phaseF.componentsTasksDatePickerContent.tomorrow'),
+        date: tomorrow,
+        dateLabel: formatPresetDate(tomorrow)
+      },
+      {
+        label: tPhaseF('phaseF.componentsTasksDatePickerContent.nextWeek'),
+        date: nextMon,
+        dateLabel: formatPresetDate(nextMon)
+      }
     ]
-  }, [today])
+  }, [today, tPhaseF])
 
   const handleCalendarSelect = useCallback(
     (date: Date | undefined) => {

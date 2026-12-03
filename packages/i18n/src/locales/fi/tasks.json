@@ -452,7 +452,10 @@
       "removeDate": "Poista päivämäärä",
       "clearTime": "Tyhjennä kellonaika",
       "addTime": "Lisää kellonaika",
-      "time": "Aika"
+      "time": "Aika",
+      "today": "Tänään",
+      "tomorrow": "Huomenna",
+      "nextWeek": "Ensi viikolla"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Poistetaanko \"",

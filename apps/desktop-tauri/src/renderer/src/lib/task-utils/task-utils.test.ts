@@ -8,7 +8,7 @@
  * - T075: Date Formatting (formatTime, formatDateShort, formatDayName, formatDueDate)
  * - T076: Task Status Helpers (isTaskCompleted, getDefaultTodoStatus, getDefaultDoneStatus)
  * - T084: Task Filtering - Main Filter Function (getFilteredTasks)
- * - T085: Task Counts & Formatting (getTaskCounts, formatTaskSubtitle)
+ * - T085: Task Counts (getTaskCounts)
  * - T086: Day header text (getDayHeaderText)
  * - T087: Completed Tasks & Archive (getCompletedTasks, getCompletedTodayTasks)
  * - T089: Advanced Filters & Composition (applyFiltersAndSort, hasActiveFilters, countActiveFilters, group configs)
@@ -79,7 +79,6 @@ import {
   getFilteredTasks,
   // Task Counts (T085)
   getTaskCounts,
-  formatTaskSubtitle,
   // Today & Upcoming View Helpers (T086)
   getDayHeaderText,
   // Completed Tasks & Archive (T087)
@@ -3628,84 +3627,6 @@ describe('Task Utils', () => {
         const counts = getTaskCounts(tasks, 'project-1', 'project', allProjects)
 
         expect(counts.total).toBe(1)
-      })
-    })
-
-    describe('formatTaskSubtitle', () => {
-      describe('View subtitles', () => {
-        it("should format 'all' view subtitle with only total", () => {
-          const counts = { total: 10, dueToday: 0, overdue: 0, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'all', 'view')
-          expect(result).toBe('10 tasks')
-        })
-
-        it("should format 'all' view subtitle with due today", () => {
-          const counts = { total: 10, dueToday: 3, overdue: 0, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'all', 'view')
-          expect(result).toContain('10 tasks')
-          expect(result).toContain('3 due today')
-        })
-
-        it("should format 'all' view subtitle with overdue", () => {
-          const counts = { total: 10, dueToday: 0, overdue: 2, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'all', 'view')
-          expect(result).toContain('10 tasks')
-          expect(result).toContain('2 overdue')
-        })
-
-        it("should format 'all' view subtitle with both due today and overdue", () => {
-          const counts = { total: 10, dueToday: 3, overdue: 2, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'all', 'view')
-          expect(result).toContain('10 tasks')
-          expect(result).toContain('3 due today')
-          expect(result).toContain('2 overdue')
-        })
-
-        it("should format 'today' view subtitle", () => {
-          const counts = { total: 5, dueToday: 5, overdue: 2, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'today', 'view')
-          expect(result).toContain('7 tasks due')
-          expect(result).toContain('2 overdue')
-        })
-
-        it("should format 'today' view subtitle without overdue", () => {
-          const counts = { total: 5, dueToday: 5, overdue: 0, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'today', 'view')
-          expect(result).toBe('5 tasks due')
-        })
-
-        it("should format 'upcoming' view subtitle", () => {
-          const counts = { total: 8, dueToday: 0, overdue: 0, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'upcoming', 'view')
-          expect(result).toBe('8 tasks in the next 7 days')
-        })
-
-        it("should format 'completed' view subtitle", () => {
-          const counts = { total: 0, dueToday: 0, overdue: 0, completed: 45 }
-          const result = formatTaskSubtitle(counts, 'completed', 'view')
-          expect(result).toBe('45 tasks completed')
-        })
-
-        it('should format unknown view with default subtitle', () => {
-          const counts = { total: 5, dueToday: 0, overdue: 0, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'unknown', 'view')
-          expect(result).toBe('5 tasks')
-        })
-      })
-
-      describe('Project subtitles', () => {
-        it('should format project subtitle with only total', () => {
-          const counts = { total: 15, dueToday: 0, overdue: 0, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'project-1', 'project')
-          expect(result).toBe('15 tasks')
-        })
-
-        it('should format project subtitle with due today', () => {
-          const counts = { total: 15, dueToday: 4, overdue: 0, completed: 0 }
-          const result = formatTaskSubtitle(counts, 'project-1', 'project')
-          expect(result).toContain('15 tasks')
-          expect(result).toContain('4 due today')
-        })
       })
     })
   })

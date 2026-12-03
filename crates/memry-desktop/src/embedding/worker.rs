@@ -6,7 +6,11 @@
 //! (three in a row pause it for ten minutes). The child exits 30 s after its last call, as
 //! Electron's `IDLE_SHUTDOWN_MS`. Each unexpected exit is logged as Electron's `worker_exit_<phase>`
 //! (`apps/desktop/src/main/lib/embeddings.ts:715-755`). The child runs at the lowest process
-//! priority, so ONNX Runtime's intra-op threads yield to the app as well.
+//! priority, so ONNX Runtime's intra-op threads yield to the app as well, and on macOS in
+//! background QoS, which keeps it off the performance cores (`moveToBackground`, embeddings.ts:600).
+//! Its timeouts read its state, so a busy Mac holding it back is not taken for a hang
+//! (`Supervisor::in_background`), and a search query lifts it out of background QoS while it
+//! waits ([`ModelLoader::foreground`]).
 //!
 //! The app owns the files: the worker names memry-ml's pins (the `ModelManifest` op), which the
 //! app checks against its own repo and revision ([`MODEL_REPO`], [`MODEL_REVISION`]) and for shape,
@@ -103,6 +107,7 @@ impl WorkerModel {
             },
             Arc::new(SystemClock),
         )
+        .in_background()
         .observing_exits(exits);
         Arc::new(Self(Arc::new(Shared {
             supervisor,
@@ -199,6 +204,14 @@ impl ModelLoader for WorkerModel {
 
     fn prepare_vision(&self, abort: &Abort) -> Result<(), String> {
         self.0.prepare(ModelGroup::Vision, &self.0.vision, abort)
+    }
+
+    fn worker_pid(&self) -> Option<u32> {
+        self.0.supervisor.pid()
+    }
+
+    fn foreground(&self, on: bool) {
+        self.0.supervisor.foreground(on);
     }
 }
 

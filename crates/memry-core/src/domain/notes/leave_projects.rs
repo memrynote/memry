@@ -17,6 +17,11 @@ use super::failed;
 /// with no names), and the tombstone then commits together with the project
 /// writes, so no peer receives a delete that leaves a dangling link or home
 /// note behind.
+///
+/// A project this build cannot edit never blocks the delete: like each link
+/// drop, its home clear is rolled back to its savepoint and logged, and the
+/// other projects are still written. Desktop deletes first and cleans up after
+/// (`apps/desktop/src/main/notes/domain.ts:160-166`), so it never blocks either.
 pub(super) fn leave_projects(
     tx: &Connection,
     note_id: &str,
@@ -33,7 +38,20 @@ pub(super) fn leave_projects(
         })
         .map_err(failed)?;
     for project_id in homed {
-        projects::set_home_note(tx, &project_id, None, device_id, now_ms)?;
+        tx.execute_batch("SAVEPOINT note_leaves_home")
+            .map_err(failed)?;
+        let outcome = projects::set_home_note(tx, &project_id, None, device_id, now_ms);
+        let end = match &outcome {
+            Ok(_) => "RELEASE note_leaves_home",
+            Err(_) => "ROLLBACK TO note_leaves_home; RELEASE note_leaves_home",
+        };
+        tx.execute_batch(end).map_err(failed)?;
+        if let Err(error) = outcome {
+            eprintln!(
+                "memry-core: home note of project {project_id} not cleared on the delete of \
+                 note {note_id}: {error}"
+            );
+        }
     }
     Ok(())
 }
