@@ -12,20 +12,33 @@ menu AI commands entirely.
 
 ## Built-in Actions
 
-| Action                     | Effect                                             |
-| -------------------------- | -------------------------------------------------- |
-| **Fix grammar**            | Correct typos and grammar without changing meaning |
-| **Adjust tone — formal**   | Rewrite in a more professional register            |
-| **Adjust tone — casual**   | Rewrite in a more relaxed register                 |
-| **Adjust tone — friendly** | Rewrite warmly                                     |
-| **Expand**                 | Add detail; aim for more concrete examples         |
-| **Condense**               | Tighten; remove redundancy without losing meaning  |
-| **Summarize**              | Reduce to bullet points or a tight paragraph       |
-| **Rephrase**               | Suggest alternative wording with the same meaning  |
+With text selected, the menu lists these actions in this order:
+
+| Action                   | Effect                                                               |
+| ------------------------ | -------------------------------------------------------------------- |
+| **Fix Spelling**         | Correct spelling mistakes                                            |
+| **Translate…**           | Fill the prompt with "Translate into ", so you can name the language |
+| **Improve Writing**      | Make the text clearer and better structured, keeping its meaning     |
+| **Fix Grammar**          | Fix grammar, spelling and punctuation, keeping the meaning and tone  |
+| **Simplify**             | Rewrite with shorter sentences and simpler words                     |
+| **Expand**               | Add more detail and explanation                                      |
+| **Summarize**            | Shorten to a concise version that keeps the key points               |
+| **Extract Action Items** | Add a checklist of the action items in the selection                 |
+| **Translate to English** | Replace the selection with its English translation                   |
+| **Translate to Turkish** | Replace the selection with its Turkish translation                   |
+
+With no text selected (`Cmd/Ctrl+J` at the cursor, or `/ai`), the menu lists:
+
+| Action               | Effect                                                    |
+| -------------------- | --------------------------------------------------------- |
+| **Summarize**        | Add a summary of the note                                 |
+| **Add Action Items** | Add action items drawn from the note                      |
+| **Write Anything…**  | Fill the prompt with "Write about ", so you can finish it |
+| **Continue Writing** | Continue from where the text ends, in the same tone       |
 
 ## Custom Prompt
 
-Below the built-ins, a free-form input accepts any instruction. Examples:
+Above the built-ins, a free-form input accepts any instruction. Examples:
 
 - "Convert to a numbered list"
 - "Translate to Spanish"
@@ -68,9 +81,11 @@ Requests go to whichever provider you chose. With **Ollama**, your text never le
 
 memrynote never proxies these requests through the sync server. The connection is direct from your device to the provider.
 
-Inline AI is served by a small helper that listens only on `127.0.0.1`, so nothing on
-your network can reach it. It rejects requests larger than 25 MB, and it shuts down
-when you quit memrynote — no port stays bound after the app closes.
+Inline AI opens no port and runs no local server. The editor prepares each request and hands
+it to memrynote's core, which adds your API key (if the provider needs one) and sends the
+request to the provider. The key stays in the core and never reaches the editor's web page.
+memrynote refuses a request larger than 25 MiB, and it ends every request when you reload the
+window or close the vault.
 
 ## When the Menu Doesn't Appear
 
