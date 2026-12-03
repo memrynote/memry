@@ -439,6 +439,8 @@ mod link_reads_load;
 mod link_rewrite_file;
 #[path = "link_rewrite_text.rs"]
 mod link_rewrite_text;
+#[path = "linking_approver.rs"]
+mod linking_approver;
 #[path = "linking_vectors.rs"]
 mod linking_vectors;
 #[path = "local_device_writers.rs"]
