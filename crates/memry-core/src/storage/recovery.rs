@@ -39,6 +39,9 @@
 //! Salvage never overwrites a row the fresh database holds (`ON CONFLICT DO
 //! NOTHING`). A row the fresh schema refuses, and a table that cannot be read to
 //! the end, are counted in the [`RecoveryReport`] and the log row.
+//!
+//! Synced rows the damage took come back on the next sync (#3517): the same
+//! transaction runs [`restart_sync`]. The outbox and every clock stay as salvaged.
 
 use std::path::{Path, PathBuf};
 
@@ -51,6 +54,8 @@ use crate::storage::quarantine::{free_name, move_to, now_ms};
 pub use crate::storage::salvage::TableSalvage;
 use crate::storage::salvage::{copy_table, is_transient, plain_tables, transient};
 use crate::storage::{guard, open_data_unchecked};
+use crate::sync::hardening::manifest_watermark::META_MANIFEST_WATERMARK;
+use crate::sync::store::RECORD_CURSOR_SCOPE;
 
 /// What recovery did, for the log.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -319,6 +324,7 @@ fn salvage(backup: &Path, fresh: &mut Connection) -> Result<Salvaged, StorageErr
 fn salvage_in_transaction(backup: &Path, fresh: &mut Connection) -> Result<Salvaged, StorageError> {
     let tx = nested_tx::begin(fresh).map_err(|err| transient("begin the salvage", &err))?;
     let (tables, salvage_error) = copy_all(backup, &tx)?;
+    restart_sync(&tx)?;
     let copied: u64 = tables.iter().map(|t| t.copied).sum();
     let rejected: u64 = tables.iter().map(|t| t.rejected).sum();
     let vault_id_lost = vault_id_lost(&tx, &tables, salvage_error.is_some())?;
@@ -342,6 +348,22 @@ fn salvage_in_transaction(backup: &Path, fresh: &mut Connection) -> Result<Salva
     tx.commit()
         .map_err(|err| transient("commit the salvage", &err))?;
     Ok((tables, salvage_error, vault_id_lost))
+}
+
+/// A row the damage took sits behind the salvaged record cursor and below the
+/// salvaged manifest watermark, so neither the feed nor the manifest check
+/// would ever fetch it again. The next pull reads the feed from the start (a
+/// row still held is an identical skip, chapter 06 §6.5.2 P4), and the next
+/// manifest check lists every row both ways. Electron gets the same by leaving
+/// `sync_state` out of its salvage (`data-db-recovery.ts:14-22`).
+fn restart_sync(conn: &Connection) -> Result<(), StorageError> {
+    conn.execute(
+        "UPDATE sync_cursors SET cursor = NULL WHERE scope = ?1",
+        [RECORD_CURSOR_SCOPE],
+    )
+    .and_then(|_| conn.execute("DELETE FROM meta WHERE key = ?1", [META_MANIFEST_WATERMARK]))
+    .map(drop)
+    .map_err(|err| transient("restart the sync feed", &err))
 }
 
 /// Whether the damaged file may have held a `vault.id` that did not come over:

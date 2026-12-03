@@ -11,6 +11,7 @@
 //! | the damaged file is moved aside, never deleted      | production data, maybe the only copy |
 //! | the rebuilt database opens and takes writes         | the vault is usable again            |
 //! | a salvage that could not start reports the lost vault id | #3534: a new id orphans old stamps |
+//! | the record cursor rewinds, the manifest watermark goes | #3517: lost rows are fetched again |
 
 #[allow(unused_imports)]
 use crate::http_fakes;
@@ -26,6 +27,8 @@ use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
 use memry_core::storage::recovery::quarantine_and_rebuild;
 use memry_core::storage::{Db, OpenOptions, open_data, open_data_with};
+use memry_core::sync::hardening::manifest_watermark::META_MANIFEST_WATERMARK;
+use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
 
 /// What desktop opens with: damage is reported, not carried on past.
 const VERIFIED: OpenOptions = OpenOptions {
@@ -673,5 +676,49 @@ fn corrupt_recovery_copied_counts_inserted_rows_not_ignored_ones() {
         table.copied as i64,
         before - table.already_present as i64,
         "copied counts only inserted rows: {table:?}"
+    );
+}
+
+/// #3517: a row the damage took sits behind the salvaged record cursor and below the salvaged
+/// manifest watermark, so it would never be fetched again. The salvage rewinds the cursor and
+/// drops the watermark, and keeps every change still waiting to be pushed.
+#[test]
+fn corrupt_recovery_rewinds_the_record_cursor_and_drops_the_manifest_watermark() {
+    let scratch = Scratch::new("resync");
+    let path = scratch.0.join("data.db");
+    let db = open_data(&path).expect("open");
+    db.call_blocking(|conn| {
+        store::write_cursor(conn, RECORD_CURSOR_SCOPE, Some("4200"), 1)?;
+        conn.execute(
+            "INSERT INTO outbox (item_type, item_id, op, payload, enqueued_at)
+             VALUES ('task', 'unsent', 'upsert', x'7b7d', 1)",
+            [],
+        )
+        .map(drop)
+        .map_err(failed)
+    })
+    .expect("a cursor and an unpushed change");
+    set_meta(&db, META_MANIFEST_WATERMARK, r#"{"v":1,"cursor":4200}"#);
+    drop(db);
+
+    quarantine_and_rebuild(&path).expect("recover");
+
+    let db = open_data(&path).expect("open");
+    let cursor = db
+        .read_blocking(|conn| store::read_cursor(conn, RECORD_CURSOR_SCOPE))
+        .expect("cursor");
+    assert_eq!(cursor, None, "the next pull reads the feed from the start");
+    assert_eq!(
+        count(
+            &db,
+            "SELECT COUNT(*) FROM meta WHERE key = 'sync.manifest_watermark'"
+        ),
+        0,
+        "the next manifest check lists every row"
+    );
+    assert_eq!(
+        count(&db, "SELECT COUNT(*) FROM outbox WHERE item_id = 'unsent'"),
+        1,
+        "the unpushed change is kept"
     );
 }
