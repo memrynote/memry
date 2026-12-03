@@ -57,6 +57,7 @@ extension SyncStatusText {
         switch state {
         case .local: return (BillingCopy.localLine, nil)
         case .needsPlan: return (BillingCopy.needsPlanLine, nil)
+        case .vaultLimit: return (LocalVaultCopy.line, nil)
         case .free: return (BillingCopy.freeLine, nil)
         case .paid: return (status(context), dot(context))
         }
