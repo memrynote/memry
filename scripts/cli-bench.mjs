@@ -39,7 +39,8 @@ const ORACLE = path.join(REPO, 'crates/memrynote-cli/tests/golden/oracle')
 const LIST_LIMIT = 1000
 // Deadlines: one timed command, and one preparation step (archive, extract, seed).
 const RUN_TIMEOUT_MS = 60_000
-const STEP = { encoding: 'utf8', timeout: 600_000 }
+// `as const` keeps `encoding` the literal 'utf8', so spawnSync types stdout and stderr as strings.
+const STEP = /** @type {const} */ ({ encoding: 'utf8', timeout: 600_000 })
 
 /** The Step 35 budgets: p50 on an M1 with the seed1k vault. */
 export const COMMANDS = [
