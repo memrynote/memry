@@ -1,14 +1,16 @@
-// The sticky and its edge tab answer a web permission request as the main window does. Electron
-// sets one deny-by-default handler on the session every window uses
-// (`apps/desktop/src/main/session-permissions.ts:108-121`); in Tauri each window installs it. Without
-// it WebView2 shows its own prompt, WebKitGTK has no `getUserMedia`, and WKWebView asks for the
-// camera.
+// The sticky and its edge tab answer a web permission request through the app's handler, as the
+// main window does. Electron sets one deny-by-default handler on the session every window uses
+// (`apps/desktop/src/main/session-permissions.ts:108-121`); in Tauri each window installs it.
+// Without it WebView2 shows its own prompt and WebKitGTK answers without the app's policy.
+// Geolocation, which the app never uses, reaches the engine's permission request on every
+// platform whatever devices the machine has, and the handler denies it. Off macOS the handler
+// logs each denial (`shell/permissions.rs`), which tells its answer from the engine's own.
 
 import { invokeTest } from '../../harness/invoke-test'
 import type { TauriApp as App } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
 import { invoke } from '../../harness/vault-commands'
-import { pollUntil } from '../../harness/wait'
+import { pollUntil, readMainLog } from '../../harness/wait'
 
 interface WindowSwitcher {
   switchToWindow(handle: string): Promise<void>
@@ -18,6 +20,9 @@ interface AppWindow {
   label: string
   visible: boolean
 }
+
+const DENIED = 'denied a web permission request'
+const handlerLogs = process.platform !== 'darwin'
 
 async function until(app: App, label: string): Promise<void> {
   const shown = await pollUntil(
@@ -30,21 +35,20 @@ async function until(app: App, label: string): Promise<void> {
   expect(shown).toBe(true)
 }
 
-// The camera, which the app never uses: the outcome is the engine's answer, never a grant.
-async function cameraAnswer(app: App, label: string): Promise<string> {
+function denials(app: App): number {
+  return readMainLog(app.dirs.logDir).split(DENIED).length - 1
+}
+
+async function geolocationAnswer(app: App, label: string): Promise<string> {
   await (app.executor as unknown as WindowSwitcher).switchToWindow(label)
   const answer = (await app.executor.executeAsync(
     `const done = arguments[arguments.length - 1]
-     const media = navigator.mediaDevices
-     if (!media?.getUserMedia) {
-       done('no getUserMedia')
+     if (!navigator.geolocation) {
+       done('no geolocation')
      } else {
-       media.getUserMedia({ video: true }).then(
-         (stream) => {
-           stream.getTracks().forEach((track) => track.stop())
-           done('granted')
-         },
-         (error) => done(String(error?.name))
+       navigator.geolocation.getCurrentPosition(
+         () => done('granted'),
+         (error) => done('error ' + error.code)
        )
      }`
   )) as string
@@ -52,16 +56,27 @@ async function cameraAnswer(app: App, label: string): Promise<string> {
   return answer
 }
 
-test('the sticky and its edge tab answer a camera request as main does', async ({ app, page }) => {
-  const main = await cameraAnswer(app, 'main')
-  expect(main).not.toBe('granted')
-  expect(main).not.toBe('no getUserMedia')
+// PERMISSION_DENIED is code 1.
+async function expectDenied(app: App, label: string): Promise<void> {
+  const before = denials(app)
+  expect(await geolocationAnswer(app, label)).toBe('error 1')
+  if (handlerLogs) {
+    const logged = await pollUntil(() => denials(app) > before || undefined, {
+      timeoutMs: 15_000,
+      intervalMs: 100
+    })
+    expect(logged).toBe(true)
+  }
+}
+
+test('the sticky and its edge tab deny a web permission as main does', async ({ app, page }) => {
+  await expectDenied(app, 'main')
 
   await invoke(page, 'sticky_save_draft', { input: { id: null, content: 'Draft', kind: 'note' } })
   await until(app, 'sticky-tab')
-  expect(await cameraAnswer(app, 'sticky-tab')).toBe(main)
+  await expectDenied(app, 'sticky-tab')
 
   await invokeTest(app, 'e2e_open_sticky', { unfold: false, draftId: null })
   await until(app, 'sticky')
-  expect(await cameraAnswer(app, 'sticky')).toBe(main)
+  await expectDenied(app, 'sticky')
 })
