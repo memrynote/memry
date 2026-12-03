@@ -91,9 +91,9 @@ struct NoteCoverSection: View {
 
     @ViewBuilder
     private func credit(for cover: NoteCoverValue) -> some View {
-        if let name = cover.credit, let url = cover.creditUrl {
+        if let line = cover.creditLine, let url = cover.creditUrl {
             Link(destination: url) {
-                Text("Photo by \(name) on Unsplash")
+                Text(line)
                     .font(Tokens.Typography.caption.font)
                     .foregroundStyle(Tokens.Text.secondary.color)
                     .padding(.horizontal, Tokens.Space.small)

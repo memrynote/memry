@@ -983,6 +983,7 @@
     "zoomOut": "Smanji",
     "resize": "Povucite za promjenu veličine naslovnice",
     "credit": "Fotografija: {name} na Unsplashu",
+    "creditOtherSource": "Fotografija: {name}",
     "focusFailed": "Nije moguće spremiti položaj naslovne slike",
     "picker": {
       "title": "Naslovna slika bilješke",

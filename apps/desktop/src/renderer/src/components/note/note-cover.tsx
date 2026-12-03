@@ -32,6 +32,7 @@ import {
   clampCoverZoom,
   coverWashForSeed,
   coverWashGradient,
+  isUnsplashCreditUrl,
   type CoverFraming,
   type CoverValue
 } from '@memry/shared/cover-image'
@@ -321,7 +322,9 @@ export const NoteCover = memo(function NoteCover({
             REVEAL_CLASS
           )}
         >
-          {t('cover.credit', { name: credit })}
+          {isUnsplashCreditUrl(creditUrl)
+            ? t('cover.credit', { name: credit })
+            : t('cover.creditOtherSource', { name: credit })}
         </a>
       )}
 

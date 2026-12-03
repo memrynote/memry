@@ -983,6 +983,7 @@
     "zoomOut": "축소",
     "resize": "드래그하여 커버 크기 조절",
     "credit": "사진: Unsplash의 {name}",
+    "creditOtherSource": "사진: {name}",
     "focusFailed": "커버 이미지 위치를 저장하지 못했습니다",
     "picker": {
       "title": "노트 커버",
