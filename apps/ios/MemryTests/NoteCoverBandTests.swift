@@ -4,6 +4,7 @@
 //
 
 import Foundation
+import MemryCore
 import Testing
 import UIKit
 
@@ -103,19 +104,79 @@ struct NoteCoverBandTests {
     @Test func anAttachmentPathNamesItsOwningNote() {
         #expect(
             NoteCoverSource.of("attachments/n1/cover.jpg", noteId: "n1")
-                == .attachment(ownerNoteId: "n1", url: "cover.jpg")
+                == .attachment(owners: ["n1"], url: "cover.jpg")
         )
         // Desktop's "From note" tab references another note's file.
         #expect(
             NoteCoverSource.of("../../attachments/other/My%20photo.png", noteId: "n1")
-                == .attachment(ownerNoteId: "other", url: "My photo.png")
+                == .attachment(owners: ["other", "n1"], url: "My photo.png")
         )
+    }
+
+    @Test func aSharedFolderCoverFallsBackToThisNote() {
+        // An imported vault's `attachments/images/` is a folder, not a note:
+        // desktop uploads its file as this note's attachment (#6677).
+        #expect(
+            NoteCoverSource.of("attachments/images/cover.jpg", noteId: "n1")
+                == .attachment(owners: ["images", "n1"], url: "cover.jpg")
+        )
+    }
+
+    // MARK: binding a cover among its owners
+
+    /// The core refuses to pick between two `cover.jpg` in the owner note, so
+    /// this note's own `cover.jpg` is not drawn in their place.
+    @Test func anAmbiguousOwnerStopsTheFallback() async throws {
+        let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))
+        let reader = ScriptedAttachments(
+            blocks: [],
+            bindings: [:],
+            noteBindings: [
+                "other": ["cover.jpg": .ambiguous(basename: "cover.jpg")],
+                "n1": ["cover.jpg": mine]
+            ]
+        )
+        let binding = try await NoteCoverSource.binding(
+            owners: ["other", "n1"], url: "cover.jpg", reader: reader
+        )
+        #expect(binding == .ambiguous(basename: "cover.jpg"))
+    }
+
+    /// A live owner note whose refs have not synced yet keeps the cover
+    /// waiting on it, not on a same-named file in this note.
+    @Test func anUnsyncedOwnerNoteStopsTheFallback() async throws {
+        let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))
+        let reader = ScriptedAttachments(
+            blocks: [],
+            bindings: [:],
+            noteBindings: ["n1": ["cover.jpg": mine]],
+            liveNotes: ["other", "n1"]
+        )
+        let binding = try await NoteCoverSource.binding(
+            owners: ["other", "n1"], url: "cover.jpg", reader: reader
+        )
+        #expect(binding == .unknown)
+    }
+
+    /// A shared folder names no note, so this note's upload of its file binds.
+    @Test func aFolderOwnerFallsBackToThisNote() async throws {
+        let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))
+        let reader = ScriptedAttachments(
+            blocks: [],
+            bindings: [:],
+            noteBindings: ["n1": ["cover.jpg": mine]],
+            liveNotes: ["n1"]
+        )
+        let binding = try await NoteCoverSource.binding(
+            owners: ["images", "n1"], url: "cover.jpg", reader: reader
+        )
+        #expect(binding == mine)
     }
 
     @Test func anyOtherPathBindsAgainstThisNote() {
         #expect(
             NoteCoverSource.of("Images/photo.png", noteId: "n1")
-                == .attachment(ownerNoteId: "n1", url: "Images/photo.png")
+                == .attachment(owners: ["n1"], url: "Images/photo.png")
         )
         #expect(
             NoteCoverSource.of("https://example.com/a.jpg", noteId: "n1")

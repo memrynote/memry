@@ -412,6 +412,74 @@ describe('attachment backfill', () => {
     expect(files).toEqual([path.join(path.resolve(vaultPath), 'attachments', 'n1', 'a b.png')])
   })
 
+  describe('a shared attachments folder (#6677)', () => {
+    const addNoteAt = (id: string, notePath: string, body: string): void => {
+      upsertNoteMetadata(db, {
+        id,
+        path: notePath,
+        title: id,
+        createdAt: '2026-08-21T00:00:00.000Z',
+        modifiedAt: '2026-08-21T00:00:00.000Z',
+        localOnly: false,
+        attachmentReferences: null
+      })
+      fs.mkdirSync(path.dirname(path.join(vaultPath, notePath)), { recursive: true })
+      fs.writeFileSync(path.join(vaultPath, notePath), body)
+    }
+
+    // The demo vault's shape: one shared folder, linked the same way from the
+    // vault root and from a subfolder, by every spelling desktop renders.
+    const body = (prefix: string): string =>
+      [
+        '---',
+        `cover: ${prefix}attachments/images/cover.jpg`,
+        '---',
+        `![photo](${prefix}attachments/images/photo.jpg)`,
+        `<figure><img src="${prefix}attachments/images/figure.png" alt="f"><figcaption>c</figcaption></figure>`,
+        `<!-- file:{"url":"${prefix}attachments/files/spec.pdf","name":"spec.pdf"} -->`
+      ].join('\n')
+
+    const shared = (): string[] =>
+      ['images/cover.jpg', 'images/photo.jpg', 'images/figure.png', 'files/spec.pdf']
+        .map((file) => writeVaultFile(`attachments/${file}`))
+        .toSorted()
+
+    const queuedFor = (noteId: string): string[] =>
+      listPendingUploads(db)
+        .filter((row) => row.noteId === noteId)
+        .map((row) => row.diskPath)
+        .toSorted()
+
+    it('queues every shared file a root note and a nested note reference, in one pass', () => {
+      const files = shared()
+      addNoteAt('root-note', 'Root.md', body(''))
+      addNoteAt('nested-note', 'Projects/Deep/Nested.md', body(''))
+      addNoteAt('climbing-note', 'Projects/Climbing.md', body('../'))
+
+      backfillUnsyncedAttachmentsWith({ db, vaultPath })
+
+      expect(queuedFor('root-note')).toEqual(files)
+      expect(queuedFor('nested-note')).toEqual(files)
+      expect(queuedFor('climbing-note')).toEqual(files)
+    })
+
+    it('reads the shared files from the note body as desktop resolves them', () => {
+      const files = shared()
+      const beside = writeVaultFile('Projects/attachments/images/photo.jpg')
+
+      const found = referencedVaultFiles(
+        body(''),
+        vaultPath,
+        'Projects/Nested.md',
+        'nested-note'
+      ).toSorted()
+
+      expect(found).toEqual(
+        [beside, ...files.filter((file) => !file.endsWith('photo.jpg'))].toSorted()
+      )
+    })
+  })
+
   it('queues a file note indexed at startup under its own id, once', () => {
     const fileNote = (
       id: string,
