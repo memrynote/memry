@@ -418,16 +418,7 @@ impl Templates {
         name: &str,
         now_ms: i64,
     ) -> Result<TemplateView, TemplateWriteError> {
-        let source = self.get(id)?.ok_or_else(|| not_found(id))?;
-        let fields = TemplateFields {
-            name: name.to_owned(),
-            description: source.description,
-            icon: source.icon,
-            tags: source.tags,
-            properties: source.properties,
-            content: source.content,
-        };
-        let copy = self.store.create_numbered(&fields, now_ms)?;
+        let copy = self.store.duplicate(id, name, now_ms)?;
         Ok(self.written(&copy)?)
     }
 

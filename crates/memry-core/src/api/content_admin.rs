@@ -259,12 +259,8 @@ impl Tasks {
     /// Returns the new template's id.
     pub fn duplicate_template(&self, id: String, name: String) -> Result<String, StorageError> {
         let device = self.device_id.clone();
-        self.db.call_blocking(move |c| {
-            // The copy takes the next free name (`Name 2`), as Electron's `availableTemplateName`.
-            template_store::check_name(&name)?;
-            let name = template_store::free_name(c, &name)?;
-            template_admin::duplicate(c, &id, &name, &device, now_ms())
-        })
+        self.db
+            .call_blocking(move |c| template_store::duplicate(c, &id, &name, &device, now_ms()))
     }
 
     pub fn update_template(&self, id: String, draft: TemplateDraft) -> Result<(), StorageError> {

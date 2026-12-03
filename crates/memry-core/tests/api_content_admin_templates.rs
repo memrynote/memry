@@ -9,7 +9,6 @@
 //! | a rename refuses another template's name, not its own     | `updateTemplate`, only a real rename |
 //! | every write refuses a name over 200 UTF-16 units          | `name.max(200)`                      |
 
-#[allow(unused_imports)]
 use crate::http_fakes;
 use crate::support;
 

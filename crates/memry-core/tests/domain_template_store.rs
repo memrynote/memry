@@ -414,3 +414,34 @@ fn a_numbered_create_takes_the_next_free_name() {
     });
     assert_eq!(names, ["Person 3", "Company", "blank note 2"]);
 }
+
+#[test]
+fn a_duplicate_checks_the_name_then_takes_the_next_free_one() {
+    let db = open("duplicate");
+    let (copy, built_in_copy) = run(&db, |conn| {
+        let person = template_store::create(conn, &fields("Person"), DEVICE, NOW)?;
+        let copy = template_store::duplicate(conn, &person, " person ", DEVICE, NOW + 1)?;
+        let built_in_copy =
+            template_store::duplicate(conn, "blank", "Blank Note", DEVICE, NOW + 2)?;
+        Ok((payload(conn, &copy), payload(conn, &built_in_copy)))
+    });
+    assert_eq!(copy["name"], "person 2");
+    assert_eq!(
+        copy["properties"],
+        json!([stage()]),
+        "the copy keeps the source's fields"
+    );
+    assert_eq!(
+        built_in_copy["name"], "Blank Note 2",
+        "a built-in's name counts"
+    );
+    for name in [String::new(), "x".repeat(201)] {
+        let refused = db
+            .call_blocking(move |conn| template_store::duplicate(conn, "blank", &name, DEVICE, NOW))
+            .expect_err("a name outside 1 to 200 units");
+        assert!(
+            matches!(refused, StorageError::Invalid { .. }),
+            "{refused:?}"
+        );
+    }
+}

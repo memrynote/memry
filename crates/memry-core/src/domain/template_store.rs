@@ -225,6 +225,20 @@ pub fn create_numbered(
     insert(conn, &numbered, device_id, now_ms)
 }
 
+/// Copies the template `id` (a built-in included) under [`free_name`] of `name`, which
+/// [`check_name`] checks before the number is added (`duplicateTemplate`). Returns the new id.
+pub fn duplicate(
+    conn: &Connection,
+    id: &str,
+    name: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<String, StorageError> {
+    check_name(name)?;
+    let name = free_name(conn, name)?;
+    template_admin::duplicate(conn, id, &name, device_id, now_ms)
+}
+
 fn insert(
     conn: &Connection,
     fields: &TemplateFields,
@@ -354,6 +368,12 @@ impl TemplateStore {
     ) -> Result<String, TemplateWriteError> {
         self.db
             .call_blocking(|conn| Ok(create_numbered(conn, fields, &self.device_id, now_ms)))?
+    }
+
+    /// [`duplicate`], in one write.
+    pub fn duplicate(&self, id: &str, name: &str, now_ms: i64) -> Result<String, StorageError> {
+        self.db
+            .call_blocking(|conn| duplicate(conn, id, name, &self.device_id, now_ms))
     }
 
     pub fn update(
