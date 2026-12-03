@@ -13,6 +13,7 @@
 //!   as success. A storage failure rejects with the `CommandError`.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::import_files::import_folder;
@@ -192,7 +193,7 @@ async fn page_title<R: Runtime>(app: &AppHandle<R>, url: &str) -> Option<String>
 fn link_item<R: Runtime>(
     app: &AppHandle<R>,
     tasks: &TasksService,
-    notes: &NotesService,
+    notes: &Arc<NotesService>,
     open: &OpenVault,
     input: ProjectLinkItemInput,
 ) -> Result<(), String> {
