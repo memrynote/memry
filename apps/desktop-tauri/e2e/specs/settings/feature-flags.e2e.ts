@@ -5,7 +5,7 @@
 // one included, and the switch keeps its state across a restart. Electron has no e2e for it;
 // the same wiring is `apps/desktop/src/renderer/src/components/app-sidebar.tsx:221` and
 // `pages/settings/features-section.tsx:28`.
-import { SELECTORS, waitForAppReady } from '../../harness/app-helpers'
+import { SELECTORS, setOpenPagesInNewTab, waitForAppReady } from '../../harness/app-helpers'
 import { appReady } from '../../harness/app-ready'
 import { invokeTest } from '../../harness/invoke-test'
 import type { Page } from '../../harness/pw-compat/page'
@@ -28,6 +28,17 @@ async function ready(page: Page): Promise<void> {
   await appReady(page)
   await waitForAppReady(page)
 }
+
+/**
+ * The types of the tabs the next launch restores. A page click reuses the active tab by default
+ * (#1644), so the cases turn that off first: each module keeps a tab of its own.
+ */
+const storedTabTypes = async (page: Page): Promise<string[]> =>
+  (await storedTabs(page)).split('\n').flatMap((raw) => {
+    if (!raw) return []
+    const state = JSON.parse(raw) as { tabGroups: Record<string, { tabs: { type: string }[] }> }
+    return Object.values(state.tabGroups).flatMap((group) => group.tabs.map((tab) => tab.type))
+  })
 
 /** Opens a module from the app rail and hands back its tab's id. */
 async function openModule(page: Page, name: Module): Promise<string> {
@@ -91,8 +102,10 @@ for (const [module, other] of CASES) {
   }) => {
     test.slow()
     await ready(page)
+    await setOpenPagesInNewTab(page, true)
     const otherTab = await openModule(page, other)
     const moduleTab = await openModule(page, module)
+    expect(moduleTab).not.toBe(otherTab)
     await tabsStored(page, [otherTab, moduleTab])
 
     await openModulesSettings(page)
@@ -107,6 +120,10 @@ for (const [module, other] of CASES) {
     // Leaving Settings through the rail, as a user does, before the app quits.
     await railButton(page, other).click()
     await expect(page.getByTestId('settings-view')).toHaveCount(0)
+    await expect(activeTab(page)).toContainText(TITLES[other])
+    const types = await storedTabTypes(page)
+    expect(types).toContain(module)
+    expect(types).toContain(other)
 
     await restart(app)
     await ready(page)
@@ -127,6 +144,7 @@ for (const [module, other] of CASES) {
 test('a pinned Journal tab is not brought back once Journal is off', async ({ app, page }) => {
   test.slow()
   await ready(page)
+  await setOpenPagesInNewTab(page, true)
   const tabMenu = async (id: string): Promise<void> => {
     await invokeTest(app, 'e2e_set_next_context_menu_selection', { selection: 'pin' })
     await tabWithId(page, id).click({ button: 'right' })
