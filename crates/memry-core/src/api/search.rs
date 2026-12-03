@@ -35,6 +35,7 @@ use crate::domain::note_stats::{self, MeasuredFile, NoteStatsRow, StoredStats, U
 #[cfg(feature = "markdown")]
 use crate::domain::notes::journal_day;
 use crate::domain::search::{self, LinkChanges, SearchFilter, SearchHit};
+use crate::domain::task_filter::locale_compare;
 use crate::domain::unlinked_mentions::{self, UnlinkedMention};
 use crate::domain::wiki_target;
 use crate::storage::{Db, open_index};
@@ -402,9 +403,7 @@ impl Search {
                         .then_with(|| a.0.source_id.cmp(&b.0.source_id))
                 }),
                 BacklinkOrder::Title => out.sort_by(|a, b| {
-                    a.0.source_title
-                        .to_lowercase()
-                        .cmp(&b.0.source_title.to_lowercase())
+                    locale_compare(&a.0.source_title, &b.0.source_title)
                         .then_with(|| a.0.source_id.cmp(&b.0.source_id))
                 }),
             }
