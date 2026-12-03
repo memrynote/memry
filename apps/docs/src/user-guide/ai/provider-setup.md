@@ -47,8 +47,8 @@ Best when you want privacy, no metering, and don't mind running an extra backgro
 
 ### Notes
 
-- Keys are stored locally in the vault's settings database, which is not encrypted. The desktop
-  app built on Tauri keeps them in your operating system's keychain on this device instead.
+- Keys are stored in your operating system's keychain on this device, never in the vault's files
+  or its settings database. See [Where Keys Live](#where-keys-live).
 - Keys are never sent to the memrynote sync server.
 - Each AI call hits OpenAI directly from your device.
 
@@ -98,7 +98,7 @@ Connect any service that speaks the OpenAI chat completions API, such as OpenRou
 - The model must support tool calling and JSON schema output. The inline menu edits through tool calls, and writing tools ask for structured answers. On OpenRouter, check the model's supported parameters for `tools` and `structured_outputs`.
 - Errors name the endpoint's host, for example "Your openrouter.ai API key was rejected".
 - Same key-storage and privacy properties as OpenAI. Requests go from your device to the endpoint you entered.
-- **Test Connection** starts the local bridge but does not call the endpoint. A wrong key shows up on the first AI request.
+- **Test Connection** asks the endpoint for its model list (`<Base URL>/models`) with your key, so a wrong URL or key fails the test. An endpoint that does not serve `/models` fails the test even when its chat requests work.
 
 ## Test Connection
 
@@ -114,7 +114,7 @@ A status indicator (green / yellow / red) shows the most recent test result.
 
 You can change provider at any time. Memory of past prompts is local — switching doesn't carry conversation state.
 
-memrynote keeps one local inline-AI bridge running for the active provider settings. Re-opening the editor or another window reuses that bridge when settings are unchanged; changing provider, model, base URL, or API key restarts it with the new configuration. Open notes pick up the change, including turning inline AI on, without restarting the app.
+memrynote runs no background AI server. Each inline AI request goes from the editor to the app's native process, which reads the current settings, adds your key, and sends the request to the provider. A change to provider, model, base URL, or API key applies to the next request. Open notes pick up the change, including turning inline AI on, without restarting the app.
 
 ## Where Keys Live
 
