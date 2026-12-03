@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { InboxListSection, InboxListItem, TypeIcon } from './inbox-list'
+import { InboxListSection, InboxListItem, ItemThumbnail, TypeIcon } from './inbox-list'
 import { getInboxItemPreview } from './inbox-list-utils'
 import type { InboxItemListItem, InboxItemType } from '@/types'
 
@@ -638,5 +638,23 @@ describe('getInboxItemPreview', () => {
   it('returns null when there is no preview text', () => {
     const item = createInboxItem('note', { content: null, excerpt: undefined })
     expect(getInboxItemPreview(item)).toBeNull()
+  })
+})
+
+describe('ItemThumbnail', () => {
+  it('loads a vault thumbnail through the https form on Windows, where WebView2 cannot load the scheme', () => {
+    document.documentElement.setAttribute('data-platform', 'win32')
+    try {
+      const item = createInboxItem('image', {
+        thumbnailUrl: 'memry-file://local/C:/vault/attachments/inbox/i1/pic.png'
+      })
+      const { container } = render(<ItemThumbnail item={item} />)
+
+      expect(container.querySelector('img')?.getAttribute('src')).toBe(
+        'https://memry-file.localhost/local/C:/vault/attachments/inbox/i1/pic.png'
+      )
+    } finally {
+      document.documentElement.removeAttribute('data-platform')
+    }
   })
 })

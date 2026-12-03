@@ -181,7 +181,7 @@ fn device_local_and_refused_inbox_writes_send_no_calendar_change() {
 /// A Google runner polling the fixture's vault, past its first pass, with an account connected
 /// here, the primary calendar as the write target and Google unreachable (each request is
 /// refused at once): the push queue shows what it sent.
-fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
+pub(crate) fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
     let unreachable = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -242,7 +242,7 @@ fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
     runner
 }
 
-fn until(mut done: impl FnMut() -> bool) {
+pub(crate) fn until(mut done: impl FnMut() -> bool) {
     for _ in 0..400 {
         if done() {
             return;
