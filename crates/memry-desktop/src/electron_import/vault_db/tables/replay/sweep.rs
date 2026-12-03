@@ -181,18 +181,6 @@ pub(super) fn plan_dirty(
         } else {
             RecordOp::Upsert
         };
-        let Some(device_id) = device_id else {
-            // A row with no clock is never pushed without one, and minting one needs a device.
-            if stored.is_none() {
-                return Err(ImportError::ClockWithoutDevice);
-            }
-            // A never-synced create at the stored clock: the core push rebinds `_offline` under
-            // its own device (`seal.rs` `wire_clock`). It skips Electron's extra tick, which
-            // orders nothing, as the server holds no version of an id never synced.
-            plan.queued
-                .push(queued(dirty.item_type, id, op, None, now_ms));
-            return Ok(());
-        };
         // Read from the source, never the staged payload: the checks plan the replay again over
         // the records this plan already minted.
         let field_clocks = parse_clock(text(row, "field_clocks")?.as_deref(), dirty.table, rowid)?
@@ -201,10 +189,37 @@ pub(super) fn plan_dirty(
                     .map_err(|_| malformed(dirty.table, rowid, "field_clocks are no clocks"))
             })
             .transpose()?;
-        let offline = |clock: &VectorClock| clock::get_tick(clock, OFFLINE_CLOCK_DEVICE_ID) > 0;
+        // `payloadCarriesOfflineClock` (`offline-clock.ts:127-138`): the key, at any tick.
+        let names_offline = |clock: &VectorClock| clock.contains_key(OFFLINE_CLOCK_DEVICE_ID);
+        let offline_fields = !dirty.fields.is_empty()
+            && field_clocks
+                .iter()
+                .flat_map(BTreeMap::values)
+                .any(names_offline);
+        let Some(device_id) = device_id else {
+            // A row with no clock is never pushed without one, and minting one needs a device.
+            if stored.is_none() {
+                return Err(ImportError::ClockWithoutDevice);
+            }
+            // A never-synced create at the stored clock: the core push rebinds `_offline` in the
+            // record clock under its own device (`seal.rs` `wire_clock`). It skips Electron's
+            // extra tick, which orders nothing, as the server holds no version of an id never
+            // synced. The field clocks lose their `_offline` entries here, as no push does.
+            let minted = match (offline_fields, field_clocks) {
+                (true, Some(clocks)) => Some(without_offline_fields(
+                    writer,
+                    dirty.item_type,
+                    &id,
+                    clocks,
+                )?),
+                _ => None,
+            };
+            plan.queued
+                .push(queued(dirty.item_type, id, op, minted, now_ms));
+            return Ok(());
+        };
         let rebind = !dirty.fields.is_empty()
-            && (stored.as_ref().is_some_and(offline)
-                || field_clocks.iter().flat_map(BTreeMap::values).any(offline));
+            && (stored.as_ref().is_some_and(names_offline) || offline_fields);
         let unclocked = stored.is_none();
         let mint = Mint {
             // `recoverPendingChange` rebinds `_offline` ticks, then `applyLocalChange` ticks.
@@ -246,8 +261,34 @@ fn check_4(item_type: &str, what: impl std::fmt::Display) -> ImportError {
     }
 }
 
+/// The staged payload with each of the row's field clocks less its `_offline` entry, for a vault
+/// with no sync device. Electron never pushes them: its push holds back a payload naming
+/// `_offline` (`push-coordinator.ts:341,350`) until device registration rebinds the ticks onto
+/// the new device (`offline-queue-rebind.ts:82-89`, `rebindOfflinePayloadClocks`). The import has
+/// no device to rebind onto, and a vault that never had one has no other replica, so the ticks
+/// order nothing; a real device's entries stay.
+fn without_offline_fields(
+    writer: &ImportWriter,
+    item_type: &str,
+    id: &str,
+    mut clocks: BTreeMap<String, VectorClock>,
+) -> Result<String, ImportError> {
+    let stored = writer.record_payload(item_type, id)?.unwrap_or_default();
+    let mut payload: Map<String, Value> = match serde_json::from_str(&stored) {
+        Ok(Value::Object(payload)) => payload,
+        _ => return Err(check_4(item_type, "a staged record is no JSON object")),
+    };
+    for clock in clocks.values_mut() {
+        clock.remove(OFFLINE_CLOCK_DEVICE_ID);
+    }
+    payload.insert("fieldClocks".to_owned(), json!(clocks));
+    Ok(js_json::stringify(&Value::Object(payload)))
+}
+
 /// The row's field clocks (each rebound), or every field seeded from `base` where the row has
-/// none (`initAllFieldClocks`), each field of `fields` ticked when `tick`.
+/// none (`initAllFieldClocks`), each field of `fields` ticked when `tick`. A `{_offline: 0}`
+/// entry, which a rebind leaves (`offline-clock.ts:51-59`), is removed as the core push removes
+/// it from the record clock (`seal.rs` `wire_clock`).
 fn field_clocks(mint: &Mint, device_id: &str) -> BTreeMap<String, VectorClock> {
     let mut clocks: BTreeMap<String, VectorClock> = match &mint.field_clocks {
         None => init_all_field_clocks(&mint.base, mint.fields),
@@ -262,6 +303,9 @@ fn field_clocks(mint: &Mint, device_id: &str) -> BTreeMap<String, VectorClock> {
             let ticked = clock::increment(&clocks.remove(*field).unwrap_or_default(), device_id);
             clocks.insert((*field).to_owned(), ticked);
         }
+    }
+    for clock in clocks.values_mut() {
+        clock.remove(OFFLINE_CLOCK_DEVICE_ID);
     }
     clocks
 }

@@ -11,7 +11,7 @@ use crate::storage::nested_tx;
 use crate::storage::repositories::StoredPayload;
 use crate::storage::repositories::projectors::{self, ItemContext};
 use crate::storage::repositories::sync_items::PAYLOAD_STATE_FULL;
-use crate::sync::clock::VectorClock;
+use crate::sync::clock::{OFFLINE_CLOCK_DEVICE_ID, VectorClock};
 use crate::sync::outbox::{self, Change, RecordOp};
 
 /// One `sync_tombstone_clocks` row: the highest delete clock Electron saw for the id.
@@ -33,8 +33,9 @@ pub struct ImportQueued {
     /// was queued. It replaces a staged row the delete supersedes (a soft-deleted tag category).
     pub tombstone: Option<ImportDeleted>,
     /// For a create or upsert that minted the record's first clock (Electron's seed of unclocked
-    /// rows, a never-synced row's create): the live record's payload carrying that clock, written
-    /// over the staged one before the row is queued. Its `clock` fills the `clock` column.
+    /// rows, a never-synced row's create) or rebound or cleared its `_offline` ticks: the live
+    /// record's payload carrying those clocks, written over the staged one before the row is
+    /// queued. Its `clock` and `fieldClocks` fill their columns.
     pub minted: Option<String>,
     pub enqueued_at: i64,
 }
@@ -154,10 +155,12 @@ impl ImportWriter {
 }
 
 /// Writes the minted payload over the live record, its clock and field clocks into their
-/// columns, and projects it again, so the typed tables carry the clock too. A minted record is a local create:
-/// it projects at its enqueue time, as a never-synced import record projects at the import time.
-/// A payload the type's reader refuses, or no live record, fails the call: a create is never
-/// queued for a record the core push would retire.
+/// columns, and projects it again, so the typed tables carry the clock too. A minted record is a
+/// local create: it projects at its enqueue time, as a never-synced import record projects at the
+/// import time. A payload the type's reader refuses, or no live record, fails the call: a create
+/// is never queued for a record the core push would retire. So does a field clock naming
+/// `_offline`: the core push rebinds only the record clock (`seal.rs` `wire_clock`), and Electron
+/// never sends such a payload (`push-coordinator.ts:341`, `payloadCarriesOfflineClock`).
 fn put_minted(tx: &Connection, item: &ImportQueued, payload: &str) -> Result<(), StorageError> {
     let refused = |what: String| StorageError::Failed {
         what: format!("import record {}/{} {what}", item.item_type, item.item_id),
@@ -169,6 +172,19 @@ fn put_minted(tx: &Connection, item: &ImportQueued, payload: &str) -> Result<(),
     let Some(clock) = projectors::clock_text(&view) else {
         return Err(refused("has no minted clock".into()));
     };
+    let offline_field = view
+        .get("fieldClocks")
+        .and_then(|clocks| clocks.as_object())
+        .is_some_and(|clocks| {
+            clocks
+                .values()
+                .any(|clock| clock.get(OFFLINE_CLOCK_DEVICE_ID).is_some())
+        });
+    if offline_field {
+        return Err(refused(
+            "has a field clock naming the offline device".into(),
+        ));
+    }
     let updated = tx
         .execute(
             "UPDATE sync_items SET payload = ?3, clock = ?4, field_clocks = ?5
