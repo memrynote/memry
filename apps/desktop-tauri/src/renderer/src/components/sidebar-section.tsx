@@ -108,25 +108,20 @@ export const SidebarSection = ({
     handleOpenChange(!isExpanded)
   }
 
-  const handleKeyDown = (e: React.KeyboardEvent): void => {
-    switch (e.key) {
-      case 'Enter':
-      case ' ':
-        e.preventDefault()
-        handleToggle()
-        break
-      case 'ArrowRight':
-        if (!isExpanded) {
-          e.preventDefault()
-          handleOpenChange(true)
-        }
-        break
-      case 'ArrowLeft':
-        if (isExpanded) {
-          e.preventDefault()
-          handleOpenChange(false)
-        }
-        break
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>): void => {
+    // The arrows are spatial: the chevron points from the start edge, so the
+    // key toward the inline end opens. In RTL that is ArrowLeft.
+    const rtl = getComputedStyle(e.currentTarget).direction === 'rtl'
+    const [openKey, closeKey] = rtl ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft']
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      handleToggle()
+    } else if (e.key === openKey && !isExpanded) {
+      e.preventDefault()
+      handleOpenChange(true)
+    } else if (e.key === closeKey && isExpanded) {
+      e.preventDefault()
+      handleOpenChange(false)
     }
   }
 
