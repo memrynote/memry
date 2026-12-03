@@ -1,0 +1,218 @@
+// The ledger of e2e ports (Step 43, #3560): apps/desktop-tauri/e2e/PARITY.md has one row per
+// Electron spec under apps/desktop/tests/e2e, keyed by its stem (the file name without .e2e.ts).
+// The Tauri column holds the port's path under apps/desktop-tauri/e2e, `pending`, or `dropped`.
+//
+// No arguments: fails on an Electron spec without a row, a row for a spec that no longer exists, a
+// `pending` row whose same-stem port now exists, a path that does not exist, a port under another
+// stem without a reason, and a `dropped` row without a reason from DROP_REASONS.
+// --write: rewrites PARITY.md. Same-stem ports fill in, new Electron specs get a `pending` row,
+// removed ones lose theirs. Hand-written cells (a pending note, a renamed port, a drop) are kept.
+// --strict (Step 43, before the Electron suite is deleted): also fails on every `pending` row.
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const REPO = fileURLToPath(new URL('../..', import.meta.url))
+const ELECTRON_DIR = 'apps/desktop/tests/e2e'
+const TAURI_DIR = 'apps/desktop-tauri/e2e'
+const PARITY = `${TAURI_DIR}/PARITY.md`
+const SUFFIX = '.e2e.ts'
+const PENDING = 'pending'
+const DROPPED = 'dropped'
+
+// The only reasons a spec may be dropped. A drop's Reason cell starts with the key; `stems`, when
+// set, also limits the key to those specs.
+const DROP_REASONS = {
+  'electron-updater': {
+    text: 'exercises electron-updater, which the Tauri updater replaces'
+  },
+  'pdfjs-worker-chromium': {
+    text: "exercises the pdf.js worker under Electron's Chromium"
+  },
+  'playwright-memry-attach': {
+    text: 'exercises the playwright-memry attach to a running Electron app'
+  },
+  // The Electron CRDT store process (preflight child, probe timeout, in-memory fallback) has no
+  // Tauri counterpart: bodies live in the vault's data.db, and a store that cannot be written
+  // opens read-only (specs/editor/core-readonly-window.e2e.ts).
+  'crdt-store-process': {
+    text: 'exercises the Electron-only CRDT store process',
+    stems: [
+      'crdt-store-late-open',
+      'in-memory-session-edits-survive-store',
+      'restored-tab-in-memory-keeps-note-body'
+    ]
+  }
+}
+
+const stemOf = (file) => basename(file).slice(0, -SUFFIX.length)
+const specFiles = (dir) =>
+  readdirSync(dir, { recursive: true })
+    .filter((file) => file.endsWith(SUFFIX))
+    .map((file) => file.split('\\').join('/'))
+    .toSorted()
+
+// Reads the specs of both apps: the Electron stems, and each Tauri stem with its paths under
+// apps/desktop-tauri/e2e.
+function readSpecs(root) {
+  const electron = specFiles(join(root, ELECTRON_DIR)).map(stemOf).toSorted()
+  const tauri = new Map()
+  for (const file of specFiles(join(root, TAURI_DIR, 'specs'))) {
+    const stem = stemOf(file)
+    tauri.set(stem, [...(tauri.get(stem) ?? []), `specs/${file}`])
+  }
+  return { electron, tauri }
+}
+
+const unquote = (cell) => cell.replace(/^`(.*)`$/, '$1')
+
+// The table rows of PARITY.md as a stem -> { tauri, reason } map. Lines outside the table are
+// the generated header and are not read.
+function parseParity(text) {
+  const rows = new Map()
+  const errors = []
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('|')) continue
+    const cells = line
+      .trim()
+      .slice(1, -1)
+      .split('|')
+      .map((cell) => cell.trim())
+    if (cells[0] === 'Electron spec' || /^:?-+:?$/.test(cells[0])) continue
+    if (cells.length !== 3) {
+      errors.push(`malformed row (want 3 cells): ${line}`)
+      continue
+    }
+    const [stem, tauri, reason] = [unquote(cells[0]), unquote(cells[1]), cells[2]]
+    if (rows.has(stem)) errors.push(`${stem}: more than one row`)
+    else rows.set(stem, { tauri, reason })
+  }
+  return { rows, errors }
+}
+
+// Compares the rows with the specs on disk. `fixable` lists what --write repairs; `errors` lists
+// what needs a hand edit. `rows` is the table --write writes, in Electron stem order.
+function reconcile({ electron, tauri }, parsed, exists, { strict = false } = {}) {
+  const errors = [...parsed.errors]
+  const fixable = []
+  const seen = new Set()
+  const rows = []
+  for (const stem of electron) {
+    if (seen.has(stem)) errors.push(`${stem}: two Electron specs share this stem`)
+    seen.add(stem)
+    const ports = tauri.get(stem) ?? []
+    const port = ports.length === 1 ? ports[0] : undefined
+    const row = parsed.rows.get(stem)
+    if (ports.length > 1 && (!row || row.tauri === PENDING))
+      errors.push(`${stem}: ${ports.join(' and ')} share the stem; name one in the row`)
+    if (!row) {
+      fixable.push(`${stem}: no row`)
+      rows.push({ stem, tauri: port ?? PENDING, reason: '' })
+      continue
+    }
+    rows.push({ stem, ...row })
+    if (row.tauri === PENDING) {
+      if (port) {
+        fixable.push(`${stem}: row says pending, but ${port} exists`)
+        rows[rows.length - 1] = { stem, tauri: port, reason: '' }
+      } else if (strict) {
+        errors.push(`${stem}: pending (--strict)`)
+      }
+    } else if (row.tauri === DROPPED) {
+      const key = row.reason.split(':')[0].trim()
+      const allowed = DROP_REASONS[key]
+      if (!allowed) {
+        errors.push(`${stem}: dropped needs a reason from: ${Object.keys(DROP_REASONS).join(', ')}`)
+      } else if (allowed.stems && !allowed.stems.includes(stem)) {
+        errors.push(`${stem}: ${key} drops only ${allowed.stems.join(', ')}`)
+      }
+      if (ports.length > 0) errors.push(`${stem}: dropped, but ${ports.join(' and ')} exists`)
+    } else if (
+      !row.tauri.startsWith('specs/') ||
+      !row.tauri.endsWith(SUFFIX) ||
+      row.tauri.split('/').includes('..')
+    ) {
+      errors.push(`${stem}: Tauri spec "${row.tauri}" is not specs/**${SUFFIX}, pending or dropped`)
+    } else if (!exists(row.tauri)) {
+      errors.push(`${stem}: ${row.tauri} does not exist`)
+    } else if (stemOf(row.tauri) !== stem && row.reason === '') {
+      errors.push(`${stem}: ${row.tauri} has another stem; say in Reason what it covers`)
+    }
+  }
+  for (const stem of parsed.rows.keys())
+    if (!seen.has(stem)) fixable.push(`${stem}: no Electron spec ${ELECTRON_DIR}/${stem}${SUFFIX}`)
+  return { rows, errors, fixable }
+}
+
+const cell = (tauri) => (tauri === PENDING || tauri === DROPPED ? tauri : `\`${tauri}\``)
+
+function renderParity(rows) {
+  const count = (test) => rows.filter(test).length
+  const same = count((row) => row.tauri.startsWith('specs/') && stemOf(row.tauri) === row.stem)
+  const renamed = count((row) => row.tauri.startsWith('specs/')) - same
+  const dropped = count((row) => row.tauri === DROPPED)
+  const pending = count((row) => row.tauri === PENDING)
+  return [
+    '# Electron e2e parity',
+    '',
+    `One row per Electron spec in \`${ELECTRON_DIR}\`, named by its stem (the file name without`,
+    `\`${SUFFIX}\`). The Tauri spec column holds the port's path under \`${TAURI_DIR}\`, \`pending\`,`,
+    'or `dropped`.',
+    '',
+    '`node scripts/cutover/check-e2e-parity.mjs` checks this file against both suites, and',
+    '`--write` regenerates it: a port with the same stem fills in, a new Electron spec gets a',
+    '`pending` row, and a removed one loses its row. Edit the Tauri spec and Reason cells by hand',
+    'for a pending note, a port under another stem (its path plus what it covers), or a drop.',
+    '`--write` keeps those cells. `--strict` (Step 43) also fails on every `pending` row.',
+    '',
+    'A `dropped` row names one of these reasons first:',
+    '',
+    ...Object.entries(DROP_REASONS).map(
+      ([key, { text, stems }]) =>
+        `- \`${key}\`: ${text}${stems ? ` (${stems.map((stem) => `\`${stem}\``).join(', ')})` : ''}.`
+    ),
+    '',
+    `${rows.length} Electron specs: ${same} ported under the same stem, ${renamed} under another stem, ${dropped} dropped, ${pending} pending.`,
+    '',
+    ...table(rows.map((row) => [`\`${row.stem}\``, cell(row.tauri), row.reason])),
+    ''
+  ].join('\n')
+}
+
+// Pads every column to its widest cell, as oxfmt formats a markdown table, so that --write
+// output passes `pnpm format:check` unchanged.
+function table(body) {
+  const header = ['Electron spec', 'Tauri spec', 'Reason']
+  const widths = header.map((_, i) => Math.max(3, ...[header, ...body].map((row) => row[i].length)))
+  const line = (cells) => `| ${cells.map((text, i) => text.padEnd(widths[i])).join(' | ')} |`
+  return [line(header), line(widths.map((width) => '-'.repeat(width))), ...body.map(line)]
+}
+
+// Runs the check (or --write) on the repo at `root`. Returns the exit code.
+export function run(args, root = REPO, log = console) {
+  const write = args.includes('--write')
+  const path = join(root, PARITY)
+  const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
+  const result = reconcile(
+    readSpecs(root),
+    parseParity(text),
+    (spec) => existsSync(join(root, TAURI_DIR, spec)),
+    { strict: args.includes('--strict') }
+  )
+  const rendered = renderParity(result.rows)
+  if (write) {
+    for (const message of result.fixable) log.log(`e2e parity: fixed ${message}`)
+    if (rendered !== text) writeFileSync(path, rendered)
+  } else {
+    for (const message of result.fixable) log.error(`e2e parity: ${message} (run --write)`)
+    if (result.fixable.length === 0 && result.errors.length === 0 && rendered !== text)
+      log.error(`e2e parity: ${PARITY} is not what --write produces (run --write)`)
+  }
+  for (const message of result.errors) log.error(`e2e parity: ${message}`)
+  const failed = result.errors.length > 0 || (!write && rendered !== text)
+  if (!failed) log.log(`e2e parity: ${result.rows.length} Electron specs, ${PARITY} OK`)
+  return failed ? 1 : 0
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  process.exit(run(process.argv.slice(2)))
