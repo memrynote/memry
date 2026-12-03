@@ -217,7 +217,8 @@ impl NotesService {
 
     /// `fillHeaderStatus` after a set or a merge: a status property the edit left empty on a
     /// note holding tasks takes the status they imply ([`NotesWriter::header_status_fill`]),
-    /// merged into the file, which the record mirrors. `after` is what the note holds without
+    /// written into the file while it is still empty there ([`PropertyEdit::FillEmpty`]), which
+    /// the record mirrors. `after` is what the note holds without
     /// it. Best effort, as Electron's: the user's edit stands when the fill fails, which is
     /// logged.
     fn fill_header_status(
@@ -244,9 +245,10 @@ impl NotesService {
                 return after;
             }
         };
-        let fill = Map::from_iter([(name, Value::String(value))]);
+        // Emptiness is checked again in the note's turn: a pick since the read stays.
+        let fill = PropertyEdit::FillEmpty { name, value };
         // The values the note holds now (`.1`), as the edit answers them.
-        match self.edit_properties(open, note_id, &PropertyEdit::Merge(fill)) {
+        match self.edit_properties(open, note_id, &fill) {
             Ok(edited) => edited.1,
             Err(error) => {
                 tracing::warn!(
