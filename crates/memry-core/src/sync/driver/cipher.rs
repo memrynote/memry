@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use zeroize::Zeroizing;
 
 use crate::api::errors::ApiError;
+use crate::crypto::keys::local_device_id_hex;
 use crate::protocol::account::{AccountCipher, DeviceDirectory, device_directory};
 use crate::protocol::attachments::SignerResolver;
 use crate::protocol::envelope::{EnvelopeError, RecordEnvelope};
@@ -38,20 +39,41 @@ pub(super) struct DirectoryCipher {
     absent_signers: Mutex<HashSet<String>>,
 }
 
-/// The cipher over one fetched directory, that directory, and its signer ids.
+/// The cipher over one fetched directory, that directory, its signer ids,
+/// and the ids its devices' clocks carry.
 struct Current {
     cipher: AccountCipher,
     directory: DeviceDirectory,
     signers: HashSet<String>,
+    /// Each signer under its server id and under `local_device_id_hex` of its
+    /// signing key: this core stamps clocks with the hex id (chapter 01 §1.5,
+    /// `api/auth.rs` `local_device_id`), and clocks already synced carry it.
+    clock_ids: HashSet<String>,
 }
 
 impl Current {
     fn over(vault_key: Vec<u8>, directory: DeviceDirectory) -> Arc<Self> {
-        let signers = directory.device_ids().into_iter().collect();
+        let signers: HashSet<String> = directory.device_ids().into_iter().collect();
+        let mut clock_ids = signers.clone();
+        for id in &signers {
+            let hex = directory
+                .signing_key(id)
+                .map(local_device_id_hex)
+                .transpose();
+            match hex {
+                Ok(hex) => clock_ids.extend(hex),
+                // Fails closed: a marker naming this device's hex id stays
+                // refused as `unknown_device`.
+                Err(error) => {
+                    eprintln!("memry-core: no clock id for signer {id}: {error}");
+                }
+            }
+        }
         Arc::new(Self {
             cipher: AccountCipher::new(vault_key, directory.clone()),
             directory,
             signers,
+            clock_ids,
         })
     }
 }
@@ -194,8 +216,8 @@ impl SignerKeys for DirectoryCipher {
     }
 
     fn known_devices(&self) -> Option<HashSet<String>> {
-        let signers = &self.current().signers;
-        (!signers.is_empty()).then(|| signers.clone())
+        let clock_ids = &self.current().clock_ids;
+        (!clock_ids.is_empty()).then(|| clock_ids.clone())
     }
 }
 
