@@ -42,6 +42,20 @@ impl LoadFailure {
         )
     }
 
+    /// A WebView2 `NavigationCompleted` whose `IsSuccess` is false, or `None` when it is not a
+    /// failed load. WebView2 also reports false when the server answered with an HTTP error
+    /// (4xx/5xx) and shows that response; Electron's `did-fail-load` does not fire then (Chromium
+    /// commits the error body), and neither WKWebView nor WebKitGTK reports one. So only a
+    /// navigation that got no HTTP response (`HttpStatusCode` 0) failed to load.
+    pub fn webview2(web_error_status: i32, http_status_code: i32, url: String) -> Option<Self> {
+        (http_status_code == 0).then(|| Self {
+            domain: WEBVIEW2_DOMAIN.to_owned(),
+            code: i64::from(web_error_status),
+            description: format!("COREWEBVIEW2_WEB_ERROR_STATUS {web_error_status}"),
+            url,
+        })
+    }
+
     /// The error line, in Electron's words (`index.ts:942-944`).
     pub fn log_line(&self) -> String {
         format!(
@@ -92,13 +106,35 @@ mod tests {
             // WEBKIT_NETWORK_ERROR_FAILED, and a refused connection from GIO.
             ("WebKitNetworkError", 399),
             ("g-io-error-quark", 39),
-            // CANNOT_CONNECT, and UNKNOWN (an HTTP error page).
+            // CANNOT_CONNECT, and UNKNOWN with no HTTP response.
             (WEBVIEW2_DOMAIN, 12),
             (WEBVIEW2_DOMAIN, 0),
             // A code of the cancel's value in another domain.
             ("WKErrorDomain", 102),
         ] {
             assert!(!failure(domain, code).is_abort(), "{domain} {code}");
+        }
+    }
+
+    #[test]
+    fn a_webview2_navigation_without_an_http_response_failed_to_load() {
+        for status in [12, 0] {
+            let failure = LoadFailure::webview2(status, 0, "http://tauri.localhost/".to_owned())
+                .expect("no HTTP response is a failed load");
+            assert_eq!(failure.domain, WEBVIEW2_DOMAIN);
+            assert_eq!(failure.code, i64::from(status));
+            assert!(!failure.is_abort());
+        }
+    }
+
+    #[test]
+    fn a_webview2_http_error_page_is_not_a_failed_load() {
+        for http_status in [404, 500, 503] {
+            assert_eq!(
+                LoadFailure::webview2(0, http_status, "http://tauri.localhost/".to_owned()),
+                None,
+                "HTTP {http_status}"
+            );
         }
     }
 

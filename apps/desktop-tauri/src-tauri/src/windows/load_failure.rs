@@ -2,7 +2,8 @@
 //! or `Finished` only). Electron reveals the window on `did-fail-load` with the reason logged and
 //! counted (`apps/desktop/src/main/index.ts:938-953`); without this a page that cannot load stays
 //! hidden until the 10 s fallback of `reveal`. Main frame only, per engine:
-//! - WebView2: `NavigationCompleted` with `IsSuccess` false (wry reports it as `Finished` too).
+//! - WebView2: `NavigationCompleted` with `IsSuccess` false and no HTTP response (wry reports it as
+//!   `Finished` too). An HTTP error page is a loaded page, as in Electron ([`LoadFailure::webview2`]).
 //! - WebKitGTK: `load-failed`. The navigation guard's handler runs first and claims the loads of
 //!   pages outside the app (`shell/navigation_guard/linux.rs`), so this one hears the app page's.
 //! - WKWebView: `webView:didFailProvisionalNavigation:withError:` and
@@ -36,10 +37,11 @@ fn load_failed(app: &AppHandle<Wry>, failure: &LoadFailure) {
 
 #[cfg(windows)]
 pub fn install(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) {
-    use memry_desktop::shell::load_failure::WEBVIEW2_DOMAIN;
-    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_ERROR_STATUS;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_WEB_ERROR_STATUS, ICoreWebView2NavigationCompletedEventArgs2,
+    };
     use webview2_com::{NavigationCompletedEventHandler, take_pwstr};
-    use windows_core::{BOOL, PWSTR};
+    use windows_core::{BOOL, Interface, PWSTR};
 
     let app = app.clone();
     let result = window.with_webview(move |webview| {
@@ -63,20 +65,20 @@ pub fn install(app: &AppHandle<Wry>, window: &WebviewWindow<Wry>) {
                 }
                 let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
                 args.WebErrorStatus(&mut status)?;
+                // `HttpStatusCode` came with runtime 1.0.1185; an older runtime counts as no
+                // HTTP response, so an HTTP error page there still reveals early.
+                let mut http_status = 0_i32;
+                if let Ok(args) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
+                    args.HttpStatusCode(&mut http_status)?;
+                }
                 let mut uri = PWSTR::null();
                 let url = match sender {
                     Some(core) if core.Source(&mut uri).is_ok() => take_pwstr(uri),
                     _ => String::new(),
                 };
-                load_failed(
-                    &app,
-                    &LoadFailure {
-                        domain: WEBVIEW2_DOMAIN.to_owned(),
-                        code: i64::from(status.0),
-                        description: format!("COREWEBVIEW2_WEB_ERROR_STATUS {}", status.0),
-                        url,
-                    },
-                );
+                if let Some(failure) = LoadFailure::webview2(status.0, http_status, url) {
+                    load_failed(&app, &failure);
+                }
                 Ok(())
             }));
             let mut token = 0_i64;
