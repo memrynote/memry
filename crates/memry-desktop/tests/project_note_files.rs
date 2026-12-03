@@ -266,20 +266,27 @@ struct Logged {
     failed: Option<u64>,
 }
 
-/// A test's action, run once.
-type Act = Box<dyn FnOnce() + Send>;
+/// A test's action, run once on the first warning `when` picks.
+type Act = (fn(&Logged) -> bool, Box<dyn FnOnce() + Send>);
 
 /// What `project_notes` logged under the subscriber of [`Captured::run`], on every thread that
-/// subscriber reaches; `at_first_warning` runs on the thread of the first warning.
+/// subscriber reaches; the action runs on the thread of the warning it waits for.
 #[derive(Clone, Default)]
 struct Captured {
     lines: Arc<std::sync::Mutex<Vec<Logged>>>,
-    at_first_warning: Arc<std::sync::Mutex<Option<Act>>>,
+    act: Arc<std::sync::Mutex<Option<Act>>>,
 }
 
 impl Captured {
     fn at_first_warning(self, act: impl FnOnce() + Send + 'static) -> Self {
-        *self.at_first_warning.lock().unwrap() = Some(Box::new(act));
+        *self.act.lock().unwrap() = Some((|_| true, Box::new(act)));
+        self
+    }
+
+    fn at_first_retry_warning(self, act: impl FnOnce() + Send + 'static) -> Self {
+        use memry_desktop::tasks::project_notes::RETRY_THREAD;
+        let when = |line: &Logged| line.thread_name.as_deref() == Some(RETRY_THREAD);
+        *self.act.lock().unwrap() = Some((when, Box::new(act)));
         self
     }
 
@@ -308,12 +315,16 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
             ..Logged::default()
         };
         event.record(&mut logged);
-        self.lines.lock().unwrap().push(logged);
-        if *meta.level() == tracing::Level::WARN {
-            let act = self.at_first_warning.lock().unwrap().take();
-            if let Some(act) = act {
-                act();
+        let act = match *meta.level() == tracing::Level::WARN {
+            true => {
+                let mut act = self.act.lock().unwrap();
+                act.take_if(|(when, _)| when(&logged))
             }
+            false => None,
+        };
+        self.lines.lock().unwrap().push(logged);
+        if let Some((_, act)) = act {
+            act();
         }
     }
 }
@@ -425,6 +436,51 @@ fn a_note_file_that_takes_a_later_try_gets_the_renamed_names() {
     let lines = captured.lines();
     assert_eq!(lines.len(), 1, "one warning, no failure: {lines:?}");
     assert_eq!(lines[0].level, Some(tracing::Level::WARN), "{lines:?}");
+}
+
+/// A second rename while the first one's later try waits: the note's file goes from the first
+/// name to the last, never through the middle one, whose write would unlink the note (#6618).
+/// The retry thread is held at its first warning until the second rename answered and the
+/// folder opened.
+#[cfg(unix)]
+#[test]
+fn a_rename_while_an_earlier_rename_waits_for_its_retry_keeps_the_note_linked() {
+    use std::sync::mpsc::channel;
+
+    let rel = "Locked/Plan.md";
+    let f = opened(rel, PLAN);
+    let garden = f.project("Garden");
+    assert!(f.link(&garden).0.success);
+    let folder = f.open.path.join("Locked");
+    let locked = Locked::new(folder.clone());
+
+    let (parked, at_retry) = channel();
+    let (go, release) = channel::<()>();
+    let captured = Captured::default().at_first_retry_warning(move || {
+        parked.send(()).unwrap();
+        release.recv().unwrap();
+    });
+    let rename = |name: &str| {
+        let rename = input(json!({ "id": garden, "name": name }));
+        let (renamed, _) = captured.run(|| f.finish(f.tasks.update_project(rename).unwrap()));
+        assert!(renamed.success, "{renamed:?}");
+    };
+    rename("Orchard");
+    at_retry.recv().unwrap();
+    rename("Grove");
+    drop(locked);
+    go.send(()).unwrap();
+
+    until("a later try wrote the note", || {
+        f.record_names() != Some(json!(["Garden"]))
+    });
+    let text = f.e.read(rel);
+    assert!(
+        text.contains("Grove") && !text.contains("Orchard") && !text.contains("Garden"),
+        "{text}"
+    );
+    assert_eq!(f.record_names(), Some(json!(["Grove"])));
+    assert_eq!(f.links(&garden), 1, "the note keeps its project");
 }
 
 /// A rename whose note file cannot be written: the project write and its events stand, the
