@@ -81,6 +81,7 @@ impl NoteWriteEvents for Events {
             .unwrap()
             .push(settings.journal_folder.clone());
     }
+    fn app_settings_changed(&self, _: &str, _: Vec<String>) {}
     fn checklist_written(&self, _: ImportWriteEvent) {
         *self.checklist.lock().unwrap() += 1;
     }

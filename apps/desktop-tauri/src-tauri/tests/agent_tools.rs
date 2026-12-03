@@ -18,7 +18,9 @@ use memry_desktop::services::image_processing::ImageService;
 use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::tasks::reminder_service::ReminderService;
 use memry_desktop::tasks::service::TasksService;
-use memry_tauri::events::{NoteTagsChangedEvent, TaskCreatedEvent, VaultConfigChangedEvent};
+use memry_tauri::events::{
+    NoteTagsChangedEvent, SettingsChangedEvent, TaskCreatedEvent, VaultConfigChangedEvent,
+};
 use memry_tauri::shell::agent_tools::with_app_tools;
 use serde_json::{Value, json};
 use tauri::test::MockRuntime;
@@ -309,6 +311,49 @@ fn a_write_announces_the_settings_and_the_tasks_it_changed() {
             .iter()
             .any(|task| task["id"] == created[0]["id"])
     });
+}
+
+/// The folder shortcuts that followed the agent's folder move reach every window as a
+/// `keyboard` settings write, as Electron's agent rename broadcasts it (`handles-adapter.ts:367`,
+/// `followFolderRenameInShortcuts`, `writeGroupSettings`).
+#[test]
+fn a_folder_move_announces_the_folder_shortcuts_that_followed_it() {
+    let chat = chat();
+    let open = chat.mocked.session().current().unwrap();
+    let settings = open.vault.app_settings(chat.mocked.store.clone()).unwrap();
+    let conversation = chat.create();
+    write(
+        &chat,
+        &conversation,
+        "vault_create_folder",
+        json!({ "path": "Work/Plans" }),
+    );
+    let binding = json!({ "key": "1", "modifiers": { "meta": true } });
+    let Value::Object(patch) = json!({
+        "folderNoteShortcuts": [{ "folder": "Work/Plans", "binding": binding }]
+    }) else {
+        unreachable!()
+    };
+    settings.set_group("keyboard", patch).unwrap();
+    let settings_heard = heard(&chat, SettingsChangedEvent::NAME);
+
+    write(
+        &chat,
+        &conversation,
+        "vault_rename_folder",
+        json!({ "old_path": "Work", "new_path": "Projects" }),
+    );
+
+    chat.wait("the keyboard settings write", |_| {
+        settings_heard.lock().unwrap().contains(&json!({
+            "key": "keyboard",
+            "fields": ["folderNoteShortcuts"]
+        }))
+    });
+    assert_eq!(
+        settings.get_group("keyboard").unwrap().value["folderNoteShortcuts"],
+        json!([{ "folder": "Projects/Plans", "binding": binding }])
+    );
 }
 
 /// A note write whose checklist lines became tasks asks sync for one push after the call, as

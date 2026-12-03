@@ -60,6 +60,9 @@ pub trait NoteWriteEvents: Send + Sync {
     /// The vault settings changed: a journal folder setting followed a folder move or delete
     /// (`commands/folders.rs` `announce_followed`).
     fn settings_changed(&self, settings: &VaultConfig);
+    /// `settings:changed`: the `fields` of the app settings `group` were written: folder
+    /// shortcuts followed a folder move (`commands/folders.rs` `notes_rename_folder`).
+    fn app_settings_changed(&self, group: &str, fields: Vec<String>);
     /// A task or reminder the body's checklist lines became (`commands/import.rs`).
     fn checklist_written(&self, event: ImportWriteEvent);
     /// The call's checklist task writes are done and landed rows: sync pushes them once.
@@ -112,7 +115,11 @@ pub fn call(
             if !announced {
                 announce_followed(writes, root, &before);
             }
-            moved.map_err(refused)?;
+            if let Some(change) = moved.map_err(refused)? {
+                writes
+                    .events
+                    .app_settings_changed(&change.group, change.fields);
+            }
             Ok(json!({ "path": new }))
         }
         "vault_delete_folder" => {

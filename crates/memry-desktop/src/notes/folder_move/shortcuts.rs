@@ -26,7 +26,7 @@ impl NotesService {
         from: &str,
         to: &str,
     ) -> Option<SettingsChange> {
-        let followed = || -> Result<Option<SettingsChange>, Box<dyn Error>> {
+        let follow = || -> Result<Option<SettingsChange>, Box<dyn Error>> {
             let settings = self.tier.device().app_settings(&open.vault)?;
             let read = settings.get_group(GROUP)?;
             let Some(Value::Array(entries)) = read.value.get(FIELD) else {
@@ -42,7 +42,7 @@ impl NotesService {
             let patch = Map::from_iter([(FIELD.to_owned(), Value::Array(next))]);
             Ok(Some(settings.set_group(GROUP, patch)?))
         };
-        followed().unwrap_or_else(|error| {
+        follow().unwrap_or_else(|error| {
             tracing::error!(
                 scope = SCOPE,
                 "the folder shortcuts did not follow a folder move: {error}"
