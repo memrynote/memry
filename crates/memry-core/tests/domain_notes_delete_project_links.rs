@@ -174,3 +174,43 @@ fn a_deleted_project_that_named_the_note_home_does_not_block_the_delete() {
     })
     .expect("the scenario");
 }
+
+#[test]
+fn a_project_the_home_clear_cannot_edit_does_not_block_the_delete() {
+    let db = open("unreadable");
+    db.call_blocking(|conn| {
+        create_project(conn, "unreadable");
+        create_project(conn, "readable");
+        create_note(conn, "n1");
+        home(conn, "unreadable", "n1");
+        home(conn, "readable", "n1");
+        link(conn, "readable", LinkItemType::Note, "n1");
+        // A payload this build cannot edit, as a newer build's may be.
+        conn.execute(
+            "UPDATE sync_items SET payload = 'not json'
+              WHERE item_type = 'project' AND item_id = 'unreadable'",
+            [],
+        )
+        .expect("corrupt the payload");
+        drain(conn);
+
+        notes::delete(conn, "n1", DEVICE, NOW + 2)?.acknowledge();
+
+        let deleted: bool = conn
+            .query_row(
+                "SELECT deleted_at IS NOT NULL FROM sync_items
+                  WHERE item_type = 'note' AND item_id = 'n1'",
+                [],
+                |row| row.get(0),
+            )
+            .expect("the note row");
+        assert!(deleted, "the note is deleted");
+        assert_eq!(queued(conn, "n1"), ["delete"]);
+        assert!(linked(conn, "readable").is_empty());
+        assert_eq!(home_of(conn, "readable"), None);
+        assert_eq!(queued(conn, "readable"), ["upsert"]);
+        assert!(queued(conn, "unreadable").is_empty());
+        Ok(())
+    })
+    .expect("the scenario");
+}
