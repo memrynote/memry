@@ -10,7 +10,7 @@ use rusqlite::{Connection, params};
 
 use super::TaskStore;
 use crate::api::errors::StorageError;
-use crate::api::tasks_write::{after, now_ms, source_notes};
+use crate::api::tasks_write::{now_ms, source_notes};
 use crate::domain::notes::failed;
 use crate::domain::projects::{
     self, LinkItemType, NameEdit, NewProject, Project, ProjectContents, ProjectEdit, ProjectLink,
@@ -161,8 +161,8 @@ impl TaskStore {
     /// `tasks:project-delete` (`deleteProject`): every live task of the project is deleted
     /// (parents first), then the project is tombstoned and its name leaves each linked markdown
     /// note ([`NoteNames`]). Answers the task deletions with their last payloads, after
-    /// [`after`]'s bookkeeping. A project no vault holds deletes nothing and still succeeds, as
-    /// desktop's does.
+    /// [`TaskStore::bookkeep`]'s bookkeeping. A project no vault holds deletes nothing and still
+    /// succeeds, as desktop's does.
     pub fn delete_project(&self, id: &str) -> Answer<(TaskWrite, Option<NoteNames>)> {
         self.project_write(move |conn, device, now| {
             let Some(targets) = projects::targets(conn, id)? else {
@@ -182,7 +182,7 @@ impl TaskStore {
                     write.removed.push(task);
                 }
             }
-            after(conn, &write, &before, device, now);
+            self.bookkeep(conn, &write, &before, device, now);
             let notes = NoteNames {
                 note_ids: targets.note_ids,
                 edit: NameEdit::Remove(targets.name),

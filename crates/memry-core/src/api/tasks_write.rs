@@ -113,15 +113,16 @@ fn noted<T, E: std::fmt::Display>(
         .ok()
 }
 
-/// Activity rows and note lines for a write that has committed. Answers the steps it
-/// missed, each already logged.
+/// Activity rows, note lines and header statuses for a write that has committed. Answers the
+/// steps it missed, each already logged, and the notes whose header status it refreshed
+/// ([`note_status::refresh`]).
 pub(crate) fn after(
     conn: &Connection,
     write: &TaskWrite,
     before: &HashMap<String, (String, String)>,
     device_id: &str,
     now_ms: i64,
-) -> Vec<String> {
+) -> (Vec<String>, Vec<String>) {
     let mut missed = Vec::new();
     // Only the tasks this write created or edited: every step below looks up one of them, and
     // reading every task would make each write cost the size of the vault.
@@ -226,7 +227,7 @@ pub(crate) fn after(
             noted(&mut missed, "note line check", &prior.task_id, flip);
         }
     }
-    note_status::refresh(conn, write, &current, before, device_id, now_ms);
+    let status_notes = note_status::refresh(conn, write, &current, before, device_id, now_ms);
     for id in &write.deleted {
         let known = before.get(id);
         let row = task_activity::record_deleted(
@@ -242,7 +243,7 @@ pub(crate) fn after(
             noted(&mut missed, "note line removal", id, removal);
         }
     }
-    missed
+    (missed, status_notes)
 }
 
 impl Tasks {

@@ -24,12 +24,15 @@
 //! each property is [`usage`]'s.
 //!
 //! After a set or a merge, a status property the edit left empty on a note holding tasks takes
-//! the status they imply ([`NotesService::fill_header_status`], `fillHeaderStatus`).
+//! the status they imply ([`NotesService::fill_header_status`], `fillHeaderStatus`). After a task
+//! write, each note it reached takes the header status core set in its record
+//! (`task_status`, `syncHeaderStatusForTask`).
 //!
 //! Not here: the journal page's own event for a day (Step 13m) and the lock check (Step 14).
 
 pub mod edit;
 pub mod resolve_refs;
+mod task_status;
 pub mod usage;
 
 use std::cell::RefCell;
@@ -304,10 +307,22 @@ impl NotesService {
         note_id: &str,
         edit: &PropertyEdit,
     ) -> Result<(Vec<String>, Map<String, Value>), NotesError> {
+        self.edit_properties_decided(open, note_id, || Ok(edit.clone()))
+    }
+
+    /// [`Self::edit_properties`] with the edit `decide` makes in the note's turn, once every
+    /// edit queued before it has landed in the file and the record.
+    fn edit_properties_decided(
+        &self,
+        open: &OpenVault,
+        note_id: &str,
+        decide: impl FnOnce() -> Result<PropertyEdit, NotesError>,
+    ) -> Result<(Vec<String>, Map<String, Value>), NotesError> {
         let types = self.definition_types(open);
         let writer = self.tier.device().notes_writer(&open.vault)?;
         let seam = AppEdit::new(&self.tier, open)?;
         self.order.run(note_id, |turn| {
+            let edit = &decide()?;
             // The stored values the file held and holds after the edit, once the text decided.
             let values = RefCell::new(None::<(Map<String, Value>, Map<String, Value>)>);
             let done = seam.run_then(

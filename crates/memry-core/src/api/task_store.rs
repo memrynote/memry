@@ -7,7 +7,10 @@
 //! activity rows, the source note's task line and header status
 //! ([`super::tasks_write::after`]).
 
-use std::sync::Arc;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use rusqlite::Connection;
 
 use crate::api::errors::{AuthError, StorageError};
 use crate::api::tasks::Tasks;
@@ -37,12 +40,46 @@ pub use writes::NewDesktopTask;
 pub struct TaskStore {
     db: Db,
     device_id: String,
+    /// The notes whose header status a write refreshed, until [`Self::take_status_notes`].
+    status_notes: Mutex<BTreeSet<String>>,
 }
 
 impl TaskStore {
     pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
         let Tasks { db, device_id } = Tasks::over(db, store)?;
-        Ok(Self { db, device_id })
+        Ok(Self {
+            db,
+            device_id,
+            status_notes: Mutex::default(),
+        })
+    }
+
+    /// [`after`]'s bookkeeping for a write that committed. The notes whose header status it
+    /// refreshed in their records wait for [`Self::take_status_notes`].
+    fn bookkeep(
+        &self,
+        conn: &Connection,
+        write: &tasks::TaskWrite,
+        before: &HashMap<String, (String, String)>,
+        device_id: &str,
+        now: i64,
+    ) {
+        let (_, notes) = after(conn, write, before, device_id, now);
+        self.status_notes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .extend(notes);
+    }
+
+    /// The notes whose header status the writes since the last call refreshed in their records
+    /// (`syncHeaderStatusForTask`), each once. On desktop a note's file owns its property
+    /// values, so the app carries the status into each one's file.
+    pub fn take_status_notes(&self) -> Vec<String> {
+        let mut notes = self
+            .status_notes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        std::mem::take(&mut *notes).into_iter().collect()
     }
 
     /// Desktop's `updateTask`: every field of `patch` in one transaction
@@ -63,7 +100,7 @@ impl TaskStore {
             let update =
                 tasks::update::apply(conn, &id, &patch, local_now, allow_nested, &device_id, now)?;
             if let Ok(update) = &update {
-                after(conn, &update.write, &before, &device_id, now);
+                self.bookkeep(conn, &update.write, &before, &device_id, now);
             }
             Ok(update)
         })
