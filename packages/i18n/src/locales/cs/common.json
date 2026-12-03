@@ -213,8 +213,7 @@
     "now": "teď",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} d",
-    "daysAgoShort": "před {count} d"
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Každý den} few {Každé # dny} other {Každých # dní}}",

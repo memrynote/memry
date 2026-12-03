@@ -213,8 +213,7 @@
     "now": "ngayon",
     "minutesShort": "{count}m",
     "hoursShort": "{count}h",
-    "daysShort": "{count}d",
-    "daysAgoShort": "{count}d ang nakalipas"
+    "daysShort": "{count}d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Araw-araw} other {Tuwing # araw}}",
