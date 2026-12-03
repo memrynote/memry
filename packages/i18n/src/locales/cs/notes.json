@@ -983,6 +983,7 @@
     "zoomOut": "Oddálit",
     "resize": "Přetažením změníte velikost obálky",
     "credit": "Foto: {name}, Unsplash",
+    "creditOtherSource": "Foto: {name}",
     "focusFailed": "Pozici obálky se nepodařilo uložit",
     "picker": {
       "title": "Obálka poznámky",

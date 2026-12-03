@@ -78,7 +78,7 @@ extension KeyWindowSuites {
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(rootView: JournalDayPage(
                 store: vault.store, date: JournalTestVault.today, model: page, isShown: true, open: { _ in },
-                titleCollapsed: .constant(false), fog: .constant(nil)
+                titleCollapsed: .constant(false), fog: JournalFog.Shown()
             ))
             window.makeKeyAndVisible()
             // The page drawn and its first reads done, as when its menu is tapped.

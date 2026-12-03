@@ -983,6 +983,7 @@
     "zoomOut": "Zoom ut",
     "resize": "Dra for å endre størrelsen på omslaget",
     "credit": "Foto av {name} på Unsplash",
+    "creditOtherSource": "Foto av {name}",
     "focusFailed": "Kunne ikke lagre omslagsplasseringen",
     "picker": {
       "title": "Notatomslag",

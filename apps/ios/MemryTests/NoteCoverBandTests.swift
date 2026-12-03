@@ -63,6 +63,22 @@ struct NoteCoverBandTests {
         #expect(cover?.creditUrl == nil)
     }
 
+    /// Desktop's `isUnsplashCreditUrl`: Unsplash is named only for its own
+    /// host or a subdomain, matched on the parsed host.
+    @Test func theCreditNamesUnsplashOnlyForAnUnsplashLink() {
+        func line(_ url: String) -> String? {
+            NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana","creditUrl":"\#(url)"}"#)?.creditLine
+        }
+        #expect(line("https://unsplash.com/@ana") == "Photo by Ana on Unsplash")
+        #expect(line("https://images.UNSPLASH.com/photo-1") == "Photo by Ana on Unsplash")
+        #expect(line("https://commons.wikimedia.org/wiki/File:Owl.jpg") == "Photo by Ana")
+        #expect(line("https://notunsplash.com/@ana") == "Photo by Ana")
+        #expect(line("https://unsplash.com.example.org/@ana") == "Photo by Ana")
+        #expect(line("https://unsplash.com@example.org/@ana") == "Photo by Ana")
+        #expect(line("https://example.org/?ref=unsplash.com") == "Photo by Ana")
+        #expect(NoteCoverValue.of(#"{"ref":"wash:sage","credit":"Ana"}"#)?.creditLine == nil)
+    }
+
     @Test func focusClampsAndRoundsLikeDesktop() {
         #expect(NoteCoverValue.clampFocus(-3) == 0)
         #expect(NoteCoverValue.clampFocus(140) == 100)

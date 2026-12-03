@@ -983,6 +983,7 @@
     "zoomOut": "Thu nhỏ",
     "resize": "Kéo để đổi kích thước ảnh bìa",
     "credit": "Ảnh của {name} trên Unsplash",
+    "creditOtherSource": "Ảnh của {name}",
     "focusFailed": "Không thể lưu vị trí ảnh bìa",
     "picker": {
       "title": "Ảnh bìa ghi chú",

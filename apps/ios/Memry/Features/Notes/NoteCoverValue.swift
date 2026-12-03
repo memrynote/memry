@@ -80,6 +80,14 @@ struct NoteCoverValue: Equatable, Sendable {
     let credit: String?
     let creditUrl: URL?
 
+    /// The credit as the band shows it: Unsplash is named only when the link
+    /// is on unsplash.com or a subdomain, desktop's `isUnsplashCreditUrl`.
+    var creditLine: String? {
+        guard let credit, let host = creditUrl?.host(percentEncoded: false)?.lowercased() else { return nil }
+        let unsplash = host == "unsplash.com" || host.hasSuffix(".unsplash.com")
+        return unsplash ? "Photo by \(credit) on Unsplash" : "Photo by \(credit)"
+    }
+
     /// The centre, desktop's `DEFAULT_COVER_FOCUS`.
     static let defaultFocus = 50
 
