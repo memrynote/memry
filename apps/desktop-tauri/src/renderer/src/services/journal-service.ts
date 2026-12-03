@@ -16,6 +16,7 @@ import { commands, events, type JournalEntryView, type Value } from '../../../ge
 import { getI18n } from 'react-i18next'
 import { commandErrorCode } from '../lib/ipc-error'
 import { askPermanentDelete } from '../lib/permanent-delete-question'
+import { getTodayString } from '../lib/journal-utils'
 import { subscribeToEvent } from './tauri-event'
 
 /** A day's entry as Rust sends it, with `properties` left out when the file has none. */
@@ -226,10 +227,10 @@ export function onJournalEventsDropped(callback: () => void, onListening?: () =>
 // ============================================================================
 
 /**
- * Get today's date in YYYY-MM-DD format.
+ * Get today's local calendar date in YYYY-MM-DD format.
  */
 export function getTodayDate(): string {
-  return new Date().toISOString().split('T')[0]
+  return getTodayString()
 }
 
 /**

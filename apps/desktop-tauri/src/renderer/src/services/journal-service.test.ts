@@ -231,4 +231,22 @@ describe('journal-service', () => {
 
     vi.useRealTimers()
   })
+
+  // Vitest workers ignore a runtime `process.env.TZ` assignment, so the clock is set at local
+  // 00:30 and 23:30: east of UTC the first is the previous UTC day, west of UTC the second is
+  // the next UTC day. Either way today is the local calendar day.
+  it.each([
+    [0, 30],
+    [23, 30]
+  ])('uses the local calendar day at %i:%i local time', (hours, minutes) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 4, 12, hours, minutes, 0, 0))
+
+    expect(getTodayDate()).toBe('2026-05-12')
+    expect(isToday('2026-05-12')).toBe(true)
+    expect(isPastDate('2026-05-11')).toBe(true)
+    expect(isFutureDate('2026-05-13')).toBe(true)
+
+    vi.useRealTimers()
+  })
 })
