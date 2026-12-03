@@ -24,7 +24,7 @@ struct JournalDayScreen: View {
     @State private var selection: String
     @State private var pages = JournalDayPages()
     @State private var titleCollapsed = false
-    @State private var fog: JournalFogPlacement?
+    @State private var fog = JournalFog.Shown()
     @State private var local = LocalSettings.shared
 
     /// Days kept either side of the shown one (desktop `PREFETCH_DAYS`).
@@ -60,7 +60,7 @@ struct JournalDayScreen: View {
         .background {
             ZStack(alignment: .topLeading) {
                 Tokens.Canvas.background.color
-                if let fog, !reduceTransparency { barFog(fog) }
+                if !reduceTransparency { JournalBarFog(fog: fog) }
             }
             .ignoresSafeArea()
         }
@@ -102,7 +102,7 @@ struct JournalDayScreen: View {
                     isShown: day == selection,
                     open: open,
                     titleCollapsed: $titleCollapsed,
-                    fog: $fog
+                    fog: fog
                 )
                 .tag(day)
                 .task { await pages.build(day, store: store) }
@@ -144,17 +144,6 @@ struct JournalDayScreen: View {
         GlobalSearchToolbarItem()
     }
 
-    /// The shown day's fog, drawn again behind the toolbar where the pager
-    /// clips the page's own copy. Same frame, so the two meet seamlessly.
-    private func barFog(_ fog: JournalFogPlacement) -> some View {
-        GeometryReader { proxy in
-            let origin = proxy.frame(in: .global).origin
-            JournalFog(hour: fog.hour)
-                .frame(width: fog.frame.width, height: fog.frame.height)
-                .offset(x: fog.frame.minX - origin.x, y: fog.frame.minY - origin.y)
-        }
-    }
-
     /// ‹ ›: page to the neighbour, which then becomes the shown day. Counts
     /// from `selection`, which is current even in a stale copy of this view:
     /// the hidden key buttons can keep an action built for an earlier day.
@@ -181,6 +170,29 @@ struct JournalDayScreen: View {
             show(day)
         } else {
             router.path.append(.note(route.id))
+        }
+    }
+}
+
+/// The shown day's fog, drawn again behind the toolbar where the pager clips
+/// the page's own copy. Same frame, so the two meet seamlessly.
+///
+/// Its own view, reading `JournalFog.Shown`, so a move of the page's header
+/// redraws this fog alone. Held as `JournalDayScreen` state, the placement
+/// re-ran that body and its toolbar on every geometry change; the toolbar's
+/// layout moved the header again, and with the Journal tab behind another
+/// one the passes never settled (#6670).
+private struct JournalBarFog: View {
+    let fog: JournalFog.Shown
+
+    var body: some View {
+        if let placement = fog.placement {
+            GeometryReader { proxy in
+                let origin = proxy.frame(in: .global).origin
+                JournalFog(hour: placement.hour)
+                    .frame(width: placement.frame.width, height: placement.frame.height)
+                    .offset(x: placement.frame.minX - origin.x, y: placement.frame.minY - origin.y)
+            }
         }
     }
 }

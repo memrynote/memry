@@ -79,29 +79,20 @@ final class JournalClock {
 /// calendar keys (`YYYY-MM-DD`); arithmetic runs on the Gregorian calendar in
 /// the current zone, so no instant ever decides a day.
 enum JournalDates {
-    static var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
-        return calendar
-    }
+    static var calendar: Calendar { zoned.current().calendar }
 
-    private static func formatter(_ format: String) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = format
-        return formatter
-    }
+    /// The calendar and the key formatter for the current zone, built once
+    /// per zone: journal bodies call these many times per pass (#6670).
+    private static let zoned = Zoned()
 
     /// `YYYY-MM-DD` of an instant in the user's zone.
     static func key(_ date: Date) -> String {
-        formatter("yyyy-MM-dd").string(from: date)
+        zoned.current().formatter.string(from: date)
     }
 
     /// Local midnight of a `YYYY-MM-DD` key, or `nil` for a key that is not a day.
     static func date(_ key: String) -> Date? {
-        guard key.count == 10, let date = formatter("yyyy-MM-dd").date(from: key) else { return nil }
+        guard key.count == 10, let date = zoned.current().formatter.date(from: key) else { return nil }
         return Self.key(date) == key ? date : nil
     }
 
@@ -134,5 +125,31 @@ enum JournalDates {
     /// `YYYY-MM-DD` of the first day of a month.
     static func firstOfMonth(year: Int, month: Int) -> String {
         String(format: "%04d-%02d-01", year, month)
+    }
+}
+
+/// `JournalDates`' Gregorian calendar and `yyyy-MM-dd` formatter, rebuilt
+/// when the device changes time zone. `@unchecked Sendable`: the lock guards
+/// the rebuild, and `DateFormatter` formats and parses from any thread.
+private final class Zoned: @unchecked Sendable {
+    private let lock = NSLock()
+    private var zone: TimeZone?
+    private var built: (calendar: Calendar, formatter: DateFormatter)?
+
+    func current() -> (calendar: Calendar, formatter: DateFormatter) {
+        lock.withLock {
+            let zone = TimeZone.current
+            if let built, self.zone == zone { return built }
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = zone
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.timeZone = zone
+            formatter.dateFormat = "yyyy-MM-dd"
+            self.zone = zone
+            built = (calendar, formatter)
+            return (calendar, formatter)
+        }
     }
 }
