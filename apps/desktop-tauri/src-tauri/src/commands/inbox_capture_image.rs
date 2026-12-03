@@ -13,7 +13,7 @@ use tauri::{AppHandle, Runtime};
 
 use super::blocking;
 use super::error::{CommandError, log_failure};
-use super::inbox::{announce, opened, track};
+use super::inbox::{announce_and_sync, opened, track};
 use crate::binary;
 
 /// The inbox's image worker (`image-processing/bridge.ts`), started at the first capture.
@@ -47,7 +47,7 @@ pub async fn inbox_capture_image<R: Runtime>(
         let response = items.capture_image(meta, &data, inspect);
         track(&app, "image", response.success);
         if let Some(item) = &response.item {
-            announce(&app, &items, &item.id);
+            announce_and_sync(&app, &items, &item.id);
         }
         Ok(response)
     })

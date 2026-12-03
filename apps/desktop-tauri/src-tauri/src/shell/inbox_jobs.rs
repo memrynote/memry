@@ -8,8 +8,9 @@ use memry_desktop::seams::secure_store::DeviceIdentityStore;
 use memry_desktop::services::inbox_jobs::{InboxJobNotice, InboxJobs};
 use memry_desktop::services::web_fetch::WebFetch;
 use memry_desktop::session::Session;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 
+use crate::commands::inbox_crud::calendar_effects;
 use crate::events::{
     InboxLinkPreview, InboxMetadataCompleteEvent, InboxProcessingErrorEvent, InboxUpdatedEvent,
     broadcast,
@@ -69,15 +70,26 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
     app.manage(jobs);
 }
 
-fn send(app: &AppHandle<Wry>, notice: InboxJobNotice) {
+/// A job's notice to the renderer; a write through `syncInboxUpdate` sends its calendar effects
+/// first, as Electron's job does before `emitUpdated` (`jobs.ts:268-269,309-310`).
+pub fn send<R: Runtime>(app: &AppHandle<R>, notice: InboxJobNotice) {
     match notice {
-        InboxJobNotice::Updated { item_id, changes } => broadcast(
-            app,
-            InboxUpdatedEvent {
-                id: item_id,
-                changes: changes.into(),
-            },
-        ),
+        InboxJobNotice::Updated {
+            item_id,
+            changes,
+            calendar,
+        } => {
+            if calendar {
+                calendar_effects(app, std::slice::from_ref(&item_id));
+            }
+            broadcast(
+                app,
+                InboxUpdatedEvent {
+                    id: item_id,
+                    changes: changes.into(),
+                },
+            );
+        }
         InboxJobNotice::MetadataComplete {
             item_id,
             title,

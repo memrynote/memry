@@ -147,7 +147,7 @@ describe('SnoozePicker', () => {
     ).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Select May 11' }))
-    fireEvent.change(screen.getByDisplayValue('09:00'), { target: { value: '10:30' } })
+    fireEvent.change(screen.getByLabelText('convert.time'), { target: { value: '10:30' } })
     await user.click(
       screen.getByRole('button', { name: 'phaseF.componentsSnoozeSnoozePicker.snooze3' })
     )
