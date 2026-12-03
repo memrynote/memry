@@ -163,6 +163,8 @@ mod tags;
 mod tags_pin;
 #[path = "tags_rename.rs"]
 mod tags_rename;
+#[path = "task_header_status.rs"]
+mod task_header_status;
 #[path = "task_push.rs"]
 mod task_push;
 #[path = "task_search.rs"]

@@ -173,6 +173,9 @@ pub fn sync_note(
 /// the only place a deleted task's note is still named. Best effort, like the
 /// activity rows beside it: a task write that landed is not reported as failed
 /// because a status property did not follow.
+///
+/// Answers the notes it reached, each once: on desktop a note's file owns its
+/// property values, so the app carries the status into each one's file.
 pub fn refresh(
     conn: &Connection,
     write: &TaskWrite,
@@ -180,7 +183,7 @@ pub fn refresh(
     before: &HashMap<String, (String, String)>,
     device_id: &str,
     now_ms: i64,
-) {
+) -> Vec<String> {
     let mut reached: Vec<(String, String)> = Vec::new();
     let mut reach = |task_id: &str, note_id: &str| {
         let pair = (note_id.to_owned(), task_id.to_owned());
@@ -217,9 +220,14 @@ pub fn refresh(
             reach(id, note);
         }
     }
+    let mut notes: Vec<String> = Vec::new();
     for (note, task) in reached {
         let _ = sync_note(conn, &note, &task, device_id, now_ms);
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
     }
+    notes
 }
 
 #[cfg(test)]

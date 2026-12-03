@@ -6,8 +6,9 @@
 //! After a landed write [`announce`] sends the events the service lists, in `publisher.ts`'s
 //! order. The status commands send nothing, as Electron's publisher sends nothing for them. Every
 //! landed write, a status one included, asks sync for one push, as Electron's queue does for each
-//! row it enqueues (`runtime.ts:899`). The other task writes live in `task_writes`, the project
-//! commands in `task_projects`.
+//! row it enqueues (`runtime.ts:899`). Then each note whose header status the write moved takes
+//! it into its file ([`follow_header_status`]). The other task writes live in `task_writes`, the
+//! project commands in `task_projects`.
 
 use std::sync::Arc;
 
@@ -24,7 +25,7 @@ use tauri::{AppHandle, Manager, Runtime};
 
 use super::blocking;
 use super::error::CommandError;
-use super::notes::open_vault;
+use super::notes::{open_vault, service};
 use crate::events::{
     NoteTagsChangedEvent, ProjectCreatedEvent, ProjectDeletedEvent, ProjectUpdatedEvent,
     TaskCompletedEvent, TaskCreatedEvent, TaskDeletedEvent, TaskMovedEvent, TaskUpdatedEvent,
@@ -37,7 +38,8 @@ pub(super) fn tasks_service<R: Runtime>(app: &AppHandle<R>) -> Result<TasksServi
     TasksService::open(&open, store).map_err(|error| CommandError::from_core(&error))
 }
 
-/// Runs `work` on the open vault's service off the async runtime.
+/// Runs `work` on the open vault's service off the async runtime, then has the notes whose
+/// header status it moved follow ([`follow_header_status`]).
 pub(super) async fn run<R, T, E, F>(
     app: AppHandle<R>,
     command: &'static str,
@@ -51,9 +53,32 @@ where
 {
     blocking(command, move || {
         let tasks = tasks_service(&app)?;
-        work(&tasks, &app).map_err(|error| CommandError::from_core(&error))
+        let answer = work(&tasks, &app).map_err(|error| CommandError::from_core(&error))?;
+        follow_header_status(&app, tasks.take_status_notes());
+        Ok(answer)
     })
     .await
+}
+
+/// After a landed task write, once its events went out: each note whose header status the write
+/// refreshed in its record takes it into its file, off the command's thread, as Electron's
+/// publisher queues `syncHeaderStatusForTask` without waiting for it (`publisher.ts:45`).
+fn follow_header_status<R: Runtime>(app: &AppHandle<R>, note_ids: Vec<String>) {
+    if note_ids.is_empty() {
+        return;
+    }
+    let (notes, open) = match (service(app), open_vault(app)) {
+        (Ok(notes), Ok(open)) => (notes, open),
+        (Err(error), _) | (_, Err(error)) => {
+            tracing::warn!(
+                scope = "tasks",
+                notes = note_ids.len(),
+                "the header status a task write set does not reach the notes' files: {error}"
+            );
+            return;
+        }
+    };
+    tauri::async_runtime::spawn_blocking(move || notes.follow_header_status(&open, &note_ids));
 }
 
 /// The events of one task write, after it committed, in the order the service lists them, then
