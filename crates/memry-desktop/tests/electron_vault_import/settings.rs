@@ -137,8 +137,9 @@ fn local_rows(conn: &Connection) -> Vec<(String, String, i64)> {
 /// Electron's flat `journal.show*`/`allYearsView`, `tabs.*` and `noteEditor.toolbarMode` rows
 /// become one `local_settings` row per core group, values as Electron's reader reads them
 /// (`readScalarGroup`), each source row counted written; every other row stays as it was
-/// (the template key goes to the synced record, `journal_templates.rs`), a stray row under a
-/// group's name keeps its other fields, and a second run stages the same rows.
+/// (the template key goes to the synced record, `journal_templates.rs`), a row under a group's
+/// own name is dropped as Electron's reader never reads it, and a second run stages the same
+/// rows.
 #[test]
 fn flat_group_keys_become_one_group_row_each_and_a_rerun_stages_the_same() {
     let vault = Vault::new();
@@ -156,6 +157,8 @@ fn flat_group_keys_become_one_group_row_each_and_a_rerun_stages_the_same() {
         ("noteEditor.toolbarMode", "sticky"),
         ("theme", "dark"),
         ("tabs", r#"{"x":1,"tabCloseButton":"active"}"#),
+        ("journal", r#"{"showSchedule":true}"#),
+        ("noteEditor", "not json"),
     ] {
         seed(&conn, key, value);
     }
@@ -168,10 +171,10 @@ fn flat_group_keys_become_one_group_row_each_and_a_rerun_stages_the_same() {
     let table = &report.tables["data.db/settings"];
     assert_eq!(
         (table.source_count, table.dropped, table.target_count),
-        (12, 0, 12)
+        (14, 3, 11)
     );
-    // The stray `tabs` row: Electron's code never names it.
-    assert_eq!(report.notices.get("unknownSettingsKeys"), Some(&1));
+    assert_eq!(report.dropped.get("unreadSettingsGroupRows"), Some(&3));
+    assert_eq!(report.notices.get("unknownSettingsKeys"), None);
 
     let rows = local_rows(&installed(&vault));
     assert_eq!(rows, first);
@@ -197,7 +200,7 @@ fn flat_group_keys_become_one_group_row_each_and_a_rerun_stages_the_same() {
     );
     assert_eq!(
         value("tabs"),
-        serde_json::json!({"x": 1, "restoreSessionOnStart": true, "tabCloseButton": "sometimes"})
+        serde_json::json!({"restoreSessionOnStart": true, "tabCloseButton": "sometimes"})
     );
     assert_eq!(
         value("noteEditor"),

@@ -87,8 +87,9 @@ pub fn attachment_upload_queue(ctx: &mut TableCtx<'_>) -> Result<TableStats, Imp
             outside += 1;
             continue;
         };
-        // Two spellings of one vault path (through a symlink, another case) are one file; the
-        // core keys a row by (note, path), so the first row in Electron's order stands for both.
+        // Two spellings of the vault folder (through a symlink, another case or normalization)
+        // give one relative path, and so one file; the core keys a row by (note, path), so the
+        // first row in Electron's order stands for both.
         if !seen.insert((row.note_id.clone(), rel.clone())) {
             duplicate += 1;
             continue;
