@@ -13,14 +13,23 @@
 //! | the push pulls the id it cannot build   | push with the by-id pull, pull    |
 //! | the pass pulls the server's copy first  | pull (a rewound feed), push       |
 //! | a delete the server never held          | push: nothing to delete, retired  |
+//! | no pull, a failed pull, an empty answer | push: the delete is held          |
+//! | a pulled copy that decodes corrupt      | push: the delete is held          |
+//! | a peer edits the task meanwhile         | delete wins on every device       |
+//! | a project with a task moved out of it   | the project delete retires        |
 
 use std::path::Path;
 
-use crate::desktop_relay::{Device, NOW, Relay, failed};
+use crate::desktop_relay::{Device, NOW, Relay, by_id_pull, failed, items};
+use crate::http_fakes::response;
 
+use memry_core::api::errors::TransportError;
+use memry_core::domain::projects::{self, NewProject, TaskDisposition};
 use memry_core::domain::tasks::{self, NewTask};
 use memry_core::protocol::envelope::SyncOperation;
+use memry_core::seams::transport::HttpResponse;
 use memry_core::storage::recovery::quarantine_and_rebuild;
+use serde_json::json;
 
 const TASK: &str = "task-1";
 
@@ -88,6 +97,11 @@ async fn repaired_after_a_delete(relay: &Relay, synced: bool) -> Device {
         relay.sync(&a).await;
     }
     delete(&a);
+    repaired(a)
+}
+
+/// `a` after the repair took the task's row and kept its queued delete.
+fn repaired(a: Device) -> Device {
     let a = a.reopen_after(damage_and_salvage);
     assert_eq!(
         a.count("SELECT COUNT(*) FROM sync_items WHERE item_id = 'task-1'"),
@@ -182,5 +196,185 @@ async fn a_delete_the_server_never_held_retires_after_the_repair() {
     assert!(
         !relay.snapshot().contains_key(&task),
         "the server holds no task"
+    );
+}
+
+/// The server's copy is live and the delete is still queued on `a`: what a
+/// held delete leaves for a later pass, rather than nothing.
+fn assert_held(a: &Device, relay: &Relay, sent: &[crate::desktop_relay::Sent], held: usize) {
+    assert_eq!(held, 1, "the delete is held");
+    assert!(
+        sent.iter().all(|item| item.item_id != TASK),
+        "nothing to send for the task yet: {sent:?}"
+    );
+    assert_eq!(
+        a.count("SELECT COUNT(*) FROM outbox WHERE item_id = 'task-1' AND op = 'delete'"),
+        1,
+        "the delete stays queued"
+    );
+    let held = relay.snapshot();
+    assert!(
+        held[&("task".to_owned(), TASK.to_owned())]
+            .deleted_at
+            .is_none(),
+        "the server's copy is untouched"
+    );
+}
+
+/// A wave whose by-id pull answers `answer` from what the server holds.
+async fn held_by(answer: Result<HttpResponse, TransportError>) {
+    let relay = Relay::default();
+    let a = repaired_after_a_delete(&relay, true).await;
+
+    let pull = by_id_pull(&a, relay.snapshot(), answer);
+    let (sent, report) = relay.push_reported(&a, Some(pull)).await;
+
+    assert_held(&a, &relay, &sent, report.held);
+}
+
+/// With no by-id pull wired (the CLI without a device directory) nothing
+/// proves the server holds no copy, so the delete waits.
+#[tokio::test]
+async fn a_delete_whose_row_is_gone_is_held_with_no_pull_wired() {
+    let relay = Relay::default();
+    let a = repaired_after_a_delete(&relay, true).await;
+
+    let (sent, report) = relay.push_reported(&a, None).await;
+
+    assert_held(&a, &relay, &sent, report.held);
+}
+
+#[tokio::test]
+async fn a_delete_whose_row_is_gone_is_held_when_the_pull_fails() {
+    held_by(response(400, "{}")).await;
+}
+
+/// An answer that is not a pull envelope is a server fault (`dropped_pages`),
+/// not the server saying it holds nothing.
+#[tokio::test]
+async fn a_delete_whose_row_is_gone_is_held_when_the_answer_is_not_an_envelope() {
+    held_by(response(200, "{}")).await;
+}
+
+/// The server holds a copy this build cannot read (a newer shape, a signer
+/// not refreshed yet): the item is recorded corrupt, and nothing applied.
+#[tokio::test]
+async fn a_delete_whose_row_is_gone_is_held_when_the_pulled_copy_is_corrupt() {
+    let relay = Relay::default();
+    let a = repaired_after_a_delete(&relay, true).await;
+    let mut unreadable = relay.snapshot();
+    let body = json!({ "items": items(&unreadable) }).to_string();
+    for record in unreadable.values_mut() {
+        record.payload = "not a payload".to_owned();
+    }
+
+    let pull = by_id_pull(&a, unreadable, response(200, &body));
+    let (sent, report) = relay.push_reported(&a, Some(pull)).await;
+
+    assert_held(&a, &relay, &sent, report.held);
+}
+
+/// B edits the task while A's delete waits for its first pass after the
+/// repair. A's pass pulls B's edit and deletes over it with A's tick, so the
+/// delete wins on every device, as §5.8 has a delete win over a concurrent
+/// write.
+#[tokio::test]
+async fn a_peer_edit_while_the_delete_waits_ends_deleted_everywhere() {
+    let relay = Relay::default();
+    let a = Device::bare("a");
+    create(&a);
+    relay.sync(&a).await;
+    let b = Device::bare("b");
+    relay.sync(&b).await;
+    delete(&a);
+    let a = repaired(a);
+
+    b.db()
+        .call_blocking(|conn| {
+            tasks::set_title(conn, TASK, "Ship it", "b", NOW + 2)
+                .map(drop)
+                .map_err(failed)
+        })
+        .expect("b edits");
+    let sent = relay.push(&b).await;
+    assert!(
+        sent.iter()
+            .any(|item| item.item_id == TASK && item.rejected.is_none()),
+        "the server takes b's edit: {sent:?}"
+    );
+
+    relay.sync(&a).await;
+    relay.sync(&b).await;
+
+    assert_deleted_everywhere(&a, &relay);
+    assert_eq!(
+        b.count("SELECT COUNT(*) FROM tasks WHERE id = 'task-1' AND deleted_at IS NULL"),
+        0,
+        "the task is deleted on b"
+    );
+}
+
+/// The user moves the task out of `proj-1` and then deletes `proj-1`; the
+/// repair loses every row. The project's rowless delete retires as it did
+/// before VERIFY-6586.3: had it reached the server, which still holds the
+/// task under `proj-1` (the move is lost with its row), orphan repair would
+/// delete the task the user kept on every device.
+#[tokio::test]
+async fn a_project_delete_whose_row_is_gone_retires_and_its_moved_out_task_stays() {
+    let relay = Relay::default();
+    let a = Device::bare("a");
+    a.db()
+        .call_blocking(|conn| {
+            for id in ["proj-1", "proj-2"] {
+                let project = NewProject {
+                    id: Some(id),
+                    name: id,
+                    description: None,
+                    color: None,
+                    icon: None,
+                    statuses: None,
+                };
+                projects::create(conn, &project, "a", NOW).map_err(failed)?;
+            }
+            Ok(())
+        })
+        .expect("the projects");
+    create(&a);
+    relay.sync(&a).await;
+    a.db()
+        .call_blocking(|conn| {
+            tasks::assign(conn, TASK, "proj-2", "a", NOW + 1).map_err(failed)?;
+            projects::delete(conn, "proj-1", TaskDisposition::Delete, "a", NOW + 2)
+                .map(drop)
+                .map_err(failed)
+        })
+        .expect("move the task out, then delete the project");
+    let a = a.reopen_after(damage_and_salvage);
+    assert_eq!(
+        a.count("SELECT COUNT(*) FROM sync_items WHERE item_id IN ('proj-1', 'task-1')"),
+        0,
+        "the damage took the rows"
+    );
+    assert_eq!(
+        a.count("SELECT COUNT(*) FROM outbox WHERE item_id = 'proj-1' AND op = 'delete'"),
+        1,
+        "the salvage kept the project's queued delete"
+    );
+
+    relay.push_pulling(&a).await;
+    relay.sync(&a).await;
+
+    let held = relay.snapshot();
+    let held_live = |item_type: &str, item_id: &str| {
+        held[&(item_type.to_owned(), item_id.to_owned())]
+            .deleted_at
+            .is_none()
+    };
+    assert!(held_live("project", "proj-1"), "the project delete retired");
+    assert!(held_live("task", TASK), "the server keeps the task");
+    assert_eq!(
+        a.count("SELECT COUNT(*) FROM tasks WHERE id = 'task-1' AND deleted_at IS NULL"),
+        1,
+        "a keeps the task"
     );
 }

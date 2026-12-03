@@ -94,7 +94,7 @@ pub(super) fn apply_record(
     let in_transaction = !conn.is_autocommit();
     let merged = match record.item_type.as_str() {
         tasks::ITEM_TYPE => tasks::apply_remote(conn, record, now_ms, clock_device),
-        projects::ITEM_TYPE => projects::apply_remote(conn, record, now_ms, clock_device),
+        projects::ITEM_TYPE => projects::apply_remote(conn, record, now_ms),
         // §6.3.1, then §6.8.1's union of `attachmentReferences` (note-handler.ts).
         notes::ITEM_TYPE => apply_note(conn, record, now_ms, clock_device),
         settings::SETTINGS_ITEM_TYPE => settings_merge::apply_remote_merged(conn, record, now_ms),

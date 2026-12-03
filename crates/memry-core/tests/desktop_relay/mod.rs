@@ -28,7 +28,7 @@ use memry_core::protocol::types::Declaration;
 use memry_core::storage::Db;
 use memry_core::sync::driver::observer::Observers;
 use memry_core::sync::pull::{PullLoop, PullReport, RecordCipher};
-use memry_core::sync::push::{PendingRecord, PushCoordinator, PushSealer};
+use memry_core::sync::push::{PendingRecord, PushCoordinator, PushReport, PushSealer};
 use serde_json::{Value as Json, json};
 use zeroize::Zeroizing;
 
@@ -396,7 +396,9 @@ impl Relay {
     /// Drains the device's outbox into the relay and returns what it sent,
     /// each item with the server's verdict.
     pub async fn push(&self, device: &Device) -> Vec<Sent> {
-        self.push_with(device, None).await
+        let (sent, report) = self.push_reported(device, None).await;
+        assert_eq!(report.held, 0, "nothing waits in the outbox");
+        sent
     }
 
     /// [`Relay::push`] with the by-id pull the sync driver wires
@@ -404,19 +406,22 @@ impl Relay {
     /// with every record the server holds.
     pub async fn push_pulling(&self, device: &Device) -> Vec<Sent> {
         let records = self.snapshot();
-        let body = json!({ "items": items(&records) }).to_string();
-        let pull = pull_loop(
-            device,
-            FakeTransport::new(vec![response(200, &body)]),
-            records,
-        );
-        self.push_with(device, Some(pull)).await
+        let answer = response(200, &json!({ "items": items(&records) }).to_string());
+        let pull = by_id_pull(device, records, answer);
+        let (sent, report) = self.push_reported(device, Some(pull)).await;
+        assert_eq!(report.held, 0, "nothing waits in the outbox");
+        sent
     }
 
-    async fn push_with(&self, device: &Device, pull: Option<PullLoop>) -> Vec<Sent> {
+    /// The push wave with `pull` as its by-id pull, or none, and its report.
+    pub async fn push_reported(
+        &self,
+        device: &Device,
+        pull: Option<PullLoop>,
+    ) -> (Vec<Sent>, PushReport) {
         let queued: i64 = device.count("SELECT COUNT(*) FROM outbox");
         if queued == 0 {
-            return Vec::new();
+            return (Vec::new(), PushReport::default());
         }
         let sealed = Arc::new(Recording::default());
         let server = Arc::new(PushServer {
@@ -436,7 +441,6 @@ impl Relay {
             None => coordinator,
         };
         let report = coordinator.drain_wave().await.expect("the wave");
-        assert_eq!(report.held, 0, "nothing waits in the outbox");
         let sent = sealed.0.lock().unwrap().clone();
         assert!(
             sent.iter()
@@ -446,8 +450,18 @@ impl Relay {
         for item in sent.iter().filter(|item| item.rejected.is_none()) {
             self.hold(item.clone());
         }
-        sent
+        (sent, report)
     }
+}
+
+/// A by-id pull whose one `POST /sync/pull` gets `answer`, opening each item
+/// to its payload in `records`.
+pub fn by_id_pull(
+    device: &Device,
+    records: Held,
+    answer: Result<HttpResponse, TransportError>,
+) -> PullLoop {
+    pull_loop(device, FakeTransport::new(vec![answer]), records)
 }
 
 /// The pull loop a page or a by-id fetch of `records` runs through.
@@ -468,7 +482,7 @@ fn pull_loop(device: &Device, transport: Arc<FakeTransport>, records: Held) -> P
 
 /// `records` as the items of a `POST /sync/pull` answer: a live record as an
 /// `update`, a deleted one as a `delete` with its `deletedAt` (§5.12).
-fn items(records: &Held) -> Vec<Json> {
+pub fn items(records: &Held) -> Vec<Json> {
     records
         .values()
         .map(|sent| {

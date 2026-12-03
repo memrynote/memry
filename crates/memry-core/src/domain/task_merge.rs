@@ -48,7 +48,6 @@ use serde_json::Value;
 
 use crate::api::errors::StorageError;
 use crate::domain::notes::{self, failed};
-use crate::domain::projects;
 use crate::domain::tasks::{self, Inbound};
 use crate::storage::nested_tx;
 use crate::storage::repositories::schema::Object;
@@ -63,9 +62,6 @@ use crate::sync::hardening::requeue;
 use crate::sync::outbox;
 
 pub(crate) use carried::Carry;
-
-/// The types whose queued delete outlives a lost row ([`keep_queued_delete`]).
-pub(crate) const DELETE_INTENT_TYPES: [&str; 2] = [tasks::ITEM_TYPE, projects::ITEM_TYPE];
 
 /// What §6.3.1's document-level gate decided about one inbound record.
 ///
@@ -299,6 +295,11 @@ pub(crate) fn write_merged_in(
 /// row then pushes a tombstone whose clock is `after` the server's (the push
 /// half is `sync/push/tombstone_intent.rs`). With no clock device there is no
 /// tick to win with, and the remote applies as before.
+///
+/// Only a `task` is kept. A `project` delete kept this way would reach a
+/// server that still holds a task moved out of the project before the repair
+/// lost the move, and orphan repair (`hardening/orphans.rs` `CASCADED`) would
+/// then delete that task on every device (REVIEW-6655).
 fn keep_queued_delete(
     conn: &Connection,
     record: &InboundRecord,
@@ -308,7 +309,8 @@ fn keep_queued_delete(
     let Some(device) = clock_device else {
         return Ok(None);
     };
-    if record.deleted_at.is_some()
+    if record.item_type != tasks::ITEM_TYPE
+        || record.deleted_at.is_some()
         || sync_items::load(conn, &record.item_type, &record.item_id)?.is_some()
         || !delete_queued(conn, record)?
     {
