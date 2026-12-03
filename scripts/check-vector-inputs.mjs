@@ -94,7 +94,14 @@ if (recordTo) {
         failed = true
         continue
       }
-      for (const url of readFileSync(out, 'utf8').split('\n')) {
+      const recorded = readFileSync(out, 'utf8').split('\n')
+      // A recorder that saw no imports would find nothing uncovered and pass.
+      if (!recorded.includes(pathToFileURL(join(repoRoot, generator)).href)) {
+        console.error(`check-vector-inputs: the recorder did not see ${generator} itself load`)
+        failed = true
+        continue
+      }
+      for (const url of recorded) {
         if (!url.startsWith('file:')) continue
         const file = relative(repoRoot, fileURLToPath(url)).split(sep).join('/')
         if (file.startsWith('..') || file.split('/').includes('node_modules')) continue

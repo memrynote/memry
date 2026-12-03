@@ -30,8 +30,8 @@ const cubicLine = (count: number): string => `#${'\t'.repeat(count)}x${'\t'.repe
 
 // Each case is built at a size and at the size that holds 16 times the characters, and timed by growth
 // like `scaling` below: a limit in milliseconds failed these on a loaded runner while the code was right.
-// The larger size is the one each input was cut to when it backtracked. The pipe rows backtracked
-// exponentially, so their smaller size is the one that took seconds and the larger one 16 times it.
+// The larger size is the one each input was cut to when it backtracked. The pipe rows, which backtracked
+// exponentially, are `pipeRows` below.
 const cases: Array<[string, (size: number) => () => unknown, number, number]> = [
   [
     'a delimiter row opens a block',
@@ -41,15 +41,6 @@ const cases: Array<[string, (size: number) => () => unknown, number, number]> = 
     },
     3125,
     50_000
-  ],
-  [
-    'the escaper reads a table row opening a line',
-    (size) => {
-      const runs = [{ type: 'text', text: `a\n${pipes(size)}`, styles: {} }]
-      return () => escapeMarkdownText(runs, 'paragraph')
-    },
-    24,
-    384
   ],
   [
     'the escaper reads a delimiter row',
@@ -202,8 +193,6 @@ const cases: Array<[string, (size: number) => () => unknown, number, number]> = 
         20_000
       ],
       ['BlockNote reads a delimiter row', (size) => `| a |\n${delimiter(size)}`, 1250, 20_000],
-      ['BlockNote reads a table row after a paragraph', (size) => `a\n${pipes(size)}`, 22, 352],
-      ['BlockNote reads a table row after a quote', (size) => `> a\n${pipes(size)}`, 22, 352],
       // A closer search that fails reads to the end for every opener after it.
       ['BlockNote reads a run of unclosed italics', (size) => '*a '.repeat(size), 313, 5000],
       ['BlockNote reads a run of unclosed bold', (size) => '**a '.repeat(size), 313, 5000],
@@ -267,6 +256,75 @@ const unclosedOpeners: Array<[string, (openers: number) => string, number]> = [
   ['instructions', (openers) => `a ${'<?'.repeat(openers)}`, 2500],
   ['declarations', (openers) => `a ${'<!a'.repeat(openers)}`, 1250]
 ]
+
+// A row of pipes made a `.+\|` under `+` try every split of the pipes: a reader that regresses takes about
+// 2^n steps for n pipes, a fraction of a second at 24 and longer than any job at a few hundred, and vitest
+// cannot stop synchronous code. So these rows are read at 12 and 24 pipes, where a regressed reader still
+// returns: twice the pipes cost about twice as much read linearly, 4 times quadratically and about 4096
+// times exponentially.
+const SHORT_PIPES = 12
+const LONG_PIPES = 24
+const pipeRows: Array<[string, (count: number) => () => unknown]> = [
+  [
+    'the escaper reads a table row opening a line',
+    (count) => {
+      const runs = [{ type: 'text', text: `a\n${pipes(count)}`, styles: {} }]
+      return () => escapeMarkdownText(runs, 'paragraph')
+    }
+  ],
+  [
+    'BlockNote reads a table row after a paragraph',
+    (count) => {
+      const text = `a\n${pipes(count)}`
+      return () => markdownToHTML(text)
+    }
+  ],
+  [
+    'BlockNote reads a table row after a quote',
+    (count) => {
+      const text = `> a\n${pipes(count)}`
+      return () => markdownToHTML(text)
+    }
+  ]
+]
+
+/**
+ * Mean milliseconds per call over up to `calls` calls. It stops calling once `budgetMs` is spent, so a
+ * reader that regressed returns after a call or two; the mean, not the budget, decides the test.
+ */
+const perCall = (run: () => unknown, calls: number, budgetMs = Infinity): number => {
+  const start = performance.now()
+  let done = 0
+  let spent = 0
+  while (done < calls && spent < budgetMs) {
+    run()
+    done++
+    spent = performance.now() - start
+  }
+  return spent / done
+}
+
+const median = (values: number[]): number =>
+  values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]
+
+/**
+ * How much longer a call of `long` takes than a call of `short`, for inputs microseconds apart: each sample
+ * calls `short` as often as it takes about 20 ms, then `long` as often, and each side keeps the median of
+ * five samples taken in turn.
+ */
+const repeatedGrowth = (short: () => unknown, long: () => unknown): number => {
+  let calls = 1
+  while (calls < 1_000_000 && perCall(short, calls) * calls < 20) calls *= 2
+  const shortMs: number[] = []
+  const longMs: number[] = []
+  for (let sample = 0; sample < 5; sample++) {
+    const shortCall = perCall(short, calls)
+    shortMs.push(shortCall)
+    // A linear `long` spends about twice the time of `short`; 64 times it is past any passing read.
+    longMs.push(perCall(long, calls, 64 * shortCall * calls))
+  }
+  return median(longMs) / median(shortMs)
+}
 
 /** How much longer `long` takes than `short`: each keeps its fastest of seven runs, taken in turn. */
 const growth = (short: () => unknown, long: () => unknown): number => {
@@ -428,14 +486,21 @@ describe('adversarial markdown input', () => {
     }
   )
 
+  it.each(pipeRows)('%s does not try every split of the pipes', (_name, build) => {
+    expect(repeatedGrowth(build(SHORT_PIPES), build(LONG_PIPES))).toBeLessThan(16)
+  })
+
   it('a long table row ends a paragraph in linear time', () => {
-    // Before the fix the long row never returned, so the short one fails first.
+    // A reader that tries every split of the pipes never returns on the long row, so the short rows of
+    // `pipeRows` come first and fail it in seconds.
+    const short = pipes(SHORT_PIPES)
+    const long = pipes(LONG_PIPES)
     expect(
-      growth(
-        () => endsParagraphBefore(pipes(24)),
-        () => endsParagraphBefore(pipes(384))
+      repeatedGrowth(
+        () => endsParagraphBefore(short),
+        () => endsParagraphBefore(long)
       )
-    ).toBeLessThan(64)
+    ).toBeLessThan(16)
     expect(
       growth(
         () => endsParagraphBefore(pipes(3125)),
