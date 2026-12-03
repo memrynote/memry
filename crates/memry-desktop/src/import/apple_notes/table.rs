@@ -13,6 +13,7 @@
 //!
 //! A cell is an ordinary `Note`, converted by [`super::convert::cell_markdown`].
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
@@ -34,6 +35,21 @@ pub(super) const MAX_TABLE_CELLS: usize = 1_000_000;
 /// The bytes of cell text a table may hold. Many cells may point at one shared content object,
 /// and Electron copied its text into each of them without a bound.
 pub(super) const MAX_TABLE_TEXT_BYTES: usize = 64 * 1024 * 1024;
+
+thread_local! {
+    static STEPS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Wrapper entries scanned and cells converted on this thread so far, for the untrusted-input
+/// complexity tests: the uuid index and the cell cache keep both linear in the payload.
+#[doc(hidden)]
+pub fn steps() -> usize {
+    STEPS.with(Cell::get)
+}
+
+fn step() {
+    STEPS.with(|steps| steps.set(steps.get() + 1));
+}
 
 /// The lists every reference indexes into.
 struct Payload<'m, 'a> {
@@ -68,6 +84,7 @@ impl<'m, 'a> Payload<'m, 'a> {
         let index = object
             .message(13)?
             .messages(3)
+            .inspect(|_| step())
             .find(|entry| self.key(entry.int32(1)) == Some(UUID_INDEX))?
             .message(2)?
             .uint(2)?;
@@ -205,6 +222,7 @@ pub(super) fn decode_table(bytes: &[u8]) -> Result<Option<Vec<Vec<String>>>, Pro
                     let Some(note) = payload.objects[content].message(10) else {
                         continue;
                     };
+                    step();
                     slot.insert(cell_markdown(&DecodedNote::from_note(note)?))
                 }
             };

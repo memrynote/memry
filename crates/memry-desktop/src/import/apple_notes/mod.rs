@@ -48,6 +48,7 @@ use super::{
     FileSpec, ImportContext, ImportError, ImportInput, ImportMessage, ImportPhase, ImportSink,
     ImportText, ImportedNote, Importer, ImporterMeta,
 };
+use crate::attachments::SavedAttachment;
 
 const ROOT: &str = "Apple Notes";
 const TABLE_UTI: &str = "com.apple.notes.table";
@@ -242,6 +243,7 @@ impl<'s> Library<'s> {
                 sink,
                 attachments: &mut attachments,
                 note: &note,
+                saved: Vec::new(),
             };
             if let Err(error) = run.import(&self, body, &mut paths) {
                 ctx.report_failed(&note.title, &error);
@@ -295,6 +297,8 @@ struct NoteRun<'r, 'db> {
     sink: &'r dyn ImportSink,
     attachments: &'r mut rusqlite::Statement<'db>,
     note: &'r NoteData,
+    /// The attachments saved for the note so far.
+    saved: Vec<SavedAttachment>,
 }
 
 impl NoteRun<'_, '_> {
@@ -350,6 +354,46 @@ impl NoteRun<'_, '_> {
         // The id comes first, so attachments are saved under it and the note is written once.
         let note_id = self.sink.new_note_id();
         let account_id = account.and_then(|account| account.identifier.as_deref());
+        let spliced = self
+            .resolve(library, account_id, &note_id, ids)
+            .and_then(|resolved| splice(&markdown, &resolved).map_err(str::to_owned));
+        let body = match spliced {
+            Ok(body) => body,
+            Err(error) => {
+                // The note is not written, so no note would name the files saved for it.
+                if !self.saved.is_empty() {
+                    self.sink.discard_attachments(&note_id, &self.saved);
+                }
+                return Err(error);
+            }
+        };
+
+        self.sink
+            .create_note(ImportedNote {
+                id: Some(note_id),
+                title: note.title.clone(),
+                content: js_trim(&collapse_blank_lines(&body)).to_owned(),
+                folder: Some(mapped.folder),
+                tags: Vec::new(),
+                properties: YamlMap::new(),
+                created: mapped.created,
+                modified: mapped.modified,
+            })
+            .map_err(|error| error.0)?;
+        self.ctx.report_imported();
+        Ok(())
+    }
+
+    /// The replacement text of each inline attachment id, saving the files under `note_id`.
+    /// `Err` when the replacements pass the note's size cap.
+    fn resolve(
+        &mut self,
+        library: &Library<'_>,
+        account_id: Option<&str>,
+        note_id: &str,
+        ids: Vec<String>,
+    ) -> Result<HashMap<String, String>, String> {
+        let note = self.note;
         let (mut seen, mut resolved) = (HashSet::new(), HashMap::new());
         let mut resolved_bytes = 0usize;
         for id in ids {
@@ -375,7 +419,7 @@ impl NoteRun<'_, '_> {
                 resolved.insert(id, String::new());
                 continue;
             }
-            match self.attachment(&library.store.media_base, account_id, &note_id, &id) {
+            match self.attachment(&library.store.media_base, account_id, note_id, &id) {
                 Ok(Some(replacement)) => {
                     // Each id's token stands in the body, so the note holds every replacement.
                     resolved_bytes = resolved_bytes.saturating_add(replacement.len());
@@ -388,22 +432,7 @@ impl NoteRun<'_, '_> {
                 Err(error) => self.skip(&id, &error),
             }
         }
-        let body = splice(&markdown, &resolved)?;
-
-        self.sink
-            .create_note(ImportedNote {
-                id: Some(note_id),
-                title: note.title.clone(),
-                content: js_trim(&collapse_blank_lines(&body)).to_owned(),
-                folder: Some(mapped.folder),
-                tags: Vec::new(),
-                properties: YamlMap::new(),
-                created: mapped.created,
-                modified: mapped.modified,
-            })
-            .map_err(|error| error.0)?;
-        self.ctx.report_imported();
-        Ok(())
+        Ok(resolved)
     }
 
     /// The text that replaces one inline attachment's token: a table, a URL card, an image or a
@@ -479,7 +508,9 @@ impl NoteRun<'_, '_> {
         match self.sink.save_attachment(note_id, &filename, &bytes) {
             Ok(saved) => {
                 self.ctx.report_attachment();
-                Ok(Some(attachment_markdown(&saved)))
+                let markdown = attachment_markdown(&saved);
+                self.saved.push(saved);
+                Ok(Some(markdown))
             }
             Err(error) => {
                 self.skip(&filename, &error.0);

@@ -47,6 +47,9 @@ impl ImportSink for NoteSink {
     fn save_attachment(&self, _: &str, _: &str, _: &[u8]) -> Result<SavedAttachment, SinkError> {
         unreachable!("the test notes hold no attachments")
     }
+    fn discard_attachments(&self, _: &str, _: &[SavedAttachment]) {
+        unreachable!("the test notes hold no attachments")
+    }
     fn create_note(&self, note: ImportedNote) -> Result<(), SinkError> {
         let new = NewNoteFile {
             id: note.id,

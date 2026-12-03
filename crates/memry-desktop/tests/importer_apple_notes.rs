@@ -132,6 +132,19 @@ fn run(
     path: &Path,
     options: Option<Value>,
 ) -> (Result<(), ImportError>, ImportSummary, Vec<Value>) {
+    let (outcome, summary, timeline) = run_recorded(path, options);
+    let notes = timeline
+        .into_iter()
+        .filter(|entry| entry["op"] == "createNote")
+        .collect();
+    (outcome, summary, notes)
+}
+
+/// [`run`] with every write the sink recorded.
+fn run_recorded(
+    path: &Path,
+    options: Option<Value>,
+) -> (Result<(), ImportError>, ImportSummary, Vec<Value>) {
     let timeline: Timeline = Arc::new(Mutex::new(Vec::new()));
     let mut ctx = ImportContext::new("an1", CancellationToken::new(), Box::new(|_| {}));
     let sink = RecordingSink::new(Arc::clone(&timeline));
@@ -143,14 +156,8 @@ fn run(
         }),
     };
     let outcome = AppleNotesImporter.run(&input, &mut ctx, &sink);
-    let notes = timeline
-        .lock()
-        .unwrap()
-        .iter()
-        .filter(|entry| entry["op"] == "createNote")
-        .cloned()
-        .collect();
-    (outcome, ctx.summary(), notes)
+    let recorded = timeline.lock().unwrap().clone();
+    (outcome, ctx.summary(), recorded)
 }
 
 #[test]
@@ -322,6 +329,65 @@ fn a_media_path_that_steps_out_of_the_notes_folder_is_not_read() {
             .contains("apple-notes-attachment:OUT-ATT"),
         "{outside}"
     );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_note_past_the_size_cap_discards_the_attachments_saved_for_it() {
+    // The image is saved, then the URL card's link takes the note past 64 MB: the note is
+    // not written, so the saved image would be a file no note names.
+    let dir = tempfile::tempdir().unwrap();
+    let path = library(dir.path());
+    let db = rusqlite::Connection::open(path.join("NoteStore.sqlite")).unwrap();
+    let url = format!("https://example.com/{}", "a".repeat(32 * 1024 * 1024));
+    db.execute(
+        "INSERT INTO ziccloudsyncingobject (z_pk, z_ent, zidentifier, ztypeuti, zurlstring)
+           VALUES (45, 5, 'HUGE-URL', 'public.url', ?)",
+        [&url],
+    )
+    .unwrap();
+    db.execute_batch(
+        "INSERT INTO ziccloudsyncingobject (z_pk, z_ent, ztitle1, zfolder, zispasswordprotected)
+           VALUES (35, 3, 'Huge', 21, 0);",
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO zicnotedata (znote, zdata) VALUES (35, ?)",
+        [body(
+            "Huge\n\u{fffc}\u{fffc}",
+            &[
+                (5, Vec::new()),
+                (1, attachment("IMG-ATT", "public.png")),
+                (1, attachment("HUGE-URL", "public.url")),
+            ],
+        )],
+    )
+    .unwrap();
+    drop(db);
+
+    let (outcome, summary, recorded) = run_recorded(
+        &path,
+        Some(serde_json::json!({ "folderIds": ["CLIENTS-UUID"] })),
+    );
+    outcome.unwrap();
+    assert_eq!(summary.failed.len(), 1, "{summary:?}");
+    assert_eq!(
+        summary.failed[0].error,
+        "Note is larger than 64 MB with its attachments"
+    );
+    let ops =
+        |op: &str| -> Vec<&Value> { recorded.iter().filter(|entry| entry["op"] == op).collect() };
+    let saved = ops("saveAttachment");
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    let discarded = ops("discardAttachments");
+    assert_eq!(discarded.len(), 1, "{recorded:?}");
+    assert_eq!(discarded[0]["noteId"], saved[0]["noteId"]);
+    assert_eq!(discarded[0]["names"], serde_json::json!(["photo.png"]));
+    let titles: Vec<&Value> = ops("createNote")
+        .iter()
+        .map(|note| &note["title"])
+        .collect();
+    assert_eq!(titles, ["Client"]);
 }
 
 #[test]

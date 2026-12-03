@@ -80,6 +80,10 @@ impl ImportSink for Sink {
         })
     }
 
+    fn discard_attachments(&self, _: &str, _: &[SavedAttachment]) {
+        unreachable!("the Google Keep importer writes every note it saves attachments for")
+    }
+
     fn create_note(&self, note: ImportedNote) -> Result<(), SinkError> {
         self.calls
             .lock()

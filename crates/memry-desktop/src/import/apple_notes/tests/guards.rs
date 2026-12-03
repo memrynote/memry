@@ -17,7 +17,7 @@ use crate::import::apple_notes::proto::{
     self, MAX_DECODE_STEPS, TABLE_TOO_LARGE, TOO_MANY_FIELDS, TOO_MANY_RUNS, decode_note,
 };
 use crate::import::apple_notes::splice::{MAX_NOTE_BYTES, NOTE_TOO_LARGE, TOKEN_START, splice};
-use crate::import::apple_notes::table::decode_table;
+use crate::import::apple_notes::table::{self, decode_table};
 use crate::import::apple_notes::{MAX_INFLATED_BYTES, inflate};
 
 #[test]
@@ -185,8 +185,9 @@ fn a_note_past_the_size_cap_is_refused() {
 }
 
 /// A 1x1 table whose cell dictionary is listed `column_refs` times, each listing the same cell
-/// `cell_refs` times, every cell pointing at one content object of `text`.
-fn shared_table(column_refs: usize, cell_refs: usize, text: &str) -> Vec<u8> {
+/// `cell_refs` times, every cell pointing at one content object of `text`. Each uuid wrapper
+/// holds `padding` other entries before its `UUIDIndex`.
+fn shared_table(column_refs: usize, cell_refs: usize, text: &str, padding: usize) -> Vec<u8> {
     let object_id = |index: u64| int(6, index);
     let element = |key: u64, value: u64| {
         bytes(
@@ -204,7 +205,11 @@ fn shared_table(column_refs: usize, cell_refs: usize, text: &str) -> Vec<u8> {
             &bytes(1, &cat(&[bytes(1, &array), bytes(2, &element(pair, pair))])),
         )
     };
-    let wrapper = |uuid_index: u64| custom_map(1, vec![map_entry(3, int(2, uuid_index))]);
+    let wrapper = |uuid_index: u64| {
+        let mut entries = vec![map_entry(0, int(2, 0)); padding];
+        entries.push(map_entry(3, int(2, uuid_index)));
+        custom_map(1, entries)
+    };
     let content = bytes(
         10,
         &note(text, &[run(text.encode_utf16().count() as u64, &[])]),
@@ -242,19 +247,44 @@ fn shared_table(column_refs: usize, cell_refs: usize, text: &str) -> Vec<u8> {
 #[test]
 fn a_table_that_shares_its_cells_stops_at_the_visit_cap() {
     assert_eq!(
-        decode_table(&shared_table(2, 3, "x")).unwrap(),
+        decode_table(&shared_table(2, 3, "x", 0)).unwrap(),
         Some(vec![vec!["x".to_owned()]])
     );
     // 1,000 columns x 1,001 cells: past the million-visit cap from 10,000 fields.
-    let payload = shared_table(1000, 1001, "x");
+    let payload = shared_table(1000, 1001, "x", 0);
     assert_eq!(decode_table(&payload), Err(TABLE_TOO_LARGE));
 }
 
 #[test]
 fn a_table_that_copies_one_cell_past_the_text_cap_is_refused() {
     // 600,000 visits under the visit cap, each copying 128 bytes: 76.8 MB.
-    let payload = shared_table(600, 1000, &"x".repeat(128));
+    let payload = shared_table(600, 1000, &"x".repeat(128), 0);
     assert_eq!(decode_table(&payload), Err(TABLE_TOO_LARGE));
+}
+
+#[test]
+fn a_wrapper_referenced_many_times_is_scanned_once() {
+    // Two wrappers of 1,001 entries, referenced 116 times: Electron scanned a wrapper for each
+    // reference, 116,116 entries from a 16 KB payload.
+    let payload = shared_table(10, 10, "x", 1000);
+    assert_steps_at_most("uuid index", table::steps, payload.len(), || {
+        assert_eq!(
+            decode_table(&payload).unwrap(),
+            Some(vec![vec!["x".to_owned()]])
+        );
+    });
+}
+
+#[test]
+fn a_content_shared_by_many_cells_is_converted_once() {
+    // 10,000 cells of one content object from a 2 KB payload: Electron converted it for each.
+    let payload = shared_table(100, 100, "x", 0);
+    assert_steps_at_most("cell cache", table::steps, payload.len(), || {
+        assert_eq!(
+            decode_table(&payload).unwrap(),
+            Some(vec![vec!["x".to_owned()]])
+        );
+    });
 }
 
 proptest! {
