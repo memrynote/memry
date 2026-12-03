@@ -154,12 +154,16 @@ jobs:
           # Saves only on feat/tauri-v2, where the schedule runs; a dispatch on another ref restores.
           save-if: ${{ github.ref == 'refs/heads/feat/tauri-v2' }}
 
+      # No AddressSanitizer: memry-core is also a cdylib, and its ASan build
+      # does not link (rust-lld: relocation R_X86_64_PC32 against
+      # __asan_option_detect_stack_use_after_return). The markdown code has no
+      # unsafe; libFuzzer still catches panics, OOMs and timeouts.
       - name: Fuzz, 10 minutes
         working-directory: crates/memry-core
         env:
           RUSTUP_TOOLCHAIN: nightly-2026-10-25
         run: |
-          cargo fuzz run ${{ matrix.target }} -- -max_total_time=600 -len_control=10 2>&1 | tee fuzz.log
+          cargo fuzz run --sanitizer none ${{ matrix.target }} -- -max_total_time=600 -len_control=10 2>&1 | tee fuzz.log
           echo "### cargo-fuzz ${{ matrix.target }}" >> "$GITHUB_STEP_SUMMARY"
           grep -E '^Done ' fuzz.log >> "$GITHUB_STEP_SUMMARY"
 
@@ -241,7 +245,7 @@ jobs:
             echo "Mismatch and crash artifacts:"
             echo "${artifacts:-none uploaded}"
             echo
-            echo "A mismatch goes into the vectors (apps/desktop/scripts/markdown-oracle/cases-parse.ts); a crash replays with \`cargo +nightly-2026-10-25 fuzz run <target> <artifact>\` in crates/memry-core."
+            echo "A mismatch goes into the vectors (apps/desktop/scripts/markdown-oracle/cases-parse.ts); a crash replays with \`cargo +nightly-2026-10-25 fuzz run --sanitizer none <target> <artifact>\` in crates/memry-core."
           } > body.md
           gh label create markdown-fuzz --description "Nightly markdown fuzz failure" --color D93F0B 2>/dev/null || true
           existing=$(gh issue list --label markdown-fuzz --state open --json number --jq '.[0].number // empty')
