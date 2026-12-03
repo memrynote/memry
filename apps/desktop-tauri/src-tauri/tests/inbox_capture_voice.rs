@@ -140,3 +140,25 @@ fn a_refused_voice_capture_writes_nothing() {
     assert!(!f.mocked.vault.join("attachments/inbox").exists());
     assert!(f.heard().is_empty());
 }
+
+/// `storeInboxAttachment`'s size limit, checked on the borrowed body before it is copied, so it
+/// answers before the vault is even asked for: with no vault open the refusal is the same.
+#[test]
+fn an_oversized_recording_is_refused_and_writes_nothing() {
+    let f = with_jobs();
+    let oversize = vec![0u8; 51 * 1024 * 1024];
+    let too_large = json!({
+        "success": false,
+        "item": null,
+        "error": "File too large: 51MB exceeds limit of 50MB"
+    });
+    let meta = json!({ "duration": 1, "format": "wav" });
+    assert_eq!(capture(&f, &oversize, meta.clone()).unwrap(), too_large);
+    assert!(!f.mocked.vault.join("attachments/inbox").exists());
+    assert!(f.heard().is_empty());
+    assert_eq!(f.list(json!({}))["total"], 0);
+
+    f.mocked.session().close();
+    assert_eq!(capture(&f, &oversize, meta).unwrap(), too_large);
+    assert!(!f.mocked.vault.join("attachments/inbox").exists());
+}

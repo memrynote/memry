@@ -571,4 +571,4 @@ pub use suggest::{
     FilingSuggestionView, InboxSuggestionsResponse, SuggestedNoteView, SuggestionDestination,
     TrackSuggestionInput,
 };
-pub use voice::{CaptureVoiceMeta, check_capture_voice};
+pub use voice::{CaptureVoiceMeta, check_capture_voice, check_voice_audio};
