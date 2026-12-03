@@ -33,6 +33,7 @@
 
 mod defaults;
 mod groups;
+mod local;
 mod syncable;
 
 #[cfg(test)]
@@ -59,6 +60,8 @@ use crate::storage::Db;
 use crate::storage::repositories::Change;
 
 use groups::Group;
+pub use local::LocalRead;
+pub(crate) use local::{drop_local_in, local_text_in, put_local_text_in};
 
 /// What a write touched: the group and every field of the patch, in patch
 /// order. A map field appears once, whatever number of entries the patch held.
@@ -110,68 +113,11 @@ pub fn group_defaults(name: &str) -> Option<Value> {
     groups::find(name).map(|group| Value::Object(spec_defaults(group)))
 }
 
-/// A flat local key's stored text on `conn`, for a caller already inside a
-/// write (the review tick's guard).
-pub(crate) fn local_text_in(conn: &Connection, key: &str) -> Result<Option<String>, StorageError> {
-    require_local_key(key)?;
-    conn.query_row(
-        "SELECT value FROM local_settings WHERE key = ?1",
-        params![key],
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(failed)
-}
-
-/// Replaces a flat local key's stored text on `conn` (Electron's `setSetting`).
-pub(crate) fn put_local_text_in(
-    conn: &Connection,
-    key: &str,
-    text: &str,
-    now: i64,
-) -> Result<(), StorageError> {
-    require_local_key(key)?;
-    conn.execute(
-        "INSERT INTO local_settings (key, value, updated_at) VALUES (?1, ?2, ?3)
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-        params![key, text, now],
-    )
-    .map_err(failed)?;
-    Ok(())
-}
-
-/// Deletes a flat local key on `conn` (Electron's `deleteSetting`).
-pub(crate) fn drop_local_in(conn: &Connection, key: &str) -> Result<(), StorageError> {
-    require_local_key(key)?;
-    conn.execute("DELETE FROM local_settings WHERE key = ?1", params![key])
-        .map_err(failed)?;
-    Ok(())
-}
-
-fn require_local_key(key: &str) -> Result<(), StorageError> {
-    if local_key_ok(key) {
-        Ok(())
-    } else {
-        Err(invalid(format!("`{key}` is not a local settings key")))
-    }
-}
-
 /// Whether a group write takes `value` for `group.field`: the check of every write and of the
 /// promotion, for a shell that filters a patch before writing it.
 pub fn value_ok(group: &str, field: &str, value: &Value) -> bool {
     groups::find(group)
         .is_some_and(|spec| validate(group, field, value, spec_defaults(spec).get(field)).is_ok())
-}
-
-/// A flat device-local key (`tagSearches`, `graphViews`): not a group, never synced.
-fn local_key_ok(key: &str) -> bool {
-    let bytes = key.as_bytes();
-    (1..=64).contains(&bytes.len())
-        && bytes[0].is_ascii_alphabetic()
-        && bytes
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
-        && groups::find(key).is_none()
 }
 
 impl AppSettings {
@@ -207,15 +153,8 @@ impl AppSettings {
         let spec = group_of(group)?;
         let (map, corrupt) = self.db.read_blocking(|conn| read_group(conn, spec))?;
         if let Some(bad) = &corrupt {
-            // Only the exact value that failed: a newer write must survive.
-            self.db.call_blocking(|conn| {
-                conn.execute(
-                    "DELETE FROM local_settings WHERE key = ?1 AND value = ?2",
-                    params![spec.name, bad],
-                )
-                .map_err(failed)?;
-                Ok(())
-            })?;
+            self.db
+                .call_blocking(|conn| local::drop_unreadable(conn, spec.name, bad))?;
         }
         Ok(GroupRead {
             value: visible(spec, map),
@@ -363,38 +302,6 @@ impl AppSettings {
                 .collect();
             settings::apply_many(conn, &changes, &device, now, rewrite)?;
             Ok(promote.len())
-        })
-    }
-
-    /// A flat local key's value, `None` when never written. An unparseable row reads as `None`
-    /// and is left on disk.
-    pub fn get_local(&self, key: &str) -> Result<Option<Value>, StorageError> {
-        Ok(self
-            .get_local_text(key)?
-            .and_then(|raw| serde_json::from_str(&raw).ok()))
-    }
-
-    /// Replaces a flat local key's value.
-    pub fn set_local(&self, key: &str, value: &Value) -> Result<SettingsChange, StorageError> {
-        self.set_local_text(key, &value.to_string())
-    }
-
-    /// A flat local key's stored text, `None` when never written. Electron's `getSetting` reads
-    /// its `ai.*` keys this way: `ai.summarizeAgent` holds the bare choice (`codex_cli`), which
-    /// is not JSON.
-    pub fn get_local_text(&self, key: &str) -> Result<Option<String>, StorageError> {
-        let key = key.to_owned();
-        self.db.read_blocking(move |conn| local_text_in(conn, &key))
-    }
-
-    /// Replaces a flat local key's stored text (Electron's `setSetting`).
-    pub fn set_local_text(&self, key: &str, text: &str) -> Result<SettingsChange, StorageError> {
-        let (name, text) = (key.to_owned(), text.to_owned());
-        self.db
-            .call_blocking(move |conn| put_local_text_in(conn, &name, &text, now_ms()))?;
-        Ok(SettingsChange {
-            group: key.to_owned(),
-            fields: Vec::new(),
         })
     }
 

@@ -18,6 +18,8 @@ use memry_desktop::startup_values;
 use memry_desktop::vault::config;
 use serde_json::{Map, Value, json};
 
+use crate::vault_app_move_open::logged;
+
 /// The device key the settings clocks need; the keychain's own rules are tested with the store.
 #[derive(Default)]
 struct MemoryStore(Mutex<HashMap<SecureStoreKey, Vec<u8>>>);
@@ -230,6 +232,37 @@ fn flat_local_keys_and_resets() {
             .value["overrides"],
         json!({})
     );
+}
+
+/// Electron's `tagSearches` reader (settings-handlers.ts:1191-1194): a row that will not parse
+/// reads as absent, is deleted, and is logged once.
+#[test]
+fn an_unparseable_flat_key_is_deleted_and_logged() {
+    let w = world();
+    let vault = w.open("v-corrupt");
+    w.service
+        .set_local_text(Some(&vault), "tagSearches", "[{\"id\"")
+        .expect("seed");
+    let read = || {
+        w.service
+            .get_local(Some(&vault), "tagSearches")
+            .expect("get")
+    };
+    let mut value = Some(json!("unread"));
+    let log = logged(tracing::Level::WARN, || value = read());
+    assert_eq!(value, None);
+    assert!(
+        log.contains("settings_local_corrupted_tagSearches"),
+        "{log}"
+    );
+    assert_eq!(
+        w.service
+            .get_local_text(Some(&vault), "tagSearches")
+            .expect("text"),
+        None,
+        "the row is deleted"
+    );
+    assert_eq!(logged(tracing::Level::WARN, || value = read()), "");
 }
 
 /// The OS credential store, as keyring-core's in-memory mock.

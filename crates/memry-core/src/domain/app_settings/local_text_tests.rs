@@ -24,7 +24,10 @@ fn local_text_reads_and_writes_electrons_bare_rows() {
             .as_deref(),
         Some("codex_cli")
     );
-    assert_eq!(app.get_local("ai.summarizeAgent").expect("read"), None);
+    assert_eq!(
+        app.get_local("ai.summarizeAgent").expect("read").value,
+        None
+    );
 
     app.set_local_text("ai.summarizeAgent", "local_openai_compatible")
         .expect("write");
@@ -41,4 +44,20 @@ fn local_text_reads_and_writes_electrons_bare_rows() {
         .expect("row");
     assert_eq!(stored, "local_openai_compatible");
     assert!(app.set_local_text("bad key", "x").is_err());
+}
+
+/// A flat JSON key that will not parse is deleted and reported once, as desktop's `tagSearches`
+/// reader resets it (settings-handlers.ts:1191-1194).
+#[test]
+fn an_unparseable_flat_key_is_deleted_and_reported_once() {
+    let (app, _dir) = open("local-corrupt");
+    app.set_local_text("tagSearches", "[{\"id\"").expect("seed");
+    let first = app.get_local("tagSearches").expect("read");
+    assert_eq!((first.value, first.corrupt_reset), (None, true));
+    assert_eq!(
+        app.get_local_text("tagSearches").expect("read"),
+        None,
+        "the row is deleted"
+    );
+    assert!(!app.get_local("tagSearches").expect("again").corrupt_reset);
 }

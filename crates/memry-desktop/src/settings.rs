@@ -84,6 +84,16 @@ fn open_group(group: &str) -> Result<(), SettingsError> {
     Ok(())
 }
 
+/// A flat local JSON key's value. The core deletes a row that will not parse; this logs it, as
+/// Electron's `tagSearches` reader does (settings-handlers.ts:1191-1194).
+pub fn read_local(settings: &AppSettings, key: &str) -> Result<Option<Value>, StorageError> {
+    let read = settings.get_local(key)?;
+    if read.corrupt_reset {
+        tracing::warn!(scope = "Settings", error_code = %format!("settings_local_corrupted_{key}"), "settings key `{key}` was unreadable and was reset");
+    }
+    Ok(read.value)
+}
+
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
@@ -231,7 +241,7 @@ impl SettingsService {
         key: &str,
     ) -> Result<Option<Value>, SettingsError> {
         match vault {
-            Some(vault) => Ok(self.settings(vault)?.get_local(key)?),
+            Some(vault) => Ok(read_local(&self.settings(vault)?, key)?),
             None => Ok(None),
         }
     }
