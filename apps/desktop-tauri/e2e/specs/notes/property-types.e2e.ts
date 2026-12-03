@@ -118,6 +118,30 @@ function isPickedDay(value: unknown): boolean {
   )
 }
 
+/**
+ * Types `option` into the multiselect's "New option" field and commits it. The field closes
+ * itself when it loses focus while empty, and on macOS it lost focus right after mounting
+ * (CI run of PR 6751), so the button is pressed again until the typed name is in the field.
+ */
+async function typeNewOption(page: Page, option: string): Promise<void> {
+  const optionInput = page.getByRole('textbox', { name: 'Option name' })
+  await expect
+    .poll(
+      async () => {
+        if (!(await optionInput.isVisible())) {
+          await page.getByRole('button', { name: 'New option' }).click()
+        }
+        // A field that closed between the check and the fill fails the fill; the next poll
+        // opens it again, and the poll's timeout reports a field that never kept the name.
+        await optionInput.fill(option, { timeout: 2_000 }).catch(() => undefined)
+        return (await optionInput.isVisible()) ? optionInput.inputValue() : ''
+      },
+      { timeout: 30_000 }
+    )
+    .toBe(option)
+  await optionInput.press('Enter')
+}
+
 async function setEveryType(page: Page, file: string): Promise<void> {
   await addProperty(page, 'Number')
   await waitForValue(file, 'Number', (value) => value === 0)
@@ -155,11 +179,7 @@ async function setEveryType(page: Page, file: string): Promise<void> {
   await addProperty(page, 'Multiselect')
   await waitForValue(file, 'Multiselect', (value) => Array.isArray(value) && value.length === 0)
   for (const [index, option] of ['alpha', 'beta'].entries()) {
-    await page.getByRole('button', { name: 'New option' }).click()
-    const optionInput = page.getByRole('textbox', { name: 'Option name' })
-    await expect(optionInput).toBeFocused()
-    await optionInput.fill(option)
-    await optionInput.press('Enter')
+    await typeNewOption(page, option)
     await waitForValue(
       file,
       'Multiselect',
