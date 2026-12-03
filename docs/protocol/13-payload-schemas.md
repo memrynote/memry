@@ -518,17 +518,18 @@ the merge. An undo tombstones only the occurrence its own completion created
 **Series end day (#3538).** The core reads `endDate` as an end **day**. An
 occurrence due on or before that day is in the series
 (`crates/memry-core/src/domain/recurrence.rs:97`, `:121`), and a completion
-creates the next occurrence only up to the end day's local midnight
-(`recurrence.rs:145-147`). Both rules hold in every time zone. Desktop reads
+creates the next occurrence until the end of the end day, before the next
+day's local midnight (`recurrence.rs:144-146`; #3517). Completing the 03-10
+occurrence of a series that ends 03-11 at 09:30 on 03-11 creates the 03-11
+occurrence. Both rules hold in every time zone. Desktop runs the completion
+through the end of the end day too
+(`packages/domain-tasks/src/parsing/recurrence.ts:183-187`), but reads
 `endDate` with `new Date`, as UTC midnight of the end day
 (`packages/domain-tasks/src/repeat-completion.ts:28`), and compares local
-instants against it (`packages/domain-tasks/src/parsing/recurrence.ts:132`,
-`:184`). West of UTC, the end day's occurrence falls after UTC midnight, so
-desktop ends the series one occurrence early. East of UTC, a completion made on
-the end day before UTC midnight still creates the next occurrence: in Auckland
-(UTC+13), completing the 03-10 occurrence of a series that ends 03-11 at 09:30
-on 03-11 creates the 03-11 occurrence, and the core creates none. Under UTC the
-two agree. The vectors are
+instants against it (`packages/domain-tasks/src/parsing/recurrence.ts:133`).
+West of UTC, the end day's occurrence falls after UTC midnight, and UTC
+midnight falls on the local day before, so desktop ends the series one
+occurrence early. Under UTC the two agree. The vectors are
 `packages/contracts/test-vectors/task-completion-spawn.json`
 (`packages/contracts/scripts/vectors/task-completion-spawn.ts`, generated under
 `TZ=UTC`; the `end-date-complete-on-end-day` row completes on the end day),

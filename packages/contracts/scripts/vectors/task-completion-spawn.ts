@@ -184,8 +184,8 @@ const CASES: SpawnCase[] = [
     tzSensitive: true
   },
   {
-    // Desktop east of UTC creates the end day's occurrence here (Auckland:
-    // 09:30 on 03-11 is before UTC midnight); the core and UTC create none.
+    // Completed late on the end day: the end day's occurrence is created
+    // (#3517, the series runs through the whole end day).
     name: 'end-date-complete-on-end-day',
     config: dateEnd('2026-03-11'),
     due: '2026-03-10',

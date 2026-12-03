@@ -1401,7 +1401,43 @@
       "completedAt": "2026-03-11T09:30:00",
       "expected": {
         "closedRepeatConfig": null,
-        "next": null
+        "next": {
+          "dueDate": "2026-03-11",
+          "statusId": "p1-todo",
+          "completedCount": 1,
+          "repeatConfig": {
+            "endType": "date",
+            "completedCount": 1,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "frequency": "daily",
+            "interval": 1,
+            "endDate": "2026-03-11"
+          },
+          "sourceNoteId": null,
+          "copied": {
+            "title": "Water the plants",
+            "description": "Front porch",
+            "projectId": "p1",
+            "parentId": null,
+            "priority": 2,
+            "dueTime": "08:00",
+            "durationMinutes": 30,
+            "startDate": null,
+            "repeatFrom": null,
+            "tags": [
+              "home"
+            ],
+            "linkedNoteIds": [
+              "note-1"
+            ],
+            "linkedCanvasIds": [
+              "canvas-1"
+            ],
+            "fields": {
+              "Follow up": "2026-05-14"
+            }
+          }
+        }
       }
     },
     {

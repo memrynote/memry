@@ -11,7 +11,7 @@
 //!
 //! Its own test target: the `tzSensitive` rows also run in child processes of
 //! this binary under `TZ=America/Los_Angeles` and `TZ=Pacific/Auckland`, where
-//! desktop ends a date-bounded series one occurrence early or late. The core
+//! desktop can end a date-bounded series one occurrence early. The core
 //! reads no process time zone, so the end day stays inclusive in both.
 
 mod support;

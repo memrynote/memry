@@ -14,6 +14,7 @@ import {
   addYears,
   endOfMonth,
   isAfter,
+  isBefore,
   startOfDay,
   subDays
 } from './dates.ts'
@@ -180,8 +181,10 @@ export const shouldCreateNextOccurrence = (config: RepeatConfig, now: Date): boo
     return config.completedCount < config.endCount
   }
 
+  // The series runs through the whole end day: completing the previous
+  // occurrence late on the end day still creates the end day's occurrence.
   if (config.endType === 'date' && config.endDate) {
-    return !isAfter(now, config.endDate)
+    return isBefore(now, addDays(startOfDay(config.endDate), 1))
   }
 
   return true
