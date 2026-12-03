@@ -12,7 +12,8 @@ import SwiftUI
 //
 // **Focus.** A touch anywhere in a pane focuses it (`TouchDown`), as a click
 // in a desktop pane activates its group. The focused pane carries an accent
-// line along its top while both show, and takes what the list, search and the
+// line along its top while both show (along its cover's bottom edge when its
+// note has one, `NotesPaneFocusAccent`), and takes what the list, search and the
 // menu bar open.
 //
 // **Width.** Both panes show where the Notes page holds a note and a rail
@@ -33,6 +34,9 @@ struct NotesDetailColumn: View {
     @State private var width: CGFloat = 0
     /// The main pane's width while the divider is dragged.
     @State private var dragged: CGFloat?
+    /// Each pane's cover band, which the focus accent follows (#6682).
+    @State private var mainCover = NotesPaneCover()
+    @State private var sideCover = NotesPaneCover()
 
     var body: some View {
         HStack(spacing: 0) {
@@ -71,6 +75,10 @@ struct NotesDetailColumn: View {
         return min(max(value, least), available - least)
     }
 
+    private func cover(of slot: NotesPaneSlot) -> NotesPaneCover {
+        slot == .main ? mainCover : sideCover
+    }
+
     private func pane(_ slot: NotesPaneSlot) -> some View {
         let focused = router.splitShown && router.focus == slot
         // Every `NavigationStack` in the column pushes onto the column's own
@@ -95,14 +103,7 @@ struct NotesDetailColumn: View {
             }
             .navigationDestination(for: NoteRoute.self) { reader($0, in: slot) }
         }
-        .overlay(alignment: .top) {
-            if focused {
-                Rectangle()
-                    .fill(Tokens.Tint.base.color)
-                    .frame(height: 2)
-                    .accessibilityHidden(true)
-            }
-        }
+        .notesPaneFocusAccent(focused, cover: cover(of: slot))
         .gesture(TouchDown { _ in router.activate(slot) })
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(focused ? .isSelected : [])
@@ -158,6 +159,7 @@ struct NotesDetailColumn: View {
         )
         .environment(\.noteInspectorFits, inspectorFits)
         .environment(\.notesPane, NotesPaneContext(router: router, slot: slot))
+        .environment(\.notesPaneCover, cover(of: slot))
     }
 }
 

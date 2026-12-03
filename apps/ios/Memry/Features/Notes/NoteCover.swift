@@ -58,6 +58,7 @@ struct NoteCoverSection: View {
                 reachability: reachability,
                 topBleed: topBleed
             )
+            .reportsPaneCoverBottom(noteId: noteId)
             .overlay(alignment: .bottomLeading) { credit(for: cover) }
             .padding(.horizontal, -bleed)
             .padding(.top, -topBleed)
