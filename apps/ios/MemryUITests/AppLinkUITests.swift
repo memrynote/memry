@@ -221,10 +221,20 @@ final class AppLinkUITests: XCTestCase {
         _ = app.staticTexts["Opening this day"].firstMatch.waitForNonExistence(timeout: 8)
         // As in the report: the day scrolled past its header (the inline
         // title shows), the app in the background, then the widget's link.
-        element("journal.day.page.\(today())").swipeUp()
-        sleep(2)
+        // A short or empty day bounces back and never collapses its title,
+        // which is the hang's precondition: skip then, a pass proves nothing.
+        let page = element("journal.day.page.\(today())")
+        let collapsedTitle = app.navigationBars.staticTexts[inlineTitle(today())].firstMatch
+        for _ in 0..<3 where !collapsedTitle.exists {
+            page.swipeUp()
+            _ = collapsedTitle.waitForExistence(timeout: 3)
+        }
+        try XCTSkipUnless(
+            collapsedTitle.exists,
+            "Today's journal page is too short to scroll past its header; add content and rerun."
+        )
         XCUIDevice.shared.press(.home)
-        sleep(2)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "the app did not go to the background")
 
         openLink("memry://note/\(noteId)")
         XCTAssertTrue(element("note.read").waitForExistence(timeout: 15), "note link did not open")
@@ -284,15 +294,8 @@ private extension AppLinkUITests {
     /// the widget snapshot the app wrote (`<group>/widgets/notes.json`).
     func noteToOpen() throws -> (id: String, title: String) {
         if let id = env("MEMRY_UI_NOTE_ID"), let title = env("MEMRY_UI_NOTE_TITLE") { return (id, title) }
-        let home = NSHomeDirectory()
-        let range = try XCTUnwrap(home.range(of: "/data/Containers/"), "not on a simulator")
-        let groups = URL(fileURLWithPath: String(home[..<range.lowerBound]) + "/data/Containers/Shared/AppGroup")
-        let folders = (try? FileManager.default.contentsOfDirectory(at: groups, includingPropertiesForKeys: nil)) ?? []
-        let group = try XCTUnwrap(folders.first { folder in
-            let meta = folder.appendingPathComponent(".com.apple.mobile_container_manager.metadata.plist")
-            return NSDictionary(contentsOf: meta)?["MCMMetadataIdentifier"] as? String == "group.com.memrynote.app"
-        }, "no app group container")
-        let data = try Data(contentsOf: group.appendingPathComponent("widgets/notes.json"))
+        let group = try appGroupWidgets()
+        let data = try Data(contentsOf: group.appendingPathComponent("notes.json"))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let notes = try XCTUnwrap(object["notes"] as? [String: [String: Any]], "the widget snapshot lists no notes")
         let note = try XCTUnwrap(
@@ -308,6 +311,17 @@ private extension AppLinkUITests {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: Date())
+    }
+
+    /// The collapsed navigation title, "Thu, Sep 24" (`JournalCopy.inlineTitle`).
+    func inlineTitle(_ date: String) -> String {
+        let parse = DateFormatter()
+        parse.locale = Locale(identifier: "en_US_POSIX")
+        parse.dateFormat = "yyyy-MM-dd"
+        let show = DateFormatter()
+        show.locale = Locale(identifier: "en_US_POSIX")
+        show.dateFormat = "EEE, MMM d"
+        return show.string(from: parse.date(from: date) ?? Date())
     }
 
     func element(_ identifier: String) -> XCUIElement {
