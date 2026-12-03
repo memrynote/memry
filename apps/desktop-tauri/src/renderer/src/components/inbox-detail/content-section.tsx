@@ -491,6 +491,44 @@ const VoicePreview = ({
     [displayDuration]
   )
 
+  // WAI-ARIA slider keys: arrows step 5 s, Page keys 15 s, Home/End jump to the ends.
+  const handleWaveformKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const audio = audioRef.current
+      if (!audio || !displayDuration) return
+      let target: number
+      switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowUp':
+          target = audio.currentTime + 5
+          break
+        case 'ArrowLeft':
+        case 'ArrowDown':
+          target = audio.currentTime - 5
+          break
+        case 'PageUp':
+          target = audio.currentTime + 15
+          break
+        case 'PageDown':
+          target = audio.currentTime - 15
+          break
+        case 'Home':
+          target = 0
+          break
+        case 'End':
+          target = displayDuration
+          break
+        default:
+          return
+      }
+      e.preventDefault()
+      const seekTime = Math.max(0, Math.min(displayDuration, target))
+      audio.currentTime = seekTime
+      setCurrentTime(seekTime)
+    },
+    [displayDuration]
+  )
+
   const handleCopyTranscription = async (): Promise<void> => {
     if (transcription) {
       await navigator.clipboard.writeText(transcription)
@@ -544,11 +582,11 @@ const VoicePreview = ({
               <Play className="size-3.5 text-background ms-0.5" />
             )}
           </button>
-          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- keyboard seek is a follow-up */}
           <div
             ref={waveformRef}
             className="flex items-center grow h-8 gap-0.5 cursor-pointer"
             onClick={handleWaveformClick}
+            onKeyDown={handleWaveformKeyDown}
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- waveform scrubber is a custom slider; <input type=range> cannot render bars
             role="slider"
             aria-label={t('content.audioPosition')}
