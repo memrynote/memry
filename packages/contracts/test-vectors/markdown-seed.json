@@ -9,7 +9,7 @@
     "authoredBy": "desktop's markdownToYFragment path: LF line endings, maskHtmlComments, parseNoteMarkdown (editor-schema note-markdown) with parseMarkdownToBlocksRepaired on desktop's server schema, normalizeWikiLinks, normalizeLinkMentions then normalizeDateMentions, blocksToYXmlFragment",
     "provenAgainst": "apps/desktop/src/main/sync/markdown-seed-vectors.test.ts",
     "blockIds": "removed from every blockContainer line: BlockNote mints them at random",
-    "caseCount": 311
+    "caseCount": 312
   },
   "cases": [
     {
@@ -41,6 +41,12 @@
       "pins": "wiki links are wikiLink nodes (#6673) and tags plain text in the fragment",
       "markdown": "Continue from [[2099-06-14]] and [[Project Atlas|Atlas]] #journal",
       "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"Continue from \"\n3 element wikiLink alias=\"\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"2099-06-14\" textColor=\"default\" underline=false\n3 text \" and \"\n3 element wikiLink alias=\"Atlas\" backgroundColor=\"default\" bold=false code=false cover=false italic=false preview=false size=\"none\" strike=false target=\"Project Atlas\" textColor=\"default\" underline=false\n3 text \" #journal\""
+    },
+    {
+      "name": "journal: a line break ends a wiki link",
+      "pins": "a target or an alias never holds a line break, so the text and its hard break stay",
+      "markdown": "See [[A\nB]] x\n\nSee [[C|d\ne]] x",
+      "expectedCanonical": "0 element blockGroup\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See [[A\"\n3 element hardBreak\n3 text \"B]] x\"\n1 element blockContainer\n2 element paragraph backgroundColor=\"default\" textAlignment=\"left\" textColor=\"default\"\n3 text \"See [[C|d\"\n3 element hardBreak\n3 text \"e]] x\""
     },
     {
       "name": "journal: code block with language",

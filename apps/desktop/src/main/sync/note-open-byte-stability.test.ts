@@ -205,6 +205,7 @@ const FIXTURES: ReadonlyArray<readonly [string, string]> = [
   ['a wiki link per list item', '- [[A]]\n- [[B]]'],
   ['a wiki link in a quote', '> [[Quoted]]'],
   ['a wiki link inside an inline code span', 'Use `see [[D]]` here.'],
+  ['a wiki link that is a whole inline code span', 'Use `[[D]]` here.'],
   // BlockNote serializes inline content inside a TABLE through the spec's
   // `render`, not `toExternalHTML`, so main's serialization-only variant has to
   // emit the marks from both halves or a marked link in a cell loses them.
@@ -521,6 +522,16 @@ describe('the canonical form of a wiki link inside the CRDT', () => {
       'table'
     ])
     expect(JSON.stringify(blocks)).not.toContain('[[')
+  })
+
+  it('a code span that is just the link promotes, one holding more stays text (#6673)', async () => {
+    // #given a code span that is exactly one wiki link, and one with more in it
+    const linkOnly = await openNote(seedVaultNote('Use `[[D]]` here.'))
+    const phrase = await openNote(seedVaultNote('Use `see [[D]]` here.'))
+
+    // #then only the span that is the whole link is a node (it carries `code`)
+    expect(countWikiLinkNodes(linkOnly)).toBe(1)
+    expect(countWikiLinkNodes(phrase)).toBe(0)
   })
 
   it('the node is what the doc keeps, and the file keeps the text', async () => {

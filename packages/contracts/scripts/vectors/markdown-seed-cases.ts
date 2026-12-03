@@ -48,6 +48,11 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       pins: 'wiki links are wikiLink nodes (#6673) and tags plain text in the fragment'
     },
     {
+      name: 'journal: a line break ends a wiki link',
+      markdown: 'See [[A\nB]] x\n\nSee [[C|d\ne]] x',
+      pins: 'a target or an alias never holds a line break, so the text and its hard break stay'
+    },
+    {
       name: 'journal: code block with language',
       markdown: '## Snippet\n\n```ts\nconst mood = 7\n\nlog(mood)\n```\n',
       pins: 'a fenced code block keeps its language and its blank line'

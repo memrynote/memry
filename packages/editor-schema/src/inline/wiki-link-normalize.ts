@@ -12,7 +12,68 @@
 import type { Block } from '@blocknote/core'
 import { createWikiLinkInlineContent, hasWikiLinkMarks } from './wiki-link'
 
-export const WIKI_LINK_PATTERN = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g
+interface WikiLinkMatch {
+  start: number
+  end: number
+  target: string
+  alias: string
+}
+
+/**
+ * Every `[[target]]` / `[[target|alias]]` in `text`, the target holding no
+ * `]`, `|` or line break and the alias no `]` or line break, target and alias
+ * as written. The Rust core reads links with the same scan
+ * (`crates/memry-core/src/crdt/markdown_seed/wiki_links.rs`, `Scanner`).
+ *
+ * Linear, unlike the regex it replaces: each `[[` is tried in turn, and a
+ * search for its closing `]` ran to the end of the text, so a line of `[[`
+ * that never closed took quadratic time. The next `]`, `|` and `\n` are kept
+ * and moved only forward: every search starts at a body, bodies only grow,
+ * and the alias's `]` is the first `]` after the body, since the target
+ * holds none.
+ */
+function* scanWikiLinks(text: string): Generator<WikiLinkMatch> {
+  const next = (char: string): ((from: number) => number) => {
+    let at = -1
+    return (from) => {
+      if (at < from) {
+        const found = text.indexOf(char, from)
+        at = found === -1 ? text.length : found
+      }
+      return at
+    }
+  }
+  const nextClose = next(']')
+  const nextPipe = next('|')
+  const nextLine = next('\n')
+
+  let from = 0
+  for (let start = text.indexOf('[[', from); start !== -1; start = text.indexOf('[[', from)) {
+    const body = start + 2
+    const close = nextClose(body)
+    const line = nextLine(body)
+    const targetEnd = Math.min(close, nextPipe(body), line)
+    from = start + 1
+    if (targetEnd === body || targetEnd === line) continue
+    const target = text.slice(body, targetEnd)
+    if (text.startsWith(']]', targetEnd)) {
+      from = targetEnd + 2
+      yield { start, end: from, target, alias: '' }
+      continue
+    }
+    const aliasStart = targetEnd + 1
+    if (
+      text[targetEnd] !== '|' ||
+      close === aliasStart ||
+      line < close ||
+      !text.startsWith(']]', close)
+    ) {
+      continue
+    }
+    from = close + 2
+    yield { start, end: from, target, alias: text.slice(aliasStart, close) }
+  }
+}
 
 function createStyledText(
   text: string,
@@ -25,11 +86,10 @@ export function splitTextWithWikiLinks(
   text: string,
   styles?: Record<string, boolean | string>
 ): { segments: Array<string | Record<string, unknown>>; didChange: boolean } {
+  const unchanged = { segments: [styles ? createStyledText(text, styles) : text], didChange: false }
   const segments: Array<string | Record<string, unknown>> = []
-  const pattern = new RegExp(WIKI_LINK_PATTERN)
   let didChange = false
   let lastIndex = 0
-  let match: RegExpExecArray | null
 
   // #1439, the narrowing. A marked run promotes ONLY when the link is the whole
   // of it. `**[[A]]**` becomes a node carrying `bold`, which serializes back to
@@ -45,23 +105,22 @@ export function splitTextWithWikiLinks(
   // the file, which is the thing the user owns, is left exactly as written.
   const wholeRunOnly = hasWikiLinkMarks(styles)
 
-  while ((match = pattern.exec(text)) !== null) {
-    const [full, rawTarget, rawAlias] = match
-    const target = rawTarget?.trim()
-    const alias = rawAlias?.trim() ?? ''
+  for (const match of scanWikiLinks(text)) {
+    const target = match.target.trim()
+    const alias = match.alias.trim()
 
     if (!target) {
       continue
     }
 
-    // `full.length === text.length` alone implies the match starts at 0, so
-    // that is the whole test: does this link cover the entire styled run?
-    if (wholeRunOnly && full.length !== text.length) {
-      return { segments: [createStyledText(text, styles ?? {})], didChange: false }
+    // `match.end - match.start === text.length` alone implies the match starts
+    // at 0, so that is the whole test: does this link cover the entire run?
+    if (wholeRunOnly && match.end - match.start !== text.length) {
+      return unchanged
     }
 
-    if (match.index > lastIndex) {
-      const before = text.slice(lastIndex, match.index)
+    if (match.start > lastIndex) {
+      const before = text.slice(lastIndex, match.start)
       if (before) {
         segments.push(styles ? createStyledText(before, styles) : before)
       }
@@ -73,12 +132,10 @@ export function splitTextWithWikiLinks(
     // `**[[A]]**` became `[[A]]` on disk the first time the note was opened.
     segments.push(createWikiLinkInlineContent(target, alias, styles))
     didChange = true
-    lastIndex = match.index + full.length
+    lastIndex = match.end
   }
 
-  if (!didChange) {
-    return { segments: [styles ? createStyledText(text, styles) : text], didChange: false }
-  }
+  if (!didChange) return unchanged
 
   const trailing = text.slice(lastIndex)
   if (trailing) {

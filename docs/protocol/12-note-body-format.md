@@ -785,23 +785,27 @@ promoter anything to change, except the tokens the core's seed keeps as text (§
 **Normative.** `prepareFragmentSeed` promotes `[[target]]` and `[[target|alias]]` text to
 `wikiLink` nodes, before the mentions of §12.1.1.1 and §12.1.1.2
 (`apps/desktop/src/main/sync/blocknote-converter.ts:619`), with `normalizeWikiLinks`
-(`packages/editor-schema/src/inline/wiki-link-normalize.ts:200`), the function the editor runs
+(`packages/editor-schema/src/inline/wiki-link-normalize.ts:260`), the function the editor runs
 on open and on every change
 (`apps/desktop/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:145`,
 `:675`):
 
-- A link is a match of `WIKI_LINK_PATTERN` (`wiki-link-normalize.ts:15`) in a text run of any
-  block except a `codeBlock`, table cells and nested blocks included (`:223`), whose first group,
-  trimmed, is not empty. The node's `target` is that group trimmed, and its `alias` the second
-  group trimmed, or empty. A run is one BlockNote text item: its line breaks are `\n` in it and
-  adjacent runs of one style are one run. A `link` item is not a text run.
+- A link is `[[`, a target, an optional `|` and alias, and `]]`, read by `scanWikiLinks`
+  (`wiki-link-normalize.ts:35`) in a text run of any block except a `codeBlock`, table cells and
+  nested blocks included (`:283`). The target holds no `]`, `|` or line break and is not empty;
+  the alias holds no `]` or line break and, when its `|` is there, is not empty. Each `[[` is
+  tried in turn from the start of the run, and a match resumes the search after its `]]`. A
+  link counts only when its target, trimmed, is not empty. The node's `target` is the target
+  trimmed, and its `alias` the alias trimmed, or empty. A run is one BlockNote text item: its
+  line breaks are `\n` in it and adjacent runs of one style are one run. A `link` item is not a
+  text run. So `[[A` and a line break and `B]]` is text and a hard break, not a link.
 - A run with no mark promotes every link in it. Text before, between and after the links stays
   in the run.
 - A run with a mark (`bold`, `italic`, `strike`, `code`, `underline`, or a colour other than
   `default`) promotes only when one link is the whole run, and the node carries those marks as
-  props (§12.7). Any other marked run stays text (`wiki-link-normalize.ts:46`, `:59`): splitting
-  it is what writes markdown GFM cannot parse (#1439). So a link in inline code with other text
-  stays text.
+  props (§12.7). Any other marked run stays text (`wiki-link-normalize.ts:106`, `:118`):
+  splitting it is what writes markdown GFM cannot parse (#1439). So a link in inline code with
+  other text stays text.
 - The node's display props (§12.7.4) are their defaults, unless a link-card marker set them first.
 
 Desktop's seed MUST promote exactly these links, and the core's seed promotes them too

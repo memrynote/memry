@@ -13,7 +13,6 @@ export * from './table-cell-serialization'
 export * from './token-masking'
 export * from './wiki-link'
 export {
-  WIKI_LINK_PATTERN,
   normalizeWikiLinks,
   splitTextWithWikiLinks,
   type NormalizeWikiLinksOptions

@@ -191,6 +191,15 @@ describe('wiki-link normalize', () => {
       expect(promote(styles)).toEqual({ target: 'A', alias: '' })
     })
 
+    // #6673, acceptance 4 as Kaan amended it: a code span that is just the
+    // link promotes and keeps `code`; one holding more than the link is text.
+    it('a code run promotes only when the link is the whole run', () => {
+      expect(splitTextWithWikiLinks('[[D]]', { code: true }).segments).toEqual([
+        { type: 'wikiLink', props: { target: 'D', alias: '', code: true } }
+      ])
+      expect(splitTextWithWikiLinks('see [[D]]', { code: true }).didChange).toBe(false)
+    })
+
     it('carries marks through an aliased link that is the whole run', () => {
       const { segments, didChange } = splitTextWithWikiLinks('[[A|b]]', { bold: true })
       expect(didChange).toBe(true)
@@ -237,6 +246,12 @@ describe('wiki-link normalize', () => {
     // Without marks there is nothing to lose, so the same shapes promote
     // exactly as they always have. This is the line the narrowing must not
     // cross: every unmarked wiki link in every vault takes this path.
+    it('a line break ends a target or an alias', () => {
+      for (const text of ['See [[A\nB]] x', 'See [[A|b\nc]] x']) {
+        expect(splitTextWithWikiLinks(text).didChange).toBe(false)
+      }
+    })
+
     it('an UNMARKED run still promotes everywhere it used to', () => {
       const result = splitTextWithWikiLinks('See [[Roadmap]] for details', { bold: false })
       expect(result.didChange).toBe(true)
