@@ -102,11 +102,7 @@ Connect any service that speaks the OpenAI chat completions API, such as OpenRou
 
 ## Test Connection
 
-The button verifies:
-
-- The base URL is reachable
-- The API key authenticates (for OpenAI / Anthropic / Google Gemini)
-- The selected model exists and is accessible
+The button asks the provider for its model list (`<Base URL>/models`), sending your API key when the provider takes one. The test passes when the list comes back. It does not check the selected model: a model name the provider does not serve fails on the first AI request.
 
 A status indicator (green / yellow / red) shows the most recent test result.
 
@@ -118,12 +114,12 @@ memrynote runs no background AI server. Each inline AI request goes from the edi
 
 ## Where Keys Live
 
-API keys are stored in your operating system's keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), one entry per vault. They:
+API keys are stored in your operating system's keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), one entry per vault and provider. A custom endpoint's key belongs to its base URL. They:
 
 - Never appear in the vault's files, its settings database, or sync items
 - Are read only by the app's native process, which adds them to requests to the provider; the window that shows the settings sees a masked value
 
-After you move from an older version of memrynote, enter your API key again: the key the older version saved does not carry over. If the keychain is locked, the AI settings still open and save, and Ollama keeps working; saving a new key and testing a cloud provider wait until you unlock it.
+Your API key carries over from the Electron version of memrynote, which saved it in the vault's settings database. The first launch after the update moves those settings, and the first time the app reads them it moves the key into the keychain for the provider they select. The Electron version used one key for every provider, so after the move, switching to another provider asks for that provider's key. If Ollama was selected, the key belongs to no provider: enter it again after you choose a cloud provider. If the keychain is locked, the AI settings still open and save, and Ollama keeps working; saving a new key and testing a cloud provider wait until you unlock it.
 
 Rotating a key in the provider's dashboard requires updating it here too.
 
