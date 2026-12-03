@@ -6,7 +6,8 @@ import Testing
 
 // The Templates list over a scratch vault and the real core: a create the
 // core refuses (a taken name, a name over 200 UTF-16 units) is shown, not
-// dropped, and nothing is written.
+// dropped, and nothing is written. A refused write stays shown until the
+// next successful write or load.
 
 @MainActor
 @Suite("Templates list")
@@ -26,6 +27,19 @@ struct TemplatesListTests {
         }
         await model.load()
         #expect(model.templates.filter { !$0.isBuiltIn }.map(\.name) == ["Mine"])
+    }
+
+    @Test func a_refused_duplicate_stays_shown_until_the_next_success() async throws {
+        let scratch = try TasksTestVault()
+        let model = try TemplatesListModel(context: context(scratch))
+        _ = await model.create(name: "Mine")
+        let mine = try #require(model.templates.first { $0.name == "Mine" })
+
+        await model.duplicate(mine, name: "")
+        #expect(model.failure?.code == ErrorCode("storage.invalid"))
+        await model.duplicate(mine, name: "Mine")
+        #expect(model.failure == nil)
+        #expect(model.templates.filter { !$0.isBuiltIn }.map(\.name) == ["Mine", "Mine 2"])
     }
 
     private func context(_ scratch: TasksTestVault) throws -> SettingsContext {

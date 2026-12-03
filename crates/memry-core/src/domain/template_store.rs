@@ -227,6 +227,7 @@ pub fn create_numbered(
 
 /// Copies the template `id` (a built-in included) under [`free_name`] of `name`, which
 /// [`check_name`] checks before the number is added (`duplicateTemplate`). Returns the new id.
+/// Not found when [`get`] has no `id`: a deleted, corrupt or unknown one.
 pub fn duplicate(
     conn: &Connection,
     id: &str,
@@ -235,6 +236,7 @@ pub fn duplicate(
     now_ms: i64,
 ) -> Result<String, StorageError> {
     check_name(name)?;
+    get(conn, id)?.ok_or_else(|| not_found(id))?;
     let name = free_name(conn, name)?;
     template_admin::duplicate(conn, id, &name, device_id, now_ms)
 }

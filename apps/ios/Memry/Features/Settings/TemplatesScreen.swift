@@ -119,7 +119,8 @@ struct TemplatesScreen: View {
 }
 
 /// The list's rows and each write's outcome. A refused write (a taken name, a
-/// name over 200 characters) sets `failure`, which the list shows above its rows.
+/// name over 200 characters) sets `failure`, which the list shows above its rows
+/// until the next successful write or load.
 @MainActor
 @Observable
 final class TemplatesListModel {
@@ -134,7 +135,9 @@ final class TemplatesListModel {
 
     func load() async {
         switch await context.read({ try $0.templateList() }) {
-        case let .success(list): templates = list
+        case let .success(list):
+            templates = list
+            failure = nil
         case let .failure(error): failure = error
         }
     }
@@ -152,19 +155,21 @@ final class TemplatesListModel {
     }
 
     func duplicate(_ source: TemplateItem, name: String) async {
-        switch await context.run({ try $0.duplicateTemplate(id: source.id, name: name) }) {
+        let result = await context.run({ try $0.duplicateTemplate(id: source.id, name: name) })
+        await load()
+        switch result {
         case .success: notice = TemplatesCopy.duplicated
         case let .failure(error): failure = error
         }
-        await load()
     }
 
     func delete(_ template: TemplateItem) async {
-        switch await context.run({ try $0.deleteTemplate(id: template.id) }) {
+        let result = await context.run({ try $0.deleteTemplate(id: template.id) })
+        await load()
+        switch result {
         case .success: notice = TemplatesCopy.deleted
         case let .failure(error): failure = error
         }
-        await load()
     }
 }
 
