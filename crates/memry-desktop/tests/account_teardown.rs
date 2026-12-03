@@ -49,6 +49,11 @@ pub(crate) struct Signed {
 /// A registered device with all five secrets, Electron's `sync` keys, and an open vault holding
 /// two queued edits, a history row and this account's binding.
 pub(crate) fn signed_in() -> Signed {
+    signed_in_over(|keychain| keychain)
+}
+
+/// [`signed_in`] with the account reading the keychain through `store`.
+pub(crate) fn signed_in_over(store: impl FnOnce(Arc<Keychain>) -> Arc<dyn SecureStore>) -> Signed {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("app")).unwrap();
     let config = Arc::new(AppConfig::load(dir.path().join("app/memry-config.json")));
@@ -73,7 +78,7 @@ pub(crate) fn signed_in() -> Signed {
     let account = Arc::new(
         AccountService::new(
             script.clone(),
-            keychain.clone(),
+            store(keychain.clone()),
             "https://sync.test".into(),
             device::descriptor("1.0.0"),
             config.clone(),

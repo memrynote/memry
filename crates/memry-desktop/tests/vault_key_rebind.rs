@@ -4,8 +4,10 @@
 //! local key binds it before sign-in and its import carries it into `meta`; the sign-in then puts
 //! the account's key in the keychain. Over a real `AccountService`, vault and sync backend.
 
-use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 
+use memry_core::api::errors::SecureStoreError;
 use memry_core::crypto::keys;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
@@ -17,8 +19,8 @@ use serde_json::json;
 use tokio::sync::broadcast;
 
 use crate::account_key_check::{listen, set_sync, verifier};
-use crate::account_service::MASTER;
-use crate::account_teardown::{Signed, count, signed_in};
+use crate::account_service::{Keychain, MASTER};
+use crate::account_teardown::{Signed, count, signed_in, signed_in_over};
 
 /// The key Electron minted before the account existed.
 const LOCAL: [u8; 32] = [1; 32];
@@ -53,16 +55,50 @@ fn stored_verifier(s: &Signed) -> String {
         .unwrap()
 }
 
+/// The keychain, whose next master key read answers `stale` once it is set: the read of a vault
+/// open that a recovery phrase overtakes before the account check reads again.
+struct Overtaken {
+    inner: Arc<Keychain>,
+    stale: Arc<Mutex<Option<Vec<u8>>>>,
+}
+
+impl SecureStore for Overtaken {
+    fn get(&self, key: SecureStoreKey) -> Result<Option<Vec<u8>>, SecureStoreError> {
+        if key == SecureStoreKey::MasterKey
+            && let Some(stale) = self.stale.lock().unwrap().take()
+        {
+            return Ok(Some(stale));
+        }
+        self.inner.get(key)
+    }
+    fn set(&self, key: SecureStoreKey, value: Vec<u8>) -> Result<(), SecureStoreError> {
+        self.inner.set(key, value)
+    }
+    fn delete(&self, key: SecureStoreKey) -> Result<(), SecureStoreError> {
+        self.inner.delete(key)
+    }
+    fn clear(&self) -> Result<(), SecureStoreError> {
+        self.inner.clear()
+    }
+}
+
 /// `LOCAL` binds the vault and seals an agent record under it, sync read the feed to a cursor
 /// and quarantined an item, then the sign-in put `MASTER` in the keychain.
 async fn bound_to_the_local_key(s: &Signed) {
+    bound_to(s, LOCAL).await;
+}
+
+/// [`bound_to_the_local_key`] with `key` binding the vault.
+async fn bound_to(s: &Signed, key: [u8; 32]) {
     s.keychain
-        .set(SecureStoreKey::MasterKey, LOCAL.to_vec())
+        .set(SecureStoreKey::MasterKey, key.to_vec())
         .unwrap();
     let (keys, vault) = (s.account.at_rest_keys(), s.open.vault.clone());
-    tokio::task::spawn_blocking(move || drop(keys.acquire(&vault).expect("LOCAL binds the vault")))
-        .await
-        .unwrap();
+    tokio::task::spawn_blocking(move || {
+        drop(keys.acquire(&vault).expect("the key binds the vault"))
+    })
+    .await
+    .unwrap();
     s.open
         .vault
         .db_handle()
@@ -223,4 +259,88 @@ async fn with_no_account_the_keychains_key_rebinds_the_vault() {
 
     assert_eq!(stored_verifier(&s), vault_verifier(MASTER, &s));
     assert_eq!(count(&s.open, "sync_quarantine"), 0);
+}
+
+/// Nothing was deleted: the vault is still bound to `key`, its agent record, push and quarantine
+/// stay, and the recovery prompt was asked once.
+fn untouched(s: &Signed, key: [u8; 32], heard: &Mutex<Vec<VaultRecoveryReason>>) {
+    assert_eq!(stored_verifier(s), vault_verifier(key, s));
+    assert_eq!(count(&s.open, "outbox"), 3);
+    assert_eq!(count(&s.open, "sync_quarantine"), 1);
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [VaultRecoveryReason::VaultKeyMismatch]
+    );
+}
+
+/// The account checks the key the install read, never a second keychain read. The vault is bound
+/// to the account's key, the install reads a stale key, and a recovery phrase saves the account's
+/// key before the check: the check must not confirm the stale key, or the rebind would delete the
+/// records the phrase restores. Electron reads twice (`crypto/vault-key-state.ts:85`,
+/// `sync/key-verification.ts:112`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_key_saved_between_the_install_read_and_the_check_rebinds_nothing() {
+    let stale = Arc::new(Mutex::new(None));
+    let s = signed_in_over({
+        let stale = stale.clone();
+        move |inner| Arc::new(Overtaken { inner, stale })
+    });
+    bound_to(&s, MASTER).await;
+    set_sync(
+        &s,
+        json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
+                "accountKeyVerifier": verifier(MASTER) }),
+    );
+    let heard = listen(&s);
+    wire(&s);
+    *stale.lock().unwrap() = Some(LOCAL.to_vec());
+
+    let error = open_sync(&s).await.expect_err("the stale key is refused");
+
+    assert!(error.contains("does not match this vault"), "{error}");
+    assert!(
+        stale.lock().unwrap().is_none(),
+        "the install read the stale key"
+    );
+    untouched(&s, MASTER, &heard);
+}
+
+/// A keychain that does not answer whether an account is on this device rebinds nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unreadable_keychain_rebinds_nothing() {
+    let s = signed_in();
+    bound_to_the_local_key(&s).await;
+    set_sync(
+        &s,
+        json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
+                "accountKeyVerifier": verifier(MASTER) }),
+    );
+    let heard = listen(&s);
+    wire(&s);
+    s.keychain.signing_unreadable.store(true, Ordering::SeqCst);
+
+    open_sync(&s).await.expect_err("refused");
+
+    untouched(&s, LOCAL, &heard);
+}
+
+/// A server that cannot give the account's verifier leaves the check unreachable: nothing acts on
+/// an uncertain read.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_unreachable_account_verifier_rebinds_nothing() {
+    let s = signed_in();
+    bound_to_the_local_key(&s).await;
+    for _ in 0..4 {
+        s.script.answer(500, json!({ "error": "INTERNAL" }));
+    }
+    let heard = listen(&s);
+    wire(&s);
+
+    open_sync(&s).await.expect_err("refused");
+
+    assert!(
+        s.script.called("/auth/key-verifier"),
+        "the server was asked"
+    );
+    untouched(&s, LOCAL, &heard);
 }

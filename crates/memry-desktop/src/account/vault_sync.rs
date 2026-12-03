@@ -217,17 +217,17 @@ impl SyncWiring {
     }
 
     /// The factory `Session::attach_sync` takes. It also lets the session's key owner ask this
-    /// account to confirm the keychain's key before it rebinds a stale vault verifier.
+    /// account to confirm the key it read before it rebinds a stale vault verifier.
     pub fn factory(self: Arc<Self>) -> SupervisorFactory {
         let account = Arc::downgrade(&self.account);
         self.account.at_rest_keys().confirm_with(
             self.runtime.clone(),
-            Arc::new(move || -> BoxFuture<'static, bool> {
+            Arc::new(move |local: String| -> BoxFuture<'static, bool> {
                 let account = account.clone();
                 Box::pin(async move {
                     match account.upgrade() {
                         Some(account) => {
-                            account.check_local_key_against_account().await
+                            account.check_key_against_account(&local).await
                                 == AccountKeyCheck::Match
                         }
                         None => false,
