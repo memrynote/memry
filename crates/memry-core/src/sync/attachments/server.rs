@@ -34,6 +34,9 @@ impl AttachmentServer<'_> {
     /// The encrypted chunk hashes of `attachment_id`, or `None` when the server
     /// has no manifest for it (`getAttachmentChunkHashes` answering `[]`). Any
     /// other failure is an `Err`: the caller cannot tell gone from unreachable.
+    /// A manifest naming another attachment is one (§14.7, [`fetch_manifest`]),
+    /// so a release or a revival keeps its work rather than act on that
+    /// attachment's chunks.
     pub async fn chunk_hashes(
         &self,
         attachment_id: &str,

@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, zero {متأخرة بـ# يوم} one {متأخرة بيوم واحد} two {متأخرة بيومين} few {متأخرة بـ# أيام} many {متأخرة بـ# يومًا} other {متأخرة بـ# يوم}}",
     "daysLate": "{count, plural, zero {متأخرة بـ# يوم} one {متأخرة بيوم} two {متأخرة بيومين} few {متأخرة بـ# أيام} many {متأخرة بـ# يومًا} other {متأخرة بـ# يوم}}",
     "inDays": "{count, plural, zero {خلال # يوم} one {خلال يوم واحد} two {خلال يومين} few {خلال # أيام} many {خلال # يومًا} other {خلال # يوم}}",
-    "inWeeks": "{count, plural, zero {خلال # أسبوع} one {خلال أسبوع واحد} two {خلال أسبوعين} few {خلال # أسابيع} many {خلال # أسبوعًا} other {خلال # أسبوع}}"
+    "inWeeks": "{count, plural, zero {خلال # أسبوع} one {خلال أسبوع واحد} two {خلال أسبوعين} few {خلال # أسابيع} many {خلال # أسبوعًا} other {خلال # أسبوع}}",
+    "now": "الآن",
+    "minutesShort": "{count}د",
+    "hoursShort": "{count}س",
+    "daysShort": "{count}ي",
+    "daysAgoShort": "منذ {count} ي"
   },
   "recurrence": {
     "everyNDays": "{count, plural, zero {كل # يوم} one {كل يوم} two {كل يومين} few {كل # أيام} many {كل # يومًا} other {كل # يوم}}",

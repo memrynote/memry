@@ -23,9 +23,10 @@
 //! chips (`properties:resolveRefs`) are [`resolve_refs`]'s, and Settings' count of the notes using
 //! each property is [`usage`]'s.
 //!
-//! Not here: the header status a status property takes from the note's tasks
-//! (`fillHeaderStatus`, Step 21), the journal page's own event for a day (Step 13m) and the lock
-//! check (Step 14).
+//! After a set or a merge, a status property the edit left empty on a note holding tasks takes
+//! the status they imply ([`NotesService::fill_header_status`], `fillHeaderStatus`).
+//!
+//! Not here: the journal page's own event for a day (Step 13m) and the lock check (Step 14).
 
 pub mod edit;
 pub mod resolve_refs;
@@ -187,7 +188,7 @@ impl NotesService {
             .filter(|name| !after.contains_key(name))
             .collect();
         Ok(SetPropertiesView {
-            properties: after,
+            properties: self.fill_header_status(open, note_id, after),
             removed,
         })
     }
@@ -210,8 +211,54 @@ impl NotesService {
                 .into_iter()
                 .filter(|name| !after.contains_key(name))
                 .collect(),
-            properties: after,
+            properties: self.fill_header_status(open, note_id, after),
         })
+    }
+
+    /// `fillHeaderStatus` after a set or a merge: a status property the edit left empty on a
+    /// note holding tasks takes the status they imply ([`NotesWriter::header_status_fill`]),
+    /// written into the file while it is still empty there ([`PropertyEdit::FillEmpty`]), which
+    /// the record mirrors. `after` is what the note holds without
+    /// it. Best effort, as Electron's: the user's edit stands when the fill fails, which is
+    /// logged.
+    fn fill_header_status(
+        &self,
+        open: &OpenVault,
+        note_id: &str,
+        after: Map<String, Value>,
+    ) -> Map<String, Value> {
+        let fill = self
+            .tier
+            .device()
+            .notes_writer(&open.vault)
+            .map_err(NotesError::from)
+            .and_then(|writer| Ok(writer.header_status_fill(note_id)?));
+        let (name, value) = match fill {
+            Ok(Some(fill)) => fill,
+            Ok(None) => return after,
+            Err(error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    note_id,
+                    "the header status did not read: {error}"
+                );
+                return after;
+            }
+        };
+        // Emptiness is checked again in the note's turn: a pick since the read stays.
+        let fill = PropertyEdit::FillEmpty { name, value };
+        // The values the note holds now (`.1`), as the edit answers them.
+        match self.edit_properties(open, note_id, &fill) {
+            Ok(edited) => edited.1,
+            Err(error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    note_id,
+                    "the header status was not written: {error}"
+                );
+                after
+            }
+        }
     }
 
     /// `properties:rename`, on this note only; the definition keeps its name.

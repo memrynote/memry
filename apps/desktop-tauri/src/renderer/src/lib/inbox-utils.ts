@@ -1,3 +1,4 @@
+import { getI18n } from 'react-i18next'
 import type { InboxItem, InboxItemListItem } from '@/types'
 import type { ClockFormat } from '@/lib/time-format'
 import { formatTimeOfDay } from '@/lib/time-format'
@@ -112,10 +113,11 @@ export const formatCompactRelativeTime = (date: Date | string): string => {
   const diffHours = Math.floor(diffMins / 60)
   const diffDays = Math.floor(diffHours / 24)
 
-  if (diffMins < 1) return 'now'
-  if (diffMins < 60) return `${diffMins}m`
-  if (diffHours < 24) return `${diffHours}h`
-  if (diffDays < 30) return `${diffDays}d`
+  const t = getI18n().getFixedT(null, 'common')
+  if (diffMins < 1) return t('dateRelative.now')
+  if (diffMins < 60) return t('dateRelative.minutesShort', { count: diffMins })
+  if (diffHours < 24) return t('dateRelative.hoursShort', { count: diffHours })
+  if (diffDays < 30) return t('dateRelative.daysShort', { count: diffDays })
   return d.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
 }
 

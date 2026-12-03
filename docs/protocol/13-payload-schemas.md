@@ -515,25 +515,41 @@ complete the same occurrence before syncing each create one, and both survive
 the merge. An undo tombstones only the occurrence its own completion created
 (`crates/memry-core/src/domain/tasks/batch.rs:283-285`).
 
-**Series end day (#3538).** The core reads `endDate` as an end **day**. An
-occurrence due on or before that day is in the series
-(`crates/memry-core/src/domain/recurrence.rs:97`, `:121`), and a completion
-creates the next occurrence only up to the end day's local midnight
-(`recurrence.rs:145-147`). Both rules hold in every time zone. Desktop reads
-`endDate` with `new Date`, as UTC midnight of the end day
-(`packages/domain-tasks/src/repeat-completion.ts:28`), and compares local
-instants against it (`packages/domain-tasks/src/parsing/recurrence.ts:132`,
-`:184`). West of UTC, the end day's occurrence falls after UTC midnight, so
-desktop ends the series one occurrence early. East of UTC, a completion made on
-the end day before UTC midnight still creates the next occurrence: in Auckland
-(UTC+13), completing the 03-10 occurrence of a series that ends 03-11 at 09:30
-on 03-11 creates the 03-11 occurrence, and the core creates none. Under UTC the
-two agree. The vectors are
+**Series end day (#3538).** `endDate` names the series' end **day**. The
+Electron desktop writes it as a `YYYY-MM-DD` key. Both sides read a date-only
+key as that calendar day in the device's local zone: desktop with
+`parseRepeatEndDate`, as the day's local midnight
+(`packages/domain-tasks/src/parsing/recurrence.ts:31-33`, called from
+`packages/domain-tasks/src/repeat-completion.ts:28`), and the core as a
+calendar date
+(`crates/memry-core/src/domain/repeat_config.rs:107-111`). Two rules follow, in
+every time zone:
+
+- An occurrence due on or before the end day is in the series, and one due
+  after it is not (`crates/memry-core/src/domain/recurrence.rs:95`, `:119`;
+  `packages/domain-tasks/src/parsing/recurrence.ts:146`).
+- A completion creates the next occurrence while the completion instant is
+  before the local midnight that starts the day after the end day
+  (`crates/memry-core/src/domain/recurrence.rs:145`;
+  `packages/domain-tasks/src/parsing/recurrence.ts:199-200`; #3517).
+  Completing the 03-10 occurrence of a series that ends 03-11 at 00:00 or at
+  23:59:59 on 03-11 creates the 03-11 occurrence, and completing it at 00:00
+  on 03-12 creates none.
+
+An `endDate` with a time part comes only from older data. Desktop reads it
+with `new Date` and takes the local day of that instant, and the core takes
+the date written in the text, so outside UTC the two can name different days.
+Builds older than this one end the series at the start of the end day, and
+older desktop builds read a date-only key as UTC midnight, so on the end day
+the completing device's build decides whether the end day's occurrence is
+created. The vectors are
 `packages/contracts/test-vectors/task-completion-spawn.json`
 (`packages/contracts/scripts/vectors/task-completion-spawn.ts`, generated under
-`TZ=UTC`; the `end-date-complete-on-end-day` row completes on the end day),
-verified by `packages/contracts/src/__tests__/task-completion-spawn.test.ts`
-and `crates/memry-core/tests/task_completion_spawn_vectors.rs`.
+`TZ=UTC`; the `end-date-complete-on-end-day` row completes on the end day, and
+the rows with a `zone` are recorded under `America/Los_Angeles` and
+`Pacific/Auckland` at the three instants above), verified by
+`packages/contracts/src/__tests__/task-completion-spawn.test.ts` and
+`crates/memry-core/tests/task_completion_spawn_vectors.rs`.
 
 **`fields` is not one of the sixteen, and chapter 06 §6.3 never merges it.** It is a
 versioned map, joined by chapter 06 §6.11 on every apply path (§13.7.3.1).

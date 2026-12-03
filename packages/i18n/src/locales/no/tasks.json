@@ -452,7 +452,10 @@
       "removeDate": "Fjern dato",
       "clearTime": "Fjern klokkeslett",
       "addTime": "Legg til klokkeslett",
-      "time": "Tid"
+      "time": "Tid",
+      "today": "I dag",
+      "tomorrow": "I morgen",
+      "nextWeek": "Neste uke"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Vil du slette \"",

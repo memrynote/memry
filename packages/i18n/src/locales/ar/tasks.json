@@ -452,7 +452,10 @@
       "removeDate": "إزالة التاريخ",
       "clearTime": "مسح الوقت",
       "addTime": "إضافة وقت",
-      "time": "الوقت"
+      "time": "الوقت",
+      "today": "اليوم",
+      "tomorrow": "غدًا",
+      "nextWeek": "الأسبوع القادم"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "حذف \"",

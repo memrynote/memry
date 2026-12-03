@@ -313,6 +313,9 @@ describe('navigation and keyboard hooks', () => {
     const callbacks = {
       onRefresh: vi.fn(),
       onArchiveFocusedItem: vi.fn(),
+      onOpenBulkFile: vi.fn(),
+      onOpenBulkTag: vi.fn(),
+      onOpenBulkSnooze: vi.fn(),
       onOpenBulkArchiveDialog: vi.fn(),
       onOpenSourceUrl: vi.fn()
     }
@@ -320,7 +323,7 @@ describe('navigation and keyboard hooks', () => {
       initialProps: {
         enabled: true,
         isDetailPanelOpen: false,
-        isBulkFilePanelOpen: false,
+        isBulkOverlayOpen: false,
         isInBulkMode: false,
         focusedItemId: 'item-1',
         items: mocks.inbox.items as never,
@@ -341,7 +344,7 @@ describe('navigation and keyboard hooks', () => {
     rerender({
       enabled: true,
       isDetailPanelOpen: false,
-      isBulkFilePanelOpen: false,
+      isBulkOverlayOpen: false,
       isInBulkMode: true,
       focusedItemId: 'item-1',
       items: mocks.inbox.items as never,
@@ -351,19 +354,68 @@ describe('navigation and keyboard hooks', () => {
     expect(callbacks.onOpenBulkArchiveDialog).toHaveBeenCalled()
   })
 
-  it('keeps one inbox keydown listener across item churn and reads the latest items', () => {
-    const addSpy = vi.spyOn(window, 'addEventListener')
-    const removeSpy = vi.spyOn(window, 'removeEventListener')
+  it('opens the bulk file, tag, snooze and archive actions from F, T, S and E in bulk mode', () => {
     const callbacks = {
       onRefresh: vi.fn(),
       onArchiveFocusedItem: vi.fn(),
+      onOpenBulkFile: vi.fn(),
+      onOpenBulkTag: vi.fn(),
+      onOpenBulkSnooze: vi.fn(),
       onOpenBulkArchiveDialog: vi.fn(),
       onOpenSourceUrl: vi.fn()
     }
     const baseProps = {
       enabled: true,
       isDetailPanelOpen: false,
-      isBulkFilePanelOpen: false,
+      isBulkOverlayOpen: false,
+      isInBulkMode: true,
+      focusedItemId: 'item-1',
+      items: mocks.inbox.items as never,
+      ...callbacks
+    }
+    const { rerender } = renderHook((props) => useInboxKeyboard(props), {
+      initialProps: baseProps
+    })
+
+    fireEvent.keyDown(window, { key: 'f' })
+    fireEvent.keyDown(window, { key: 'T' })
+    fireEvent.keyDown(window, { key: 's' })
+    fireEvent.keyDown(window, { key: 'e' })
+    expect(callbacks.onOpenBulkFile).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkTag).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkSnooze).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkArchiveDialog).toHaveBeenCalledTimes(1)
+    expect(callbacks.onArchiveFocusedItem).not.toHaveBeenCalled()
+
+    // Modified keys, an open bulk overlay and single-item mode leave the letters alone.
+    fireEvent.keyDown(window, { key: 'f', metaKey: true })
+    rerender({ ...baseProps, isBulkOverlayOpen: true })
+    fireEvent.keyDown(window, { key: 't' })
+    rerender({ ...baseProps, isInBulkMode: false })
+    fireEvent.keyDown(window, { key: 's' })
+    fireEvent.keyDown(window, { key: 'e' })
+    expect(callbacks.onOpenBulkFile).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkTag).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkSnooze).toHaveBeenCalledTimes(1)
+    expect(callbacks.onOpenBulkArchiveDialog).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one inbox keydown listener across item churn and reads the latest items', () => {
+    const addSpy = vi.spyOn(window, 'addEventListener')
+    const removeSpy = vi.spyOn(window, 'removeEventListener')
+    const callbacks = {
+      onRefresh: vi.fn(),
+      onArchiveFocusedItem: vi.fn(),
+      onOpenBulkFile: vi.fn(),
+      onOpenBulkTag: vi.fn(),
+      onOpenBulkSnooze: vi.fn(),
+      onOpenBulkArchiveDialog: vi.fn(),
+      onOpenSourceUrl: vi.fn()
+    }
+    const baseProps = {
+      enabled: true,
+      isDetailPanelOpen: false,
+      isBulkOverlayOpen: false,
       isInBulkMode: false,
       focusedItemId: 'item-1',
       ...callbacks

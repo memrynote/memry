@@ -452,7 +452,10 @@
       "removeDate": "Αφαίρεση ημερομηνίας",
       "clearTime": "Εκκαθάριση ώρας",
       "addTime": "Προσθήκη ώρας",
-      "time": "Ώρα"
+      "time": "Ώρα",
+      "today": "Σήμερα",
+      "tomorrow": "Αύριο",
+      "nextWeek": "Την επόμενη εβδομάδα"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Διαγραφή \"",
