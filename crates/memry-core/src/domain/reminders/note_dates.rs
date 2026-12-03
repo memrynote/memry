@@ -16,7 +16,7 @@
 //! an old pill would ring now. Desktop derives only on a write, and creates the
 //! past time (`note-date-reminders.ts:26,44`). A held row still moves to a past
 //! time, as desktop's: left at its old time it would fire for a date the note
-//! no longer holds. A pill whose date does not read keeps its row: desktop's
+//! no longer holds. A row whose old time also passed has fired and stays. A pill whose date does not read keeps its row: desktop's
 //! `computeRemindAt` throws on it and leaves the note's rows as they were, its
 //! other pills included.
 
@@ -215,6 +215,9 @@ fn sync_note(
                 edit(conn, &row.id, fill, device_id, now_ms)?.acknowledge();
                 synced.filled.push(row.id.clone());
             }
+            // Both times past: the row has fired. Moving it would ring it again after a zone
+            // change, an edit or a reindex (the module's rule).
+            (Some(_), Some(held_at)) if at <= now_ms && held_at <= now_ms => {}
             // Moved, into the past too: desktop's `updateReminder` has no future check
             // (`packages/app-core/src/reminders.ts:174-186`).
             (Some(row), Some(held_at)) if held_at != at => {

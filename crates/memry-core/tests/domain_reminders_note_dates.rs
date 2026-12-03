@@ -269,6 +269,27 @@ fn a_pill_moved_into_the_past_moves_its_reminder_off_the_old_time() {
     assert_eq!(sync(&db, NOTE, &past, now() + 1), Synced::default());
 }
 
+/// A row whose old and new times have both passed has fired. A zone change, an edit or a reindex
+/// that derives another past time must not arm it to ring again.
+#[test]
+fn a_fired_pill_whose_new_time_is_also_past_stays_as_it_is() {
+    let db = open("past-to-past");
+    let id = note_date_reminder_id(NOTE, "dm_1");
+    let first = pill("dm_1", "2026-06-20T09:00:00.000Z", true, "at");
+    sync(&db, NOTE, &first, now());
+    let later = ms("2026-07-01T00:00:00Z");
+    db.call_blocking(|conn| reminders::dismiss(conn, &id, DEVICE, later).map(|_| ()))
+        .expect("dismiss");
+
+    let elsewhere = pill("dm_1", "2026-06-15T09:00:00.000Z", true, "at");
+    assert_eq!(sync(&db, NOTE, &elsewhere, later + 1), Synced::default());
+    let [row] = rows(&db, NOTE).try_into().expect("one row");
+    assert_eq!(
+        (row.remind_at.as_str(), row.status.as_str()),
+        ("2026-06-20T09:00:00.000Z", "dismissed")
+    );
+}
+
 /// One call syncs a batch of notes from one read of the rows; each note is matched against its
 /// own rows only.
 #[test]
