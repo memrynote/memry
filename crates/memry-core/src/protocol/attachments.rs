@@ -67,6 +67,15 @@ pub enum AttachmentError {
     /// caller cannot accidentally treat it as a transport hiccup and retry.
     #[error("the manifest signer {device_id} could not be resolved")]
     UnresolvableSigner { device_id: String },
+    /// The manifest names another attachment than the one asked for (§14.7).
+    ///
+    /// The signature does not catch it: another attachment's manifest is
+    /// validly signed too, and taking it would land that file's bytes under
+    /// this id (#5652) or free its chunks (#5664). Not the server saying the
+    /// attachment is gone, as a 404 is: a caller keeps its work for a later
+    /// pass.
+    #[error("manifest names attachment {named}, not {asked}")]
+    WrongManifest { asked: String, named: String },
     /// A chunk arrived shorter than its nonce.
     #[error("chunk {hash} is {len} bytes, too short to carry a {CHUNK_NONCE_LEN}-byte nonce")]
     ChunkTooShort { hash: String, len: usize },
@@ -141,8 +150,8 @@ pub struct PresignedBatch {
 
 /// Fetches one attachment's manifest and opens it.
 ///
-/// The signature check, the unwrap and the decrypt all happen inside
-/// [`open_manifest`], in that order.
+/// The signature check, the unwrap, the decrypt and the id check all happen
+/// inside [`open_manifest`], in that order.
 pub async fn fetch_manifest(
     client: &HttpClient,
     vault_id: &str,
@@ -158,7 +167,7 @@ pub async fn fetch_manifest(
                 .retry(RetryPolicy::polled()),
         )
         .await?;
-    open_manifest(&wire.into(), vault_key, signers)
+    open_manifest(&wire.into(), attachment_id, vault_key, signers)
 }
 
 /// The stored manifests of up to [`MANIFEST_BATCH_CAP`] attachments in one
@@ -192,13 +201,18 @@ pub async fn fetch_manifests_batch(
     }
 }
 
-/// Opens a fetched manifest, single or batched alike (§14.4.1).
+/// Opens the manifest fetched for `attachment_id`, single or batched alike
+/// (§14.4.1).
 ///
 /// The signature check, the unwrap and the decrypt all happen inside
 /// [`super::attachment_manifest::decrypt`], in that order, and this function
-/// does not have the pieces to do them in any other.
+/// does not have the pieces to do them in any other. A manifest whose own `id`
+/// is not `attachment_id` is then refused with
+/// [`AttachmentError::WrongManifest`] (§14.7), before any caller requests a
+/// chunk, writes a byte or reads its chunk hashes.
 pub fn open_manifest(
     envelope: &EncryptedAttachmentManifest,
+    attachment_id: &str,
     vault_key: &[u8],
     signers: &dyn SignerResolver,
 ) -> Result<(AttachmentManifest, Vec<u8>), AttachmentError> {
@@ -212,6 +226,12 @@ pub fn open_manifest(
 
     let (manifest, file_key) =
         super::attachment_manifest::decrypt(envelope, vault_key, &signer_public_key)?;
+    if manifest.id != attachment_id {
+        return Err(AttachmentError::WrongManifest {
+            asked: attachment_id.to_owned(),
+            named: manifest.id,
+        });
+    }
     Ok((manifest, file_key.to_vec()))
 }
 
