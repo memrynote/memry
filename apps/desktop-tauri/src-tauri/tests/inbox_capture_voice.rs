@@ -19,10 +19,10 @@ use tauri::webview::InvokeRequest;
 use crate::inbox::{Fixture, opened};
 use crate::support::LOCAL_ORIGIN;
 
-const WAV: &[u8] = b"RIFF\x24\0\0\0WAVEfmt ";
+pub(crate) const WAV: &[u8] = b"RIFF\x24\0\0\0WAVEfmt ";
 
 /// The fixture with the job queue's entry point and no runner, so a queued job stays queued.
-fn with_jobs() -> Fixture {
+pub(crate) fn with_jobs() -> Fixture {
     let f = opened();
     let app = f.mocked.webview.app_handle().clone();
     let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
@@ -33,7 +33,7 @@ fn with_jobs() -> Fixture {
 }
 
 /// `inboxService.captureVoice`: the recording as the raw body, the rest as the metadata header.
-fn capture(f: &Fixture, audio: &[u8], meta: Value) -> Result<Value, Value> {
+pub(crate) fn capture(f: &Fixture, audio: &[u8], meta: Value) -> Result<Value, Value> {
     let mut headers = tauri::http::HeaderMap::new();
     headers.insert(binary::META_HEADER, meta.to_string().parse().unwrap());
     get_ipc_response(

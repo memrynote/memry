@@ -1022,8 +1022,9 @@ The chat row points at the note while this happens. If the note is not open, the
 **Open note** (or **Open journal**) to see the change, or **Accept** to apply it without looking.
 
 Note and journal edits ask every time. They cannot be given a standing approval, and one granted
-before this change is ignored; Settings → Agent → **Always allowed** marks it as such, and
-**Revoke** still removes it. Only the global **Always allow** confirmation setting skips the
+before this change is ignored; **Always allowed tools** in
+[Settings -> AI Assistant -> Agent Permissions](/user-guide/settings#agent-permissions) marks it
+as such, and **Revoke** still removes it. Only the global **Always allow** confirmation setting skips the
 review.
 
 ### Always allow
@@ -1031,8 +1032,9 @@ review.
 **Always allow** on a paused request asks how long it should last:
 
 - **Always allow in this chat** ends with the conversation. Nothing survives it.
-- **Always allow in this vault** outlives the chat and is listed under Settings → Agent →
-  **Always allowed**, where **Revoke** takes it back. The list is per vault and stays on this
+- **Always allow in this vault** outlives the chat and is listed under **Always allowed tools** in
+  [Settings -> AI Assistant -> Agent Permissions](/user-guide/settings#agent-permissions), where
+  **Revoke** takes it back. The list is per vault and stays on this
   machine; it is never synced.
 
 **Deletes always ask.** A standing approval is a promise about work you can still look at
@@ -1040,7 +1042,7 @@ afterwards, and a delete is the one write where that is not true, so the gate re
 delete tool at either scope and the menu says so.
 
 If you prefer the old behaviour, set tool confirmations to **Always allow** in
-Settings → Agent. That setting is per install and applies to every conversation.
+[Settings -> AI Assistant -> Agent Permissions](/user-guide/settings#agent-permissions). That setting is per install and applies to every conversation.
 
 If you had never touched this setting before upgrading, you now get asked where you previously did
 not. An explicit **Always allow** choice you made earlier is kept.

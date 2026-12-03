@@ -1,6 +1,7 @@
 import type { InboxItem, InboxItemListItem } from '@/types'
 import type { ClockFormat } from '@/lib/time-format'
 import { formatTimeOfDay } from '@/lib/time-format'
+import { getActiveLocale } from '@/lib/active-locale'
 
 // Time period groups
 export type TimePeriod = 'TODAY' | 'YESTERDAY' | 'OLDER'
@@ -89,7 +90,7 @@ export const formatTimestamp = (
     return formatTimeOfDay(timestamp, clockFormat)
   }
   // For OLDER items, show date like "Dec 24"
-  return timestamp.toLocaleDateString('en-US', {
+  return timestamp.toLocaleDateString(getActiveLocale(), {
     month: 'short',
     day: 'numeric'
   })
@@ -115,7 +116,7 @@ export const formatCompactRelativeTime = (date: Date | string): string => {
   if (diffMins < 60) return `${diffMins}m`
   if (diffHours < 24) return `${diffHours}h`
   if (diffDays < 30) return `${diffDays}d`
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return d.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
 }
 
 export { extractDomain } from './url-metadata'

@@ -314,12 +314,13 @@ fn an_import_never_writes_over_a_note_of_the_same_name() {
 #[test]
 fn a_refused_note_takes_back_its_tasks_and_the_others_keep_theirs() {
     let f = opened(&[]);
-    let tags: Vec<String> = (0..51).map(|n| format!("  - t{n}")).collect();
+    // `b.md`'s note lands at an excluded path, so its write is refused after its task exists.
+    f.open()
+        .vault
+        .excluded()
+        .set(|path| path == "Markdown/b.md");
     f.source_file("a.md", "- [ ] first\n");
-    f.source_file(
-        "b.md",
-        &format!("---\ntags:\n{}\n---\n- [ ] refused\n", tags.join("\n")),
-    );
+    f.source_file("b.md", "- [ ] refused\n");
     f.source_file("c.md", "- [ ] third\n");
 
     let summary = f.start().expect("the run");

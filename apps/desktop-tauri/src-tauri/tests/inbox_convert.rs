@@ -195,6 +195,11 @@ fn convert_to_event_carries_the_capture_and_files_it_to_the_event() {
     let filed = listen(&f, InboxFiledEvent::NAME);
     let changed = listen(&f, CalendarChangedEvent::NAME);
     let id = capture(&f, "Dentist\nbring the card", "Dentist");
+    // The capture's own (`syncInboxCreate`, runtime-effects.ts:14).
+    assert_eq!(
+        take(&changed),
+        [json!({ "entityType": "projection", "id": format!("inbox:{id}") })]
+    );
 
     let response = f.ok(
         "inbox_convert_to_event",
