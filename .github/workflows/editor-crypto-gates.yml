@@ -4,6 +4,7 @@
 # workflow (and later in the retired iOS CI workflow), because none of them
 # were ever platform-specific:
 #   - crypto vector parity (the desktop proof suite the Rust core is measured against)
+#   - protocol and native string vectors are current, and the editor schema tests
 #   - the architecture boundary walk (non-Node client reachability)
 #   - line ceilings
 # The editor asset gates left with packages/editor-web. The required check name
@@ -23,6 +24,7 @@ on:
       - 'packages/article-extract/**'
       - 'packages/contracts/**'
       - 'packages/editor-schema/**'
+      - 'packages/i18n/**'
       - 'crates/**'
       - 'scripts/check-architecture-boundaries.js'
       - 'scripts/check-line-ceilings.mjs'
@@ -71,7 +73,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/extension/src/|apps/landing/src/|packages/(article-extract|contracts|editor-schema)/|crates/|scripts/check-architecture-boundaries\.js$|scripts/check-line-ceilings\.mjs$|\.github/workflows/editor-crypto-gates\.yml$)'
+          include: '^(apps/extension/src/|apps/landing/src/|packages/(article-extract|contracts|editor-schema|i18n)/|crates/|scripts/check-architecture-boundaries\.js$|scripts/check-line-ceilings\.mjs$|\.github/workflows/editor-crypto-gates\.yml$)'
 
       - name: Checkout
         if: steps.paths.outputs.changed == 'true'
@@ -126,6 +128,22 @@ jobs:
       - name: Crypto parity vectors (desktop proof suite)
         if: steps.paths.outputs.changed == 'true'
         run: pnpm --filter @memry/contracts test -- src/__tests__/crypto-vectors.test.ts
+
+      # The Rust core reproduces packages/contracts/test-vectors byte for byte. --check writes nothing.
+      - name: Protocol vectors are current
+        if: steps.paths.outputs.changed == 'true'
+        run: pnpm --filter @memry/contracts vectors:check
+
+      # The native strings the Rust and iOS shells format, as the real i18n produces them.
+      - name: Native string vectors are current
+        if: steps.paths.outputs.changed == 'true'
+        run: pnpm --filter @memry/i18n vectors:check
+
+      # A node name the schema cannot build makes y-prosemirror delete the element from the
+      # shared Y.Doc, on every device.
+      - name: Editor schema tests
+        if: steps.paths.outputs.changed == 'true'
+        run: pnpm --filter @memry/editor-schema test
 
       # This is the ONLY place this gate runs in CI — no husky hook, no other
       # workflow. It keeps node builtins out of the non-Node client graph
