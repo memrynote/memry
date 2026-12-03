@@ -6,8 +6,9 @@
 // `~~`). The file bytes below the frontmatter are the assertion: ATX headings, a tight `-`
 // list, `*` emphasis and a divider spelled `***` (`bn/html_to_md`, as the serialize vectors
 // write it), one blank line between blocks and no final newline, as a new note's body ends
-// (`serializeParsedMarkdownNote`). A write-back pass over the unchanged document leaves the
-// whole file byte for byte, and after a restart the note renders each format again. The
+// (`serializeParsedMarkdownNote`). The frontmatter `id` the save writes is the note's, a
+// write-back pass over the unchanged document leaves the whole file byte for byte, and after a
+// restart the note renders each format again. The
 // divider is typed last: its input rule leaves the caret on a block with no text to type into.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -105,8 +106,6 @@ test('markdown typed into a note is written as markdown and renders again after 
   await vaultOpen(page)
   const note = await openNewNote(page, `Typed Formatting ${Date.now()}`)
   const absPath = join(testVaultPath, note.path)
-  const id = frontmatterId(readFileSync(absPath, 'utf8'))
-  expect(id).not.toBeNull()
 
   await page.locator(NOTE_EDITOR).first().click()
   await typeKeystrokes(page)
@@ -116,8 +115,9 @@ test('markdown typed into a note is written as markdown and renders again after 
     .poll(async () => (await writebackDebug(app, note.id))?.pending ?? true, TIMEOUT)
     .toBe(false)
   expect((await writebackDebug(app, note.id))?.lastError).toBeNull()
+  // The save keeps the note's identity: the frontmatter `id` is the note's.
   const written = readFileSync(absPath, 'utf8')
-  expect(frontmatterId(written)).toBe(id)
+  expect(frontmatterId(written)).toBe(note.id)
   await expectRendered(page)
 
   // A pass over the unchanged document compares it with the file and writes nothing.

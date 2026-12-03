@@ -10,13 +10,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { typeInEditor } from '../../harness/editor'
-import {
-  createNote,
-  NOTE_EDITOR,
-  NOTE_TITLE,
-  openFromSidebar,
-  vaultOpen
-} from '../../harness/notes'
+import { createNote, NOTE_EDITOR, openFromSidebar, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { vaultBody } from '../../harness/table'
 import { test, expect } from '../../harness/test'
@@ -142,9 +136,7 @@ test('the outline lists the headings in order, jumps to one, and takes a typed h
     .poll(() => vaultBody(testVaultPath, note.path), TIMEOUT)
     .toContain('## Delta heading')
 
-  // Leave the panel so it folds back to the rail, then open it again on the new list.
-  await page.locator(NOTE_TITLE).first().hover()
-  await expect.poll(() => railWidths(page), TIMEOUT).toEqual(['24px', '16px', '10px', '16px'])
+  // The panel was pinned open by the click; hovering it again keeps it open either way.
   await page.locator(INDICATOR).hover()
   await expect
     .poll(() => outlineRows(page), TIMEOUT)
