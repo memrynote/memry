@@ -145,14 +145,24 @@ fn a_crash_on_an_embed_fails_it_and_counts_toward_the_pause() {
     );
 }
 
-/// A NaN would reach the stored vectors and every similarity computed from them.
+/// A NaN would reach the stored vectors and every similarity computed from them. The worker that
+/// answered it broke the protocol, so it is stopped and the next call gets a new child.
 #[test]
-fn an_embedding_with_a_value_that_is_not_finite_is_refused() {
+fn an_embedding_with_a_value_that_is_not_finite_is_refused_and_its_worker_stopped() {
     let (worker, _) = supervisor(Vec::new());
+    worker.embed_load().expect("load");
+    let broken = worker.pid().expect("running");
     assert!(matches!(
         worker.embed_text("nan"),
         Err(WorkerError::Protocol(_))
     ));
+    assert_eq!(worker.pid(), None, "the worker was stopped");
+    let next = worker
+        .embed_text("a note about the sea")
+        .expect("the next call");
+    let pid = worker.pid().expect("a new child");
+    assert_ne!(pid, broken);
+    assert_eq!(next, vec![pid as f32; EMBEDDING_DIMENSION]);
 }
 
 #[cfg(unix)]
@@ -313,10 +323,17 @@ fn a_hung_audio_window_is_killed_at_the_op_timeout() {
 }
 
 #[test]
-fn an_audio_embedding_with_a_value_that_is_not_finite_is_refused() {
+fn an_audio_embedding_with_a_value_that_is_not_finite_is_refused_and_its_worker_stopped() {
     let (worker, _) = supervisor(Vec::new());
     assert!(matches!(
         embed_recording(&worker, "nan.wav"),
         Err(WorkerError::Protocol(_))
     ));
+    assert_eq!(worker.pid(), None, "the worker was stopped");
+    assert_eq!(
+        embed_recording(&worker, "memo.wav")
+            .expect("a new child")
+            .len(),
+        3
+    );
 }

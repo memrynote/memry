@@ -144,8 +144,9 @@ fn a_worker_that_dies_under_each_recording_never_stops_text() {
     model.stop();
 }
 
-/// A worker that answers NaNs to a text breaks the protocol: the model is dropped with the child
-/// and the failure counts toward the breaker (`failProcess`, embeddings.ts:820-835).
+/// A worker that answers NaNs to a text breaks the protocol: the supervisor stops that child, so
+/// the next load starts a new one, and the model is dropped and the failure counts toward the
+/// breaker (`failProcess`, embeddings.ts:804-818).
 #[test]
 fn a_worker_that_answers_nans_drops_the_model_and_counts_the_failure() {
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
