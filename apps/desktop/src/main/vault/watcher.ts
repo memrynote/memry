@@ -1118,7 +1118,8 @@ export class VaultWatcher {
       vaultPath,
       absolutePath,
       relativePath,
-      fileBytes: stats.size
+      fileBytes: stats.size,
+      adoptedNew: claimed === null
     })
 
     if (claimed === null) recordActivity({ kind: 'added', source: 'watcher', path: relativePath })
@@ -1238,7 +1239,8 @@ export class VaultWatcher {
         vaultPath: this.vaultPath,
         absolutePath: path.join(this.vaultPath, relativePath),
         relativePath,
-        fileBytes: stats.size
+        fileBytes: stats.size,
+        adoptedNew: false
       })
     }
   }

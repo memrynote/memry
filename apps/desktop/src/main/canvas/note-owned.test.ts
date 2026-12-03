@@ -29,10 +29,15 @@ vi.mock('../database', () => ({
 vi.mock('@main/database/queries/notes', () => ({
   getNoteCacheById: (_db: unknown, id: string) => (ctx.liveNotes.has(id) ? { id } : undefined)
 }))
-vi.mock('./sync-bridge', () => ({ syncCanvasDelete: vi.fn() }))
+vi.mock('./sync-bridge', () => ({ syncCanvasDelete: vi.fn(), syncCanvasCreate: vi.fn(() => true) }))
 vi.mock('../lib/window-broadcast', () => ({ broadcastToAllWindows: vi.fn() }))
 
-import { pruneNoteCanvasStash, removeNoteCanvases, restoreNoteCanvas } from './note-owned'
+import {
+  pruneNoteCanvasStash,
+  removeNoteCanvases,
+  restoreNoteCanvas,
+  restoreNoteCanvasesInBody
+} from './note-owned'
 import { syncCanvasDelete } from './sync-bridge'
 import { ASSET_RELEASE_GRACE_MS } from './assets/asset-store'
 import { createCanvas, deleteCanvas, getCanvas, readCanvasScene } from './store'
@@ -123,6 +128,30 @@ describe('note-owned canvases', () => {
     expect(getCanvas(db(), ctx.vaultPath, own.id)).toBeNull()
     expect(fs.readdirSync(stashDir())).toEqual([])
     expect(restoreNoteCanvas(own.id, 'note-restored')).toBeNull()
+  })
+
+  it('gives a block asking while the put-back body is written nothing, and the board once', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    let asked: unknown = 'not asked'
+
+    const body = await restoreNoteCanvasesInBody(
+      'note-restored',
+      `![whiteboard](memry://canvas/${own.id})`,
+      async () => {
+        asked = restoreNoteCanvas(own.id, 'note-restored')
+      }
+    )
+
+    expect(asked).toBeNull()
+    const owned = db()
+      .select()
+      .from(canvases)
+      .where(eq(canvases.ownerNoteId, 'note-restored'))
+      .all()
+    expect(owned).toHaveLength(1)
+    expect(body).toBe(`![whiteboard](memry://canvas/${owned[0].id})`)
+    expect(fs.readdirSync(stashDir())).toEqual([])
   })
 
   it('restores nothing for a deleted note, a live canvas, or a canvas deleted on its own', async () => {

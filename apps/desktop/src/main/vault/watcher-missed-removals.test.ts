@@ -11,17 +11,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import fs from 'fs'
 import path from 'path'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { noteCache } from '@memry/db-schema/schema/notes-cache'
 import { noteMetadata } from '@memry/db-schema/schema/note-metadata'
 import { canvasAssets, canvases } from '@memry/db-schema/data-schema'
 import { createTestVault } from '@tests/utils/test-vault'
 import { createTestDataDb, createTestIndexDb, type TestDatabaseResult } from '@tests/utils/test-db'
 import { insertNoteCache } from '@main/database/queries/notes'
+import type * as FileOps from './file-ops'
 
 const mocks = vi.hoisted(() => ({
   watch: vi.fn(),
   hasBulkApplyJournal: vi.fn(() => false),
+  failNextWrite: false,
   canvasContext: null as null | { db: unknown; vaultId: string; vaultPath: string }
 }))
 
@@ -47,7 +49,23 @@ vi.mock('../notes/runtime-effects', () => ({
   unlinkTasksFromDeletedNote: vi.fn(),
   queueEmbeddedVaultFiles: vi.fn()
 }))
-vi.mock('../canvas/sync-bridge', () => ({ syncCanvasDelete: vi.fn() }))
+vi.mock('../canvas/sync-bridge', () => ({
+  syncCanvasDelete: vi.fn(),
+  syncCanvasCreate: vi.fn(() => true)
+}))
+vi.mock('./file-ops', async (importOriginal) => {
+  const actual = await importOriginal<typeof FileOps>()
+  return {
+    ...actual,
+    atomicWrite: vi.fn(async (...args: Parameters<typeof actual.atomicWrite>) => {
+      if (mocks.failNextWrite) {
+        mocks.failNextWrite = false
+        throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' })
+      }
+      return actual.atomicWrite(...args)
+    })
+  }
+})
 vi.mock('../canvas/vault-key', () => ({ getCanvasContext: () => mocks.canvasContext }))
 vi.mock('../sync/crdt-external-feed', () => ({ feedExternalEditToCrdt: vi.fn(async () => {}) }))
 vi.mock('../tasks/reconcile-markdown-tasks', () => ({
@@ -68,7 +86,8 @@ vi.mock('./index', () => ({
 
 import { getDatabase, getIndexDatabase } from '../database'
 import { syncNoteDelete } from '../notes/runtime-effects'
-import { syncCanvasDelete } from '../canvas/sync-bridge'
+import { syncCanvasCreate, syncCanvasDelete } from '../canvas/sync-bridge'
+import { restoreNoteCanvas } from '../canvas/note-owned'
 import { createNoteDerivedStateProjector } from '../projections/projectors/note-derived-state-projector'
 import {
   flushProjectionEvents,
@@ -135,8 +154,9 @@ describe('vault open replays removals made while the app was closed (#3013)', ()
   }
 
   /** A note whose cached hash is the one its file really has, so a move can pair. */
-  async function seedHashedNote(id: string, relativePath: string): Promise<void> {
+  async function seedHashedNote(id: string, relativePath: string, body?: string): Promise<void> {
     seedNote(id, relativePath)
+    if (body !== undefined) fs.writeFileSync(abs(relativePath), body)
     const scan = await scanMarkdownFile(abs(relativePath), 0)
     index.db
       .update(noteCache)
@@ -287,6 +307,77 @@ describe('vault open replays removals made while the app was closed (#3013)', ()
       body.replace('canvas/cv-owned', `canvas/${restored[0].id}`)
     )
     expect(canvasRow('cv-owned')?.deletedAt).not.toBeNull()
+    // Synced as a create at once, not left for the next engine start.
+    expect(vi.mocked(syncCanvasCreate).mock.calls).toEqual([[restored[0].id, expect.any(String)]])
+  })
+
+  /** A note with one whiteboard, removed while closed, and put back with `body`. */
+  async function putBackOwner(body: string): Promise<string> {
+    seedNote('note-gone', 'notes/gone.md')
+    seedCanvas('cv-owned', 'canvases/Gone whiteboard.excalidraw')
+    data.db
+      .update(canvases)
+      .set({ ownerNoteId: 'note-gone' })
+      .where(eq(canvases.id, 'cv-owned'))
+      .run()
+    fs.rmSync(abs('notes/gone.md'))
+    await openVault()
+    fs.writeFileSync(abs('notes/gone.md'), body)
+    const internals = watcher as unknown as { handleFileAdd(p: string): Promise<void> }
+    await internals.handleFileAdd(abs('notes/gone.md'))
+    await drainIngestBackfill()
+    return idAt('notes/gone.md')!
+  }
+
+  const liveOwnedBy = (noteId: string) =>
+    data.db
+      .select()
+      .from(canvases)
+      .where(and(eq(canvases.ownerNoteId, noteId), isNull(canvases.deletedAt)))
+      .all()
+
+  it('undoes the restore when the put-back body cannot be written, and keeps the stash (#6668)', async () => {
+    const body = '# Gone\n\n![whiteboard](memry://canvas/cv-owned)\n'
+    mocks.failNextWrite = true
+
+    const noteId = await putBackOwner(body)
+
+    expect(fs.readFileSync(abs('notes/gone.md'), 'utf8')).toBe(body)
+    expect(liveOwnedBy(noteId)).toHaveLength(0)
+    expect(syncCanvasCreate).not.toHaveBeenCalled()
+    // The block's own restore in the renderer still finds the drawing.
+    expect(restoreNoteCanvas('cv-owned', noteId)).toMatchObject({ ownerNoteId: noteId })
+  })
+
+  it('restores only whiteboard blocks outside code', async () => {
+    const body =
+      '```md\n![whiteboard](memry://canvas/cv-owned)\n```\n\n' +
+      'See [the board](memry://canvas/cv-owned) and `![whiteboard](memry://canvas/cv-owned)`.\n'
+
+    const noteId = await putBackOwner(body)
+
+    expect(fs.readFileSync(abs('notes/gone.md'), 'utf8')).toBe(body)
+    expect(liveOwnedBy(noteId)).toHaveLength(0)
+  })
+
+  it("does not hand a deleted note's whiteboard to a note moved while closed", async () => {
+    seedNote('note-gone', 'notes/gone.md')
+    seedCanvas('cv-owned', 'canvases/Gone whiteboard.excalidraw')
+    data.db
+      .update(canvases)
+      .set({ ownerNoteId: 'note-gone' })
+      .where(eq(canvases.id, 'cv-owned'))
+      .run()
+    const body = '# B\n\n![whiteboard](memry://canvas/cv-owned)\n'
+    await seedHashedNote('note-b', 'notes/b.md', body)
+    fs.rmSync(abs('notes/gone.md'))
+    fs.renameSync(abs('notes/b.md'), abs('notes/b-moved.md'))
+
+    await openVault()
+
+    expect(idAt('notes/b-moved.md')).toBe('note-b')
+    expect(fs.readFileSync(abs('notes/b-moved.md'), 'utf8')).toBe(body)
+    expect(liveOwnedBy('note-b')).toHaveLength(0)
   })
 
   it('keeps an evicted note until its iCloud placeholder is gone too (#3004, #3010)', async () => {

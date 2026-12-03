@@ -75,6 +75,13 @@ export interface IngestBackfillEntry {
   relativePath: string
   /** From `stat` at ingest. Only used to order the queue. */
   fileBytes: number
+  /**
+   * Listed under a new id, as a note put back from the Trash is. Only such a
+   * note brings back whiteboards deleted with a note: a renamed or moved note
+   * keeps its id, and a block it holds naming another note's deleted board
+   * must not take that board.
+   */
+  adoptedNew: boolean
 }
 
 const queue = new Map<string, IngestBackfillEntry>()
@@ -166,7 +173,8 @@ async function backfillOne(entry: IngestBackfillEntry): Promise<void> {
       return
     }
     const content = await file.readFile('utf-8')
-    await backfillNote(entry, cached, stats, await restorePutBackCanvases(entry, content))
+    const body = entry.adoptedNew ? await restorePutBackCanvases(entry, content) : content
+    await backfillNote(entry, cached, stats, body)
   } finally {
     await file.close()
   }
@@ -176,19 +184,19 @@ async function backfillOne(entry: IngestBackfillEntry): Promise<void> {
  * A note put back from the Trash names the whiteboards its delete took with it
  * (#6668). They come back here, where main first reads its body, and the body
  * points at them before anything else reads it. The block's own restore in the
- * renderer stays as the fallback for a body this could not rewrite.
+ * renderer stays as the fallback for a body this could not rewrite: a failed
+ * write undoes the restore and keeps the stash for it.
  */
 async function restorePutBackCanvases(
   entry: IngestBackfillEntry,
   content: string
 ): Promise<string> {
   try {
-    const restored = restoreNoteCanvasesInBody(entry.noteId, content)
-    if (restored === content) return content
-    const landed = recordAppWrite(entry.absolutePath, restored)
-    await atomicWrite(entry.absolutePath, restored)
-    landed()
-    return restored
+    return await restoreNoteCanvasesInBody(entry.noteId, content, async (restored) => {
+      const landed = recordAppWrite(entry.absolutePath, restored)
+      await atomicWrite(entry.absolutePath, restored)
+      landed()
+    })
   } catch (error) {
     logger.error('Could not bring back the whiteboards of a put-back note', {
       path: entry.relativePath,
