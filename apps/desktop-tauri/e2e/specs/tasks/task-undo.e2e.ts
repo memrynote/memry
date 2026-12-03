@@ -96,10 +96,16 @@ async function deleteParent(page: Page, title: string, choice: 'Delete all' | 'K
   await page.getByRole('button', { name: choice, exact: true }).click()
 }
 
-async function clickToastUndo(page: Page): Promise<void> {
+/**
+ * The delete toast's Undo, held open: the toast lives 10 s (`duration: 10000`), less than a slow
+ * runner spends on the checks between the delete and the click, and sonner pauses its timer
+ * while the pointer is over the toaster.
+ */
+async function holdToastUndo(page: Page): Promise<Locator> {
   const undo = page.getByRole('button', { name: 'Undo', exact: true }).first()
   await undo.waitFor({ state: 'visible', timeout: 10_000 })
-  await undo.click()
+  await undo.hover()
+  return undo
 }
 
 /**
@@ -151,10 +157,11 @@ test.describe('Task undo', () => {
     expect(before).toHaveLength(3)
 
     await deleteParent(page, branch.parent, 'Delete all')
+    const undo = await holdToastUndo(page)
     await expect.poll(async () => (await rowsTitled(page, titlesOf(branch))).length).toBe(0)
     await expect(taskRow(page, branch.parent)).toHaveCount(0)
 
-    await clickToastUndo(page)
+    await undo.click()
     await expectBranchRestored(page, branch, before)
   })
 
@@ -181,6 +188,7 @@ test.describe('Task undo', () => {
     const subtaskIds = before.filter((row) => row.title !== branch.parent).map((row) => row.id)
 
     await deleteParent(page, branch.parent, 'Keep subtasks')
+    const undo = await holdToastUndo(page)
     // The parent is gone and its subtasks stay, moved up to the top level under their own ids.
     await expect
       .poll(async () =>
@@ -195,7 +203,7 @@ test.describe('Task undo', () => {
           .toSorted((a, b) => a.title.localeCompare(b.title))
       )
 
-    await clickToastUndo(page)
+    await undo.click()
     await expectBranchRestored(page, branch, before)
     const after = await rowsTitled(page, branch.subtasks)
     expect(after.map((row) => row.id).toSorted()).toEqual(subtaskIds.toSorted())
