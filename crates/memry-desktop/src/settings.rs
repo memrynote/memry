@@ -8,7 +8,8 @@
 
 pub mod calendar;
 
-use std::sync::Arc;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::{AuthError, StorageError};
@@ -84,12 +85,19 @@ fn open_group(group: &str) -> Result<(), SettingsError> {
     Ok(())
 }
 
-/// A flat local JSON key's value. The core deletes a row that will not parse; this logs it, as
-/// Electron's `tagSearches` reader does (settings-handlers.ts:1191-1194).
+/// A flat local JSON key's value. A row that will not parse reads as absent and stays until the
+/// next write replaces it; the warn is logged once per key per process, since sync passes read
+/// some keys on every tick.
 pub fn read_local(settings: &AppSettings, key: &str) -> Result<Option<Value>, StorageError> {
+    static WARNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
     let read = settings.get_local(key)?;
-    if read.corrupt_reset {
-        tracing::warn!(scope = "Settings", error_code = %format!("settings_local_corrupted_{key}"), "settings key `{key}` was unreadable and was reset");
+    if read.unreadable
+        && WARNED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key.to_owned())
+    {
+        tracing::warn!(scope = "Settings", error_code = %format!("settings_local_unreadable_{key}"), "settings key `{key}` is unreadable and reads as empty until it is written");
     }
     Ok(read.value)
 }

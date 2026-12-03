@@ -11,11 +11,12 @@ use crate::api::tasks_write::now_ms;
 /// A flat local key as [`AppSettings::get_local`] reads it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LocalRead {
-    /// `None` when never written, or when the row was reset.
+    /// `None` when never written, or when the stored text is unreadable.
     pub value: Option<Value>,
-    /// The stored text would not parse as JSON, so the row was deleted (desktop's
-    /// `Corrupted settings for "tagSearches"` reset). The core has no logger: the shell logs it.
-    pub corrupt_reset: bool,
+    /// The stored text would not parse as JSON. The row stays: the table also holds rows the
+    /// Electron import copied verbatim, and the next write replaces it. The core has no logger:
+    /// the shell logs it.
+    pub unreadable: bool,
 }
 
 /// A flat local key's stored text on `conn`, for a caller already inside a
@@ -56,17 +57,6 @@ pub(crate) fn drop_local_in(conn: &Connection, key: &str) -> Result<(), StorageE
     Ok(())
 }
 
-/// Deletes the `local_settings` row `key` only while it still holds the unreadable `bad`: a
-/// newer write must survive.
-pub(super) fn drop_unreadable(conn: &Connection, key: &str, bad: &str) -> Result<(), StorageError> {
-    conn.execute(
-        "DELETE FROM local_settings WHERE key = ?1 AND value = ?2",
-        params![key, bad],
-    )
-    .map_err(failed)?;
-    Ok(())
-}
-
 fn require_local_key(key: &str) -> Result<(), StorageError> {
     if local_key_ok(key) {
         Ok(())
@@ -87,28 +77,17 @@ fn local_key_ok(key: &str) -> bool {
 }
 
 impl AppSettings {
-    /// A flat local JSON key's value. A row that will not parse is deleted and reported, as
-    /// desktop's readers of `tagSearches` and `graphViews` do; a key Electron stores as bare text
-    /// (`ai.summarizeAgent`) reads through [`Self::get_local_text`] instead.
+    /// A flat local JSON key's value. A row that will not parse reads as absent, is reported and
+    /// is never written to; a key Electron stores as bare text (`ai.summarizeAgent`) reads
+    /// through [`Self::get_local_text`] instead.
     pub fn get_local(&self, key: &str) -> Result<LocalRead, StorageError> {
-        let Some(raw) = self.get_local_text(key)? else {
-            return Ok(LocalRead {
-                value: None,
-                corrupt_reset: false,
-            });
-        };
-        if let Ok(value) = serde_json::from_str(&raw) {
-            return Ok(LocalRead {
-                value: Some(value),
-                corrupt_reset: false,
-            });
-        }
-        let key = key.to_owned();
-        self.db
-            .call_blocking(move |conn| drop_unreadable(conn, &key, &raw))?;
+        let raw = self.get_local_text(key)?;
+        let value = raw
+            .as_deref()
+            .and_then(|raw| serde_json::from_str(raw).ok());
         Ok(LocalRead {
-            value: None,
-            corrupt_reset: true,
+            unreadable: raw.is_some() && value.is_none(),
+            value,
         })
     }
 

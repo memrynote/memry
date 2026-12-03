@@ -234,10 +234,10 @@ fn flat_local_keys_and_resets() {
     );
 }
 
-/// Electron's `tagSearches` reader (settings-handlers.ts:1191-1194): a row that will not parse
-/// reads as absent, is deleted, and is logged once.
+/// A flat key that will not parse reads as absent and is logged once per process; the row stays
+/// until the next write replaces it.
 #[test]
-fn an_unparseable_flat_key_is_deleted_and_logged() {
+fn an_unparseable_flat_key_is_logged_once_and_kept_until_written() {
     let w = world();
     let vault = w.open("v-corrupt");
     w.service
@@ -252,17 +252,22 @@ fn an_unparseable_flat_key_is_deleted_and_logged() {
     let log = logged(tracing::Level::WARN, || value = read());
     assert_eq!(value, None);
     assert!(
-        log.contains("settings_local_corrupted_tagSearches"),
+        log.contains("settings_local_unreadable_tagSearches"),
         "{log}"
     );
-    assert_eq!(
+    let text = || {
         w.service
             .get_local_text(Some(&vault), "tagSearches")
-            .expect("text"),
-        None,
-        "the row is deleted"
-    );
+            .expect("text")
+    };
+    assert_eq!(text().as_deref(), Some("[{\"id\""), "the row stays");
     assert_eq!(logged(tracing::Level::WARN, || value = read()), "");
+    assert_eq!(value, None);
+
+    w.service
+        .set_local(Some(&vault), "tagSearches", &json!([{"id": "t"}]))
+        .expect("write");
+    assert_eq!(read(), Some(json!([{"id": "t"}])));
 }
 
 /// The OS credential store, as keyring-core's in-memory mock.

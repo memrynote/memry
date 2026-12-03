@@ -153,8 +153,15 @@ impl AppSettings {
         let spec = group_of(group)?;
         let (map, corrupt) = self.db.read_blocking(|conn| read_group(conn, spec))?;
         if let Some(bad) = &corrupt {
-            self.db
-                .call_blocking(|conn| local::drop_unreadable(conn, spec.name, bad))?;
+            // Only the exact value that failed: a newer write must survive.
+            self.db.call_blocking(|conn| {
+                conn.execute(
+                    "DELETE FROM local_settings WHERE key = ?1 AND value = ?2",
+                    params![spec.name, bad],
+                )
+                .map_err(failed)?;
+                Ok(())
+            })?;
         }
         Ok(GroupRead {
             value: visible(spec, map),
