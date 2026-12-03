@@ -6,15 +6,15 @@
 // `~~`). The file bytes below the frontmatter are the assertion: ATX headings, a tight `-`
 // list, `*` emphasis and a divider spelled `***` (`bn/html_to_md`, as the serialize vectors
 // write it), one blank line between blocks and no final newline, as a new note's body ends
-// (`serializeParsedMarkdownNote`). The frontmatter `id` the save writes is the note's, a
+// (`serializeParsedMarkdownNote`). The save leaves the frontmatter as the create wrote it, a
 // write-back pass over the unchanged document leaves the whole file byte for byte, and after a
-// restart the note renders each format again. The
+// restart the file is the same note and renders each format again. The
 // divider is typed last: its input rule leaves the caret on a block with no text to type into.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { openNewNote, typeInEditor } from '../../harness/editor'
-import { NOTE_EDITOR, openFromSidebar, vaultOpen } from '../../harness/notes'
+import { getNoteByPath, NOTE_EDITOR, openFromSidebar, vaultOpen } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import { passOverDocument, writebackDebug } from '../../harness/seeded-note'
 import { vaultBody } from '../../harness/table'
@@ -67,11 +67,8 @@ const BODY = [
   '***'
 ].join('\n\n')
 
-/** The `id` of the file's frontmatter block. */
-function frontmatterId(file: string): string | null {
-  const frontmatter = /^---\n([\s\S]*?)\n---/.exec(file)?.[1]
-  return frontmatter ? (/^id:\s*["']?([^"'\n]+?)["']?\s*$/m.exec(frontmatter)?.[1] ?? null) : null
-}
+/** The file's frontmatter block, or '' when it has none. */
+const frontmatterOf = (file: string): string => /^---\n[\s\S]*?\n---\n?/.exec(file)?.[0] ?? ''
 
 async function typeKeystrokes(page: Page): Promise<void> {
   for (const run of KEYSTROKES) {
@@ -106,6 +103,7 @@ test('markdown typed into a note is written as markdown and renders again after 
   await vaultOpen(page)
   const note = await openNewNote(page, `Typed Formatting ${Date.now()}`)
   const absPath = join(testVaultPath, note.path)
+  const frontmatter = frontmatterOf(readFileSync(absPath, 'utf8'))
 
   await page.locator(NOTE_EDITOR).first().click()
   await typeKeystrokes(page)
@@ -115,9 +113,9 @@ test('markdown typed into a note is written as markdown and renders again after 
     .poll(async () => (await writebackDebug(app, note.id))?.pending ?? true, TIMEOUT)
     .toBe(false)
   expect((await writebackDebug(app, note.id))?.lastError).toBeNull()
-  // The save keeps the note's identity: the frontmatter `id` is the note's.
+  // The body save leaves the frontmatter as the create wrote it.
   const written = readFileSync(absPath, 'utf8')
-  expect(frontmatterId(written)).toBe(note.id)
+  expect(frontmatterOf(written)).toBe(frontmatter)
   await expectRendered(page)
 
   // A pass over the unchanged document compares it with the file and writes nothing.
@@ -126,6 +124,8 @@ test('markdown typed into a note is written as markdown and renders again after 
 
   await restart(app)
   await vaultOpen(page)
+  // The file is still the same note.
+  expect((await getNoteByPath(page, note.path))?.id).toBe(note.id)
   await openFromSidebar(page, note)
   await expectRendered(page)
   expect(readFileSync(absPath, 'utf8')).toBe(written)
