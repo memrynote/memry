@@ -6,7 +6,10 @@ import { StatusEditor } from './status-editor'
 import type { Status } from '@/data/tasks-data'
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key })
+  useT: (ns: string) => ({
+    t: (key: string, values?: Record<string, unknown>) =>
+      values ? `${ns}:${key}:${JSON.stringify(values)}` : `${ns}:${key}`
+  })
 }))
 
 vi.mock('@/components/ui/button', () => ({
@@ -60,6 +63,9 @@ const statuses = (): Status[] => [
   { id: 'done', name: 'Done', color: '#10b981', type: 'done', order: 3 }
 ]
 
+const colorAria = (id: string): string =>
+  `notes:tagsRow.colorAria:${JSON.stringify({ color: `tasks:colors.${id}` })}`
+
 describe('StatusEditor', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -76,7 +82,7 @@ describe('StatusEditor', () => {
       expect.arrayContaining([expect.objectContaining({ id: 'doing', name: 'In Flight' })])
     )
 
-    await user.click(screen.getAllByLabelText('Select red color')[0])
+    await user.click(screen.getAllByLabelText(colorAria('red'))[0])
     expect(onChange).toHaveBeenLastCalledWith(
       expect.arrayContaining([expect.objectContaining({ id: 'todo', color: '#ef4444' })])
     )
@@ -93,6 +99,26 @@ describe('StatusEditor', () => {
       expect.objectContaining({ id: expect.stringMatching(/^status-/), order: 4, type: 'todo' })
     ])
     expect(screen.getByText('Statuses are required')).toBeInTheDocument()
+  })
+
+  it('names each colour swatch through the localized colour and aria keys', () => {
+    render(<StatusEditor statuses={statuses().slice(0, 1)} onChange={vi.fn()} />)
+
+    for (const id of [
+      'gray',
+      'red',
+      'orange',
+      'yellow',
+      'green',
+      'teal',
+      'blue',
+      'indigo',
+      'purple',
+      'pink'
+    ]) {
+      expect(screen.getByRole('button', { name: colorAria(id) })).toBeInTheDocument()
+    }
+    expect(screen.queryByLabelText(/^Select \w+ color$/)).not.toBeInTheDocument()
   })
 
   it('blocks protected deletes, deletes allowed statuses, and reorders dragged rows', async () => {

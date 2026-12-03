@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, one {Lampas nang # araw} other {Lampas nang # araw}}",
     "daysLate": "{count, plural, one {Huli nang # araw} other {Huli nang # araw}}",
     "inDays": "{count, plural, one {sa loob ng # araw} other {sa loob ng # araw}}",
-    "inWeeks": "{count, plural, one {sa loob ng # linggo} other {sa loob ng # linggo}}"
+    "inWeeks": "{count, plural, one {sa loob ng # linggo} other {sa loob ng # linggo}}",
+    "now": "ngayon",
+    "minutesShort": "{count}m",
+    "hoursShort": "{count}h",
+    "daysShort": "{count}d",
+    "daysAgoShort": "{count}d ang nakalipas"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Araw-araw} other {Tuwing # araw}}",

@@ -560,6 +560,11 @@ pub fn rename(
     device_id: &str,
     now_ms: i64,
 ) -> Result<u32, StorageError> {
+    // Electron's `RenameTagSchema` (packages/contracts/src/tags-api.ts:65) counts the untrimmed
+    // name in UTF-16 units.
+    if new.encode_utf16().count() > 50 {
+        return Err(refuse("a tag name is at most 50 characters"));
+    }
     let new = new.trim();
     if new.is_empty() {
         return Err(refuse("a tag name cannot be empty"));

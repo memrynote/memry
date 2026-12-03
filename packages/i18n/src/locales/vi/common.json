@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, other {Quá hạn # ngày}}",
     "daysLate": "{count, plural, other {Trễ # ngày}}",
     "inDays": "{count, plural, other {# ngày nữa}}",
-    "inWeeks": "{count, plural, other {# tuần nữa}}"
+    "inWeeks": "{count, plural, other {# tuần nữa}}",
+    "now": "vừa xong",
+    "minutesShort": "{count} phút",
+    "hoursShort": "{count} giờ",
+    "daysShort": "{count} ngày",
+    "daysAgoShort": "{count} ngày trước"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Mỗi ngày} other {Mỗi # ngày}}",

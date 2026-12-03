@@ -18,6 +18,8 @@ use memry_desktop::startup_values;
 use memry_desktop::vault::config;
 use serde_json::{Map, Value, json};
 
+use crate::vault_app_move_open::logged;
+
 /// The device key the settings clocks need; the keychain's own rules are tested with the store.
 #[derive(Default)]
 struct MemoryStore(Mutex<HashMap<SecureStoreKey, Vec<u8>>>);
@@ -230,6 +232,42 @@ fn flat_local_keys_and_resets() {
             .value["overrides"],
         json!({})
     );
+}
+
+/// A flat key that will not parse reads as absent and is logged once per process; the row stays
+/// until the next write replaces it.
+#[test]
+fn an_unparseable_flat_key_is_logged_once_and_kept_until_written() {
+    let w = world();
+    let vault = w.open("v-corrupt");
+    w.service
+        .set_local_text(Some(&vault), "tagSearches", "[{\"id\"")
+        .expect("seed");
+    let read = || {
+        w.service
+            .get_local(Some(&vault), "tagSearches")
+            .expect("get")
+    };
+    let mut value = Some(json!("unread"));
+    let log = logged(tracing::Level::WARN, || value = read());
+    assert_eq!(value, None);
+    assert!(
+        log.contains("settings_local_unreadable_tagSearches"),
+        "{log}"
+    );
+    let text = || {
+        w.service
+            .get_local_text(Some(&vault), "tagSearches")
+            .expect("text")
+    };
+    assert_eq!(text().as_deref(), Some("[{\"id\""), "the row stays");
+    assert_eq!(logged(tracing::Level::WARN, || value = read()), "");
+    assert_eq!(value, None);
+
+    w.service
+        .set_local(Some(&vault), "tagSearches", &json!([{"id": "t"}]))
+        .expect("write");
+    assert_eq!(read(), Some(json!([{"id": "t"}])));
 }
 
 /// The OS credential store, as keyring-core's in-memory mock.

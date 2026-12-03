@@ -452,7 +452,10 @@
       "removeDate": "Dátum eltávolítása",
       "clearTime": "Időpont törlése",
       "addTime": "Időpont hozzáadása",
-      "time": "Idő"
+      "time": "Idő",
+      "today": "Ma",
+      "tomorrow": "Holnap",
+      "nextWeek": "Jövő héten"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Törli a projektet: \"",

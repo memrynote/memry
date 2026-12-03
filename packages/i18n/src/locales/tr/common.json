@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, one {# gün gecikti} other {# gün gecikti}}",
     "daysLate": "{count, plural, one {#g gecikti} other {#g gecikti}}",
     "inDays": "{count, plural, one {# gün sonra} other {# gün sonra}}",
-    "inWeeks": "{count, plural, one {# hafta sonra} other {# hafta sonra}}"
+    "inWeeks": "{count, plural, one {# hafta sonra} other {# hafta sonra}}",
+    "now": "şimdi",
+    "minutesShort": "{count}dk",
+    "hoursShort": "{count}sa",
+    "daysShort": "{count}g",
+    "daysAgoShort": "{count} gün önce"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Her gün} other {Her # günde bir}}",

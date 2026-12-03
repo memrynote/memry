@@ -52,7 +52,8 @@ import {
   CANVAS_TREE_DRAG_MIME,
   type CanvasDragPayload,
   type CanvasTreeFolderNode,
-  type CanvasTreeNode
+  type CanvasTreeNode,
+  type FolderPathChange
 } from './canvas-tree-model'
 import { useCanvasTree } from './use-canvas-tree'
 import { CanvasRow } from './canvas-row'
@@ -315,12 +316,12 @@ export function CanvasTree({
    * user just renamed collapses under them — and stays collapsed after a
    * restart, because the orphaned key is what got written.
    */
-  const handleFolderPathChanged = React.useCallback((from: string, to: string) => {
-    setExpanded((previous) => rewriteExpandedFolderPaths(previous, from, to))
+  const handleFolderPathsChanged = React.useCallback((changes: readonly FolderPathChange[]) => {
+    setExpanded((previous) => rewriteExpandedFolderPaths(previous, changes))
   }, [])
 
   const { canvases, ownedCanvases, folders, isLoading, hasError } = useCanvasTree({
-    onFolderPathChanged: handleFolderPathChanged
+    onFolderPathsChanged: handleFolderPathsChanged
   })
 
   const [filter, setFilter] = React.useState('')

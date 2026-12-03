@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "无法创建模板",
-      "saveFailed": "无法保存模板"
+      "saveFailed": "无法保存模板",
+      "duplicateFailed": "无法复制模板",
+      "deleteFailed": "无法删除模板"
     }
   },
   "reminders": {

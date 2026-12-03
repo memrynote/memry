@@ -17,5 +17,6 @@ export type {
   InlineTagsOrigin,
   SelectionInfo,
   ReviewSelection,
+  ReviewMarksDocWriter,
   Block
 } from './types'

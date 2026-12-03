@@ -452,7 +452,10 @@
       "removeDate": "Rimuovi la data",
       "clearTime": "Rimuovi l'ora",
       "addTime": "Aggiungi ora",
-      "time": "Ora"
+      "time": "Ora",
+      "today": "Oggi",
+      "tomorrow": "Domani",
+      "nextWeek": "Settimana prossima"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Eliminare \"",

@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Impossible de créer le modèle",
-      "saveFailed": "Impossible d'enregistrer le modèle"
+      "saveFailed": "Impossible d'enregistrer le modèle",
+      "duplicateFailed": "Impossible de dupliquer le modèle",
+      "deleteFailed": "Impossible de supprimer le modèle"
     }
   },
   "reminders": {

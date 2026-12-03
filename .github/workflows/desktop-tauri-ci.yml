@@ -13,6 +13,8 @@ on:
       - feat/tauri-v2
     paths:
       - 'apps/desktop-tauri/**'
+      # The e2e parity ledger (Static checks) reads the Electron specs.
+      - 'apps/desktop/tests/e2e/**'
       - 'crates/**'
       - 'packages/**'
       - 'pnpm-lock.yaml'
@@ -32,6 +34,7 @@ on:
       - 'scripts/release/**'
       - 'scripts/rehearsal/**'
       - 'scripts/perf/**'
+      - 'scripts/cutover/**'
       - 'scripts/launch-bench.mjs'
       - 'perf/**'
   # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
@@ -170,7 +173,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/desktop-tauri/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal|perf)/|scripts/launch-bench\.mjs$|perf/)'
+          include: '^(apps/desktop-tauri/|apps/desktop/tests/e2e/|crates/|packages/|pnpm-lock\.yaml$|oxlint\.config\.mts$|turbo\.json$|\.github/workflows/desktop-tauri-ci\.yml$|\.github/actions/(apt-install|ci-tier|free-disk|libsodium-dist|ort-static|paths-changed|sccache|setup-pnpm|tesseract-sources)/|scripts/check-renderer-no-sync-host(\.test)?\.mjs$|scripts/(release|rehearsal|perf|cutover)/|scripts/launch-bench\.mjs$|perf/)'
 
   static:
     name: Static checks
@@ -295,8 +298,14 @@ jobs:
       # feeds) have no other CI run: desktop-ci's "Test repo scripts" globs only scripts/*.test.mjs,
       # so a pack check could lose its test unnoticed. The perf budget gate (#3558) reads the
       # launch-bench report, so its tests run here too.
-      - name: Release, rehearsal and perf script tests
-        run: node --test scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs scripts/perf/*.test.mjs
+      - name: Release, rehearsal, perf and cutover script tests
+        run: node --test scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs scripts/perf/*.test.mjs scripts/cutover/*.test.mjs
+
+      # apps/desktop-tauri/e2e/PARITY.md maps every Electron e2e spec to its Tauri port, `pending` or
+      # `dropped` (Step 43, #3560). A new or removed Electron spec fails here until `--write` updates
+      # the file; a port of a `pending` row is reported and passes, so port PRs need not edit it.
+      - name: E2E parity ledger matches both suites
+        run: node scripts/cutover/check-e2e-parity.mjs
 
       # The e2e jobs run these beside the specs; a run without them (a PR without `full-ci`) runs them
       # here. They need no app build.
@@ -332,9 +341,10 @@ jobs:
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
-      # install (Windows ARM spent 6.5 minutes installing).
+      # install (Windows ARM spent 6.5 minutes installing). `@memry/article-extract` is outside the
+      # app's closure; its tests run in the `shared` Vitest project and import its dependencies.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..." --filter "@memry/article-extract"
 
       - name: Test (shard ${{ matrix.shard }}/3)
         run: pnpm --filter @memry/desktop-tauri test --shard=${{ matrix.shard }}/3

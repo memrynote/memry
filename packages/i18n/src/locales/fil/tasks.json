@@ -452,7 +452,10 @@
       "removeDate": "Tanggalin ang petsa",
       "clearTime": "Alisin ang oras",
       "addTime": "Magdagdag ng oras",
-      "time": "Oras"
+      "time": "Oras",
+      "today": "Ngayong araw",
+      "tomorrow": "Bukas",
+      "nextWeek": "Sa susunod na linggo"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Tanggalin ang \"",

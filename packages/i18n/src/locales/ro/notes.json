@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nu s-a putut crea șablonul",
-      "saveFailed": "Nu s-a putut salva șablonul"
+      "saveFailed": "Nu s-a putut salva șablonul",
+      "duplicateFailed": "Nu s-a putut duplica șablonul",
+      "deleteFailed": "Nu s-a putut șterge șablonul"
     }
   },
   "reminders": {

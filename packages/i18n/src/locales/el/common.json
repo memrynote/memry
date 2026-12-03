@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, one {καθυστέρηση # ημέρας} other {καθυστέρηση # ημερών}}",
     "daysLate": "{count, plural, one {καθυστέρηση # ημ.} other {καθυστέρηση # ημ.}}",
     "inDays": "{count, plural, one {σε # ημέρα} other {σε # ημέρες}}",
-    "inWeeks": "{count, plural, one {σε # εβδομάδα} other {σε # εβδομάδες}}"
+    "inWeeks": "{count, plural, one {σε # εβδομάδα} other {σε # εβδομάδες}}",
+    "now": "τώρα",
+    "minutesShort": "{count} λ",
+    "hoursShort": "{count} ω",
+    "daysShort": "{count} ημ",
+    "daysAgoShort": "πριν από {count} ημ."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Κάθε μέρα} other {Κάθε # ημέρες}}",

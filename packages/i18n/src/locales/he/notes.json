@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "יצירת התבנית נכשלה",
-      "saveFailed": "שמירת התבנית נכשלה"
+      "saveFailed": "שמירת התבנית נכשלה",
+      "duplicateFailed": "שכפול התבנית נכשל",
+      "deleteFailed": "מחיקת התבנית נכשלה"
     }
   },
   "reminders": {

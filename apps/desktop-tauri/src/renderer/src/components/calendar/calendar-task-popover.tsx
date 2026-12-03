@@ -104,10 +104,9 @@ export function CalendarTaskPopover({
       promise
         .then((result) => landed(result, t('task-popover.errors.could-not-save')))
         .catch((err: unknown) => {
-          log.error(
-            'subtask toggle failed:',
-            extractErrorMessage(err, t('task-popover.errors.could-not-save'))
-          )
+          const message = extractErrorMessage(err, t('task-popover.errors.could-not-save'))
+          log.error('subtask toggle failed:', message)
+          toast.error(message)
         })
     },
     [subtasks, t]
@@ -122,10 +121,9 @@ export function CalendarTaskPopover({
           if (landed(result, t('task-popover.errors.could-not-reschedule'))) onDismiss()
         })
         .catch((err: unknown) => {
-          log.error(
-            'snooze failed:',
-            extractErrorMessage(err, t('task-popover.errors.could-not-reschedule'))
-          )
+          const message = extractErrorMessage(err, t('task-popover.errors.could-not-reschedule'))
+          log.error('snooze failed:', message)
+          toast.error(message)
         })
     },
     [task, onDismiss, t]
@@ -175,10 +173,9 @@ export function CalendarTaskPopover({
         if (landed(result, t('task-popover.errors.could-not-remove-due-date'))) onDismiss()
       })
       .catch((err: unknown) => {
-        log.error(
-          'remove due date failed:',
-          extractErrorMessage(err, t('task-popover.errors.could-not-remove-due-date'))
-        )
+        const message = extractErrorMessage(err, t('task-popover.errors.could-not-remove-due-date'))
+        log.error('remove due date failed:', message)
+        toast.error(message)
       })
   }, [task, onDismiss, t])
 

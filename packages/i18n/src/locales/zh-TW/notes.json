@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "無法建立範本",
-      "saveFailed": "無法儲存範本"
+      "saveFailed": "無法儲存範本",
+      "duplicateFailed": "無法複製範本",
+      "deleteFailed": "無法刪除範本"
     }
   },
   "reminders": {
