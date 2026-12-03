@@ -1,3 +1,4 @@
+import { getI18n } from 'react-i18next'
 import type { Task } from '@/data/task-model'
 import type { Project, StatusType } from '@/data/tasks-data'
 import { startOfDay, addDays, endOfWeek, isSameDay, isBefore, isAfter } from './task-date-utils'
@@ -283,6 +284,7 @@ export const getDayHeaderText = (date: Date): DayHeaderText => {
   const todayStart = startOfDay(now)
   const tomorrowStart = addDays(todayStart, 1)
   const locale = getActiveLocale()
+  const t = getI18n().getFixedT(null, 'common')
 
   const secondary = date.toLocaleDateString(locale, {
     weekday: 'long',
@@ -292,14 +294,14 @@ export const getDayHeaderText = (date: Date): DayHeaderText => {
 
   if (isSameDay(date, todayStart)) {
     return {
-      primary: 'TODAY',
+      primary: t('dateRelative.today').toLocaleUpperCase(locale),
       secondary
     }
   }
 
   if (isSameDay(date, tomorrowStart)) {
     return {
-      primary: 'TOMORROW',
+      primary: t('dateRelative.tomorrow').toLocaleUpperCase(locale),
       secondary
     }
   }

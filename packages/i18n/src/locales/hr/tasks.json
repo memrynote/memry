@@ -452,7 +452,10 @@
       "removeDate": "Ukloni datum",
       "clearTime": "Očisti vrijeme",
       "addTime": "Dodaj vrijeme",
-      "time": "Vrijeme"
+      "time": "Vrijeme",
+      "today": "Danas",
+      "tomorrow": "Sutra",
+      "nextWeek": "Sljedeći tjedan"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Izbrisati \"",

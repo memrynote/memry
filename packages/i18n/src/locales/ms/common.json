@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, other {Lewat # hari}}",
     "daysLate": "{count, plural, other {# hari lewat}}",
     "inDays": "{count, plural, other {Dalam # hari}}",
-    "inWeeks": "{count, plural, other {Dalam # minggu}}"
+    "inWeeks": "{count, plural, other {Dalam # minggu}}",
+    "now": "sekarang",
+    "minutesShort": "{count}m",
+    "hoursShort": "{count}j",
+    "daysShort": "{count}h",
+    "daysAgoShort": "{count} hari lalu"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Setiap hari} other {Setiap # hari}}",
