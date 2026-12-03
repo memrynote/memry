@@ -245,8 +245,9 @@ impl NotesService {
             }
         };
         let fill = Map::from_iter([(name, Value::String(value))]);
+        // The values the note holds now (`.1`), as the edit answers them.
         match self.edit_properties(open, note_id, &PropertyEdit::Merge(fill)) {
-            Ok((_, filled)) => filled,
+            Ok(edited) => edited.1,
             Err(error) => {
                 tracing::warn!(
                     scope = SCOPE,
