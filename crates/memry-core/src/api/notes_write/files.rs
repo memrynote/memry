@@ -294,6 +294,28 @@ impl NotesWriter {
             .read_blocking(move |conn| folders::deleted(conn, path))
     }
 
+    /// Records a folder found on disk, unless a record or a delete names it
+    /// ([`folders::create_unless_deleted`]). `false` when nothing was written.
+    pub fn record_found_folder(
+        &self,
+        path: &str,
+        icon: Option<&str>,
+    ) -> Result<bool, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            folders::create_unless_deleted(conn, path, icon, &device_id, now_ms())
+        })
+    }
+
+    /// Deletes the records of a folder removed from disk, unless a live note is still in it
+    /// ([`folders::delete_unless_held`]). `false` when kept.
+    pub fn drop_gone_folder(&self, path: &str) -> Result<bool, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            Ok(folders::delete_unless_held(conn, path, &device_id, now_ms())?.is_some())
+        })
+    }
+
     /// Forgets the record of the folder's delete ([`folder_delete::abandon`]).
     pub fn abandon_folder_delete(&self, path: &str) -> Result<bool, StorageError> {
         self.db

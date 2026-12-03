@@ -7,13 +7,18 @@
 //!
 //! Only folders the tree lists ([`tree_filter`]: not the journal folder unless the sidebar shows
 //! it, `attachments`, `canvases`, excluded roots, hidden names) have records, the set the open's
-//! backfill records. A folder whose record is a tombstone gets none, as at the open's backfill:
-//! the watcher reports a folder after its debounce and on any touch of it, so a delete pulled
-//! meanwhile, whose folder the prune removes next, would be undone and pushed back. Nothing is
-//! written while an app folder move is unfinished, since its records name the old path while
-//! the disk has the new one.
+//! backfill records. Nothing is written while an app folder move is unfinished, since its
+//! records name the old path while the disk has the new one.
+//!
+//! A record names a folder in another case or Unicode form only while its own spelling still
+//! resolves on disk (APFS and NTFS fold names; a case-sensitive volume does not, so an outside
+//! `mv Work work` there gets a record for `work`, and `Work`'s goes). The deleted and gone
+//! checks fold the same way. A found folder deleted in any form gets no record, as at the open's
+//! backfill: the watcher reports a folder after its debounce and on any touch of it, so a delete
+//! pulled meanwhile, whose folder the prune removes next, would be undone and pushed back. That
+//! check and the create are one core transaction (`NotesWriter::record_found_folder`).
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
@@ -25,6 +30,7 @@ use crate::vault::app_move::on_disk;
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
 use crate::vault::folder_file;
 use crate::vault::path_key::folded_key;
+use crate::vault::watch::gone::is_gone_from_disk;
 
 /// Folders one found folder records at most; a bigger tree gets the rest at the next open's
 /// backfill.
@@ -32,7 +38,8 @@ const MAX_FOUND: usize = 10_000;
 
 impl NotesIdentity {
     /// The folder at `path` and each folder below it get a record, with the icon of their
-    /// `.folder.md`, when no record names them in any case or Unicode form.
+    /// `.folder.md`, when no record names them. A folder that has one is not walked: Windows
+    /// reports a parent on every change of a child, an autosave included.
     pub(super) fn record_found_folders(
         &self,
         ctx: &IdentityCtx<'_>,
@@ -42,16 +49,13 @@ impl NotesIdentity {
         if !listed(&shown, path) {
             return Ok(());
         }
-        let found = folders_from(ctx.root, path);
-        if found.is_empty() {
+        let recorded = Recorded::read(ctx)?;
+        if recorded.names(path) {
             return Ok(());
         }
-        let recorded: HashSet<String> = (ctx.vault.notes().folders()?.iter())
-            .map(|folder| folded_key(&folder.path))
-            .collect();
-        let missing: Vec<String> = found
+        let missing: Vec<String> = folders_from(ctx.root, path)
             .into_iter()
-            .filter(|folder| listed(&shown, folder) && !recorded.contains(&folded_key(folder)))
+            .filter(|folder| listed(&shown, folder) && !recorded.names(folder))
             .collect();
         if missing.is_empty() {
             return Ok(());
@@ -72,38 +76,51 @@ impl NotesIdentity {
                 );
                 continue;
             }
-            if writer.folder_deleted(&folder)? {
+            let icon = file_icon(ctx.root, &folder);
+            if !writer.record_found_folder(&folder, icon.as_deref())? {
                 tracing::info!(
                     scope = SCOPE,
                     "a found folder whose record was deleted gets no record"
                 );
-                continue;
             }
-            let icon = file_icon(ctx.root, &folder);
-            writer.create_folder(folder, icon)?;
         }
         Ok(())
     }
 
-    /// The folder records at `path` and below it are deleted, when `path` is still gone and a
-    /// record names it or a folder below it. A note row still under it (a note its removal kept)
-    /// keeps them: the note is still in that folder.
+    /// The folder records at `path` and below it, in any case or Unicode form, whose spelling no
+    /// longer resolves on disk, are deleted when `path` is still gone. A note still under it (a
+    /// note its removal kept, or one the core holds that has no file yet) keeps them: the note is
+    /// still in that folder. Kept is an answer, not a failure, so it is not retried.
     pub(super) fn drop_gone_folder(
         &self,
         ctx: &IdentityCtx<'_>,
         path: &str,
     ) -> Result<(), IdentityError> {
-        if !listed(&tree_filter(ctx.root), path)
-            || fs::symlink_metadata(on_disk(ctx.root, path)).is_ok()
-        {
+        if !listed(&tree_filter(ctx.root), path) || resolves(ctx.root, path) {
             return Ok(());
         }
-        let below = format!("{path}/");
-        let within = |at: &str| at == path || at.starts_with(&below);
-        if !(ctx.vault.notes().folders()?.iter()).any(|folder| within(&folder.path)) {
+        let key = folded_key(path);
+        let below = format!("{key}/");
+        let mut gone: Vec<String> = (ctx.vault.notes().folders()?.into_iter())
+            .map(|folder| folder.path)
+            .filter(|at| {
+                let at_key = folded_key(at);
+                (at_key == key || at_key.starts_with(&below)) && !resolves(ctx.root, at)
+            })
+            .collect();
+        if gone.is_empty() {
             return Ok(());
         }
-        if (ctx.vault.note_files().list_paths()?.iter()).any(|(_, at)| within(at)) {
+        gone.sort();
+        let mut tops: Vec<String> = Vec::new();
+        for folder in gone {
+            if !tops.iter().any(|top| within(&folder, top)) {
+                tops.push(folder);
+            }
+        }
+        let files = ctx.vault.note_files().list_paths()?;
+        let held = |at: &str| within(at, path) || tops.iter().any(|top| within(at, top));
+        if files.iter().any(|(_, at)| held(at)) {
             tracing::info!(
                 scope = SCOPE,
                 "a folder removed outside the app keeps its records for the notes kept in it"
@@ -118,9 +135,57 @@ impl NotesIdentity {
             );
             return Ok(());
         }
-        writer.delete_folder(path.to_owned())?;
+        for top in tops {
+            if !writer.drop_gone_folder(&top)? {
+                tracing::info!(
+                    scope = SCOPE,
+                    "a folder removed outside the app keeps its records for a note the core holds in it"
+                );
+            }
+        }
         Ok(())
     }
+}
+
+/// The live folder records by folded key.
+struct Recorded<'a> {
+    root: &'a Path,
+    by_key: HashMap<String, Vec<String>>,
+}
+
+impl<'a> Recorded<'a> {
+    fn read(ctx: &IdentityCtx<'a>) -> Result<Self, IdentityError> {
+        let mut by_key: HashMap<String, Vec<String>> = HashMap::new();
+        for folder in ctx.vault.notes().folders()? {
+            by_key
+                .entry(folded_key(&folder.path))
+                .or_default()
+                .push(folder.path);
+        }
+        Ok(Self {
+            root: ctx.root,
+            by_key,
+        })
+    }
+
+    /// Whether a record names `folder`: one at its path, or one in another form whose spelling
+    /// resolves on disk (the same folder on a volume that folds names).
+    fn names(&self, folder: &str) -> bool {
+        (self.by_key.get(&folded_key(folder)).into_iter().flatten())
+            .any(|at| at == folder || resolves(self.root, at))
+    }
+}
+
+/// Whether something is at `rel` on disk, in the spelling given or one the volume folds to it.
+/// A path that cannot be looked at counts as there ([`is_gone_from_disk`]).
+fn resolves(root: &Path, rel: &str) -> bool {
+    !is_gone_from_disk(&on_disk(root, rel))
+}
+
+/// Whether `path` is `root` or below it.
+fn within(path: &str, root: &str) -> bool {
+    path.strip_prefix(root)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
 /// Whether the tree lists `folder`.

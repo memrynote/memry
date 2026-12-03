@@ -12,6 +12,8 @@
 //! | a tree delete drops the subtree's order rows | no inherited slot                |
 //! | a tree delete of a folder with no config     | a folder made in a file manager  |
 //! | a folder is deleted with no record and a tombstone | `isDeletedFolder`, the prune |
+//! | a found folder is recorded unless named or deleted | a delete in any case, one transaction |
+//! | a gone folder's records are kept for a note in it | the note is still in that folder |
 
 use memry_core::domain::{folders, note_positions, notes};
 use memry_core::storage::repositories::sync_items;
@@ -486,6 +488,60 @@ fn a_folder_is_deleted_with_no_record_and_a_tombstone() {
         assert!(folders::deleted(conn, "Gone/Sub")?);
         assert!(!folders::deleted(conn, "Back")?);
         assert!(!folders::deleted(conn, "Never")?);
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A folder found on disk is recorded unless a live record is at its path or a tombstone names
+/// it in any case or Unicode form with no live record in any: the check and the write are one
+/// transaction, so a delete committed meanwhile is never written over.
+#[test]
+fn a_found_folder_is_recorded_unless_a_record_or_a_delete_names_it() {
+    let db = open("folders-found");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Work", None, DEVICE, NOW)?.acknowledge();
+        folders::delete_tree(conn, "Work", DEVICE, NOW + 1)?;
+        folders::create(conn, "Live", None, DEVICE, NOW)?.acknowledge();
+        let decomposed = "Cafe\u{301}";
+        folders::create(conn, decomposed, None, DEVICE, NOW)?.acknowledge();
+        folders::delete_tree(conn, decomposed, DEVICE, NOW + 1)?;
+
+        let found = |path, icon| folders::create_unless_deleted(conn, path, icon, DEVICE, NOW + 2);
+        assert!(!found("work", None)?);
+        assert!(!found("café", None)?);
+        assert!(!found("Live", None)?);
+        assert!(found("live", None)?);
+        assert!(found("New", Some("x"))?);
+        assert_eq!(live_folders(conn), ["Live", "New", "live"]);
+        assert_eq!(payload_of(conn, "folder_config", "New")["icon"], "x");
+        Ok(())
+    })
+    .unwrap();
+}
+
+/// A folder removed from disk keeps its records while a live note is in it, without an error,
+/// and loses them, its subtree's included, once none is.
+#[test]
+fn a_gone_folders_records_are_kept_while_a_note_is_in_it() {
+    let db = open("folders-gone");
+    db.call_blocking(|conn| {
+        folders::create(conn, "Gone", None, DEVICE, NOW)?.acknowledge();
+        folders::create(conn, "Gone/Sub", None, DEVICE, NOW)?.acknowledge();
+        note_in(conn, "n1", "Gone/Sub")?;
+        assert_eq!(
+            folders::delete_unless_held(conn, "Gone", DEVICE, NOW + 1)?,
+            None
+        );
+        assert_eq!(live_folders(conn), ["Gone", "Gone/Sub"]);
+
+        notes::delete(conn, "n1", DEVICE, NOW + 2)?.acknowledge();
+        let removal = folders::delete_unless_held(conn, "Gone", DEVICE, NOW + 3)?;
+        assert_eq!(
+            removal.map(|removal| removal.folders),
+            Some(vec!["Gone".to_owned(), "Gone/Sub".to_owned()])
+        );
+        assert_eq!(live_folders(conn), Vec::<String>::new());
         Ok(())
     })
     .unwrap();

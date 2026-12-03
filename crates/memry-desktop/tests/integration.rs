@@ -612,6 +612,8 @@ mod vault_watch;
 mod vault_watch_coarse_mtime;
 #[path = "vault_watch_folders.rs"]
 mod vault_watch_folders;
+#[path = "vault_watch_folders_kept.rs"]
+mod vault_watch_folders_kept;
 #[path = "vault_watch_reported.rs"]
 mod vault_watch_reported;
 #[path = "vault_watch_session.rs"]

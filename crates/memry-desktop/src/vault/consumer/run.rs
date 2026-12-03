@@ -265,8 +265,14 @@ impl Run {
             | VaultEvent::FolderGone { path } => Some(path.clone()),
             _ => None,
         };
-        let step = self.applier.apply(event);
-        self.settle(step, path.as_deref());
+        let folder = matches!(
+            event,
+            VaultEvent::FolderFound { .. } | VaultEvent::FolderGone { .. }
+        );
+        match self.applier.apply(event) {
+            Step::Retry(path) if folder => self.retries.schedule_folder(path, Instant::now()),
+            step => self.settle(step, path.as_deref()),
+        }
         if rescanned {
             self.resync.pass_ended(Instant::now());
             if self.walk_owed {
@@ -296,7 +302,7 @@ impl Run {
         let stopped = || self.stopped();
         let lane = (self.applier.rows).lane_owed(self.applier.session, "the walk's mark", &stopped);
         if let Ok(lane) = lane {
-            lane.set_walked(self.walk_clean && self.retries.is_empty());
+            lane.set_walked(self.walk_clean && self.retries.owes_no_file());
         }
     }
 
@@ -434,7 +440,7 @@ impl Run {
         let stopped = || self.stopped();
         let lane = (self.applier.rows).lane_owed(self.applier.session, "the walk's end", &stopped);
         if let Ok(lane) = lane {
-            lane.set_walked(self.walk_clean && self.retries.is_empty());
+            lane.set_walked(self.walk_clean && self.retries.owes_no_file());
             lane.publish(Applied::Indexed { complete });
         }
         if let Some(after_walk) = self.after_walk.take() {
