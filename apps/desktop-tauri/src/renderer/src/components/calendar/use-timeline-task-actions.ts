@@ -52,8 +52,8 @@ export function useTimelineTaskActions(): TimelineTaskActions {
     tasks,
     projects,
     addTask: (task) => void context?.addTask(task),
-    updateTask: (taskId, updates) => void updateTask?.(taskId, updates),
-    deleteTask: (taskId) => void context?.deleteTask(taskId),
+    updateTask: (taskId, updates) => updateTask?.(taskId, updates),
+    deleteTask: (taskId) => context?.deleteTask(taskId),
     registerUndo,
     removeUndoEntry
   })

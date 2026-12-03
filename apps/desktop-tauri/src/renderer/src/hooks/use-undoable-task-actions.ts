@@ -26,8 +26,9 @@ export interface UseUndoableTaskActionsOptions {
   projects: Project[]
   /** May resolve with the stored task id; `createTask` passes it through. */
   addTask: (task: Task) => void | Promise<string | null>
-  updateTask: (taskId: string, updates: Partial<Task>) => void
-  deleteTask: (taskId: string) => void
+  /** Resolves once the write is sent and answered; the keep-subtasks delete orders on it. */
+  updateTask: (taskId: string, updates: Partial<Task>) => void | Promise<void>
+  deleteTask: (taskId: string) => void | Promise<void>
   registerUndo: (description: string, undoFn: () => void) => string
   removeUndoEntry: (id: string) => void
 }
@@ -97,16 +98,28 @@ export const useUndoableTaskActions = ({
               .filter((found): found is Task => found !== undefined)
           : []
 
+      let removed: Promise<void> = Promise.resolve()
       if (subtasks === 'keep') {
-        // The direct subtasks take the deleted task's place, one level up.
-        for (const child of children) updateTask(child.id, { parentId: task.parentId })
+        // The direct subtasks take the deleted task's place, one level up. `tasks_delete`
+        // removes the whole subtree and the writes are not ordered, so every reparent is
+        // answered before the parent's delete is sent (#6763).
+        removed = (async () => {
+          await Promise.all(
+            children.map((child) => updateTask(child.id, { parentId: task.parentId }))
+          )
+          await deleteTask(taskId)
+        })().catch((error: unknown) => {
+          log.error('Failed to delete task and keep its subtasks', { taskId, error })
+        })
       } else {
-        for (const descendant of [...branch].toReversed()) deleteTask(descendant.id)
+        for (const descendant of [...branch].toReversed()) void deleteTask(descendant.id)
+        void deleteTask(taskId)
       }
-      deleteTask(taskId)
 
       // Recreating gives new ids, so children are re-pointed at the new parent.
       const undo = async (): Promise<void> => {
+        // A reparent still in flight would land after the undo's own and undo it.
+        if (subtasks === 'keep') await removed
         const newId = await addTask(snapshot)
         if (!newId) return
         if (subtasks === 'keep') {

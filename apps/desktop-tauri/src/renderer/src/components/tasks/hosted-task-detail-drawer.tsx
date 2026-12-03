@@ -57,8 +57,8 @@ export const HostedTaskDetailDrawer = ({
     tasks,
     projects,
     addTask,
-    updateTask: (...args) => void updateTask(...args),
-    deleteTask: (...args) => void deleteTask(...args),
+    updateTask: (...args) => updateTask(...args),
+    deleteTask: (...args) => deleteTask(...args),
     registerUndo,
     removeUndoEntry
   })

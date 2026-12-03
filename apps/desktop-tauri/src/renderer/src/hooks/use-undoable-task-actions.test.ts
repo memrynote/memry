@@ -246,6 +246,71 @@ describe('useUndoableTaskActions', () => {
 
   // ---------- completeTask ----------
 
+  describe('deleteTask - keep subtasks', () => {
+    const deferred = () => {
+      let resolve: () => void = () => {}
+      const promise = new Promise<void>((done) => {
+        resolve = done
+      })
+      return { promise, resolve }
+    }
+    const settle = () => new Promise((done) => setTimeout(done, 0))
+    const setupBranch = () =>
+      setup([
+        { id: 'parent', title: 'Parent', subtaskIds: ['child-a', 'child-b'] },
+        { id: 'child-a', title: 'A', parentId: 'parent' },
+        { id: 'child-b', title: 'B', parentId: 'parent' }
+      ])
+
+    // `tasks_delete` removes the whole subtree, so a delete that overtakes a reparent deletes
+    // the subtask the user kept (#6763).
+    it('sends the parent delete only after every subtask reparent is answered', async () => {
+      const { result, deps } = setupBranch()
+      const reparents = [deferred(), deferred()]
+      deps.updateTask.mockImplementation(
+        () => reparents[deps.updateTask.mock.calls.length - 1]?.promise
+      )
+
+      act(() => {
+        result.current.deleteTask('parent', 'keep')
+      })
+      expect(deps.updateTask).toHaveBeenCalledWith('child-a', { parentId: null })
+      expect(deps.updateTask).toHaveBeenCalledWith('child-b', { parentId: null })
+      await settle()
+      expect(deps.deleteTask).not.toHaveBeenCalled()
+
+      reparents[0]?.resolve()
+      await settle()
+      expect(deps.deleteTask).not.toHaveBeenCalled()
+
+      reparents[1]?.resolve()
+      await vi.waitFor(() => expect(deps.deleteTask).toHaveBeenCalledWith('parent'))
+      expect(deps.deleteTask).toHaveBeenCalledTimes(1)
+    })
+
+    it('undo recreates the parent only after the delete it undoes is answered', async () => {
+      const { result, deps } = setupBranch()
+      const removal = deferred()
+      deps.updateTask.mockResolvedValue(undefined)
+      deps.deleteTask.mockImplementation(() => removal.promise)
+      deps.addTask.mockResolvedValue('parent-2')
+
+      act(() => {
+        result.current.deleteTask('parent', 'keep')
+      })
+      const undoFn = deps.registerUndo.mock.calls[0][1]
+      undoFn()
+      await settle()
+      expect(deps.addTask).not.toHaveBeenCalled()
+
+      removal.resolve()
+      await vi.waitFor(() =>
+        expect(deps.updateTask).toHaveBeenCalledWith('child-b', { parentId: 'parent-2' })
+      )
+      expect(deps.updateTask).toHaveBeenCalledWith('child-a', { parentId: 'parent-2' })
+    })
+  })
+
   describe('completeTask', () => {
     it('should mark task as done with correct status', () => {
       const { result, deps } = setup([{ id: 'task-1', statusId: 'status-todo' }])
