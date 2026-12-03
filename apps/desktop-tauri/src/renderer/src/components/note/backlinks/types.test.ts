@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
-import { backlinkId, toBacklink } from './types'
+import { afterEach, describe, expect, it } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
+import { backlinkId, formatBacklinkDate, toBacklink } from './types'
 
 describe('backlinkId', () => {
   it('uses the bare sourceId for a wiki-link entry (via undefined)', () => {
@@ -90,5 +92,25 @@ describe('toBacklink', () => {
     )
 
     expect([card.mentionCount, card.truncated, card.folder]).toEqual([2, false, 'Work'])
+  })
+})
+
+describe('formatBacklinkDate', () => {
+  afterEach(() => {
+    setActiveLocale(FALLBACK_LOCALE)
+  })
+
+  it('formats an older date in the chosen language', () => {
+    const date = new Date(2020, 11, 3)
+
+    setActiveLocale('tr')
+    expect(formatBacklinkDate(date)).toBe('3 Ara 2020')
+
+    setActiveLocale('ar')
+    expect(formatBacklinkDate(date)).toBe(
+      new Intl.DateTimeFormat('ar', { month: 'short', day: 'numeric', year: 'numeric' }).format(
+        date
+      )
+    )
   })
 })

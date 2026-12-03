@@ -47,7 +47,7 @@ Use `gh pr create` to keep formatting clean. PR CI enforces:
 - IPC contract check gate
 - Visual review for renderer changes
 
-Full E2E (Playwright) runs on `main` pushes.
+The WebdriverIO end-to-end specs run in `desktop-tauri-ci.yml`. A pull request that can change the app runs the `linux-x64` jobs, plus `windows-x64` and `macos-arm64` when the diff can break them. The `full-ci` label, the merge queue and the scheduled run of `feat/tauri-v2` add other platforms. See [End-to-end tests](/contribute/testing#end-to-end-tests-webdriverio) and the Build section of [Desktop app (Tauri)](/contribute/desktop-tauri#build-it).
 
 ## Docs Updates
 
@@ -75,13 +75,11 @@ pnpm docs:build
 GitHub Actions run lint, typecheck, and test suites. For faster local feedback before pushing, run focused checks for the area you touched:
 
 ```bash
-pnpm --filter @memry/desktop typecheck:node   # main process
-pnpm --filter @memry/desktop typecheck:web    # renderer
-pnpm --filter @memry/desktop typecheck:test   # test files (see Testing)
-pnpm --filter @memry/desktop test
+pnpm --filter @memry/desktop-tauri typecheck   # renderer, Vite config and scripts, e2e specs
+pnpm --filter @memry/desktop-tauri test        # renderer unit tests (Vitest)
 ```
 
-These skip the flaky `ipc:check` pre-hook.
+`typecheck` first runs the app's `ipc:check`, which builds the `export-bindings` binary with cargo.
 
 ## Shipping
 
