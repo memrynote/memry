@@ -163,8 +163,10 @@ import {
   queueEmbeddedVaultFiles,
   syncNoteCreate,
   syncNoteDelete,
+  syncNoteUpdate,
   unlinkTasksFromDeletedNote
 } from '../notes/runtime-effects'
+import { recordAppWrite } from './app-writes'
 import { updateNoteEmbedding } from '../inbox/suggestions'
 import { getConfig, getStatus } from './index'
 import { followJournalFolder } from './journal-folder-follow'
@@ -1272,6 +1274,96 @@ describe('vault watcher', () => {
     )
     // …and the doc is handed back, since no editor asked for it
     expect(crdtProvider.closeIfInactive).toHaveBeenCalledWith(cached!.id, { deferSnapshot: true })
+  })
+
+  describe('an outside header edit pushes the note record (#6675)', () => {
+    async function indexedNote(title: string): Promise<{ id: string; notePath: string }> {
+      const notePath = createTestNote(vault, {
+        title,
+        content: 'Body',
+        tags: ['alpha'],
+        properties: { status: 'draft' }
+      })
+      const watcher = new VaultWatcher() as any
+      watcher.vaultPath = vault.path
+      await watcher.handleFileAdd(notePath)
+      await drainIngestBackfill()
+      await flushProjectionEvents()
+      const row = indexDb.db
+        .select()
+        .from(noteCache)
+        .where(eq(noteCache.path, `notes/${title}.md`))
+        .get()
+      vi.mocked(syncNoteUpdate).mockClear()
+      return { id: row!.id, notePath }
+    }
+
+    async function editOnDisk(
+      notePath: string,
+      edit: (frontmatter: Record<string, unknown>) => void,
+      body = 'Body',
+      options: { appWrite?: boolean } = {}
+    ): Promise<void> {
+      const parsed = parseNote(fs.readFileSync(notePath, 'utf8'), 'x.md')
+      edit(parsed.frontmatter)
+      const raw = serializeNote(parsed.frontmatter, body)
+      if (options.appWrite) recordAppWrite(notePath, raw)()
+      fs.writeFileSync(notePath, raw, 'utf8')
+      const watcher = new VaultWatcher() as any
+      watcher.vaultPath = vault.path
+      await watcher.handleFileChange(notePath)
+      await flushProjectionEvents()
+    }
+
+    it('pushes a cover and coverFocus changed on disk', async () => {
+      const { id, notePath } = await indexedNote('covered')
+      await editOnDisk(notePath, (fm) => {
+        fm.cover = 'https://example.com/a.jpg'
+        fm.coverFocus = 30
+      })
+      expect(syncNoteUpdate).toHaveBeenCalledWith(id)
+
+      vi.mocked(syncNoteUpdate).mockClear()
+      await editOnDisk(notePath, (fm) => {
+        fm.coverFocus = 70
+      })
+      expect(syncNoteUpdate).toHaveBeenCalledWith(id)
+    })
+
+    it('pushes a tag and a custom property changed on disk', async () => {
+      const { id, notePath } = await indexedNote('tagged')
+      await editOnDisk(notePath, (fm) => {
+        fm.tags = ['alpha', 'beta']
+      })
+      expect(syncNoteUpdate).toHaveBeenCalledWith(id)
+
+      vi.mocked(syncNoteUpdate).mockClear()
+      await editOnDisk(notePath, (fm) => {
+        fm.status = 'done'
+      })
+      expect(syncNoteUpdate).toHaveBeenCalledWith(id)
+    })
+
+    it('pushes no note record for a body-only edit', async () => {
+      const { id, notePath } = await indexedNote('body-only')
+      await editOnDisk(notePath, () => {}, 'Body edited outside')
+      const row = indexDb.db.select().from(noteCache).where(eq(noteCache.id, id)).get()
+      expect(row?.snippet).toContain('edited outside')
+      expect(syncNoteUpdate).not.toHaveBeenCalled()
+    })
+
+    it("pushes no note record for the app's own write", async () => {
+      const { notePath } = await indexedNote('own-write')
+      await editOnDisk(
+        notePath,
+        (fm) => {
+          fm.cover = 'https://example.com/b.jpg'
+        },
+        'Body',
+        { appWrite: true }
+      )
+      expect(syncNoteUpdate).not.toHaveBeenCalled()
+    })
   })
 
   it('neither indexes nor feeds the CRDT a note swapped for a link outside the vault', async () => {

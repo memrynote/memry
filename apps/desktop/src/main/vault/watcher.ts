@@ -1410,7 +1410,8 @@ export class VaultWatcher {
 
     // `cached` was read before the file. A write-back that recorded its bytes
     // since, or is recording them, wrote no edit to feed back (#5605).
-    if (!isOutsideEdit(db, cached.id, getNoteCacheById(db, cached.id) ?? cached, content)) {
+    const indexed = getNoteCacheById(db, cached.id) ?? cached
+    if (!isOutsideEdit(db, cached.id, indexed, content)) {
       return false
     }
 
@@ -1452,6 +1453,9 @@ export class VaultWatcher {
     )
     void flushProjectionEvents()
     queueEmbeddedVaultFiles(cached.id, parsed.content)
+    // The header (cover, tags, aliases, properties) reaches peers only in the
+    // note record; the feed below carries the body alone (#6675).
+    if (syncResult.frontmatterHash !== indexed.frontmatterHash) syncNoteUpdate(cached.id)
 
     const tags = syncResult.tags
     const properties = extractProperties(parsed.frontmatter)

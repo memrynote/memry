@@ -324,6 +324,8 @@ export interface NoteMetadata {
   emoji: string | null
   /** Raw `cover` frontmatter value when it is a cover, else null */
   cover: string | null
+  /** Hash of the parsed frontmatter, `note_cache.frontmatter_hash` */
+  frontmatterHash: string
 }
 
 /**
@@ -369,6 +371,7 @@ export function extractNoteMetadata(input: NoteSyncInput): NoteMetadata {
   const emoji = input.emoji ?? null
   const rawCover = frontmatter[COVER_FRONTMATTER_KEY]
   const cover = isCoverValue(rawCover) ? rawCover : null
+  const frontmatterHash = generateContentHash(JSON.stringify(frontmatter))
 
   return {
     id,
@@ -383,7 +386,8 @@ export function extractNoteMetadata(input: NoteSyncInput): NoteMetadata {
     contentHash,
     date,
     emoji,
-    cover
+    cover,
+    frontmatterHash
   }
 }
 
@@ -427,7 +431,8 @@ export function persistNoteToCache(
     contentHash,
     date,
     emoji,
-    cover
+    cover,
+    frontmatterHash
   } = metadata
 
   syncCanonicalMetadata(
@@ -459,6 +464,7 @@ export function persistNoteToCache(
     date,
     emoji,
     cover,
+    frontmatterHash,
     createdAt,
     modifiedAt,
     parsedContent,
