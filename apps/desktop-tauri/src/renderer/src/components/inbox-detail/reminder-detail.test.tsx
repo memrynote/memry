@@ -7,6 +7,9 @@ const mocks = vi.hoisted(() => ({
   openTab: vi.fn(),
   markViewed: vi.fn(() => Promise.resolve()),
   archive: vi.fn(() => Promise.resolve({ success: true })),
+  snooze: vi.fn((): Promise<{ success: boolean; error?: string }> =>
+    Promise.resolve({ success: true })
+  ),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   invalidateQueries: vi.fn()
@@ -27,7 +30,7 @@ vi.mock('@/contexts/tabs', () => ({
 vi.mock('@/services/inbox-service', () => ({
   inboxService: {
     markViewed: mocks.markViewed,
-    snooze: vi.fn(() => Promise.resolve()),
+    snooze: mocks.snooze,
     archive: mocks.archive,
     undoArchive: vi.fn(() => Promise.resolve({ success: true }))
   }
@@ -161,5 +164,54 @@ describe('ReminderDetail journal navigation', () => {
 
     expect(mocks.openTab).not.toHaveBeenCalled()
     expect(mocks.toastError).toHaveBeenCalledWith('reminder.dataUnavailable')
+  })
+})
+
+describe('ReminderDetail snooze', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('snoozes to the preset time and refreshes the inbox', async () => {
+    render(<ReminderDetail item={taskItem as never} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'reminder.presetTomorrow' }))
+
+    await waitFor(() => expect(mocks.invalidateQueries).toHaveBeenCalled())
+    expect(mocks.snooze).toHaveBeenCalledWith({
+      itemId: 'inbox_rem_1',
+      snoozeUntil: '2026-05-11T09:00:00.000Z'
+    })
+    expect(mocks.toastError).not.toHaveBeenCalled()
+  })
+
+  it('toasts the refusal and leaves the inbox as is when the snooze is refused', async () => {
+    mocks.snooze.mockResolvedValueOnce({ success: false, error: 'Item not found' })
+    render(<ReminderDetail item={taskItem as never} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'reminder.presetTomorrow' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('Item not found'))
+    expect(mocks.invalidateQueries).not.toHaveBeenCalled()
+  })
+
+  it('toasts the generic failure when a refusal carries no reason', async () => {
+    mocks.snooze.mockResolvedValueOnce({ success: false })
+    render(<ReminderDetail item={taskItem as never} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'reminder.presetInOneHour' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('toast.failedSnooze'))
+    expect(mocks.invalidateQueries).not.toHaveBeenCalled()
+  })
+
+  it('toasts the failure when the snooze throws', async () => {
+    mocks.snooze.mockRejectedValueOnce(new Error('ipc down'))
+    render(<ReminderDetail item={taskItem as never} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'reminder.presetNextWeek' }))
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith('ipc down'))
+    expect(mocks.invalidateQueries).not.toHaveBeenCalled()
   })
 })
