@@ -45,7 +45,11 @@ impl Rig {
         .unwrap();
         let memry = tmp.path().join("vault/.memry");
         std::fs::create_dir_all(&memry).unwrap();
-        std::fs::write(memry.join("config.json"), r#"{"defaultNoteFolder":"Inbox"}"#).unwrap();
+        std::fs::write(
+            memry.join("config.json"),
+            r#"{"defaultNoteFolder":"Inbox"}"#,
+        )
+        .unwrap();
         Self { tmp }
     }
 
@@ -93,10 +97,16 @@ fn folders_read_a_backslash_as_a_separator() {
     assert!(vault.join("A/B").is_dir());
     assert!(!names(&vault).iter().any(|name| name.contains('\\')));
 
-    assert_eq!(rig.run(&["folders", "rename", r"A\B", r"A\C"])["path"], "A/C");
+    assert_eq!(
+        rig.run(&["folders", "rename", r"A\B", r"A\C"])["path"],
+        "A/C"
+    );
     assert!(vault.join("A/C").is_dir() && !vault.join("A/B").exists());
 
-    assert_eq!(rig.run(&["folders", "delete", r"\A\C\", "--yes"])["success"], true);
+    assert_eq!(
+        rig.run(&["folders", "delete", r"\A\C\", "--yes"])["success"],
+        true
+    );
     assert!(!vault.join("A/C").exists());
 }
 
@@ -109,14 +119,24 @@ fn notes_create_reads_a_leading_slash_as_vault_relative() {
         rig.run(&["notes", "create", "T", "--folder", "/Work"])["path"],
         "Work/T.md"
     );
-    assert_eq!(rig.run(&["notes", "create", "T", "--folder", "/"])["path"], "T.md");
-    assert_eq!(rig.run(&["notes", "create", "U", "--folder", "./"])["path"], "U.md");
+    assert_eq!(
+        rig.run(&["notes", "create", "T", "--folder", "/"])["path"],
+        "T.md"
+    );
+    assert_eq!(
+        rig.run(&["notes", "create", "U", "--folder", "./"])["path"],
+        "U.md"
+    );
     assert_eq!(
         rig.run(&["notes", "create", "V", "--folder", r"Work\Sub"])["path"],
         "Work/Sub/V.md"
     );
     assert_eq!(rig.run(&["notes", "create", "W"])["path"], "Inbox/W.md");
-    assert!(!names(&rig.vault().join("Work")).iter().any(|name| name.contains('\\')));
+    assert!(
+        !names(&rig.vault().join("Work"))
+            .iter()
+            .any(|name| name.contains('\\'))
+    );
 }
 
 /// `notes move <id> 'Work\Sub'` moves the note into `Work/Sub`.
