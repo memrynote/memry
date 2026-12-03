@@ -89,6 +89,7 @@ use crate::vault::notices::{Listed, VaultNotices};
 
 pub(crate) mod aliases;
 pub(crate) mod file;
+mod folder_records;
 mod found;
 mod large;
 mod moving;
@@ -310,6 +311,14 @@ impl NoteIdentity for NotesIdentity {
 
     fn watch_limited(&self, ctx: &IdentityCtx<'_>) {
         self.watch_limit(ctx.root);
+    }
+
+    fn folder_found(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<(), IdentityError> {
+        self.record_found_folders(ctx, path)
+    }
+
+    fn folder_gone(&self, ctx: &IdentityCtx<'_>, path: &str) -> Result<(), IdentityError> {
+        self.drop_gone_folder(ctx, path)
     }
 
     fn file_returned(&self, ctx: &IdentityCtx<'_>, note_id: &str) {
