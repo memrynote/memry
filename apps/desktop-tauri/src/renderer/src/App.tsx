@@ -50,7 +50,7 @@ import { useWindowChromeSync } from '@/lib/window-chrome'
 import { whenIdle } from '@/lib/idle-callback'
 
 // Tab System imports
-import { TabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
+import { SavedSettingsTabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
 import { TabsCommandBridge } from '@/contexts/tabs/tabs-command-bridge'
 import {
   AppCommandOwners,
@@ -575,7 +575,7 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
               <AISettingsProvider>
                 <AIInlineProvider>
                   <HintModeProvider>
-                    <TabProvider>
+                    <SavedSettingsTabProvider>
                       <AgentFeatureProvider>
                         <TabPersistenceManager vaultPath={vaultPath}>
                           <SettingsModalProvider>
@@ -608,7 +608,7 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
                           </SettingsModalProvider>
                         </TabPersistenceManager>
                       </AgentFeatureProvider>
-                    </TabProvider>
+                    </SavedSettingsTabProvider>
                   </HintModeProvider>
                 </AIInlineProvider>
               </AISettingsProvider>
