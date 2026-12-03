@@ -12,6 +12,7 @@ use base64::engine::general_purpose::STANDARD;
 use memry_media::MAX_IMAGE_BYTES;
 use serde_json::{Map, Value, json};
 
+use super::read_note::page_arg;
 use super::{DesktopToolHost, arg, internal};
 use crate::agent::mcp::{ToolError, ToolErrorCode, ToolImage, ToolReply};
 use crate::services::file_text::PdfReader;
@@ -63,10 +64,7 @@ impl DesktopToolHost {
         };
         let id = arg(&args, "id").unwrap_or_default().to_owned();
         let attachment = arg(&args, "attachment").map(str::to_owned);
-        let page = args
-            .get("page")
-            .and_then(Value::as_u64)
-            .map(|page| u32::try_from(page).unwrap_or(u32::MAX));
+        let page = page_arg(&args, "page").map(|page| u32::try_from(page).unwrap_or(u32::MAX));
         let row_open = open.clone();
         let row_id = id.clone();
         let row =

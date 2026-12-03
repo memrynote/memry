@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use image::{ImageFormat, RgbImage};
+use memry_core::domain::file_text::{ExtractedTextMethod, FileTextOwner, OWN_FILE, TextSource};
 use memry_desktop::agent::mcp::{CallContext, ToolRegistry};
 use memry_desktop::agent::tools::{DesktopToolHost, FileViewer, VAULT_CLOSED};
 use memry_desktop::services::file_text::{PdfPages, PdfReader};
@@ -256,6 +257,49 @@ async fn a_pdf_page_is_rendered_at_the_long_edge_and_the_file_closed() {
         })
     );
     assert_eq!(app.pdf.closes.load(Ordering::SeqCst), 3);
+}
+
+/// zod's `.int()` takes `2.0` as the page 2 (schemas.ts:119,141), for both page arguments.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_sent_as_a_whole_float_is_that_page() {
+    let app = app();
+    let pdf = app.id("Docs/report.pdf");
+    let (reply, _) = app.ok(json!({ "id": pdf, "page": 2.0 })).await;
+    assert_eq!(reply["page"], json!(2), "{reply}");
+    assert_eq!(app.pdf.renders.lock().unwrap().clone(), vec![(2, 1568)]);
+
+    let image = app.id("chart.png");
+    let refused = app.refused(json!({ "id": image, "page": 1.0 })).await;
+    assert_eq!(refused["code"], json!("VALIDATION"), "{refused}");
+
+    let open = app.e.session.current().unwrap();
+    for (part, text) in [(1, "first page"), (2, "second page")] {
+        let of = TextSource::new(FileTextOwner::note(&pdf), OWN_FILE);
+        open.search
+            .save_extracted_text_part(
+                of.owner,
+                of.source,
+                part,
+                ExtractedTextMethod::PdfText,
+                text.to_owned(),
+            )
+            .unwrap();
+    }
+    let result = app
+        .registry
+        .call(
+            "vault_read_note",
+            json!({ "id": pdf, "from_page": 2.0 }).as_object().cloned(),
+            &CallContext::default(),
+        )
+        .await;
+    let result = serde_json::to_value(&result).unwrap();
+    let note: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        note["extracted_text"]["pages"],
+        json!([{ "page": 2, "text": "second page" }]),
+        "{note}"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
