@@ -53,6 +53,27 @@ function folderPathChangeOf(
   return { from, to }
 }
 
+const folderDepth = (path: string): number => path.split('/').filter(Boolean).length
+
+/**
+ * The path changes between two reads of the folder rows, matched by id, deepest
+ * old path first. A pulled folder rename or move names only the id, so this is
+ * the only place its old path is known. Deepest first because each change
+ * re-keys the old path's descendants too: a parent going first would carry a
+ * child that moved elsewhere in the same pull along with it.
+ */
+function folderPathChanges(
+  previous: ReadonlyMap<string, string>,
+  folders: readonly CanvasFolder[]
+): Array<{ from: string; to: string }> {
+  const changes: Array<{ from: string; to: string }> = []
+  for (const folder of folders) {
+    const from = previous.get(folder.id)
+    if (from !== undefined && from !== folder.path) changes.push({ from, to: folder.path })
+  }
+  return changes.toSorted((a, b) => folderDepth(b.from) - folderDepth(a.from))
+}
+
 export interface CanvasTreeOptions {
   /**
    * A folder row changed path — renamed, or moved to another parent. Anything
@@ -84,6 +105,16 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
   const [isLoading, setIsLoading] = React.useState(true)
   const [hasError, setHasError] = React.useState(false)
 
+  // Held in a ref so a caller passing an inline closure cannot make the
+  // subscriptions tear down and re-attach on every render.
+  const pathChangedRef = React.useRef(onFolderPathChanged)
+  React.useEffect(() => {
+    pathChangedRef.current = onFolderPathChanged
+  }, [onFolderPathChanged])
+
+  /** Each folder row's path as of the last read, by id. */
+  const folderPaths = React.useRef<ReadonlyMap<string, string>>(new Map())
+
   const refresh = React.useCallback(async () => {
     try {
       const [canvasResult, folderResult] = await Promise.all([
@@ -101,6 +132,10 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
       }
       setCanvases(visible)
       setOwnedCanvases(owned)
+      for (const { from, to } of folderPathChanges(folderPaths.current, folderResult.folders)) {
+        pathChangedRef.current?.(from, to)
+      }
+      folderPaths.current = new Map(folderResult.folders.map((folder) => [folder.id, folder.path]))
       setFolders(folderResult.folders)
       setHasError(false)
     } catch (err) {
@@ -112,7 +147,9 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
   }, [])
 
   React.useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- IPC read on mount; refresh sets state after the await
+    // The first read finds no earlier path to compare, so it never reaches
+    // `onFolderPathChanged`; the ref rule traces the call through `refresh`.
+    // oxlint-disable-next-line react/set-state-in-effect, react-you-might-not-need-an-effect/no-pass-ref-to-parent -- IPC read on mount; refresh sets state after the await
     void refresh()
   }, [refresh])
 
@@ -152,19 +189,13 @@ export function useCanvasTree({ onFolderPathChanged }: CanvasTreeOptions = {}): 
     }, TREE_REFRESH_COALESCE_MS)
   }, [refresh])
 
-  // Held in a ref so a caller passing an inline closure cannot make the
-  // subscriptions tear down and re-attach on every render.
-  const pathChangedRef = React.useRef(onFolderPathChanged)
-  React.useEffect(() => {
-    pathChangedRef.current = onFolderPathChanged
-  }, [onFolderPathChanged])
-
   // All six events, because either half of the tree can change on its own: a
   // folder can be created, renamed or deleted with no canvas touched, and a
   // canvas can move between folders with no folder row touched. The folder
   // events come only from local commands, so a folder another device created,
   // renamed, moved or deleted arrives as a pulled `canvas_folder` record, which
-  // carries an id and no path: it refreshes the tree and re-keys nothing.
+  // carries an id and no path: it refreshes the tree, and `refresh` reports the
+  // path change it finds by id.
   React.useEffect(() => {
     const unsubscribes = [
       onCanvasCreated(scheduleRefresh),

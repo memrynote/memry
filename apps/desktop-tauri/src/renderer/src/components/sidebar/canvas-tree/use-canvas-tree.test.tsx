@@ -72,4 +72,29 @@ describe('useCanvasTree', () => {
     unmount()
     expect(mocks.unsubscribe).toHaveBeenCalledTimes(7)
   })
+
+  it('reports a pulled move of a child before its parent, so the parent does not drag it along', async () => {
+    mocks.folderList.mockResolvedValue({
+      folders: [folder('cvf_a', 'a'), folder('cvf_c', 'a/c')]
+    })
+    const onFolderPathChanged = vi.fn()
+    const { result } = renderHook(() => useCanvasTree({ onFolderPathChanged }))
+    await waitFor(() => expect(result.current.isLoading).toBe(false))
+
+    mocks.folderList.mockResolvedValue({
+      folders: [folder('cvf_a', 'b'), folder('cvf_c', 'x/c')]
+    })
+    act(() =>
+      mocks.synced?.callback([
+        { itemId: 'cvf_a', type: 'canvas_folder', itemOperation: 'update' },
+        { itemId: 'cvf_c', type: 'canvas_folder', itemOperation: 'update' }
+      ])
+    )
+
+    await waitFor(() => expect(onFolderPathChanged).toHaveBeenCalledTimes(2))
+    expect(onFolderPathChanged.mock.calls).toEqual([
+      ['a/c', 'x/c'],
+      ['a', 'b']
+    ])
+  })
 })
