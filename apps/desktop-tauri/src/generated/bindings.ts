@@ -1397,7 +1397,10 @@ export const commands = {
 	savedFiltersUpdate: (input: SavedFilterUpdateInput) => __TAURI_INVOKE<SavedFilterMutation>("saved_filters_update", { input }),
 	/**  Bookmarks each item not bookmarked yet and answers how many it made. */
 	bookmarksBulkCreate: (items: BookmarkItemInput[]) => __TAURI_INVOKE<number>("bookmarks_bulk_create", { items }),
-	/**  Removes each bookmark of `bookmark_ids` and answers how many it removed. */
+	/**
+	 *  Removes each bookmark of `bookmark_ids` and answers how many it removed; an empty list is
+	 *  refused, as Electron's `.min(1)` does.
+	 */
 	bookmarksBulkDelete: (bookmarkIds: string[]) => __TAURI_INVOKE<number>("bookmarks_bulk_delete", { bookmarkIds }),
 	/**
 	 *  Bookmarks the item at the end of the list; an item bookmarked already is refused with
