@@ -176,6 +176,26 @@ enum NoteCoverSource: Equatable, Sendable {
         }
         return .attachment(owners: [noteId], url: ref)
     }
+
+    /// What `url` binds to among `owners`, tried in order.
+    ///
+    /// The next owner is tried only when this one is not a live note: a
+    /// shared folder such as `attachments/images/`. A real owner's answer
+    /// stands, even `.ambiguous` or `.unknown` while its refs sync, so a
+    /// same-named file in a later owner is never drawn in its place.
+    static func binding(
+        owners: [String],
+        url: String,
+        reader: any NotesReading
+    ) async throws -> BlockAttachment {
+        for owner in owners {
+            let binding = try await reader.attachmentForBlock(id: owner, url: url)
+            guard case .unknown = binding, owner != owners.last,
+                  try await reader.read(id: owner) == nil
+            else { return binding }
+        }
+        return .unknown
+    }
 }
 
 /// Turning a picked picture into a cover upload.

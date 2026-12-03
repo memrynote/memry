@@ -141,6 +141,22 @@ describe('resolveAttachment', () => {
     expect(resolveAttachment(NOTE_ID, 'attachments/images/x.jpg').absolutePath).toBe(beside)
   })
 
+  it('falls back to the root shared folder for a ./attachments ref too (#6677)', () => {
+    const absolute = writeAttachment('attachments/images/x.jpg')
+
+    expect(resolveAttachment(NOTE_ID, './attachments/images/x.jpg').absolutePath).toBe(absolute)
+    expect(resolveAttachment(NOTE_ID, './/attachments/images/x.jpg').absolutePath).toBe(absolute)
+  })
+
+  it('never falls back to the root for an attachments ref with a .. segment (#6677)', () => {
+    writeAttachment('Foo.md')
+
+    expect(resolveAttachment(NOTE_ID, 'attachments/../Foo.md').absolutePath).toBe(
+      path.join(vaultPath, 'notes/Foo.md')
+    )
+    expect(resolveAttachment(NOTE_ID, 'attachments/../Foo.md').exists).toBe(false)
+  })
+
   it('rejects a mobile root-relative ref that escapes the vault', () => {
     expect(() => resolveAttachment(NOTE_ID, 'attachments/n1/../../../etc/passwd')).toThrow(
       expect.objectContaining({ code: NoteErrorCode.INVALID_PATH })

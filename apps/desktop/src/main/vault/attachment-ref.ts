@@ -59,10 +59,11 @@ export function resolveVaultRef(
   const resolved = joinWithinVault(ownFolder ? '' : noteDir, normalized)
   if (!resolved) return null
   const file = path.join(root, resolved)
-  if (ownFolder || !noteDir || !normalized.startsWith('attachments/') || existsSync(file)) {
-    return file
-  }
-  const shared = joinWithinVault('', normalized)
-  const sharedFile = shared && path.join(root, shared)
-  return sharedFile && existsSync(sharedFile) ? sharedFile : file
+  // `./attachments/x` names the same folder; a `..` segment names some other
+  // file, which never falls back to the root.
+  const segments = normalized.split('/').filter((segment) => segment && segment !== '.')
+  const sharedRef = segments[0] === 'attachments' && !segments.includes('..')
+  if (ownFolder || !noteDir || !sharedRef || existsSync(file)) return file
+  const sharedFile = path.join(root, ...segments)
+  return existsSync(sharedFile) ? sharedFile : file
 }
