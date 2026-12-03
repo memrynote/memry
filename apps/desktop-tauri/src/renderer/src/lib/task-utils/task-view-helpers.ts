@@ -217,42 +217,6 @@ export const getTaskCounts = (
   return { total, dueToday, overdue, completed }
 }
 
-export const formatTaskSubtitle = (
-  counts: TaskCounts,
-  selectedId: string,
-  selectedType: 'view' | 'project'
-): string => {
-  if (selectedType === 'view') {
-    switch (selectedId) {
-      case 'all': {
-        const parts = [`${counts.total} tasks`]
-        if (counts.dueToday > 0) parts.push(`${counts.dueToday} due today`)
-        if (counts.overdue > 0) parts.push(`${counts.overdue} overdue`)
-        return parts.join(' · ')
-      }
-
-      case 'today': {
-        const parts = [`${counts.total + counts.overdue} tasks due`]
-        if (counts.overdue > 0) parts.push(`${counts.overdue} overdue`)
-        return parts.join(' · ')
-      }
-
-      case 'upcoming':
-        return `${counts.total} tasks in the next 7 days`
-
-      case 'completed':
-        return `${counts.completed} tasks completed`
-
-      default:
-        return `${counts.total} tasks`
-    }
-  }
-
-  const parts = [`${counts.total} tasks`]
-  if (counts.dueToday > 0) parts.push(`${counts.dueToday} due today`)
-  return parts.join(' · ')
-}
-
 // ============================================================================
 // TODAY & UPCOMING VIEW HELPERS
 // ============================================================================
