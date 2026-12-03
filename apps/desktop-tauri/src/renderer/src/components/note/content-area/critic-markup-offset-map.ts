@@ -1,3 +1,5 @@
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+
 interface OffsetMap {
   sourceToEditor: Array<number | null>
   editorToSource: Array<number | null>
@@ -6,7 +8,12 @@ interface OffsetMap {
 interface ProseMirrorDocLike {
   content?: { size?: number }
   nodeSize?: number
-  textBetween?(from: number, to: number, blockSeparator?: string): string
+  textBetween?(
+    from: number,
+    to: number,
+    blockSeparator?: string,
+    leafText?: (leafNode: ProseMirrorNode) => string
+  ): string
 }
 
 export function markdownSourceOffsetToEditorOffset(
@@ -293,5 +300,21 @@ function proseMirrorDocContentSize(doc: ProseMirrorDocLike): number {
 }
 
 function proseMirrorTextBetween(doc: ProseMirrorDocLike, from: number, to: number): string {
-  return doc?.textBetween?.(from, to, '\n') ?? ''
+  return doc?.textBetween?.(from, to, '\n', atomText) ?? ''
+}
+
+/**
+ * The text buildOffsetMap counts for a leaf node. A wiki link and a tag are
+ * atoms with no spec.leafText, so a bare textBetween emits nothing for them
+ * while the map counts their label, and every offset after them would shift.
+ */
+function atomText(node: ProseMirrorNode): string {
+  const { leafText } = node.type.spec
+  if (leafText) return leafText(node)
+  if (node.type.name === 'wikiLink') {
+    const { alias, target } = node.attrs as { alias?: string; target?: string }
+    return alias || target || ''
+  }
+  if (node.type.name === 'hashTag') return `#${(node.attrs as { tag?: string }).tag ?? ''}`
+  return ''
 }

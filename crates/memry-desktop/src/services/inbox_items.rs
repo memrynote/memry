@@ -547,7 +547,7 @@ mod voice;
 
 pub use batch::{
     BulkArchiveInput, BulkItemError, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
-    check_bulk_archive, check_bulk_tag,
+    bulk_archive_without_vault, bulk_snooze_without_vault, check_bulk_archive, check_bulk_tag,
 };
 pub use capture::{CaptureLinkInput, LinkPreviewView, check_capture_link, link_preview};
 pub use convert::{

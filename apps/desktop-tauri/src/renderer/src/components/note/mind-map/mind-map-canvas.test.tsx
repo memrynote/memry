@@ -93,10 +93,15 @@ vi.mock('@excalidraw/excalidraw', () => ({
 }))
 
 class FakeClipboardItem {
-  constructor(readonly items: Record<string, Blob>) {}
+  constructor(readonly items: Record<string, Promise<Blob>>) {}
 }
 
-const clipboard = { write: vi.fn(), writeText: vi.fn() }
+// Like an engine, the write settles with its promised values and rejects with a failed one.
+const clipboard = {
+  write: vi.fn(async (items: FakeClipboardItem[]) => {
+    await Promise.all(Object.values(items[0].items))
+  })
+}
 
 /** #1670's link forwarding; irrelevant to an export, but the surface takes it. */
 const openLink = vi.fn()
@@ -390,9 +395,9 @@ describe('MindMapCanvas controls', () => {
     })
     expect(vi.mocked(exportToBlob).mock.calls[0][0].elements).not.toBe(BUILT_ELEMENTS)
 
-    const [items] = clipboard.write.mock.calls[0] as [FakeClipboardItem[]]
+    const [items] = clipboard.write.mock.calls[0]
     expect(items[0]).toBeInstanceOf(FakeClipboardItem)
-    expect(items[0].items['image/png']).toBeInstanceOf(Blob)
+    await expect(items[0].items['image/png']).resolves.toBeInstanceOf(Blob)
   })
 
   it('copies the live scene as SVG markup, which the sanitized clipboard carries as text', async () => {
@@ -404,8 +409,9 @@ describe('MindMapCanvas controls', () => {
       elements: LIVE_ELEMENTS,
       files: LIVE_FILES
     })
-    expect(clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('data-map="yes"'))
-    expect(clipboard.write).not.toHaveBeenCalled()
+    const [items] = clipboard.write.mock.calls[0]
+    expect(Object.keys(items[0].items)).toEqual(['text/plain'])
+    await expect(items[0].items['text/plain']).resolves.toBeInstanceOf(Blob)
   })
 
   it('pins the export settings instead of inheriting the theme or the camera', async () => {
@@ -435,7 +441,6 @@ describe('MindMapCanvas controls', () => {
     const surface = mountSurface()
 
     await expect(surface.controls().copyImage()).rejects.toThrow('Rasterising failed')
-    expect(clipboard.write).not.toHaveBeenCalled()
   })
 })
 
