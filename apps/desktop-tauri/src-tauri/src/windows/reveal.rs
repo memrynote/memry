@@ -39,9 +39,12 @@ fn state(app: &AppHandle<Wry>) -> Arc<Reveal> {
 }
 
 /// Called once the main window exists: records what to apply at reveal and starts the timers.
+/// A window rebuilt by a macOS Dock reopen is revealed again, as Electron keeps
+/// `mainWindowShown` per window (`apps/desktop/src/main/index.ts:894`).
 pub fn arm(app: &AppHandle<Wry>, mode: StartupMode) {
     let reveal = state(app);
     *reveal.mode.lock().unwrap_or_else(PoisonError::into_inner) = mode;
+    reveal.shown.store(false, Ordering::SeqCst);
     let for_timer = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(FALLBACK_MS)).await;
