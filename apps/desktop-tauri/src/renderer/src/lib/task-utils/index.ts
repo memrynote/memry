@@ -66,8 +66,6 @@ export {
   type TaskDueWindow,
   getTasksInDueWindow,
   getCompletedTasksInDueWindow,
-  type DayHeaderText,
-  getDayHeaderText,
   getCompletedTasks,
   getCompletedTodayTasks
 } from './task-view-helpers'

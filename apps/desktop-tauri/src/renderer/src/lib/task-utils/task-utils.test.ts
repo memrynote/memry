@@ -9,7 +9,6 @@
  * - T076: Task Status Helpers (isTaskCompleted, getDefaultTodoStatus, getDefaultDoneStatus)
  * - T084: Task Filtering - Main Filter Function (getFilteredTasks)
  * - T085: Task Counts (getTaskCounts)
- * - T086: Day header text (getDayHeaderText)
  * - T087: Completed Tasks & Archive (getCompletedTasks, getCompletedTodayTasks)
  * - T089: Advanced Filters & Composition (applyFiltersAndSort, hasActiveFilters, countActiveFilters, group configs)
  */
@@ -79,8 +78,6 @@ import {
   getFilteredTasks,
   // Task Counts (T085)
   getTaskCounts,
-  // Today & Upcoming View Helpers (T086)
-  getDayHeaderText,
   // Completed Tasks & Archive (T087)
   getCompletedTasks,
   getCompletedTodayTasks,
@@ -3627,55 +3624,6 @@ describe('Task Utils', () => {
         const counts = getTaskCounts(tasks, 'project-1', 'project', allProjects)
 
         expect(counts.total).toBe(1)
-      })
-    })
-  })
-
-  // ============================================================================
-  // T086: TODAY & UPCOMING VIEW HELPERS
-  // ============================================================================
-
-  describe('T086: Today & Upcoming View Helpers', () => {
-    describe('getDayHeaderText', () => {
-      it("should return 'TODAY' for today", () => {
-        const today = new Date('2026-01-14')
-        const result = getDayHeaderText(today)
-
-        expect(result.primary).toBe('TODAY')
-        expect(result.secondary).toContain('Jan')
-        expect(result.secondary).toContain('14')
-      })
-
-      it("should return 'TOMORROW' for tomorrow", () => {
-        const tomorrow = new Date('2026-01-15')
-        const result = getDayHeaderText(tomorrow)
-
-        expect(result.primary).toBe('TOMORROW')
-        expect(result.secondary).toContain('Jan')
-        expect(result.secondary).toContain('15')
-      })
-
-      it('should return day name for other days', () => {
-        const friday = new Date('2026-01-16')
-        const result = getDayHeaderText(friday)
-
-        expect(result.primary).toBe('FRIDAY')
-        expect(result.secondary).toContain('Jan')
-        expect(result.secondary).toContain('16')
-      })
-
-      it('should return correct weekday for Saturday', () => {
-        const saturday = new Date('2026-01-17')
-        const result = getDayHeaderText(saturday)
-
-        expect(result.primary).toBe('SATURDAY')
-      })
-
-      it('should return correct weekday for Sunday', () => {
-        const sunday = new Date('2026-01-18')
-        const result = getDayHeaderText(sunday)
-
-        expect(result.primary).toBe('SUNDAY')
       })
     })
   })
