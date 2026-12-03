@@ -209,15 +209,18 @@ struct NoteCoverBand: View {
         switch source {
         case let .remote(url):
             picture = .remote(url)
-        case let .attachment(owner, url):
-            picture = await resolve(owner: owner, url: url, fetching: true)
+        case let .attachment(owners, url):
+            picture = await resolve(owners: owners, url: url, fetching: true)
         }
     }
 
-    private func resolve(owner: String, url: String, fetching: Bool) async -> NoteCoverPicture {
-        let binding: BlockAttachment
+    private func resolve(owners: [String], url: String, fetching: Bool) async -> NoteCoverPicture {
+        var binding = BlockAttachment.unknown
         do {
-            binding = try await reader.attachmentForBlock(id: owner, url: url)
+            for owner in owners {
+                binding = try await reader.attachmentForBlock(id: owner, url: url)
+                if case .bound = binding { break }
+            }
         } catch {
             Log.storage.error("a cover could not be resolved", .code(ErrorMapping.userFacing(error).code))
             return .missing
@@ -245,7 +248,7 @@ struct NoteCoverBand: View {
             // note again asks for the rest.
             return AttachmentFetchState.failed(mapped).asksOnSync ? .waiting : .missing
         }
-        return await resolve(owner: owner, url: url, fetching: false)
+        return await resolve(owners: owners, url: url, fetching: false)
     }
 }
 

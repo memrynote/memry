@@ -103,19 +103,28 @@ struct NoteCoverBandTests {
     @Test func anAttachmentPathNamesItsOwningNote() {
         #expect(
             NoteCoverSource.of("attachments/n1/cover.jpg", noteId: "n1")
-                == .attachment(ownerNoteId: "n1", url: "cover.jpg")
+                == .attachment(owners: ["n1"], url: "cover.jpg")
         )
         // Desktop's "From note" tab references another note's file.
         #expect(
             NoteCoverSource.of("../../attachments/other/My%20photo.png", noteId: "n1")
-                == .attachment(ownerNoteId: "other", url: "My photo.png")
+                == .attachment(owners: ["other", "n1"], url: "My photo.png")
+        )
+    }
+
+    @Test func aSharedFolderCoverFallsBackToThisNote() {
+        // An imported vault's `attachments/images/` is a folder, not a note:
+        // desktop uploads its file as this note's attachment (#6677).
+        #expect(
+            NoteCoverSource.of("attachments/images/cover.jpg", noteId: "n1")
+                == .attachment(owners: ["images", "n1"], url: "cover.jpg")
         )
     }
 
     @Test func anyOtherPathBindsAgainstThisNote() {
         #expect(
             NoteCoverSource.of("Images/photo.png", noteId: "n1")
-                == .attachment(ownerNoteId: "n1", url: "Images/photo.png")
+                == .attachment(owners: ["n1"], url: "Images/photo.png")
         )
         #expect(
             NoteCoverSource.of("https://example.com/a.jpg", noteId: "n1")

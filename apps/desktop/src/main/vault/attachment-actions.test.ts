@@ -125,6 +125,22 @@ describe('resolveAttachment', () => {
     expect(result.exists).toBe(true)
   })
 
+  it('resolves a nested note’s attachments ref to the root shared folder when nothing is beside the note (#6677)', () => {
+    const absolute = writeAttachment('attachments/images/x.jpg')
+
+    const result = resolveAttachment(NOTE_ID, 'attachments/images/x.jpg')
+
+    expect(result.absolutePath).toBe(absolute)
+    expect(result.exists).toBe(true)
+  })
+
+  it('keeps a nested note’s attachments ref beside the note when that file exists (#6677)', () => {
+    writeAttachment('attachments/images/x.jpg')
+    const beside = writeAttachment('notes/attachments/images/x.jpg')
+
+    expect(resolveAttachment(NOTE_ID, 'attachments/images/x.jpg').absolutePath).toBe(beside)
+  })
+
   it('rejects a mobile root-relative ref that escapes the vault', () => {
     expect(() => resolveAttachment(NOTE_ID, 'attachments/n1/../../../etc/passwd')).toThrow(
       expect.objectContaining({ code: NoteErrorCode.INVALID_PATH })

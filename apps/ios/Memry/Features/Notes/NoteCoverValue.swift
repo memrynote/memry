@@ -147,16 +147,18 @@ struct NoteCoverValue: Equatable, Sendable {
 enum NoteCoverSource: Equatable, Sendable {
     /// A link, drawn straight from the web as desktop draws it.
     case remote(URL)
-    /// A note attachment: the note whose references hold it, and the url the
-    /// core's block resolver binds by basename.
-    case attachment(ownerNoteId: String, url: String)
+    /// A note attachment: the notes whose references may hold it, tried in
+    /// order, and the url the core's block resolver binds by basename.
+    case attachment(owners: [String], url: String)
 
     /// Resolves an image ref against the note that carries it.
     ///
     /// `attachments/<owner>/<file>`, alone or behind `../` segments, names the
     /// owning note: a cover desktop picked from another note's images lives in
-    /// that note's references. Any other relative path binds against this
-    /// note, as a block's url does.
+    /// that note's references. The segment can also be a shared folder, such
+    /// as `attachments/images/` in an imported vault, whose file desktop
+    /// uploads as this note's attachment (#6677), so this note is tried next.
+    /// Any other relative path binds against this note, as a block's url does.
     static func of(_ ref: String, noteId: String) -> NoteCoverSource? {
         let lowered = ref.lowercased()
         if lowered.hasPrefix("http://") || lowered.hasPrefix("https://") {
@@ -169,9 +171,10 @@ enum NoteCoverSource: Equatable, Sendable {
            segments.count - index >= 3,
            let file = segments.last
         {
-            return .attachment(ownerNoteId: segments[index + 1], url: file)
+            let owner = segments[index + 1]
+            return .attachment(owners: owner == noteId ? [noteId] : [owner, noteId], url: file)
         }
-        return .attachment(ownerNoteId: noteId, url: ref)
+        return .attachment(owners: [noteId], url: ref)
     }
 }
 
