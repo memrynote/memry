@@ -35,8 +35,7 @@ pub(super) struct Dirty {
     /// clock filter, and the core has no seed for these types to leave them to.
     unclocked: bool,
     /// The syncable fields of a field-merged type: a create ticks every field clock, and the sweep
-    /// moves `_offline` field ticks to the device (`recoverPendingChange`), which the core push,
-    /// rebinding only the record clock, would not.
+    /// moves `_offline` field ticks to the device (`recoverPendingChange`).
     fields: &'static [&'static str],
     /// `taskActivityRetentionCutoff`: rows created before it are never pushed.
     retention: bool,
@@ -201,21 +200,13 @@ pub(super) fn plan_dirty(
             if stored.is_none() {
                 return Err(ImportError::ClockWithoutDevice);
             }
-            // A never-synced create at the stored clock: the core push rebinds `_offline` in the
-            // record clock under its own device (`seal.rs` `wire_clock`). It skips Electron's
-            // extra tick, which orders nothing, as the server holds no version of an id never
-            // synced. The field clocks lose their `_offline` entries here, as no push does.
-            let minted = match (offline_fields, field_clocks) {
-                (true, Some(clocks)) => Some(without_offline_fields(
-                    writer,
-                    dirty.item_type,
-                    &id,
-                    clocks,
-                )?),
-                _ => None,
-            };
+            // Queued at the stored clocks, `_offline` ticks and all, as Electron wrote them: the
+            // core push moves them onto the device it signs under (`sync/push/offline.rs`), as
+            // Electron's registration does (`offline-queue-rebind.ts:82-89`). A never-synced
+            // create skips Electron's extra tick, which orders nothing, as the server holds no
+            // version of an id never synced.
             plan.queued
-                .push(queued(dirty.item_type, id, op, minted, now_ms));
+                .push(queued(dirty.item_type, id, op, None, now_ms));
             return Ok(());
         };
         let rebind = !dirty.fields.is_empty()
@@ -259,30 +250,6 @@ fn check_4(item_type: &str, what: impl std::fmt::Display) -> ImportError {
         check: 4,
         detail: format!("{item_type}: {what}"),
     }
-}
-
-/// The staged payload with each of the row's field clocks less its `_offline` entry, for a vault
-/// with no sync device. Electron never pushes them: its push holds back a payload naming
-/// `_offline` (`push-coordinator.ts:341,350`) until device registration rebinds the ticks onto
-/// the new device (`offline-queue-rebind.ts:82-89`, `rebindOfflinePayloadClocks`). The import has
-/// no device to rebind onto, and a vault that never had one has no other replica, so the ticks
-/// order nothing; a real device's entries stay.
-fn without_offline_fields(
-    writer: &ImportWriter,
-    item_type: &str,
-    id: &str,
-    mut clocks: BTreeMap<String, VectorClock>,
-) -> Result<String, ImportError> {
-    let stored = writer.record_payload(item_type, id)?.unwrap_or_default();
-    let mut payload: Map<String, Value> = match serde_json::from_str(&stored) {
-        Ok(Value::Object(payload)) => payload,
-        _ => return Err(check_4(item_type, "a staged record is no JSON object")),
-    };
-    for clock in clocks.values_mut() {
-        clock.remove(OFFLINE_CLOCK_DEVICE_ID);
-    }
-    payload.insert("fieldClocks".to_owned(), json!(clocks));
-    Ok(js_json::stringify(&Value::Object(payload)))
 }
 
 /// The row's field clocks (each rebound), or every field seeded from `base` where the row has

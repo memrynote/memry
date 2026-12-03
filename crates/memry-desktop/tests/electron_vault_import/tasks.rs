@@ -10,6 +10,9 @@ use rusqlite::types::Value;
 use super::queue::{rows, text};
 use super::{Vault, assert_refused, electron_db, import};
 
+#[path = "tasks_offline.rs"]
+mod offline;
+
 const C: &str = "2026-01-02T03:04:05.000Z";
 const M: &str = "2026-01-03T03:04:05.000Z";
 const S: &str = "2026-01-04T03:04:05.000Z";
@@ -508,57 +511,4 @@ fn an_unclocked_task_without_an_electron_device_is_refused() {
         },
     );
     assert_refused(&vault, |e| matches!(e, ImportError::ClockWithoutDevice));
-}
-
-/// A vault never signed in to sync: Electron's push sends no `_offline` field clock (it holds the
-/// payload back until device registration rebinds it). The import has no device, so the queued
-/// task's field clocks lose their `_offline` entries; a real device's entries stay.
-#[test]
-fn a_dirty_task_without_an_electron_device_is_queued_without_offline_field_clocks() {
-    let mut vault = Vault::new();
-    vault.device_id = None;
-    let conn = vault.data_conn();
-    seed_project(&conn, "p-1", &[], &SYNCED);
-    seed_task(
-        &conn,
-        "t-off",
-        &[],
-        &Sync {
-            clock: Some(r#"{"_offline":2}"#),
-            field_clocks: Some(r#"{"title":{"_offline":2},"dueDate":{"dev-A":1,"_offline":1}}"#),
-            synced_at: None,
-            ..SYNCED
-        },
-    );
-    drop(conn);
-
-    let report = import(&vault);
-    assert_eq!(report.checks_passed, vec![1, 2, 4, 5, 6]);
-    let core = core(&vault);
-    assert_eq!(outbox(&core), owned(&[("task", "t-off", "create")]));
-    let stripped = r#"{"dueDate":{"dev-A":1},"title":{}}"#;
-    assert_eq!(
-        one::<String>(
-            &core,
-            "SELECT field_clocks FROM sync_items WHERE item_id = 't-off'"
-        ),
-        stripped
-    );
-    assert_eq!(
-        one::<String>(&core, "SELECT field_clocks FROM tasks WHERE id = 't-off'"),
-        stripped
-    );
-    assert!(
-        payload(&core, "task", "t-off").contains(&format!(r#""fieldClocks":{stripped}"#)),
-        "{}",
-        payload(&core, "task", "t-off")
-    );
-    // The record clock is the core push's to rebind (`wire_clock`).
-    assert_eq!(
-        one::<String>(
-            &core,
-            "SELECT clock FROM sync_items WHERE item_id = 't-off'"
-        ),
-        r#"{"_offline":2}"#
-    );
 }
