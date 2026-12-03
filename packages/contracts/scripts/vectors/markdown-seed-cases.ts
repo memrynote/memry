@@ -43,9 +43,9 @@ export const MARKDOWN_SEED_CASES: ReadonlyArray<{ name: string; markdown: string
       pins: 'bold, italic, strike, code and a link'
     },
     {
-      name: 'journal: wiki link and tag stay text',
+      name: 'journal: wiki links are nodes and a tag stays text',
       markdown: 'Continue from [[2099-06-14]] and [[Project Atlas|Atlas]] #journal',
-      pins: 'wiki links and tags are plain text in the fragment'
+      pins: 'wiki links are wikiLink nodes (#6673) and tags plain text in the fragment'
     },
     {
       name: 'journal: code block with language',

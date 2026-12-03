@@ -51,7 +51,7 @@ heading, or inline in a table cell), the YouTube, bookmark, whiteboard and file 
 callouts, `$$` math blocks, quotes of more than one paragraph or heading, Memry's
 `<details data-memry-toggle>` toggles, inline bold, italic, strike, code and links, the
 `((date:…))` and `((mention:…))` tokens of an unstyled run as their nodes (§12.1.1.1,
-§12.1.1.2), and raw HTML the editor has no node for, as text (`:24-48`).
+§12.1.1.2), `[[wiki links]]` as `wikiLink` nodes (§12.1.1.4), and raw HTML the editor has no node for, as text (`:24-48`).
 
 **Marker lines.** Desktop writes a block's settings as whole comment lines above it, and the
 seed reads each one as desktop's converter does: it leaves no text and patches the next block
@@ -779,6 +779,37 @@ with `promoteDayMentionTokens` (`apps/ios/Memry/Features/Journal/JournalNoteBrid
 This is desktop's open-time promotion (§12.1.1.1), with its race: two devices that promote the
 same text before they sync each add a node (#3871). A body today's seeds build leaves neither
 promoter anything to change, except the tokens the core's seed keeps as text (§12.1.0).
+
+#### 12.1.1.4 Wiki links are promoted at seed
+
+**Normative.** `prepareFragmentSeed` promotes `[[target]]` and `[[target|alias]]` text to
+`wikiLink` nodes, before the mentions of §12.1.1.1 and §12.1.1.2
+(`apps/desktop/src/main/sync/blocknote-converter.ts:619`), with `normalizeWikiLinks`
+(`packages/editor-schema/src/inline/wiki-link-normalize.ts:200`), the function the editor runs
+on open and on every change
+(`apps/desktop/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:145`,
+`:675`):
+
+- A link is a match of `WIKI_LINK_PATTERN` (`wiki-link-normalize.ts:15`) in a text run of any
+  block except a `codeBlock`, table cells and nested blocks included (`:223`), whose first group,
+  trimmed, is not empty. The node's `target` is that group trimmed, and its `alias` the second
+  group trimmed, or empty. A run is one BlockNote text item: its line breaks are `\n` in it and
+  adjacent runs of one style are one run. A `link` item is not a text run.
+- A run with no mark promotes every link in it. Text before, between and after the links stays
+  in the run.
+- A run with a mark (`bold`, `italic`, `strike`, `code`, `underline`, or a colour other than
+  `default`) promotes only when one link is the whole run, and the node carries those marks as
+  props (§12.7). Any other marked run stays text (`wiki-link-normalize.ts:46`, `:59`): splitting
+  it is what writes markdown GFM cannot parse (#1439). So a link in inline code with other text
+  stays text.
+- The node's display props (§12.7.4) are their defaults, unless a link-card marker set them first.
+
+Desktop's seed MUST promote exactly these links, and the core's seed promotes them too
+(`crates/memry-core/src/crdt/markdown_seed/wiki_links.rs:18`, called from
+`crates/memry-core/src/crdt/markdown_seed/mod.rs:364`), the literal lines of §12.1.0 included:
+the node writes the same `[[…]]` back. A body seeded before this section holds its links as
+text, and desktop's editor promotes them on open, with the race of §12.1.1.3. The core does not
+promote a wiki link a body already holds as text.
 
 ### 12.1.2 What this means for a non-desktop client
 

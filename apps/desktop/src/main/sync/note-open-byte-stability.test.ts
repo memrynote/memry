@@ -3,16 +3,13 @@
  *
  * ## The loop this file exists to close
  *
- * On the collaborative path the two processes hold different ideas of what a
- * wiki link IS. Main parses the vault file into the shared Y.Doc
- * (`crdt-provider.seedFromMarkdown` -> `markdownToYFragment`) with a `wikiLink`
- * spec that has NO `parse` rule, so `[[X]]` arrives as plain TEXT. The renderer
- * then promotes that text into a `wikiLink` NODE on the first change event
- * (`normalizeWikiLinks`, called from `use-editor-sync.ts`'s `handleChange`,
- * which is not gated on collaboration). Write-back serializes the node back to
- * `[[X]]` text. Before #1428 this "stabilised" only because main's schema had
- * no `wikiLink` at all and y-prosemirror deleted the node outright; now that
- * main can represent it, the round trip has to be shown to CONVERGE.
+ * Main parses the vault file into the shared Y.Doc
+ * (`crdt-provider.seedFromMarkdown` -> `markdownToYFragment`) and promotes
+ * `[[X]]` to a `wikiLink` NODE right after the parse (`normalizeWikiLinks` in
+ * `prepareFragmentSeed`, #6673). The renderer runs the same normalizer on every
+ * change event (`use-editor-sync.ts`'s `handleChange`), and must find nothing
+ * left to do. Write-back serializes the node back to `[[X]]` text, and the
+ * round trip has to be shown to CONVERGE.
  *
  * Byte stability is the user-visible contract — opening a note may not modify
  * it — and it is what protects Obsidian fidelity.
@@ -21,31 +18,19 @@
  *
  * REAL: `markdownToYFragment` (the parser the collaborative path actually
  * uses), `yFragmentToBlocks` / `blocksToYFragment`, `yDocToMarkdown`, the
- * renderer's own `normalizeWikiLinks`, and the whole of `performWriteback` —
+ * editor's `normalizeWikiLinks`, and the whole of `performWriteback` —
  * including its byte-compare — against real `vault/frontmatter`,
  * `vault/file-ops` and real files in a temp vault.
  *
  * STOOD IN FOR: the BlockNote editor instance and y-prosemirror's ProseMirror
  * <-> Y.Doc binding. `applyRendererPromotion` below reads the fragment as
- * blocks, runs the renderer's normalizer, and writes the result back — which is
+ * blocks, runs the editor's normalizer, and writes the result back — which is
  * what `editor.replaceBlocks(editor.document, normalized.blocks)` does through
  * the binding, minus the minimal-delta diffing (irrelevant to the resulting
  * bytes). The other half of that seam — that a REAL mounted editor bound to a
  * REAL Y.Doc promotes exactly once and leaves the node in the doc — is driven
  * in the renderer suite, in
  * `renderer/src/components/note/content-area/wiki-link-collab-promotion.test.ts`.
- *
- * ## Why the renderer import is here rather than the other way round
- *
- * `pnpm check:architecture` scans renderer SOURCE files for `@main/*` imports;
- * it never scans main for renderer imports, and it skips `*.test.ts` in both
- * directions (`getFilesForRoot` filters `isTestFile`). So the choice is not
- * "allowed vs forbidden" but "which import keeps the type-check honest". Only
- * this one does: `tsconfig.test.node.json` compiles `wiki-link-utils.ts` (three
- * DOM-free modules and `@memry/editor-schema/inline`) without complaint, while
- * a renderer test importing `blocknote-converter` would drag `node:crypto`,
- * `electron-log` and the databases into `tsconfig.test.web.json`, which carries
- * neither the node types nor the includes for them.
  */
 
 import fs from 'node:fs'
@@ -57,9 +42,9 @@ import type { Block } from '@blocknote/core'
 import { CRDT_FRAGMENT_NAME } from '@memry/contracts/ipc-crdt'
 import { writeMarkdownSourceToYDoc } from '@memry/shared/markdown-source'
 
-// The renderer's promotion rule. Imported from source on purpose: a copy of it
-// here would converge with itself and prove nothing.
-import { normalizeWikiLinks } from '../../renderer/src/components/note/content-area/wiki-link-utils'
+// The editor's promotion rule, the one main's seed also runs. Imported, not
+// copied: a copy here would converge with itself and prove nothing.
+import { normalizeWikiLinks } from '@memry/editor-schema/inline'
 import type * as FileOpsModule from '../vault/file-ops'
 
 const mocks = vi.hoisted(() => ({
@@ -219,6 +204,7 @@ const FIXTURES: ReadonlyArray<readonly [string, string]> = [
   ['an aliased wiki link', 'See [[Roadmap|the plan]] today.'],
   ['a wiki link per list item', '- [[A]]\n- [[B]]'],
   ['a wiki link in a quote', '> [[Quoted]]'],
+  ['a wiki link inside an inline code span', 'Use `see [[D]]` here.'],
   // BlockNote serializes inline content inside a TABLE through the spec's
   // `render`, not `toExternalHTML`, so main's serialization-only variant has to
   // emit the marks from both halves or a marked link in a cell loses them.
@@ -232,6 +218,7 @@ const FIXTURES: ReadonlyArray<readonly [string, string]> = [
   ['a hash tag', 'Tagged #hashtag here.'],
   ['a date mention token', '((date:eyJhbmNob3JJZCI6ImExIn0)) leftover token.'],
   ['a callout', '> [!info]\n> Heads up'],
+  ['a wiki link in a callout', '> [!info]\n> See [[A]] here'],
   ['a closed callout', '> [!info]-\n> Heads up'],
   ['an open callout', '> [!info]+\n> Heads up'],
   // Every custom block whose on-disk form is a marker (#2306). The 0.51
@@ -383,10 +370,13 @@ describe('opening a note with collaboration active does not rewrite it', () => {
 
     // #when it is opened on the collaborative path and write-back runs
     const doc = await openNote(absolutePath)
-    await applyRendererPromotion(doc)
+    const promoted = await applyRendererPromotion(doc)
     await runWriteback(doc)
 
-    // #then the file was not written at all, and its bytes are unchanged
+    // #then the editor found nothing to promote — main's seed already holds
+    // every node it would have written (#6673) — the file was not written at
+    // all, and its bytes are unchanged
+    expect(promoted).toBe(false)
     expect(mocks.atomicWrites).toEqual([])
     expect(fs.readFileSync(absolutePath, 'utf8')).toBe(body)
     expect(getWritebackDebugState(NOTE_ID)?.lastMarkdown).toBe(body)
@@ -436,9 +426,9 @@ describe('repeated open -> write-back cycles converge', () => {
       await runWriteback(doc)
     }
 
-    // #then only the first change promotes; the rest find a document that is
-    // already in canonical form, so the loop terminates instead of ping-ponging
-    expect(promotions).toEqual([true, false, false, false, false, false])
+    // #then no change promotes: main seeded the node, so the document is in
+    // canonical form before the editor's first change event (#6673)
+    expect(promotions).toEqual([false, false, false, false, false, false])
     expect(fs.readFileSync(absolutePath, 'utf8')).toBe(body)
     expect(mocks.atomicWrites).toEqual([])
   })
@@ -500,30 +490,66 @@ describe('the tag array never rewrites the file it writes back to', () => {
 })
 
 describe('the canonical form of a wiki link inside the CRDT', () => {
-  it('main seeds the shared doc with TEXT, not a node', async () => {
-    // #given / #when main parses the vault file for the collaborative path
-    const absolutePath = seedVaultNote('See [[Wiki Link]] for details.')
+  it('main seeds the shared doc with the node, in every block shape (#6673)', async () => {
+    // #given a note written on disk, outside the app, that no editor has opened
+    const absolutePath = seedVaultNote(
+      [
+        'See [[A]] here.',
+        '',
+        '- [[A]]',
+        '',
+        '> [[A]]',
+        '',
+        '| [[A]] | b |',
+        '| ----- | - |',
+        '| c     | d |'
+      ].join('\n')
+    )
+
+    // #when main parses it for the collaborative path — the doc every device
+    // receives over sync
     const doc = await openNote(absolutePath)
 
-    // #then the doc holds no wikiLink node — main's spec has no `parse` rule,
-    // and giving it one would let a text-matching rule claim the whole `<li>` /
-    // `<blockquote>` / `<td>` around the link (#1428)
-    expect(countWikiLinkNodes(doc)).toBe(0)
+    // #then each link is a node, the list, quote and table around it survive,
+    // and no `[[` text is left for a receiving device to show raw
+    expect(countWikiLinkNodes(doc)).toBe(4)
     const blocks = (await yFragmentToBlocks(fragmentOf(doc))) as Block[]
-    expect(JSON.stringify(blocks)).toContain('[[Wiki Link]]')
+    expect(blocks.map((block) => block.type)).toEqual([
+      'paragraph',
+      'bulletListItem',
+      'quote',
+      'table'
+    ])
+    expect(JSON.stringify(blocks)).not.toContain('[[')
   })
 
-  it('the renderer promotes it to a node, and that is what the doc keeps', async () => {
+  it('the node is what the doc keeps, and the file keeps the text', async () => {
     // #given
     const absolutePath = seedVaultNote('See [[Wiki Link]] for details.')
     const doc = await openNote(absolutePath)
 
-    // #when
-    expect(await applyRendererPromotion(doc)).toBe(true)
+    // #when the editor opens it
+    expect(await applyRendererPromotion(doc)).toBe(false)
 
     // #then the NODE is the doc's canonical form and the TEXT is the file's
     expect(countWikiLinkNodes(doc)).toBe(1)
     expect(await yDocToMarkdown(doc)).toBe('See [[Wiki Link]] for details.')
+  })
+
+  it('the editor still promotes a doc an older build seeded with text', async () => {
+    // #given a doc whose fragment holds `[[X]]` as text, as every build before
+    // #6673 seeded it
+    const doc = new Y.Doc()
+    const textBlocks = [
+      { id: 'p1', type: 'paragraph', props: {}, content: 'See [[Wiki Link]] for details.' }
+    ] as unknown as Block[]
+    expect(blocksToYFragment(textBlocks, fragmentOf(doc))).toBe(true)
+    expect(countWikiLinkNodes(doc)).toBe(0)
+
+    // #when the editor opens it, #then it promotes once and stops
+    expect(await applyRendererPromotion(doc)).toBe(true)
+    expect(countWikiLinkNodes(doc)).toBe(1)
+    expect(await applyRendererPromotion(doc)).toBe(false)
   })
 
   it('reopening a doc that already holds the node does not re-promote it', async () => {
@@ -647,12 +673,22 @@ describe('a marked wiki link is a fixed point (#1439)', () => {
 
     // #when
     const doc = await openNote(absolutePath)
-    expect(await applyRendererPromotion(doc)).toBe(true)
+    expect(await applyRendererPromotion(doc)).toBe(false)
 
     // #then the doc holds a real node — the point of carrying the marks in
     // props rather than declining everywhere — and it writes the seed bytes
     expect(countWikiLinkNodes(doc)).toBe(1)
     expect(await yDocToMarkdown(doc)).toBe('**[[Meeting]]**')
+  })
+
+  it('a link inside an inline code span stays text (#6673)', async () => {
+    // #given / #when
+    const doc = await openNote(seedVaultNote('Use `see [[D]]` here.'))
+
+    // #then code is literal: neither main's seed nor the editor promotes it
+    expect(countWikiLinkNodes(doc)).toBe(0)
+    expect(await applyRendererPromotion(doc)).toBe(false)
+    expect(await yDocToMarkdown(doc)).toBe('Use `see [[D]]` here.')
   })
 
   it('the link inside a longer marked phrase is deliberately NOT promoted', async () => {
