@@ -105,6 +105,26 @@ describe('SnoozePicker', () => {
     expect(onSnooze).toHaveBeenCalledWith(new Date(2026, 4, 11, 9, 0, 0, 0).toISOString())
   })
 
+  it('opens from its open prop and reports the close after a preset is chosen', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const onSnooze = vi.fn()
+    const onOpenChange = vi.fn()
+
+    renderWithProviders(
+      <SnoozePicker
+        onSnooze={onSnooze}
+        trigger={<button>Bulk trigger</button>}
+        open
+        onOpenChange={onOpenChange}
+      />
+    )
+
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('menuitem')[1])
+    expect(onSnooze).toHaveBeenCalledWith(new Date(2026, 4, 11, 9, 0, 0, 0).toISOString())
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it('opens the custom dialog, blocks past times, then accepts a future time', async () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const onSnooze = vi.fn()
@@ -127,7 +147,7 @@ describe('SnoozePicker', () => {
     ).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: 'Select May 11' }))
-    fireEvent.change(screen.getByDisplayValue('09:00'), { target: { value: '10:30' } })
+    fireEvent.change(screen.getByLabelText('convert.time'), { target: { value: '10:30' } })
     await user.click(
       screen.getByRole('button', { name: 'phaseF.componentsSnoozeSnoozePicker.snooze3' })
     )

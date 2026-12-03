@@ -273,7 +273,7 @@ describe('task filter surfaces', () => {
     expect(onUpdateFilters).toHaveBeenCalledWith({ priorities: ['urgent', 'high'] })
     fireEvent.click(screen.getByText('Urgent'))
     expect(onUpdateFilters).toHaveBeenLastCalledWith({ priorities: [] })
-    fireEvent.click(screen.getByText('Apply'))
+    fireEvent.click(screen.getByText('phaseF.componentsTasksDialogsBulkPriorityDialog.apply'))
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
@@ -390,7 +390,7 @@ describe('task filter surfaces', () => {
     )
 
     fireEvent.click(screen.getByText('Due date'))
-    fireEvent.click(screen.getByText('Today'))
+    fireEvent.click(screen.getByText('phaseF.componentsTasksDatePickerContent.today'))
     expect(onUpdateFilters).toHaveBeenCalledWith({
       dueDate: { type: 'today', customStart: null, customEnd: null }
     })

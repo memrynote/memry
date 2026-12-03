@@ -452,7 +452,10 @@
       "removeDate": "Alih keluar tarikh",
       "clearTime": "Kosongkan masa",
       "addTime": "Tambah masa",
-      "time": "Masa"
+      "time": "Masa",
+      "today": "Hari ini",
+      "tomorrow": "Esok",
+      "nextWeek": "Minggu depan"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Padam \"",

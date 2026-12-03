@@ -452,7 +452,10 @@
       "removeDate": "Tarihi kaldır",
       "clearTime": "Saati kaldır",
       "addTime": "Saat ekle",
-      "time": "Saat"
+      "time": "Saat",
+      "today": "Bugün",
+      "tomorrow": "Yarın",
+      "nextWeek": "Gelecek hafta"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Sil \"",

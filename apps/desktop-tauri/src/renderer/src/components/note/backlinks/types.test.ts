@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { backlinkId, toBacklink } from './types'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getI18n } from 'react-i18next'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
+import { backlinkId, formatBacklinkDate, toBacklink } from './types'
 
 describe('backlinkId', () => {
   it('uses the bare sourceId for a wiki-link entry (via undefined)', () => {
@@ -90,5 +93,38 @@ describe('toBacklink', () => {
     )
 
     expect([card.mentionCount, card.truncated, card.folder]).toEqual([2, false, 'Work'])
+  })
+})
+
+describe('formatBacklinkDate', () => {
+  afterEach(async () => {
+    vi.useRealTimers()
+    setActiveLocale(FALLBACK_LOCALE)
+    await getI18n().changeLanguage(FALLBACK_LOCALE)
+  })
+
+  it('names recent days in the chosen language', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 0, 15, 14, 30))
+    setActiveLocale('tr')
+    await getI18n().changeLanguage('tr')
+
+    expect(formatBacklinkDate(new Date(2026, 0, 15, 9, 0))).toBe('Bugün')
+    expect(formatBacklinkDate(new Date(2026, 0, 14, 9, 0))).toBe('Dün')
+    expect(formatBacklinkDate(new Date(2026, 0, 12, 9, 0))).toBe('3 gün önce')
+  })
+
+  it('formats an older date in the chosen language', () => {
+    const date = new Date(2020, 11, 3)
+
+    setActiveLocale('tr')
+    expect(formatBacklinkDate(date)).toBe('3 Ara 2020')
+
+    setActiveLocale('ar')
+    expect(formatBacklinkDate(date)).toBe(
+      new Intl.DateTimeFormat('ar', { month: 'short', day: 'numeric', year: 'numeric' }).format(
+        date
+      )
+    )
   })
 })

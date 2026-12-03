@@ -9,6 +9,7 @@
 
 import { useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import type { AutocompleteSuggestion } from '@/hooks/use-autocomplete'
 import { useT } from '@memry/i18n/renderer'
 
@@ -58,7 +59,7 @@ export function AutocompleteDropdown({
     if (visible && selectedRef.current) {
       selectedRef.current.scrollIntoView({
         block: 'nearest',
-        behavior: 'smooth'
+        behavior: scrollBehavior()
       })
     }
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- selectedIndex re-runs the scroll when the selection moves to a different row

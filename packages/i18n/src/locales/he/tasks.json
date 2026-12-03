@@ -452,7 +452,10 @@
       "removeDate": "הסרת התאריך",
       "clearTime": "ניקוי השעה",
       "addTime": "הוספת שעה",
-      "time": "שעה"
+      "time": "שעה",
+      "today": "היום",
+      "tomorrow": "מחר",
+      "nextWeek": "בשבוע הבא"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "למחוק את \"",

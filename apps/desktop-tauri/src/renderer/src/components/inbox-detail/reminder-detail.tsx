@@ -13,6 +13,7 @@ import { useUndoableAction } from '@/hooks/use-undoable-action'
 import { useTabs } from '@/contexts/tabs'
 import { toast } from 'sonner'
 import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
 import { buildReminderTargetTab } from '@/lib/open-reminder-target'
 import { metadataAs } from './item-metadata'
 import type { InboxItem, InboxItemListItem } from '@/types'
@@ -69,15 +70,21 @@ export function ReminderDetail({ item }: ReminderDetailProps): React.JSX.Element
     async (snoozeUntil: string) => {
       setIsSnoozing(true)
       try {
-        await inboxService.snooze({ itemId: item.id, snoozeUntil })
+        const result = await inboxService.snooze({ itemId: item.id, snoozeUntil })
+        if (!result.success) {
+          log.error('Snooze reminder refused', result.error)
+          toast.error(extractErrorMessage(result.error, t('toast.failedSnooze')))
+          return
+        }
         invalidateInbox()
       } catch (err) {
         log.error('Failed to snooze reminder', err)
+        toast.error(extractErrorMessage(err, t('toast.failedSnooze')))
       } finally {
         setIsSnoozing(false)
       }
     },
-    [item.id, invalidateInbox]
+    [item.id, invalidateInbox, t]
   )
 
   const handlePresetSnooze = useCallback(

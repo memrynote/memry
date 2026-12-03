@@ -250,6 +250,23 @@ describe('ContentSection', () => {
     expect(screen.getByText('1.0 KB')).toBeInTheDocument()
   })
 
+  it.each(['image', 'voice', 'video', 'pdf'] as const)(
+    'tells the user a synced %s capture has its file on the device that captured it (#4157)',
+    (type) => {
+      render(<ContentSection item={baseItem(type, { attachmentUrl: null })} />)
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'The file is on the device that captured it.'
+      )
+    }
+  )
+
+  it('shows no placeholder while the file is on disk', () => {
+    render(<ContentSection item={baseItem('image', { attachmentUrl: 'memry-file://image.png' })} />)
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
   it('drives voice audio playback, waveform seeking, transcription copy, and error states', async () => {
     const user = userEvent.setup()
     const play = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
@@ -337,6 +354,43 @@ describe('ContentSection', () => {
     })
     fireEvent.error(audio)
     expect(screen.getByText('cannot decode')).toBeInTheDocument()
+  })
+
+  it('seeks the voice waveform slider from the keyboard', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <ContentSection
+        item={baseItem('voice', {
+          attachmentUrl: 'memry-file://voice.wav',
+          duration: 120,
+          metadata: { duration: 120, waveform: [0.2, 0.4] }
+        })}
+      />
+    )
+    const audio = container.querySelector('audio') as HTMLAudioElement
+    Object.defineProperty(audio, 'duration', { configurable: true, value: 120 })
+    Object.defineProperty(audio, 'currentTime', { configurable: true, writable: true, value: 10 })
+    fireEvent.loadedMetadata(audio)
+
+    const slider = screen.getByRole('slider')
+    slider.focus()
+    const press = async (key: string): Promise<number> => {
+      await user.keyboard(`{${key}}`)
+      return audio.currentTime
+    }
+
+    expect(await press('ArrowRight')).toBe(15)
+    expect(slider).toHaveAttribute('aria-valuenow', '15')
+    expect(await press('ArrowLeft')).toBe(10)
+    expect(await press('ArrowUp')).toBe(15)
+    expect(await press('ArrowDown')).toBe(10)
+    expect(await press('PageUp')).toBe(25)
+    expect(await press('PageDown')).toBe(10)
+    expect(await press('End')).toBe(120)
+    expect(await press('ArrowRight')).toBe(120)
+    expect(await press('Home')).toBe(0)
+    expect(await press('PageDown')).toBe(0)
+    expect(slider).toHaveAttribute('aria-valuenow', '0')
   })
 
   it('closes the waveform AudioContext when the decode fails, and only once', async () => {

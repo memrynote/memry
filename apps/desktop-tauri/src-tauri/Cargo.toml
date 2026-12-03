@@ -27,7 +27,6 @@ path = "src/bin/export_bindings.rs"
 e2e = [
   "dep:tauri-plugin-wdio-webdriver",
   "dep:tauri-plugin-wdio",
-  "dep:arboard",
   "memry-desktop/e2e",
   "tokio/rt",
 ]
@@ -90,7 +89,9 @@ minidumper = "0.11.0"
 
 tauri-plugin-wdio-webdriver = { version = "=1.5.0", optional = true }
 tauri-plugin-wdio = { version = "=1.5.0", optional = true }
-arboard = { version = "3.7.0", optional = true, default-features = false }
+# Linux reads the clipboard text with arboard's own error kinds (`shell::clipboard`): an empty or
+# non-text clipboard is not a failure there. The clipboard plugin links the same crate.
+arboard = { version = "3.7.0", default-features = false }
 
 # Caption hit testing (`windows/win32_caption/`) and the WebView2 accelerator keys.
 [target.'cfg(windows)'.dependencies]
@@ -106,6 +107,7 @@ windows = { version = "0.62", features = [
   "Win32_Globalization",
   "Win32_Security",
   "Win32_System_Com",
+  "Win32_System_DataExchange",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_LibraryLoader",
   "Win32_System_Shutdown",
@@ -152,7 +154,7 @@ tauri-plugin-notification = "2.7.0"
 # `shell/pdf/macos.rs` prints the PDF export (`NSPrintInfo`, `NSPrintOperation`, `NSDictionary`).
 block2 = "0.6"
 objc2 = "0.6.5"
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSEvent", "NSRunningApplication", "NSTrackingArea", "NSWorkspace", "NSSpellChecker", "NSWindow", "NSView", "NSButton", "NSControl", "NSPrintInfo", "NSPrintOperation", "block2", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSPasteboard", "NSResponder", "NSEvent", "NSRunningApplication", "NSTrackingArea", "NSWorkspace", "NSSpellChecker", "NSWindow", "NSView", "NSButton", "NSControl", "NSPrintInfo", "NSPrintOperation", "block2", "objc2-core-foundation"] }
 objc2-service-management = { version = "0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSNotification", "NSString", "NSRange", "NSArray", "NSURL", "NSURLRequest", "NSBundle", "NSError", "NSOperation", "NSDictionary", "NSGeometry", "block2", "NSAppleEventManager", "NSAppleEventDescriptor"] }
 # `shutdown/mac_quit.rs` answers a pending terminate on the main run loop.

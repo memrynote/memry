@@ -37,8 +37,12 @@ const mocks = vi.hoisted(() => ({
   getClusterKey: vi.fn(),
   isInputFocused: vi.fn(),
   keyboardOptions: null as {
+    isBulkOverlayOpen: boolean
     onRefresh: () => void
     onArchiveFocusedItem: (itemId: string, nextItemId: string | null) => void
+    onOpenBulkFile: () => void
+    onOpenBulkTag: () => void
+    onOpenBulkSnooze: () => void
     onOpenBulkArchiveDialog: () => void
     onOpenSourceUrl: (url: string) => void
   } | null
@@ -256,6 +260,7 @@ vi.mock('@/components/bulk/bulk-action-bar', () => ({
     onTagAll,
     onArchiveAll,
     onSnoozeAll,
+    isSnoozeOpen,
     aiSuggestion,
     onAddSuggestionToSelection,
     onDismissSuggestion
@@ -265,6 +270,7 @@ vi.mock('@/components/bulk/bulk-action-bar', () => ({
     onTagAll: () => void
     onArchiveAll: () => void
     onSnoozeAll: (until: string) => void
+    isSnoozeOpen?: boolean
     aiSuggestion: unknown
     onAddSuggestionToSelection: () => void
     onDismissSuggestion: () => void
@@ -284,6 +290,7 @@ vi.mock('@/components/bulk/bulk-action-bar', () => ({
         <button type="button" onClick={() => onSnoozeAll('2026-05-12T12:00:00.000Z')}>
           Bulk snooze all
         </button>
+        {isSnoozeOpen ? <span>Bulk snooze menu open</span> : null}
         {aiSuggestion ? (
           <>
             <button type="button" onClick={onAddSuggestionToSelection}>
@@ -645,6 +652,42 @@ describe('InboxListView', () => {
     expect(mocks.archiveWithUndo).toHaveBeenCalledWith('item-1', 'Saved Link')
 
     openSpy.mockRestore()
+  })
+
+  it('opens the bulk file, tag, snooze and archive surfaces from the bulk keys', () => {
+    renderWithProviders(<InboxListView selectedTypes={new Set()} showSnoozedItems={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select item' }))
+
+    act(() => mocks.keyboardOptions?.onOpenBulkFile())
+    expect(screen.getByRole('button', { name: 'Confirm bulk file' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close bulk file' }))
+
+    act(() => mocks.keyboardOptions?.onOpenBulkTag())
+    expect(screen.getByRole('button', { name: 'Confirm bulk tag' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close bulk tag' }))
+
+    act(() => mocks.keyboardOptions?.onOpenBulkSnooze())
+    expect(screen.getByText('Bulk snooze menu open')).toBeInTheDocument()
+
+    act(() => mocks.keyboardOptions?.onOpenBulkArchiveDialog())
+    expect(screen.getByRole('button', { name: 'Confirm bulk archive' })).toBeInTheDocument()
+  })
+
+  it('stops counting the bulk snooze menu as open once the selection empties', async () => {
+    vi.useFakeTimers()
+    renderWithProviders(<InboxListView selectedTypes={new Set()} showSnoozedItems={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select item' }))
+
+    act(() => mocks.keyboardOptions?.onOpenBulkSnooze())
+    expect(mocks.keyboardOptions?.isBulkOverlayOpen).toBe(true)
+
+    // The bar unmounts with the selection; its menu never reports a close.
+    fireEvent.click(screen.getByRole('button', { name: 'Bulk snooze all' }))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200)
+    })
+    expect(screen.queryByText('Selected 1')).not.toBeInTheDocument()
+    expect(mocks.keyboardOptions?.isBulkOverlayOpen).toBe(false)
   })
 
   it('falls back to list data when detail data is not loaded', () => {

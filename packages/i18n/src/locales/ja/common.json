@@ -209,7 +209,12 @@
     "daysOverdue": "{count, plural, other {# 日超過}}",
     "daysLate": "{count, plural, other {# 日遅れ}}",
     "inDays": "{count, plural, other {# 日後}}",
-    "inWeeks": "{count, plural, other {# 週間後}}"
+    "inWeeks": "{count, plural, other {# 週間後}}",
+    "now": "たった今",
+    "minutesShort": "{count}分",
+    "hoursShort": "{count}時間",
+    "daysShort": "{count}日",
+    "daysAgoShort": "{count} 日前"
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {毎日} other {# 日ごと}}",

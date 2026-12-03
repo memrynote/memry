@@ -48,6 +48,9 @@ export interface SnoozePickerProps {
   variant?: 'default' | 'secondary' | 'ghost' | 'outline'
   /** Additional class names for the trigger */
   className?: string
+  /** Open state, for a caller that opens the menu without the trigger (a shortcut) */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 // ============================================================================
@@ -80,13 +83,20 @@ export function SnoozePicker({
   disabled = false,
   size = 'icon',
   variant = 'ghost',
-  className
+  className,
+  open,
+  onOpenChange
 }: SnoozePickerProps) {
   const { t: tPhaseF } = useT('inbox')
   const {
     settings: { clockFormat }
   } = useGeneralSettings()
-  const [isOpen, setIsOpen] = React.useState(false)
+  const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
+  const isOpen = open ?? uncontrolledOpen
+  const setIsOpen = (next: boolean): void => {
+    setUncontrolledOpen(next)
+    onOpenChange?.(next)
+  }
   const [showCustomDialog, setShowCustomDialog] = React.useState(false)
 
   // Handle preset selection
@@ -94,11 +104,6 @@ export function SnoozePicker({
     const snoozeTime = preset.getTime()
     onSnooze(snoozeTime.toISOString())
     setIsOpen(false)
-  }
-
-  // Reset dropdown state when closing
-  const handleOpenChange = (open: boolean) => {
-    setIsOpen(open)
   }
 
   // Default trigger
@@ -119,7 +124,7 @@ export function SnoozePicker({
 
   return (
     <>
-      <DropdownMenu open={isOpen} onOpenChange={handleOpenChange}>
+      <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
         <DropdownMenuTrigger asChild>{trigger || defaultTrigger}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-56" onClick={(e) => e.stopPropagation()}>
           {/* Preset Options */}
@@ -283,6 +288,7 @@ function SnoozeCustomDialog({
               <Clock className="h-4 w-4 text-muted-foreground" />
               <Input
                 type="time"
+                aria-label={tPhaseF('convert.time')}
                 value={selectedTime}
                 onChange={(e) => setSelectedTime(e.target.value)}
                 className="flex-1"

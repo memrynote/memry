@@ -4,12 +4,14 @@
  * A plain module store read through `useSyncExternalStore`, like the custom
  * icon store: sidebar rows read it by the hundred. The first subscriber loads
  * the state and wires `VaultLocksChangedEvent`, which Rust sends after every
- * lock change and at every vault open.
+ * local lock change and at every vault open. A lock pulled from another device
+ * comes only as a synced `vault_lock` record, so the store reads the list again.
  */
 
 import { useSyncExternalStore } from 'react'
 import type { VaultLockState, VaultLockTargetKind } from '@memry/contracts/vault-locks-api'
 import { commands, events } from '../../../generated/bindings'
+import { onSyncedRecords } from '@/services/sync-service'
 import { subscribeToEvent } from '@/services/tauri-event'
 import { commandErrorCode } from './ipc-error'
 import { createLogger } from './logger'
@@ -49,15 +51,20 @@ function setPending(key: string, running: boolean): void {
   notify()
 }
 
+function load(): void {
+  commands
+    .vaultLocksList()
+    .then(publish)
+    .catch((error: unknown) => log.warn('Failed to load vault locks', error))
+}
+
 function start(): void {
   if (started) return
   started = true
   // App-lifetime: the locks follow the open vault, whose open sends them again.
   subscribeToEvent(events.vaultLocksChangedEvent, publish)
-  commands
-    .vaultLocksList()
-    .then(publish)
-    .catch((error: unknown) => log.warn('Failed to load vault locks', error))
+  onSyncedRecords(['vault_lock'], load)
+  load()
 }
 
 /**
