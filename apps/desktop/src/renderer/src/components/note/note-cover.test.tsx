@@ -241,6 +241,18 @@ describe('NoteCover credit', () => {
     )
     expect(screen.queryByTestId('note-cover-credit')).not.toBeInTheDocument()
   })
+
+  it('names no source for a credit link that is not on Unsplash', () => {
+    renderCover({
+      credit: 'George Chernilevsky',
+      creditUrl: 'https://commons.wikimedia.org/wiki/File:Owl.jpg'
+    })
+
+    const link = screen.getByTestId('note-cover-credit')
+    expect(link).toHaveTextContent('Photo by George Chernilevsky')
+    expect(link).not.toHaveTextContent('Unsplash')
+    expect(link).toHaveAttribute('href', 'https://commons.wikimedia.org/wiki/File:Owl.jpg')
+  })
 })
 
 describe('NoteCover reposition', () => {

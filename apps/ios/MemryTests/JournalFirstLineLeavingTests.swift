@@ -31,7 +31,7 @@ extension KeyWindowSuites {
             let window = UIWindow(windowScene: scene)
             window.rootViewController = UIHostingController(rootView: JournalDayPage(
                 store: vault.store, date: JournalTestVault.today, model: page, isShown: true, open: { _ in },
-                titleCollapsed: .constant(false), fog: .constant(nil)
+                titleCollapsed: .constant(false), fog: JournalFog.Shown()
             ))
             window.makeKeyAndVisible()
             await until { firstLine(in: window) != nil }

@@ -983,6 +983,7 @@
     "zoomOut": "Zoom out",
     "resize": "Drag to resize the cover",
     "credit": "Photo by {name} on Unsplash",
+    "creditOtherSource": "Photo by {name}",
     "focusFailed": "Could not save the cover position",
     "picker": {
       "title": "Note cover",

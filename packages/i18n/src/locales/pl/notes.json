@@ -983,6 +983,7 @@
     "zoomOut": "Pomniejsz",
     "resize": "Przeciągnij, aby zmienić rozmiar okładki",
     "credit": "Zdjęcie autorstwa {name} w serwisie Unsplash",
+    "creditOtherSource": "Zdjęcie autorstwa {name}",
     "focusFailed": "Nie udało się zapisać położenia okładki",
     "picker": {
       "title": "Okładka notatki",
