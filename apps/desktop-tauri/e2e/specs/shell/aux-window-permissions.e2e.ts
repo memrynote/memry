@@ -7,6 +7,7 @@
 import { invokeTest } from '../../harness/invoke-test'
 import type { TauriApp as App } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
+import { invoke } from '../../harness/vault-commands'
 import { pollUntil } from '../../harness/wait'
 
 interface WindowSwitcher {
@@ -51,14 +52,12 @@ async function cameraAnswer(app: App, label: string): Promise<string> {
   return answer
 }
 
-test('the sticky and its edge tab answer a camera request as main does', async ({ app }) => {
+test('the sticky and its edge tab answer a camera request as main does', async ({ app, page }) => {
   const main = await cameraAnswer(app, 'main')
   expect(main).not.toBe('granted')
   expect(main).not.toBe('no getUserMedia')
 
-  await invokeTest(app, 'sticky_save_draft', {
-    input: { id: null, content: 'Draft', kind: 'note' }
-  })
+  await invoke(page, 'sticky_save_draft', { input: { id: null, content: 'Draft', kind: 'note' } })
   await until(app, 'sticky-tab')
   expect(await cameraAnswer(app, 'sticky-tab')).toBe(main)
 
