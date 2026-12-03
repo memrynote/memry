@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+
+import { setActiveLocale } from '@/lib/active-locale'
 
 import { ContentMetadata, ContentSection, ContentSkeleton, TypeIcon } from './content-section'
 import type { InboxItemType } from '@/types'
@@ -68,6 +71,17 @@ describe('ContentSection', () => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
+    setActiveLocale(FALLBACK_LOCALE)
+  })
+
+  it('formats an older capture date in the active app locale', () => {
+    vi.setSystemTime(new Date('2026-01-15T12:00:00.000Z'))
+    setActiveLocale('tr')
+
+    render(<ContentMetadata item={baseItem('note', { createdAt: '2026-01-05T09:30:00.000Z' })} />)
+
+    expect(screen.getByText(/5 Oca 2026/)).toBeInTheDocument()
+    expect(screen.queryByText(/Jan 5, 2026/)).not.toBeInTheDocument()
   })
 
   it('renders the loading skeleton and relative capture metadata dates', () => {
