@@ -18,7 +18,6 @@ import { widenTables } from './table-width'
  * on the renderer's thread. Each input below made a backtracking regex take
  * seconds (or forever); every reader must stay linear in its input.
  */
-const LIMIT_MS = 100
 
 // Fails a `.+\|` repeated under `+` on every split of the pipes.
 const pipes = (count: number): string => `|${'a|'.repeat(count)}x`
@@ -29,101 +28,219 @@ const delimiter = (count: number): string => `|-${'\t'.repeat(count)}x`
 // one of its patterns take seconds. The line is cut to the size that fails on 0.54.2 in about a second.
 const cubicLine = (count: number): string => `#${'\t'.repeat(count)}x${'\t'.repeat(count)}\ry`
 
-const cases: Array<[string, () => unknown]> = [
-  ['a delimiter row opens a block', () => opensBlock(['a', delimiter(50_000), 'b'], 2, 0)],
+// Each case is built at a size and at the size that holds 16 times the characters, and timed by growth
+// like `scaling` below: a limit in milliseconds failed these on a loaded runner while the code was right.
+// The larger size is the one each input was cut to when it backtracked. The pipe rows backtracked
+// exponentially, so their smaller size is the one that took seconds and the larger one 16 times it.
+const cases: Array<[string, (size: number) => () => unknown, number, number]> = [
+  [
+    'a delimiter row opens a block',
+    (size) => {
+      const lines = ['a', delimiter(size), 'b']
+      return () => opensBlock(lines, 2, 0)
+    },
+    3125,
+    50_000
+  ],
   [
     'the escaper reads a table row opening a line',
-    () => escapeMarkdownText([{ type: 'text', text: `a\n${pipes(24)}`, styles: {} }], 'paragraph')
+    (size) => {
+      const runs = [{ type: 'text', text: `a\n${pipes(size)}`, styles: {} }]
+      return () => escapeMarkdownText(runs, 'paragraph')
+    },
+    24,
+    384
   ],
   [
     'the escaper reads a delimiter row',
-    () => escapeMarkdownText([{ type: 'text', text: delimiter(50_000), styles: {} }], 'paragraph')
+    (size) => {
+      const runs = [{ type: 'text', text: delimiter(size), styles: {} }]
+      return () => escapeMarkdownText(runs, 'paragraph')
+    },
+    3125,
+    50_000
   ],
-  ['table widening reads a delimiter row', () => widenTables(`| a |\n${delimiter(50_000)}\n| b |`)],
+  [
+    'table widening reads a delimiter row',
+    (size) => {
+      const text = `| a |\n${delimiter(size)}\n| b |`
+      return () => widenTables(text)
+    },
+    3125,
+    50_000
+  ],
   [
     'a bold run edged by a long run of tabs',
-    () =>
-      spellsRunsWithUnderscores([
-        { type: 'text', text: `<${'\t'.repeat(50_000)}>>`, styles: { bold: true } }
-      ])
+    (size) => {
+      const runs = [{ type: 'text', text: `<${'\t'.repeat(size)}>>`, styles: { bold: true } }]
+      return () => spellsRunsWithUnderscores(runs)
+    },
+    3125,
+    50_000
   ],
   [
     'a bold run ending in tabs before a character',
-    () =>
-      trimEmphasisEdges([
-        { type: 'text', text: `a${'\t'.repeat(50_000)}x\t`, styles: { bold: true } }
-      ])
+    (size) => {
+      const runs = [{ type: 'text', text: `a${'\t'.repeat(size)}x\t`, styles: { bold: true } }]
+      return () => trimEmphasisEdges(runs)
+    },
+    3125,
+    50_000
   ],
   [
     'a summary line of many closing tags and breaks',
-    () => escapePrefixedDetailsMarkup(`<summary>${'</summary><br>'.repeat(10_000)}\u2028`)
+    (size) => {
+      const text = `<summary>${'</summary><br>'.repeat(size)}\u2028`
+      return () => escapePrefixedDetailsMarkup(text)
+    },
+    625,
+    10_000
   ],
-  // Runs of backticks of every length, none closing another: a scan to the end per opener.
+  // Runs of backticks of every length, none closing another: a scan to the end per opener. The line holds
+  // 1 to `size` backticks, so 4 times the runs are 16 times the characters.
   [
     'a line of code spans no run closes',
-    () =>
-      maskCellCodeSpans(Array.from({ length: 1500 }, (_, i) => `${'`'.repeat(i + 1)} `).join(''), {
-        pipes: false
-      })
+    (size) => {
+      const text = Array.from({ length: size }, (_, i) => `${'`'.repeat(i + 1)} `).join('')
+      return () => maskCellCodeSpans(text, { pipes: false })
+    },
+    375,
+    1500
   ],
   [
     'a line of empty-label link openers no paren closes',
-    () => maskEmptyLinks('[](a '.repeat(50_000))
+    (size) => {
+      const text = '[](a '.repeat(size)
+      return () => maskEmptyLinks(text)
+    },
+    3125,
+    50_000
   ],
   [
     'a line of empty-label links in nested parens',
-    () => maskEmptyLinks(`${'[](('.repeat(25_000)}${'))'.repeat(25_000)}`)
+    (size) => {
+      const text = `${'[](('.repeat(size)}${'))'.repeat(size)}`
+      return () => maskEmptyLinks(text)
+    },
+    1563,
+    25_000
   ],
   // `<!--` with no `-->` reads to the end from every opener.
   [
     'an image lift over many unclosed comments',
-    () => liftImagesOutOfTextBlocks(`${'<!--'.repeat(30_000)}<p>x</p>`, false)
+    (size) => {
+      const html = `${'<!--'.repeat(size)}<p>x</p>`
+      return () => liftImagesOutOfTextBlocks(html, false)
+    },
+    1875,
+    30_000
   ],
   [
     'an image lift over many unclosed tags',
-    () => liftImagesOutOfTextBlocks(`<p>x</p>${'<a'.repeat(30_000)}`, false)
+    (size) => {
+      const html = `<p>x</p>${'<a'.repeat(size)}`
+      return () => liftImagesOutOfTextBlocks(html, false)
+    },
+    1875,
+    30_000
   ],
   // Each blank of the run starts a match that reads the rest of it, then fails at the text.
   [
     'an image after a long run of blanks',
-    () => liftImagesOutOfTextBlocks(`<p>x${' '.repeat(20_000)}y<img src="a"></p>`, false)
+    (size) => {
+      const html = `<p>x${' '.repeat(size)}y<img src="a"></p>`
+      return () => liftImagesOutOfTextBlocks(html, false)
+    },
+    1250,
+    20_000
   ],
   // Each `<a` reads to the one `>` that ends the comment, then finds no image.
   [
     'an image after many links that hold no image',
-    () => liftImagesOutOfTextBlocks(`<p>x<!--${'<a '.repeat(10_000)}-->y<img src="a"></p>`, false)
+    (size) => {
+      const html = `<p>x<!--${'<a '.repeat(size)}-->y<img src="a"></p>`
+      return () => liftImagesOutOfTextBlocks(html, false)
+    },
+    625,
+    10_000
   ],
   [
     'an image before many stray openers',
-    () => liftImagesOutOfTextBlocks(`<p><img src="a">${'<'.repeat(20_000)}</p>`, false)
+    (size) => {
+      const html = `<p><img src="a">${'<'.repeat(size)}</p>`
+      return () => liftImagesOutOfTextBlocks(html, false)
+    },
+    1250,
+    20_000
   ],
-  ['BlockNote reads a heading line of tabs', () => markdownToHTML(cubicLine(600))],
-  [
-    'BlockNote reads a hard break after a run of spaces',
-    () => markdownToHTML(`a${' '.repeat(20_000)}x  \nb`)
-  ],
-  ['BlockNote reads a fence line of tildes', () => markdownToHTML(`${'~'.repeat(20_000)}\r`)],
-  ['BlockNote reads a list marker before tabs', () => markdownToHTML(`*${'\t'.repeat(20_000)}x\r`)],
-  [
-    'BlockNote reads a list item with a run of blank lines',
-    () => markdownToHTML(`- a\n  b\n${'\n'.repeat(20_000)}  c`)
-  ],
-  ['BlockNote reads a paragraph ending in tabs', () => markdownToHTML(`a${'\t'.repeat(20_000)}x`)],
-  ['BlockNote reads a delimiter row', () => markdownToHTML(`| a |\n${delimiter(20_000)}`)],
-  ['BlockNote reads a table row after a paragraph', () => markdownToHTML(`a\n${pipes(22)}`)],
-  ['BlockNote reads a table row after a quote', () => markdownToHTML(`> a\n${pipes(22)}`)],
-  // A closer search that fails reads to the end for every opener after it.
-  ['BlockNote reads a run of unclosed italics', () => markdownToHTML('*a '.repeat(5000))],
-  ['BlockNote reads a run of unclosed bold', () => markdownToHTML('**a '.repeat(5000))],
-  ['BlockNote reads a run of unclosed underscores', () => markdownToHTML('_a '.repeat(5000))],
-  ['BlockNote reads a run of unclosed strikethrough', () => markdownToHTML('~~a '.repeat(5000))],
-  ['BlockNote reads a run of unclosed link texts', () => markdownToHTML('[a'.repeat(8000))],
-  ['BlockNote reads a run of unclosed image texts', () => markdownToHTML('![a'.repeat(5000))],
-  ['BlockNote reads a run of unclosed link addresses', () => markdownToHTML('[a](b'.repeat(5000))],
+  ...(
+    [
+      ['BlockNote reads a heading line of tabs', (size) => cubicLine(size), 38, 600],
+      [
+        'BlockNote reads a hard break after a run of spaces',
+        (size) => `a${' '.repeat(size)}x  \nb`,
+        1250,
+        20_000
+      ],
+      ['BlockNote reads a fence line of tildes', (size) => `${'~'.repeat(size)}\r`, 1250, 20_000],
+      [
+        'BlockNote reads a list marker before tabs',
+        (size) => `*${'\t'.repeat(size)}x\r`,
+        1250,
+        20_000
+      ],
+      [
+        'BlockNote reads a list item with a run of blank lines',
+        (size) => `- a\n  b\n${'\n'.repeat(size)}  c`,
+        1250,
+        20_000
+      ],
+      [
+        'BlockNote reads a paragraph ending in tabs',
+        (size) => `a${'\t'.repeat(size)}x`,
+        1250,
+        20_000
+      ],
+      ['BlockNote reads a delimiter row', (size) => `| a |\n${delimiter(size)}`, 1250, 20_000],
+      ['BlockNote reads a table row after a paragraph', (size) => `a\n${pipes(size)}`, 22, 352],
+      ['BlockNote reads a table row after a quote', (size) => `> a\n${pipes(size)}`, 22, 352],
+      // A closer search that fails reads to the end for every opener after it.
+      ['BlockNote reads a run of unclosed italics', (size) => '*a '.repeat(size), 313, 5000],
+      ['BlockNote reads a run of unclosed bold', (size) => '**a '.repeat(size), 313, 5000],
+      ['BlockNote reads a run of unclosed underscores', (size) => '_a '.repeat(size), 313, 5000],
+      ['BlockNote reads a run of unclosed strikethrough', (size) => '~~a '.repeat(size), 313, 5000],
+      ['BlockNote reads a run of unclosed link texts', (size) => '[a'.repeat(size), 500, 8000],
+      ['BlockNote reads a run of unclosed image texts', (size) => '![a'.repeat(size), 313, 5000],
+      [
+        'BlockNote reads a run of unclosed link addresses',
+        (size) => '[a](b'.repeat(size),
+        313,
+        5000
+      ],
+      // Each break trims the spaces off everything written so far.
+      ['BlockNote reads many hard breaks', (size) => `${'a  \n'.repeat(size)}b`, 500, 8000]
+    ] satisfies Array<[string, (size: number) => string, number, number]>
+  ).map(
+    ([name, markdown, small, large]): [string, (size: number) => () => unknown, number, number] => [
+      name,
+      (size) => {
+        const text = markdown(size)
+        return () => markdownToHTML(text)
+      },
+      small,
+      large
+    ]
+  ),
   // Each `[` reads to the end for a `(` that never closes.
-  ['a line of links no paren closes', () => maskLinkDestinations('[a](b'.repeat(8000))],
-  // Each break trims the spaces off everything written so far.
-  ['BlockNote reads many hard breaks', () => markdownToHTML(`${'a  \n'.repeat(8000)}b`)]
+  [
+    'a line of links no paren closes',
+    (size) => {
+      const text = '[a](b'.repeat(size)
+      return () => maskLinkDestinations(text)
+    },
+    500,
+    8000
+  ]
 ]
 
 // No run of 2 to 1501 backticks has a closer of its length, so each retries against the shorter runs that
@@ -280,8 +397,8 @@ describe('adversarial markdown input', () => {
     expect(markdownToHTML(`${'[a '.repeat(depth)}${'](u)'.repeat(depth)}`)).toContain('href="u"')
   })
 
-  it.each(cases)('%s runs in linear time', (_name, run) => {
-    expect(elapsed(run)).toBeLessThan(LIMIT_MS)
+  it.each(cases)('%s runs in linear time', (_name, build, small, large) => {
+    expect(growth(build(small), build(large))).toBeLessThan(64)
   })
 
   it.each(scaling)('%s is read in linear time', (_name, build, small, large) => {
@@ -313,7 +430,17 @@ describe('adversarial markdown input', () => {
 
   it('a long table row ends a paragraph in linear time', () => {
     // Before the fix the long row never returned, so the short one fails first.
-    expect(elapsed(() => endsParagraphBefore(pipes(24)))).toBeLessThan(LIMIT_MS)
-    expect(elapsed(() => endsParagraphBefore(pipes(50_000)))).toBeLessThan(LIMIT_MS)
+    expect(
+      growth(
+        () => endsParagraphBefore(pipes(24)),
+        () => endsParagraphBefore(pipes(384))
+      )
+    ).toBeLessThan(64)
+    expect(
+      growth(
+        () => endsParagraphBefore(pipes(3125)),
+        () => endsParagraphBefore(pipes(50_000))
+      )
+    ).toBeLessThan(64)
   })
 })
