@@ -94,16 +94,7 @@ impl VaultSync {
         &self,
         reachable: Reachable,
     ) -> Result<InboxAttachmentSyncSummary, SyncError> {
-        let _pass = pass_gate(&self.vault_id).lock_owned().await;
-        let mut summary = InboxAttachmentSyncSummary::default();
-        if reachable != Reachable::Offline {
-            self.upload_pending(&mut summary).await?;
-        }
-        self.download_missing(reachable, &mut summary).await?;
-        if reachable != Reachable::Offline {
-            self.release_due(&mut summary).await?;
-        }
-        Ok(summary)
+        self.sync_inbox_attachments_while(reachable, &|| true).await
     }
 
     /// Attaches a capture's file to a note it is being filed into.
@@ -175,6 +166,26 @@ impl VaultSync {
 }
 
 impl VaultSync {
+    /// [`Self::sync_inbox_attachments`], asking `may_upload` right before each
+    /// upload starts: a shell whose sync paused while the pass waited or ran
+    /// starts no upload, and every capture not sent stays owed.
+    pub async fn sync_inbox_attachments_while(
+        &self,
+        reachable: Reachable,
+        may_upload: &(dyn Fn() -> bool + Send + Sync),
+    ) -> Result<InboxAttachmentSyncSummary, SyncError> {
+        let _pass = pass_gate(&self.vault_id).lock_owned().await;
+        let mut summary = InboxAttachmentSyncSummary::default();
+        if reachable != Reachable::Offline {
+            self.upload_pending(may_upload, &mut summary).await?;
+        }
+        self.download_missing(reachable, &mut summary).await?;
+        if reachable != Reachable::Offline {
+            self.release_due(&mut summary).await?;
+        }
+        Ok(summary)
+    }
+
     /// This sync with its Inbox pass over desktop's vault folder `root`:
     /// capture files are read from and landed under it, and none is copied
     /// to `images/`. Not on the FFI surface: iOS keeps its files under the
@@ -220,12 +231,20 @@ impl VaultSync {
     /// upload the server refuses for good, is cleared without an id.
     async fn upload_pending(
         &self,
+        may_upload: &(dyn Fn() -> bool + Send + Sync),
         summary: &mut InboxAttachmentSyncSummary,
     ) -> Result<(), SyncError> {
         let device_id = self.session.device_id()?;
         let pending = self.db.call(|conn| inbox_files::pending_ids(conn)).await?;
-        for item_id in pending {
-            match self.upload_pending_one(&device_id, &item_id).await {
+        for (at, item_id) in pending.iter().enumerate() {
+            if !may_upload() {
+                tracing::info!(
+                    owed = pending.len() - at,
+                    "inbox attachments: uploads stopped; the rest stay owed"
+                );
+                break;
+            }
+            match self.upload_pending_one(&device_id, item_id).await {
                 Ok(true) => summary.uploaded += 1,
                 Ok(false) => {}
                 Err(SyncError::Locked) => return Err(SyncError::Locked),
