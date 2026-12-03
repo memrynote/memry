@@ -256,6 +256,7 @@ impl Drop for Locked {
 
 /// One event of `project_notes`: the thread it was logged on, its level, its message up to the
 /// error, and its `tries` and `failed` fields.
+#[cfg(unix)]
 #[derive(Debug, Default)]
 struct Logged {
     thread: Option<std::thread::ThreadId>,
@@ -267,16 +268,19 @@ struct Logged {
 }
 
 /// A test's action, run once on the first warning `when` picks.
+#[cfg(unix)]
 type Act = (fn(&Logged) -> bool, Box<dyn FnOnce() + Send>);
 
 /// What `project_notes` logged under the subscriber of [`Captured::run`], on every thread that
 /// subscriber reaches; the action runs on the thread of the warning it waits for.
+#[cfg(unix)]
 #[derive(Clone, Default)]
 struct Captured {
     lines: Arc<std::sync::Mutex<Vec<Logged>>>,
     act: Arc<std::sync::Mutex<Option<Act>>>,
 }
 
+#[cfg(unix)]
 impl Captured {
     fn at_first_warning(self, act: impl FnOnce() + Send + 'static) -> Self {
         *self.act.lock().unwrap() = Some((|_| true, Box::new(act)));
@@ -301,6 +305,7 @@ impl Captured {
     }
 }
 
+#[cfg(unix)]
 impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
     fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
         let meta = event.metadata();
@@ -329,6 +334,7 @@ impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Captured {
     }
 }
 
+#[cfg(unix)]
 impl tracing::field::Visit for Logged {
     fn record_u64(&mut self, field: &tracing::field::Field, value: u64) {
         match field.name() {
