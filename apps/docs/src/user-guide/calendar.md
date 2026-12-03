@@ -443,7 +443,16 @@ an account whose sign-in it cannot read. See
 
 ### Promote External Events
 
-Right-click an external event → **Promote to vault** to copy it into your encrypted vault. Useful when you want to attach notes, tags, or reminders that wouldn't survive on the source calendar.
+There is no menu command for promotion. It happens when you open an external event to edit it.
+Click an event from a calendar memrynote can write to, such as Google or CalDAV, and memrynote
+asks **Edit this event in memrynote?** Editing the event creates a linked copy in memrynote, and
+changes sync both ways. Choose **Edit in memrynote**, and the edit popover opens on the copy. Events
+from [subscribed calendars](#subscribed-calendars) are read-only and can't be promoted.
+
+Tick **Don't ask again** in the dialog, and the next external event you open is copied and opened
+without the question. While AI access to that calendar's events is off, the dialog also says the AI
+agent can read the copy, and it asks every time even after **Don't ask again**. See
+[Google Data and AI Features](#google-data-and-ai-features).
 
 ### Google Data and AI Features
 

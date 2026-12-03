@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { InboxItem, InboxItemListItem } from '@/types'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from './active-locale'
 import {
   formatCompactRelativeTime,
   groupItemsByTimePeriod,
@@ -16,6 +18,7 @@ describe('inbox-utils', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+    setActiveLocale(FALLBACK_LOCALE)
   })
 
   describe('groupItemsByTimePeriod', () => {
@@ -214,6 +217,18 @@ describe('inbox-utils', () => {
       expect(result).toMatch(/9:05|09:05/)
     })
 
+    it('formats OLDER dates in the chosen language', () => {
+      const timestamp = new Date(2025, 11, 24, 10, 0)
+
+      setActiveLocale('tr')
+      expect(formatTimestamp(timestamp, 'OLDER')).toBe('24 Ara')
+
+      setActiveLocale('ar')
+      expect(formatTimestamp(timestamp, 'OLDER')).toBe(
+        new Intl.DateTimeFormat('ar', { month: 'short', day: 'numeric' }).format(timestamp)
+      )
+    })
+
     it('OLDER ignores clockFormat', () => {
       const timestamp = new Date(2026, 0, 1, 14, 30)
       const result12 = formatTimestamp(timestamp, 'OLDER', '12h')
@@ -257,6 +272,18 @@ describe('inbox-utils', () => {
 
   describe('formatCompactRelativeTime', () => {
     const NOW_MS = new Date(2026, 0, 15, 14, 30).getTime()
+
+    it('formats dates a month or more back in the chosen language', () => {
+      const old = new Date(2025, 11, 1)
+
+      setActiveLocale('tr')
+      expect(formatCompactRelativeTime(old)).toBe('1 Ara')
+
+      setActiveLocale('ar')
+      expect(formatCompactRelativeTime(old)).toBe(
+        new Intl.DateTimeFormat('ar', { month: 'short', day: 'numeric' }).format(old)
+      )
+    })
 
     const minutesAgo = (n: number) => new Date(NOW_MS - n * 60_000)
     const hoursAgo = (n: number) => new Date(NOW_MS - n * 3_600_000)

@@ -9,6 +9,7 @@ import { openLink } from '@/lib/external-link-guard'
 import { TauriChatTransport } from '@/lib/ai/tauri-chat-transport'
 import { useEditorTarget } from '@/commands'
 import { createLogger } from '@/lib/logger'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 
 const _log = createLogger('Hook:BlockNoteSetup')
 
@@ -197,7 +198,7 @@ export function useBlockNoteSetup({
         if (index !== -1) {
           const parentElement = node.parentElement
           if (parentElement) {
-            parentElement.scrollIntoView({ behavior: 'smooth', block: 'center' })
+            parentElement.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
 
             const originalBg = parentElement.style.backgroundColor
             parentElement.style.backgroundColor = 'rgba(251, 191, 36, 0.4)'

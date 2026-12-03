@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { BlockNoteEditor } from '@blocknote/core'
+import { BlockNoteEditor, BlockNoteSchema, defaultInlineContentSpecs } from '@blocknote/core'
+import { WikiLink } from '@memry/editor-schema/inline'
 import { splitMarkdownPreservingBlanks } from '@memry/shared/empty-lines'
 import {
   editorOffsetToMarkdownSourceOffset,
-  markdownSourceOffsetToEditorOffset
+  editorOffsetToProseMirrorDocPos,
+  markdownSourceOffsetToEditorOffset,
+  proseMirrorDocPosToEditorOffset,
+  proseMirrorVisibleText
 } from './critic-markup-offset-map'
 import { parseMarkdownPreservingBlanks, serializeBlocksPreservingBlanks } from './markdown-utils'
 import { createWikiLinkInlineContent } from './wiki-link'
-import { createHashTagInlineContent } from './hash-tag'
+import { createHashTagInlineContent, HashTag } from './hash-tag'
 
 // Builds a REAL ProseMirror doc the same way parseMarkdownPreservingBlanks
 // does (gap segments become empty paragraph blocks) and returns the editor
@@ -159,14 +163,15 @@ describe('CriticMarkup offset map vs real doc projection for structured markdown
 })
 
 // Atom inline nodes (wikiLink, hashTag) have `content: 'none'` and no
-// spec.leafText — without leaf-aware emission, doc.textBetween produces ZERO
-// chars for them while the offset map models their source as visible label
-// text, shifting every editor offset after the node (field repro: dead
-// backspace for all text after a [[wikilink]]). These fixtures use the REAL
-// inline specs in a custom schema and walk the map against the live doc.
-//
-// Blocked: proseMirrorVisibleText uses doc.textBetween which emits 0 chars for
-// atom inline nodes (wikiLink, hashTag). Fix requires leaf-aware emission.
+// spec.leafText, so a bare doc.textBetween emits ZERO chars for them while the
+// offset map models their source as visible label text. Every editor offset
+// after the node used to shift (field repro: dead backspace for all text after
+// a [[wikilink]]). These fixtures use the REAL inline specs in a custom schema
+// and walk the map against the projection the review code reads.
+const atomSchema = BlockNoteSchema.create({
+  inlineContentSpecs: { ...defaultInlineContentSpecs, wikiLink: WikiLink, hashTag: HashTag }
+})
+
 const INLINE_ATOM_FIXTURES: Array<{
   annotated: string
   blocks: Array<{ type: string; content: Array<string | Record<string, unknown>> }>
@@ -224,12 +229,42 @@ const INLINE_ATOM_FIXTURES: Array<{
 
 describe('CriticMarkup offset map vs real doc projection for atom inline nodes', () => {
   for (const fixture of INLINE_ATOM_FIXTURES) {
-    const { markdown } = parseAnnotatedFixture(fixture.annotated)
+    const { markdown, visible } = parseAnnotatedFixture(fixture.annotated)
 
-    // oxlint-disable-next-line vitest/no-disabled-tests -- known limitation: atom inline nodes emit 0 chars in textBetween; see Blocked note below
-    it.skip(`agrees with the projection-fed map for ${JSON.stringify(markdown)}`, () => {
-      // Blocked: proseMirrorVisibleText / doc.textBetween emits 0 chars for
-      // atom inline nodes; fix requires a custom leafText spec or walk.
+    it(`agrees with the projection-fed map for ${JSON.stringify(markdown)}`, () => {
+      const editor = BlockNoteEditor.create({ schema: atomSchema })
+      editor.replaceBlocks(editor.document, fixture.blocks as never)
+      const doc = (editor as any)._tiptapEditor.state.doc
+      const projection = proseMirrorVisibleText(doc)
+
+      let editorIndex = 0
+      for (let sourceIndex = 0; sourceIndex < markdown.length; sourceIndex++) {
+        if (!visible[sourceIndex]) continue
+        const char = markdown[sourceIndex]
+        const at = `@${sourceIndex} ${JSON.stringify(char)}`
+        editorIndex = projection.indexOf(char, editorIndex)
+        expect(editorIndex, `projection missing ${at}`).not.toBe(-1)
+        expect(
+          markdownSourceOffsetToEditorOffset(markdown, sourceIndex),
+          `source→editor ${at}`
+        ).toBe(editorIndex)
+        expect(
+          editorOffsetToMarkdownSourceOffset(markdown, editorIndex),
+          `editor→source ${at}`
+        ).toBe(sourceIndex)
+        editorIndex++
+      }
+
+      // A suggestion-mode delete of the last source char resolves through the
+      // same calls replaceEditorPlainMarkdown makes and lands on that char.
+      const last = markdown.length - 1
+      const fromOffset = markdownSourceOffsetToEditorOffset(markdown, last)!
+      const toOffset = markdownSourceOffsetToEditorOffset(markdown, last + 1)!
+      expect(projection.slice(fromOffset, toOffset)).toBe(markdown[last])
+      const from = editorOffsetToProseMirrorDocPos(doc, fromOffset)!
+      const to = editorOffsetToProseMirrorDocPos(doc, toOffset)!
+      expect(doc.textBetween(from, to)).toBe(markdown[last])
+      expect(proseMirrorDocPosToEditorOffset(doc, to)).toBe(toOffset)
     })
   }
 })

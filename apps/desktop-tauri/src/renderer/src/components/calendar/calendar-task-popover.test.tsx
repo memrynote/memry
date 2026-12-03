@@ -77,9 +77,9 @@ vi.mock('sonner', () => ({ toast: toastMock }))
 
 import { CalendarTaskPopover } from './calendar-task-popover'
 
-const completeMock = vi.fn().mockResolvedValue({ id: 't1' })
-const uncompleteMock = vi.fn().mockResolvedValue({ id: 't1' })
-const updateMock = vi.fn().mockResolvedValue({ id: 't1' })
+const completeMock = vi.fn().mockResolvedValue({ success: true, task: null })
+const uncompleteMock = vi.fn().mockResolvedValue({ success: true, task: null })
+const updateMock = vi.fn().mockResolvedValue({ success: true, task: null })
 const noteGetMock = vi.fn().mockResolvedValue(null)
 
 const baseAnchor = { x: 100, y: 100, width: 80, height: 22 }
