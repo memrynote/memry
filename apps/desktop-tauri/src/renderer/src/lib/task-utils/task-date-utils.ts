@@ -44,6 +44,16 @@ export const differenceInDays = (date1: Date, date2: Date): number => {
   return Math.floor(diffTime / (1000 * 60 * 60 * 24))
 }
 
+// Calendar days from date2's local day to date1's, ignoring the time of day. Counting from the
+// local Y/M/D fields keeps a span exact across a 23- or 25-hour DST day, and in zones where DST
+// starts at midnight, where startOfDay of that day is 01:00.
+const localDayMs = (date: Date): number =>
+  Date.UTC(date.getFullYear(), date.getMonth(), date.getDate())
+
+export const differenceInCalendarDays = (date1: Date, date2: Date): number => {
+  return (localDayMs(date1) - localDayMs(date2)) / (1000 * 60 * 60 * 24)
+}
+
 export const nextSaturday = (from: Date = new Date()): Date => {
   const today = startOfDay(from)
   const currentDay = today.getDay()

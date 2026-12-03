@@ -7,6 +7,7 @@ export {
   isBefore,
   isAfter,
   differenceInDays,
+  differenceInCalendarDays,
   nextSaturday,
   nextMonday,
   addWeeks,
