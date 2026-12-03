@@ -22,8 +22,9 @@
 //! filing.
 //!
 //! A file capture (image, voice, pdf, video) becomes a note as a text one when it is filed as a
-//! new note (`convertToNote` has no file branch). Filed into a folder, its file is copied there
-//! and no note is made ([`super::link_file`]).
+//! new note (`convertToNote` has no file branch). Filed into a folder, its file is moved there
+//! and no note is made ([`super::link_file`]); a file such a filing left before a crash is
+//! settled before any filing takes a capture.
 
 use std::sync::Mutex;
 
@@ -282,7 +283,8 @@ impl InboxItems {
     }
 
     /// The capture `id` as a filing takes it, under [`one_filing`]: live and not filed. A journal
-    /// a crash left after the filed mark goes, this capture's and any other's.
+    /// a crash left after the filed mark goes, this capture's and any other's, and a file a
+    /// crashed folder filing moved goes back to its capture ([`Self::settle`]).
     pub(super) fn unfiled(&self, id: &str) -> Result<InboxItemRecord, String> {
         self.sweep_journals();
         match self.inbox.get(id.to_owned()) {
@@ -298,7 +300,8 @@ impl InboxItems {
 
     /// Drops the journals whose capture is filed or gone: a crash between the filed mark and
     /// the journal's removal leaves one behind, which only its own capture's filing, archive or
-    /// delete would drop otherwise. A capture not filed keeps its journal.
+    /// delete would drop otherwise. A capture not filed keeps its journal, with its folder
+    /// filing's file settled.
     fn sweep_journals(&self) {
         let entries = match journal_dir(&self.vault, false) {
             Ok(Some(dir)) => std::fs::read_dir(dir),
@@ -321,7 +324,9 @@ impl InboxItems {
                 continue;
             };
             match self.inbox.get(id.to_owned()) {
-                Ok(Some(item)) if item.filed_at_ms.is_none() => {}
+                Ok(Some(item)) if item.filed_at_ms.is_none() => {
+                    self.settle(&item);
+                }
                 Ok(_) => drop_journal(&self.vault, id),
                 Err(error) => {
                     tracing::warn!(scope = "Inbox", %error, "a filing journal's capture is unreadable");
