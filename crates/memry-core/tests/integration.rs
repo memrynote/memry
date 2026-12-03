@@ -701,6 +701,8 @@ mod task_field_values;
 mod task_filter_vectors;
 #[path = "task_parse_vectors.rs"]
 mod task_parse_vectors;
+#[path = "task_store_scale.rs"]
+mod task_store_scale;
 #[path = "task_views_vectors.rs"]
 mod task_views_vectors;
 #[path = "telemetry_send.rs"]
