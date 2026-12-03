@@ -71,11 +71,15 @@ impl From<KeyError> for SyncError {
 /// is its own (`checkLocalKeyAgainstAccount() === 'match'`). Any other answer is `false`.
 pub type ConfirmKey = Arc<dyn Fn(String) -> BoxFuture<'static, bool> + Send + Sync>;
 
+/// Whether the last sign-out was the `integrity` one (`account::teardown::SIGNED_OUT_BY_INTEGRITY`).
+pub type IntegrityMark = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The session's at-rest key owner, shared by sync and the agent.
 pub struct AtRestKeys {
     store: Arc<dyn SecureStore>,
     slot: Mutex<Slot>,
     confirm: Mutex<Option<(Handle, ConfirmKey)>>,
+    integrity_signed_out: IntegrityMark,
 }
 
 /// The vault the key is for, how many guards hold it, and whether it is installed (sign-out
@@ -118,10 +122,19 @@ pub struct AtRestKeyGuard {
 
 impl AtRestKeys {
     pub fn new(store: Arc<dyn SecureStore>) -> Arc<Self> {
+        Self::with_integrity_mark(store, Arc::new(|| false))
+    }
+
+    /// [`Self::new`] reading the integrity sign-out mark through `signed_out`.
+    pub fn with_integrity_mark(
+        store: Arc<dyn SecureStore>,
+        signed_out: IntegrityMark,
+    ) -> Arc<Self> {
         Arc::new(Self {
             store,
             slot: Mutex::default(),
             confirm: Mutex::default(),
+            integrity_signed_out: signed_out,
         })
     }
 
@@ -244,6 +257,10 @@ impl AtRestKeys {
     /// `master`, the key this install derived from. A keychain that does not answer, no confirmer
     /// and every answer but a match count as restorable, so an uncertain read never rebinds.
     ///
+    /// No credentials after an integrity sign-out is not "no account": that sign-out deleted
+    /// them and kept a master key the account may not confirm, so the phrase can still restore
+    /// the vault's key. Electron treats it as no account and rebinds (`vault-key-state.ts:172`).
+    ///
     /// The account checks `master` itself, never a second keychain read: Electron's
     /// `checkLocalKeyAgainstAccount` reads the keychain again (`sync/key-verification.ts:112`) after
     /// `getOrInitializeLocalVaultKey` read it (`crypto/vault-key-state.ts:85`), so a recovery phrase
@@ -259,7 +276,7 @@ impl AtRestKeys {
             credential(SecureStoreKey::RefreshToken),
             credential(SecureStoreKey::DeviceSigningKey),
         ) {
-            (Ok(false), Ok(false)) => return false,
+            (Ok(false), Ok(false)) => return (self.integrity_signed_out)(),
             (Ok(_), Ok(_)) => {}
             _ => return true,
         }

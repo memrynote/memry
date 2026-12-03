@@ -702,7 +702,7 @@ async fn an_unlisted_device_key_signs_out_keeping_the_master_key_and_the_queue()
     assert_eq!(count(&s.open, "outbox"), 2, "queued edits stay");
     assert_eq!(count(&s.open, "sync_history"), 1, "history stays");
     let sync = s.config.read(|c| c.get("sync").cloned());
-    assert_eq!(sync, Some(Value::Object(Default::default())));
+    assert_eq!(sync, Some(json!({ "signedOutByIntegrity": true })));
 }
 
 /// A keychain that does not answer is not a lost key: nothing is deleted and nothing is asked.

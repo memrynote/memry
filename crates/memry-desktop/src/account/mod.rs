@@ -308,7 +308,10 @@ impl AccountService {
                     .into_owned(),
             ),
         )?);
-        let at_rest_keys = AtRestKeys::new(Arc::clone(&store));
+        let at_rest_keys = AtRestKeys::with_integrity_mark(Arc::clone(&store), {
+            let config = Arc::clone(&config);
+            Arc::new(move || teardown::signed_out_by_integrity(&config))
+        });
         let service = Self {
             linking: linking::Linking::new(session.device_approver()),
             session,

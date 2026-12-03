@@ -350,6 +350,25 @@ async fn a_known_device_signs_back_in_without_the_phrase_and_records_its_server_
     );
 }
 
+/// A device registration ends what an integrity sign-out marked: the device has an account again.
+#[tokio::test]
+async fn a_registration_clears_the_integrity_sign_out_mark() {
+    let f = fixture(Keychain::holding_keys(Some(MASTER)));
+    f.config
+        .update(|c| {
+            c.insert("sync".into(), json!({ "signedOutByIntegrity": true }));
+            Ok::<_, memry_desktop::registry::config::ConfigError>(())
+        })
+        .unwrap();
+    f.answer_recovery_info(MASTER);
+    f.answer_registration("server-device-1");
+
+    f.verify(known()).await.unwrap();
+
+    assert_eq!(f.sync("deviceId"), "server-device-1");
+    assert_eq!(f.sync("signedOutByIntegrity"), Value::Null);
+}
+
 #[tokio::test]
 async fn the_readwise_claim_names_this_device_by_the_name_it_registered_with() {
     let f = fixture(Keychain::holding_keys(Some(MASTER)));

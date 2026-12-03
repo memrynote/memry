@@ -11,15 +11,37 @@
 //! The `integrity` reason (`repairDeviceKeys` when the device cannot sign again, `:83-93`) keeps
 //! the master key, makes no server call and keeps the vault's sync state: the queue, the sync
 //! state and the history stay for the next sign-in. `memry-config.json` `sync` empties as for
-//! `logout`.
+//! `logout` but for [`SIGNED_OUT_BY_INTEGRITY`]: the master key it keeps may not be the account's,
+//! so the device still has an account whose recovery phrase restores the vault's key.
 
 use memry_core::api::auth::AuthState;
 use memry_core::seams::secure_store::SecureStoreKey;
 use serde_json::{Map, Value};
 
 use super::{AccountError, AccountService};
+use crate::registry::config::AppConfig;
 use crate::seams::secure_store::account;
 use crate::session::Session;
+
+/// `memry-config.json` `sync.signedOutByIntegrity`: the last sign-out was the `integrity` one,
+/// which deletes the refresh token and the device key and keeps a master key the account may not
+/// confirm. Without it a device with no credentials looks like one with no account, and the vault
+/// key owner would rebind the vault to that key (`session::at_rest_key`), deleting agent records
+/// the phrase restores; Electron does (`ipc/sync-core-handlers.ts:172-178`,
+/// `crypto/vault-key-state.ts:171-172`). A logout empties `sync` and a device registration
+/// removes it. Additive: a build without it ignores the key.
+pub(super) const SIGNED_OUT_BY_INTEGRITY: &str = "signedOutByIntegrity";
+
+/// Whether [`SIGNED_OUT_BY_INTEGRITY`] is set.
+pub(super) fn signed_out_by_integrity(config: &AppConfig) -> bool {
+    config.read(|config| {
+        config
+            .get("sync")
+            .and_then(|sync| sync.get(SIGNED_OUT_BY_INTEGRITY))
+            .and_then(Value::as_bool)
+            == Some(true)
+    })
+}
 
 /// Electron's teardown order (`session-teardown.ts:82-94`), which the warning names entries in.
 const TEARDOWN_ORDER: [SecureStoreKey; 5] = [
@@ -135,7 +157,11 @@ impl AccountService {
             tracing::warn!(scope = "SessionTeardown", "vault sync state kept: {error}");
         }
         self.config.update(|config| {
-            config.insert("sync".into(), Value::Object(Map::new()));
+            let mut sync = Map::new();
+            if reason == Reason::Integrity {
+                sync.insert(SIGNED_OUT_BY_INTEGRITY.into(), Value::Bool(true));
+            }
+            config.insert("sync".into(), Value::Object(sync));
             Ok::<_, crate::registry::config::ConfigError>(())
         })?;
         tracing::info!(

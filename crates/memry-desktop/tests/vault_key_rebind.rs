@@ -12,11 +12,16 @@ use memry_core::crypto::keys;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::store::{self, RECORD_CURSOR_SCOPE};
-use memry_desktop::account::VaultRecoveryReason;
 use memry_desktop::account::vault_sync::{OpenVaultBinding, SyncWiring};
+use memry_desktop::account::{
+    AccountKeyCheck, AccountService, VaultKeyErrorKind, VaultRecoveryReason,
+    classify_vault_key_error, device,
+};
+use memry_desktop::agent::store::gate::EntitlementGate;
+use memry_desktop::agent::store::{AgentStore, StoreParts};
 use memry_desktop::sync::backend::{SyncBackend, VaultSyncBackend};
-use serde_json::json;
-use tokio::sync::broadcast;
+use serde_json::{Value, json};
+use tokio::sync::{broadcast, watch};
 
 use crate::account_key_check::{listen, set_sync, verifier};
 use crate::account_service::{Keychain, MASTER};
@@ -343,4 +348,90 @@ async fn an_unreachable_account_verifier_rebinds_nothing() {
         "the server was asked"
     );
     untouched(&s, LOCAL, &heard);
+}
+
+fn integrity_mark(s: &Signed) -> Option<Value> {
+    s.config.read(|c| {
+        c.get("sync")
+            .and_then(|sync| sync.get("signedOutByIntegrity"))
+            .cloned()
+    })
+}
+
+/// An integrity sign-out over a device key that is not the account's: the vault is bound to the
+/// account's key `MASTER` and holds an agent record under it, the keychain holds `LOCAL`, and the
+/// check signs out keeping `LOCAL` (the refresh token and the device key go).
+async fn signed_out_by_integrity() -> (Signed, Arc<Mutex<Vec<VaultRecoveryReason>>>) {
+    let s = signed_in();
+    bound_to(&s, MASTER).await;
+    s.keychain
+        .set(SecureStoreKey::MasterKey, LOCAL.to_vec())
+        .unwrap();
+    set_sync(
+        &s,
+        json!({ "email": "a@b.c", "deviceId": "server-device", "recoveryPhraseConfirmed": true,
+                "accountKeyVerifier": verifier(MASTER) }),
+    );
+    let heard = listen(&s);
+    let check = s.account.check_sync_integrity(&s.session).await.unwrap();
+    assert_eq!(check, AccountKeyCheck::Mismatch);
+    assert!(!s.keychain.has(SecureStoreKey::RefreshToken));
+    assert!(!s.keychain.has(SecureStoreKey::DeviceSigningKey));
+    assert_eq!(integrity_mark(&s), Some(json!(true)));
+    (s, heard)
+}
+
+/// No credentials after an integrity sign-out is not "no account": the phrase can still restore
+/// the vault's key. At the next launch the agent store opens over the kept key, which the vault
+/// refuses, so the agent records the phrase restores stay and the error asks for recovery.
+/// Electron rebinds here (`ipc/sync-core-handlers.ts:172-178`, `crypto/vault-key-state.ts:172`).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn after_an_integrity_sign_out_the_kept_key_rebinds_nothing() {
+    let (s, heard) = signed_out_by_integrity().await;
+    let relaunched = Arc::new(
+        AccountService::new(
+            s.script.clone(),
+            s.keychain.clone(),
+            "https://sync.test".into(),
+            device::descriptor("1.0.0"),
+            s.config.clone(),
+        )
+        .unwrap(),
+    );
+    let (keys, vault) = (relaunched.at_rest_keys(), s.open.vault.clone());
+    let runtime = tokio::runtime::Handle::current();
+    let refused = tokio::task::spawn_blocking(move || {
+        drop(AgentStore::open(
+            StoreParts {
+                vault: Arc::clone(&vault),
+                keys: Arc::clone(&keys),
+                device_id: "device-a".to_owned(),
+                gate: EntitlementGate::new(watch::Sender::new(false).subscribe()),
+                keychain_recovered: broadcast::Sender::new(4).subscribe(),
+            },
+            &runtime,
+        ));
+        keys.acquire(&vault).err().map(|error| error.to_string())
+    })
+    .await
+    .unwrap()
+    .expect("the kept key is refused");
+
+    assert_eq!(
+        classify_vault_key_error(&refused),
+        VaultKeyErrorKind::RecoveryNeeded,
+        "{refused}"
+    );
+    untouched(&s, MASTER, &heard);
+}
+
+/// A logout empties `sync`, the integrity mark with it: the next keyless device has no account.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_logout_clears_the_integrity_mark() {
+    let (s, _heard) = signed_out_by_integrity().await;
+    s.script.answer(200, json!({}));
+
+    s.account.sign_out(&s.session).await.unwrap();
+
+    assert_eq!(integrity_mark(&s), None);
 }
