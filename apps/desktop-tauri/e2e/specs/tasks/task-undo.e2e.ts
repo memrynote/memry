@@ -32,7 +32,7 @@ interface Mutation {
 }
 
 interface ProjectList {
-  projects: { id: string; isInbox: boolean; statuses: { id: string; name: string }[] }[]
+  projects: { id: string; isInbox: boolean }[]
 }
 
 async function listRows(page: Page): Promise<Row[]> {
@@ -216,8 +216,9 @@ test.describe('Task undo', () => {
     })
     if (!project.success || !project.project) throw new Error(JSON.stringify(project))
     const projectId = project.project.id
-    const { projects } = await invoke<ProjectList>(page, 'tasks_project_list')
-    const statuses = projects.find((candidate) => candidate.id === projectId)?.statuses ?? []
+    const statuses = await invoke<{ id: string; name: string }[]>(page, 'tasks_status_list', {
+      projectId
+    })
     const doing = statuses.find((status) => status.name === 'Doing')?.id
     const done = statuses.find((status) => status.name === 'Done')?.id
     if (!doing || !done) throw new Error(`statuses missing: ${JSON.stringify(statuses)}`)

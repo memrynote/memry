@@ -37,12 +37,18 @@ async function listRows(page: Page): Promise<Row[]> {
   return result.tasks
 }
 
+/** A row of the Settings page (`components/settings/settings-primitives.tsx` SettingRow). */
+const settingRow = (page: Page, label: string): Locator =>
+  page.locator(`[data-settings-label="${label}"]`)
+
+/** Settings > Modules > Configure Tasks: Tasks is a drill-in of Modules (`settings-navigation.ts`). */
 async function openTasksSettings(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
   await page
     .locator('[data-testid="settings-nav"]')
-    .getByRole('button', { name: 'Tasks', exact: true })
+    .getByRole('button', { name: 'Modules', exact: true })
     .click()
+  await page.getByRole('button', { name: 'Configure Tasks', exact: true }).click()
   await page.getByRole('radio', { name: 'Today', exact: true }).waitFor({ state: 'visible' })
 }
 
@@ -111,7 +117,7 @@ test.describe('Settings > Tasks', () => {
     const projectId = await createTaskProject(page, projectName)
 
     await openTasksSettings(page)
-    await page.getByRole('combobox').filter({ hasText: 'No default' }).first().click()
+    await settingRow(page, 'Default Project').getByRole('combobox').click()
     await page.getByRole('option', { name: projectName }).click()
     await expect.poll(async () => (await tasksGroup(page)).defaultProjectId).toBe(projectId)
 
@@ -151,7 +157,7 @@ test.describe('Settings > Tasks', () => {
 
     // Off: neither the setting nor the drawer lets the subtask take a subtask.
     await openTasksSettings(page)
-    const nested = page.getByRole('switch').first()
+    const nested = settingRow(page, 'Subtasks inside subtasks').getByRole('switch')
     await expect(nested).toHaveAttribute('aria-checked', 'true')
     await nested.click()
     await expect(nested).toHaveAttribute('aria-checked', 'false')
@@ -165,7 +171,7 @@ test.describe('Settings > Tasks', () => {
 
     // On: the same drawer offers it, and the new row is a grandchild of the parent.
     await openTasksSettings(page)
-    const nestedAgain = page.getByRole('switch').first()
+    const nestedAgain = settingRow(page, 'Subtasks inside subtasks').getByRole('switch')
     await nestedAgain.click()
     await expect(nestedAgain).toHaveAttribute('aria-checked', 'true')
     await expect.poll(async () => (await tasksGroup(page)).nestedSubtasks).toBe(true)
