@@ -140,7 +140,10 @@ pub(crate) fn device(files: &[(&str, &str)]) -> Device {
     let index = NoteIndex::new(e.tier.clone(), |_| {}, |_| {}, |_| {});
     index.register(&e.session);
     let store = store.into_inner().unwrap().unwrap();
-    let notes = NotesService::new(e.tier.clone(), store.clone());
+    // A delete unlinks the file: the tests never use the OS trash.
+    let notes = NotesService::with_trash(e.tier.clone(), store.clone(), |path| {
+        std::fs::remove_file(path).map_err(|error| error.to_string())
+    });
     option_rename::register_resume(&notes, &index, &e.session);
     e.open();
     e.facts_until(indexed);

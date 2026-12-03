@@ -82,11 +82,11 @@ pub struct NotesService {
     /// its document has not read yet ([`Self::keep_in_field_rename`]).
     #[cfg(feature = "test-hooks")]
     pub(crate) field_rename_keeps: Mutex<Option<String>>,
-    /// Test hook: the next moved note's refs edit fails its feed (`AppEdit::fail_next_feed`).
     /// Test hook: the option rename fails this note with the error on every try
     /// ([`Self::fail_in_option_rename`]).
     #[cfg(feature = "test-hooks")]
     pub(crate) option_rename_fails: Mutex<Option<(String, NoteFailure)>>,
+    /// Test hook: the next moved note's refs edit fails its feed (`AppEdit::fail_next_feed`).
     #[cfg(feature = "test-hooks")]
     pub(crate) fail_next_ref_feed: AtomicBool,
     /// Test hook: the next save's edit fails its feed.

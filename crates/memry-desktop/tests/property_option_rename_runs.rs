@@ -179,6 +179,29 @@ fn a_note_a_passing_failure_stops_holds_the_job_until_the_last_hold_and_then_is_
     );
 }
 
+/// A note an earlier rename wrote and the user then deleted is nothing to change: the next
+/// rename tells the user of no note.
+#[test]
+fn a_note_deleted_after_a_rename_is_nothing_to_change_for_the_next() {
+    let d = three_drafts();
+    let told = told(&d);
+    d.rename("Stage", "Draft", "Ready").expect("queued");
+    every_note_holds(&d, "Ready");
+    let gone = d.id("B.md");
+    d.notes.delete(&d.open(), &gone, false).unwrap();
+    assert!(!d.e.vault.join("B.md").exists());
+
+    d.rename("Stage", "Ready", "Final").expect("queued");
+    assert_eq!(d.queued(), []);
+    assert_eq!(d.e.read("A.md"), stage("Final"));
+    assert_eq!(d.e.read("C.md"), stage("Final"));
+    assert!(
+        told.lock().unwrap().is_empty(),
+        "{:?}",
+        told.lock().unwrap()
+    );
+}
+
 #[test]
 fn a_note_that_cannot_be_written_clears_the_job_and_is_told() {
     let d = three_drafts();

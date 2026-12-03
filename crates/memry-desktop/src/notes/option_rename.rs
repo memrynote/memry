@@ -103,6 +103,9 @@ pub enum OptionRenameError {
 /// One note's rename.
 enum InNote {
     Done(bool),
+    /// The note's row or file is gone (deleted since the index or an earlier job saw it):
+    /// nothing to change, and an earlier job's note is no longer one to visit.
+    Gone,
     Again,
     Locked,
     Failed,
@@ -232,6 +235,9 @@ fn count(out: &mut Rewritten, written: &mut HashSet<String>, id: String, done: I
             out.notes += 1;
             written.insert(id);
         }
+        InNote::Gone => {
+            written.remove(&id);
+        }
         InNote::Done(false) | InNote::Again => {}
         InNote::Locked => out.locked += 1,
         InNote::Failed => out.failed += 1,
@@ -263,6 +269,9 @@ fn in_note(
         Ok(wrote) => Ok(InNote::Done(wrote)),
         Err(NotesError::EditKept(kept)) if kept_is_retryable(&kept) => Ok(InNote::Again),
         Err(NotesError::EditKept(Kept::Locked)) => Ok(InNote::Locked),
+        Err(NotesError::EditKept(Kept::NoRow | Kept::NoFile) | NotesError::NotFound(_)) => {
+            Ok(InNote::Gone)
+        }
         Err(NotesError::Closed) => Err(OptionRenameError::Stopped),
         Err(error) if passing(&error) => {
             tracing::info!(
