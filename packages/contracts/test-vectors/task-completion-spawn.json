@@ -7,7 +7,7 @@
     "dates": "YYYY-MM-DD local calendar keys; completedAt is local YYYY-MM-DDTHH:MM:SS",
     "nextId": "random on both sides (chapter 13 §13.7.3); not recorded",
     "fields": "plain values (desktop Task.fields); the wire carries them versioned (§13.7.3.1)",
-    "caseCount": 19
+    "caseCount": 25
   },
   "statuses": [
     {
@@ -1608,6 +1608,450 @@
             }
           }
         }
+      }
+    },
+    {
+      "name": "end-date-end-day-start-los-angeles",
+      "tzSensitive": false,
+      "zone": "America/Los_Angeles",
+      "task": {
+        "id": "spawn-end-date-end-day-start-los-angeles",
+        "projectId": "p1",
+        "statusId": "p1-doing",
+        "parentId": null,
+        "title": "Water the plants",
+        "description": "Front porch",
+        "priority": 2,
+        "position": 0,
+        "dueDate": "2026-03-10",
+        "dueTime": "08:00",
+        "durationMinutes": 30,
+        "startDate": null,
+        "repeatConfig": {
+          "endType": "date",
+          "completedCount": 0,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "frequency": "daily",
+          "interval": 1,
+          "endDate": "2026-03-11"
+        },
+        "repeatFrom": null,
+        "sourceNoteId": "note-src",
+        "completedAt": null,
+        "archivedAt": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "modifiedAt": "2026-01-01T00:00:00.000Z",
+        "tags": [
+          "home"
+        ],
+        "linkedNoteIds": [
+          "note-1"
+        ],
+        "linkedCanvasIds": [
+          "canvas-1"
+        ],
+        "fields": {
+          "Follow up": "2026-05-14"
+        }
+      },
+      "completedAt": "2026-03-11T00:00:00",
+      "expected": {
+        "closedRepeatConfig": null,
+        "next": {
+          "dueDate": "2026-03-11",
+          "statusId": "p1-todo",
+          "completedCount": 1,
+          "repeatConfig": {
+            "endType": "date",
+            "completedCount": 1,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "frequency": "daily",
+            "interval": 1,
+            "endDate": "2026-03-11"
+          },
+          "sourceNoteId": null,
+          "copied": {
+            "title": "Water the plants",
+            "description": "Front porch",
+            "projectId": "p1",
+            "parentId": null,
+            "priority": 2,
+            "dueTime": "08:00",
+            "durationMinutes": 30,
+            "startDate": null,
+            "repeatFrom": null,
+            "tags": [
+              "home"
+            ],
+            "linkedNoteIds": [
+              "note-1"
+            ],
+            "linkedCanvasIds": [
+              "canvas-1"
+            ],
+            "fields": {
+              "Follow up": "2026-05-14"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "end-date-end-day-last-second-los-angeles",
+      "tzSensitive": false,
+      "zone": "America/Los_Angeles",
+      "task": {
+        "id": "spawn-end-date-end-day-last-second-los-angeles",
+        "projectId": "p1",
+        "statusId": "p1-doing",
+        "parentId": null,
+        "title": "Water the plants",
+        "description": "Front porch",
+        "priority": 2,
+        "position": 0,
+        "dueDate": "2026-03-10",
+        "dueTime": "08:00",
+        "durationMinutes": 30,
+        "startDate": null,
+        "repeatConfig": {
+          "endType": "date",
+          "completedCount": 0,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "frequency": "daily",
+          "interval": 1,
+          "endDate": "2026-03-11"
+        },
+        "repeatFrom": null,
+        "sourceNoteId": "note-src",
+        "completedAt": null,
+        "archivedAt": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "modifiedAt": "2026-01-01T00:00:00.000Z",
+        "tags": [
+          "home"
+        ],
+        "linkedNoteIds": [
+          "note-1"
+        ],
+        "linkedCanvasIds": [
+          "canvas-1"
+        ],
+        "fields": {
+          "Follow up": "2026-05-14"
+        }
+      },
+      "completedAt": "2026-03-11T23:59:59",
+      "expected": {
+        "closedRepeatConfig": null,
+        "next": {
+          "dueDate": "2026-03-11",
+          "statusId": "p1-todo",
+          "completedCount": 1,
+          "repeatConfig": {
+            "endType": "date",
+            "completedCount": 1,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "frequency": "daily",
+            "interval": 1,
+            "endDate": "2026-03-11"
+          },
+          "sourceNoteId": null,
+          "copied": {
+            "title": "Water the plants",
+            "description": "Front porch",
+            "projectId": "p1",
+            "parentId": null,
+            "priority": 2,
+            "dueTime": "08:00",
+            "durationMinutes": 30,
+            "startDate": null,
+            "repeatFrom": null,
+            "tags": [
+              "home"
+            ],
+            "linkedNoteIds": [
+              "note-1"
+            ],
+            "linkedCanvasIds": [
+              "canvas-1"
+            ],
+            "fields": {
+              "Follow up": "2026-05-14"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "end-date-next-day-start-los-angeles",
+      "tzSensitive": false,
+      "zone": "America/Los_Angeles",
+      "task": {
+        "id": "spawn-end-date-next-day-start-los-angeles",
+        "projectId": "p1",
+        "statusId": "p1-doing",
+        "parentId": null,
+        "title": "Water the plants",
+        "description": "Front porch",
+        "priority": 2,
+        "position": 0,
+        "dueDate": "2026-03-10",
+        "dueTime": "08:00",
+        "durationMinutes": 30,
+        "startDate": null,
+        "repeatConfig": {
+          "endType": "date",
+          "completedCount": 0,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "frequency": "daily",
+          "interval": 1,
+          "endDate": "2026-03-11"
+        },
+        "repeatFrom": null,
+        "sourceNoteId": "note-src",
+        "completedAt": null,
+        "archivedAt": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "modifiedAt": "2026-01-01T00:00:00.000Z",
+        "tags": [
+          "home"
+        ],
+        "linkedNoteIds": [
+          "note-1"
+        ],
+        "linkedCanvasIds": [
+          "canvas-1"
+        ],
+        "fields": {
+          "Follow up": "2026-05-14"
+        }
+      },
+      "completedAt": "2026-03-12T00:00:00",
+      "expected": {
+        "closedRepeatConfig": null,
+        "next": null
+      }
+    },
+    {
+      "name": "end-date-end-day-start-auckland",
+      "tzSensitive": false,
+      "zone": "Pacific/Auckland",
+      "task": {
+        "id": "spawn-end-date-end-day-start-auckland",
+        "projectId": "p1",
+        "statusId": "p1-doing",
+        "parentId": null,
+        "title": "Water the plants",
+        "description": "Front porch",
+        "priority": 2,
+        "position": 0,
+        "dueDate": "2026-03-10",
+        "dueTime": "08:00",
+        "durationMinutes": 30,
+        "startDate": null,
+        "repeatConfig": {
+          "endType": "date",
+          "completedCount": 0,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "frequency": "daily",
+          "interval": 1,
+          "endDate": "2026-03-11"
+        },
+        "repeatFrom": null,
+        "sourceNoteId": "note-src",
+        "completedAt": null,
+        "archivedAt": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "modifiedAt": "2026-01-01T00:00:00.000Z",
+        "tags": [
+          "home"
+        ],
+        "linkedNoteIds": [
+          "note-1"
+        ],
+        "linkedCanvasIds": [
+          "canvas-1"
+        ],
+        "fields": {
+          "Follow up": "2026-05-14"
+        }
+      },
+      "completedAt": "2026-03-11T00:00:00",
+      "expected": {
+        "closedRepeatConfig": null,
+        "next": {
+          "dueDate": "2026-03-11",
+          "statusId": "p1-todo",
+          "completedCount": 1,
+          "repeatConfig": {
+            "endType": "date",
+            "completedCount": 1,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "frequency": "daily",
+            "interval": 1,
+            "endDate": "2026-03-11"
+          },
+          "sourceNoteId": null,
+          "copied": {
+            "title": "Water the plants",
+            "description": "Front porch",
+            "projectId": "p1",
+            "parentId": null,
+            "priority": 2,
+            "dueTime": "08:00",
+            "durationMinutes": 30,
+            "startDate": null,
+            "repeatFrom": null,
+            "tags": [
+              "home"
+            ],
+            "linkedNoteIds": [
+              "note-1"
+            ],
+            "linkedCanvasIds": [
+              "canvas-1"
+            ],
+            "fields": {
+              "Follow up": "2026-05-14"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "end-date-end-day-last-second-auckland",
+      "tzSensitive": false,
+      "zone": "Pacific/Auckland",
+      "task": {
+        "id": "spawn-end-date-end-day-last-second-auckland",
+        "projectId": "p1",
+        "statusId": "p1-doing",
+        "parentId": null,
+        "title": "Water the plants",
+        "description": "Front porch",
+        "priority": 2,
+        "position": 0,
+        "dueDate": "2026-03-10",
+        "dueTime": "08:00",
+        "durationMinutes": 30,
+        "startDate": null,
+        "repeatConfig": {
+          "endType": "date",
+          "completedCount": 0,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "frequency": "daily",
+          "interval": 1,
+          "endDate": "2026-03-11"
+        },
+        "repeatFrom": null,
+        "sourceNoteId": "note-src",
+        "completedAt": null,
+        "archivedAt": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "modifiedAt": "2026-01-01T00:00:00.000Z",
+        "tags": [
+          "home"
+        ],
+        "linkedNoteIds": [
+          "note-1"
+        ],
+        "linkedCanvasIds": [
+          "canvas-1"
+        ],
+        "fields": {
+          "Follow up": "2026-05-14"
+        }
+      },
+      "completedAt": "2026-03-11T23:59:59",
+      "expected": {
+        "closedRepeatConfig": null,
+        "next": {
+          "dueDate": "2026-03-11",
+          "statusId": "p1-todo",
+          "completedCount": 1,
+          "repeatConfig": {
+            "endType": "date",
+            "completedCount": 1,
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "frequency": "daily",
+            "interval": 1,
+            "endDate": "2026-03-11"
+          },
+          "sourceNoteId": null,
+          "copied": {
+            "title": "Water the plants",
+            "description": "Front porch",
+            "projectId": "p1",
+            "parentId": null,
+            "priority": 2,
+            "dueTime": "08:00",
+            "durationMinutes": 30,
+            "startDate": null,
+            "repeatFrom": null,
+            "tags": [
+              "home"
+            ],
+            "linkedNoteIds": [
+              "note-1"
+            ],
+            "linkedCanvasIds": [
+              "canvas-1"
+            ],
+            "fields": {
+              "Follow up": "2026-05-14"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "end-date-next-day-start-auckland",
+      "tzSensitive": false,
+      "zone": "Pacific/Auckland",
+      "task": {
+        "id": "spawn-end-date-next-day-start-auckland",
+        "projectId": "p1",
+        "statusId": "p1-doing",
+        "parentId": null,
+        "title": "Water the plants",
+        "description": "Front porch",
+        "priority": 2,
+        "position": 0,
+        "dueDate": "2026-03-10",
+        "dueTime": "08:00",
+        "durationMinutes": 30,
+        "startDate": null,
+        "repeatConfig": {
+          "endType": "date",
+          "completedCount": 0,
+          "createdAt": "2026-01-01T00:00:00.000Z",
+          "frequency": "daily",
+          "interval": 1,
+          "endDate": "2026-03-11"
+        },
+        "repeatFrom": null,
+        "sourceNoteId": "note-src",
+        "completedAt": null,
+        "archivedAt": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "modifiedAt": "2026-01-01T00:00:00.000Z",
+        "tags": [
+          "home"
+        ],
+        "linkedNoteIds": [
+          "note-1"
+        ],
+        "linkedCanvasIds": [
+          "canvas-1"
+        ],
+        "fields": {
+          "Follow up": "2026-05-14"
+        }
+      },
+      "completedAt": "2026-03-12T00:00:00",
+      "expected": {
+        "closedRepeatConfig": null,
+        "next": null
       }
     }
   ]

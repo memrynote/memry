@@ -11,12 +11,11 @@
 //! `dayOfMonth` or `weekOfMonth` of `0` counts as absent, while
 //! `dayOfWeekForMonth` only has to be present (`0` is Sunday).
 //!
-//! Two deliberate fixes. #3538: `endDate` is the end **day**, read as a local
-//! calendar date, so an occurrence due on the end day is inside the series in
-//! every time zone. Desktop reads the key with `new Date(key)` (UTC midnight),
-//! which ends the series one occurrence early west of UTC. Both run the series
-//! through the whole end day (#3517), so completing the previous occurrence
-//! late on the end day still creates the end day's occurrence.
+//! Two deliberate fixes, which desktop now shares. #3538: `endDate` is the end
+//! **day**, read as a local calendar date, so an occurrence due on the end day
+//! is inside the series in every time zone. #3517: the series runs through the
+//! whole end day, so completing the previous occurrence late on the end day
+//! still creates the end day's occurrence.
 
 use super::calendar::{CivilDate, LocalDateTime};
 use super::repeat_config::{EndType, Frequency, MonthlyType, RepeatConfig};

@@ -9,10 +9,11 @@
 //! from storage: a fresh id (random, chapter 13 §13.7.3), the due date, the status,
 //! `repeatConfig` with its incremented count, and every copied field.
 //!
-//! Its own test target: the `tzSensitive` rows also run in child processes of
-//! this binary under `TZ=America/Los_Angeles` and `TZ=Pacific/Auckland`, where
-//! desktop can end a date-bounded series one occurrence early. The core
-//! reads no process time zone, so the end day stays inclusive in both.
+//! Its own test target: the `tzSensitive` rows, and the rows recorded under a
+//! `zone`, also run in child processes of this binary under
+//! `TZ=America/Los_Angeles` and `TZ=Pacific/Auckland`. Desktop reads a
+//! date-only `endDate` as the end day's local midnight, and the core reads no
+//! process time zone, so the end day stays inclusive in both.
 
 mod support;
 
@@ -173,13 +174,19 @@ fn run_case(vectors: &Json, case: &Json) -> Vec<String> {
     failures
 }
 
-fn run_rows(only_tz_sensitive: bool) -> usize {
+/// Every row, or with `zone` the `tzSensitive` rows and the rows recorded
+/// under that zone.
+fn run_rows(zone: Option<&str>) -> usize {
     let vectors = vector_file("task-completion-spawn");
     let cases: Vec<&Json> = vectors["cases"]
         .as_array()
         .expect("cases")
         .iter()
-        .filter(|case| !only_tz_sensitive || case["tzSensitive"] == json!(true))
+        .filter(|case| {
+            zone.is_none_or(|zone| {
+                case["tzSensitive"] == json!(true) || case["zone"].as_str() == Some(zone)
+            })
+        })
         .collect();
     assert!(!cases.is_empty(), "the file has rows to run");
     let failures: Vec<String> = cases
@@ -200,7 +207,7 @@ fn run_rows(only_tz_sensitive: bool) -> usize {
 fn every_row_spawns_what_desktop_spawns() {
     let vectors = vector_file("task-completion-spawn");
     assert_eq!(
-        json!(run_rows(false)),
+        json!(run_rows(None)),
         vectors["meta"]["caseCount"],
         "every recorded row ran"
     );
@@ -236,5 +243,9 @@ fn the_end_day_is_inclusive_in_every_time_zone() {
 fn tz_sensitive_rows_in_the_child_zone() {
     let zone = std::env::var(CHILD_ZONE).expect("started by the parent test");
     assert_eq!(std::env::var("TZ").ok().as_deref(), Some(zone.as_str()));
-    assert_eq!(run_rows(true), 3, "the three end-date rows");
+    assert_eq!(
+        run_rows(Some(&zone)),
+        6,
+        "the three end-date rows and the zone's three end-day edges"
+    );
 }
