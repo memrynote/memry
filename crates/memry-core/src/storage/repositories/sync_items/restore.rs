@@ -30,8 +30,11 @@ use super::{load, shown_deleted_at};
 /// keep the vault closed for good. Each record projects in its own savepoint:
 /// one that fails is rolled back, logged and passed over; its payload stays in
 /// `sync_items`, and the quarantine keeps the old projection. A payload this
-/// build's reader refuses (one a newer build wrote) is passed over unflagged,
-/// as it was before the damage.
+/// build's reader refuses (one a newer build wrote) is logged and passed over:
+/// its `sync_items` row stays unflagged, and its projection stays absent until
+/// a later sync rewrites the record. If SQLite rolled the whole salvage back
+/// on its own (a full disk, an I/O error), the loop stops with that error: a
+/// later write would commit outside the salvage.
 pub(crate) fn restore_projections(conn: &Connection) -> Result<usize, StorageError> {
     // Canonical journal days (`j<YYYY-MM-DD>`) first, so a lost `j<D>` takes
     // its day back before any foreign id that names the same date is looked at.
@@ -61,6 +64,9 @@ pub(crate) fn restore_projections(conn: &Connection) -> Result<usize, StorageErr
             }
             Err(error) => {
                 drop(savepoint);
+                if conn.is_autocommit() {
+                    return Err(error);
+                }
                 eprintln!(
                     "memry recovery: passed over the projection of {item_type} {item_id}, \
                      which could not be rebuilt: {error}"
@@ -79,10 +85,17 @@ fn restore_one(conn: &Connection, item_type: &str, item_id: &str) -> Result<bool
     let Some(stored) = row.payload else {
         return Ok(false);
     };
-    let Ok(view) = StoredPayload::parse(&stored)
+    let view = match StoredPayload::parse(&stored)
         .and_then(|payload| projectors::read(item_type, payload.object()))
-    else {
-        return Ok(false);
+    {
+        Ok(view) => view,
+        Err(error) => {
+            eprintln!(
+                "memry recovery: passed over the projection of {item_type} {item_id}, \
+                 whose payload this build cannot read: {error}"
+            );
+            return Ok(false);
+        }
     };
     if item_type == journal::ITEM_TYPE && !journal_day_free(conn, item_id, &view, row.deleted_at)? {
         return Ok(false);

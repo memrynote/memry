@@ -24,7 +24,7 @@ use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::api::vault::Vault;
 use memry_core::crypto::sodium;
 use memry_core::seams::secure_store::{SecureStore as _, SecureStoreKey};
-use memry_core::storage::recovery::quarantine_and_rebuild;
+use memry_core::storage::recovery::{pending_recovery, quarantine_and_rebuild};
 use memry_core::storage::{Db, OpenOptions, open_data, open_data_with};
 
 /// What desktop opens with: damage is reported, not carried on past.
@@ -482,13 +482,45 @@ fn corrupt_recovery_keeps_a_held_foreign_journal_day_shown() {
     assert_eq!(journal_rows(&db), [format!("{FOREIGN} {DAY} None")]);
 }
 
-/// #3517 (VERIFY-6624 item 2): a failed salvage stays pending and runs before every open, so
-/// a record whose projection cannot be written must cost that record only. Here the fresh
-/// database a resumed salvage writes into refuses one task; the salvage finishes and every
-/// other task comes back.
+/// #3517 (VERIFY-6624b item 5, trace 1(a)): the canonical day arrived and its drain is
+/// pending, so the foreign id is still live with no entry, and `j<D>` holds the day. Both
+/// entries are lost. The foreign id sorts first by id, and a live foreign id may take a free
+/// day, so only the canonical-first order gives `j<D>` its day back.
 #[test]
-fn corrupt_recovery_passes_over_a_record_that_cannot_be_rebuilt() {
-    let damaged = vault_with_damage_in("isolation", "tasks");
+fn corrupt_recovery_gives_the_day_back_to_its_canonical_row_before_a_live_foreign_one() {
+    let scratch = Scratch::new("journal-canonical-first");
+    let path = scratch.0.join("data.db");
+    let db = open_data(&path).expect("open");
+    let (canonical, foreign) = (day_payload("a"), day_payload("b"));
+    db.call_blocking(move |conn| {
+        conn.execute(
+            "INSERT INTO sync_items (item_type, item_id, payload, payload_state, updated_at, deleted_at)
+             VALUES ('journal', ?1, ?2, 'full', 10, NULL), ('journal', ?3, ?4, 'full', 20, NULL)",
+            rusqlite::params![CANONICAL, canonical, FOREIGN, foreign],
+        )
+        .map_err(failed)?;
+        conn.execute(
+            "INSERT INTO journal_entries (id, date, synced_at) VALUES (?1, ?2, 10)",
+            [CANONICAL, DAY],
+        )
+        .map(drop)
+        .map_err(failed)
+    })
+    .expect("seed");
+    drop(db);
+    damage_root_page_of(&path, "journal_entries");
+
+    quarantine_and_rebuild(&path).expect("the salvage finishes");
+
+    let db = open_data(&path).expect("the vault opens");
+    assert_eq!(journal_rows(&db), [format!("{CANONICAL} {DAY} None")]);
+}
+
+/// A vault whose `tasks` were damaged, parked as if the app died after the move: the
+/// quarantine and its marker are on disk, and the database the salvage resumes into exists
+/// already, with a trigger that runs `RAISE(<raise>, 'refused')` on one task's insert.
+fn resume_into_a_database_that_refuses_one_task(label: &str, raise: &str) -> Damaged {
+    let damaged = vault_with_damage_in(label, "tasks");
     let path = damaged.path.clone();
     let refused: String = raw_rows(
         &path,
@@ -498,9 +530,6 @@ fn corrupt_recovery_passes_over_a_record_that_cannot_be_rebuilt() {
     .trim_start_matches("Text(\"")
     .trim_end_matches("\")")
     .to_owned();
-    // The app died after the move: the quarantine and its marker are on disk, and the
-    // database the salvage resumes into exists already, here with a trigger that refuses one
-    // task.
     let parked = damaged.dir.join("data.db.corrupt-1");
     std::fs::rename(&path, &parked).expect("quarantine");
     std::fs::write(
@@ -508,16 +537,27 @@ fn corrupt_recovery_passes_over_a_record_that_cannot_be_rebuilt() {
         parked.display().to_string(),
     )
     .expect("marker");
-    let fresh = Scratch::new("isolation-fresh");
+    let fresh = Scratch::new(&format!("{label}-fresh"));
     drop(open_data(&fresh.0.join("data.db")).expect("a fresh database"));
     std::fs::copy(fresh.0.join("data.db"), &path).expect("the database to salvage into");
     rusqlite::Connection::open(&path)
         .expect("open raw")
         .execute_batch(&format!(
             "CREATE TRIGGER refuse_one BEFORE INSERT ON tasks WHEN NEW.id = '{refused}'
-             BEGIN SELECT RAISE(ABORT, 'refused'); END;"
+             BEGIN SELECT RAISE({raise}, 'refused'); END;"
         ))
         .expect("the trigger");
+    damaged
+}
+
+/// #3517 (VERIFY-6624 item 2): a failed salvage stays pending and runs before every open, so
+/// a record whose projection cannot be written must cost that record only. Here the fresh
+/// database a resumed salvage writes into refuses one task; the salvage finishes and every
+/// other task comes back.
+#[test]
+fn corrupt_recovery_passes_over_a_record_that_cannot_be_rebuilt() {
+    let damaged = resume_into_a_database_that_refuses_one_task("isolation", "ABORT");
+    let path = damaged.path.clone();
 
     quarantine_and_rebuild(&path).expect("the salvage finishes");
 
@@ -527,6 +567,30 @@ fn corrupt_recovery_passes_over_a_record_that_cannot_be_rebuilt() {
         TASKS as i64 - 1,
         "every other task is back"
     );
+}
+
+/// #3517 (VERIFY-6624b item 4): SQLite can roll the whole salvage back on its own (a full
+/// disk, an I/O error; here `RAISE(ROLLBACK)`). Passed over like a one-record failure, the
+/// rest ran outside the salvage and its `recovery_log` row committed alone, so the next open
+/// took the salvage as done and handed out an empty vault. It fails closed instead: the
+/// salvage stays pending and the next open finishes it.
+#[test]
+fn corrupt_recovery_a_salvage_rolled_back_mid_rebuild_stays_pending() {
+    let damaged = resume_into_a_database_that_refuses_one_task("rolled-back", "ROLLBACK");
+    let path = damaged.path.clone();
+
+    assert!(quarantine_and_rebuild(&path).is_err(), "the salvage fails");
+    assert!(
+        pending_recovery(&path).expect("the marker reads").is_some(),
+        "the salvage is still owed"
+    );
+
+    rusqlite::Connection::open(&path)
+        .expect("open raw")
+        .execute_batch("DROP TRIGGER refuse_one")
+        .expect("drop the trigger");
+    let db = open_data(&path).expect("the next open finishes the salvage");
+    assert_eq!(count(&db, "SELECT COUNT(*) FROM tasks"), TASKS as i64);
 }
 
 #[test]
