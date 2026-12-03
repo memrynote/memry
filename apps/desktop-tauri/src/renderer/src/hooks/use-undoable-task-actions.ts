@@ -26,8 +26,11 @@ export interface UseUndoableTaskActionsOptions {
   projects: Project[]
   /** May resolve with the stored task id; `createTask` passes it through. */
   addTask: (task: Task) => void | Promise<string | null>
-  /** Resolves once the write is sent and answered; the keep-subtasks delete orders on it. */
-  updateTask: (taskId: string, updates: Partial<Task>) => void | Promise<void>
+  /**
+   * Resolves true once the write is answered and applied. The keep-subtasks delete sends
+   * the parent's delete only after every reparent resolved true.
+   */
+  updateTask: (taskId: string, updates: Partial<Task>) => void | Promise<boolean>
   deleteTask: (taskId: string) => void | Promise<void>
   registerUndo: (description: string, undoFn: () => void) => string
   removeUndoEntry: (id: string) => void
@@ -72,7 +75,7 @@ export const useUndoableTaskActions = ({
     (task: Task): Promise<string | null> => {
       const created = addTask(task)
       registerUndo(`Create "${task.title}"`, () => {
-        deleteTask(task.id)
+        void deleteTask(task.id)
       })
       return created instanceof Promise ? created : Promise.resolve(null)
     },
@@ -98,20 +101,9 @@ export const useUndoableTaskActions = ({
               .filter((found): found is Task => found !== undefined)
           : []
 
-      let removed: Promise<void> = Promise.resolve()
-      if (subtasks === 'keep') {
-        // The direct subtasks take the deleted task's place, one level up. `tasks_delete`
-        // removes the whole subtree and the writes are not ordered, so every reparent is
-        // answered before the parent's delete is sent (#6763).
-        removed = (async () => {
-          await Promise.all(
-            children.map((child) => updateTask(child.id, { parentId: task.parentId }))
-          )
-          await deleteTask(taskId)
-        })().catch((error: unknown) => {
-          log.error('Failed to delete task and keep its subtasks', { taskId, error })
-        })
-      } else {
+      // Whether the keep path sent the parent's delete; set below, read by the undo.
+      let removed: Promise<boolean> = Promise.resolve(true)
+      if (subtasks === 'delete') {
         for (const descendant of [...branch].toReversed()) void deleteTask(descendant.id)
         void deleteTask(taskId)
       }
@@ -119,11 +111,11 @@ export const useUndoableTaskActions = ({
       // Recreating gives new ids, so children are re-pointed at the new parent.
       const undo = async (): Promise<void> => {
         // A reparent still in flight would land after the undo's own and undo it.
-        if (subtasks === 'keep') await removed
+        if (subtasks === 'keep' && !(await removed)) return
         const newId = await addTask(snapshot)
         if (!newId) return
         if (subtasks === 'keep') {
-          for (const child of children) updateTask(child.id, { parentId: newId })
+          for (const child of children) void updateTask(child.id, { parentId: newId })
           return
         }
         const ids = new Map([[taskId, newId]])
@@ -136,7 +128,7 @@ export const useUndoableTaskActions = ({
 
       const undoId = registerUndo(`Delete "${task.title}"`, () => void undo())
 
-      toast.success(
+      const toastId = toast.success(
         children.length === 0
           ? t('toasts.deleted')
           : subtasks === 'keep'
@@ -154,6 +146,31 @@ export const useUndoableTaskActions = ({
           }
         }
       )
+
+      if (subtasks === 'keep') {
+        // The direct subtasks take the deleted task's place, one level up. `tasks_delete`
+        // removes the whole subtree and the writes are not ordered, so the parent's delete
+        // goes out only after every reparent is answered and applied (#6763).
+        removed = (async () => {
+          const moved = await Promise.all(
+            children.map(async (child) => updateTask(child.id, { parentId: task.parentId }))
+          )
+          if (moved.every((ok) => ok === true)) {
+            await deleteTask(taskId)
+            return true
+          }
+          // A subtask still under the parent would be deleted with it: keep everything.
+          log.error('Subtask reparent failed, task not deleted', { taskId })
+          for (const child of children) void updateTask(child.id, { parentId: taskId })
+          removeUndoEntry(undoId)
+          toast.dismiss(toastId)
+          toast.error(t('toasts.deleteFailed'))
+          return false
+        })().catch((error: unknown) => {
+          log.error('Failed to delete task and keep its subtasks', { taskId, error })
+          return false
+        })
+      }
     },
     [findTask, tasks, deleteTask, addTask, updateTask, registerUndo, removeUndoEntry, t, tCommon]
   )
@@ -218,7 +235,7 @@ export const useUndoableTaskActions = ({
           })
 
         incompleteSubtasks.forEach((subtask) => {
-          updateTask(subtask.id, {
+          void updateTask(subtask.id, {
             statusId: doneStatus?.id || subtask.statusId,
             completedAt
           })
@@ -233,33 +250,33 @@ export const useUndoableTaskActions = ({
 
         registerUndo(`Complete "${task.title}"`, () => {
           void completion.then((nextOccurrenceId) => {
-            updateTask(taskId, originalSnapshot)
+            void updateTask(taskId, originalSnapshot)
             subtaskSnapshots.forEach((snap) => {
-              updateTask(snap.id, { statusId: snap.statusId, completedAt: snap.completedAt })
+              void updateTask(snap.id, { statusId: snap.statusId, completedAt: snap.completedAt })
             })
-            if (nextOccurrenceId) deleteTask(nextOccurrenceId)
+            if (nextOccurrenceId) void deleteTask(nextOccurrenceId)
           })
         })
       } else {
-        updateTask(taskId, {
+        void updateTask(taskId, {
           statusId: doneStatus?.id || task.statusId,
           completedAt
         })
 
         incompleteSubtasks.forEach((subtask) => {
-          updateTask(subtask.id, {
+          void updateTask(subtask.id, {
             statusId: doneStatus?.id || subtask.statusId,
             completedAt
           })
         })
 
         const undo = (): void => {
-          updateTask(taskId, {
+          void updateTask(taskId, {
             statusId: task.statusId,
             completedAt: null
           })
           subtaskSnapshots.forEach((snap) => {
-            updateTask(snap.id, { statusId: snap.statusId, completedAt: snap.completedAt })
+            void updateTask(snap.id, { statusId: snap.statusId, completedAt: snap.completedAt })
           })
         }
         const undoId = registerUndo(`Complete "${task.title}"`, undo)
@@ -308,7 +325,7 @@ export const useUndoableTaskActions = ({
       const prevCompletedAt = task.completedAt
 
       const todoStatus = getDefaultTodoStatus(project)
-      updateTask(taskId, {
+      void updateTask(taskId, {
         statusId: todoStatus?.id || task.statusId,
         completedAt: null
       })
@@ -319,19 +336,19 @@ export const useUndoableTaskActions = ({
         .map((id) => findTask(id))
         .filter((ancestor): ancestor is Task => ancestor !== undefined && !!ancestor.completedAt)
       for (const ancestor of reopenedAncestors) {
-        updateTask(ancestor.id, {
+        void updateTask(ancestor.id, {
           statusId: todoStatus?.id || ancestor.statusId,
           completedAt: null
         })
       }
 
       registerUndo(`Uncomplete "${task.title}"`, () => {
-        updateTask(taskId, {
+        void updateTask(taskId, {
           statusId: prevStatusId,
           completedAt: prevCompletedAt
         })
         for (const ancestor of reopenedAncestors) {
-          updateTask(ancestor.id, {
+          void updateTask(ancestor.id, {
             statusId: ancestor.statusId,
             completedAt: ancestor.completedAt
           })
@@ -348,10 +365,10 @@ export const useUndoableTaskActions = ({
       const task = findTask(taskId)
       if (!task) return
 
-      updateTask(taskId, { archivedAt: new Date() })
+      void updateTask(taskId, { archivedAt: new Date() })
 
       registerUndo(`Archive "${task.title}"`, () => {
-        updateTask(taskId, { archivedAt: null })
+        void updateTask(taskId, { archivedAt: null })
       })
     },
     [findTask, updateTask, registerUndo]
@@ -363,7 +380,7 @@ export const useUndoableTaskActions = ({
     (taskId: string, updates: Partial<Task>): void => {
       const task = findTask(taskId)
 
-      updateTask(taskId, updates)
+      void updateTask(taskId, updates)
 
       if (!task) return
 
@@ -389,7 +406,7 @@ export const useUndoableTaskActions = ({
                   : 'Task updated'
 
       registerUndo(fieldLabel, () => {
-        updateTask(taskId, previousValues)
+        void updateTask(taskId, previousValues)
       })
     },
     [findTask, updateTask, registerUndo]

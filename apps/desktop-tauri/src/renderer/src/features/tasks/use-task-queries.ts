@@ -23,11 +23,16 @@ const log = createLogger('Tasks:Queries')
 // envelope, so `await tasksService.x(...)` alone never rejects on them — the
 // failure would vanish untracked while invalidateWorkspace() silently reverts
 // the optimistic edit.
-function reportEnvelopeFailure(action: string, result: { success: boolean; error?: string }): void {
-  if (result.success) return
+/** Logs a failed envelope; returns whether the write succeeded. */
+function reportEnvelopeFailure(
+  action: string,
+  result: { success: boolean; error?: string }
+): boolean {
+  if (result.success) return true
   const error = new Error(result.error ?? `${action} failed`)
   log.error(`Mutation failed: ${action}`, error)
   trackRendererError(action, error)
+  return false
 }
 
 const EMPTY_TASKS: UiTask[] = []
@@ -359,8 +364,9 @@ export function useTaskWorkspaceMutations() {
     [invalidateWorkspace, setTasks]
   )
 
+  /** Resolves false when the write failed; it never rejects. */
   const updateTask = useCallback(
-    async (taskId: string, updates: Partial<UiTask>) => {
+    async (taskId: string, updates: Partial<UiTask>): Promise<boolean> => {
       // A parent change also moves the id between the parents' `subtaskIds`, so
       // the tree redraws before the refetch lands.
       setTasks((prev) => {
@@ -373,8 +379,9 @@ export function useTaskWorkspaceMutations() {
 
       try {
         if ('completedAt' in updates) {
+          let ok: boolean
           if (updates.completedAt) {
-            reportEnvelopeFailure(
+            ok = reportEnvelopeFailure(
               'task_update',
               await tasksService.complete({
                 id: taskId,
@@ -382,7 +389,7 @@ export function useTaskWorkspaceMutations() {
               })
             )
           } else {
-            reportEnvelopeFailure('task_update', await tasksService.uncomplete(taskId))
+            ok = reportEnvelopeFailure('task_update', await tasksService.uncomplete(taskId))
           }
 
           const { completedAt: _completedAt, ...otherUpdates } = updates
@@ -390,39 +397,39 @@ export function useTaskWorkspaceMutations() {
 
           if (Object.keys(otherUpdates).length > 0) {
             const result = await tasksService.update(toTaskUpdateInput(taskId, otherUpdates))
-            reportEnvelopeFailure('task_update', result)
+            ok = reportEnvelopeFailure('task_update', result) && ok
           }
 
           invalidateWorkspace()
-          return
+          return ok
         }
 
         if ('archivedAt' in updates) {
-          if (updates.archivedAt) {
-            reportEnvelopeFailure('task_update', await tasksService.archive(taskId))
-          } else {
-            reportEnvelopeFailure('task_update', await tasksService.unarchive(taskId))
-          }
+          let ok = updates.archivedAt
+            ? reportEnvelopeFailure('task_update', await tasksService.archive(taskId))
+            : reportEnvelopeFailure('task_update', await tasksService.unarchive(taskId))
 
           const { archivedAt: _archivedAt, ...otherUpdates } = updates
           void _archivedAt
 
           if (Object.keys(otherUpdates).length > 0) {
             const result = await tasksService.update(toTaskUpdateInput(taskId, otherUpdates))
-            reportEnvelopeFailure('task_update', result)
+            ok = reportEnvelopeFailure('task_update', result) && ok
           }
 
           invalidateWorkspace()
-          return
+          return ok
         }
 
         const result = await tasksService.update(toTaskUpdateInput(taskId, updates))
-        reportEnvelopeFailure('task_update', result)
+        const ok = reportEnvelopeFailure('task_update', result)
 
         invalidateWorkspace()
+        return ok
       } catch (error) {
         log.error('Failed to update task:', error)
         trackRendererError('task_update', error)
+        return false
       }
     },
     [invalidateWorkspace, setTasks]
