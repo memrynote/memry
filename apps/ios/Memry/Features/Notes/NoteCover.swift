@@ -161,7 +161,7 @@ struct NoteCoverBand: View {
             case (.image, .remote(let url)):
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: .fill)
+                        image.resizable().scaledToFill()
                     } else {
                         seedWash
                     }
