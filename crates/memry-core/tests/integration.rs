@@ -261,6 +261,8 @@ mod domain_note_tasks;
 mod domain_notes;
 #[path = "domain_notes_delete_project_links.rs"]
 mod domain_notes_delete_project_links;
+#[path = "domain_notes_removal_project_links.rs"]
+mod domain_notes_removal_project_links;
 #[path = "domain_project_note_property.rs"]
 mod domain_project_note_property;
 #[path = "domain_projects.rs"]
