@@ -263,6 +263,8 @@ mod image_embedding_lane;
 mod image_processing;
 #[path = "import_checklist.rs"]
 mod import_checklist;
+#[path = "import_context.rs"]
+mod import_context;
 #[path = "import_copy.rs"]
 mod import_copy;
 #[path = "import_imported_note.rs"]
