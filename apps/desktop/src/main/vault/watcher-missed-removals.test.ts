@@ -253,6 +253,42 @@ describe('vault open replays removals made while the app was closed (#3013)', ()
     expect(restored?.id).not.toBe('note-gone')
   })
 
+  it('deletes the whiteboards of a removed note, and brings them back with its put-back (#6668)', async () => {
+    seedNote('note-gone', 'notes/gone.md')
+    seedCanvas('cv-owned', 'canvases/Gone whiteboard.excalidraw')
+    seedCanvas('cv-free', 'canvases/Free.excalidraw')
+    data.db
+      .update(canvases)
+      .set({ ownerNoteId: 'note-gone' })
+      .where(eq(canvases.id, 'cv-owned'))
+      .run()
+    fs.rmSync(abs('notes/gone.md'))
+
+    await openVault()
+
+    expect(canvasRow('cv-owned')?.deletedAt).not.toBeNull()
+    expect(vi.mocked(syncCanvasDelete).mock.calls).toEqual([['cv-owned']])
+    expect(canvasRow('cv-free')?.deletedAt).toBeNull()
+
+    // Put back from the Trash and never rendered: main brings the drawing back
+    // and points the block at it, leaving every other byte as it was.
+    const body =
+      '# Gone\r\n\n![whiteboard](memry://canvas/cv-owned)\n\n![](memry://canvas/cv-free)  \n'
+    fs.writeFileSync(abs('notes/gone.md'), body)
+    const internals = watcher as unknown as { handleFileAdd(p: string): Promise<void> }
+    await internals.handleFileAdd(abs('notes/gone.md'))
+    await drainIngestBackfill()
+
+    const noteId = idAt('notes/gone.md')
+    const restored = data.db.select().from(canvases).where(eq(canvases.ownerNoteId, noteId!)).all()
+    expect(restored).toHaveLength(1)
+    expect(restored[0]).toMatchObject({ title: 'cv-owned', deletedAt: null })
+    expect(fs.readFileSync(abs('notes/gone.md'), 'utf8')).toBe(
+      body.replace('canvas/cv-owned', `canvas/${restored[0].id}`)
+    )
+    expect(canvasRow('cv-owned')?.deletedAt).not.toBeNull()
+  })
+
   it('keeps an evicted note until its iCloud placeholder is gone too (#3004, #3010)', async () => {
     seedNote('note-evicted', 'notes/evicted.md')
     fs.renameSync(abs('notes/evicted.md'), placeholderOf('notes/evicted.md'))

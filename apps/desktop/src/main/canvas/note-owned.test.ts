@@ -32,7 +32,7 @@ vi.mock('@main/database/queries/notes', () => ({
 vi.mock('./sync-bridge', () => ({ syncCanvasDelete: vi.fn() }))
 vi.mock('../lib/window-broadcast', () => ({ broadcastToAllWindows: vi.fn() }))
 
-import { removeNoteCanvases, restoreNoteCanvas } from './note-owned'
+import { pruneNoteCanvasStash, removeNoteCanvases, restoreNoteCanvas } from './note-owned'
 import { syncCanvasDelete } from './sync-bridge'
 import { ASSET_RELEASE_GRACE_MS } from './assets/asset-store'
 import { createCanvas, deleteCanvas, getCanvas, readCanvasScene } from './store'
@@ -146,5 +146,21 @@ describe('note-owned canvases', () => {
 
     expect(fs.readdirSync(stashDir())).toEqual([])
     expect(restoreNoteCanvas(own.id, 'note-restored')).toBeNull()
+  })
+
+  it('brings nothing back past the grace period, and the vault open drops it', async () => {
+    const first = board('First whiteboard', 'note-1')
+    const second = board('Second whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    const late = Date.now() + ASSET_RELEASE_GRACE_MS + 60_000
+
+    pruneNoteCanvasStash(ctx.vaultPath)
+    expect(fs.readdirSync(stashDir())).toHaveLength(2)
+    // Its images are released by now, so a late put-back gets no strokes back.
+    expect(restoreNoteCanvas(first.id, 'note-restored', late)).toBeNull()
+
+    pruneNoteCanvasStash(ctx.vaultPath, late)
+    expect(fs.readdirSync(stashDir())).toEqual([])
+    expect(restoreNoteCanvas(second.id, 'note-restored')).toBeNull()
   })
 })

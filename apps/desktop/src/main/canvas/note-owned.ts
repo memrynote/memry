@@ -42,18 +42,27 @@ function stashPath(vaultPath: string, canvasId: string): string {
 }
 
 /**
- * Tombstones the canvases `noteId` owns and stashes their documents. A canvas
- * that fails is logged and left live: the note is already gone, and a kept
- * board is better than a lost one.
+ * Tombstones the canvases `noteId` owns and stashes their documents. Never
+ * throws: a canvas that fails is logged and left live, since the note is
+ * already gone and a kept board is better than a lost one.
  */
 export async function removeNoteCanvases(noteId: string, now = Date.now()): Promise<void> {
-  const { db, vaultPath } = getCanvasContext()
-  pruneStash(vaultPath, now)
-  const owned = db
-    .select({ id: canvases.id })
-    .from(canvases)
-    .where(and(eq(canvases.ownerNoteId, noteId), isNull(canvases.deletedAt)))
-    .all()
+  let owned: { id: string }[]
+  let vaultPath: string
+  try {
+    const context = getCanvasContext()
+    vaultPath = context.vaultPath
+    pruneNoteCanvasStash(vaultPath, now)
+    owned = context.db
+      .select({ id: canvases.id })
+      .from(canvases)
+      .where(and(eq(canvases.ownerNoteId, noteId), isNull(canvases.deletedAt)))
+      .all()
+  } catch (error) {
+    log.error('Could not look up the canvases of a deleted note; keeping them', { noteId, error })
+    trackMainError('canvas', 'note_delete', error)
+    return
+  }
   for (const { id } of owned) {
     try {
       await removeCanvas(id, async (absolutePath) => stashDocument(absolutePath, vaultPath, id))
@@ -82,7 +91,11 @@ async function stashDocument(absolutePath: string, vaultPath: string, id: string
   }
 }
 
-function pruneStash(vaultPath: string, now: number): void {
+const isExpired = (file: string, now: number): boolean =>
+  statSync(file).mtimeMs < now - ASSET_RELEASE_GRACE_MS
+
+/** Drops stashed documents past the grace period, whose images are released. */
+export function pruneNoteCanvasStash(vaultPath: string, now = Date.now()): void {
   const dir = path.join(vaultPath, STASH_DIR)
   let names: string[]
   try {
@@ -94,7 +107,7 @@ function pruneStash(vaultPath: string, now: number): void {
   for (const name of names) {
     const file = path.join(dir, name)
     try {
-      if (statSync(file).mtimeMs < now - ASSET_RELEASE_GRACE_MS) rmSync(file, { force: true })
+      if (isExpired(file, now)) rmSync(file, { force: true })
     } catch (error) {
       log.warn('Could not prune a stashed canvas', { name, error })
     }
@@ -108,7 +121,11 @@ function pruneStash(vaultPath: string, now: number): void {
  * stash), its stash expired, or `noteId` is not a live note. The stash is
  * removed, so a second block or window asking gets null.
  */
-export function restoreNoteCanvas(canvasId: string, noteId: string): Canvas | null {
+export function restoreNoteCanvas(
+  canvasId: string,
+  noteId: string,
+  now = Date.now()
+): Canvas | null {
   const { db, vaultId, vaultPath } = getCanvasContext()
   const row = db.select().from(canvases).where(eq(canvases.id, canvasId)).get()
   if (!row || row.deletedAt === null) return null
@@ -116,6 +133,10 @@ export function restoreNoteCanvas(canvasId: string, noteId: string): Canvas | nu
   const stashed = stashPath(vaultPath, canvasId)
   let content: string
   try {
+    if (isExpired(stashed, now)) {
+      rmSync(stashed, { force: true })
+      return null
+    }
     content = readFileSync(stashed, 'utf8')
   } catch (error) {
     if (errnoCode(error) === 'ENOENT') return null
@@ -142,4 +163,26 @@ export function restoreNoteCanvas(canvasId: string, noteId: string): Canvas | nu
   }
   rmSync(stashed, { force: true })
   return restored
+}
+
+const CANVAS_REF = /memry:\/\/canvas\/([\w-]+)/g
+
+/**
+ * Brings back every board a note's body names that was deleted with its note,
+ * and returns the body with each restored board's new id in place of the old
+ * one, every other byte unchanged. Main runs this when it first reads a note
+ * put back from the Trash, so the drawing comes back even when no desktop
+ * editor renders the block before its stash expires.
+ */
+export function restoreNoteCanvasesInBody(noteId: string, body: string): string {
+  if (!body.includes('memry://canvas/')) return body
+  const restoredIds = new Map<string, string>()
+  return body.replace(CANVAS_REF, (ref, id: string) => {
+    let next = restoredIds.get(id)
+    if (next === undefined) {
+      next = restoreNoteCanvas(id, noteId)?.id ?? id
+      restoredIds.set(id, next)
+    }
+    return next === id ? ref : `memry://canvas/${next}`
+  })
 }

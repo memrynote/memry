@@ -100,6 +100,7 @@ import { isVaultReachable } from './init'
 import { findVaultFiles } from './indexer'
 import { isInAttachmentStore } from '@memry/shared/attachment-store'
 import { liveCanvasPaths, trackExternalCanvasRemoval } from '../canvas/delete'
+import { removeNoteCanvases } from '../canvas/note-owned'
 import { isCanvasFilePath, resolveCanvasFile } from '../canvas/scene-file'
 import { hasBulkApplyJournal } from '../sync/bulk-apply'
 import { isGoneFromDisk } from './gone-from-disk'
@@ -1672,6 +1673,8 @@ export class VaultWatcher {
           // A folder delete and a file removed outside the app both land here,
           // and neither goes through `deleteNoteCommand`.
           void unlinkTasksFromDeletedNote(cached.id)
+          // Its whiteboards go with it, kept for a put-back from the Trash (#6668).
+          await removeNoteCanvases(cached.id)
 
           recordActivity({ kind: 'removed', source: 'watcher', path: relativePath })
 
