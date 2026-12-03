@@ -298,7 +298,9 @@ impl AccountService {
     /// cached name as [`suggest_vault_folder`] names it, made into a vault bound to `vault_uuid`
     /// and registered under it ([`Session::provision_new_dormant`]). Each name is tried by making
     /// its folder, so a folder or link that holds the name is left alone and the next name is
-    /// tried; so is a name the open vault or a held vault still has after its folder was deleted. Holds `downloads` throughout. The open vault stays open; the caller switches to the folder. Blocking.
+    /// tried; so is a name the open vault or a held vault still has after its folder was deleted.
+    /// Holds `downloads` throughout. The open vault stays open; the caller switches to the folder.
+    /// Blocking.
     pub fn prepare_vault_download(
         &self,
         session: &Session,
