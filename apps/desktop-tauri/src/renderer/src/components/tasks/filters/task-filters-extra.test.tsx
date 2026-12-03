@@ -273,7 +273,7 @@ describe('task filter surfaces', () => {
     expect(onUpdateFilters).toHaveBeenCalledWith({ priorities: ['urgent', 'high'] })
     fireEvent.click(screen.getByText('Urgent'))
     expect(onUpdateFilters).toHaveBeenLastCalledWith({ priorities: [] })
-    fireEvent.click(screen.getByText('Apply'))
+    fireEvent.click(screen.getByText('phaseF.componentsTasksDialogsBulkPriorityDialog.apply'))
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
