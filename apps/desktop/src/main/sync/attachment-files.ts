@@ -5,8 +5,11 @@ import { getNoteMetadataById, getNoteMetadataByPath } from '@memry/storage-data'
 import { attachmentFiles } from '@memry/db-schema/data-schema'
 import type { DrizzleDb } from '@memry/sync-client/item-handlers/types'
 import { getFileType } from '@memry/shared/file-types'
+import { COVER_FRONTMATTER_KEY, parseCoverValue } from '@memry/shared/cover-image'
 import { hasPendingUpload } from './attachment-outbox'
 import { STORED_PREFIX_RE } from '../vault/attachment-heal'
+import { resolveVaultRef } from '../vault/attachment-ref'
+import { parseNote } from '../vault/frontmatter'
 import { readVaultFile, readVaultFileSync, resolveVaultFile } from '../lib/paths'
 import { OutsideVaultError } from '../lib/errors'
 import { createLogger } from '../lib/logger'
@@ -31,8 +34,8 @@ const COUNTED_EMPTY = ''
 const EMBED_RE = /!\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/g
 /** `<!-- file:{"url":…} -->` — the file block marker. */
 const FILE_MARKER_RE = /<!--\s*file:(\{.*?\})\s*-->/g
-/** `http:`, `data:`, `memry-file:` — anything with a scheme is not a vault path. */
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+/** `<img src=…>`, bare or inside `<figure>`. */
+const IMG_SRC_RE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi
 
 export interface AttachmentNote {
   id: string
@@ -43,10 +46,11 @@ export interface AttachmentNote {
 /**
  * The vault-relative files a note body embeds, as absolute paths.
  *
- * The same two url shapes `resolveAttachment` reads: note-relative, and the
- * root-relative `attachments/<noteId>/…` form. A url with a scheme or a leading
- * slash is not a vault file, and a path that climbs out of the vault is dropped
- * rather than resolved.
+ * Urls come from `![alt](url)` embeds, file block markers, `<img src>` and an
+ * image `cover:` in the frontmatter, and resolve as `resolveAttachment` reads
+ * them (`resolveVaultRef`). A url with a scheme or a leading slash is not a
+ * vault file, and a path that climbs out of the vault is dropped rather than
+ * resolved.
  */
 export function referencedVaultFiles(
   markdown: string,
@@ -65,25 +69,14 @@ export function referencedVaultFiles(
       // A marker that is not JSON is not a file block; leave it alone.
     }
   }
+  for (const match of markdown.matchAll(IMG_SRC_RE)) urls.push(match[1] ?? match[2] ?? match[3])
+  const cover = parseCoverValue(parseNote(markdown).frontmatter[COVER_FRONTMATTER_KEY])
+  if (cover?.kind === 'image') urls.push(cover.ref)
 
-  const root = path.resolve(vaultPath)
-  const noteDir = path.dirname(notePath)
   const found = new Set<string>()
-  for (const raw of urls) {
-    if (HAS_SCHEME.test(raw) || raw.startsWith('/') || raw.startsWith('\\')) continue
-    let decoded = raw
-    try {
-      decoded = decodeURIComponent(raw)
-    } catch {
-      // Not percent-encoded after all; the raw spelling is the path.
-    }
-    const normalized = decoded.replace(/\\/g, '/')
-    const rootRelative =
-      normalized === `attachments/${noteId}` || normalized.startsWith(`attachments/${noteId}/`)
-    const absolute = path.resolve(root, rootRelative ? '' : noteDir, normalized)
-    const relative = path.relative(root, absolute)
-    if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) continue
-    found.add(absolute)
+  for (const url of urls) {
+    const file = resolveVaultRef(vaultPath, notePath, noteId, url)
+    if (file) found.add(file)
   }
   return [...found]
 }

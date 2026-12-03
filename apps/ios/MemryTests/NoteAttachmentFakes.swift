@@ -12,11 +12,23 @@ import Synchronization
 final class ScriptedAttachments: NotesReading, @unchecked Sendable {
     private let blocks: [Block]
     private let bindings: Mutex<[String: BlockAttachment]>
+    private let noteBindings: [String: [String: BlockAttachment]]
+    private let liveNotes: Set<String>?
     private let resolved = Mutex<[String]>([])
 
-    init(blocks: [Block], bindings: [String: BlockAttachment]) {
+    /// - Parameters:
+    ///   - noteBindings: per note id, answers that win over `bindings`.
+    ///   - liveNotes: the note ids `read` finds; `nil` finds every id.
+    init(
+        blocks: [Block],
+        bindings: [String: BlockAttachment],
+        noteBindings: [String: [String: BlockAttachment]] = [:],
+        liveNotes: Set<String>? = nil
+    ) {
         self.blocks = blocks
         self.bindings = Mutex(bindings)
+        self.noteBindings = noteBindings
+        self.liveNotes = liveNotes
     }
 
     /// Every url the model asked about, in order.
@@ -30,7 +42,8 @@ final class ScriptedAttachments: NotesReading, @unchecked Sendable {
     func list() async throws -> [NoteSummary] { [] }
 
     func read(id: String) async throws -> NoteDetail? {
-        NoteDetail(
+        if let liveNotes, !liveNotes.contains(id) { return nil }
+        return NoteDetail(
             summary: NoteSummary(
                 id: id, title: "a note", folderPath: nil,
                 emoji: nil, createdAt: nil, modifiedAt: nil, aliases: []
@@ -45,7 +58,7 @@ final class ScriptedAttachments: NotesReading, @unchecked Sendable {
         // As the live reader's `CoreExecutor.run` does.
         try Task.checkCancellation()
         resolved.withLock { $0.append(url) }
-        return bindings.withLock { $0[url] } ?? .unknown
+        return noteBindings[id]?[url] ?? bindings.withLock { $0[url] } ?? .unknown
     }
 }
 
