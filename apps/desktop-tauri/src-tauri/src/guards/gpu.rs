@@ -6,6 +6,7 @@
 
 use std::path::PathBuf;
 
+use memry_desktop::launch_timeline;
 use memry_desktop::paths::AppPaths;
 use memry_desktop::shell::gpu_guard::{self, GpuExit};
 use memry_desktop::telemetry::main_warning::Level;
@@ -114,12 +115,25 @@ pub fn record(app: &AppHandle<Wry>, exit: GpuExit) {
     }
 }
 
-/// The window was revealed by the 10 s fallback, not by a first paint: the page never painted,
-/// which on Windows and Linux is what a dead GPU process looks like.
+/// The window was revealed by the 10 s fallback, not by a first paint. A page that has still not
+/// painted [`gpu_guard::REVEAL_FALLBACK_GRACE`] later is what a GPU that never composites looks
+/// like on Windows and Linux; one that paints in the meantime was only a slow start.
 pub fn record_reveal_fallback(app: &AppHandle<Wry>) {
-    if cfg!(any(windows, target_os = "linux")) {
-        record(app, GpuExit::Unexpected);
+    if !cfg!(any(windows, target_os = "linux")) {
+        return;
     }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(gpu_guard::REVEAL_FALLBACK_GRACE).await;
+        if gpu_guard::reveal_fallback_is_gpu_fault(&launch_timeline::global().marks()) {
+            record(&app, GpuExit::Unexpected);
+        } else {
+            tracing::info!(
+                scope = "GpuCrashGuard",
+                "the first paint came after the reveal fallback; not recorded as a GPU crash"
+            );
+        }
+    });
 }
 
 /// Subscribes to an app webview's process failures: every one is reported, a browser or

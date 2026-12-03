@@ -8,8 +8,11 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+
+use crate::launch_timeline::LaunchPhase;
 
 pub const FILE_NAME: &str = "gpu-crash-guard.json";
 
@@ -45,6 +48,20 @@ pub fn should_record_gpu_crash(exit: GpuExit) -> bool {
         exit,
         GpuExit::Crashed | GpuExit::Unexpected | GpuExit::LaunchFailed
     )
+}
+
+/// How long after the 10 s reveal fallback a first paint still clears the GPU. A cold WebView2 or
+/// WebKit start on a slow or busy machine can take far longer than 10 s
+/// (`apps/desktop-tauri/scripts/smoke-launch.mjs`), and recording it would run every later launch
+/// of this version in software.
+pub const REVEAL_FALLBACK_GRACE: Duration = Duration::from_secs(20);
+
+/// Whether a window revealed by the fallback counts as a GPU fault once
+/// [`REVEAL_FALLBACK_GRACE`] has passed: only while the page has still not painted a frame.
+pub fn reveal_fallback_is_gpu_fault(marks: &[(LaunchPhase, u64)]) -> bool {
+    !marks
+        .iter()
+        .any(|(phase, _)| *phase == LaunchPhase::WindowReadyToShow)
 }
 
 /// WebView2's default browser arguments, which passing any arguments replaces
@@ -155,6 +172,21 @@ mod tests {
         )
         .expect("write");
         assert_eq!(read(dir.path()), Some(marker(true, "1.2.3")));
+    }
+
+    #[test]
+    fn a_late_first_paint_after_the_reveal_fallback_is_not_a_gpu_fault() {
+        let slow_start = [
+            (LaunchPhase::WindowCreated, 400),
+            (LaunchPhase::WindowShown, 10_400),
+            (LaunchPhase::WindowReadyToShow, 11_200),
+        ];
+        assert!(!reveal_fallback_is_gpu_fault(&slow_start));
+        let never_painted = [
+            (LaunchPhase::WindowCreated, 400),
+            (LaunchPhase::WindowShown, 10_400),
+        ];
+        assert!(reveal_fallback_is_gpu_fault(&never_painted));
     }
 
     #[test]
