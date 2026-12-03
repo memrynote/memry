@@ -24,7 +24,9 @@
 //! each property is [`usage`]'s.
 //!
 //! After a set or a merge, a status property the edit left empty on a note holding tasks takes
-//! the status they imply ([`NotesService::fill_header_status`], `fillHeaderStatus`).
+//! the status they imply ([`NotesService::fill_header_status`], `fillHeaderStatus`). After a task
+//! write, each note it reached takes the header status core set in its record
+//! (`task_status`, `syncHeaderStatusForTask`).
 //!
 //! Not here: the journal page's own event for a day (Step 13m) and the lock check (Step 14).
 
