@@ -457,6 +457,8 @@ mod notes_outside_after_reopen;
 mod notes_outside_aliases;
 #[path = "notes_outside_tags.rs"]
 mod notes_outside_tags;
+#[path = "notes_outside_tasks.rs"]
+mod notes_outside_tasks;
 #[path = "notes_plain_checklists.rs"]
 mod notes_plain_checklists;
 #[path = "notes_properties.rs"]
