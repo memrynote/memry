@@ -251,88 +251,187 @@ type IdEvent = {
   listen: (handler: (event: { payload: { id: string } }) => void) => Promise<() => void>
 }
 
+/** Calls one subscriber; a subscriber that throws is logged and does not stop the others. */
+function notify(call: () => void): void {
+  try {
+    call()
+  } catch (error) {
+    tasksServiceLogger.error('a task or project event subscriber failed', error)
+  }
+}
+
+/** One record-kind event: `subscribe` takes Electron's payload, `watch` only hears of it. */
+type RecordEvent<P> = {
+  subscribe: (callback: (payload: P) => void) => () => void
+  watch: (callback: () => void) => () => void
+}
+
 /**
- * `callback` with Electron's payload for each event: the Rust events carry the id, and the
- * record is read back by it. A record gone by then is not delivered, as nothing is left to show.
+ * The events of one record kind with Electron's payloads: the Rust events carry the id, and the
+ * record is read back by it. Each event has one listener for the page, so an event costs one
+ * read however many subscribers it has, and none when every subscriber only watches. A watcher
+ * is called at once and never waits on the read. A subscriber gets the record only when the
+ * read finds it and no later state of the record has been delivered or deleted since: reads of
+ * one id are numbered across every event of the kind, and a read issued before the last one
+ * delivered, or before the record's delete, would show a stale or deleted record.
  */
-function subscribeReadBack<R, P>(
-  event: IdEvent,
-  read: (id: string) => Promise<R | null>,
-  payload: (id: string, record: R) => P,
-  callback: (payload: P) => void
-): () => void {
-  let active = true
-  const deliver = async (id: string): Promise<void> => {
+function recordEvents<R>(read: (id: string) => Promise<R | null>, deleted: () => IdEvent) {
+  let issued = 0
+  /** Per id with reads in flight: their count, and the number a read must exceed to deliver. */
+  const reads = new Map<string, { inFlight: number; floor: number }>()
+  let listening = 0
+  let stopDeleted: (() => void) | undefined
+  const retain = (): void => {
+    if (listening++ > 0) return
+    stopDeleted = subscribeToEvent(deleted(), ({ id }) => {
+      const state = reads.get(id)
+      if (state) state.floor = ++issued
+    })
+  }
+  const release = (): void => {
+    if (--listening > 0) return
+    stopDeleted?.()
+    reads.clear()
+  }
+  /** The record of `id` if no later state of it was delivered or deleted while it was read. */
+  const readLatest = async (id: string): Promise<R | null> => {
+    const sequence = ++issued
+    const state = reads.get(id) ?? { inFlight: 0, floor: 0 }
+    reads.set(id, state)
+    state.inFlight += 1
+    let record: R | null = null
     try {
-      const record = await read(id)
-      if (active && record) callback(payload(id, record))
+      record = await read(id)
     } catch (error) {
       tasksServiceLogger.warn('could not read back the record of an event', error)
     }
+    if (reads.get(id) !== state) return null
+    state.inFlight -= 1
+    if (state.inFlight === 0) reads.delete(id)
+    if (!record || sequence <= state.floor) return null
+    state.floor = sequence
+    return record
   }
-  const unsubscribe = subscribeToEvent(event, ({ id }) => void deliver(id))
-  return () => {
-    active = false
-    unsubscribe()
+
+  return <P>(event: () => IdEvent, payload: (id: string, record: R) => P): RecordEvent<P> => {
+    const readers = new Set<(payload: P) => void>()
+    const watchers = new Set<() => void>()
+    let stop: (() => void) | undefined
+
+    const deliver = async (id: string): Promise<void> => {
+      for (const watcher of watchers) notify(watcher)
+      if (readers.size === 0) return
+      const record = await readLatest(id)
+      if (!record) return
+      const delivered = payload(id, record)
+      for (const reader of readers) notify(() => reader(delivered))
+    }
+
+    const join = <T>(set: Set<T>, entry: T): (() => void) => {
+      if (readers.size + watchers.size === 0) {
+        retain()
+        stop = subscribeToEvent(event(), ({ id }) => void deliver(id))
+      }
+      set.add(entry)
+      let subscribed = true
+      return () => {
+        if (!subscribed) return
+        subscribed = false
+        set.delete(entry)
+        if (readers.size + watchers.size > 0) return
+        stop?.()
+        release()
+      }
+    }
+
+    return {
+      subscribe: (callback) => join(readers, (delivered: P) => callback(delivered)),
+      watch: (callback) => join(watchers, () => callback())
+    }
   }
 }
 
-const readTask = (id: string): Promise<Task | null> => ported.get(id)
-const readProject = (id: string): Promise<Project | null> => ported.getProject(id)
+const taskEvent = recordEvents(
+  (id) => ported.get(id),
+  () => events.taskDeletedEvent
+)
+const projectEvent = recordEvents(
+  (id) => ported.getProject(id),
+  () => events.projectDeletedEvent
+)
 
-/** `changes` is empty: the Rust event names the task, and `task` holds every new value. */
-export function onTaskCreated(callback: (event: TaskCreatedEvent) => void): () => void {
-  return subscribeReadBack(events.taskCreatedEvent, readTask, (_id, task) => ({ task }), callback)
-}
-
-export function onTaskUpdated(callback: (event: TaskUpdatedEvent) => void): () => void {
-  return subscribeReadBack(
-    events.taskUpdatedEvent,
-    readTask,
-    (id, task) => ({ id, task, changes: {} }),
-    callback
+const taskEvents = {
+  created: taskEvent(
+    () => events.taskCreatedEvent,
+    (_id, task): TaskCreatedEvent => ({ task })
+  ),
+  /** `changes` is empty: the Rust event names the task, and `task` holds every new value. */
+  updated: taskEvent(
+    () => events.taskUpdatedEvent,
+    (id, task): TaskUpdatedEvent => ({ id, task, changes: {} })
+  ),
+  completed: taskEvent(
+    () => events.taskCompletedEvent,
+    (id, task): TaskCompletedEvent => ({ id, task })
+  ),
+  moved: taskEvent(
+    () => events.taskMovedEvent,
+    (id, task): TaskMovedEvent => ({ id, task })
   )
 }
+const projectEvents = {
+  created: projectEvent(
+    () => events.projectCreatedEvent,
+    (_id, project): ProjectCreatedEvent => ({ project })
+  ),
+  updated: projectEvent(
+    () => events.projectUpdatedEvent,
+    (id, project): ProjectUpdatedEvent => ({ id, project })
+  )
+}
+
+export const onTaskCreated = taskEvents.created.subscribe
+export const onTaskUpdated = taskEvents.updated.subscribe
+export const onTaskCompleted = taskEvents.completed.subscribe
+export const onTaskMoved = taskEvents.moved.subscribe
+export const onProjectCreated = projectEvents.created.subscribe
+export const onProjectUpdated = projectEvents.updated.subscribe
 
 export function onTaskDeleted(callback: (event: TaskDeletedEvent) => void): () => void {
   return subscribeToEvent(events.taskDeletedEvent, ({ id }) => callback({ id }))
-}
-
-export function onTaskCompleted(callback: (event: TaskCompletedEvent) => void): () => void {
-  return subscribeReadBack(
-    events.taskCompletedEvent,
-    readTask,
-    (id, task) => ({ id, task }),
-    callback
-  )
-}
-
-export function onTaskMoved(callback: (event: TaskMovedEvent) => void): () => void {
-  return subscribeReadBack(events.taskMovedEvent, readTask, (id, task) => ({ id, task }), callback)
 }
 
 export function onTaskActivityCreated(callback: (event: { taskId: string }) => void): () => void {
   return subscribeToEvent(events.taskActivityCreatedEvent, ({ taskId }) => callback({ taskId }))
 }
 
-export function onProjectCreated(callback: (event: ProjectCreatedEvent) => void): () => void {
-  return subscribeReadBack(
-    events.projectCreatedEvent,
-    readProject,
-    (_id, project) => ({ project }),
-    callback
-  )
-}
-
-export function onProjectUpdated(callback: (event: ProjectUpdatedEvent) => void): () => void {
-  return subscribeReadBack(
-    events.projectUpdatedEvent,
-    readProject,
-    (id, project) => ({ id, project }),
-    callback
-  )
-}
-
 export function onProjectDeleted(callback: (event: ProjectDeletedEvent) => void): () => void {
   return subscribeToEvent(events.projectDeletedEvent, ({ id }) => callback({ id }))
+}
+
+export type TaskChange = keyof typeof taskEvents | 'deleted'
+export type ProjectChange = keyof typeof projectEvents | 'deleted'
+
+/**
+ * `callback` on each of `changes`, for a subscriber that rereads what it shows: it reads no
+ * payload, so it never waits on a read-back and hears of an event whose record is gone.
+ */
+export function onTaskChange(changes: readonly TaskChange[], callback: () => void): () => void {
+  const stops = changes.map((change) =>
+    change === 'deleted' ? onTaskDeleted(() => callback()) : taskEvents[change].watch(callback)
+  )
+  return () => stops.forEach((stop) => stop())
+}
+
+/** `onTaskChange` for projects. */
+export function onProjectChange(
+  changes: readonly ProjectChange[],
+  callback: () => void
+): () => void {
+  const stops = changes.map((change) =>
+    change === 'deleted'
+      ? onProjectDeleted(() => callback())
+      : projectEvents[change].watch(callback)
+  )
+  return () => stops.forEach((stop) => stop())
 }
