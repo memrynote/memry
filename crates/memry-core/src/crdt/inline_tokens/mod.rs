@@ -180,6 +180,19 @@ pub(crate) fn split(text: &str) -> Option<Vec<Piece<'_>>> {
     Some(pieces)
 }
 
+/// Every `((date:…))` token of `text` whose payload makes a date mention, in
+/// text order: desktop's `matchAll(DATE_MENTION_TOKEN_REGEX)` over raw markdown.
+/// An undecided payload is left out, as a refused one is.
+pub(crate) fn date_mentions(text: &str) -> impl Iterator<Item = DateMention> + '_ {
+    matches(text)
+        .into_iter()
+        .filter(|found| found.date)
+        .filter_map(|found| match date::fate(found.payload) {
+            Fate::Node(InlineToken::Date(date)) => Some(date),
+            _ => None,
+        })
+}
+
 /// Whether `text` holds a token this port cannot decide.
 pub(crate) fn holds_undecided(text: &str) -> bool {
     matches(text)
