@@ -570,7 +570,9 @@ export const commands = {
 	 *  to another parent, its notes with it (`notes::folder_move`). A journal setting that follows
 	 *  the folder is heard by every window as [`VaultConfigChangedEvent`], as Electron's
 	 *  `followJournalFolder` broadcasts it, and so is one that followed a journal folder moved
-	 *  outside the app first ([`announce_followed`]).
+	 *  outside the app first ([`announce_followed`]). Folder shortcuts that followed the folder are
+	 *  announced as a `keyboard` settings write, as Electron's `followFolderRenameInShortcuts`
+	 *  broadcasts it.
 	 */
 	notesRenameFolder: (oldPath: string, newPath: string) => __TAURI_INVOKE<null>("notes_rename_folder", { oldPath, newPath }),
 	/**  `notes:reveal-folder-in-finder`: the folder itself, selected in its parent. */

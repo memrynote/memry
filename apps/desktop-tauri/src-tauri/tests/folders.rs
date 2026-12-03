@@ -2,7 +2,8 @@
 //! vault tier (#3530 13h-1b, 13h-2): the argument names the generated bindings send, a created
 //! folder, its settings and its rename read back, and a refusal reaching the renderer by its
 //! code. A pulled folder (#3906) reaches the vault and goes out as `FolderConfigUpdatedEvent`, and
-//! a journal setting that follows a folder move as `VaultConfigChangedEvent` (#3530 13m-7b-2).
+//! a journal setting that follows a folder move as `VaultConfigChangedEvent` (#3530 13m-7b-2),
+//! and folder shortcuts that follow it as a `keyboard` `SettingsChangedEvent`.
 
 use std::collections::HashMap;
 use std::fs;
@@ -20,7 +21,9 @@ use memry_desktop::notes::service::NotesService;
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, Session};
 use memry_desktop::vault::consumer::{Applied, VaultTier};
-use memry_tauri::events::{FolderConfigUpdatedEvent, VaultConfigChangedEvent};
+use memry_tauri::events::{
+    FolderConfigUpdatedEvent, SettingsChangedEvent, VaultConfigChangedEvent,
+};
 use memry_tauri::shell::folder_sync;
 use serde_json::{Value, json};
 use tauri::ipc::{CallbackFn, InvokeBody, InvokeResponseBody};
@@ -67,6 +70,7 @@ struct Fixture {
     vault: PathBuf,
     webview: WebviewWindow<MockRuntime>,
     app: AppHandle<MockRuntime>,
+    store: Arc<dyn SecureStore>,
 }
 
 /// An empty vault, opened with its first walk done, and a webview whose IPC routes the folder
@@ -113,7 +117,7 @@ fn opened() -> Fixture {
         .build(mock_context(noop_assets()))
         .unwrap();
     app.manage(session);
-    app.manage(NotesService::new(tier, store));
+    app.manage(NotesService::new(tier, store.clone()));
     app.manage(Arc::new(LocaleService::new("en")));
     let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
         .build()
@@ -125,6 +129,7 @@ fn opened() -> Fixture {
         vault,
         webview,
         app: handle,
+        store,
     }
 }
 
@@ -226,6 +231,49 @@ fn a_folder_holding_the_journal_sends_the_setting_that_followed_it() {
     let heard = heard.lock().unwrap();
     assert_eq!(heard.len(), 1, "{heard:?}");
     assert_eq!(heard[0]["journalFolder"], "Private/journal");
+}
+
+/// A folder shortcut follows its folder's move, which every window hears as a `keyboard`
+/// settings write (Electron's `followFolderRenameInShortcuts`, `settings-handlers.ts:1444-1456`).
+#[test]
+fn a_folder_move_sends_the_folder_shortcuts_that_followed_it() {
+    let f = opened();
+    f.invoke("notes_create_folder", json!({ "path": "Work/Plans" }))
+        .unwrap();
+    let settings = || {
+        let open = f.app.state::<Session>().current().unwrap();
+        open.vault.app_settings(f.store.clone()).unwrap()
+    };
+    let binding = json!({ "key": "1", "modifiers": { "meta": true } });
+    let shortcuts = json!([{ "folder": "Work/Plans", "binding": binding }]);
+    let Value::Object(patch) = json!({ "folderNoteShortcuts": shortcuts }) else {
+        unreachable!()
+    };
+    settings().set_group("keyboard", patch).unwrap();
+    let heard: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let sink = heard.clone();
+    f.webview
+        .listen_any(SettingsChangedEvent::NAME, move |event| {
+            sink.lock()
+                .unwrap()
+                .push(serde_json::from_str(event.payload()).unwrap());
+        });
+
+    let renamed = f.invoke(
+        "notes_rename_folder",
+        json!({ "oldPath": "Work", "newPath": "Projects" }),
+    );
+
+    assert_eq!(renamed, Ok(Value::Null));
+    assert_eq!(
+        *heard.lock().unwrap(),
+        [json!({ "key": "keyboard", "fields": ["folderNoteShortcuts"] })]
+    );
+    let stored = settings().get_group("keyboard").unwrap().value;
+    assert_eq!(
+        stored["folderNoteShortcuts"],
+        json!([{ "folder": "Projects/Plans", "binding": binding }])
+    );
 }
 
 /// Settings that cannot be read refuse every folder move and delete, and a day create, each in
