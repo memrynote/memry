@@ -81,6 +81,12 @@ A filter bar above the table accepts:
 
 Active filters show as chips you can dismiss.
 
+A condition that compares a property with an empty value means "is empty" or
+"is not empty". `Status == ""` matches a note whose `Status` is blank, holds
+only spaces, is an empty list, or is missing from the note entirely.
+`Status != ""` matches every other note. `0` and an unchecked checkbox count as
+values, not as empty.
+
 ### Tag values suggest themselves
 
 A `Tags contains` (or `does not contain`) condition does not make you remember how a tag is
