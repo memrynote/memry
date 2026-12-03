@@ -25,7 +25,7 @@ use crate::domain::note_status;
 use crate::domain::note_tasks;
 use crate::domain::task_activity::{self, FieldChange};
 use crate::domain::task_records;
-use crate::domain::tasks::{self, NewTask, SubtaskDisposal, TaskDetails, TaskWrite};
+use crate::domain::tasks::{self, SubtaskDisposal, TaskWrite};
 use crate::storage::repositories::instants;
 use crate::sync::versioned;
 
@@ -272,43 +272,12 @@ impl Tasks {
 impl Tasks {
     /// Creates a task; `created[0]` of the answer is its id.
     pub fn create(&self, input: NewTaskInput) -> Result<TaskChange, StorageError> {
-        self.write(move |conn, device, now| {
-            let id = tasks::new_task_id();
-            let repeat = input
-                .repeat
-                .as_ref()
-                .map(|rule| rule.to_wire(None, &now_iso(now)));
-            let task = NewTask {
-                id: &id,
-                title: &input.title,
-                project_id: &input.project_id,
-                due_date: input.due_date.as_deref(),
-                due_time: input.due_time.as_deref(),
-                priority: input.priority,
-                repeat_config: repeat.as_ref(),
-                tags: &input.tags,
-            };
-            let details = TaskDetails {
-                description: input.description.as_deref(),
-                status_id: input.status_id.as_deref(),
-                parent_id: input.parent_id.as_deref(),
-                start_date: input.start_date.as_deref(),
-                repeat_from: input.repeat_from.as_deref(),
-                linked_note_ids: &input.linked_note_ids,
-                linked_canvas_ids: &input.linked_canvas_ids,
-                source_note_id: input.source_note_id.as_deref(),
-                position: input.position,
-                ..TaskDetails::default()
-            };
-            tasks::create_detailed(conn, &task, &details, device, now)?.acknowledge();
-            Ok(TaskWrite {
-                created: vec![id],
-                ..TaskWrite::default()
-            })
-        })
+        bounds::new_task(&input)?;
+        self.create_unchecked(input)
     }
 
     pub fn set_title(&self, id: String, title: String) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.title = Some(title.clone()))?;
         self.fields(id, vec![("title", json!(title))])
     }
 
@@ -317,11 +286,13 @@ impl Tasks {
         id: String,
         description: Option<String>,
     ) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.description = bounds::nullable(&description))?;
         self.fields(id, vec![("description", text(description))])
     }
 
     /// 0 none .. 4 urgent.
     pub fn set_priority(&self, id: String, priority: i64) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.priority = Some(priority))?;
         self.fields(id, vec![("priority", json!(priority))])
     }
 
@@ -333,6 +304,10 @@ impl Tasks {
         time: Option<String>,
     ) -> Result<TaskChange, StorageError> {
         let time = if date.is_none() { None } else { time };
+        bounds::check(|patch| {
+            patch.due_date = bounds::nullable(&date);
+            patch.due_time = bounds::nullable(&time);
+        })?;
         self.fields(id, vec![("dueDate", text(date)), ("dueTime", text(time))])
     }
 
@@ -341,6 +316,7 @@ impl Tasks {
         id: String,
         date: Option<String>,
     ) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.start_date = bounds::nullable(&date))?;
         self.fields(id, vec![("startDate", text(date))])
     }
 
@@ -373,6 +349,7 @@ impl Tasks {
     }
 
     pub fn set_tags(&self, id: String, tags: Vec<String>) -> Result<TaskChange, StorageError> {
+        bounds::check(|patch| patch.tags = Some(tags.clone()))?;
         self.fields(id, vec![("tags", json!(tags))])
     }
 
@@ -585,6 +562,9 @@ impl Tasks {
         self.write(move |conn, device, now| tasks::bulk_unarchive(conn, &ids, device, now))
     }
 }
+
+#[path = "tasks_write_bounds.rs"]
+mod bounds;
 
 #[cfg(test)]
 #[path = "tasks_write_tests.rs"]

@@ -73,6 +73,8 @@ mod api_task_store;
 mod api_task_tree;
 #[path = "api_tasks.rs"]
 mod api_tasks;
+#[path = "api_tasks_bounds.rs"]
+mod api_tasks_bounds;
 #[path = "api_typed_checklist.rs"]
 mod api_typed_checklist;
 #[path = "api_vault_reads.rs"]
