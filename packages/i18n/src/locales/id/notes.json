@@ -983,6 +983,7 @@
     "zoomOut": "Perkecil",
     "resize": "Seret untuk mengubah ukuran sampul",
     "credit": "Foto oleh {name} di Unsplash",
+    "creditOtherSource": "Foto oleh {name}",
     "focusFailed": "Tidak dapat menyimpan posisi sampul",
     "picker": {
       "title": "Sampul catatan",

@@ -983,6 +983,7 @@
     "zoomOut": "Micșorează",
     "resize": "Trage pentru a redimensiona coperta",
     "credit": "Fotografie de {name} pe Unsplash",
+    "creditOtherSource": "Fotografie de {name}",
     "focusFailed": "Nu s-a putut salva poziția copertei",
     "picker": {
       "title": "Coperta notiței",
