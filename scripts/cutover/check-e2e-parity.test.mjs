@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { run } from './check-e2e-parity.mjs'
 
 const PARITY = 'apps/desktop-tauri/e2e/PARITY.md'
@@ -81,17 +82,51 @@ test('--strict fails on every pending row', () => {
   assert.doesNotMatch(strict.errors, /a: /)
 })
 
-test('a pending row fails once its port lands, and --write keeps the other hand-written cells', () => {
+test('a pending row whose port landed passes as info; --strict fails and --write fills it', () => {
   const root = fixture()
   check(root, '--write')
   assert.equal(edit(root, 'c', 'pending | waits on a hook').code, 0)
   tauri(root, 'specs/tasks/b.e2e.ts')
 
-  assert.match(check(root).errors, /b: row says pending, but specs\/tasks\/b\.e2e\.ts exists/)
+  const logs = []
+  const errors = []
+  const code = run([], root, { log: (m) => logs.push(m), error: (m) => errors.push(m) })
+  assert.deepEqual({ code, errors }, { code: 0, errors: [] })
+  assert.match(logs.join('\n'), /b: row says pending, but specs\/tasks\/b\.e2e\.ts exists/)
+
+  const strict = check(root, '--strict')
+  assert.equal(strict.code, 1)
+  assert.match(strict.errors, /b: row says pending, but specs\/tasks\/b\.e2e\.ts exists/)
   check(root, '--write')
   assert.deepEqual(row(root, 'b'), ['`b`', '`specs/tasks/b.e2e.ts`', ''])
   assert.deepEqual(row(root, 'c'), ['`c`', 'pending', 'waits on a hook'])
   assert.deepEqual(check(root), { code: 0, errors: '' })
+})
+
+// Port PRs land in parallel, each running --write from the same base: each must change only its
+// own row, so that two of them merge without a conflict.
+test('two independent --write fills touch disjoint lines', () => {
+  const root = fixture()
+  electron(root, 'd')
+  check(root, '--write')
+  const base = parity(root)
+  const filled = (path) => {
+    writeFileSync(join(root, PARITY), base)
+    tauri(root, path)
+    assert.equal(check(root, '--write').code, 0)
+    rmSync(join(root, 'apps/desktop-tauri/e2e', path))
+    return parity(root).split('\n')
+  }
+  const lines = base.split('\n')
+  const changed = (after) => {
+    assert.equal(after.length, lines.length)
+    return after.flatMap((line, i) => (line === lines[i] ? [] : [i]))
+  }
+  const b = changed(filled('specs/tasks/b.e2e.ts'))
+  const d = changed(filled('specs/a-much-longer-folder-than-any-other/nested/d.e2e.ts'))
+  assert.equal(b.length, 1)
+  assert.equal(d.length, 1)
+  assert.notEqual(b[0], d[0])
 })
 
 test('dropped takes only a reason from the fixed list, and the CRDT store reason only its specs', () => {
@@ -170,4 +205,15 @@ test('a hand edit that --write would format differently fails the check', () => 
   check(root, '--write')
   writeFileSync(join(root, PARITY), parity(root).replace('| `b`', '|`b`'))
   assert.match(check(root).errors, /PARITY\.md is not what --write produces/)
+})
+
+// An Electron-spec-only change can make the ledger stale, so it must start the workflow that
+// checks it, on a PR, in the merge queue (both filter by the plan job's include regex) and on push.
+test('a change to an Electron spec starts Desktop Tauri CI', () => {
+  const ci = readFileSync(
+    fileURLToPath(new URL('../../.github/workflows/desktop-tauri-ci.yml', import.meta.url)),
+    'utf8'
+  )
+  assert.match('apps/desktop/tests/e2e/inbox.e2e.ts', new RegExp(ci.match(/include: '([^']+)'/)[1]))
+  assert.ok(ci.includes("- 'apps/desktop/tests/e2e/**'"))
 })

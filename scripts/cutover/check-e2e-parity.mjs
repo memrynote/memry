@@ -2,12 +2,14 @@
 // Electron spec under apps/desktop/tests/e2e, keyed by its stem (the file name without .e2e.ts).
 // The Tauri column holds the port's path under apps/desktop-tauri/e2e, `pending`, or `dropped`.
 //
-// No arguments: fails on an Electron spec without a row, a row for a spec that no longer exists, a
-// `pending` row whose same-stem port now exists, a path that does not exist, a port under another
-// stem without a reason, and a `dropped` row without a reason from DROP_REASONS.
-// --write: rewrites PARITY.md. Same-stem ports fill in, new Electron specs get a `pending` row,
-// removed ones lose theirs. Hand-written cells (a pending note, a renamed port, a drop) are kept.
-// --strict (Step 43, before the Electron suite is deleted): also fails on every `pending` row.
+// No arguments (CI): fails on an Electron spec without a row, a row for a spec that no longer
+// exists, a path that does not exist, a port under another stem without a reason, and a `dropped`
+// row without a reason from DROP_REASONS. A `pending` row whose same-stem port now exists is
+// reported, not failed: open port PRs land without editing this file.
+// --write: rewrites PARITY.md, one fixed-format line per row, so a fill changes only its own line.
+// Same-stem ports fill in, new Electron specs get a `pending` row, removed ones lose theirs. Hand-written cells (a pending note, a renamed port, a drop) are kept.
+// --strict (Step 43, before the Electron suite is deleted): also fails on every `pending` row,
+// and on a `pending` row whose port exists.
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -91,10 +93,12 @@ function parseParity(text) {
 }
 
 // Compares the rows with the specs on disk. `fixable` lists what --write repairs; `errors` lists
-// what needs a hand edit. `rows` is the table --write writes, in Electron stem order.
-function reconcile({ electron, tauri }, parsed, exists, { strict = false } = {}) {
+// what needs a hand edit. `rows` is the table --write writes, in Electron stem order. With `fill`
+// off, a `pending` row whose port exists stays pending in `rows` and is listed in `info`.
+function reconcile({ electron, tauri }, parsed, exists, { strict = false, fill = true } = {}) {
   const errors = [...parsed.errors]
   const fixable = []
+  const info = []
   const seen = new Set()
   const rows = []
   for (const stem of electron) {
@@ -112,7 +116,9 @@ function reconcile({ electron, tauri }, parsed, exists, { strict = false } = {})
     }
     rows.push({ stem, ...row })
     if (row.tauri === PENDING) {
-      if (port) {
+      if (port && !fill) {
+        info.push(`${stem}: row says pending, but ${port} exists`)
+      } else if (port) {
         fixable.push(`${stem}: row says pending, but ${port} exists`)
         rows[rows.length - 1] = { stem, tauri: port, reason: '' }
       } else if (strict) {
@@ -141,17 +147,12 @@ function reconcile({ electron, tauri }, parsed, exists, { strict = false } = {})
   }
   for (const stem of parsed.rows.keys())
     if (!seen.has(stem)) fixable.push(`${stem}: no Electron spec ${ELECTRON_DIR}/${stem}${SUFFIX}`)
-  return { rows, errors, fixable }
+  return { rows, errors, fixable, info }
 }
 
 const cell = (tauri) => (tauri === PENDING || tauri === DROPPED ? tauri : `\`${tauri}\``)
 
 function renderParity(rows) {
-  const count = (test) => rows.filter(test).length
-  const same = count((row) => row.tauri.startsWith('specs/') && stemOf(row.tauri) === row.stem)
-  const renamed = count((row) => row.tauri.startsWith('specs/')) - same
-  const dropped = count((row) => row.tauri === DROPPED)
-  const pending = count((row) => row.tauri === PENDING)
   return [
     '# Electron e2e parity',
     '',
@@ -163,7 +164,9 @@ function renderParity(rows) {
     '`--write` regenerates it: a port with the same stem fills in, a new Electron spec gets a',
     '`pending` row, and a removed one loses its row. Edit the Tauri spec and Reason cells by hand',
     'for a pending note, a port under another stem (its path plus what it covers), or a drop.',
-    '`--write` keeps those cells. `--strict` (Step 43) also fails on every `pending` row.',
+    '`--write` keeps those cells. Without a flag, a `pending` row whose port exists is reported',
+    'and passes, so a port PR need not edit this file. `--strict` (Step 43) also fails on every',
+    '`pending` row.',
     '',
     'A `dropped` row names one of these reasons first:',
     '',
@@ -172,20 +175,21 @@ function renderParity(rows) {
         `- \`${key}\`: ${text}${stems ? ` (${stems.map((stem) => `\`${stem}\``).join(', ')})` : ''}.`
     ),
     '',
-    `${rows.length} Electron specs: ${same} ported under the same stem, ${renamed} under another stem, ${dropped} dropped, ${pending} pending.`,
-    '',
     ...table(rows.map((row) => [`\`${row.stem}\``, cell(row.tauri), row.reason])),
     ''
   ].join('\n')
 }
 
-// Pads every column to its widest cell, as oxfmt formats a markdown table, so that --write
-// output passes `pnpm format:check` unchanged.
+// One unpadded line per row: a padded table re-pads every row when one path grows the column, and
+// parallel port PRs would then conflict. The prettier-ignore comment keeps oxfmt from padding it.
+const line = (cells) => `|${cells.map((text) => (text ? ` ${text} ` : ' ')).join('|')}|`
 function table(body) {
-  const header = ['Electron spec', 'Tauri spec', 'Reason']
-  const widths = header.map((_, i) => Math.max(3, ...[header, ...body].map((row) => row[i].length)))
-  const line = (cells) => `| ${cells.map((text, i) => text.padEnd(widths[i])).join(' | ')} |`
-  return [line(header), line(widths.map((width) => '-'.repeat(width))), ...body.map(line)]
+  return [
+    '<!-- prettier-ignore -->',
+    line(['Electron spec', 'Tauri spec', 'Reason']),
+    line(['---', '---', '---']),
+    ...body.map(line)
+  ]
 }
 
 // Runs the check (or --write) on the repo at `root`. Returns the exit code.
@@ -193,11 +197,12 @@ export function run(args, root = REPO, log = console) {
   const write = args.includes('--write')
   const path = join(root, PARITY)
   const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
+  const strict = args.includes('--strict')
   const result = reconcile(
     readSpecs(root),
     parseParity(text),
     (spec) => existsSync(join(root, TAURI_DIR, spec)),
-    { strict: args.includes('--strict') }
+    { strict, fill: write || strict }
   )
   const rendered = renderParity(result.rows)
   if (write) {
@@ -208,6 +213,7 @@ export function run(args, root = REPO, log = console) {
     if (result.fixable.length === 0 && result.errors.length === 0 && rendered !== text)
       log.error(`e2e parity: ${PARITY} is not what --write produces (run --write)`)
   }
+  for (const message of result.info) log.log(`e2e parity: ${message} (--write fills it)`)
   for (const message of result.errors) log.error(`e2e parity: ${message}`)
   const failed = result.errors.length > 0 || (!write && rendered !== text)
   if (!failed) log.log(`e2e parity: ${result.rows.length} Electron specs, ${PARITY} OK`)
