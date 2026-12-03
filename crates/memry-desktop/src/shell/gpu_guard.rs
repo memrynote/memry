@@ -50,18 +50,19 @@ pub fn should_record_gpu_crash(exit: GpuExit) -> bool {
     )
 }
 
-/// How long after the 10 s reveal fallback a first paint still clears the GPU. A cold WebView2 or
-/// WebKit start on a slow or busy machine can take far longer than 10 s
-/// (`apps/desktop-tauri/scripts/smoke-launch.mjs`), and recording it would run every later launch
-/// of this version in software.
+/// How long after the 10 s reveal fallback a first paint still clears the marker the fallback
+/// wrote. A cold WebView2 or WebKit start on a slow or busy machine can take far longer than 10 s
+/// (`apps/desktop-tauri/scripts/smoke-launch.mjs`), and keeping the marker would run every later
+/// launch of this version in software.
 pub const REVEAL_FALLBACK_GRACE: Duration = Duration::from_secs(20);
 
-/// Whether a window revealed by the fallback counts as a GPU fault once
-/// [`REVEAL_FALLBACK_GRACE`] has passed: only while the page has still not painted a frame.
-pub fn reveal_fallback_is_gpu_fault(marks: &[(LaunchPhase, u64)]) -> bool {
-    !marks
-        .iter()
-        .any(|(phase, _)| *phase == LaunchPhase::WindowReadyToShow)
+/// Whether the marker the reveal fallback wrote stays: while the page has not painted a frame,
+/// and always once a real GPU process failure was recorded, even if the page paints after it.
+pub fn keep_fallback_marker(marks: &[(LaunchPhase, u64)], real_exit: bool) -> bool {
+    real_exit
+        || !marks
+            .iter()
+            .any(|(phase, _)| *phase == LaunchPhase::WindowReadyToShow)
 }
 
 /// WebView2's default browser arguments, which passing any arguments replaces
@@ -94,6 +95,14 @@ pub fn record(dir: &Path, version: &str) -> io::Result<()> {
     fs::write(marker_path(dir), text)
 }
 
+/// Deletes the marker; a missing one is already clear.
+pub fn clear(dir: &Path) -> io::Result<()> {
+    match fs::remove_file(marker_path(dir)) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
 /// Decides this launch: true when hardware acceleration must be off. A marker of another version
 /// is deleted, so the new build tries hardware acceleration again.
 pub fn decide(dir: &Path, current_version: &str) -> io::Result<bool> {
@@ -103,11 +112,7 @@ pub fn decide(dir: &Path, current_version: &str) -> io::Result<bool> {
     if should_disable_hw_accel(Some(&marker), current_version) {
         return Ok(true);
     }
-    match fs::remove_file(marker_path(dir)) {
-        Ok(()) => Ok(false),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
+    clear(dir).map(|()| false)
 }
 
 #[cfg(test)]
@@ -175,18 +180,31 @@ mod tests {
     }
 
     #[test]
-    fn a_late_first_paint_after_the_reveal_fallback_is_not_a_gpu_fault() {
+    fn a_late_first_paint_clears_the_fallback_marker_unless_the_gpu_process_failed() {
         let slow_start = [
             (LaunchPhase::WindowCreated, 400),
             (LaunchPhase::WindowShown, 10_400),
             (LaunchPhase::WindowReadyToShow, 11_200),
         ];
-        assert!(!reveal_fallback_is_gpu_fault(&slow_start));
         let never_painted = [
             (LaunchPhase::WindowCreated, 400),
             (LaunchPhase::WindowShown, 10_400),
         ];
-        assert!(reveal_fallback_is_gpu_fault(&never_painted));
+        assert!(!keep_fallback_marker(&slow_start, false));
+        assert!(keep_fallback_marker(&never_painted, false));
+        // A GPU process that failed and restarted before the late paint stays recorded.
+        assert!(keep_fallback_marker(&slow_start, true));
+        assert!(keep_fallback_marker(&never_painted, true));
+    }
+
+    #[test]
+    fn clearing_removes_the_marker_and_a_missing_one_is_fine() {
+        let dir = tempfile::tempdir().expect("tmp");
+        clear(dir.path()).expect("clear missing");
+        record(dir.path(), "1.0.0").expect("record");
+        clear(dir.path()).expect("clear");
+        assert!(read(dir.path()).is_none());
+        assert!(!decide(dir.path(), "1.0.0").expect("decide"));
     }
 
     #[test]

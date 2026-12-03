@@ -5,6 +5,8 @@
 //! equivalent and is dropped.
 
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
 
 use memry_desktop::launch_timeline;
 use memry_desktop::paths::AppPaths;
@@ -20,6 +22,30 @@ pub struct GpuGuard {
     pub disabled: bool,
     data_dir: PathBuf,
     version: String,
+    /// Whether a real GPU process failure was recorded. Every marker write and clear holds it, so
+    /// clearing the reveal fallback's marker after a late paint never erases that record.
+    real_exit: Mutex<bool>,
+}
+
+impl GpuGuard {
+    fn real_exit(&self) -> MutexGuard<'_, bool> {
+        self.real_exit
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn write_marker(&self) {
+        match gpu_guard::record(&self.data_dir, &self.version) {
+            Ok(()) => tracing::warn!(
+                scope = "GpuCrashGuard",
+                "recorded GPU crash; hardware acceleration will be disabled on next launch"
+            ),
+            Err(error) => tracing::warn!(
+                scope = "GpuCrashGuard",
+                "failed to write gpu-crash marker: {error}"
+            ),
+        }
+    }
 }
 
 /// A development run (`tauri dev`) never reads or writes the marker, as an unpackaged Electron
@@ -53,6 +79,7 @@ pub fn apply(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         disabled,
         data_dir,
         version,
+        real_exit: Mutex::new(false),
     });
     Ok(())
 }
@@ -103,37 +130,60 @@ pub fn record(app: &AppHandle<Wry>, exit: GpuExit) {
     let Some(guard) = app.try_state::<GpuGuard>() else {
         return;
     };
-    match gpu_guard::record(&guard.data_dir, &guard.version) {
-        Ok(()) => tracing::warn!(
-            scope = "GpuCrashGuard",
-            "recorded GPU crash; hardware acceleration will be disabled on next launch"
-        ),
-        Err(error) => tracing::warn!(
-            scope = "GpuCrashGuard",
-            "failed to write gpu-crash marker: {error}"
-        ),
-    }
+    let mut real_exit = guard.real_exit();
+    *real_exit = true;
+    guard.write_marker();
 }
 
-/// The window was revealed by the 10 s fallback, not by a first paint. A page that has still not
-/// painted [`gpu_guard::REVEAL_FALLBACK_GRACE`] later is what a GPU that never composites looks
-/// like on Windows and Linux; one that paints in the meantime was only a slow start.
+/// The window was revealed by the 10 s fallback, not by a first paint: on Windows and Linux that
+/// is what a GPU that never composites looks like. The marker is written at once, as Electron
+/// records a GPU fault the moment it sees it (`apps/desktop/src/main/gpu-crash-guard.ts:120-128`),
+/// so a quit, kill or crash right after keeps it. A page that paints within
+/// [`gpu_guard::REVEAL_FALLBACK_GRACE`] was only a slow start, and the marker is cleared again.
 pub fn record_reveal_fallback(app: &AppHandle<Wry>) {
-    if !cfg!(any(windows, target_os = "linux")) {
+    if !cfg!(any(windows, target_os = "linux")) || !packaged() {
         return;
+    }
+    let Some(guard) = app.try_state::<GpuGuard>() else {
+        return;
+    };
+    {
+        let _real_exit = guard.real_exit();
+        guard.write_marker();
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(gpu_guard::REVEAL_FALLBACK_GRACE).await;
-        if gpu_guard::reveal_fallback_is_gpu_fault(&launch_timeline::global().marks()) {
-            record(&app, GpuExit::Unexpected);
-        } else {
-            tracing::info!(
-                scope = "GpuCrashGuard",
-                "the first paint came after the reveal fallback; not recorded as a GPU crash"
-            );
+        let started = Instant::now();
+        while started.elapsed() < gpu_guard::REVEAL_FALLBACK_GRACE {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if !clear_after_late_paint(&app) {
+                return;
+            }
         }
     });
+}
+
+/// Clears the reveal fallback's marker once the page has painted, unless a real GPU process
+/// failure was recorded. Returns whether to keep watching.
+fn clear_after_late_paint(app: &AppHandle<Wry>) -> bool {
+    let Some(guard) = app.try_state::<GpuGuard>() else {
+        return false;
+    };
+    let real_exit = guard.real_exit();
+    if gpu_guard::keep_fallback_marker(&launch_timeline::global().marks(), *real_exit) {
+        return !*real_exit;
+    }
+    match gpu_guard::clear(&guard.data_dir) {
+        Ok(()) => tracing::info!(
+            scope = "GpuCrashGuard",
+            "the first paint came after the reveal fallback, a slow start; cleared the gpu-crash marker"
+        ),
+        Err(error) => tracing::warn!(
+            scope = "GpuCrashGuard",
+            "could not clear the gpu-crash marker after a late first paint: {error}"
+        ),
+    }
+    false
 }
 
 /// Subscribes to an app webview's process failures: every one is reported, a browser or
