@@ -105,10 +105,12 @@ pub(super) struct FeedClient<'a> {
 /// - an update at or below the held `crdt:<docId>` cursor, which is a replay
 ///   (§7.9).
 ///
-/// Each request is sent once, without the retry ladder. After the first `429`,
-/// 5xx or request with no answer, the page sends no further request: every
-/// entry still needing one owes its document instead, and the per-note pull
-/// works the debts off on a later pass (Electron `note-body-feed.ts:519-532`).
+/// Each request is sent once, without the retry ladder, and a page sends at
+/// most [`FETCHES_PER_PAGE`]. After the first `429`, 5xx, `401` the one auth
+/// refresh did not cure, or request with no answer, the page sends no further
+/// request. Every entry still needing one owes its document instead, and the
+/// per-note pull works the debts off on a later pass (Electron
+/// `note-body-feed.ts:471`, `:519-532`).
 pub(super) async fn fetch(
     client: &FeedClient<'_>,
     entries: Option<&[Json]>,
@@ -120,7 +122,10 @@ pub(super) async fn fetch(
         epochs: held.epochs.clone(),
         ..FetchedBodies::default()
     };
-    let mut stopped = false;
+    let mut fetches = PageFetches {
+        left: FETCHES_PER_PAGE,
+        stopped: false,
+    };
     for entry in entries.unwrap_or_default() {
         let Some(doc_id) = entry.get("noteId").and_then(Json::as_str) else {
             continue;
@@ -134,7 +139,7 @@ pub(super) async fn fetch(
                 match entry.get("sequenceNum").and_then(Json::as_i64) {
                     Some(sequence_num) if sequence_num <= at => continue,
                     Some(sequence_num) => {
-                        fetch_update(client, doc_id, sequence_num, entry, stopped).await
+                        fetch_update(client, doc_id, sequence_num, entry, &mut fetches).await
                     }
                     None => Fetched::Owed,
                 }
@@ -145,10 +150,10 @@ pub(super) async fn fetch(
                 {
                     continue;
                 }
-                if stopped {
-                    Fetched::Owed
-                } else {
+                if fetches.spend() {
                     fetch_snapshot(client, doc_id).await
+                } else {
+                    Fetched::Owed
                 }
             }
             _ => Fetched::Owed,
@@ -157,12 +162,34 @@ pub(super) async fn fetch(
             Fetched::Landed(landing) => fetched.landings.push(landing),
             Fetched::Owed => fetched.owed.push(doc_id.to_owned()),
             Fetched::Stopped => {
-                stopped = true;
+                fetches.stopped = true;
                 fetched.owed.push(doc_id.to_owned());
             }
         }
     }
     fetched
+}
+
+/// The ref GETs one page may send (Electron `NOTE_BODY_FETCHES_PER_PAGE`,
+/// `note-body-feed.ts:45`). Entries past it are owed.
+const FETCHES_PER_PAGE: usize = 16;
+
+/// A page's request budget: [`FETCHES_PER_PAGE`] GETs, and none after a
+/// failure that stops the page.
+struct PageFetches {
+    left: usize,
+    stopped: bool,
+}
+
+impl PageFetches {
+    /// Takes one GET from the budget, or answers that none may be sent.
+    fn spend(&mut self) -> bool {
+        if self.stopped || self.left == 0 {
+            return false;
+        }
+        self.left -= 1;
+        true
+    }
 }
 
 /// One entry's outcome.
@@ -171,15 +198,19 @@ enum Fetched {
     /// Anything that did not yield a parsed body, including a ref the server
     /// pruned (§7.17.2).
     Owed,
-    /// A `429`, a 5xx or no answer at all: owed, and the page sends no further
-    /// request.
+    /// A `429`, a 5xx, a `401` after the refresh, or no answer at all: owed,
+    /// and the page sends no further request.
     Stopped,
 }
 
 /// A request's failure, read for the answers that end the page's requests.
 fn failed_fetch(error: &ApiError) -> Fetched {
     match error {
-        ApiError::RateLimited { .. } | ApiError::Transport { .. } => Fetched::Stopped,
+        // `HttpClient::send` already refreshed once and replayed a 401 on a
+        // session request, as Electron's `withAuthRetry` does.
+        ApiError::RateLimited { .. }
+        | ApiError::Transport { .. }
+        | ApiError::Unauthorized { .. } => Fetched::Stopped,
         ApiError::Status { status, .. } if *status >= 500 => Fetched::Stopped,
         _ => Fetched::Owed,
     }
@@ -192,7 +223,7 @@ async fn fetch_update(
     doc_id: &str,
     sequence_num: i64,
     entry: &Json,
-    stopped: bool,
+    fetches: &mut PageFetches,
 ) -> Fetched {
     let (data, signer) = match entry.get("data").and_then(Json::as_str) {
         Some(data) => (
@@ -202,7 +233,7 @@ async fn fetch_update(
                 .and_then(Json::as_str)
                 .map(str::to_owned),
         ),
-        None if stopped => return Fetched::Owed,
+        None if !fetches.spend() => return Fetched::Owed,
         None => {
             let since = sequence_num - 1;
             let path = format!("/sync/crdt/updates?note_id={doc_id}&since={since}&limit=1");
