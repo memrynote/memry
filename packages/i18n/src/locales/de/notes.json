@@ -983,6 +983,7 @@
     "zoomOut": "Verkleinern",
     "resize": "Ziehen, um die Größe des Covers zu ändern",
     "credit": "Foto von {name} auf Unsplash",
+    "creditOtherSource": "Foto von {name}",
     "focusFailed": "Position des Titelbilds konnte nicht gespeichert werden",
     "picker": {
       "title": "Titelbild der Notiz",

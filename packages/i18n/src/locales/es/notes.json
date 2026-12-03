@@ -983,6 +983,7 @@
     "zoomOut": "Alejar",
     "resize": "Arrastra para cambiar el tamaño de la portada",
     "credit": "Foto de {name} en Unsplash",
+    "creditOtherSource": "Foto de {name}",
     "focusFailed": "No se pudo guardar la posición de la portada",
     "picker": {
       "title": "Portada de la nota",
