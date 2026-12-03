@@ -87,6 +87,8 @@ mod attachment_delete_records;
 mod attachment_download;
 #[path = "attachment_holds.rs"]
 mod attachment_holds;
+#[path = "attachment_manifest_id.rs"]
+mod attachment_manifest_id;
 #[path = "attachment_manifest_vectors.rs"]
 mod attachment_manifest_vectors;
 #[path = "attachment_plan.rs"]
