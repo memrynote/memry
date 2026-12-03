@@ -166,7 +166,7 @@ pnpm seed1k --vault=/tmp/bench
 pnpm bench:memory -- --app <MemryNote.app | memry-tauri | .exe> --vault /tmp/bench --runs 3 --idle 60 --out /tmp/memory.json
 ```
 
-`pnpm bench:queries` (`crates/memry-desktop/benches/vault_queries.rs`) writes 15,000 notes, 5,000 tasks and 2,000 inbox items through a session wired as the app wires it, then prints the p50 and p95 of the full-text search, the Tasks page's `all` view and the inbox list, over every timed call (criterion's warm-up included).
+`pnpm bench:queries` (`crates/memry-desktop/benches/vault_queries.rs`) writes 15,000 notes, 5,000 tasks and 2,000 inbox items through a session wired as the app wires it, then prints the p50 and p95 of the full-text search, the Tasks page's `all` view, the inbox list and Electron's two 100-row queries (`tasks: list 100`, `inbox: list 100`), over every timed call (criterion's warm-up included).
 
 ## Electron app
 
