@@ -12,7 +12,8 @@ import MemryCore
 // as a vault of its own (`AuthSession.registerVault`), unless it is empty and
 // the account already has vaults: then it is forgotten (#4158). Until the
 // register succeeds the vault stays local: listed beside the account's vaults, opened with no sync,
-// and kept through a sign-out.
+// and kept through a sign-out. Only the user merges it, from the prompt a
+// paid plan with no free vault slot shows (`LocalVaultDecision.swift`).
 
 /// The local vault's id and whether the account knows it.
 struct LocalVaultStore: @unchecked Sendable {
@@ -58,6 +59,23 @@ struct LocalVaultStore: @unchecked Sendable {
 
     func markAttached() {
         defaults.set(true, forKey: Key.attached)
+        defaults.removeObject(forKey: Key.refusedByLimit)
+    }
+
+    /// `true` once the account refused the vault because its paid plan's vault
+    /// slots are used (`SYNC_VAULT_LIMIT_EXCEEDED`), not for having no plan.
+    var isRefusedByLimit: Bool { defaults.bool(forKey: Key.refusedByLimit) }
+
+    func markRefusedByLimit() {
+        defaults.set(true, forKey: Key.refusedByLimit)
+    }
+
+    /// The user chose to keep this vault on this device rather than merge it.
+    /// It then opens like any other vault and is not asked about again.
+    var isKeptLocal: Bool { defaults.bool(forKey: Key.keptLocal) }
+
+    func setKeptLocal(_ kept: Bool) {
+        defaults.set(kept, forKey: Key.keptLocal)
     }
 
     /// Forgets the vault. Only after its content went with an account
@@ -67,6 +85,8 @@ struct LocalVaultStore: @unchecked Sendable {
         defaults.removeObject(forKey: Key.id)
         defaults.removeObject(forKey: Key.attached)
         defaults.removeObject(forKey: Key.name)
+        defaults.removeObject(forKey: Key.refusedByLimit)
+        defaults.removeObject(forKey: Key.keptLocal)
         defaults.removeObject(forKey: LocalSeedingMint.seededKey)
     }
 
@@ -78,6 +98,8 @@ struct LocalVaultStore: @unchecked Sendable {
         static let id = "localVault.id"
         static let attached = "localVault.attached"
         static let name = "localVault.name"
+        static let refusedByLimit = "localVault.refusedByLimit"
+        static let keptLocal = "localVault.keptLocal"
     }
 }
 
@@ -175,6 +197,11 @@ struct LocalVaultAttach: Sendable {
             Log.sync.notice("the local vault was added to the account")
             return .attached
         } catch {
+            if Self.isVaultLimit(error) {
+                store.markRefusedByLimit()
+                Log.sync.notice("the local vault stays local: the plan's synced vaults are used")
+                return .needsPlan
+            }
             if Self.isPaymentRequired(error) {
                 Log.sync.notice("the local vault stays local: the account has no sync plan")
                 return .needsPlan
@@ -183,6 +210,12 @@ struct LocalVaultAttach: Sendable {
             Log.sync.error("the local vault could not be added to the account", .code(mapped.code))
             return .failed(mapped)
         }
+    }
+
+    static func isVaultLimit(_ error: any Error) -> Bool {
+        let api: ApiError? = if case let .Api(source) = error as? AuthError { source } else { error as? ApiError }
+        guard case let .PaymentRequired(code, _) = api else { return false }
+        return code == "SYNC_VAULT_LIMIT_EXCEEDED"
     }
 
     static func isPaymentRequired(_ error: any Error) -> Bool {

@@ -70,6 +70,9 @@ struct VaultListView: View {
         }
         .calmAnimation(.normal, value: model.registryNotice == nil)
         .task { await model.watchRegistryTriggers() }
+        .sheet(item: Binding(get: { model.localPrompt }, set: { model.localPrompt = $0 })) { prompt in
+            LocalVaultPromptSheet(prompt: prompt, model: model)
+        }
     }
 
     private func browse(

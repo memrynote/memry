@@ -2,10 +2,10 @@ import MemryCore
 import StoreKit
 import SwiftUI
 
-// The account card at the top of Settings, in its four states: the free
-// vault on this iPhone, a signed-in vault that needs a plan, a free account,
-// and a paid one. Only the paid card opens Account; the others lead to
-// sign-in or to the plans sheet.
+// The account card at the top of Settings, in its five states: the free
+// vault on this iPhone, a signed-in vault that needs a plan, a local vault a
+// full paid plan could not take, a free account, and a paid one. Only the paid
+// card opens Account; the others lead to sign-in or to the plans sheet.
 struct SettingsAccountSection: View {
     let context: SettingsContext
     @Environment(\.startSignIn) private var startSignIn
@@ -46,6 +46,18 @@ struct SettingsAccountSection: View {
                 SettingsFooter(BillingCopy.needsPlanDetail)
             }
             unlockSection
+        case let .vaultLimit(billing):
+            Section {
+                NavigationLink(value: SettingsRoute.account) {
+                    SettingsAccountCard(email: billing.email, line: LocalVaultCopy.line, dot: .offline)
+                }
+                .settingsRowSelection(.account)
+                .accessibilityIdentifier("settings.row.account")
+                Button(LocalVaultCopy.choose) { Task { await context.vaults.askAboutLocalVault() } }
+                    .accessibilityIdentifier("settings.account.localVaultChoice")
+            } footer: {
+                SettingsFooter(LocalVaultCopy.cardDetail(billing))
+            }
         case let .free(email):
             Section {
                 NavigationLink(value: SettingsRoute.account) {
