@@ -18,8 +18,9 @@ use memry_core::sync::outbox;
 use crate::editor::EditorHost;
 use crate::vault::consumer::converter_for;
 
-/// The author's bytes kept beside the document and the house style it serializes to now.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The author's bytes kept beside the document and the house style it serializes to now: the
+/// `{ source, current }` answer of `e2e_get_crdt_markdown_source`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct MarkdownSource {
     pub source: String,
     pub current: Option<String>,
@@ -97,4 +98,24 @@ pub fn pending_count(vault: &Vault) -> Result<usize, StorageError> {
         let records = outbox::record_stats(&snapshot)?;
         Ok(outbox::depth(&snapshot)? - records.pending - records.failed)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MarkdownSource;
+
+    /// `e2e_get_crdt_markdown_source` answers with this type: the wire shape is
+    /// `getCrdtMarkdownSourceState`'s `{ source, current }` (`test-hooks.ts:580`), `current`
+    /// null when the document does not serialize.
+    #[test]
+    fn markdown_source_serializes_to_the_hook_shape() {
+        let found = MarkdownSource {
+            source: "# Title\n".to_owned(),
+            current: None,
+        };
+        assert_eq!(
+            serde_json::to_value(&found).expect("serializes"),
+            serde_json::json!({ "source": "# Title\n", "current": null })
+        );
+    }
 }
