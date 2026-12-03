@@ -94,6 +94,7 @@ jobs:
       intel: ${{ steps.tier.outputs.intel }}
       macos: ${{ steps.tier.outputs.macos }}
       e2e_only: ${{ steps.tier.outputs.e2e_only }}
+      e2e: ${{ steps.tier.outputs.e2e }}
       e2e_models: ${{ steps.tier.outputs.e2e_models }}
       build_matrix: ${{ steps.matrix.outputs.build }}
       e2e_build_linux: ${{ steps.matrix.outputs.e2e_build_linux }}
@@ -131,7 +132,8 @@ jobs:
       # The build matrix (rules in .github/actions/ci-tier/tauri-builds.jq). Post-merge (#5035): the
       # scheduled run of feat/tauri-v2 builds only macos-arm64 and the windows-arm64 e2e specs, a push
       # the merge queue passed builds nothing. A leg with a `shard` runs e2e specs: its platform's app
-      # is built once in e2e-build, and each shard downloads it in the e2e job.
+      # is built once in e2e-build, and each shard downloads it in the e2e job. A PR into feat/tauri-v2
+      # gets no e2e leg without `full-ci` (tier output `e2e`): the merge queue runs the specs.
       - name: Build the build matrix
         id: matrix
         env:
@@ -142,8 +144,9 @@ jobs:
           MACOS_LEGS: ${{ steps.tier.outputs.tauri_macos }}
           QUEUE: ${{ github.event_name == 'merge_group' }}
           POST_MERGE: ${{ steps.tier.outputs.post_merge }}
+          E2E: ${{ steps.tier.outputs.e2e }}
         run: |
-          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg queue "$QUEUE" --arg post_merge "$POST_MERGE" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
+          matrix=$(jq -cn --arg full "$FULL" --arg macos "$MACOS" --arg intel "$INTEL" --arg queue "$QUEUE" --arg post_merge "$POST_MERGE" --arg e2e "$E2E" --arg win "$WINDOWS_LEGS" --arg mac "$MACOS_LEGS" \
             -f .github/actions/ci-tier/tauri-builds.jq)
           split=$(jq -c -f .github/actions/ci-tier/tauri-split.jq <<<"$matrix")
           {
@@ -294,6 +297,13 @@ jobs:
       # launch-bench report, so its tests run here too.
       - name: Release, rehearsal and perf script tests
         run: node --test scripts/release/*.test.mjs scripts/rehearsal/*.test.mjs scripts/perf/*.test.mjs
+
+      # The e2e jobs run these beside the specs; a run without them (a PR without `full-ci`) runs them
+      # here. They need no app build.
+      - name: Harness unit tests
+        if: needs.plan.outputs.e2e == 'false'
+        timeout-minutes: 5
+        run: pnpm --filter @memry/desktop-tauri test:e2e:harness
 
   # The 1069 jsdom test files took 17 minutes in one vitest run on a 4-vCPU runner, the longest job
   # of the fast tier once Rust CI went Linux-only. Three shards keep each under the Linux e2e build.

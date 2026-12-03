@@ -1,11 +1,12 @@
 # Desktop Tauri CI's build matrix, from the plan job's tier outputs ($full, $macos, $intel, $queue,
-# $post_merge, and $win and $mac, the tauri_windows and tauri_macos legs). scripts/ci-tier.test.mjs
+# $post_merge, $e2e, and $win and $mac, the tauri_windows and tauri_macos legs). scripts/ci-tier.test.mjs
 # runs it for each event. Post-merge (the scheduled run of feat/tauri-v2) keeps only the legs the merge
 # queue skips: macos-arm64 and windows-arm64 (debug and e2e). `covered` (a push the queue passed, or a
 # SHA a scheduled run already finished) builds nothing.
 #
-# Fast tier: linux-x64, plus windows-x64 and macos-arm64 when the diff can break them (`checks` adds
-# that platform's debug build and launch smoke, `tests` its e2e specs too). Full: every platform,
+# Fast tier: linux-x64, plus windows-x64 and macos-arm64 when the diff can break them (`checks` and
+# `tests` add that platform's debug build and launch smoke). No `e2e` variant runs unless $e2e is true:
+# a tiered PR leaves the specs to the merge queue unless it has `full-ci` (Kaan, 3 Dec). Full: every platform,
 # minus Apple Silicon in the merge queue (macos=false) and minus Intel unless intel is true (main,
 # dispatch). macos-x64 has no e2e leg: nothing downloads it. The merge queue also skips windows-arm64
 # (debug took ~23-26 min and e2e ~29 min, mostly in pnpm disk I/O and cold Rust build on the runner's
@@ -25,7 +26,7 @@
 ]
 | map(select(.on and ($full == "true" or .pr != "none")) | del(.on))
 | {include: [.[] | . as $p | ("debug", "e2e") as $variant
-    | select($full == "true" or $p.pr == "tests" or $variant == "debug")
+    | select($variant == "debug" or $e2e == "true")
     | select($p.platform != "macos-x64" or $variant != "e2e")
     | select($queue != "true" or $p.platform != "windows-arm64")
     | select($post_merge != "covered")

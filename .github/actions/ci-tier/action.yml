@@ -61,10 +61,10 @@ outputs:
     description: Apple Silicon Rust legs a fast-tier PR adds (none, checks, tests)
     value: ${{ steps.tier.outputs.rust_macos }}
   tauri_windows:
-    description: Windows x64 Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug and e2e)
+    description: Windows x64 Tauri build legs a fast-tier PR adds (none, or checks and tests = the debug build; a fast-tier PR runs no e2e specs, see `e2e`)
     value: ${{ steps.tier.outputs.tauri_windows }}
   tauri_macos:
-    description: Apple Silicon Tauri build legs a fast-tier PR adds (none, checks = debug, tests = debug and e2e)
+    description: Apple Silicon Tauri build legs a fast-tier PR adds (none, or checks and tests = the debug build; a fast-tier PR runs no e2e specs, see `e2e`)
     value: ${{ steps.tier.outputs.tauri_macos }}
   rust_linux_arm64:
     description: The Linux arm64 memry-ml-worker leg runs (full tier, the merge queue included, or a fast-tier PR that touches the worker, its native inputs, the vectors and tessdata its tests read, or their CI)
@@ -75,11 +75,17 @@ outputs:
   e2e_only:
     description: True on a tiered PR (without full-ci) or merge_group when every changed file is under apps/desktop-tauri/e2e/ (skips the debug and renderer jobs)
     value: ${{ steps.tier.outputs.e2e_only }}
+  e2e:
+    description: >-
+      The Desktop Tauri e2e specs run (every `e2e` build, its shards, the model leg): false on a tiered
+      PR without `full-ci` and on a covered post-merge run, true everywhere else (merge queue, pushes,
+      schedule, dispatch, PRs into main)
+    value: ${{ steps.tier.outputs.e2e }}
   e2e_models:
     description: >-
-      The Desktop Tauri e2e model leg runs (the specs that need the embedding and Whisper models): on a
-      tiered PR and in the merge queue when the diff can change search, embeddings or voice, on the
-      scheduled post-merge run, and on every other full run
+      The Desktop Tauri e2e model leg runs (the specs that need the embedding and Whisper models): in
+      the merge queue when the diff can change search, embeddings or voice, on a `full-ci` PR, on the
+      scheduled post-merge run, and on every other full run where `e2e` is true
     value: ${{ steps.tier.outputs.e2e_models }}
   post_merge:
     description: >-

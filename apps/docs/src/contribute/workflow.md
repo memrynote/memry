@@ -47,7 +47,7 @@ Use `gh pr create` to keep formatting clean. PR CI enforces:
 - IPC contract check gate
 - Visual review for renderer changes
 
-The WebdriverIO end-to-end specs run in `desktop-tauri-ci.yml`. A pull request that can change the app runs the `linux-x64` jobs, plus `windows-x64` and `macos-arm64` when the diff can break them. The `full-ci` label, the merge queue and the scheduled run of `feat/tauri-v2` add other platforms. See [End-to-end tests](/contribute/testing#end-to-end-tests-webdriverio) and the Build section of [Desktop app (Tauri)](/contribute/desktop-tauri#build-it).
+The WebdriverIO end-to-end specs run in `desktop-tauri-ci.yml`, in the merge queue. A pull request into `feat/tauri-v2` runs them only with the `full-ci` label, and the scheduled run of `feat/tauri-v2` adds the platforms the queue skips. See [End-to-end tests](/contribute/testing#end-to-end-tests-webdriverio) and the Build section of [Desktop app (Tauri)](/contribute/desktop-tauri#build-it).
 
 ## Docs Updates
 
