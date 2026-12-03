@@ -271,6 +271,18 @@ impl DefinitionRecords {
             .call_blocking(|conn| option_renames::finish(conn, job))
     }
 
+    /// [`option_renames::take_back`].
+    pub fn take_back_option_rename(&self, job: &OptionRenameJob) -> Result<(), StorageError> {
+        self.db
+            .call_blocking(|conn| option_renames::take_back(conn, job))
+    }
+
+    /// [`option_renames::hold`].
+    pub fn hold_option_rename(&self, job: &OptionRenameJob) -> Result<u32, StorageError> {
+        self.db
+            .call_blocking(|conn| option_renames::hold(conn, job))
+    }
+
     /// [`learned::in_use`].
     pub fn in_use(&self, name: &str) -> Result<bool, StorageError> {
         self.db.read_blocking(|conn| learned::in_use(conn, name))

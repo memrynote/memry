@@ -16,7 +16,9 @@ use memry_core::storage::repositories::sync_items::{self, InboundRecord};
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
 use memry_desktop::notes::option_rename::{self, OptionRenameError, run_queued};
-use memry_desktop::notes::property_definitions::{DefinitionType, PropertyDefinitions};
+use memry_desktop::notes::property_definitions::{
+    DefinitionType, DefinitionsError, PropertyDefinitions,
+};
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::session::OpenVault;
 use memry_desktop::vault::consumer::Applied;
@@ -26,7 +28,7 @@ use crate::index_support::until;
 use crate::notes_outside_aliases::id_at;
 use crate::notes_tag_rename::{clear_outbox, upserts};
 use crate::property_definitions::{input, option};
-use crate::vault_env::{Env, QUIET, env, indexed};
+use crate::vault_env::{Env, env, indexed};
 
 const PLAN: &str = "---\nStage: Draft\nLabels:\n  - Draft\n  - x\n---\nPlan body\n";
 const DONE: &str = "---\nStage: Done\n---\nDone body\n";
@@ -35,28 +37,28 @@ const NEAR: &str = "---\nLabels: [x, Draft]\nStage: Drafted\n---\nNear\n";
 const DAY_PATH: &str = "journal/2026-01-01.md";
 const DAY: &str = "---\nStage: Draft\n---\nA day\n";
 
-struct Device {
-    e: Env,
-    notes: Arc<NotesService>,
+pub(crate) struct Device {
+    pub(crate) e: Env,
+    pub(crate) notes: Arc<NotesService>,
     index: Arc<NoteIndex>,
-    store: Arc<dyn SecureStore>,
+    pub(crate) store: Arc<dyn SecureStore>,
 }
 
 impl Device {
-    fn open(&self) -> OpenVault {
+    pub(crate) fn open(&self) -> OpenVault {
         self.e.session.current().expect("open")
     }
 
-    fn definitions(&self) -> PropertyDefinitions {
+    pub(crate) fn definitions(&self) -> PropertyDefinitions {
         PropertyDefinitions::open(&self.open(), self.store.clone()).unwrap()
     }
 
-    fn id(&self, path: &str) -> String {
+    pub(crate) fn id(&self, path: &str) -> String {
         id_at(&self.e, path)
     }
 
     /// Renames the option as `notes_rename_property_option` does, and waits for its thread.
-    fn rename(&self, name: &str, old: &str, new: &str) -> Option<OptionRenameJob> {
+    pub(crate) fn rename(&self, name: &str, old: &str, new: &str) -> Option<OptionRenameJob> {
         let job = self.definitions().rename_option(name, old, new).unwrap();
         if job.is_some() {
             let spawned = option_rename::spawn(self.open(), self.notes.clone(), self.index.clone());
@@ -65,7 +67,7 @@ impl Device {
         job
     }
 
-    fn queued(&self) -> Vec<OptionRenameJob> {
+    pub(crate) fn queued(&self) -> Vec<OptionRenameJob> {
         self.definitions().option_renames().unwrap()
     }
 
@@ -75,7 +77,7 @@ impl Device {
     }
 
     /// The option values the definition lists.
-    fn options(&self, name: &str) -> Vec<String> {
+    pub(crate) fn options(&self, name: &str) -> Vec<String> {
         let views = self.definitions().list().unwrap();
         let view = views.into_iter().find(|v| v.name == name).expect(name);
         let options: Value = serde_json::from_str(&view.options.unwrap()).unwrap();
@@ -126,7 +128,7 @@ fn texts(items: &[&str]) -> YamlValue {
 /// An open device holding `files`, each `Stage` and `Labels` read by the index, with `Stage` a
 /// select (`Draft`, `Done`) and `Labels` a multi-select (`Draft`, `x`), and the queue resumed
 /// at every open.
-fn device(files: &[(&str, &str)]) -> Device {
+pub(crate) fn device(files: &[(&str, &str)]) -> Device {
     let store: Mutex<Option<Arc<dyn SecureStore>>> = Mutex::default();
     let mut e = env(|s| {
         *store.lock().unwrap() = Some(s.clone());
@@ -264,7 +266,9 @@ fn a_rename_stopped_after_its_first_note_is_finished_by_the_next_open_writing_no
     assert_eq!(d.queued().len(), 1, "the job stays queued");
     clear_outbox(&d.e);
 
-    std::thread::sleep(QUIET);
+    // The watcher has reported the first note's write before the close: its events come in
+    // order, and a file written now is reported after it.
+    d.e.watcher_live();
     d.e.close();
     d.e.drain();
     d.e.open();
@@ -281,6 +285,32 @@ fn a_rename_stopped_after_its_first_note_is_finished_by_the_next_open_writing_no
         0,
         "the first note was written once"
     );
+}
+
+#[test]
+fn renaming_an_option_onto_one_the_definition_lists_is_refused_and_queues_nothing() {
+    let d = device(&[("Plan.md", PLAN), ("Done.md", DONE)]);
+    let refused = d.definitions().rename_option("Stage", "Draft", "Done");
+    assert!(
+        matches!(&refused, Err(DefinitionsError::OptionExists(label)) if label == "Done"),
+        "{refused:?}"
+    );
+    assert_eq!(d.options("Stage"), ["Draft", "Done"]);
+    assert_eq!(d.queued(), []);
+    assert!(
+        run_queued(&d.open(), &d.notes, &|| false)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(d.e.read("Plan.md"), PLAN);
+    assert_eq!(d.e.read("Done.md"), DONE);
+
+    // A refused rename takes back only its own job: one queued before it stays at the head.
+    let queued = d.definitions().rename_option("Stage", "Draft", "Ready");
+    let queued = queued.unwrap().expect("queued");
+    let refused = d.definitions().rename_option("Stage", "Ready", "Done");
+    assert!(matches!(refused, Err(DefinitionsError::OptionExists(_))));
+    assert_eq!(d.queued(), [queued]);
 }
 
 #[test]

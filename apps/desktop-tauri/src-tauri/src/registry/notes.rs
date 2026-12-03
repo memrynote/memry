@@ -104,6 +104,7 @@ macro_rules! notes {
             crate::events::NoteTagsChangedEvent,
             crate::events::NoteUpdatedEvent,
             crate::events::PropertyDefinitionChangedEvent,
+            crate::events::PropertyOptionRenameUnfinishedEvent,
         ] $($chain)*)
     };
 }

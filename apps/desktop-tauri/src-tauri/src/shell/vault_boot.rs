@@ -181,7 +181,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
         session,
         Arc::new(move || broadcast(&schemas_changed, NoteTagsChangedEvent)),
     );
-    memry_desktop::notes::option_rename::register_resume(&notes, &index, session);
+    crate::shell::option_renames::register(app, &notes, &index, session);
     crate::shell::note_events::forward(app.clone(), tier.subscribe());
     crate::shell::lock_events::forward(app.clone(), tier.subscribe());
     crate::shell::journal_events::forward(app.clone(), tier.subscribe());

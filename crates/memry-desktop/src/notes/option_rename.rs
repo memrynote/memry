@@ -8,27 +8,37 @@
 //! 1. A job whose definition lists the old option again is dropped: the rename never landed,
 //!    or a later rename took it back, and the notes keep their value.
 //! 2. The notes and journal days the index lists with the old option under the property
-//!    (`Search::property_values`), and only those, each in its own write turn through the
+//!    (`Search::property_values`), and those an earlier job of this app run wrote under the
+//!    property (the index reads a written note after the write, so a chain asked right after a
+//!    job would miss them), each in its own write turn through the
 //!    property writer ([`NotesService::rename_option_in_note`]): the app-edit seam with `Held`
 //!    edits the frontmatter value in place, the body is not touched, and the note record takes
 //!    the one changed key under the lane, so sync sends it and every other device's write-back
 //!    gives its file the new value. A note that holds the old option no more is not written,
 //!    so a run that is run again changes nothing it changed before.
 //! 3. The job is cleared, and the count logged. A note the seam keeps (an edit its file or its
-//!    document has not caught up with) is tried once more after the write-back ran; one still
-//!    kept, or a locked note, holds the job for the next open or the next unlock
-//!    ([`run_after_unlock`]), and the jobs after it wait too, so a chain (`A` to `B`, then `B`
-//!    to `C`) keeps its order.
+//!    document has not caught up with) or one a passing failure stopped (another program
+//!    holding the rows, the database, the note's document) is tried once more after the
+//!    write-back ran; one still not written, or a locked note, holds the job for the next run:
+//!    the next rename, open or unlock ([`run_after_unlock`]). The jobs after it wait too, so a
+//!    chain (`A` to `B`, then `B` to `C`) keeps its order. A locked note holds it until it is
+//!    unlocked; any other note holds it for [`HOLDS`] runs, and then it counts as failed.
+//! 4. A job cleared with notes that could not be written (a frontmatter that does not parse,
+//!    or one held [`HOLDS`] times) tells the user how many still hold the old option
+//!    ([`NotesService::on_option_rename_unfinished`]), beside the log.
 //!
 //! The run is off the command's path: the command returns once the definition is written,
 //! and [`spawn`] runs the queue on a thread of its own after the open's index build. A run a
 //! quit or a crash ended is run again by the next open ([`register_resume`]). Its cost is the
-//! notes holding the old option, not the vault.
+//! notes holding the old option, not the vault. It stops before its next job or note once the
+//! vault it was started in is no longer the open one (a close or a switch), so it never reads
+//! or writes the definitions, the queue or the notes of a vault that is not open.
 //!
 //! Not one undoable batch: each note is its own write and its own synced record edit, and the
 //! app has no vault-wide undo for a definition edit. Renaming the option back queues the
 //! inverse job, which takes the notes back the same way.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, PoisonError};
 use std::thread::JoinHandle;
 
@@ -46,15 +56,35 @@ use crate::vault::app_edit::Kept;
 
 const SCOPE: &str = "OptionRename";
 
+/// The runs a job is held for a note that is not locked before that note counts as failed.
+pub const HOLDS: u32 = 5;
+
+/// A job cleared while notes still hold its old option: what the user is told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfinished {
+    pub job: OptionRenameJob,
+    pub notes: u32,
+}
+
+/// Where [`Unfinished`] goes: the shell's notice.
+pub type UnfinishedSink = Arc<dyn Fn(Unfinished) + Send + Sync>;
+
+/// The notes the option renames of this app run wrote, by vault id and property: step 2 of
+/// the module comment. Held under [`NotesService::option_renaming`], one run at a time.
+#[derive(Default)]
+pub struct Written(HashMap<(String, String), HashSet<String>>);
+
 /// What one job did to its notes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Rewritten {
     pub notes: u32,
-    /// Kept by an edit its file or its document had not caught up with: the job stays.
+    /// Kept by an edit its file or its document had not caught up with, or by a passing
+    /// failure: the job stays, for [`HOLDS`] runs.
     pub kept: u32,
     /// Locked (`isNoteLocked`): left as they are, and the job stays.
     pub locked: u32,
-    /// Not written for good (a frontmatter that does not parse, a file gone): logged.
+    /// Not written for good (a frontmatter that does not parse, a file gone, or kept
+    /// [`HOLDS`] times): logged, and the user is told.
     pub failed: u32,
 }
 
@@ -79,21 +109,26 @@ enum InNote {
 }
 
 /// Runs the queued option renames (see the module comment) until the queue is empty or a job
-/// is held for later, one run at a time. Ended before a job or a note once `stop` says so, as
-/// a quit or a crash ends it: the job stays queued. The jobs it finished, with their counts.
+/// is held for later, one run at a time. Ended before a job or a note once `stop` says so or
+/// `open` is no longer the open vault, as a quit or a crash ends it: the job stays queued. The
+/// jobs it finished, with their counts.
 pub fn run_queued(
     open: &OpenVault,
     notes: &NotesService,
     stop: &dyn Fn() -> bool,
 ) -> Result<Vec<(OptionRenameJob, Rewritten)>, OptionRenameError> {
-    let _run = notes
+    let mut written = notes
         .option_renaming
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
+    stopped(open, notes, stop)?;
     let definitions = PropertyDefinitions::open(open, notes.store.clone())?;
     let mut finished = Vec::new();
-    while let Some(job) = definitions.option_renames()?.into_iter().next() {
-        stopped(stop)?;
+    loop {
+        stopped(open, notes, stop)?;
+        let Some(job) = definitions.option_renames()?.into_iter().next() else {
+            break;
+        };
         if definitions.holds_option(&job.property, &job.from)? {
             tracing::info!(
                 scope = SCOPE,
@@ -102,7 +137,8 @@ pub fn run_queued(
             definitions.finish_option_rename(&job)?;
             continue;
         }
-        let rewritten = rewrite(open, notes, &job, stop)?;
+        let key = (open.vault_id.clone(), job.property.clone());
+        let mut rewritten = rewrite(open, notes, &job, written.0.entry(key).or_default(), stop)?;
         tracing::info!(
             scope = SCOPE,
             notes = rewritten.notes,
@@ -111,17 +147,38 @@ pub fn run_queued(
             failed = rewritten.failed,
             "an option rename rewrote the notes holding the old option"
         );
-        if rewritten.kept > 0 || rewritten.locked > 0 {
+        if rewritten.locked > 0
+            || (rewritten.kept > 0 && definitions.hold_option_rename(&job)? < HOLDS)
+        {
             break;
         }
+        rewritten.failed += std::mem::take(&mut rewritten.kept);
         definitions.finish_option_rename(&job)?;
+        if rewritten.failed > 0 {
+            tracing::warn!(
+                scope = SCOPE,
+                failed = rewritten.failed,
+                "an option rename ended with notes that still hold the old option"
+            );
+            if let Some(tell) = notes.option_rename_unfinished.get() {
+                tell(Unfinished {
+                    job: job.clone(),
+                    notes: rewritten.failed,
+                });
+            }
+        }
         finished.push((job, rewritten));
     }
     Ok(finished)
 }
 
-fn stopped(stop: &dyn Fn() -> bool) -> Result<(), OptionRenameError> {
-    match stop() {
+/// `stop` said so, or `open` closed or another vault took its place.
+fn stopped(
+    open: &OpenVault,
+    notes: &NotesService,
+    stop: &dyn Fn() -> bool,
+) -> Result<(), OptionRenameError> {
+    match stop() || notes.tier.rows().session_for(&open.vault).is_err() {
         true => Err(OptionRenameError::Stopped),
         false => Ok(()),
     }
@@ -132,44 +189,49 @@ fn rewrite(
     open: &OpenVault,
     notes: &NotesService,
     job: &OptionRenameJob,
+    written: &mut HashSet<String>,
     stop: &dyn Fn() -> bool,
 ) -> Result<Rewritten, OptionRenameError> {
-    let mut holders: Vec<String> = open
-        .search
-        .property_values(&job.property)?
+    let indexed = open.search.property_values(&job.property)?;
+    let mut seen = HashSet::new();
+    let holders: Vec<String> = indexed
         .into_iter()
         .filter(|(_, value)| indexed_holds(value, &job.from))
         .map(|(id, _)| id)
+        .chain(written.iter().cloned())
+        .filter(|id| seen.insert(id.clone()))
         .collect();
-    holders.dedup();
     let mut out = Rewritten::default();
     let mut again = Vec::new();
     for id in holders {
-        stopped(stop)?;
+        stopped(open, notes, stop)?;
         match in_note(open, notes, &id, job)? {
             InNote::Again => again.push(id),
-            done => count(&mut out, done),
+            done => count(&mut out, written, id, done),
         }
     }
     if !again.is_empty() {
         // A refused edit wrote nothing, so one more try is safe; the flush writes a document
         // that is ahead of its file out first.
-        stopped(stop)?;
+        stopped(open, notes, stop)?;
         notes.tier.flush(SETTLE);
     }
     for id in again {
-        stopped(stop)?;
+        stopped(open, notes, stop)?;
         match in_note(open, notes, &id, job)? {
             InNote::Again => out.kept += 1,
-            done => count(&mut out, done),
+            done => count(&mut out, written, id, done),
         }
     }
     Ok(out)
 }
 
-fn count(out: &mut Rewritten, done: InNote) {
+fn count(out: &mut Rewritten, written: &mut HashSet<String>, id: String, done: InNote) {
     match done {
-        InNote::Done(true) => out.notes += 1,
+        InNote::Done(true) => {
+            out.notes += 1;
+            written.insert(id);
+        }
         InNote::Done(false) | InNote::Again => {}
         InNote::Locked => out.locked += 1,
         InNote::Failed => out.failed += 1,
@@ -183,11 +245,33 @@ fn in_note(
     job: &OptionRenameJob,
 ) -> Result<InNote, OptionRenameError> {
     let names = (job.property.as_str(), job.from.as_str(), job.to.as_str());
-    match notes.rename_option_in_note(open, id, names) {
+    #[cfg(feature = "test-hooks")]
+    let failure = notes
+        .option_rename_fails
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .filter(|(note, _)| note == id)
+        .map(|(_, error)| error());
+    #[cfg(not(feature = "test-hooks"))]
+    let failure = None;
+    let outcome = match failure {
+        Some(error) => Err(error),
+        None => notes.rename_option_in_note(open, id, names),
+    };
+    match outcome {
         Ok(wrote) => Ok(InNote::Done(wrote)),
         Err(NotesError::EditKept(kept)) if kept_is_retryable(&kept) => Ok(InNote::Again),
         Err(NotesError::EditKept(Kept::Locked)) => Ok(InNote::Locked),
         Err(NotesError::Closed) => Err(OptionRenameError::Stopped),
+        Err(error) if passing(&error) => {
+            tracing::info!(
+                scope = SCOPE,
+                note_id = id,
+                "an option rename will try a note again: {error}"
+            );
+            Ok(InNote::Again)
+        }
         Err(error) => {
             tracing::warn!(
                 scope = SCOPE,
@@ -197,6 +281,20 @@ fn in_note(
             Ok(InNote::Failed)
         }
     }
+}
+
+/// A failure a later try can pass: another program holding the rows, a day being saved, the
+/// database or the note's document failing for now. `Unlockable` passes once the vault is on a
+/// drive that locks files.
+fn passing(error: &NotesError) -> bool {
+    matches!(
+        error,
+        NotesError::Busy
+            | NotesError::DayBusy
+            | NotesError::Unlockable
+            | NotesError::Storage(_)
+            | NotesError::Crdt(_)
+    )
 }
 
 /// Whether the index's text of a value holds the option: the text itself, or an entry of the

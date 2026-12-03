@@ -33,6 +33,10 @@ impl PropertyDefinitions {
     /// definition is written, so a stop between the two still rewrites them, and
     /// `notes::option_rename` runs it. `Some` when the definition held `old`; one that did
     /// not, or an edit that was refused, queues nothing.
+    ///
+    /// A `new` the definition already lists is refused ([`DefinitionsError::OptionExists`]):
+    /// its notes and `old`'s would hold one label for good, and a rename back would take both
+    /// back. Electron took it and listed the label twice (`:646-669`, no check).
     pub fn rename_option(
         &self,
         name: &str,
@@ -54,6 +58,13 @@ impl PropertyDefinitions {
         let renamed = self.change_renaming(name, Some(old), |existing, _| {
             let mut definition =
                 existing.ok_or_else(|| DefinitionsError::NotFound(name.to_owned()))?;
+            let mut taken = false;
+            each_list(&mut definition.kind, |list| {
+                taken |= follows && list.iter().any(|o| o.value == new);
+            });
+            if taken {
+                return Err(DefinitionsError::OptionExists(new.to_owned()));
+            }
             let mut held = false;
             each_list(&mut definition.kind, |list| {
                 for option in list.iter_mut().filter(|o| o.value == old) {
@@ -66,7 +77,7 @@ impl PropertyDefinitions {
         match renamed {
             Ok(true) if follows => Ok(Some(job)),
             outcome => {
-                if follows && let Err(error) = self.records.finish_option_rename(&job) {
+                if follows && let Err(error) = self.records.take_back_option_rename(&job) {
                     tracing::warn!(
                         scope = "PropertyDefinitions",
                         "an option rename that did not land stays queued: {error}"
@@ -105,5 +116,10 @@ impl PropertyDefinitions {
     /// Clears `job` once its notes followed it.
     pub fn finish_option_rename(&self, job: &OptionRenameJob) -> Result<(), DefinitionsError> {
         Ok(self.records.finish_option_rename(job)?)
+    }
+
+    /// Counts a run that held `job` for a note to try again; the runs that held it so far.
+    pub fn hold_option_rename(&self, job: &OptionRenameJob) -> Result<u32, DefinitionsError> {
+        Ok(self.records.hold_option_rename(job)?)
     }
 }
