@@ -187,21 +187,27 @@ edit, with nothing lost — the pause is what protected the content.
 
 ## Repairing a Damaged Vault Database
 
-Each vault keeps tasks, projects, settings and sync state in `.memry/data.db`. If
+Each vault keeps tasks, projects, settings and sync state in `.memry/core/data.db`. If
 that file is damaged (a disk error or a crash mid-write), memrynote detects it when
 the vault opens, or the first time a read or write hits the damage, and asks before
-changing anything. It asks once per session.
+changing anything. It asks at most once each time the app runs.
 
 Choosing **Repair**:
 
-- Moves the damaged file aside as `.memry/data.db.corrupt-<timestamp>`. It is never deleted.
+- Moves the damaged file, with its `-wal` and `-shm` files, aside as `.memry/core/data.db.corrupt-<time>`, where `<time>` is the moment of the repair in milliseconds since 1970. If that name is taken, `-1`, `-2` and so on is added, so an earlier backup is never overwritten.
 - Starts a fresh database and rebuilds what comes from your vault files.
 - Restores synced items on the next sync.
 - Copies changes that had not synced yet out of the damaged file where they are still readable, and sends them on the next sync.
 - Keeps the vault's identity, sign-in binding and settings from the damaged file where they are still readable, so sync continues with the same vault instead of asking you to merge it.
 
-Your note and journal files are not touched. **Not now** keeps the damaged database in
-use, and the prompt returns on the next open.
+Each time the vault opens, memrynote deletes the backups whose rows all made it into
+the fresh database, except the two newest. A backup that may still hold something the
+fresh database lacks (an unfinished repair, rows it refused, or tables it could not
+read) is never deleted.
+
+Your note and journal files are not touched. **Not now** changes nothing on disk. If
+you were asked while the vault was opening, the vault stays closed. If you were asked
+while it was open, it keeps running on the damaged database. The next launch asks again.
 
 ## What memrynote Won't Do
 

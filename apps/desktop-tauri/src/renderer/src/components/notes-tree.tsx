@@ -60,6 +60,7 @@ import {
 import { FILE_DROP_FOLDER_ATTR } from '@/hooks/use-file-drop'
 import { handleInlineRenameBlur, stopInlineRenameKeyPropagation } from '@/lib/inline-rename-focus'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { IconPickerButton } from '@/components/icon-picker-button'
 import type { NoteListItem } from '@/hooks/use-notes-query'
 import {
@@ -311,7 +312,7 @@ export const NotesTree = forwardRef<NotesTreeActions, NotesTreeProps>(function N
       setTimeout(() => {
         const element = document.querySelector(`[data-tree-node-id="${rowId}"]`)
         if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          element.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
           element.classList.add('bg-accent')
           setTimeout(() => element.classList.remove('bg-accent'), 2000)
         }

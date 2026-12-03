@@ -101,12 +101,14 @@ export function CalendarTaskPopover({
       const promise = sub.completedAt
         ? tasksService.uncomplete(subtaskId)
         : tasksService.complete({ id: subtaskId })
-      promise.catch((err: unknown) => {
-        log.error(
-          'subtask toggle failed:',
-          extractErrorMessage(err, t('task-popover.errors.could-not-save'))
-        )
-      })
+      promise
+        .then((result) => landed(result, t('task-popover.errors.could-not-save')))
+        .catch((err: unknown) => {
+          log.error(
+            'subtask toggle failed:',
+            extractErrorMessage(err, t('task-popover.errors.could-not-save'))
+          )
+        })
     },
     [subtasks, t]
   )
@@ -116,7 +118,9 @@ export function CalendarTaskPopover({
       if (!task) return
       tasksService
         .update({ id: task.id, dueDate: target.dueDate, dueTime: target.dueTime })
-        .then(() => onDismiss())
+        .then((result) => {
+          if (landed(result, t('task-popover.errors.could-not-reschedule'))) onDismiss()
+        })
         .catch((err: unknown) => {
           log.error(
             'snooze failed:',
@@ -131,22 +135,29 @@ export function CalendarTaskPopover({
     if (!task) return
     const currentTaskId = task.id
     if (task.completedAt) {
-      tasksService.uncomplete(currentTaskId).catch((err: unknown) => {
-        toast.error(extractErrorMessage(err, t('task-popover.errors.could-not-save')))
-      })
+      tasksService
+        .uncomplete(currentTaskId)
+        .then((result) => landed(result, t('task-popover.errors.could-not-save')))
+        .catch((err: unknown) => {
+          toast.error(extractErrorMessage(err, t('task-popover.errors.could-not-save')))
+        })
       return
     }
     tasksService
       .complete({ id: currentTaskId })
-      .then(() => {
+      .then((result) => {
+        if (!landed(result, t('task-popover.errors.could-not-save'))) return
         onDismiss()
         toast(t('chip.task-completed'), {
           action: {
             label: tCommon('action.undo'),
             onClick: () => {
-              tasksService.uncomplete(currentTaskId).catch((err: unknown) => {
-                log.error('undo complete failed:', err)
-              })
+              tasksService
+                .uncomplete(currentTaskId)
+                .then((undo) => landed(undo, t('task-popover.errors.could-not-save')))
+                .catch((err: unknown) => {
+                  log.error('undo complete failed:', err)
+                })
             }
           }
         })
@@ -160,7 +171,9 @@ export function CalendarTaskPopover({
     if (!task) return
     tasksService
       .update({ id: task.id, dueDate: null, dueTime: null })
-      .then(() => onDismiss())
+      .then((result) => {
+        if (landed(result, t('task-popover.errors.could-not-remove-due-date'))) onDismiss()
+      })
       .catch((err: unknown) => {
         log.error(
           'remove due date failed:',
@@ -348,6 +361,12 @@ export function CalendarTaskPopover({
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   )
+}
+
+/** A task write answers a refusal as `{ success: false, error }` and never rejects for it. */
+function landed(result: { success: boolean; error?: string }, fallback: string): boolean {
+  if (!result.success) toast.error(result.error ?? fallback)
+  return result.success
 }
 
 function summarizeRepeat(cfg: RepeatConfig | null, t: (key: string) => string): string | null {
