@@ -18,6 +18,13 @@ extension EnvironmentValues {
     /// Off inside a block's own box, such as a column or an embedded note,
     /// where the pane is not the block's to take.
     @Entry var paneBreakout = true
+
+    /// The width a page offers its reading column: the page's own scroll
+    /// view inside its gutters, which `ReadingColumn` measures. A breakout
+    /// block takes it, so beside the note list on an iPad, where the scroll
+    /// view runs under the list, the block still ends at the pane's edges
+    /// (#6664). Zero outside a reading column.
+    @Entry var readingPaneWidth: CGFloat = 0
 }
 
 /// A picture of a page in a note, such as a PDF or a whiteboard: as tall as
@@ -35,9 +42,13 @@ enum PreviewMeasure {
 /// The reading measure, lifted when the surface is full width.
 private struct ReadingColumn: ViewModifier {
     @Environment(\.fullWidthReading) private var fullWidth
+    @State private var pane: CGFloat = 0
 
     func body(content: Content) -> some View {
-        content.measuredColumn(fullWidth ? .infinity : Tokens.Size.reading)
+        content
+            .environment(\.readingPaneWidth, pane)
+            .measuredColumn(fullWidth ? .infinity : Tokens.Size.reading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pane = $0 }
     }
 }
 
@@ -56,24 +67,25 @@ private struct MeasuredScrollContent: ViewModifier {
 }
 
 /// A block drawn across the pane, its gutters kept, while the reading
-/// column around it stays at its measure. The frame after the pane width
+/// column around it stays at its measure. The pane is the width the page
+/// offers its reading column, not `containerRelativeFrame`'s container: on
+/// iOS 26.5 that is the whole scroll view, which beside the iPad note list
+/// runs under the list (#6664). Until the column has measured the pane, the
+/// block keeps the column. The frame after the pane width
 /// reports the column's own width to the column and centres the wider block
 /// on it, so the column's other blocks do not move. A scroll view inside (a
 /// table) starts its content at the column's leading edge, so a narrow table
 /// lines up with the text and a wide one runs on to the pane's far edge.
 private struct PaneBreakout: ViewModifier {
     @Environment(\.paneBreakout) private var breaksOut
-    @State private var pane: CGFloat = 0
+    @Environment(\.readingPaneWidth) private var pane
     @State private var column: CGFloat = 0
 
     func body(content: Content) -> some View {
         if breaksOut {
             content
                 .contentMargins(.leading, max(0, (pane - column) / 2), for: .scrollContent)
-                .containerRelativeFrame(.horizontal) { length, _ in
-                    max(0, length - 2 * Tokens.Space.screenInline)
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pane = $0 }
+                .frame(width: pane > 0 ? pane : nil)
                 .frame(minWidth: 0, maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { column = $0 }
         } else {
