@@ -322,9 +322,10 @@ jobs:
 
       # Only the Tauri app and the workspace packages it depends on: this job never runs the
       # Electron app, the extension or the sites, and their dependencies were a quarter of the
-      # install (Windows ARM spent 6.5 minutes installing).
+      # install (Windows ARM spent 6.5 minutes installing). `@memry/article-extract` is outside the
+      # app's closure; its tests run in the `shared` Vitest project and import its dependencies.
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..."
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter "@memry/desktop-tauri..." --filter "@memry/article-extract"
 
       - name: Test (shard ${{ matrix.shard }}/3)
         run: pnpm --filter @memry/desktop-tauri test --shard=${{ matrix.shard }}/3
