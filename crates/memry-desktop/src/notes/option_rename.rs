@@ -53,6 +53,7 @@ use super::service::NotesService;
 use super::tag_rename::SETTLE;
 use crate::session::{OpenVault, Session};
 use crate::vault::app_edit::Kept;
+use crate::vault::watch::gone::{is_gone_from_disk, is_vault_reachable};
 
 const SCOPE: &str = "OptionRename";
 
@@ -103,8 +104,9 @@ pub enum OptionRenameError {
 /// One note's rename.
 enum InNote {
     Done(bool),
-    /// The note's row or file is gone (deleted since the index or an earlier job saw it):
-    /// nothing to change, and an earlier job's note is no longer one to visit.
+    /// The note's row is gone, or its file and its iCloud placeholder are (deleted since the
+    /// index or an earlier job saw it): nothing to change, and an earlier job's note is no
+    /// longer one to visit.
     Gone,
     Again,
     Locked,
@@ -269,9 +271,7 @@ fn in_note(
         Ok(wrote) => Ok(InNote::Done(wrote)),
         Err(NotesError::EditKept(kept)) if kept_is_retryable(&kept) => Ok(InNote::Again),
         Err(NotesError::EditKept(Kept::Locked)) => Ok(InNote::Locked),
-        Err(NotesError::EditKept(Kept::NoRow | Kept::NoFile) | NotesError::NotFound(_)) => {
-            Ok(InNote::Gone)
-        }
+        Err(NotesError::NotFound(_)) if gone_from_disk(open, id) => Ok(InNote::Gone),
         Err(NotesError::Closed) => Err(OptionRenameError::Stopped),
         Err(error) if passing(&error) => {
             tracing::info!(
@@ -292,13 +292,36 @@ fn in_note(
     }
 }
 
+/// Whether a note the edit did not find (`Kept::NoRow`, `NoFile` or `NoBody`, all
+/// [`NotesError::NotFound`]) is gone: its row is, or its file and the file's iCloud placeholder
+/// are, in a vault that is mounted (`vault::watch::gone`, as the reconcile asks it). An evicted
+/// file keeps its row and a `.<name>.icloud` placeholder (#3004): that note is tried again.
+fn gone_from_disk(open: &OpenVault, id: &str) -> bool {
+    match open.vault.note_files().by_id(id) {
+        Ok(None) => true,
+        Ok(Some(row)) => {
+            is_vault_reachable(&open.path) && is_gone_from_disk(&open.path.join(&row.path))
+        }
+        Err(error) => {
+            tracing::warn!(
+                scope = SCOPE,
+                note_id = id,
+                "a note's row did not read: {error}"
+            );
+            false
+        }
+    }
+}
+
 /// A failure a later try can pass: another program holding the rows, a day being saved, the
 /// database or the note's document failing for now. `Unlockable` passes once the vault is on a
-/// drive that locks files.
+/// drive that locks files. A note not found that is not gone ([`gone_from_disk`]): an evicted
+/// iCloud file that may come back.
 fn passing(error: &NotesError) -> bool {
     matches!(
         error,
-        NotesError::Busy
+        NotesError::NotFound(_)
+            | NotesError::Busy
             | NotesError::DayBusy
             | NotesError::Unlockable
             | NotesError::Storage(_)

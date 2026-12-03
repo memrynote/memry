@@ -202,6 +202,33 @@ fn a_note_deleted_after_a_rename_is_nothing_to_change_for_the_next() {
     );
 }
 
+/// iCloud before macOS 14 swaps an evicted `B.md` for `.B.md.icloud` and the watcher keeps its
+/// row (#3004): the note is not gone, so it holds the job, and after the last hold the user is
+/// told, since it keeps the old label once it downloads.
+#[test]
+fn an_icloud_evicted_note_holds_the_job_and_is_told_after_the_last_hold() {
+    let mut d = three_drafts();
+    let told = told(&d);
+    let evicted = d.id("B.md");
+    fs::write(d.e.vault.join(".B.md.icloud"), "placeholder").unwrap();
+    fs::remove_file(d.e.vault.join("B.md")).unwrap();
+    d.e.watcher_live();
+    assert!(
+        d.e.rows().iter().any(|(id, _)| *id == evicted),
+        "the evicted note keeps its row"
+    );
+
+    let job = d.rename("Stage", "Draft", "Ready").expect("queued");
+    assert_eq!(d.e.read("A.md"), stage("Ready"));
+    for _ in 1..HOLDS {
+        assert_eq!(d.queued(), std::slice::from_ref(&job));
+        assert!(told.lock().unwrap().is_empty());
+        run_queued(&d.open(), &d.notes, &|| false).unwrap();
+    }
+    assert_eq!(d.queued(), []);
+    assert_eq!(*told.lock().unwrap(), [Unfinished { job, notes: 1 }]);
+}
+
 #[test]
 fn a_note_that_cannot_be_written_clears_the_job_and_is_told() {
     let d = three_drafts();
