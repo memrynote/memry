@@ -33,6 +33,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { extractDomain } from '@/lib/inbox-utils'
 import { extractYouTubeVideoId } from '@/lib/youtube-utils'
+import { FileOnOtherDevice, isFileOnOtherDevice } from './file-on-other-device'
 import { InboxContentEditor } from './inbox-content-editor'
 import { LinkPreview } from './link-preview'
 import { ReminderDetail } from './reminder-detail'
@@ -278,6 +279,8 @@ const ImagePreview = ({ item }: ImagePreviewProps): React.JSX.Element => {
             className="w-full object-contain max-h-[400px]"
           />
         </div>
+      ) : isFileOnOtherDevice(item) ? (
+        <FileOnOtherDevice />
       ) : (
         <div className="flex items-center justify-center aspect-[34/22] rounded-lg bg-muted">
           <Image className="size-8 text-muted-foreground/25" />
@@ -488,6 +491,44 @@ const VoicePreview = ({
     [displayDuration]
   )
 
+  // WAI-ARIA slider keys: arrows step 5 s, Page keys 15 s, Home/End jump to the ends.
+  const handleWaveformKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const audio = audioRef.current
+      if (!audio || !displayDuration) return
+      let target: number
+      switch (e.key) {
+        case 'ArrowRight':
+        case 'ArrowUp':
+          target = audio.currentTime + 5
+          break
+        case 'ArrowLeft':
+        case 'ArrowDown':
+          target = audio.currentTime - 5
+          break
+        case 'PageUp':
+          target = audio.currentTime + 15
+          break
+        case 'PageDown':
+          target = audio.currentTime - 15
+          break
+        case 'Home':
+          target = 0
+          break
+        case 'End':
+          target = displayDuration
+          break
+        default:
+          return
+      }
+      e.preventDefault()
+      const seekTime = Math.max(0, Math.min(displayDuration, target))
+      audio.currentTime = seekTime
+      setCurrentTime(seekTime)
+    },
+    [displayDuration]
+  )
+
   const handleCopyTranscription = async (): Promise<void> => {
     if (transcription) {
       await navigator.clipboard.writeText(transcription)
@@ -541,11 +582,11 @@ const VoicePreview = ({
               <Play className="size-3.5 text-background ms-0.5" />
             )}
           </button>
-          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events -- keyboard seek is a follow-up */}
           <div
             ref={waveformRef}
             className="flex items-center grow h-8 gap-0.5 cursor-pointer"
             onClick={handleWaveformClick}
+            onKeyDown={handleWaveformKeyDown}
             // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- waveform scrubber is a custom slider; <input type=range> cannot render bars
             role="slider"
             aria-label={t('content.audioPosition')}
@@ -576,6 +617,8 @@ const VoicePreview = ({
             <span className="text-text-tertiary">/ {formatDuration(displayDuration)}</span>
           </div>
         </div>
+      ) : isFileOnOtherDevice(item) ? (
+        <FileOnOtherDevice />
       ) : (
         <div className="flex items-center gap-3 p-3.5 bg-muted rounded-[10px]">
           <div className="size-8 rounded-full bg-muted-foreground flex items-center justify-center">
@@ -682,14 +725,18 @@ const PdfPreview = ({ item }: PdfPreviewProps): React.JSX.Element => {
 
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="flex flex-col items-center justify-center gap-2.5 aspect-[34/18] rounded-lg bg-muted border border-border">
-        <FilePdf className="size-9 text-destructive" />
-        {metaParts.length > 0 && (
-          <span className="text-[11px] leading-3.5 text-text-tertiary">
-            {metaParts.join(' · ')}
-          </span>
-        )}
-      </div>
+      {isFileOnOtherDevice(item) ? (
+        <FileOnOtherDevice />
+      ) : (
+        <div className="flex flex-col items-center justify-center gap-2.5 aspect-[34/18] rounded-lg bg-muted border border-border">
+          <FilePdf className="size-9 text-destructive" />
+          {metaParts.length > 0 && (
+            <span className="text-[11px] leading-3.5 text-text-tertiary">
+              {metaParts.join(' · ')}
+            </span>
+          )}
+        </div>
+      )}
 
       {metadata?.originalFilename && (
         <span
@@ -731,6 +778,8 @@ const VideoPreview = ({ item }: VideoPreviewProps): React.JSX.Element => {
             {t('content.unsupportedVideo')}
           </video>
         </div>
+      ) : isFileOnOtherDevice(item) ? (
+        <FileOnOtherDevice />
       ) : (
         <div className="flex items-center justify-center h-[200px] bg-[var(--muted)] rounded-md">
           <FileText className="size-12 text-[var(--muted-foreground)]" />

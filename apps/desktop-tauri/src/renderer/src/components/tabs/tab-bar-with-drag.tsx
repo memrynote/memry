@@ -18,6 +18,7 @@ import { NewTabMenu } from './new-tab-menu'
 import { TabBarContextMenu } from './tab-bar-context-menu'
 import { TabContextMenu } from './tab-context-menu'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { useT } from '@memry/i18n/renderer'
 
 interface TabBarWithDragProps {
@@ -40,19 +41,6 @@ const handleWheel = (e: React.WheelEvent<HTMLDivElement>): void => {
   if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return
   e.currentTarget.scrollLeft += e.deltaY
 }
-
-/**
- * Motion preference for the strip's own programmatic scrolls.
- *
- * A `behavior` passed in the scroll options overrides the CSS `scroll-behavior`
- * property, so the `@media (prefers-reduced-motion: reduce)` blocks in
- * `assets/base.css` cannot suppress these calls — the preference has to be read
- * in JS (same read as `components/onboarding/use-first-run-tour.ts`). Read at
- * call time rather than through a subscription: nothing renders from it, and a
- * mid-session change to the OS setting is picked up by the next scroll.
- */
-const scrollBehavior = (): ScrollBehavior =>
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
 
 /**
  * Is the tab already fully inside the strip's visible area?
