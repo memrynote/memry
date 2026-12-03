@@ -53,7 +53,7 @@ const specFiles = (dir) =>
   readdirSync(dir, { recursive: true })
     .filter((file) => file.endsWith(SUFFIX))
     .map((file) => file.split('\\').join('/'))
-    .toSorted()
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
 
 // Reads the specs of both apps: the Electron stems, and each Tauri stem with its paths under
 // apps/desktop-tauri/e2e.
@@ -193,11 +193,21 @@ function table(body) {
   ]
 }
 
+// Reads the ledger in one call (no exists-then-read race); a missing ledger reads as empty.
+function readParity(path) {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (error) {
+    if (error.code === 'ENOENT') return ''
+    throw error
+  }
+}
+
 // Runs the check (or --write) on the repo at `root`. Returns the exit code.
 export function run(args, root = REPO, log = console) {
   const write = args.includes('--write')
   const path = join(root, PARITY)
-  const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
+  const text = readParity(path)
   const strict = args.includes('--strict')
   const result = reconcile(
     readSpecs(root),
