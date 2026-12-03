@@ -276,7 +276,7 @@ pub enum BlockAttachment {
 /// Block urls are commonly percent-encoded (`my%20file.pdf`), and desktop
 /// decodes before resolving. An undecodable sequence is left as written,
 /// exactly as desktop's `try/catch` does.
-fn percent_decode(value: &str) -> String {
+pub(crate) fn percent_decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -353,9 +353,12 @@ fn is_remote(url: &str) -> bool {
 /// rename keeps the `{6-char nanoid}-` prefix every stored file carries,
 /// rewrites the block url, and re-uploads nothing, so the manifest keeps the
 /// upload name. When no row matches the basename, the block binds to the one
-/// row of this note whose manifest basename shares that prefix, the "exactly
-/// one" rule of desktop's `planAttachmentRenames`. Two such rows are
-/// `Ambiguous`, none is `Unknown`.
+/// row of this note whose manifest basename shares that prefix and that the
+/// body no longer names, the "gone" and "exactly one" rules of desktop's
+/// `planAttachmentRenames`. Two such rows are `Ambiguous`, none is `Unknown`.
+/// A row of this note without a manifest, or a body this device lacks, keeps
+/// the block `Unknown`: either could hide the real file, and a wrong binding
+/// persists and lets a block removal detach a sibling's bytes.
 pub fn resolve_for_block(
     conn: &Connection,
     note_id: &str,
@@ -385,8 +388,10 @@ pub fn resolve_for_block(
     let mut matches = named(&|name| name == wanted);
     if matches.is_empty()
         && let Some(prefix) = stored_prefix(&wanted)
+        && rows.iter().all(|row| row.filename.is_some())
+        && let Some(in_body) = crate::domain::notes::read_body_attachment_names(conn, note_id)?
     {
-        matches = named(&|name| name.starts_with(prefix));
+        matches = named(&|name| name.starts_with(prefix) && !in_body.contains(name));
     }
 
     Ok(match matches.len() {

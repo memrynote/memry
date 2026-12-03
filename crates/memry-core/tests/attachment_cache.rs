@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use memry_core::api::vault::Vault;
 use memry_core::domain::attachment_refs;
 use memry_core::domain::attachments;
+use memry_core::domain::body_write;
 use memry_core::domain::notes::{self, NewNote};
 use memry_core::seams::reachability::Reachable;
 use memry_core::storage::{Db, open_data};
@@ -401,6 +402,42 @@ fn an_ambiguous_basename_is_refused_rather_than_guessed() {
     .expect("the refusal");
 }
 
+/// A note whose body is `markdown`, so the rename binding can see which file
+/// names the body still uses.
+fn note_with_body(
+    conn: &Connection,
+    id: &str,
+    markdown: &str,
+) -> Result<(), memry_core::api::errors::StorageError> {
+    notes::create(
+        conn,
+        &NewNote {
+            id,
+            title: "a note",
+            folder_path: None,
+            content: "",
+            tags: &[],
+            properties: None,
+            emoji: None,
+        },
+        DEVICE,
+        NOW,
+    )?;
+    body_write::append_markdown(conn, id, markdown, DEVICE, NOW).map_err(|error| {
+        memry_core::api::errors::StorageError::Failed {
+            what: error.to_string(),
+        }
+    })?;
+    Ok(())
+}
+
+fn resolves_to(
+    conn: &Connection,
+    url: &str,
+) -> Result<attachments::BlockAttachment, memry_core::api::errors::StorageError> {
+    attachments::resolve_for_block(conn, "note-1", url)
+}
+
 /// #6671: desktop's rename keeps the `{6-char nanoid}-` prefix, changes the
 /// rest of the file name and the block url, and re-uploads nothing, so the
 /// manifest keeps the upload name. The block still binds through the prefix.
@@ -408,6 +445,13 @@ fn an_ambiguous_basename_is_refused_rather_than_guessed() {
 fn a_block_renamed_on_desktop_binds_by_its_stored_prefix() {
     let db = vault("renamed");
     db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-new.pdf)\n\n\
+             ![](../attachments/note-1/abc123-Grandma's%20cookbook.pdf)\n\n\
+             ![](attachments/note-1/zzz999-renamed.png)\n",
+        )?;
         attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
         attachments::put_manifest(conn, "att-2", "{}", 10, "zzz999-photo.png", "image/png")?;
         attachment_refs::merge_note_references(
@@ -424,7 +468,7 @@ fn a_block_renamed_on_desktop_binds_by_its_stored_prefix() {
             ),
             ("attachments/note-1/zzz999-renamed.png", "att-2"),
         ] {
-            match attachments::resolve_for_block(conn, "note-1", url)? {
+            match resolves_to(conn, url)? {
                 attachments::BlockAttachment::Bound { attachment } => {
                     assert_eq!(attachment.attachment_id, expected, "{url}");
                 }
@@ -444,6 +488,7 @@ fn a_block_renamed_on_desktop_binds_by_its_stored_prefix() {
 fn the_stored_prefix_binds_only_a_single_row_of_this_note() {
     let db = vault("renamed-refused");
     db.call_blocking(|conn: &mut Connection| {
+        note_with_body(conn, "note-1", "![](attachments/note-1/abc123-new.pdf)\n")?;
         attachments::put_manifest(conn, "att-a", "{}", 10, "abc123-one.pdf", "application/pdf")?;
         attachments::put_manifest(conn, "att-b", "{}", 10, "abc123-two.pdf", "application/pdf")?;
         attachments::put_manifest(conn, "att-c", "{}", 10, "Report old.pdf", "application/pdf")?;
@@ -462,7 +507,7 @@ fn the_stored_prefix_binds_only_a_single_row_of_this_note() {
         )?;
         attachment_refs::merge_note_references(conn, "note-2", Some(&["att-d".to_owned()]))?;
 
-        match attachments::resolve_for_block(conn, "note-1", "attachments/note-1/abc123-new.pdf")? {
+        match resolves_to(conn, "attachments/note-1/abc123-new.pdf")? {
             attachments::BlockAttachment::Ambiguous { basename } => {
                 assert_eq!(basename, "abc123-new.pdf");
             }
@@ -475,7 +520,7 @@ fn the_stored_prefix_binds_only_a_single_row_of_this_note() {
         ] {
             assert!(
                 matches!(
-                    attachments::resolve_for_block(conn, "note-1", url)?,
+                    resolves_to(conn, url)?,
                     attachments::BlockAttachment::Unknown
                 ),
                 "{url} must stay unknown"
@@ -484,6 +529,75 @@ fn the_stored_prefix_binds_only_a_single_row_of_this_note() {
         Ok(())
     })
     .expect("the refusals");
+}
+
+/// A row of this note with no manifest yet has no name, and it may be the
+/// file the block names. Binding the block to the one named sibling with the
+/// prefix would persist a wrong binding, and removing that block would then
+/// detach the sibling's bytes, so the block stays unknown until the manifest
+/// arrives.
+#[test]
+fn a_sibling_without_a_manifest_keeps_the_prefix_from_binding() {
+    let db = vault("renamed-unnamed-sibling");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(conn, "note-1", "![](attachments/note-1/abc123-new.pdf)\n")?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
+        // A reference whose manifest this device has not fetched: a row with
+        // no filename.
+        attachment_refs::merge_note_references(
+            conn,
+            "note-1",
+            Some(&["att-1".to_owned(), "att-unfetched".to_owned()]),
+        )?;
+
+        let rows = attachments::for_note(conn, "note-1")?;
+        assert!(
+            rows.iter()
+                .any(|row| row.attachment_id == "att-unfetched" && row.filename.is_none()),
+            "the precondition: an unnamed row of this note"
+        );
+        assert!(
+            matches!(
+                resolves_to(conn, "attachments/note-1/abc123-new.pdf")?,
+                attachments::BlockAttachment::Unknown
+            ),
+            "an unnamed sibling must keep the block unknown"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// Desktop pairs a rename only when the old name left the body. A row whose
+/// own name another block still uses was not renamed away, so a new block
+/// sharing its prefix is a different file (a copy, a sibling upload), not it.
+#[test]
+fn a_candidate_the_body_still_names_is_not_renamed_away() {
+    let db = vault("renamed-still-referenced");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-old.pdf)\n\n\
+             ![](attachments/note-1/abc123-new.pdf)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.pdf", "application/pdf")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        assert!(matches!(
+            resolves_to(conn, "attachments/note-1/abc123-old.pdf")?,
+            attachments::BlockAttachment::Bound { .. }
+        ));
+        assert!(
+            matches!(
+                resolves_to(conn, "attachments/note-1/abc123-new.pdf")?,
+                attachments::BlockAttachment::Unknown
+            ),
+            "a name still in the body must not bind a second block"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
 }
 
 /// A remote image is ordinary content, not a failed download. Desktop refuses

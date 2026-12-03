@@ -3,7 +3,10 @@
 #[allow(unused_imports)]
 use super::*;
 
+use std::collections::HashSet;
+
 use crate::domain::attachment_refs;
+use crate::domain::{attachments, reads};
 use crate::sync::day_picture_refs;
 
 /// Adds an attachment id to a note's `attachmentReferences` (§14.7).
@@ -148,4 +151,55 @@ pub fn read_attachment_references(
         .as_deref()
         .and_then(|json| serde_json::from_str::<Vec<String>>(json).ok())
         .unwrap_or_default())
+}
+
+/// Every stored file name this note's body names in its own attachments
+/// folder, percent-decoded, or `None` when this device holds no body for it.
+///
+/// Desktop's `extractAttachmentFilenames`: the tail after
+/// `attachments/<noteId>/` in any block attribute or inline value, cut at the
+/// same delimiters, so every ref shape (relative, file marker, legacy absolute)
+/// counts. Read by the rename binding (#6671), which must know whether a file
+/// name is still in use before it calls it renamed away.
+pub fn read_body_attachment_names(
+    conn: &Connection,
+    note_id: &str,
+) -> Result<Option<HashSet<String>>, StorageError> {
+    let Some(blocks) = reads::note_blocks(conn, note_id).map_err(|error| StorageError::Failed {
+        what: error.to_string(),
+    })?
+    else {
+        return Ok(None);
+    };
+    let markers = [
+        format!("attachments/{note_id}/"),
+        format!("attachments\\{note_id}\\"),
+    ];
+    let mut names = HashSet::new();
+    let values = blocks.iter().flat_map(|block| {
+        block
+            .props
+            .iter()
+            .map(|prop| prop.value.as_str())
+            .chain(block.inline.iter().flat_map(|run| {
+                run.target
+                    .as_deref()
+                    .into_iter()
+                    .chain(run.mark_attrs.values().map(String::as_str))
+            }))
+    });
+    for value in values {
+        for marker in &markers {
+            for (start, _) in value.match_indices(marker.as_str()) {
+                let tail = &value[start + marker.len()..];
+                let end = tail
+                    .find(|c: char| c.is_whitespace() || ")\"'<>\\".contains(c))
+                    .unwrap_or(tail.len());
+                if end > 0 {
+                    names.insert(attachments::percent_decode(&tail[..end]));
+                }
+            }
+        }
+    }
+    Ok(Some(names))
 }
