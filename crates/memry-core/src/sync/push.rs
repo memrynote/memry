@@ -149,8 +149,8 @@ enum Built {
     Ready(Box<PendingRecord>),
     Retired(String),
     Held(String),
-    /// A delete whose row was gone pulled its id and stayed deleted: the next
-    /// iteration builds it ([`tombstone_intent`]).
+    /// A kept delete whose row was not tombstoned pulled its id and is now:
+    /// the next iteration builds it ([`tombstone_intent`]).
     Refetched,
 }
 
@@ -448,7 +448,7 @@ impl PushCoordinator {
             })
             .await?;
         let (Some(row), sealed_pending) = loaded else {
-            return self.without_row(item).await;
+            return self.without_row(&item.row).await;
         };
         if let Some(built) = self.gate(&item.row, &row).await? {
             return Ok(built);

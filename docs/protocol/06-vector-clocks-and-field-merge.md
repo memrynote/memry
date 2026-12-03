@@ -119,21 +119,24 @@ Three things a second implementation must get exactly right:
 
 **Remote wins on `equal` here too.** On the apply path the remote's field clocks
 are stored verbatim
-(`crates/memry-core/src/domain/task_merge.rs:360-366`,
+(`crates/memry-core/src/domain/task_merge.rs:366-372`,
 `crates/memry-core/src/storage/repositories/sync_items.rs:491`, `:508`).
 
 **Exception (Rust core): a `task` whose delete is still queued and whose row
-is absent.** A repair of a damaged `data.db` salvages the outbox and can lose
-the `sync_items` row, which leaves a queued `delete` with no local clock. The
-first row would then apply the server's live copy and bring back the task the
-user deleted. Instead, when the inbound `task` record is live, no local row
-exists, and a `delete` for the item is queued, the core stores the remote and
-tombstones it in one transaction, ticked for this device's clock id, as a local
-delete tombstones a row
-(`crates/memry-core/src/domain/task_merge.rs:303-336`, called at `:183`). The
-queued delete then pushes a tombstone whose clock is `after` the server's, so
-§6.5.2 P1 accepts it. A pull with no clock device takes the first row. A
-`project` takes the first row too (`:312`, and no clock device is passed at
+is absent or not tombstoned.** A repair of a damaged `data.db` salvages the
+outbox and can lose the `sync_items` row, which leaves a queued `delete` with
+no local clock. The first row would then apply the server's live copy and bring
+back the task the user deleted. Instead, when the inbound `task` record is
+live, no tombstoned local row exists, and a `delete` for the item is queued,
+the core stores the remote and tombstones it in one transaction, ticked for
+this device's clock id, as a local delete tombstones a row
+(`crates/memry-core/src/domain/task_merge.rs:308-333`, called at `:183`). A
+local row that is not tombstoned counts as absent: a local delete tombstones
+its row before it queues, so only an earlier pull over the lost row leaves one
+(a copy stored corrupt or metadata-only, or applied by a pull with no clock
+device). The queued delete then pushes a tombstone whose clock is `after` the
+server's, so §6.5.2 P1 accepts it. A pull with no clock device takes the first
+row. A `project` takes the first row too (`:317`, and no clock device is passed at
 `crates/memry-core/src/domain/projects/mod.rs:359-361`): its delete would reach
 a server that still holds a task moved out of the project before the repair
 lost the move, and orphan repair cascades a project's tombstone to its tasks
@@ -266,20 +269,30 @@ and a client that breaks any of them reintroduces divergence.**
   (`crates/memry-core/src/storage/repositories/sync_items.rs:368-383`).
   Electron does the same through `resolvePushPayload` → `buildPushPayload`,
   which spreads the current task or project row.
-  **Exception (Rust core): a queued `task` delete whose row is absent at send
-  time** (the repair of §6.3.1's exception). There is no live row to rebuild
-  from, so the wave pulls the id through `POST /sync/pull`
-  (`crates/memry-core/src/sync/push/tombstone_intent.rs:44-54`,
-  `crates/memry-core/src/sync/push.rs:451`). When the apply leaves a tombstone,
-  the next iteration builds the delete from it (`tombstone_intent.rs:56`). The
-  delete retires only when the server answered with a pull envelope that names
-  no item for the id and refused none as corrupt or quarantined (`:57`,
-  `:69-71`). Every other outcome holds it in the outbox under the retry backoff
-  and logs the hold: no by-id pull wired, a failed pull, an answer that is not
-  a pull envelope, a corrupt or quarantined item, or a pulled copy left live
-  (`:44-60`, `:75-87`; backoff
-  `crates/memry-core/src/sync/push/answer.rs:53-56`). A queued key of any
-  other type or op whose row is absent retires (`tombstone_intent.rs:41-42`).
+  **Exception (Rust core): a queued `task` delete whose row is absent or not
+  tombstoned at send time** (the repair of §6.3.1's exception). There is no
+  tombstone to build the delete from, and a delete sealed from a live row is
+  refused by the sealer or acked by the server as a replay, which drops it. So
+  the wave pulls the id through `POST /sync/pull`
+  (`crates/memry-core/src/sync/push/tombstone_intent.rs:52-86`, from
+  `crates/memry-core/src/sync/push.rs:451` for an absent row and
+  `crates/memry-core/src/sync/push/gate.rs:33-35` for one that is not
+  tombstoned, after the unknown-signer hold). When the apply leaves a
+  tombstone, the next iteration builds the delete from it
+  (`tombstone_intent.rs:73`). The hold lasts across waves until then: each
+  wave pulls the id again. The delete retires only when no row is left and the
+  server proved it holds no copy (`:74`, `:94-104`): its pull envelope names
+  nothing for the id, or names it only in a purged tombstone marker, the
+  server's word that it deleted the item (chapter 05 §5.12.3), and refuses no
+  item as corrupt or quarantined. Every other outcome holds it in the outbox
+  under the retry backoff and logs the hold (`:60-62`, `:66`, `:77-84`,
+  `:108-120`; backoff `crates/memry-core/src/sync/push/answer.rs:53-56`): no
+  by-id pull wired, a failed pull, an answer that is not a pull envelope, a
+  corrupt or quarantined item, an id listed in `blobMissing` (a live row whose
+  payload the server lost, never a delete, chapter 05 §5.12.4; counted at
+  `crates/memry-core/src/sync/pull/shared_apply.rs:82`, `:243-252`), or a
+  pulled copy that is not deleted. A queued key of any other type or op whose
+  row is absent retires (`tombstone_intent.rs:57-58`).
 - **P3 — a merge apply re-queues the merged row, and the union clock makes that
   push dominate the server's row.** Electron's task handler itself stores the
   union clock and enqueues nothing (union from

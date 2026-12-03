@@ -464,8 +464,21 @@ pub fn by_id_pull(
     pull_loop(device, FakeTransport::new(vec![answer]), records)
 }
 
+/// [`by_id_pull`] with no clock device, as a pull that cannot tick applies.
+pub fn unclocked_by_id_pull(
+    device: &Device,
+    records: Held,
+    answer: Result<HttpResponse, TransportError>,
+) -> PullLoop {
+    unclocked_pull_loop(device, FakeTransport::new(vec![answer]), records)
+}
+
 /// The pull loop a page or a by-id fetch of `records` runs through.
 fn pull_loop(device: &Device, transport: Arc<FakeTransport>, records: Held) -> PullLoop {
+    unclocked_pull_loop(device, transport, records).with_clock_device(device.id)
+}
+
+fn unclocked_pull_loop(device: &Device, transport: Arc<FakeTransport>, records: Held) -> PullLoop {
     let plaintexts = records
         .into_iter()
         .map(|(identity, sent)| (identity, sent.payload))
@@ -476,7 +489,6 @@ fn pull_loop(device: &Device, transport: Arc<FakeTransport>, records: Held) -> P
         Declaration::desktop(),
         Arc::new(Opener(plaintexts)),
     )
-    .with_clock_device(device.id)
     .with_at_rest_key(device.vault.at_rest_key())
 }
 

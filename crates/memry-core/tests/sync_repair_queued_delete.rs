@@ -14,13 +14,18 @@
 //! | the pass pulls the server's copy first  | pull (a rewound feed), push       |
 //! | a delete the server never held          | push: nothing to delete, retired  |
 //! | no pull, a failed pull, an empty answer | push: the delete is held          |
-//! | a pulled copy that decodes corrupt      | push: the delete is held          |
+//! | the id is in `blobMissing`              | push: the delete is held          |
+//! | the server purged the tombstone         | push: the delete retires          |
+//! | a pulled copy that decodes corrupt      | held each wave until it reads     |
+//! | a pulled copy left live                 | next wave deletes over it, sends  |
 //! | a peer edits the task meanwhile         | delete wins on every device       |
 //! | a project with a task moved out of it   | the project delete retires        |
 
 use std::path::Path;
 
-use crate::desktop_relay::{Device, NOW, Relay, by_id_pull, failed, items};
+use crate::desktop_relay::{
+    Device, NOW, Relay, Sent, by_id_pull, failed, items, unclocked_by_id_pull,
+};
 use crate::http_fakes::response;
 
 use memry_core::api::errors::TransportError;
@@ -116,6 +121,26 @@ fn repaired(a: Device) -> Device {
     a
 }
 
+/// The retry backoff of every held row runs out, as it does between passes.
+fn elapse_backoff(a: &Device) {
+    a.db()
+        .call_blocking(|conn| {
+            conn.execute("UPDATE outbox SET next_attempt_at = NULL", [])
+                .map(drop)
+                .map_err(failed)
+        })
+        .expect("the backoff runs out");
+}
+
+fn assert_sent_the_delete(sent: &[Sent]) {
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert_eq!(
+        (sent[0].operation, sent[0].rejected),
+        (SyncOperation::Delete, None),
+        "a delete the server takes: {sent:?}"
+    );
+}
+
 fn assert_deleted_everywhere(a: &Device, relay: &Relay) {
     let held = relay.snapshot();
     let held = &held[&("task".to_owned(), TASK.to_owned())];
@@ -149,13 +174,7 @@ async fn a_delete_whose_row_the_repair_lost_pulls_its_id_and_pushes_the_tombston
     let relay = Relay::default();
     let a = repaired_after_a_delete(&relay, true).await;
 
-    let sent = relay.push_pulling(&a).await;
-    assert_eq!(sent.len(), 1, "{sent:?}");
-    assert_eq!(
-        (sent[0].operation, sent[0].rejected),
-        (SyncOperation::Delete, None),
-        "a delete the server takes: {sent:?}"
-    );
+    assert_sent_the_delete(&relay.push_pulling(&a).await);
     relay.sync(&a).await;
 
     assert_deleted_everywhere(&a, &relay);
@@ -201,7 +220,7 @@ async fn a_delete_the_server_never_held_retires_after_the_repair() {
 
 /// The server's copy is live and the delete is still queued on `a`: what a
 /// held delete leaves for a later pass, rather than nothing.
-fn assert_held(a: &Device, relay: &Relay, sent: &[crate::desktop_relay::Sent], held: usize) {
+fn assert_held(a: &Device, relay: &Relay, sent: &[Sent], held: usize) {
     assert_eq!(held, 1, "the delete is held");
     assert!(
         sent.iter().all(|item| item.item_id != TASK),
@@ -256,28 +275,109 @@ async fn a_delete_whose_row_is_gone_is_held_when_the_answer_is_not_an_envelope()
     held_by(response(200, "{}")).await;
 }
 
+/// The server lost the task's payload and keeps its live row (§5.12.4): the
+/// answer lists the id in `blobMissing` and serves no item, which is never a
+/// delete.
+#[tokio::test]
+async fn a_delete_whose_row_is_gone_is_held_when_the_server_lost_the_blob() {
+    let lost = json!({
+        "items": [],
+        "blobMissing": [{ "id": TASK, "type": "task", "serverCursor": 1 }],
+    });
+    held_by(response(200, &lost.to_string())).await;
+}
+
+/// The server deleted the task and shed its tombstone, so the by-id pull
+/// answers a purged tombstone marker (§5.12.3): the server's word that it
+/// deleted the item. The delete has nothing left to do and retires rather
+/// than waiting for ever.
+#[tokio::test]
+async fn a_delete_whose_row_is_gone_retires_on_a_purged_tombstone_marker() {
+    let relay = Relay::default();
+    let a = repaired_after_a_delete(&relay, false).await;
+    let marker = json!({
+        "items": [],
+        "purgedTombstones": [{
+            "id": TASK, "type": "task", "deletedAt": NOW + 1, "serverCursor": 2,
+            "clock": { "a": 2 },
+        }],
+    });
+
+    let pull = by_id_pull(&a, relay.snapshot(), response(200, &marker.to_string()));
+    let (sent, report) = relay.push_reported(&a, Some(pull)).await;
+
+    assert_eq!((report.held, report.retired), (0, 1), "{report:?}");
+    assert!(sent.is_empty(), "nothing to send: {sent:?}");
+    assert_eq!(
+        a.count("SELECT COUNT(*) FROM outbox WHERE item_id = 'task-1'"),
+        0,
+        "the delete retired"
+    );
+}
+
 /// The server holds a copy this build cannot read (a newer shape, a signer
-/// not refreshed yet): the item is recorded corrupt, and nothing applied.
+/// not refreshed yet): the item is stored corrupt, not tombstoned. The next
+/// wave does not seal a delete from that row: it pulls again and holds again.
+/// Once the copy reads, it is deleted over and the delete goes out.
 #[tokio::test]
 async fn a_delete_whose_row_is_gone_is_held_when_the_pulled_copy_is_corrupt() {
     let relay = Relay::default();
     let a = repaired_after_a_delete(&relay, true).await;
-    let mut unreadable = relay.snapshot();
-    let body = json!({ "items": items(&unreadable) }).to_string();
-    for record in unreadable.values_mut() {
-        record.payload = "not a payload".to_owned();
+    let body = json!({ "items": items(&relay.snapshot()) }).to_string();
+
+    for _ in 0..2 {
+        let mut unreadable = relay.snapshot();
+        for record in unreadable.values_mut() {
+            record.payload = "not a payload".to_owned();
+        }
+        let pull = by_id_pull(&a, unreadable, response(200, &body));
+        let (sent, report) = relay.push_reported(&a, Some(pull)).await;
+        assert_held(&a, &relay, &sent, report.held);
+        assert_eq!(
+            a.count(
+                "SELECT COUNT(*) FROM sync_items WHERE item_id = 'task-1' AND deleted_at IS NULL"
+            ),
+            1,
+            "the corrupt copy is stored, not tombstoned"
+        );
+        elapse_backoff(&a);
     }
 
-    let pull = by_id_pull(&a, unreadable, response(200, &body));
-    let (sent, report) = relay.push_reported(&a, Some(pull)).await;
+    assert_sent_the_delete(&relay.push_pulling(&a).await);
+    relay.sync(&a).await;
+    assert_deleted_everywhere(&a, &relay);
+}
 
+/// A pull with no clock device applies the server's copy live over the lost
+/// row. The next wave pulls the id again rather than sealing a delete from
+/// that live row, deletes over the copy with this device's tick, and sends
+/// that tombstone.
+#[tokio::test]
+async fn a_pulled_copy_left_live_is_deleted_over_and_its_delete_sent() {
+    let relay = Relay::default();
+    let a = repaired_after_a_delete(&relay, true).await;
+    let records = relay.snapshot();
+    let answer = response(200, &json!({ "items": items(&records) }).to_string());
+
+    let pull = unclocked_by_id_pull(&a, records, answer);
+    let (sent, report) = relay.push_reported(&a, Some(pull)).await;
     assert_held(&a, &relay, &sent, report.held);
+    assert_eq!(
+        a.count("SELECT COUNT(*) FROM tasks WHERE id = 'task-1' AND deleted_at IS NULL"),
+        1,
+        "the copy applied live"
+    );
+    elapse_backoff(&a);
+
+    assert_sent_the_delete(&relay.push_pulling(&a).await);
+    relay.sync(&a).await;
+    assert_deleted_everywhere(&a, &relay);
 }
 
 /// B edits the task while A's delete waits for its first pass after the
 /// repair. A's pass pulls B's edit and deletes over it with A's tick, so the
-/// delete wins on every device, as §5.8 has a delete win over a concurrent
-/// write.
+/// delete wins on every device, as `docs/protocol/05-record-sync.md` §5.8
+/// ("Client-side rule") has a delete win over a concurrent write.
 #[tokio::test]
 async fn a_peer_edit_while_the_delete_waits_ends_deleted_everywhere() {
     let relay = Relay::default();
@@ -372,6 +472,11 @@ async fn a_project_delete_whose_row_is_gone_retires_and_its_moved_out_task_stays
     };
     assert!(held_live("project", "proj-1"), "the project delete retired");
     assert!(held_live("task", TASK), "the server keeps the task");
+    assert_eq!(
+        a.count("SELECT COUNT(*) FROM projects WHERE id = 'proj-1' AND deleted_at IS NULL"),
+        1,
+        "the project comes back on a, visible and recoverable"
+    );
     assert_eq!(
         a.count("SELECT COUNT(*) FROM tasks WHERE id = 'task-1' AND deleted_at IS NULL"),
         1,

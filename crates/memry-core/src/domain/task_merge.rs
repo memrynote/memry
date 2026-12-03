@@ -296,6 +296,11 @@ pub(crate) fn write_merged_in(
 /// half is `sync/push/tombstone_intent.rs`). With no clock device there is no
 /// tick to win with, and the remote applies as before.
 ///
+/// A row that is not tombstoned is the same case as no row: a local delete
+/// tombstones its row before it queues, so only an earlier pull over the lost
+/// row leaves one (a copy stored corrupt or metadata-only, or applied by a
+/// pull with no clock device).
+///
 /// Only a `task` is kept. A `project` delete kept this way would reach a
 /// server that still holds a task moved out of the project before the repair
 /// lost the move, and orphan repair (`hardening/orphans.rs` `CASCADED`) would
@@ -311,7 +316,8 @@ fn keep_queued_delete(
     };
     if record.item_type != tasks::ITEM_TYPE
         || record.deleted_at.is_some()
-        || sync_items::load(conn, &record.item_type, &record.item_id)?.is_some()
+        || sync_items::load(conn, &record.item_type, &record.item_id)?
+            .is_some_and(|row| row.deleted_at.is_some())
         || !delete_queued(conn, record)?
     {
         return Ok(None);
