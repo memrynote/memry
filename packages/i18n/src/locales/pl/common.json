@@ -213,8 +213,7 @@
     "now": "teraz",
     "minutesShort": "{count} min",
     "hoursShort": "{count} godz.",
-    "daysShort": "{count} d.",
-    "daysAgoShort": "{count, plural, one {# dzień temu} few {# dni temu} many {# dni temu} other {# dnia temu}}"
+    "daysShort": "{count} d."
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Codziennie} few {Co # dni} many {Co # dni} other {Co # dnia}}",

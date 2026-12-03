@@ -54,6 +54,7 @@ mod answer;
 mod crdt;
 mod delete_wins;
 mod gate;
+mod offline;
 mod pre_push_hook;
 mod settle;
 mod tombstone_intent;
@@ -440,9 +441,11 @@ impl PushCoordinator {
     async fn build(&self, item: &Collapsed) -> Result<Built, PushError> {
         let item_type = item.row.item_type.clone();
         let item_id = item.row.item_id.clone();
+        let device = self.clock_device.clone();
         let loaded = self
             .db
             .call(move |conn| {
+                offline::rebind(conn, &item_type, &item_id, &device, now_ms())?;
                 let row = sync_items::load(conn, &item_type, &item_id)?;
                 Ok((row, is_sealed_pending(conn, &item_type, &item_id)?))
             })

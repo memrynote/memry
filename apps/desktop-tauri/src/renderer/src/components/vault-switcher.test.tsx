@@ -382,3 +382,16 @@ describe('VaultSwitcher sandbox vault', () => {
     ).not.toBeInTheDocument()
   })
 })
+
+describe('VaultSwitcher current vault label', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    serveVaults([ACTIVE])
+  })
+
+  it('shows the folder name of a Windows vault path', () => {
+    mocks.status = { path: 'C:\\Users\\a\\Vault' }
+    render(<VaultSwitcher renderTrigger={({ name }) => <span data-testid="name">{name}</span>} />)
+    expect(screen.getByTestId('name')).toHaveTextContent(/^Vault$/)
+  })
+})

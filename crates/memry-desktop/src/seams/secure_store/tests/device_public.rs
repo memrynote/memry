@@ -4,15 +4,16 @@
 //! files in a temp dir.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use memry_core::api::auth::LocalDevice;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 
-use super::fake::{Rig, rig};
+use super::fake::{Gate, Mode, Rig, rig};
 use crate::seams::secure_store::{
-    DEVICE_PUBLIC_FILE, DeviceIdentityStore, DevicePublicError, read_device_public,
+    Adoption, DEVICE_PUBLIC_FILE, DeviceIdentityStore, DevicePublicError, read_device_public,
 };
 
 const DSK: SecureStoreKey = SecureStoreKey::DeviceSigningKey;
@@ -175,6 +176,73 @@ fn deleting_the_key_removes_its_public_half() {
 
     store.delete(DSK).unwrap();
     assert_eq!(w.public(), None);
+}
+
+#[test]
+fn setting_a_new_key_publishes_it_before_any_read() {
+    let w = world();
+    w.put_keychain(&key(1));
+    let store = w.store();
+    store.get(DSK).unwrap();
+
+    store.set(DSK, key(2)).unwrap();
+    assert_eq!(
+        w.public(),
+        Some(published(2)),
+        "the command line never signs as the replaced key"
+    );
+}
+
+#[test]
+fn adopting_electron_s_key_publishes_it_before_any_read() {
+    let w = world();
+    assert_eq!(w.store().adopt_electron(&key(6)), Ok(Adoption::Adopted));
+    assert_eq!(w.public(), Some(published(6)));
+
+    std::fs::remove_file(w.public_file()).unwrap();
+    assert_eq!(w.store().adopt_electron(&key(6)), Ok(Adoption::AlreadyHeld));
+    assert_eq!(
+        w.public(),
+        Some(published(6)),
+        "a run that finds the key already held publishes it too"
+    );
+}
+
+#[test]
+fn a_read_after_a_sign_out_leaves_no_file() {
+    let w = world();
+    w.put_keychain(&key(1));
+    let store = w.store();
+    store.get(DSK).unwrap();
+
+    store.delete(DSK).unwrap();
+    assert_eq!(store.get(DSK).unwrap(), None);
+    assert_eq!(w.public(), None);
+}
+
+/// A cached read beside a keychain call holding the work lock: it is served without waiting, and
+/// leaves the file to the call that holds the lock, so it never writes a key that call replaces
+/// or deletes.
+#[test]
+fn a_cached_read_beside_a_set_serves_without_waiting_and_publishes_nothing() {
+    let w = world();
+    w.put_keychain(&key(1));
+    let store = Arc::new(w.store());
+    store.get(DSK).unwrap();
+    std::fs::remove_file(w.public_file()).unwrap();
+    let gate = Arc::new(Gate::default());
+    w.rig.fake.set_mode(Mode::Block(gate.clone()));
+    let setter = {
+        let store = store.clone();
+        std::thread::spawn(move || store.set(DSK, key(2)))
+    };
+    gate.wait_entered(1);
+
+    assert_eq!(store.get(DSK).unwrap(), Some(key(1)));
+    assert_eq!(w.public(), None);
+    gate.release();
+    setter.join().unwrap().unwrap();
+    assert_eq!(w.public(), Some(published(2)));
 }
 
 #[test]
