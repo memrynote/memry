@@ -6,28 +6,43 @@ const NOTE = 'People (1)/Person.md'
 const MOBILE_NOTE_ID = '1ydx477h6jib'
 const MOBILE_NOTE = 'movies/Watchlist 2026.md'
 
+/** The URL without the note-ref query main resolves it by. */
+const resolvedPath = (...args: Parameters<typeof resolveNoteRelativeUrl>): string =>
+  resolveNoteRelativeUrl(...args).split('?')[0]
+
 describe('resolveNoteRelativeUrl', () => {
+  // Main serves the file `resolveVaultRef` names from these (#6703).
+  it('carries the note path, the raw ref and the note id to main', () => {
+    const url = new URL(resolveNoteRelativeUrl('attachments/images/my%20a.png', NOTE, VAULT, 'n1'))
+
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      note: NOTE,
+      ref: 'attachments/images/my%20a.png',
+      id: 'n1'
+    })
+  })
+
   it('resolves a sibling-folder ref against the note directory', () => {
-    expect(resolveNoteRelativeUrl('../Images/Media/a.png', NOTE, VAULT)).toBe(
+    expect(resolvedPath('../Images/Media/a.png', NOTE, VAULT)).toBe(
       'memry-file://local/Users/me/vault/Images/Media/a.png'
     )
   })
 
   it('resolves a same-folder ref', () => {
-    expect(resolveNoteRelativeUrl('a.png', NOTE, VAULT)).toBe(
+    expect(resolvedPath('a.png', NOTE, VAULT)).toBe(
       'memry-file://local/Users/me/vault/People%20(1)/a.png'
     )
   })
 
   it('resolves a ref from a note at the vault root', () => {
-    expect(resolveNoteRelativeUrl('Images/a.png', 'Root.md', VAULT)).toBe(
+    expect(resolvedPath('Images/a.png', 'Root.md', VAULT)).toBe(
       'memry-file://local/Users/me/vault/Images/a.png'
     )
   })
 
   it('resolves a mobile attachment ref from the vault root for a nested note', () => {
     expect(
-      resolveNoteRelativeUrl(
+      resolvedPath(
         `attachments/${MOBILE_NOTE_ID}/IMG_0001.jpeg`,
         MOBILE_NOTE,
         VAULT,
@@ -38,29 +53,24 @@ describe('resolveNoteRelativeUrl', () => {
 
   it('keeps an attachments path for another id relative to the note', () => {
     expect(
-      resolveNoteRelativeUrl(
-        'attachments/another-note/photo.png',
-        MOBILE_NOTE,
-        VAULT,
-        MOBILE_NOTE_ID
-      )
+      resolvedPath('attachments/another-note/photo.png', MOBILE_NOTE, VAULT, MOBILE_NOTE_ID)
     ).toBe('memry-file://local/Users/me/vault/movies/attachments/another-note/photo.png')
   })
 
   it('leaves a mobile attachment ref untouched when it escapes the vault', () => {
     const ref = `attachments/${MOBILE_NOTE_ID}/../../../etc/passwd`
 
-    expect(resolveNoteRelativeUrl(ref, MOBILE_NOTE, VAULT, MOBILE_NOTE_ID)).toBe(ref)
+    expect(resolvedPath(ref, MOBILE_NOTE, VAULT, MOBILE_NOTE_ID)).toBe(ref)
   })
 
   it('decodes percent-encoded refs before resolving', () => {
-    expect(resolveNoteRelativeUrl('../Images/my%20photo.png', NOTE, VAULT)).toBe(
+    expect(resolvedPath('../Images/my%20photo.png', NOTE, VAULT)).toBe(
       'memry-file://local/Users/me/vault/Images/my%20photo.png'
     )
   })
 
   it('collapses . and redundant separators', () => {
-    expect(resolveNoteRelativeUrl('./sub//a.png', NOTE, VAULT)).toBe(
+    expect(resolvedPath('./sub//a.png', NOTE, VAULT)).toBe(
       'memry-file://local/Users/me/vault/People%20(1)/sub/a.png'
     )
   })
@@ -73,55 +83,53 @@ describe('resolveNoteRelativeUrl', () => {
     ['memry-file://local/Users/me/vault/attachments/n1/ab-a.png'],
     ['C:/Users/me/a.png']
   ])('leaves %s untouched', (url) => {
-    expect(resolveNoteRelativeUrl(url, NOTE, VAULT)).toBe(url)
+    expect(resolvedPath(url, NOTE, VAULT)).toBe(url)
   })
 
   it('leaves vault-absolute paths untouched', () => {
-    expect(resolveNoteRelativeUrl('/Images/a.png', NOTE, VAULT)).toBe('/Images/a.png')
+    expect(resolvedPath('/Images/a.png', NOTE, VAULT)).toBe('/Images/a.png')
   })
 
   it('leaves the url untouched when it would escape the vault', () => {
-    expect(resolveNoteRelativeUrl('../../../etc/passwd', NOTE, VAULT)).toBe('../../../etc/passwd')
+    expect(resolvedPath('../../../etc/passwd', NOTE, VAULT)).toBe('../../../etc/passwd')
   })
 
   // `toMemryFileUrl` rewrites `\` to `/`, so a backslash ref that slipped past
   // the guard as one opaque segment would only become a traversal afterwards.
   it('treats backslashes as separators when resolving', () => {
-    expect(resolveNoteRelativeUrl('..\\Images\\Media\\a.png', NOTE, VAULT)).toBe(
+    expect(resolvedPath('..\\Images\\Media\\a.png', NOTE, VAULT)).toBe(
       'memry-file://local/Users/me/vault/Images/Media/a.png'
     )
-    expect(resolveNoteRelativeUrl('sub\\a.png', NOTE, VAULT)).toBe(
+    expect(resolvedPath('sub\\a.png', NOTE, VAULT)).toBe(
       'memry-file://local/Users/me/vault/People%20(1)/sub/a.png'
     )
   })
 
   it('leaves a backslash ref untouched when it would escape the vault', () => {
-    expect(resolveNoteRelativeUrl('..\\..\\..\\etc\\passwd', NOTE, VAULT)).toBe(
-      '..\\..\\..\\etc\\passwd'
-    )
+    expect(resolvedPath('..\\..\\..\\etc\\passwd', NOTE, VAULT)).toBe('..\\..\\..\\etc\\passwd')
   })
 
   it.each([['\\Images\\a.png'], ['\\\\server\\share\\a.png']])(
     'leaves the leading-backslash ref %s untouched',
     (url) => {
-      expect(resolveNoteRelativeUrl(url, NOTE, VAULT)).toBe(url)
+      expect(resolvedPath(url, NOTE, VAULT)).toBe(url)
     }
   )
 
   it('leaves the url untouched without a note path or vault path', () => {
-    expect(resolveNoteRelativeUrl('a.png', undefined, VAULT)).toBe('a.png')
-    expect(resolveNoteRelativeUrl('a.png', NOTE, null)).toBe('a.png')
+    expect(resolvedPath('a.png', undefined, VAULT)).toBe('a.png')
+    expect(resolvedPath('a.png', NOTE, null)).toBe('a.png')
   })
 
   it('returns empty input as-is', () => {
-    expect(resolveNoteRelativeUrl('', NOTE, VAULT)).toBe('')
+    expect(resolvedPath('', NOTE, VAULT)).toBe('')
   })
 
   // A Capacities export copied straight into a vault: emoji + spaces + parens in
   // the note path, media in a sibling folder.
   it('handles a Capacities export laid out in the vault', () => {
     expect(
-      resolveNoteRelativeUrl(
+      resolvedPath(
         '../Images/Media/01KX65VSYZ9NBBNP9PG7ARJKD2.png',
         'People (1)/🙋♂️ How to Use This People Object.md',
         '/Users/me/vault/cap'
@@ -164,7 +172,7 @@ describe('noteRelativeRef', () => {
   it('round-trips through resolveNoteRelativeUrl', () => {
     const ref = noteRelativeRef('notes/work/Review.md', 'attachments/n1/abc-plan.pdf')
 
-    expect(resolveNoteRelativeUrl(ref, 'notes/work/Review.md', '/Users/me/vault')).toBe(
+    expect(resolvedPath(ref, 'notes/work/Review.md', '/Users/me/vault')).toBe(
       'memry-file://local/Users/me/vault/attachments/n1/abc-plan.pdf'
     )
   })

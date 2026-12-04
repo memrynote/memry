@@ -25,6 +25,7 @@ import { OutsideVaultError } from '../lib/errors'
 import { createLogger } from '../lib/logger'
 import { openVaultFile } from '../lib/paths'
 import { healAttachmentPath } from './attachment-heal'
+import { resolveVaultRefUrl } from './attachment-ref'
 
 const log = createLogger('HtmlEmbed')
 
@@ -78,7 +79,7 @@ export function resolveHtmlEmbedFile(
     .map((vault) => path.resolve(vault))
   const attachmentRoots = vaults.map((vault) => path.join(vault, 'attachments'))
 
-  let filePath = requested
+  let filePath = resolveVaultRefUrl(rawUrl, requested, vaults) ?? requested
   if (!isPathInsideDirs(filePath, attachmentRoots, platform)) {
     const remapped = remapCrossDeviceAttachmentPath(filePath, vaults)
     if (!remapped) return null

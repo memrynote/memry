@@ -1,5 +1,6 @@
 import { existsSync } from 'fs'
 import path from 'path'
+import { isPathInsideDirs } from '../lib/external-url'
 
 /** `http:`, `data:`, `memry-file:`, and `C:` on Windows: not a vault-relative ref. */
 const HAS_SCHEME = /^[a-zA-Z][a-zA-Z\d+\-.]*:/
@@ -66,4 +67,31 @@ export function resolveVaultRef(
   if (ownFolder || !noteDir || !sharedRef || existsSync(file)) return file
   const sharedFile = path.join(root, ...segments)
   return existsSync(sharedFile) ? sharedFile : file
+}
+
+/**
+ * The file a renderer `memry-file://` or `memry-html://` URL names, by the
+ * rule uploads use. The renderer resolves synchronously with no disk access,
+ * so its URL path names where the file usually sits and the query carries the
+ * note ref (`?note=<notePath>&ref=<ref>&id=<noteId>`,
+ * `resolve-note-relative-url.ts`). Null when the URL carries no ref or
+ * `requested` lies in no vault.
+ */
+export function resolveVaultRefUrl(
+  rawUrl: string,
+  requested: string,
+  vaultPaths: readonly string[]
+): string | null {
+  let params: URLSearchParams
+  try {
+    params = new URL(rawUrl).searchParams
+  } catch {
+    return null
+  }
+  const notePath = params.get('note')
+  const ref = params.get('ref')
+  if (!notePath || !ref) return null
+  const vault = vaultPaths.find((dir) => isPathInsideDirs(requested, [dir]))
+  if (vault === undefined) return null
+  return resolveVaultRef(vault, notePath, params.get('id') ?? '', ref)
 }

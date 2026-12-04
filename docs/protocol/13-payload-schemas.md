@@ -237,6 +237,14 @@ materialises an attachment at `attachments/<noteId>/<basename(manifest.filename)
 so the path in `ref` names the same file on each device. A client writes an
 image cover's file as a note attachment before it writes the ref.
 
+A note-relative `ref` resolves against the folder that holds the note. One
+fallback: for a note in a subfolder, a `ref` whose first segment is
+`attachments` and that has no `..` segment, when no file exists at that path
+beside the note, names the same path from the vault root when a file exists
+there (`apps/desktop/src/main/vault/attachment-ref.ts:66`). An imported vault's
+shared `attachments/` folder is read that way. Desktop resolves a ref by this
+rule both to display it and to upload it.
+
 `focusX`, `zoom` and `height` were added after the rest. A sender that knows
 them sends all three with every image cover, defaults included (50, 1, 200).
 A payload that omits them therefore came from an older sender, and a receiver

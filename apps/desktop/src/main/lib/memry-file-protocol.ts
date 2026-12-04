@@ -5,6 +5,7 @@ import { lookup as mimeLookup } from 'mime-types'
 import { toErrorCode } from '@memry/contracts/telemetry-api'
 import { trackMainLog } from '../telemetry/diagnostics'
 import { healAttachmentPath } from '../vault/attachment-heal'
+import { resolveVaultRefUrl } from '../vault/attachment-ref'
 import { isHtmlEmbedPath } from '../vault/html-embed-protocol'
 import { remapCrossDeviceAttachmentPath } from './attachment-path-remap'
 import { OutsideVaultError } from './errors'
@@ -45,6 +46,12 @@ export async function serveMemryFile(
 
   const vaultPaths = rawVaultPaths.filter((vaultPath): vaultPath is string => Boolean(vaultPath))
   const roots = [...new Set([...vaultPaths, userDataPath].map((dir) => path.resolve(dir)))]
+  filePath =
+    resolveVaultRefUrl(
+      request.url,
+      filePath,
+      vaultPaths.map((dir) => path.resolve(dir))
+    ) ?? filePath
 
   if (!isPathInsideDirs(filePath, roots)) {
     // Note blocks store the ORIGIN machine's absolute path (memry-file://local/<abs>),

@@ -23,6 +23,8 @@ vi.mock('fs/promises', async (importOriginal) => {
 
 vi.mock('../telemetry/diagnostics', () => ({ trackMainLog: () => undefined }))
 
+import { resolveNoteRelativeUrl } from '../../renderer/src/lib/resolve-note-relative-url'
+import { referencedVaultFiles } from '../sync/attachment-files'
 import { serveMemryFile } from './memry-file-protocol'
 import { toMemryFileUrl } from './paths'
 
@@ -125,6 +127,34 @@ describe('memry-file:// (#3112)', () => {
     expect(png.status).toBe(200)
     expect(png.headers.get('Content-Type')).toBe('image/png')
     expect((await get(path.join(vault, 'attachments/n1/gone.pdf'))).status).toBe(404)
+  })
+
+  // The editor's url and the upload scanner name one file for a nested note's
+  // shared-folder ref: beside the note when it is there, else the root's (#6703).
+  describe('a nested note linking attachments/images/photo.png', () => {
+    const NOTE = 'Projects/Deep/Nested.md'
+    const REF = 'attachments/images/photo.png'
+
+    const rendered = async (): Promise<string> => {
+      const url = resolveNoteRelativeUrl(REF, NOTE, vault, 'nested')
+      return text(await serveMemryFile(new Request(url), userData, [vault]))
+    }
+    const uploaded = (): string[] => referencedVaultFiles(`![p](${REF})`, vault, NOTE, 'nested')
+
+    it('renders and uploads the root file when nothing is beside the note', async () => {
+      const root = write(REF, 'root bytes')
+
+      expect(await rendered()).toBe('root bytes')
+      expect(uploaded()).toEqual([root])
+    })
+
+    it('renders and uploads the file beside the note over the root file', async () => {
+      write(REF, 'root bytes')
+      const beside = write(`Projects/Deep/${REF}`, 'beside bytes')
+
+      expect(await rendered()).toBe('beside bytes')
+      expect(uploaded()).toEqual([beside])
+    })
   })
 
   it.skipIf(isWindows)('refuses a vault file linked outside the vault', async () => {
