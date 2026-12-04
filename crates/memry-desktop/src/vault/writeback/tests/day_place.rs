@@ -1,12 +1,14 @@
 //! A live day's file moved to its date's path (`day_place`, REVIEW-5819 lows 1 and 2): a new
 //! spelling that differs only in case moves on a volume that folds case, and a move the pass
-//! refuses is logged once per session, not on every pass.
+//! refuses is logged once per session, not on every pass. A day's pulled mark outlives a quit as
+//! a note's does.
 
 use std::sync::{Arc, Mutex};
 
 use super::journal::Capture;
 use super::*;
 use crate::vault::config::{VaultConfigPatch, write_vault_config};
+use crate::vault::writeback::place::PARKED;
 
 const DATE: &str = "2026-11-04";
 const DAY_TEXT: &str = "---\ndate: '2026-11-04'\n---\nthe day\n";
@@ -89,4 +91,31 @@ fn a_refused_move_is_logged_once_per_session() {
     assert!(f.read(old).contains("the day"));
     let row = f.vault.note_files().by_id(&id).unwrap().expect("a row");
     assert_eq!(row.path, old);
+}
+
+/// A pulled day's tags outlive a quit before its pass: the next run's reconcile lists the day
+/// and its pass writes them to the file. Red before: `pulled_notes` listed notes only.
+#[test]
+fn a_pulled_days_mark_reaches_its_file_after_a_restart() {
+    let mut f = fixture();
+    let rel = "journal/2026-11-04.md";
+    let id = f.adopt_day(rel, DATE, DAY_TEXT);
+    assert_eq!(f.run(&id), Outcome::Unchanged);
+    let journal = f.vault.journal(f.store.clone()).unwrap();
+    journal
+        .set_tags(DATE.into(), vec!["pulled-tag".into()])
+        .unwrap();
+    f.vault.note_files().mark_pulled(&id, Some(DATE)).unwrap();
+
+    let f = f.restart();
+    let listed = |f: &Fixture| f.vault.note_files().pulled_notes(PARKED).unwrap();
+    assert_eq!(listed(&f), std::slice::from_ref(&id));
+    let outcome = f.run(&id);
+
+    assert!(matches!(outcome, Outcome::Wrote { .. }), "{outcome:?}");
+    assert_eq!(
+        f.read(rel),
+        "---\ndate: '2026-11-04'\ntags:\n  - pulled-tag\n---\nthe day\n"
+    );
+    assert!(listed(&f).is_empty(), "the pass settled the mark");
 }

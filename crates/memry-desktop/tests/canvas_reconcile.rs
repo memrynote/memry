@@ -6,6 +6,11 @@
 //! | a document dropped in is adopted once, its folder with it         | `reconcile.ts:497-588`         |
 //! | a document moved outside the app keeps its canvas                 | `reconcile.ts:526-543`         |
 //! | a copied document becomes a second canvas under a new id          | `reconcile.ts:545-551`         |
+//! | a copy and its original stay put across two more opens            | `reconcile.test.ts:1023,1047,1330` |
+//! | a document renamed and copied is re-pointed once, then split      | `reconcile.test.ts:1088`       |
+//! | two documents sharing an id from a copied vault are two canvases  | `reconcile.test.ts:1113`       |
+//! | a copy in another folder settles with no ping-pong                | `reconcile.test.ts:1359`       |
+//! | three documents sharing an id stay three canvases                 | `reconcile.test.ts:1385`       |
 //! | a deleted canvas's document put back is a new canvas              | `reconcile.ts:477-496`         |
 //! | a canvas whose document is gone is deleted and nothing is written | `reconcile.ts:757-779`, `watcher.ts:503-560` |
 //! | an edit made on disk reaches the record                           | departure: one copy in Electron |
@@ -61,6 +66,44 @@ impl World {
             .collect();
         all.sort();
         all
+    }
+
+    /// Every live canvas as (vault-relative `/`-joined document path, id, folder), by path.
+    fn placements(&self) -> Vec<(String, String, Option<String>)> {
+        let mut all: Vec<_> = self
+            .canvases
+            .list()
+            .unwrap()
+            .into_iter()
+            .map(|c| {
+                let path = self.canvases.document_path(&c.id).unwrap().unwrap();
+                let rel = path
+                    .strip_prefix(&self.vault)
+                    .unwrap()
+                    .components()
+                    .map(|part| part.as_os_str().to_str().unwrap())
+                    .collect::<Vec<_>>()
+                    .join("/");
+                (rel, c.id, c.folder)
+            })
+            .collect();
+        all.sort();
+        all
+    }
+
+    /// Every placed document names its own canvas in its sidecar and opens readable.
+    fn assert_self_describing(&self) {
+        for (rel, id, _) in self.placements() {
+            assert_eq!(self.sidecar_id(&rel), id, "{rel}");
+            assert!(
+                self.canvases
+                    .get(&id)
+                    .unwrap()
+                    .unwrap()
+                    .unreadable
+                    .is_none()
+            );
+        }
     }
 
     fn folder_paths(&self) -> Vec<String> {
@@ -136,6 +179,162 @@ fn a_copied_document_becomes_a_second_canvas_under_a_new_id() {
     assert_eq!(w.sidecar_id("canvases/Plan.excalidraw"), id);
     assert!(w.scene_of(&copy).contains("ink"));
     assert!(w.scene_of(&id).contains("ink"));
+}
+
+#[test]
+fn a_copy_and_its_original_stay_put_across_two_more_opens() {
+    let w = world();
+    let id = w.create("Plan", None, "ink").canvas.summary.id;
+    fs::copy(
+        w.vault.join("canvases/Plan.excalidraw"),
+        w.vault.join("canvases/Plan copy.excalidraw"),
+    )
+    .unwrap();
+
+    let first = w.reconcile();
+    assert_eq!(
+        (first.adopted, first.repointed, first.missing_files),
+        (1, 0, 0)
+    );
+    let placed = w.placements();
+    let copy = w.sidecar_id("canvases/Plan copy.excalidraw");
+    assert_eq!(
+        placed,
+        [
+            ("canvases/Plan copy.excalidraw".to_owned(), copy, None),
+            ("canvases/Plan.excalidraw".to_owned(), id, None),
+        ]
+    );
+    w.assert_self_describing();
+
+    assert_eq!(w.reconcile(), Reconciled::default());
+    assert_eq!(w.placements(), placed);
+    assert_eq!(w.reconcile(), Reconciled::default());
+    assert_eq!(w.placements(), placed);
+}
+
+#[test]
+fn a_document_renamed_and_copied_is_repointed_once_then_split() {
+    let w = world();
+    let id = w.create("Plan", None, "ink").canvas.summary.id;
+    fs::rename(
+        w.vault.join("canvases/Plan.excalidraw"),
+        w.vault.join("canvases/Moved.excalidraw"),
+    )
+    .unwrap();
+    fs::copy(
+        w.vault.join("canvases/Moved.excalidraw"),
+        w.vault.join("canvases/Zed.excalidraw"),
+    )
+    .unwrap();
+
+    let first = w.reconcile();
+    assert_eq!(
+        (first.adopted, first.repointed, first.missing_files),
+        (1, 1, 0)
+    );
+    let placed = w.placements();
+    let copy = w.sidecar_id("canvases/Zed.excalidraw");
+    assert_ne!(copy, id);
+    assert_eq!(
+        placed,
+        [
+            ("canvases/Moved.excalidraw".to_owned(), id, None),
+            ("canvases/Zed.excalidraw".to_owned(), copy, None),
+        ]
+    );
+    w.assert_self_describing();
+
+    assert_eq!(w.reconcile(), Reconciled::default());
+    assert_eq!(w.placements(), placed);
+}
+
+#[test]
+fn two_documents_sharing_an_id_from_a_copied_vault_are_two_canvases() {
+    let w = world();
+    w.put("canvases/A.excalidraw", &on_disk("shared", "a"));
+    w.put("canvases/B.excalidraw", &on_disk("shared", "b"));
+
+    let first = w.reconcile();
+    assert_eq!((first.adopted, first.repointed), (2, 0));
+    let placed = w.placements();
+    let paths: Vec<_> = placed.iter().map(|(rel, ..)| rel.as_str()).collect();
+    assert_eq!(paths, ["canvases/A.excalidraw", "canvases/B.excalidraw"]);
+    assert_ne!(placed[0].1, placed[1].1);
+    // The first keeps the id it carried; the second is re-stamped with its own.
+    assert_eq!(placed[0].1, "shared");
+    assert!(w.scene_of(&placed[0].1).contains("\"a\""));
+    assert!(w.scene_of(&placed[1].1).contains("\"b\""));
+    w.assert_self_describing();
+
+    assert_eq!(w.reconcile(), Reconciled::default());
+    assert_eq!(w.placements(), placed);
+}
+
+#[test]
+fn a_copy_in_another_folder_settles_with_no_ping_pong() {
+    let w = world();
+    let id = w.create("Plan", None, "ink").canvas.summary.id;
+    fs::create_dir_all(w.vault.join("canvases/Work")).unwrap();
+    fs::copy(
+        w.vault.join("canvases/Plan.excalidraw"),
+        w.vault.join("canvases/Work/Plan.excalidraw"),
+    )
+    .unwrap();
+
+    let first = w.reconcile();
+    assert_eq!(
+        (first.adopted, first.repointed, first.folders_adopted),
+        (1, 0, 1)
+    );
+    let placed = w.placements();
+    let copy = w.sidecar_id("canvases/Work/Plan.excalidraw");
+    assert_ne!(copy, id);
+    assert_eq!(
+        placed,
+        [
+            ("canvases/Plan.excalidraw".to_owned(), id, None),
+            (
+                "canvases/Work/Plan.excalidraw".to_owned(),
+                copy,
+                Some("Work".to_owned())
+            ),
+        ]
+    );
+    w.assert_self_describing();
+
+    assert_eq!(w.reconcile(), Reconciled::default());
+    assert_eq!(w.placements(), placed);
+}
+
+#[test]
+fn three_documents_sharing_an_id_stay_three_canvases() {
+    let w = world();
+    for name in ["A", "B", "C"] {
+        w.put(
+            &format!("canvases/{name}.excalidraw"),
+            &on_disk("shared", name),
+        );
+    }
+
+    let first = w.reconcile();
+    assert_eq!((first.adopted, first.repointed), (3, 0));
+    let placed = w.placements();
+    let paths: Vec<_> = placed.iter().map(|(rel, ..)| rel.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "canvases/A.excalidraw",
+            "canvases/B.excalidraw",
+            "canvases/C.excalidraw"
+        ]
+    );
+    let ids: std::collections::HashSet<_> = placed.iter().map(|(_, id, _)| id).collect();
+    assert_eq!(ids.len(), 3);
+    w.assert_self_describing();
+
+    assert_eq!(w.reconcile(), Reconciled::default());
+    assert_eq!(w.placements(), placed);
 }
 
 #[test]
