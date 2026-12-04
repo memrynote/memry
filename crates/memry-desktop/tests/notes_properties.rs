@@ -1,13 +1,16 @@
 //! A note's property values over a real session, tier, watcher and index (Step 13k-3, #3530):
 //! the panel's read, and the writes through the app-edit seam that change only the lines of the
 //! keys they touch, follow in the record, keep an outside edit the panel had not shown, and
-//! refuse a file whose outside edit the note has not taken.
+//! refuse a file whose outside edit the note has not taken. A status property added empty to a
+//! note holding tasks takes the status they imply (`fillHeaderStatus`).
 
 use index_support::until;
+use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::domain::property_values::{self, ALIAS_NODES_BASE, ALIAS_NODES_PER_NODE};
 use memry_desktop::notes::error::NotesError;
 use memry_desktop::notes::frontmatter;
 use memry_desktop::notes::properties::PropertyValueView;
+use memry_desktop::notes::property_definitions::{EnsuredType, PropertyDefinitions};
 use memry_desktop::vault::app_edit::Kept;
 use memry_desktop::vault::consumer::ChangeSource;
 use memry_desktop::vault::hash::content_hash;
@@ -15,6 +18,7 @@ use serde_json::{Map, Value, json};
 
 use crate::index_support;
 use crate::notes_link_rewrite::{changes, id_at, opened, row_hash};
+use crate::tasks_service::draft;
 use crate::vault_env::Env;
 
 const NOTE: &str = "---\n# kept as written\ntags: [x]\ndue: 2026-10-07\nstage: Draft\nscore: 3\n\
@@ -256,4 +260,71 @@ fn a_merge_and_a_rename_keep_every_other_line() {
     );
     let taken = notes.rename_property(&open, &id, "score".into(), "deadline".into());
     assert!(matches!(taken, Err(NotesError::PropertyExists(_))));
+}
+
+/// `fillHeaderStatus` after `properties:set` and `properties:merge` (`properties-handlers.ts:69,
+/// 89`, `header-status.ts:115-121`): a status property added empty to a note that holds tasks
+/// takes the status they imply, in the file and the record; a value the user picked stays.
+#[test]
+fn a_status_property_added_empty_takes_the_status_the_notes_tasks_imply() {
+    let (e, notes, store) = opened(&[("Plan.md", "---\nstage: Draft\n---\nThe body.\n")]);
+    let open = e.session.current().unwrap();
+    let id = id_at(&e, "Plan.md");
+    let tasks = open.vault.tasks(store.clone()).unwrap();
+    let project = tasks.create_project(draft("Work")).unwrap();
+    let task = |title: &str| {
+        let input = NewTaskInput {
+            title: title.to_owned(),
+            project_id: project.clone(),
+            status_id: None,
+            parent_id: None,
+            priority: 0,
+            description: None,
+            due_date: None,
+            due_time: None,
+            start_date: None,
+            repeat: None,
+            repeat_from: None,
+            tags: Vec::new(),
+            linked_note_ids: Vec::new(),
+            linked_canvas_ids: Vec::new(),
+            source_note_id: Some(id.clone()),
+            position: None,
+        };
+        tasks.create(input).unwrap().created[0].clone()
+    };
+    let (a, b) = (task("A"), task("B"));
+    tasks
+        .complete(a.clone(), "2026-03-10T09:30:00".into())
+        .unwrap();
+    let held = format!("---\nstage: Draft\n---\n- [x] A {{task:{a}}}\n- [ ] B {{task:{b}}}\n");
+    e.write("Plan.md", &held);
+    until("the note took its tasks", || {
+        row_hash(&e, &id) == Some(content_hash(&held))
+    });
+
+    // The panel's add of a status: its definition, then the record with the new name empty.
+    PropertyDefinitions::open(&open, store.clone())
+        .unwrap()
+        .ensure("Status", EnsuredType::Status)
+        .unwrap();
+    let base = record(&notes.properties(&open, &id).unwrap());
+    let mut next = base.clone();
+    next.insert("Status".into(), Value::Null);
+    let set = notes.set_properties(&open, &id, next, base).unwrap();
+    let filled = held.replace("stage: Draft\n", "stage: Draft\nStatus: In Progress\n");
+    assert_eq!(set.properties["Status"], json!("In Progress"));
+    assert_eq!(e.read("Plan.md"), filled);
+    assert_eq!(synced(&e, &id)["Status"], json!("In Progress"));
+
+    // A value the user picks stays; one cleared by a merge is filled again.
+    let picked = object(json!({ "Status": "Done" }));
+    let picked = notes.merge_properties(&open, &id, picked).unwrap();
+    assert_eq!(picked.properties["Status"], json!("Done"));
+    assert_eq!(e.read("Plan.md"), filled.replace("In Progress", "Done"));
+    let cleared = object(json!({ "Status": "" }));
+    let cleared = notes.merge_properties(&open, &id, cleared).unwrap();
+    assert_eq!(cleared.properties["Status"], json!("In Progress"));
+    assert_eq!(e.read("Plan.md"), filled);
+    assert_eq!(synced(&e, &id)["Status"], json!("In Progress"));
 }

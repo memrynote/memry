@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Activity } from 'react'
+import { getI18n } from 'react-i18next'
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import { useCommandDispatcher } from '@/commands'
 import { isMac } from '@/hooks/use-keyboard-shortcuts-base'
@@ -72,6 +73,7 @@ describe('SidebarProvider shortcuts', () => {
 
   afterEach(() => {
     dispatcher.unmount()
+    vi.restoreAllMocks()
     act(() => {
       __setShortcutOverridesForTests({})
     })
@@ -163,6 +165,31 @@ describe('SidebarProvider shortcuts', () => {
     expect(screen.getByTestId('sidebar-width')).toHaveTextContent('171')
 
     fireEvent.mouseUp(document)
+  })
+
+  it('widens the left sidebar when its rail is dragged outward in RTL', () => {
+    // In RTL the left sidebar sits at the inline start, the physical right edge,
+    // so outward is toward smaller clientX.
+    vi.spyOn(getI18n(), 'dir').mockReturnValue('rtl')
+    const { container } = render(
+      <SidebarProvider defaultOpen>
+        <Sidebar side="left">
+          <SidebarRail />
+        </Sidebar>
+        <SidebarStateProbe />
+        <SidebarWidthProbe />
+      </SidebarProvider>
+    )
+
+    const rail = container.querySelector<HTMLButtonElement>('[data-sidebar="rail"]')
+    expect(rail).not.toBeNull()
+
+    fireEvent.mouseDown(rail!, { clientX: 700 })
+    fireEvent.mouseMove(document, { clientX: 660 })
+    fireEvent.mouseUp(document)
+
+    expect(screen.getByTestId('sidebar-state')).toHaveTextContent('expanded')
+    expect(screen.getByTestId('sidebar-width')).toHaveTextContent('296')
   })
 
   it('renders the exported desktop sidebar building blocks', () => {

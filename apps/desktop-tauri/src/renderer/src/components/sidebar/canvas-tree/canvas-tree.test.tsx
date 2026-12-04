@@ -102,6 +102,20 @@ vi.mock('@/hooks/use-sidebar-navigation', () => ({
   useSidebarNavigation: () => ({ isActiveItem: () => false })
 }))
 
+/** The canvas_folder records sync pulled: an id and an operation, never a path. */
+const synced = vi.hoisted(() => ({
+  callback: null as
+    | ((items: Array<{ itemId: string; type: string; itemOperation: string }>) => void)
+    | null
+}))
+
+vi.mock('@/services/sync-service', () => ({
+  onSyncedRecords: (_types: unknown, callback: NonNullable<typeof synced.callback>) => {
+    synced.callback = callback
+    return () => undefined
+  }
+}))
+
 // The real item talks to window.api.bookmarks; what this suite needs to prove
 // is only that the row hands it the canvas identity.
 vi.mock('@/components/sidebar/bookmark-menu-item', () => ({
@@ -420,6 +434,40 @@ describe('CanvasTree', () => {
 
       expect(rowByKey('canvas:c1')).toHaveAttribute('draggable', 'false')
     })
+  })
+
+  /**
+   * The field focuses itself only when it mounts. A field kept open by a window
+   * blur (the guard in `canvas-row-name-input`) is still mounted, so choosing
+   * Rename on that row again must give the user a fresh, focused field rather
+   * than reuse the unfocused one.
+   */
+  it.each([
+    { kind: 'canvas', key: 'canvas:c1' },
+    { kind: 'folder', key: 'folder:Work' }
+  ])('focuses the $kind field when Rename is chosen while it is open', async ({ key }) => {
+    setData([canvas({ id: 'c1', title: 'Alpha' })], [folder('Work')])
+    renderTree()
+    await rowsRendered()
+
+    const rename = (): void => {
+      fireEvent.contextMenu(rowByKey(key) as HTMLElement)
+      fireEvent.click(within(screen.getByTestId('canvas-tree-menu')).getByText('rename'))
+    }
+
+    rename()
+    const first = await nameField()
+    await waitFor(() => expect(first).toHaveFocus())
+
+    const windowFocused = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    act(() => first.blur())
+    windowFocused.mockRestore()
+    expect(queryNameField()).not.toBeNull()
+    expect(queryNameField()).not.toHaveFocus()
+
+    rename()
+
+    await waitFor(() => expect(queryNameField()).toHaveFocus())
   })
 
   it('clicking into the field is not clicking the row', async () => {
@@ -990,6 +1038,87 @@ describe('CanvasTree', () => {
     // renamed would shut itself — and stay shut across restarts.
     expect(screen.getByText('Beta')).toBeInTheDocument()
     expect(localStorage.getItem('sidebar-canvas-tree-expanded')).toContain('Studio')
+  })
+
+  it('keeps a folder expanded when another device moves it', async () => {
+    setData(
+      [canvas({ id: 'c1', title: 'Beta', folder: 'Work' })],
+      [folder('Archive'), folder('Work')]
+    )
+    renderTree()
+    await rowsRendered()
+    fireEvent.click(screen.getByText('Archive'))
+    fireEvent.click(screen.getByText('Work'))
+    await waitFor(() => expect(screen.getByText('Beta')).toBeInTheDocument())
+
+    // The pulled record names the folder's id only; the new path is in the re-read.
+    setData(
+      [canvas({ id: 'c1', title: 'Beta', folder: 'Archive/Work' })],
+      [folder('Archive'), { ...folder('Work'), path: 'Archive/Work' }]
+    )
+    act(() =>
+      synced.callback?.([{ itemId: 'cvf_work', type: 'canvas_folder', itemOperation: 'update' }])
+    )
+
+    await waitFor(() =>
+      expect(localStorage.getItem('sidebar-canvas-tree-expanded')).toContain('Archive/Work')
+    )
+    expect(screen.getByText('Beta')).toBeInTheDocument()
+  })
+
+  /** Expand `paths` in the order given, then pull `folders` re-read under their ids. */
+  async function pullRenames(
+    before: CanvasFolder[],
+    expand: string[],
+    after: CanvasFolder[]
+  ): Promise<void> {
+    setData([], before)
+    renderTree()
+    await rowsRendered()
+    for (const path of expand) fireEvent.click(screen.getByText(path))
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem('sidebar-canvas-tree-expanded') ?? '[]')).toEqual(
+        expand
+      )
+    )
+    setData([], after)
+    act(() =>
+      synced.callback?.(
+        after.map((f) => ({ itemId: f.id, type: 'canvas_folder', itemOperation: 'update' }))
+      )
+    )
+  }
+
+  const storedExpanded = (): string[] =>
+    (
+      JSON.parse(localStorage.getItem('sidebar-canvas-tree-expanded') ?? '[]') as string[]
+    ).toSorted()
+
+  it('keeps the right folder expanded through a chain of pulled renames', async () => {
+    // Another device renamed Notes to "Notes 2024", then Inbox to Notes. Only
+    // Inbox was expanded here, so only the folder now called Notes may be.
+    await pullRenames(
+      [folder('Inbox'), folder('Notes')],
+      ['Inbox'],
+      [
+        { ...folder('Inbox'), path: 'Notes' },
+        { ...folder('Notes'), path: 'Notes 2024' }
+      ]
+    )
+    await waitFor(() => expect(screen.getByText('Notes 2024')).toBeInTheDocument())
+    expect(storedExpanded()).toEqual(['Notes'])
+  })
+
+  it('keeps the right folder expanded when a pull swaps two folder paths', async () => {
+    await pullRenames(
+      [folder('Alpha'), folder('Beta')],
+      ['Alpha'],
+      [
+        { ...folder('Alpha'), path: 'Beta' },
+        { ...folder('Beta'), path: 'Alpha' }
+      ]
+    )
+    await waitFor(() => expect(storedExpanded()).toEqual(['Beta']))
   })
 
   /**

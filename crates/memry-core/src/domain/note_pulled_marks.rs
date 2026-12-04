@@ -15,9 +15,13 @@ fn failed(error: rusqlite::Error) -> StorageError {
     }
 }
 
-/// The live note or journal day `?1`.
-const LIVE: &str = "SELECT 1 FROM notes WHERE id = ?1 AND deleted_at IS NULL
-    UNION ALL SELECT 1 FROM journal_entries WHERE id = ?1 AND deleted_at IS NULL";
+/// The live note or journal day `id` (a parameter or a column).
+fn live(id: &str) -> String {
+    format!(
+        "SELECT 1 FROM notes WHERE id = {id} AND deleted_at IS NULL
+         UNION ALL SELECT 1 FROM journal_entries WHERE id = {id} AND deleted_at IS NULL"
+    )
+}
 
 /// A pulled change the note's file has not taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,15 +44,19 @@ pub fn mark_pulled(
     title_before: Option<&str>,
 ) -> Result<(), StorageError> {
     conn.execute(
-        &format!("DELETE FROM note_pulled_marks WHERE note_id = ?1 AND NOT EXISTS ({LIVE})"),
+        &format!(
+            "DELETE FROM note_pulled_marks WHERE note_id = ?1 AND NOT EXISTS ({})",
+            live("?1")
+        ),
         params![note_id],
     )
     .map_err(failed)?;
     conn.execute(
         &format!(
             "INSERT INTO note_pulled_marks (note_id, title_before) SELECT ?1, ?2
-              WHERE EXISTS ({LIVE})
-             ON CONFLICT(note_id) DO UPDATE SET pulls = pulls + 1, failed = 0"
+              WHERE EXISTS ({})
+             ON CONFLICT(note_id) DO UPDATE SET pulls = pulls + 1, failed = 0",
+            live("?1")
         ),
         params![note_id, title_before],
     )
@@ -108,16 +116,16 @@ pub fn forget_pulled(conn: &Connection, note_id: &str) -> Result<(), StorageErro
     .map_err(failed)
 }
 
-/// Every live note with a mark that failed fewer than `tries` passes, in id order: the open
-/// reconcile schedules their passes.
+/// Every live note or journal day with a mark that failed fewer than `tries` passes, in id
+/// order: the open reconcile schedules their passes.
 pub fn pulled_notes(conn: &Connection, tries: u32) -> Result<Vec<String>, StorageError> {
     let mut statement = conn
-        .prepare(
+        .prepare(&format!(
             "SELECT m.note_id FROM note_pulled_marks m
-               JOIN notes ON notes.id = m.note_id AND notes.deleted_at IS NULL
-              WHERE m.failed < ?1
+              WHERE m.failed < ?1 AND EXISTS ({})
               ORDER BY m.note_id",
-        )
+            live("m.note_id")
+        ))
         .map_err(failed)?;
     statement
         .query_map(params![tries], |row| row.get(0))

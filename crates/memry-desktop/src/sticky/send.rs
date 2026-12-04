@@ -13,7 +13,7 @@ use serde_json::{Map, Value, json};
 
 use super::drafts::{StickyDraft, StickyKind, StickyStore};
 use super::task_input::{TaskContext, task_input};
-use super::text::{cut_utf16, split};
+use super::text::split;
 pub use super::undo::{Undo, UndoLedger};
 use crate::journal::update::DayUpdated;
 use crate::notes::create::NewNoteFile;
@@ -30,8 +30,6 @@ pub const STICKY_FOLDER: &str = "Sticky";
 
 /// `StickySendSchema`'s `content.max()`, in UTF-16 units.
 const CONTENT_LIMIT: usize = 100_000;
-/// A note title's limit (`NoteCreateSchema`), in UTF-16 units.
-const NOTE_TITLE_LIMIT: usize = 200;
 
 /// Why a send or an undo did not happen. Every variant but [`SendError::Notes`] is a refusal the
 /// user reads (the renderer translates its [`SendError::code`]); nothing was written.
@@ -267,22 +265,16 @@ impl StickySend<'_> {
             .ok()
     }
 
-    /// `sendToNote`: titled by the first line, in [`STICKY_FOLDER`]. A first line longer than a
-    /// title may be is cut for the title and kept whole at the top of the body.
+    /// `sendToNote`: titled by the whole first line, in [`STICKY_FOLDER`], the rest the body.
+    /// `createNote` takes any title length; its file name is cut to 200 units.
     fn note(&self, content: &str) -> Result<Sent, SendError> {
         let folder = self.sticky_folder()?;
         let (first_line, rest) = split(content);
-        let title = cut_utf16(first_line, NOTE_TITLE_LIMIT);
-        let body = match (title.len() == first_line.len(), rest.is_empty()) {
-            (true, _) => rest.to_owned(),
-            (false, true) => first_line.to_owned(),
-            (false, false) => format!("{first_line}\n{rest}"),
-        };
         let note = self.notes.create(
             self.open,
             NewNoteFile {
-                title: title.to_owned(),
-                content: body,
+                title: first_line.to_owned(),
+                content: rest.to_owned(),
                 folder: Some(folder),
                 ..Default::default()
             },

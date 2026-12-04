@@ -10,7 +10,7 @@
 //! It bundles the user guide the agent's help tools read (`agent::tools::read_help`): Electron's
 //! `help-docs.ts` glob of `apps/docs/src/guide/*.md` and `apps/docs/src/user-guide/**/*.md`,
 //! without the CLI and agent API reference pages, as `help_pages.json` (`[[page, markdown]]`,
-//! sorted by page).
+//! sorted by page, `\n` line endings).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -99,7 +99,9 @@ fn bundle_help(manifest: &Path, out_dir: &Path) {
                 .map(|part| part.as_os_str().to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
                 .join("/");
-            (page, read(file))
+            // A Windows `core.autocrlf` checkout gives the pages CRLF; the help parser splits on
+            // `\n`, so a `\r` left in would keep the frontmatter and end every heading.
+            (page, read(file).replace("\r\n", "\n"))
         })
         .filter(|(page, _)| !HELP_EXCLUDED.contains(&page.as_str()))
         .collect();
