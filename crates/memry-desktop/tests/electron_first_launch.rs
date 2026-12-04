@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use memry_desktop::electron_import::orchestrator::marker::Marker;
+use memry_desktop::electron_import::orchestrator::preflight::Volume;
 use memry_desktop::electron_import::orchestrator::{
     FirstLaunch, FirstLaunchInput, ImportContext, MigrationEvent, MigrationTelemetry, RunError,
     run_first_launch,
@@ -153,7 +154,12 @@ impl Launch {
             telemetry: &self.telemetry,
             crash_after: crash_after.map(str::to_owned),
             now_ms: || 1_800_000_000_000,
-            free_space: |_| Ok(u64::MAX),
+            volume_of: |_| {
+                Ok(Volume {
+                    id: None,
+                    available: u64::MAX,
+                })
+            },
         }
     }
 
