@@ -324,7 +324,9 @@
     "definitionsFileUnreadable": ".memry/properties.md を読み取れないため、プロパティの変更を保存できません。このファイルを修正または削除してから、もう一度お試しください。",
     "definitionsFileWriteFailed": ".memry/properties.md に書き込めないため、プロパティの変更を保存できません。",
     "noteChanged": "プロパティの保存中にこのノートが変更されました。もう一度お試しください。",
-    "noteNotPulled": "このノートの本文の同期が完了していないため、まだプロパティを変更できません。"
+    "noteNotPulled": "このノートの本文の同期が完了していないため、まだプロパティを変更できません。",
+    "optionExists": "「{value}」はすでにこのプロパティのオプションです。別の名前を選んでください。",
+    "optionRenameUnfinished": "{property} で「{from}」を「{to}」に名前変更しましたが、{count, plural, other {# 件のノート}}は変更されませんでした。これらのノートには「{from}」が残っているため、手動で設定してください。"
   },
   "reminder": {
     "notFound": "リマインダーが見つかりません",

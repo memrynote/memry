@@ -1632,6 +1632,7 @@ export const events = {
 	projectDeletedEvent: makeEvent<ProjectDeletedEvent, ProjectDeletedEvent>("project-deleted-event"),
 	projectUpdatedEvent: makeEvent<ProjectUpdatedEvent, ProjectUpdatedEvent>("project-updated-event"),
 	propertyDefinitionChangedEvent: makeEvent<PropertyDefinitionChangedEvent, PropertyDefinitionChangedEvent>("property-definition-changed-event"),
+	propertyOptionRenameUnfinishedEvent: makeEvent<PropertyOptionRenameUnfinishedEvent, PropertyOptionRenameUnfinishedEvent>("property-option-rename-unfinished-event"),
 	reminderClickedEvent: makeEvent<ReminderClickedEvent, ReminderClickedEvent>("reminder-clicked-event"),
 	reminderCreatedEvent: makeEvent<ReminderCreatedEvent, ReminderCreatedEvent>("reminder-created-event"),
 	reminderDeletedEvent: makeEvent<ReminderDeletedEvent, ReminderDeletedEvent>("reminder-deleted-event"),
@@ -5929,6 +5930,18 @@ export type PropertyNoteUsageView = {
 	path: string,
 	emoji: string | null,
 	mismatch: boolean,
+};
+
+/**
+ *  An option rename was cleared while `notes` notes still hold `from` under `property`: they
+ *  could not be written, or were kept too many times (`notes::option_rename`, #3517). No
+ *  Electron channel: Electron rewrote no notes. The renderer tells the user how many.
+ */
+export type PropertyOptionRenameUnfinishedEvent = {
+	property: string,
+	from: string,
+	to: string,
+	notes: number,
 };
 
 /**  `GetPropertyRowsOutput`. */

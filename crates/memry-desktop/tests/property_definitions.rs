@@ -246,7 +246,7 @@ fn every_writer() -> Vec<Option<Step>> {
             d.create(stage).map(drop)
         }),
         Some(|d| d.add_option("Stage", option("Draft", "violet"))),
-        Some(|d| d.rename_option("Stage", "Idea", "Thought")),
+        Some(|d| d.rename_option("Stage", "Idea", "Thought").map(drop)),
         Some(|d| d.set_option_color("Stage", "Draft", "rose")),
         Some(|d| d.remove_option("Stage", "Thought")),
         Some(|d| d.create(input("Tags", Some(T::Multiselect))).map(drop)),
@@ -409,7 +409,7 @@ fn an_unreadable_file_refuses_every_edit_and_keeps_both_stores() {
         |d| d.add_option("Area", option("A", "sky")),
         |d| d.add_status_option("S", StatusCategoryKey::Todo, option("A", "sky")),
         |d| d.remove_option("Area", "A"),
-        |d| d.rename_option("Area", "A", "B"),
+        |d| d.rename_option("Area", "A", "B").map(drop),
         |d| d.set_option_color("Area", "A", "rose"),
         |d| d.delete("Area"),
         |d| d.set_show_on_calendar("Due", true),
@@ -560,7 +560,7 @@ fn an_edit_of_a_missing_or_wrong_definition_says_so() {
     let queued = f.queued();
     let missing: Vec<Step> = vec![
         |d| d.remove_option("Gone", "A"),
-        |d| d.rename_option("Gone", "A", "B"),
+        |d| d.rename_option("Gone", "A", "B").map(drop),
         |d| d.set_option_color("Gone", "A", "rose"),
     ];
     for edit in missing {
@@ -580,7 +580,7 @@ fn an_edit_of_a_missing_or_wrong_definition_says_so() {
         f.definitions.add_option("", option("A", "sky")),
         f.definitions.add_option("Area", option("", "sky")),
         f.definitions.add_option("Area", option("A", "")),
-        f.definitions.rename_option("Area", "A", ""),
+        f.definitions.rename_option("Area", "A", "").map(drop),
         f.definitions.set_option_color("Area", "A", ""),
         f.definitions
             .create(input("project", Some(DefinitionType::Project)))
