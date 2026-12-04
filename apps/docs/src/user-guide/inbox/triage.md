@@ -1,43 +1,48 @@
-# Triage Mode
+# Processing the Inbox
 
-A focused, card-based workflow for processing the inbox one item at a time. The rest of the UI fades; the current card takes center stage.
+You process the inbox from the item list and the detail panel beside it. There is no separate triage mode or card view: the inbox has three views, **Inbox**, **Archived**, and **Insights** (see [Filters & Views](/user-guide/inbox/filters)), and you work through items in the **Inbox** view.
 
-<!-- screenshot: triage card with action buttons -->
+For each item you decide one of these:
 
-## When to Use Triage
+- **File** it as a note in a folder.
+- **Convert** it to a task, an event, or a reminder.
+- **Snooze** it until later.
+- **Archive** it when you are done with it.
 
-When the inbox has piled up and you want to clear it. Triage is built around quick, low-cognitive-load decisions: archive, snooze, file, or convert.
+<!-- screenshot: inbox list with the detail panel open -->
 
-## Entering Triage
+## The List
 
-Click the **Triage** tab in the inbox view, or hit the triage button in the inbox header. The current pending item appears as a card.
+The **Inbox** view lists pending items, grouped under **Today**, **Yesterday**, and **Older**. Each row shows the type, the title, and the capture time, plus the site for links, clips, and social posts.
 
-## Card Anatomy
+Hover a row to show its quick actions:
 
-Each card shows:
+| Action      | Result                                                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **Snooze**  | Pick a time from the snooze menu. The item leaves the list until then. See [Snooze & Archive](/user-guide/inbox/snooze-archive). |
+| **Archive** | The item leaves the active inbox. It stays searchable and appears in the **Archived** view.                                      |
 
-- The item type badge (link, note, image, voice, clip, social, etc.)
-- A title (seeded from the filename for files, and [renameable](#renaming-an-item))
-- A snippet of content or preview
-- Source URL (if any)
-- The capture timestamp
-- Action buttons
+Click a row to open it in the detail panel. Click the same row again, or press <kbd>Esc</kbd>, to close the panel.
 
-## Actions
+## The Detail Panel
 
-| Action                  | Result                                                                                                                                                |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Archive**             | Done; file the item and move on. The item is searchable but out of the active inbox.                                                                  |
-| **Snooze**              | Defer until later. Item disappears from inbox until wake time. See [Snooze & Archive](/user-guide/inbox/snooze-archive).                              |
-| **Quick file**          | Move into a folder, project, or tag without converting. Notes and attachments alike appear in the sidebar as soon as they are filed.                  |
-| **Convert to Note**     | Create a note seeded with the item's content. The original is archived with a back-reference.                                                         |
-| **Convert to Task**     | Create a task in the current default project, or pick a project, due date, due time, and priority.                                                    |
-| **Convert to Event**    | Create a calendar event from the item: start (and optional end) time, an all-day toggle, and a location. The item body becomes the event description. |
-| **Convert to Reminder** | Create a note from the item and schedule a reminder for it at a chosen time. The time must be in the future.                                          |
-| **Open**                | Open the source URL in your browser.                                                                                                                  |
-| **Delete**              | Discard. (Confirms first.)                                                                                                                            |
+The panel shows the item's type and capture date, an editable title, and the item's content: the link preview, the article text, the image, the PDF, the voice memo with its transcription, or the post.
 
-## Filing an Image Into a Note
+Below the content, **Convert to** chooses what the item becomes: **Note**, **Task**, **Event**, or **Reminder**. The rest of the panel follows that choice. The footer has **Archive** on the start side and the action for the current choice on the end side.
+
+Images, PDFs, videos, and clips can only become a note, so the panel hides **Convert to** for them and goes straight to filing. Voice memos convert using their transcription, so they keep all four choices.
+
+### Filing as a Note
+
+With **Note** selected, the panel shows the filing fields:
+
+- **File to**: the folder the note goes in. Search for a folder, or type a new name and pick **Create "…"**. With [AI](/user-guide/settings#ai) turned on, suggested folders appear first; press <kbd>1</kbd> to <kbd>5</kbd> to pick one.
+- **Tags** for the new note.
+- **Link to note**: link the item to one or more existing notes, or create a new one (see [Creating the Note You File Into](#creating-the-note-you-file-into)).
+
+Press **File** (or <kbd>Cmd</kbd>+<kbd>Enter</kbd> on macOS, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> on Windows and Linux). The item leaves the inbox, and the note or file appears in the sidebar as soon as it is filed.
+
+### Filing an Image Into a Note
 
 When you file an image and link it to one or more notes, you choose the shape it takes:
 
@@ -54,79 +59,90 @@ Very large images, and formats the attachment store does not accept, cannot be e
 
 You are asked once. Tick **Don't ask again** and every later image uses the same choice, which you can change any time under **Settings → Inbox → Images**.
 
-## Creating the Note You File Into
+### Creating the Note You File Into
 
 The note picker in the filing panel finds existing notes _and_ makes new ones. Type a name that does not match anything and pick **Create "…"** — nothing is written yet. The note is created when you press **File**, in the folder you selected, and the item lands in it.
 
 Because creation waits for the filing, a name you type and then remove leaves nothing behind in your vault.
 
-## Triage Decisions Across Devices
+### Converting to a Task, Event, or Reminder
 
-Filing, archiving, and snoozing **sync across your devices**, like the item itself. File a web clip on your laptop and it leaves the inbox on your desktop too, once both have synced — you only triage an item once.
+Task, Event, and Reminder show a small form. Fill it in and press the button in the footer:
 
-If a device is offline when you file, the decision is queued and pushes on its next sync. Until then that device's inbox is simply behind; nothing is lost.
+- **Task** (**Add task**): project (the **Inbox** project by default), due date, due time, priority, and an optional reminder.
+- **Event** (**Add event**): date, start and end time or **All day**, and location. The item body becomes the event description.
+- **Reminder** (**Set reminder**): the time to be reminded. memrynote creates a note from the item and reminds you about it. The time must be in the future.
 
-Items you filed on an older version of Memry are repaired automatically: the first time each device starts up and syncs after updating, it sends any triage decision that never reached your other devices. You do not need to re-file anything.
-
-Whatever a triage decision creates syncs the same way — a note, a task, an event, a reminder, or the file itself. File an item into a folder on your laptop and the note lands in that folder on your desktop too, with its text, tags, and properties. File an image, PDF, voice memo, or video and the file is uploaded and downloaded onto your other devices, not just listed there.
-
-One limit worth knowing: tags you add to an image, PDF, voice memo, or video while filing it stay on the device that filed it. A file has no text to carry them in. Tags on notes, tasks, and events sync normally.
-
-Notes created by filing on an older version of Memry are repaired the same way as the triage decisions themselves: the next time that device starts up and syncs, it sends them. They arrive in the folder you originally chose. Nothing was lost in the meantime — the note has been on the device that filed it all along.
-
-## Keyboard Shortcuts
-
-When the inbox or a triage card has focus:
-
-| Action          | Shortcut                                  |
-| --------------- | ----------------------------------------- |
-| Refresh         | <kbd>R</kbd>                              |
-| Open source URL | <kbd>O</kbd>                              |
-| Archive         | <kbd>Delete</kbd> or <kbd>Backspace</kbd> |
-
-Cards stack — finishing one slides the next in.
-
-## Multi-Action Patterns
-
-Many items map to a sequence:
-
-- **Article you want to read** → Snooze 1 hour, then Archive after reading
-- **Task hidden in a link** → Convert to Task, the source is preserved as a reference
-- **Reference material** → Convert to Note with a tag, then Archive
-- **Already obsolete** → Delete
+The item leaves the inbox once the conversion succeeds.
 
 ## Renaming an Item
 
-Images, PDFs, and voice memos arrive named after the file you captured — `scan_final_v3.pdf` becomes a card titled "scan_final_v3". You can rename them two ways:
+Images, PDFs, and voice memos arrive named after the file you captured — `scan_final_v3.pdf` becomes a row titled "scan_final_v3". You can rename them two ways:
 
 - **Right-click the row** and choose **Rename**. Enter commits, Escape reverts.
 - **Open the item** and edit the title at the top of the detail panel. Enter or clicking away commits, Escape reverts.
 
 Clearing the title entirely reverts to the previous name rather than saving a blank one. Renames sync across your devices like any other edit.
 
-Reminders and notes have no Rename entry: a reminder's card shows the title of whatever it points at, and a note's title comes from its first line — edit the note body instead.
+Reminders and notes have no Rename entry: a reminder's row shows the title of whatever it points at, and a note's title comes from its first line — edit the note body instead.
 
 The name you choose is also **the filename the item gets when you file it**. Rename a PDF to "Q3 Invoice" and filing it into a folder writes `Q3 Invoice.pdf` to your vault. Characters a filesystem can't take (`/`, `:`, `*`, and friends) are stripped, and if a file of that name already exists, memrynote appends a number rather than overwriting it.
 
 While an item is still in the inbox, its stored file keeps the name it was captured under. That name is internal — filing is what applies your title.
 
-## Converting from the Detail Panel
+## Working on Many Items
 
-Opening an item shows a **Convert** row beneath the filing section with four targets: **Note**, **Task**, **Event**, and **Reminder**. Task, Event, and Reminder open a small form so you can set details before converting:
+Hover a row and tick its checkbox, or press <kbd>X</kbd> on the focused row, to select it. <kbd>Shift</kbd>-click a checkbox to select a range, and <kbd>Cmd</kbd>+<kbd>A</kbd> (<kbd>Ctrl</kbd>+<kbd>A</kbd> on Windows and Linux) selects every item in the list.
 
-- **Task** — project, due date, due time, and priority.
-- **Event** — start time (required), end time, all-day, and location.
-- **Reminder** — the time to be reminded (must be in the future).
+With items selected, a bar at the bottom of the inbox offers **File**, **Tag**, **Snooze**, and **Archive** for all of them. **Archive** asks for confirmation first. Press <kbd>Esc</kbd> to clear the selection.
 
-File-based items (images, PDFs, videos, and clips) can only become a **Note**, so the selector is hidden for them entirely and the panel goes straight to filing. Voice memos convert using their transcription, so they keep the full set of options.
+## Keyboard Shortcuts
 
-## Speed-Run Mode
+These work in the **Inbox** view when the detail panel is closed and no text field has focus:
 
-Working through a long backlog? Use only the keyboard. Each card has the same set of actions in the same place — repetition makes the muscle memory cheap.
+| Action                             | Shortcut                                                    |
+| ---------------------------------- | ----------------------------------------------------------- |
+| Move focus down / up               | <kbd>↓</kbd> / <kbd>↑</kbd>, or <kbd>J</kbd> / <kbd>K</kbd> |
+| Jump to the first / last item      | <kbd>Home</kbd> / <kbd>End</kbd>                            |
+| Move focus 10 items                | <kbd>Page Down</kbd> / <kbd>Page Up</kbd>                   |
+| Open the focused item in the panel | <kbd>Space</kbd>                                            |
+| Archive the focused item           | <kbd>Delete</kbd> or <kbd>Backspace</kbd>                   |
+| Quick file the focused item        | <kbd>F</kbd> or <kbd>.</kbd>                                |
+| Open the focused item's source URL | <kbd>O</kbd>                                                |
+| Select the focused item            | <kbd>X</kbd>                                                |
+| Select every item                  | <kbd>Cmd</kbd>+<kbd>A</kbd> / <kbd>Ctrl</kbd>+<kbd>A</kbd>  |
+| Clear the selection                | <kbd>Esc</kbd>                                              |
+| Refresh the list                   | <kbd>R</kbd>                                                |
 
-## What Triage Doesn't Do
+Archiving or quick filing the focused item moves focus to the next one, so you can work down the list without the mouse.
 
-Triage doesn't auto-decide. The choice is always yours. memrynote doesn't apply ML to guess what you want — partly to keep behavior predictable, partly to keep content out of any provider's training pipeline.
+**Quick file** opens a folder search on the row itself. Type to filter, then press <kbd>1</kbd> to <kbd>5</kbd> to pick one of the first five folders, or use <kbd>↓</kbd> / <kbd>↑</kbd> and <kbd>Enter</kbd>. The item is filed as a note in that folder. <kbd>Esc</kbd> cancels.
+
+In the detail panel:
+
+| Action                        | Shortcut                                                           |
+| ----------------------------- | ------------------------------------------------------------------ |
+| File (with **Note** selected) | <kbd>Cmd</kbd>+<kbd>Enter</kbd> / <kbd>Ctrl</kbd>+<kbd>Enter</kbd> |
+| Pick a suggested folder       | <kbd>1</kbd> to <kbd>5</kbd>                                       |
+| Close the panel               | <kbd>Esc</kbd>                                                     |
+
+## Decisions Across Devices
+
+Filing, converting, archiving, and snoozing **sync across your devices**, like the item itself. File a web clip on your laptop and it leaves the inbox on your desktop too, once both have synced — you only process an item once.
+
+If a device is offline when you file, the decision is queued and pushes on its next sync. Until then that device's inbox is simply behind; nothing is lost.
+
+Items you filed on an older version of Memry are repaired automatically: the first time each device starts up and syncs after updating, it sends any filing decision that never reached your other devices. You do not need to re-file anything.
+
+Whatever a decision creates syncs the same way — a note, a task, an event, a reminder, or the file itself. File an item into a folder on your laptop and the note lands in that folder on your desktop too, with its text, tags, and properties. File an image, PDF, voice memo, or video and the file is uploaded and downloaded onto your other devices, not just listed there.
+
+One limit worth knowing: tags you add to an image, PDF, voice memo, or video while filing it stay on the device that filed it. A file has no text to carry them in. Tags on notes, tasks, and events sync normally.
+
+Notes created by filing on an older version of Memry are repaired the same way as the filing decisions themselves: the next time that device starts up and syncs, it sends them. They arrive in the folder you originally chose. Nothing was lost in the meantime — the note has been on the device that filed it all along.
+
+## What Processing Doesn't Do
+
+memrynote never files, converts, or archives an item on its own. The choice is always yours. With AI turned on, folder suggestions come from a model that runs on your device; they only rank folders for you to pick from.
 
 ## See Also
 

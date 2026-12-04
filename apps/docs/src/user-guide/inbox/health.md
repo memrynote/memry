@@ -15,7 +15,7 @@ action.
 | **Stale**            | Waiting items older than the stale threshold      | "needs attention" when any are stale, "all clear" when none are |
 | **Avg Time to File** | Average time from capture to filing, last 30 days | —                                                               |
 
-The stale threshold is **Stale Inbox Days** in [Settings → Tasks](/user-guide/settings#tasks).
+The stale threshold is **Stale Inbox Threshold** in [Settings → Tasks](/user-guide/settings#tasks).
 
 ## Capture Activity
 
