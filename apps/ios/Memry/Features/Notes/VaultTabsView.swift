@@ -197,9 +197,10 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     captured: { toast.hold($0) },
                     scan: { (lensAfterCapture, capturing) = (.quickCapture(kind: $0, today: capture.today), false) }
                 )
+                .onAppear(perform: toast.sheetOpened)
             }
         }
-        .task(id: toast.receipt) {
+        .task(id: toast.showing) {
             await toast.expire { try await Task.sleep(for: $0) }
         }
         .sheet(isPresented: searchShown(.compact)) { searchView(.sheet) }

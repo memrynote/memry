@@ -62,6 +62,7 @@ private struct LensShellPresenter: ViewModifier {
                     session.saved = true
                     toast.hold(saved.captureReceipt)
                 }
+                .onAppear(perform: toast.sheetOpened)
             }
     }
 

@@ -50,6 +50,7 @@ struct EditorScanSources: ViewModifier {
                 ) { saved in
                     if saved.destination.kind != .currentNote { toast.hold(saved) }
                 }
+                .onAppear(perform: toast.sheetOpened)
             }
             .safeAreaInset(edge: .top) {
                 if let receipt = toast.receipt {
@@ -57,7 +58,7 @@ struct EditorScanSources: ViewModifier {
                         .padding(.bottom, Tokens.Space.small)
                 }
             }
-            .task(id: toast.receipt) {
+            .task(id: toast.showing) {
                 guard let receipt = toast.receipt else { return }
                 UIAccessibility.post(notification: .announcement, argument: receipt.message)
                 await toast.expire { try await Task.sleep(for: $0) }
