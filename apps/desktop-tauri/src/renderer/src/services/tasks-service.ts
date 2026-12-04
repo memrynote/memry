@@ -44,7 +44,6 @@ import {
   type TaskSubtasks,
   type TaskView
 } from '../../../generated/bindings'
-import { createWindowApiForwarder } from './window-api-forwarder'
 import { subscribeToEvent } from './tauri-event'
 import { createLogger } from '@/lib/logger'
 
@@ -151,7 +150,7 @@ function envelope(views: TaskListItemView[]): TaskListResponse {
  * shapes of Electron's `tasks:*` channels. A refusal answers in the `{ success, error }` envelope;
  * a failed bound or storage failure rejects, as each command does.
  */
-const ported: TasksClientAPI = {
+export const tasksService: TasksClientAPI = {
   create: (input) => taskWrite(commands.tasksCreate(input)),
   get: async (id) => {
     const view = await commands.tasksGet(id)
@@ -231,11 +230,6 @@ const ported: TasksClientAPI = {
   getLinkedTasks: async (noteId) => (await commands.tasksGetLinkedTasks(noteId)).map(toTask),
   getActivity: (input) => commands.tasksGetActivity(input)
 }
-
-export const tasksService: TasksClientAPI = createWindowApiForwarder<
-  TasksClientAPI,
-  keyof typeof ported
->(() => window.api.tasks, ported)
 
 export type { TaskSubtasks }
 
@@ -366,11 +360,11 @@ function recordEvents<R>(read: (id: string) => Promise<R | null>, deleted: () =>
 }
 
 const taskEvent = recordEvents(
-  (id) => ported.get(id),
+  (id) => tasksService.get(id),
   () => events.taskDeletedEvent
 )
 const projectEvent = recordEvents(
-  (id) => ported.getProject(id),
+  (id) => tasksService.getProject(id),
   () => events.projectDeletedEvent
 )
 

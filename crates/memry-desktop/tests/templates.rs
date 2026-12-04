@@ -13,6 +13,7 @@
 //! | every built-in is Electron's, field for field                | `BUILT_IN_TEMPLATES` (fixture)        |
 //! | a property the editor sends without a value saves as null    | `TemplatePropertySchema.value`        |
 //! | a taken name refuses a create or rename; a duplicate numbers | `assertNameFree`, `duplicateTemplate` |
+//! | a duplicate of a deleted or unknown id answers not_found     | `NOT_FOUND` in `duplicateTemplate`    |
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -416,5 +417,32 @@ fn a_taken_name_refuses_a_create_or_rename_and_a_duplicate_takes_the_next_number
     assert_eq!(
         (first.name.as_str(), second.name.as_str()),
         ("Weekly 2", "weekly 3")
+    );
+}
+
+#[test]
+fn a_duplicate_of_a_deleted_or_unknown_template_answers_not_found_and_writes_nothing() {
+    let lib = library();
+    let gone = lib.templates.create(&input("Gone"), NOW).expect("create");
+    lib.templates.delete(&gone.id, NOW + 1).expect("delete");
+    for id in [gone.id.as_str(), "never-was"] {
+        let refused = lib
+            .templates
+            .duplicate(id, "Gone copy", NOW + 2)
+            .expect_err("no live source");
+        let failure = map_core(&refused);
+        assert_eq!(
+            (failure.kind, failure.code),
+            (FailureKind::NotFound, "not_found"),
+            "{refused:?}"
+        );
+    }
+    assert!(
+        lib.templates
+            .list()
+            .expect("list")
+            .iter()
+            .all(|t| t.is_built_in),
+        "no copy was written"
     );
 }

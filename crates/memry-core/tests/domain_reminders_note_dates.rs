@@ -6,9 +6,9 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use memry_core::domain::reminders::note_dates::{self, LocalZone, Synced, note_date_reminder_id};
-use memry_core::domain::reminders::{self, Reminder};
+use memry_core::domain::reminders::{self, Reminder, ReminderUpdate};
 use memry_core::storage::repositories::instants;
-use memry_core::storage::repositories::sync_items::InboundRecord;
+use memry_core::storage::repositories::sync_items::{self, ApplyOutcome, InboundRecord};
 use memry_core::storage::{Db, open_data};
 use memry_core::sync::apply::apply_inbound;
 use rusqlite::Connection;
@@ -378,4 +378,202 @@ fn a_journal_day_arms_no_reminder() {
     let body = pill("dm_1", "2026-06-20T09:00:00.000Z", true, "at");
     assert_eq!(sync(&db, "j2026-06-20", &body, now()), Synced::default());
     assert!(rows(&db, "j2026-06-20").is_empty());
+}
+
+/// A zone five hours west of UTC, so its 09:00 is another instant than [`ZONE`]'s.
+const WEST: East = East(-5);
+
+/// Midnight of 20 June in [`ZONE`]: a day pill whose `at` reminder fires at 09:00 local.
+const DAY_PILL: &str = "2026-06-19T21:00:00.000Z";
+const FIRE_EAST: &str = "2026-06-20T06:00:00.000Z";
+const FIRE_WEST: &str = "2026-06-19T14:00:00.000Z";
+
+fn sync_in(db: &Db, zone: &'static East, device: &'static str, body: &str, now_ms: i64) -> Synced {
+    let notes = [(NOTE, body)];
+    let [synced] = db
+        .call_blocking(|conn| note_dates::sync(conn, &notes, zone, device, now_ms))
+        .expect("sync")
+        .try_into()
+        .expect("one note");
+    synced.expect("the note synced")
+}
+
+fn arrive(db: &Db, id: &str, payload: String, signer: &str) -> ApplyOutcome {
+    let record = InboundRecord {
+        item_type: "reminder".to_owned(),
+        item_id: id.to_owned(),
+        payload_json: payload,
+        server_cursor: Some(1),
+        signer_device_id: Some(signer.to_owned()),
+        updated_at: now(),
+        deleted_at: None,
+    };
+    db.call_blocking(move |conn| apply_inbound(conn, &record, now()))
+        .expect("apply")
+}
+
+/// What a push of reminder `id` from `from` carries, applied on `to` through the pull's apply.
+fn hand(from: &Db, to: &Db, id: &str, signer: &str) -> serde_json::Value {
+    let payload = from
+        .read_blocking(|conn| sync_items::push_payload(conn, "reminder", id))
+        .expect("read")
+        .expect("a stored payload");
+    assert_eq!(
+        arrive(to, id, payload.clone(), signer),
+        ApplyOutcome::Applied
+    );
+    serde_json::from_str(&payload).expect("a JSON payload")
+}
+
+fn fire_and_status(db: &Db) -> (String, String) {
+    let [row] = rows(db, NOTE).try_into().expect("one row");
+    (row.remind_at, row.status)
+}
+
+/// Desktop keeps an anchored `note_date` row's `remindAt` on each device
+/// (`packages/sync-client/src/reminder-outbound.ts:63`, `reminder-handler.ts:59-82`): two devices
+/// in different zones each fire at their own 09:00, and an edit on one neither moves the other's
+/// time nor undoes its dismissal.
+#[test]
+fn devices_in_two_zones_keep_their_own_fire_time_and_dismissal_across_an_edit() {
+    let (east, west) = (open("zone-east"), open("zone-west"));
+    let id = note_date_reminder_id(NOTE, "dm_1");
+    let body = pill("dm_1", DAY_PILL, false, "at");
+
+    assert_eq!(
+        sync_in(&east, &ZONE, "device-a", &body, now()).created,
+        vec![id.clone()]
+    );
+    let pushed = hand(&east, &west, &id, "device-a");
+    assert!(pushed.get("remindAt").is_none(), "pushed {pushed}");
+    assert_eq!(
+        sync_in(&west, &WEST, "device-b", &body, now()).filled,
+        vec![id.clone()]
+    );
+
+    west.call_blocking(|conn| reminders::dismiss(conn, &id, "device-b", now()).map(|_| ()))
+        .expect("dismiss");
+    assert!(
+        hand(&west, &east, &id, "device-b")
+            .get("remindAt")
+            .is_none()
+    );
+    assert_eq!(
+        fire_and_status(&east),
+        (FIRE_EAST.to_owned(), "dismissed".to_owned())
+    );
+
+    let retitle = ReminderUpdate {
+        title: Some(Some("Call Ada")),
+        ..ReminderUpdate::default()
+    };
+    east.call_blocking(|conn| {
+        reminders::update(conn, &id, &retitle, "device-a", now() + 1).map(|_| ())
+    })
+    .expect("retitle");
+    assert!(
+        hand(&east, &west, &id, "device-a")
+            .get("remindAt")
+            .is_none()
+    );
+
+    assert_eq!(
+        fire_and_status(&west),
+        (FIRE_WEST.to_owned(), "dismissed".to_owned())
+    );
+    assert_eq!(
+        sync_in(&west, &WEST, "device-b", &body, now() + 2),
+        Synced::default()
+    );
+    assert_eq!(
+        sync_in(&east, &ZONE, "device-a", &body, now() + 2),
+        Synced::default()
+    );
+    assert_eq!(
+        fire_and_status(&east),
+        (FIRE_EAST.to_owned(), "dismissed".to_owned())
+    );
+}
+
+/// An older build, or a payload queued before the rule, still sends an anchored row's
+/// `remindAt`. It applies, and the field is ignored: on a row this device holds and on one it
+/// has not seen yet.
+#[test]
+fn an_older_payload_carrying_a_fire_time_applies_and_the_time_is_ignored() {
+    let id = note_date_reminder_id(NOTE, "dm_1");
+    let body = pill("dm_1", DAY_PILL, false, "at");
+    let old = json!({
+        "targetType": "note_date",
+        "targetId": NOTE,
+        "remindAt": FIRE_WEST,
+        "anchorId": "dm_1",
+        "status": "dismissed",
+        "dismissedAt": "2026-05-31T10:00:00.000Z",
+        "snoozedUntil": null,
+        "clock": {"device-a": 9, "device-old": 3},
+    })
+    .to_string();
+
+    let held = open("old-held");
+    sync_in(&held, &ZONE, "device-a", &body, now());
+    assert_eq!(
+        arrive(&held, &id, old.clone(), "device-old"),
+        ApplyOutcome::Applied
+    );
+    assert_eq!(
+        fire_and_status(&held),
+        (FIRE_EAST.to_owned(), "dismissed".to_owned())
+    );
+    assert_eq!(
+        sync_in(&held, &ZONE, "device-a", &body, now() + 1),
+        Synced::default()
+    );
+
+    let fresh = open("old-fresh");
+    assert_eq!(
+        arrive(&fresh, &id, old, "device-old"),
+        ApplyOutcome::Applied
+    );
+    assert_eq!(
+        sync_in(&fresh, &ZONE, "device-a", &body, now()).filled,
+        vec![id]
+    );
+    assert_eq!(
+        fire_and_status(&fresh),
+        (FIRE_EAST.to_owned(), "dismissed".to_owned())
+    );
+}
+
+/// The anchor is what makes the time local: an unanchored `note_date` row holds a time the user
+/// set, nothing derives it, and it keeps syncing (`reminder-outbound.ts` doc, the `anchorId`
+/// conjunct).
+#[test]
+fn an_unanchored_note_date_rows_time_still_syncs() {
+    let db = open("unanchored");
+    let id = "rem_user_set";
+    let payload = |at: &str, clock: u64| {
+        json!({
+            "targetType": "note_date",
+            "targetId": NOTE,
+            "remindAt": at,
+            "anchorId": null,
+            "status": "pending",
+            "clock": {"device-c": clock},
+        })
+        .to_string()
+    };
+    arrive(&db, id, payload("2026-06-20T09:00:00.000Z", 1), "device-c");
+    arrive(&db, id, payload("2026-06-22T09:00:00.000Z", 2), "device-c");
+    assert_eq!(fire_and_status(&db).0, "2026-06-22T09:00:00.000Z");
+    let pushed = db
+        .call_blocking(|conn| {
+            reminders::dismiss(conn, id, DEVICE, now())?.acknowledge();
+            sync_items::push_payload(conn, "reminder", id)
+        })
+        .expect("dismiss")
+        .expect("a payload");
+    assert!(
+        pushed.contains("\"remindAt\":\"2026-06-22T09:00:00.000Z\""),
+        "{pushed}"
+    );
 }

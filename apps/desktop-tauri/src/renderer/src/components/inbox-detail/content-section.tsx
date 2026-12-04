@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { TweetCard } from './tweet-card'
 import { metadataAs } from './item-metadata'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { getActiveLocale } from '@/lib/active-locale'
 import { useT } from '@memry/i18n/renderer'
 import {
   Image,
@@ -101,7 +102,7 @@ const formatDateParts = (
   }
   return {
     kind: 'date',
-    date: d.toLocaleDateString('en-US', {
+    date: d.toLocaleDateString(getActiveLocale(), {
       month: 'short',
       day: 'numeric',
       year: 'numeric'

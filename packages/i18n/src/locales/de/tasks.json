@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Stammordner des Tresors",
-      "noNote": "Keine Notiz"
+      "noNote": "Keine Notiz",
+      "thisWeek": "Diese Woche",
+      "later": "Später",
+      "noDueDate": "Kein Fälligkeitsdatum",
+      "noProject": "Kein Projekt",
+      "yesterday": "Gestern",
+      "earlier": "Früher",
+      "uncategorized": "Ohne Kategorie"
     },
     "dueDate": {
       "any": "Beliebiges Fälligkeitsdatum",
@@ -291,7 +298,8 @@
         "title": "Nichts geplant",
         "subtitle": "Aufgaben hierher ziehen, um sie neu zu planen"
       }
-    }
+    },
+    "columnRegion": "Spalte {title}, {count, plural, one {# Aufgabe} other {# Aufgaben}}"
   },
   "toasts": {
     "projectUpdated": "Projekt aktualisiert",

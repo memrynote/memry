@@ -154,7 +154,9 @@ export function CalendarTaskPopover({
                 .uncomplete(currentTaskId)
                 .then((undo) => landed(undo, t('task-popover.errors.could-not-save')))
                 .catch((err: unknown) => {
-                  log.error('undo complete failed:', err)
+                  const message = extractErrorMessage(err, t('task-popover.errors.could-not-save'))
+                  log.error('undo complete failed:', message)
+                  toast.error(message)
                 })
             }
           }
@@ -220,10 +222,9 @@ export function CalendarTaskPopover({
         onDismiss()
       })
       .catch((err: unknown) => {
-        log.error(
-          'open source note failed:',
-          extractErrorMessage(err, t('task-popover.errors.could-not-open-note'))
-        )
+        const message = extractErrorMessage(err, t('task-popover.errors.could-not-open-note'))
+        log.error('open source note failed:', message)
+        toast.error(message)
       })
   }, [task, openTab, onDismiss, t])
 

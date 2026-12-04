@@ -3,7 +3,7 @@
  *
  * This file contains tests for:
  * - T072: Date Helpers - Basic (startOfDay, addDays, subDays, isSameDay, isBefore, isAfter)
- * - T073: Date Helpers - Intervals (isWithinInterval, differenceInDays + edge cases)
+ * - T073: Date Helpers - Intervals (isWithinInterval)
  * - T074: Date Helpers - Week/Month (startOfWeek, endOfWeek, startOfMonth, endOfMonth, addWeeks, addMonths, subMonths, isSameMonth, nextSaturday, nextMonday, endOfDay)
  * - T075: Date Formatting (formatTime, formatDateShort, formatDayName, formatDueDate)
  * - T076: Task Status Helpers (isTaskCompleted, getDefaultTodoStatus, getDefaultDoneStatus)
@@ -27,7 +27,6 @@ import {
   isAfter,
   // Date Helpers - Intervals (T073)
   isWithinInterval,
-  differenceInDays,
   // Date Helpers - Week/Month (T074)
   startOfWeek,
   endOfWeek,
@@ -507,78 +506,6 @@ describe('Task Utils', () => {
         const end = new Date('2027-01-05T23:59:59Z')
 
         expect(isWithinInterval(date, { start, end })).toBe(true)
-      })
-    })
-
-    describe('differenceInDays', () => {
-      it('should return positive difference when date1 is after date2', () => {
-        const date1 = new Date('2026-01-20T10:00:00Z')
-        const date2 = new Date('2026-01-14T10:00:00Z')
-
-        expect(differenceInDays(date1, date2)).toBe(6)
-      })
-
-      it('should return negative difference when date1 is before date2', () => {
-        const date1 = new Date('2026-01-10T10:00:00Z')
-        const date2 = new Date('2026-01-14T10:00:00Z')
-
-        expect(differenceInDays(date1, date2)).toBe(-4)
-      })
-
-      it('should return zero for same day when date1 is after date2', () => {
-        // Use local time constructor to avoid timezone issues
-        // Note: differenceInDays returns floor((date1 - date2) / 24h)
-        // When date1 is AFTER date2 on the same day, diff is positive fraction -> floors to 0
-        const date1 = new Date(2026, 0, 14, 20, 0, 0) // January 14, 2026, 20:00
-        const date2 = new Date(2026, 0, 14, 8, 0, 0) // January 14, 2026, 08:00
-
-        expect(differenceInDays(date1, date2)).toBe(0)
-      })
-
-      it('should return -1 for same day when date1 is before date2', () => {
-        // When date1 is BEFORE date2 on the same day, diff is negative fraction -> floors to -1
-        const date1 = new Date(2026, 0, 14, 8, 0, 0) // January 14, 2026, 08:00
-        const date2 = new Date(2026, 0, 14, 20, 0, 0) // January 14, 2026, 20:00
-
-        expect(differenceInDays(date1, date2)).toBe(-1)
-      })
-
-      it('should floor the result (not round)', () => {
-        // Less than 24 hours apart but different calendar days
-        const date1 = new Date('2026-01-15T02:00:00Z')
-        const date2 = new Date('2026-01-14T22:00:00Z')
-
-        // Only 4 hours difference, which is 0 when floored
-        expect(differenceInDays(date1, date2)).toBe(0)
-      })
-
-      it('should handle month boundaries', () => {
-        const date1 = new Date('2026-02-05T10:00:00Z')
-        const date2 = new Date('2026-01-28T10:00:00Z')
-
-        expect(differenceInDays(date1, date2)).toBe(8)
-      })
-
-      it('should handle year boundaries', () => {
-        const date1 = new Date('2027-01-03T10:00:00Z')
-        const date2 = new Date('2026-12-28T10:00:00Z')
-
-        expect(differenceInDays(date1, date2)).toBe(6)
-      })
-
-      it('should handle large differences', () => {
-        const date1 = new Date('2027-01-14T10:00:00Z')
-        const date2 = new Date('2026-01-14T10:00:00Z')
-
-        expect(differenceInDays(date1, date2)).toBe(365)
-      })
-
-      it('should handle leap year correctly', () => {
-        // 2028 is a leap year
-        const date1 = new Date('2028-03-01T10:00:00Z')
-        const date2 = new Date('2028-02-28T10:00:00Z')
-
-        expect(differenceInDays(date1, date2)).toBe(2) // Feb 28 -> Feb 29 -> Mar 1
       })
     })
   })

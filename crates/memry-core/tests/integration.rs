@@ -26,6 +26,8 @@ mod agent_envelope_vectors;
 mod agent_records_sync;
 #[path = "api_attachment_fetch.rs"]
 mod api_attachment_fetch;
+#[path = "api_content_admin_templates.rs"]
+mod api_content_admin_templates;
 #[path = "api_file_text_search.rs"]
 mod api_file_text_search;
 #[path = "api_inbox.rs"]
@@ -265,6 +267,8 @@ mod domain_note_tasks;
 mod domain_notes;
 #[path = "domain_notes_delete_project_links.rs"]
 mod domain_notes_delete_project_links;
+#[path = "domain_notes_removal_project_links.rs"]
+mod domain_notes_removal_project_links;
 #[path = "domain_project_note_property.rs"]
 mod domain_project_note_property;
 #[path = "domain_projects.rs"]

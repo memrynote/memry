@@ -6,22 +6,27 @@
 //! `.memry/core/images`. A paused or signed-out device uploads nothing; a failed upload stays owed
 //! and goes up on the next run.
 
+use std::fs::File;
+use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use memry_core::domain::inbox::attachments as files;
 use memry_core::seams::secure_store::SecureStoreKey;
+use memry_core::sync::attachments::queue::VaultFiles;
 use memry_core::sync::state::PassTrigger;
 use memry_desktop::session::at_rest_key::AtRestKeys;
-use memry_desktop::sync::attachments::AttachmentSync;
 use memry_desktop::sync::attachments::vault_files::DesktopVaultFiles;
+use memry_desktop::sync::attachments::{AttachmentSync, AutoDownload};
 use memry_desktop::sync::backend::{SyncBackend, SyncPasses, VaultSyncBackend};
 use memry_desktop::sync::events::SyncEvent;
 
 use super::service::Network;
 use super::{Device, Server, VAULT_ID, content};
+use tokio::sync::Semaphore;
 
 const FILE: &str = "photo.png";
 
@@ -36,15 +41,19 @@ struct Wired {
 
 impl Wired {
     async fn of(device: &Device) -> Self {
+        let files = Arc::new(DesktopVaultFiles::new(device.vault.clone()));
+        Self::over(device, files, Arc::new(|| true)).await
+    }
+
+    async fn over(device: &Device, files: Arc<dyn VaultFiles>, auto: AutoDownload) -> Self {
         device.core.bind_server_vault(VAULT_ID).unwrap();
         let network = Arc::new(Network::default());
         let events = Arc::new(Mutex::new(Vec::new()));
         let told = Arc::clone(&events);
-        let auto = Arc::new(AtomicBool::new(true));
         let attachments = AttachmentSync::new(
             device.db.clone(),
-            Arc::new(DesktopVaultFiles::new(device.vault.clone())),
-            Arc::new(move || auto.load(Ordering::SeqCst)),
+            files,
+            auto,
             Arc::new(move |event| told.lock().unwrap().push(event.clone())),
             network.as_ref(),
             tokio::runtime::Handle::current(),
@@ -218,6 +227,106 @@ async fn paused_or_signed_out_uploads_nothing() {
     a_sync.driver.resume();
     a_sync.reconnect();
     stays_unuploaded(&a, &id).await;
+    assert!(a_sync.told().is_empty(), "{:?}", a_sync.told());
+}
+
+/// The vault folder, holding the Inbox pass where it asks whether the vault is there: after its
+/// pause check, before it reads what is owed. A reconnect runs the download re-drive, which asks
+/// [`Self::auto_download`], right before the Inbox pass; that call arms the hold.
+struct HeldInbox {
+    files: DesktopVaultFiles,
+    /// Each download re-drive: the round before the Inbox pass started.
+    redrives: Semaphore,
+    arm_next: AtomicBool,
+    armed: AtomicBool,
+    arrived: Semaphore,
+    released: Mutex<Receiver<()>>,
+}
+
+impl HeldInbox {
+    fn new(device: &Device) -> (Arc<Self>, Sender<()>) {
+        let (release, released) = channel();
+        let held = Arc::new(Self {
+            files: DesktopVaultFiles::new(device.vault.clone()),
+            redrives: Semaphore::new(0),
+            arm_next: AtomicBool::new(false),
+            armed: AtomicBool::new(false),
+            arrived: Semaphore::new(0),
+            released: Mutex::new(released),
+        });
+        (held, release)
+    }
+
+    fn auto_download(&self) -> bool {
+        if self.arm_next.swap(false, Ordering::SeqCst) {
+            self.armed.store(true, Ordering::SeqCst);
+        }
+        self.redrives.add_permits(1);
+        true
+    }
+
+    async fn redrove(&self) {
+        self.redrives.acquire().await.unwrap().forget();
+    }
+}
+
+impl VaultFiles for HeldInbox {
+    fn root(&self) -> &Path {
+        self.files.root()
+    }
+
+    fn open(&self, rel: &str) -> io::Result<File> {
+        self.files.open(rel)
+    }
+
+    fn list_files(&self, rel_dir: &str) -> io::Result<Vec<String>> {
+        self.files.list_files(rel_dir)
+    }
+
+    fn is_reachable(&self) -> bool {
+        if self.armed.swap(false, Ordering::SeqCst) {
+            self.arrived.add_permits(1);
+            self.released.lock().unwrap().recv().unwrap();
+        }
+        self.files.is_reachable()
+    }
+}
+
+/// A pass that was running when sync paused uploads no capture made after the pause. Red before
+/// the fix: the pass checked the pause once, before it read what was owed, so a capture made
+/// while it ran went up during the pause (the intermittent CI failure of
+/// `paused_or_signed_out_uploads_nothing`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_running_when_sync_pauses_uploads_no_later_capture() {
+    let server = Server::start();
+    let a = Device::new(&server, 0);
+    let (held, release) = HeldInbox::new(&a);
+    let auto = Arc::clone(&held);
+    let a_sync = Wired::over(&a, held.clone(), Arc::new(move || auto.auto_download())).await;
+    // The start round re-drives the downloads after its Inbox pass.
+    held.redrove().await;
+
+    held.arm_next.store(true, Ordering::SeqCst);
+    a_sync.reconnect();
+    held.redrove().await;
+    held.arrived.acquire().await.unwrap().forget();
+    a_sync.driver.pause();
+    let id = capture(&a, &content(4096, 11));
+    release.send(()).unwrap();
+
+    // Rounds run one at a time: the next one re-drives once the held pass ended.
+    a_sync.reconnect();
+    held.redrove().await;
+    assert_eq!(attachment_id(&a, &id), None, "nothing was uploaded");
+    assert!(
+        !a.wire
+            .sent()
+            .iter()
+            .any(|sent| sent.path.ends_with("/upload/initiate")),
+        "no upload started"
+    );
+    let pending = a.db.call(|conn| files::pending_ids(conn)).await.unwrap();
+    assert_eq!(pending, vec![id], "the capture is still owed");
     assert!(a_sync.told().is_empty(), "{:?}", a_sync.told());
 }
 

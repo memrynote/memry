@@ -213,8 +213,7 @@
     "now": "nu",
     "minutesShort": "{count} min",
     "hoursShort": "{count} u",
-    "daysShort": "{count} d",
-    "daysAgoShort": "{count} d geleden"
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Elke dag} other {Elke # dagen}}",

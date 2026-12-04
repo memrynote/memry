@@ -92,12 +92,23 @@ export function SnoozePicker({
     settings: { clockFormat }
   } = useGeneralSettings()
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(false)
-  const isOpen = open ?? uncontrolledOpen
+  const [showCustomDialog, setShowCustomDialog] = React.useState(false)
+  // The picker stays open, as reported through onOpenChange, until the custom
+  // dialog closes: the inbox's bulk keys check it to stay off behind the dialog.
+  const isOpen = (open ?? uncontrolledOpen) && !showCustomDialog
   const setIsOpen = (next: boolean): void => {
     setUncontrolledOpen(next)
     onOpenChange?.(next)
   }
-  const [showCustomDialog, setShowCustomDialog] = React.useState(false)
+  const openCustomDialog = (): void => {
+    setUncontrolledOpen(false)
+    setShowCustomDialog(true)
+    onOpenChange?.(true)
+  }
+  const closeCustomDialog = (): void => {
+    setShowCustomDialog(false)
+    onOpenChange?.(false)
+  }
 
   // Handle preset selection
   const handlePresetSelect = (preset: (typeof snoozePresets)[0]) => {
@@ -151,9 +162,11 @@ export function SnoozePicker({
 
           {/* Custom Date/Time Option - Opens Dialog */}
           <DropdownMenuItem
-            onClick={() => {
-              setIsOpen(false)
-              setShowCustomDialog(true)
+            onSelect={(event) => {
+              // Radix closes the menu after a select and reports onOpenChange(false);
+              // the dialog takes over as the open overlay instead.
+              event.preventDefault()
+              openCustomDialog()
             }}
             className="flex items-center gap-2"
           >
@@ -169,7 +182,7 @@ export function SnoozePicker({
         <div
           className="fixed inset-0 z-[9999] bg-black/50 pointer-events-auto"
           aria-hidden="true"
-          onClick={() => setShowCustomDialog(false)}
+          onClick={closeCustomDialog}
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
         />
@@ -179,7 +192,7 @@ export function SnoozePicker({
       {showCustomDialog ? (
         <SnoozeCustomDialog
           key="custom-snooze-dialog"
-          onClose={() => setShowCustomDialog(false)}
+          onClose={closeCustomDialog}
           onSnooze={onSnooze}
           clockFormat={clockFormat}
         />

@@ -213,8 +213,7 @@
     "now": "เมื่อสักครู่",
     "minutesShort": "{count} น.",
     "hoursShort": "{count} ชม.",
-    "daysShort": "{count} ว.",
-    "daysAgoShort": "{count} วันที่แล้ว"
+    "daysShort": "{count} ว."
   },
   "recurrence": {
     "everyNDays": "{count, plural, =1 {ทุกวัน} other {ทุก # วัน}}",
