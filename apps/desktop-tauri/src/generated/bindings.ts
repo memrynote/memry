@@ -387,10 +387,16 @@ export const commands = {
 	 *  `import_path_refused`, and nothing is read.
 	 */
 	importStart: (input: ImportStartInput) => __TAURI_INVOKE<ImportSummary>("import_start", { input }),
-	/**  `import:apple-notes:check-unlock`: refused as the folder scan is; the password is dropped. */
-	importAppleNotesCheckUnlock: (input: AppleNotesCheckUnlockInput) => __TAURI_INVOKE<Refused>("import_apple_notes_check_unlock", { input }),
-	/**  `import:apple-notes:folders`: refused, since this build cannot read an Apple Notes library. */
-	importAppleNotesFolders: (input: AppleNotesFoldersInput) => __TAURI_INVOKE<Refused>("import_apple_notes_folders", { input }),
+	/**
+	 *  `import:apple-notes:check-unlock`: how many locked notes the password opens
+	 *  (`checkNotesUnlock`). The password is used for this check and dropped.
+	 */
+	importAppleNotesCheckUnlock: (input: AppleNotesCheckUnlockInput) => __TAURI_INVOKE<AppleNotesUnlockCheck>("import_apple_notes_check_unlock", { input }),
+	/**
+	 *  `import:apple-notes:folders`: the account, folder and subfolder tree of the picked library,
+	 *  with note counts (`scanAppleNotesFolders`).
+	 */
+	importAppleNotesFolders: (input: AppleNotesFoldersInput) => __TAURI_INVOKE<AppleNotesFolders>("import_apple_notes_folders", { input }),
 	/**  `import:onenote:connect`: `connectOneNote` without a client id refuses before any sign-in. */
 	importOnenoteConnect: () => __TAURI_INVOKE<Refused>("import_onenote_connect"),
 	/**
@@ -2037,15 +2043,46 @@ export type AppendedBlocks = {
 	targetPath: string,
 };
 
+/**  `AppleNotesAccountNode`. */
+export type AppleNotesAccountNode = {
+	id: string,
+	name: string,
+	folders: AppleNotesFolderNode[],
+};
+
 /**  `AppleNotesCheckUnlockSchema`. The password is never stored or logged. */
 export type AppleNotesCheckUnlockInput = {
 	sourcePath: string,
 	password: string,
 };
 
+/**  `AppleNotesFolderNode`. */
+export type AppleNotesFolderNode = {
+	id: string,
+	title: string,
+	noteCount: number,
+	totalNoteCount: number,
+	children: AppleNotesFolderNode[],
+};
+
+/**  `AppleNotesFoldersResult`. */
+export type AppleNotesFolders = {
+	accounts: AppleNotesAccountNode[],
+	unfiledNoteCount: number,
+	lockedNoteCount: number,
+};
+
 /**  `AppleNotesFoldersSchema`. */
 export type AppleNotesFoldersInput = {
 	sourcePath: string,
+};
+
+/**  `AppleNotesCheckUnlockResult`. */
+export type AppleNotesUnlockCheck = {
+	/**  Locked notes the password unlocks. */
+	unlocked: number,
+	/**  Locked notes in the library. */
+	total: number,
 };
 
 /**  `ApplyTemplateSchema`. */

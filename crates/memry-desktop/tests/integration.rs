@@ -275,6 +275,8 @@ mod import_runner;
 mod import_task_writes;
 #[path = "import_ticktick_reminder.rs"]
 mod import_ticktick_reminder;
+#[path = "importer_apple_notes.rs"]
+mod importer_apple_notes;
 #[path = "importer_bear.rs"]
 mod importer_bear;
 #[path = "importer_google_keep.rs"]

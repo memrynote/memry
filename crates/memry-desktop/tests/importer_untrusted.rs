@@ -291,6 +291,10 @@ impl ImportSink for CancelOnSave {
         self.inner.save_attachment(note_id, file_name, bytes)
     }
 
+    fn discard_attachments(&self, note_id: &str, saved: &[SavedAttachment]) {
+        self.inner.discard_attachments(note_id, saved)
+    }
+
     fn create_note(&self, note: ImportedNote) -> Result<(), SinkError> {
         self.inner.create_note(note)
     }

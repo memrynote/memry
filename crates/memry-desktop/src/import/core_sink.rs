@@ -138,6 +138,12 @@ impl ImportSink for CoreSink {
         attachments::save(&self.open.path, note_id, None, file_name, bytes).map_err(failed)
     }
 
+    fn discard_attachments(&self, note_id: &str, saved: &[SavedAttachment]) {
+        if let Err(error) = attachments::discard_unwritten(&self.open.path, note_id, saved) {
+            tracing::warn!(scope = "import", note_id, %error, "the attachments of a note that was not written stay on disk");
+        }
+    }
+
     fn create_note(&self, note: ImportedNote) -> Result<(), SinkError> {
         create_imported_note(&self.notes, &self.open, &self.writes, new_note_file(note))
             .map(|_| self.created())
