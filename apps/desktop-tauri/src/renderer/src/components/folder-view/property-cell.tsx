@@ -14,6 +14,7 @@
 import { foldTag } from '@memry/shared/tag-fold'
 import { memo, useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react'
 import { formatDateValue } from '@/lib/format-date'
+import { getActiveLocale } from '@/lib/active-locale'
 import { useDateFormat } from '@/hooks/use-date-format'
 import {
   Check,
@@ -556,7 +557,7 @@ export const NumberCell = memo(function NumberCell({
   className?: string
 }): React.JSX.Element {
   const num = typeof value === 'number' ? value : parseFloat(String(value))
-  const formatted = isNaN(num) ? String(value) : num.toLocaleString()
+  const formatted = isNaN(num) ? String(value) : num.toLocaleString(getActiveLocale())
 
   return <span className={cn('tabular-nums', className)}>{formatted}</span>
 })
@@ -1275,7 +1276,7 @@ export const WordCountCell = memo(function WordCountCell({
 }): React.JSX.Element {
   return (
     <span className={cn('tabular-nums text-muted-foreground text-sm', className)}>
-      {value.toLocaleString()}
+      {value.toLocaleString(getActiveLocale())}
     </span>
   )
 })
