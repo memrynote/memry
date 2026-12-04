@@ -67,7 +67,7 @@ describe('NoteCover image covers', () => {
     renderCover()
 
     const image = screen.getByRole('img', { name: 'Cover image' })
-    expect(image).toHaveAttribute('src', EXPECTED_SRC)
+    expect(image.getAttribute('src')?.split('?')[0]).toBe(EXPECTED_SRC)
   })
 
   it('leaves a cover that already carries a scheme untouched', () => {

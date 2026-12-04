@@ -785,14 +785,14 @@ promoter anything to change, except the tokens the core's seed keeps as text (§
 **Normative.** `prepareFragmentSeed` promotes `[[target]]` and `[[target|alias]]` text to
 `wikiLink` nodes, before the mentions of §12.1.1.1 and §12.1.1.2
 (`apps/desktop/src/main/sync/blocknote-converter.ts:619`), with `normalizeWikiLinks`
-(`packages/editor-schema/src/inline/wiki-link-normalize.ts:260`), the function the editor runs
+(`packages/editor-schema/src/inline/wiki-link-normalize.ts:257`), the function the editor runs
 on open and on every change
 (`apps/desktop/src/renderer/src/components/note/content-area/hooks/use-editor-sync.ts:145`,
 `:675`):
 
 - A link is `[[`, a target, an optional `|` and alias, and `]]`, read by `scanWikiLinks`
   (`wiki-link-normalize.ts:35`) in a text run of any block except a `codeBlock`, table cells and
-  nested blocks included (`:283`). The target holds no `]`, `|` or line break and is not empty;
+  nested blocks included (`:280`). The target holds no `]`, `|` or line break and is not empty;
   the alias holds no `]` or line break and, when its `|` is there, is not empty. Each `[[` is
   tried in turn from the start of the run, and a match resumes the search after its `]]`. A
   link counts only when its target, trimmed, is not empty. The node's `target` is the target

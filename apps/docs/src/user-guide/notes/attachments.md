@@ -249,10 +249,18 @@ MemryNote resolves those paths against the note's own folder, so the images show
 up as normal image blocks. Nothing is copied or rewritten — the markdown on disk
 keeps its relative path, so the vault stays readable by the app that wrote it.
 
+A vault that keeps its media in one shared `attachments/` folder at the vault
+root links it the same way from every folder, as `attachments/images/photo.png`.
+For a note in a subfolder, MemryNote first looks for that path beside the note.
+When nothing is there, it shows the file from the vault's own `attachments/`
+folder. A file beside the note always wins. Sync uploads the same file the note
+shows.
+
 A path that points outside the vault is left alone rather than resolved, and so
 are absolute paths (including Windows `\\server\share` style ones) and `http(s)`
 URLs. If an image shows up broken, check that the referenced file actually sits
-where the path points, relative to the note.
+where the path points, relative to the note, or for an `attachments/` path, in
+the vault's own `attachments/` folder.
 
 ### One File, Several Notes
 

@@ -39,6 +39,8 @@
 //! clearing second would invert that into a row pointing at a file that is
 //! gone, which every reader would meet as a corrupt cache.
 
+use std::collections::HashSet;
+
 use rusqlite::{Connection, OptionalExtension as _};
 
 use crate::api::errors::StorageError;
@@ -276,7 +278,7 @@ pub enum BlockAttachment {
 /// Block urls are commonly percent-encoded (`my%20file.pdf`), and desktop
 /// decodes before resolving. An undecodable sequence is left as written,
 /// exactly as desktop's `try/catch` does.
-fn percent_decode(value: &str) -> String {
+pub(crate) fn percent_decode(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut out: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -305,6 +307,18 @@ fn basename(path: &str) -> String {
         .to_owned()
 }
 
+/// The `{6-char nanoid}-` prefix desktop's `generateUniqueFilename` puts on
+/// every stored file, matching desktop's `STORED_PREFIX_RE` (`^[0-9a-z]{6}-`).
+fn stored_prefix(name: &str) -> Option<&str> {
+    let prefix = name.get(..7)?;
+    let (id, dash) = prefix.split_at(6);
+    (dash == "-"
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()))
+    .then_some(prefix)
+}
+
 /// Whether a url names something outside the vault.
 ///
 /// The same three shapes desktop refuses: a scheme, a leading `/`, a leading
@@ -324,6 +338,15 @@ fn is_remote(url: &str) -> bool {
         || url.starts_with("data:")
 }
 
+/// The file name a vault url names, or `None` when the url is remote.
+///
+/// The resolver and the body scan (`notes::read_body_attachment_names`) both
+/// call this, so a url shape the resolver binds names the same file in both
+/// (#6671).
+pub(crate) fn url_file_name(url: &str) -> Option<String> {
+    (!is_remote(url)).then(|| basename(&percent_decode(url)))
+}
+
 /// Binds one body block's `url` to one of the note's attachments (Q4).
 ///
 /// **The rule, and why it is this one.** Desktop writes an embedded
@@ -336,6 +359,20 @@ fn is_remote(url: &str) -> bool {
 ///
 /// Scoped to **this note's** references, which is why two notes both holding a
 /// `screenshot.png` never collide: each has its own directory.
+///
+/// **A file renamed on desktop binds by its stored prefix (#6671).** Desktop's
+/// rename keeps the `{6-char nanoid}-` prefix, rewrites the block url, and
+/// re-uploads nothing, so the manifest keeps the upload name. When no row
+/// matches the basename, the fallback is desktop's `planAttachmentRenames`
+/// (apps/desktop/src/main/vault/attachment-rename-reconcile.ts:77) with
+/// previous = this note's row names and next = desktop's scan of this note's
+/// folder (`in_folder`). The url's name must be the one arrived name of its
+/// prefix, and that prefix must have exactly one source row (gone from
+/// `in_folder`, as desktop counts). That source binds only when no url this
+/// device resolves still names it (`in_use`). Two on either side is `Ambiguous`, anything else
+/// `Unknown`. An unnamed row of this note, or a body this device lacks, keeps
+/// the block `Unknown`: either could hide the real file, and a wrong binding
+/// persists and lets a block removal detach a sibling's bytes.
 pub fn resolve_for_block(
     conn: &Connection,
     note_id: &str,
@@ -344,22 +381,51 @@ pub fn resolve_for_block(
     if url.is_empty() {
         return Ok(BlockAttachment::Unknown);
     }
-    if is_remote(url) {
+    let Some(wanted) = url_file_name(url) else {
         return Ok(BlockAttachment::Remote {
             url: url.to_owned(),
         });
+    };
+    let rows = for_note(conn, note_id)?;
+    let named = |matches: &dyn Fn(&str) -> bool| -> Vec<CachedAttachment> {
+        rows.iter()
+            .filter(|row| {
+                row.filename
+                    .as_deref()
+                    .is_some_and(|n| matches(&basename(n)))
+            })
+            .cloned()
+            .collect()
+    };
+    let mut matches = named(&|name| name == wanted);
+    if matches.is_empty()
+        && let Some(prefix) = stored_prefix(&wanted)
+        && rows.iter().all(|row| row.filename.is_some())
+        && let Some(next) = crate::domain::notes::read_body_attachment_names(conn, note_id)?
+        && next.in_folder.contains(&wanted)
+    {
+        let previous: HashSet<String> = rows
+            .iter()
+            .filter_map(|row| row.filename.as_deref().map(basename))
+            .collect();
+        let arrived = next
+            .in_folder
+            .iter()
+            .filter(|name| name.starts_with(prefix) && !previous.contains(*name))
+            .count();
+        let sources = named(&|name| name.starts_with(prefix) && !next.in_folder.contains(name));
+        if (arrived > 1 && !sources.is_empty()) || sources.len() > 1 {
+            return Ok(BlockAttachment::Ambiguous { basename: wanted });
+        }
+        matches = sources
+            .into_iter()
+            .filter(|row| {
+                row.filename
+                    .as_deref()
+                    .is_some_and(|name| !next.in_use.contains(&basename(name)))
+            })
+            .collect();
     }
-
-    let wanted = basename(&percent_decode(url));
-    let matches: Vec<CachedAttachment> = for_note(conn, note_id)?
-        .into_iter()
-        .filter(|row| {
-            row.filename
-                .as_deref()
-                .map(|name| basename(name) == wanted)
-                .unwrap_or(false)
-        })
-        .collect();
 
     Ok(match matches.len() {
         0 => BlockAttachment::Unknown,

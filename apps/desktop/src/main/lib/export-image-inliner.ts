@@ -23,14 +23,16 @@
  */
 
 import { readFile } from 'fs/promises'
-import path from 'path'
 import { fileURLToPath } from 'url'
 import { getExtension } from '@memry/shared/file-types'
+import { resolveVaultRef } from '../vault/attachment-ref'
 import { createLogger } from './logger'
 
 const logger = createLogger('ExportImageInliner')
 
 export interface ExportImageSource {
+  /** The exported note's id, which makes `attachments/<id>/…` root-relative. */
+  noteId: string
   /** The exported note's vault-relative path, e.g. `Folder/Note.md`. */
   notePath?: string
   /** Absolute path of the open vault. */
@@ -55,30 +57,6 @@ const SRC_ATTR = /(\ssrc\s*=\s*)(["'])([^"']*)\2/i
 /** Matches `https:`, `data:`, `memry-file:`, and `C:` on Windows. */
 const HAS_SCHEME = /^[a-zA-Z][a-zA-Z\d+\-.]*:/
 const WINDOWS_DRIVE = /^[a-zA-Z]:[/\\]/
-const SEPARATOR = /[/\\]/
-
-/**
- * Join the note's vault-relative directory with a relative ref, collapsing `.`
- * and `..`. Returns null when the ref climbs above the vault root.
- *
- * Restated from the renderer's `resolve-note-relative-url.ts` rather than
- * imported, because the renderer is not importable here. Both sides have to
- * agree on what a note-relative ref means, or the export resolves images the
- * editor does not.
- */
-function joinWithinVault(dir: string, ref: string): string[] | null {
-  const out: string[] = []
-  for (const segment of [...dir.split(SEPARATOR), ...ref.split(SEPARATOR)]) {
-    if (!segment || segment === '.') continue
-    if (segment === '..') {
-      if (out.length === 0) return null
-      out.pop()
-      continue
-    }
-    out.push(segment)
-  }
-  return out.length > 0 ? out : null
-}
 
 function memryFileUrlToPath(url: string): string | null {
   try {
@@ -119,19 +97,8 @@ function resolveLocalPath(src: string, source: ExportImageSource): string | null
 
   const { notePath, vaultPath } = source
   if (!notePath || !vaultPath) return null
-
-  let decoded: string
-  try {
-    decoded = decodeURIComponent(ref)
-  } catch {
-    decoded = ref
-  }
-
-  const noteDir = notePath.split(SEPARATOR).slice(0, -1).join('/')
-  const segments = joinWithinVault(noteDir, decoded)
-  if (!segments) return null
-
-  return path.join(vaultPath, ...segments)
+  // The rule the editor shows and sync uploads by, so the export inlines the same file.
+  return resolveVaultRef(vaultPath, notePath, source.noteId, ref)
 }
 
 /**

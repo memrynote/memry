@@ -53,6 +53,19 @@ describe('memry-html protocol (#1872)', () => {
       expect(resolveHtmlEmbedFile(embedUrl(file), [vault])).toBe(file)
     })
 
+    // The id names the note; its path comes from the lookup, as for memry-file (#6703).
+    it('serves the root html a nested note links when nothing is beside the note', () => {
+      const shared = path.join(vault, 'attachments', 'pages', 'report.html')
+      fs.mkdirSync(path.dirname(shared), { recursive: true })
+      fs.writeFileSync(shared, '<h1>shared</h1>')
+      const ref = 'attachments/pages/report.html'
+      const url = `${embedUrl(path.join(vault, 'notes', 'deep', ref))}?${new URLSearchParams({ id: 'nested', ref })}`
+      const notePathOf = (id: string): string | undefined =>
+        id === 'nested' ? 'notes/deep/Nested.md' : undefined
+
+      expect(resolveHtmlEmbedFile(url, [vault], process.platform, notePathOf)).toBe(shared)
+    })
+
     it('refuses anything that is not html, even inside attachments', () => {
       expect(resolveHtmlEmbedFile(embedUrl(path.join(noteDir, 'zzz999-notes.md')), [vault])).toBe(
         null

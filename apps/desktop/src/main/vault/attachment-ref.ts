@@ -1,5 +1,8 @@
 import { existsSync } from 'fs'
 import path from 'path'
+import { getNoteCacheById } from '@main/database/queries/notes'
+import { getIndexDatabase, isIndexDatabaseInitialized } from '../database'
+import { isPathInsideDirs } from '../lib/external-url'
 
 /** `http:`, `data:`, `memry-file:`, and `C:` on Windows: not a vault-relative ref. */
 const HAS_SCHEME = /^[a-zA-Z][a-zA-Z\d+\-.]*:/
@@ -66,4 +69,41 @@ export function resolveVaultRef(
   if (ownFolder || !noteDir || !sharedRef || existsSync(file)) return file
   const sharedFile = path.join(root, ...segments)
   return existsSync(sharedFile) ? sharedFile : file
+}
+
+/** A note's vault-relative path by id, or undefined for an unknown id. */
+export type NotePathOf = (noteId: string) => string | undefined
+
+/** The note path the index holds for an id; undefined while no index is open. */
+export function cachedNotePath(noteId: string): string | undefined {
+  if (!isIndexDatabaseInitialized()) return undefined
+  return getNoteCacheById(getIndexDatabase(), noteId)?.path
+}
+
+/**
+ * The file a renderer `memry-file://` or `memry-html://` URL names, by the
+ * rule uploads use. The renderer resolves synchronously with no disk access,
+ * so its URL path names where the file usually sits and the query carries the
+ * note id and the raw ref (`?id=<noteId>&ref=<ref>`,
+ * `resolve-note-relative-url.ts`). The note's path comes from the index, never
+ * from the URL. Null when the URL carries no ref, the id names no known note,
+ * or `requested` lies in no vault: the caller then serves the URL's path.
+ * Callers pass a URL they have already parsed into `requested`.
+ */
+export function resolveVaultRefUrl(
+  rawUrl: string,
+  requested: string,
+  vaultPaths: readonly string[],
+  notePathOf: NotePathOf,
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  const params = new URL(rawUrl).searchParams
+  const noteId = params.get('id')
+  const ref = params.get('ref')
+  if (!noteId || !ref) return null
+  const notePath = notePathOf(noteId)
+  if (!notePath) return null
+  const vault = vaultPaths.find((dir) => isPathInsideDirs(requested, [dir], platform))
+  if (vault === undefined) return null
+  return resolveVaultRef(vault, notePath, noteId, ref)
 }
