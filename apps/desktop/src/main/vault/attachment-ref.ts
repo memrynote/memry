@@ -88,6 +88,7 @@ export function cachedNotePath(noteId: string): string | undefined {
  * `resolve-note-relative-url.ts`). The note's path comes from the index, never
  * from the URL. Null when the URL carries no ref, the id names no known note,
  * or `requested` lies in no vault: the caller then serves the URL's path.
+ * Callers pass a URL they have already parsed into `requested`.
  */
 export function resolveVaultRefUrl(
   rawUrl: string,
@@ -96,12 +97,7 @@ export function resolveVaultRefUrl(
   notePathOf: NotePathOf,
   platform: NodeJS.Platform = process.platform
 ): string | null {
-  let params: URLSearchParams
-  try {
-    params = new URL(rawUrl).searchParams
-  } catch {
-    return null
-  }
+  const params = new URL(rawUrl).searchParams
   const noteId = params.get('id')
   const ref = params.get('ref')
   if (!noteId || !ref) return null
