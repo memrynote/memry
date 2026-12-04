@@ -80,18 +80,6 @@ export function useProjectWidgetHandlers({
     [hub]
   )
 
-  const handleToggleComplete = useCallback(
-    (taskId: string) => {
-      const task = tasks.find((candidate) => candidate.id === taskId)
-      if (!task || !project) return
-      const status = project.statuses.find((candidate) => candidate.id === task.statusId)
-      if (!status) return
-      if (status.type === 'done') undoable.uncompleteTask(taskId)
-      else undoable.completeTask(taskId)
-    },
-    [tasks, project, undoable]
-  )
-
   // Same destination as the project page: the Tasks page with the detail drawer
   // already focused on that task. The widget has no task editor of its own.
   const handleOpenTask = useCallback(
@@ -157,8 +145,7 @@ export function useProjectWidgetHandlers({
     () => ({
       onGoToTab,
       onOpenTask: handleOpenTask,
-      onStatusChange: (taskId, statusId) => void updateTask(taskId, { statusId }),
-      onToggleComplete: handleToggleComplete,
+      onStatusChange: (taskId, statusId) => undoable.updateTaskWithUndo(taskId, { statusId }),
       onPriorityChange: (taskId, priority) => void updateTask(taskId, { priority }),
       onOpenNote: handleOpenNote,
       onNoteIconChange: handleNoteIconChange,
@@ -174,7 +161,7 @@ export function useProjectWidgetHandlers({
       onOpenProjectPage,
       updateTask,
       handleOpenTask,
-      handleToggleComplete,
+      undoable,
       handleOpenNote,
       handleNoteIconChange,
       handleOpenEvent,

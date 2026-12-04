@@ -297,8 +297,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
     () => ({
       onGoToTab: goToTab,
       onOpenTask: handleOpenTask,
-      onStatusChange: (taskId, statusId) => void updateTask(taskId, { statusId }),
-      onToggleComplete: handleToggleComplete,
+      onStatusChange: (taskId, statusId) => undoable.updateTaskWithUndo(taskId, { statusId }),
       onPriorityChange: (taskId, priority) => void updateTask(taskId, { priority }),
       onOpenNote: handleOpenNote,
       onNoteIconChange: handleNoteIconChange,
@@ -315,7 +314,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
       goToTab,
       updateTask,
       handleOpenTask,
-      handleToggleComplete,
+      undoable,
       handleOpenNote,
       handleNoteIconChange,
       handleOpenEvent,
@@ -414,7 +413,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
               // overview's rows instead of running edge to edge.
               contentClassName="px-4 pb-6"
               onToggleComplete={handleToggleComplete}
-              onUpdateTask={(taskId, updates) => void updateTask(taskId, updates)}
+              onUpdateTask={undoable.updateTaskWithUndo}
               onQuickAdd={handleQuickAdd}
               onTaskClick={handleOpenTask}
               onNoteClick={handleOpenNote}
