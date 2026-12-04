@@ -40,11 +40,7 @@ import {
   onJournalEntryUpdated,
   onJournalEntryDeleted,
   onJournalExternalChange,
-  getTodayDate,
-  formatJournalDate,
-  isToday,
-  isPastDate,
-  isFutureDate
+  formatJournalDate
 } from './journal-service'
 
 const view = {
@@ -67,7 +63,6 @@ describe('journal-service', () => {
     vi.clearAllMocks()
     listeners.clear()
     api = createMockApi()
-    api.journal.getAllTags = vi.fn().mockResolvedValue([])
 
     ;(window as Window & { api: unknown }).api = api
   })
@@ -188,11 +183,6 @@ describe('journal-service', () => {
     expect(commands.journalGetDayContext).toHaveBeenCalledWith('2025-01-02')
   })
 
-  it('forwards the tag read it does not serve', async () => {
-    await journalService.getAllTags()
-    expect(api.journal.getAllTags).toHaveBeenCalled()
-  })
-
   it('takes every journal event from Rust', async () => {
     const created = vi.fn()
     const updated = vi.fn()
@@ -222,19 +212,7 @@ describe('journal-service', () => {
     expect(external).toHaveBeenCalledWith({ date: '2025-01-01', type: 'modified' })
   })
 
-  it('formats and compares journal dates', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-05-12T10:00:00.000Z'))
-
-    expect(getTodayDate()).toBe('2026-05-12')
+  it('formats journal dates', () => {
     expect(formatJournalDate('2026-05-12')).toBe('Tuesday, May 12, 2026')
-    expect(isToday('2026-05-12')).toBe(true)
-    expect(isToday('2026-05-11')).toBe(false)
-    expect(isPastDate('2026-05-11')).toBe(true)
-    expect(isPastDate('2026-05-13')).toBe(false)
-    expect(isFutureDate('2026-05-13')).toBe(true)
-    expect(isFutureDate('2026-05-11')).toBe(false)
-
-    vi.useRealTimers()
   })
 })

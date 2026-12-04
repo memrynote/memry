@@ -111,9 +111,10 @@ pub struct Completing {
     pub roll: bool,
     /// The `completedAt` to stamp, an ISO instant; `None` is `now_ms`.
     pub completed_at: Option<String>,
-    /// A task already in a done status but without a `completedAt` takes one and keeps its
-    /// status, as Electron's domain `completeTask` (which its importers call) stamps every
-    /// task. Off leaves such a task alone.
+    /// A task already in a done status but without a `completedAt` takes one, keeps its
+    /// status and, when `roll` is on, rolls its series, as Electron's domain `completeTask`
+    /// (`tasks:complete` and its importers) does. Off leaves such a task alone, as the
+    /// renderer's `completeTaskWithUndo` does.
     pub stamp_done: bool,
 }
 
@@ -144,10 +145,8 @@ pub fn complete_with(
         Some(at) => json!(at),
         None => json!(iso(now_ms)?),
     };
-    if is_complete(&task, &statuses) {
-        if how.stamp_done && !task.is_completed() {
-            batch.edit(task_id, vec![("completedAt", at)])?;
-        }
+    let already = is_complete(&task, &statuses);
+    if already && (!how.stamp_done || task.is_completed()) {
         return Ok(Completion {
             write: batch.commit()?,
             ..Completion::default()
@@ -156,14 +155,17 @@ pub fn complete_with(
 
     let series = if how.roll { series_of(&task) } else { None };
 
-    let done = done_status(&task, &statuses);
-    let mut changes = vec![("statusId", done), ("completedAt", at.clone())];
+    // A done task keeps its status; only the stamp (and the roll) is new.
+    let mut changes = vec![("completedAt", at.clone())];
+    if !already {
+        changes.insert(0, ("statusId", done_status(&task, &statuses)));
+    }
     if series.is_some() {
         changes.push(("repeatConfig", Value::Null));
     }
     batch.edit(task_id, changes)?;
 
-    let subtasks = if how.subtasks {
+    let subtasks = if how.subtasks && !already {
         descendant_ids(batch.conn(), task_id)?
     } else {
         Vec::new()

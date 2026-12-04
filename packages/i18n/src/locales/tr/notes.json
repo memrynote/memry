@@ -912,6 +912,8 @@
     "namePlaceholder": "Özellik adı",
     "nameAria": "Özellik adı",
     "typeSection": "Tür",
+    "existingSection": "Mevcut özellikler",
+    "existingUsage": "{type} · {count, plural, one {# notta} other {# notta}}",
     "empty": "Boş",
     "dragAria": "Özelliği yeniden sıralamak için sürükleyin",
     "editName": "Özellik adını düzenle",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Şablon oluşturulamadı",
-      "saveFailed": "Şablon kaydedilemedi"
+      "saveFailed": "Şablon kaydedilemedi",
+      "duplicateFailed": "Şablon çoğaltılamadı",
+      "deleteFailed": "Şablon silinemedi"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "İptal",
       "namePlaceholder": "son_tarihe_kalan_gun",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Not kullanılıyor: “{title}”"
+      "usingNoteTitle": "Not kullanılıyor: “{title}”",
+      "functionHelp": "Formül işlevleri"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Gruplandırmayı temizle",

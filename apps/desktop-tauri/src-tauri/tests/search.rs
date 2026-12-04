@@ -4,12 +4,13 @@
 //! semantic leg with a fake text model and raw `vec_notes` rows, and the `search_performed` event.
 //! The text model's settings actions are in `search_model.rs`.
 
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex, mpsc};
+use std::time::Duration;
 
 use crate::search_support::{
     self, Model, garden_near_everything, note_id, note_ids, opened, query, set_ai, until,
-    with_model,
+    with_model, with_query_budget,
 };
 use memry_desktop::seams::transport::NativeTransport;
 use memry_desktop::telemetry::Service;
@@ -216,6 +217,38 @@ fn a_failed_embed_answers_from_the_index() {
     assert_eq!(note_ids(&query(&f, "vegetables")), Vec::<String>::new());
     assert_eq!(note_ids(&query(&f, "tomatoes")).len(), 1);
     assert!(model.embeds.load(Ordering::SeqCst) >= 1);
+}
+
+/// `queryVectorWithinBudget` (`semantic.ts:30-50`): a query vector that is not there within the
+/// budget (zero here, so no clock decides) answers the search from the index; the model still
+/// computes the vector, out of background QoS until it does (`whileQueryWaits`,
+/// `embeddings.ts:367-379`), and the vector is dropped.
+#[test]
+fn a_late_query_vector_answers_from_the_index_and_is_dropped() {
+    let f = opened();
+    garden_near_everything(&f);
+    let (release, stall) = mpsc::channel();
+    let model = Arc::new(Model {
+        stall: Arc::new(Mutex::new(Some(stall))),
+        ..Model::default()
+    });
+    let service = with_query_budget(&f, model.clone(), Duration::ZERO);
+    assert!(service.load());
+
+    assert_eq!(note_ids(&query(&f, "vegetables")), Vec::<String>::new());
+    let basil = query(&f, "basil");
+    until("the first query lifted the model", || {
+        model.lifted.load(Ordering::SeqCst) >= 1
+    });
+    assert_eq!(note_ids(&basil).len(), 1, "the keyword leg answers");
+    assert_eq!(model.embeds.load(Ordering::SeqCst), 0, "still computing");
+
+    release.send(()).unwrap();
+    until("the late vectors came and the model went back", || {
+        model.lifted.load(Ordering::SeqCst) == 0
+    });
+    assert!(model.embeds.load(Ordering::SeqCst) >= 1);
+    assert!(service.status().loaded);
 }
 
 #[test]

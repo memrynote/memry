@@ -55,13 +55,18 @@ pub(crate) fn app() -> App {
 
 impl App {
     pub(crate) async fn reply(&self, tool: &str, args: Value) -> (bool, Value) {
+        let (refused, text) = self.reply_text(tool, args).await;
+        (refused, serde_json::from_str(&text).unwrap())
+    }
+
+    /// The reply's JSON text part as the agent reads it.
+    pub(crate) async fn reply_text(&self, tool: &str, args: Value) -> (bool, String) {
         let result = self
             .registry
             .call(tool, args.as_object().cloned(), &CallContext::default())
             .await;
         let value = serde_json::to_value(&result).unwrap();
-        let text: Value =
-            serde_json::from_str(value["content"][0]["text"].as_str().unwrap()).unwrap();
+        let text = value["content"][0]["text"].as_str().unwrap().to_owned();
         (result.is_error == Some(true), text)
     }
 

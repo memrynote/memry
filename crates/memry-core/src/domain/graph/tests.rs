@@ -4,14 +4,16 @@
 //! `seed` describe one vault). The rest port `apps/desktop/src/main/database/queries/graph.test.ts`.
 
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
-use rusqlite::{Connection, params};
+use rusqlite::trace::{TraceEvent, TraceEventCodes};
+use rusqlite::{Connection, StatementStatus, params};
 use serde_json::Value;
 
 use super::layouts::{self, GraphLayout, LayoutNode};
 use super::{GraphData, graph_data, local_graph};
 use crate::storage::test_support::{TempDir, temp_dir};
-use crate::storage::{Db, open_data, open_index};
+use crate::storage::{Db, nested_tx, open_data, open_index};
 
 struct Vault {
     data: Db,
@@ -423,6 +425,46 @@ fn a_task_link_list_that_is_not_an_array_links_nothing() {
             .any(|e| e.id == "t1-n1-task-note" || e.id == "t2-n5-task-note")
     );
     assert!(graph.edges.iter().any(|e| e.id == "t3-n2-task-note"));
+}
+
+static VM_STEPS: AtomicUsize = AtomicUsize::new(0);
+
+/// Adds the virtual machine steps of each finished statement: rows scanned, not only returned.
+fn count_steps(event: TraceEvent<'_>) {
+    if let TraceEvent::Profile(statement, _) = event {
+        let steps = statement.get_status(StatementStatus::VmStep);
+        VM_STEPS.fetch_add(usize::try_from(steps).unwrap_or(0), Ordering::SeqCst);
+    }
+}
+
+/// A note's local graph seeks its tasks by note, so its data.db work does not grow with the
+/// notes other tasks link. Counted in steps, not time, so the bound holds on any machine.
+#[test]
+fn a_local_graph_does_not_read_the_links_of_unrelated_tasks() {
+    const TASKS: usize = 2_000;
+    let steps = |links_each: usize| {
+        let vault = seeded(&format!("graph-unrelated-links-{links_each}"));
+        vault.with(|data, index| {
+            let tx = nested_tx::begin(data).expect("begin");
+            for i in 0..TASKS {
+                let notes: Vec<String> = (0..links_each).map(|k| format!("far-{i}-{k}")).collect();
+                let notes: Vec<&str> = notes.iter().map(String::as_str).collect();
+                task(&tx, &format!("bulk-{i}"), "", None, &notes);
+            }
+            tx.commit().expect("commit");
+            VM_STEPS.store(0, Ordering::SeqCst);
+            data.trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, Some(count_steps));
+            let graph = local_graph(data, index, "n1", 2).expect("local graph");
+            data.trace_v2(TraceEventCodes::empty(), None);
+            assert!(graph.edges.iter().any(|e| e.id == "t1-n1-task-note"));
+            VM_STEPS.load(Ordering::SeqCst)
+        })
+    };
+    let (unlinked, linked) = (steps(0), steps(3));
+    assert!(
+        linked < unlinked + TASKS / 10,
+        "{unlinked} steps when no other task links a note, {linked} when {TASKS} tasks link 3 each"
+    );
 }
 
 fn layout(pinned: Option<bool>) -> GraphLayout {

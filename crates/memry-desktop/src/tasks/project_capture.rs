@@ -60,8 +60,6 @@ pub const INDEX_INTERVAL: Duration = Duration::from_millis(250);
 
 /// The error of a file that was copied in but never indexed in time.
 pub const NOT_INDEXED: &str = "File was imported but the indexer has not assigned an id yet";
-/// `createNote` answered no note.
-pub const NOTE_NOT_CREATED: &str = "Failed to create note";
 
 /// The title and body of the note a captured link becomes: the page's title, else the URL's
 /// host and path; the body is one markdown link to the URL.

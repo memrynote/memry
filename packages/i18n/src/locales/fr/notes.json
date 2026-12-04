@@ -912,6 +912,8 @@
     "namePlaceholder": "Nom de la propriété",
     "nameAria": "Nom de la propriété",
     "typeSection": "Type",
+    "existingSection": "Propriétés existantes",
+    "existingUsage": "{type} · sur {count, plural, one {# note} other {# notes}}",
     "empty": "Vide",
     "dragAria": "Faites glisser pour réorganiser la propriété",
     "editName": "Modifier le nom de la propriété",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Impossible de créer le modèle",
-      "saveFailed": "Impossible d'enregistrer le modèle"
+      "saveFailed": "Impossible d'enregistrer le modèle",
+      "duplicateFailed": "Impossible de dupliquer le modèle",
+      "deleteFailed": "Impossible de supprimer le modèle"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "Annuler",
       "namePlaceholder": "jours_avant_echeance",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Note utilisée : « {title} »"
+      "usingNoteTitle": "Note utilisée : « {title} »",
+      "functionHelp": "Fonctions de formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Retirer le regroupement",

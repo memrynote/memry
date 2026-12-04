@@ -6,13 +6,13 @@ const {
   mockListForItem,
   mockLinkProjectItem,
   mockUnlinkProjectItem,
-  mockOnProjectUpdated,
+  mockOnProjectChange,
   mockToastError
 } = vi.hoisted(() => ({
   mockListForItem: vi.fn(),
   mockLinkProjectItem: vi.fn(),
   mockUnlinkProjectItem: vi.fn(),
-  mockOnProjectUpdated: vi.fn(() => () => {}),
+  mockOnProjectChange: vi.fn((_changes: string[], _callback: () => void) => () => {}),
   mockToastError: vi.fn()
 }))
 
@@ -22,7 +22,7 @@ vi.mock('@/services/tasks-service', () => ({
     linkProjectItem: mockLinkProjectItem,
     unlinkProjectItem: mockUnlinkProjectItem
   },
-  onProjectUpdated: mockOnProjectUpdated
+  onProjectChange: mockOnProjectChange
 }))
 
 vi.mock('sonner', () => ({
@@ -86,9 +86,9 @@ const resetTaskMocks = (): void => {
   mockListForItem.mockReset()
   mockLinkProjectItem.mockReset()
   mockUnlinkProjectItem.mockReset()
-  mockOnProjectUpdated.mockReset()
+  mockOnProjectChange.mockReset()
   mockToastError.mockReset()
-  mockOnProjectUpdated.mockImplementation(() => () => {})
+  mockOnProjectChange.mockImplementation(() => () => {})
 }
 
 describe('EventProjectField · create mode', () => {
@@ -392,7 +392,7 @@ describe('EventProjectField · edit mode', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 'p2', name: 'Finance', color: '#00ff00', icon: null }])
     let updateHandler: (() => void) | undefined
-    mockOnProjectUpdated.mockImplementation((cb: () => void) => {
+    mockOnProjectChange.mockImplementation((_changes: string[], cb: () => void) => {
       updateHandler = cb
       return () => {}
     })
@@ -540,7 +540,7 @@ describe('EventProjectField · edit mode', () => {
       .mockResolvedValueOnce([{ id: 'p1', name: 'Launch', color: '#ff0000', icon: null }])
       .mockResolvedValue([{ id: 'p2', name: 'Finance', color: '#00ff00', icon: null }])
     let updateHandler: (() => void) | undefined
-    mockOnProjectUpdated.mockImplementation((cb: () => void) => {
+    mockOnProjectChange.mockImplementation((_changes: string[], cb: () => void) => {
       updateHandler = cb
       return () => {}
     })
