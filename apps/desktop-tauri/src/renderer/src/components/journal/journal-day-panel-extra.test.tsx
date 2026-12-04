@@ -39,13 +39,10 @@ vi.mock('@/services/tasks-service', () => ({
     list: vi.fn(),
     getStats: vi.fn()
   },
-  onTaskCreated: (cb: () => void) => {
+  onTaskChange: (_changes: string[], cb: () => void) => {
     cb()
     return vi.fn()
-  },
-  onTaskUpdated: () => vi.fn(),
-  onTaskDeleted: () => vi.fn(),
-  onTaskCompleted: () => vi.fn()
+  }
 }))
 
 vi.mock('@/contexts/tasks', () => ({

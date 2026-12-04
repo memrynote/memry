@@ -64,7 +64,7 @@ export function JournalBreadcrumb({
           className={BACK_BTN_CLASS}
           aria-label={t('nav.previousDay')}
         >
-          <ChevronLeft className="h-3.5 w-3.5" />
+          <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-180" />
         </button>
         <button
           type="button"
@@ -72,7 +72,7 @@ export function JournalBreadcrumb({
           className={BACK_BTN_CLASS}
           aria-label={t('nav.nextDay')}
         >
-          <ChevronRight className="h-3.5 w-3.5" />
+          <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" />
         </button>
         <button type="button" onClick={() => onYearClick(dateParts.year)} className={CRUMB_CLASS}>
           {dateParts.year}
@@ -106,7 +106,7 @@ export function JournalBreadcrumb({
                 className={cn(BACK_BTN_CLASS, 'h-full gap-0.5 ps-1 pe-1.5 text-[11px] leading-5')}
                 aria-label={t('pastYears.goToYear', { year: previousYearDate.slice(0, 4) })}
               >
-                <ChevronLeft className="h-3 w-3" />
+                <ChevronLeft className="h-3 w-3 rtl:rotate-180" />
                 {previousYearDate.slice(0, 4)}
               </button>
             )}
@@ -118,7 +118,7 @@ export function JournalBreadcrumb({
                 aria-label={t('pastYears.goToYear', { year: nextYearDate.slice(0, 4) })}
               >
                 {nextYearDate.slice(0, 4)}
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3 w-3 rtl:rotate-180" />
               </button>
             )}
           </span>
@@ -140,7 +140,7 @@ export function JournalBreadcrumb({
           className={BACK_BTN_CLASS}
           aria-label={t('nav.goToYearView')}
         >
-          <ChevronLeft className="h-3.5 w-3.5" />
+          <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-180" />
         </button>
         <button type="button" onClick={() => onYearClick(viewState.year)} className={CRUMB_CLASS}>
           {viewState.year}

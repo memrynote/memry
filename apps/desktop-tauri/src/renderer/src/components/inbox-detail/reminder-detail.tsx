@@ -13,11 +13,13 @@ import { useUndoableAction } from '@/hooks/use-undoable-action'
 import { useTabs } from '@/contexts/tabs'
 import { toast } from 'sonner'
 import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
 import { buildReminderTargetTab } from '@/lib/open-reminder-target'
 import { metadataAs } from './item-metadata'
 import type { InboxItem, InboxItemListItem } from '@/types'
 import type { ReminderMetadata } from '@memry/contracts/inbox-api'
 import { isHour12 } from '@/lib/time-format'
+import { getActiveLocale } from '@/lib/active-locale'
 
 const log = createLogger('Component:ReminderDetail')
 
@@ -35,7 +37,7 @@ const SNOOZE_PRESETS = [
 
 function formatTriggerDate(isoString: string): string {
   const date = new Date(isoString)
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(getActiveLocale(), {
     month: 'short',
     day: 'numeric',
     hour: 'numeric',
@@ -69,15 +71,21 @@ export function ReminderDetail({ item }: ReminderDetailProps): React.JSX.Element
     async (snoozeUntil: string) => {
       setIsSnoozing(true)
       try {
-        await inboxService.snooze({ itemId: item.id, snoozeUntil })
+        const result = await inboxService.snooze({ itemId: item.id, snoozeUntil })
+        if (!result.success) {
+          log.error('Snooze reminder refused', result.error)
+          toast.error(extractErrorMessage(result.error, t('toast.failedSnooze')))
+          return
+        }
         invalidateInbox()
       } catch (err) {
         log.error('Failed to snooze reminder', err)
+        toast.error(extractErrorMessage(err, t('toast.failedSnooze')))
       } finally {
         setIsSnoozing(false)
       }
     },
-    [item.id, invalidateInbox]
+    [item.id, invalidateInbox, t]
   )
 
   const handlePresetSnooze = useCallback(
@@ -188,7 +196,7 @@ export function ReminderDetail({ item }: ReminderDetailProps): React.JSX.Element
           <span className="min-w-0 flex-1 truncate text-text-primary">
             {metadata.targetType === 'journal'
               ? t('reminder.journalTitle', {
-                  date: new Date(metadata.targetId).toLocaleDateString(undefined, {
+                  date: new Date(metadata.targetId).toLocaleDateString(getActiveLocale(), {
                     month: 'short',
                     day: 'numeric',
                     year: 'numeric'

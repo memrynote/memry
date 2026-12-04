@@ -215,17 +215,14 @@ fn import_and_open(fixture: &Fixture) -> Settled {
 }
 
 /// The RCA case: Yjs "B", file "A", cached hash of "A". The first session writes the body over
-/// the file and keeps the file as a version.
+/// the file and keeps the file as a version, once (`keepVersionBeforeWriteback`,
+/// `crdt-writeback.ts:888-906`).
 #[test]
 fn a_body_ahead_of_its_file_reaches_the_file_in_the_first_session() {
     let s = import_and_open(&AHEAD);
     s.until_file("B\n");
     assert_eq!(s.e.body(NOTE), "B");
-    assert!(
-        s.e.versions(NOTE).iter().any(|v| v.contains('A')),
-        "{:?}",
-        s.e.versions(NOTE)
-    );
+    s.has_version('A');
     s.electron_unchanged();
 }
 
@@ -238,7 +235,7 @@ fn a_failed_write_back_reaches_the_file_and_keeps_its_push() {
         ..AHEAD
     });
     s.until_file("B\n");
-    assert!(s.e.versions(NOTE).iter().any(|v| v.contains('A')));
+    s.has_version('A');
     let pushes: i64 =
         s.e.core()
             .db_handle()
