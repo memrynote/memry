@@ -47,6 +47,8 @@ import {
   type TimePeriod
 } from '@/lib/inbox-utils'
 import { cn } from '@/lib/utils'
+import { getActiveLocale } from '@/lib/active-locale'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 import {
   type DisplayDensity,
   DENSITY_CONFIG,
@@ -233,7 +235,7 @@ const ThumbnailImage = ({ thumbnailUrl }: { thumbnailUrl: string }): React.JSX.E
   return (
     <div className="w-9 h-9 rounded-md overflow-hidden bg-muted shrink-0 ring-1 ring-border/50">
       <img
-        src={thumbnailUrl}
+        src={toWebviewUrl(thumbnailUrl)}
         alt=""
         className="w-full h-full object-cover"
         onError={() => setImageError(true)}
@@ -625,7 +627,7 @@ export function InboxListItem({
             {item.snoozedUntil && (
               <Pill variant="filled" color="gray">
                 {t('list.snoozedUntilShort', {
-                  date: new Date(item.snoozedUntil).toLocaleDateString('en-US', {
+                  date: new Date(item.snoozedUntil).toLocaleDateString(getActiveLocale(), {
                     month: 'short',
                     day: 'numeric'
                   })

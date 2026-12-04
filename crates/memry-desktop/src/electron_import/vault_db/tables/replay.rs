@@ -9,8 +9,10 @@
 //! Each becomes the core outbox row Electron would queue, so no change it owes the server is lost
 //! and no delete comes back. The rows that never had a clock are staged with none and no outbox
 //! row: Electron seeds them in its full sync, after the pull, and so does the core's sync pass
-//! ([`memry_core::domain::unclocked_seed`], [`memry_core::domain::tag_mint`]). A later stage adds
-//! its types to [`delete_rule`] and [`KINDS`].
+//! ([`memry_core::domain::unclocked_seed`], [`memry_core::domain::tag_mint`], and
+//! `memry_core::domain::projects::seed_unclocked`). Tasks and task activity are the exception: the
+//! core seeds neither, so their unclocked rows get here the clock Electron's sweep or seed gives
+//! them. A later stage adds its types to [`delete_rule`] and [`sweep::KINDS`].
 
 use std::collections::BTreeMap;
 
@@ -21,13 +23,17 @@ use memry_core::sync::clock::{self, VectorClock};
 use memry_core::sync::hardening::purged::RECREATABLE_AFTER_PURGE_ITEM_TYPES;
 use memry_core::sync::outbox::RecordOp;
 use rusqlite::Connection;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::queue::{MAX_DELETE_PAYLOAD_BYTES, NOTE_TYPES, delete_body, seconds_ms, vector_clock};
-use super::records::{malformed, parse_clock, text};
+use super::records::{malformed, text};
 use super::{SourceDb, TableStats, js_json};
 use crate::electron_import::vault_db::source::source_error;
 use crate::electron_import::vault_db::{ImportError, TableCtx, read_source_id};
+
+mod sweep;
+
+use sweep::{KINDS, Mint, plan_dirty, push_minted};
 
 const PENDING: &str = "sync_pending_deletes";
 
@@ -53,7 +59,10 @@ pub fn delete_rule(item_type: &str) -> Option<DeleteRule> {
         | "tag_definition"
         | "tag_category"
         | "template"
-        | "custom_icon" => DeleteRule::Snapshot,
+        | "custom_icon"
+        | "task"
+        | "project"
+        | "task_activity" => DeleteRule::Snapshot,
         "settings" | "vault_lock" | "sticky_draft" | "agent_conversation" | "agent_message"
         | "canvas_folder" | "home_page" => DeleteRule::Later("36b"),
         "inbox"
@@ -62,7 +71,7 @@ pub fn delete_rule(item_type: &str) -> Option<DeleteRule> {
         | "calendar_source"
         | "calendar_binding"
         | "calendar_external_event" => DeleteRule::Later("36d1"),
-        "task" | "project" | "filter" | "reminder" | "task_activity" => DeleteRule::Later("36d2"),
+        "filter" | "reminder" => DeleteRule::Later("36d2"),
         "canvas" => DeleteRule::Later("36f"),
         _ => return None,
     })
@@ -226,53 +235,6 @@ pub fn sync_pending_deletes(ctx: &mut TableCtx<'_>) -> Result<TableStats, Import
     Ok(stats)
 }
 
-/// A dirty sweep of `dirty-recovery.ts`: clocked rows never pushed or `modified` since.
-struct Dirty {
-    item_type: &'static str,
-    table: &'static str,
-    id: &'static str,
-    rows: &'static str,
-    modified: &'static str,
-    /// `enqueueCreateOrRecoveredUpdate`: a never-synced row goes out as a create, which ticks its
-    /// clock. Without it every dirty row is a recovered update at its stored clock.
-    create_never_synced: bool,
-}
-
-const KINDS: &[Dirty] = &[
-    Dirty {
-        item_type: "note",
-        table: "note_metadata",
-        id: "id",
-        rows: "journal_date IS NULL AND local_only IS NOT 1",
-        modified: "modified_at",
-        create_never_synced: false,
-    },
-    Dirty {
-        item_type: "journal",
-        table: "note_metadata",
-        id: "id",
-        rows: "journal_date IS NOT NULL AND local_only IS NOT 1",
-        modified: "modified_at",
-        create_never_synced: false,
-    },
-    Dirty {
-        item_type: "template",
-        table: "templates",
-        id: "id",
-        rows: "1",
-        modified: "modified_at",
-        create_never_synced: true,
-    },
-    Dirty {
-        item_type: "custom_icon",
-        table: "custom_icons",
-        id: "id",
-        rows: "1",
-        modified: "updated_at",
-        create_never_synced: true,
-    },
-];
-
 /// The dirty sweeps, then the re-creates of the retired note deletes, in Electron's order.
 #[derive(Default)]
 pub struct RuntimeStart {
@@ -314,62 +276,6 @@ pub fn runtime_start(ctx: &mut TableCtx<'_>) -> Result<RuntimeStart, ImportError
     Ok(plan)
 }
 
-fn plan_dirty(
-    plan: &mut RuntimeStart,
-    dirty: &Dirty,
-    source: &Connection,
-    writer: &ImportWriter,
-    device_id: Option<&str>,
-    now_ms: i64,
-) -> Result<(), ImportError> {
-    let sql = format!(
-        "SELECT rowid, {id} AS id, clock, synced_at IS NULL AS never FROM {table} \
-         WHERE clock IS NOT NULL AND {rows} AND (synced_at IS NULL OR {modified} > synced_at) \
-         ORDER BY rowid",
-        id = dirty.id,
-        table = dirty.table,
-        rows = dirty.rows,
-        modified = dirty.modified,
-    );
-    for_each_row(source, &sql, |row, rowid| {
-        let id = read_source_id(row, SourceDb::Data, dirty.table, "id")?;
-        // A pending delete made it a tombstone, and Electron's later delete wins the fold.
-        if writer.live_record_type(&id, &[dirty.item_type])?.is_none() {
-            return Ok(());
-        }
-        let never: bool = row
-            .get("never")
-            .map_err(|e| source_error(SourceDb::Data, e))?;
-        plan.dirty += 1;
-        let create = dirty.create_never_synced && never;
-        if let Some(device_id) = device_id
-            && create
-        {
-            let stored = parse_clock(text(row, "clock")?.as_deref(), dirty.table, rowid)?
-                .map(|clock| vector_clock(clock, dirty.table, rowid))
-                .transpose()?
-                .unwrap_or_default();
-            // `recoverPendingChange` rebinds `_offline` ticks, then `applyLocalChange` ticks.
-            let minted =
-                clock::increment(&clock::rebind_clock_device(&stored, device_id), device_id);
-            push_minted(plan, dirty.item_type, id, minted, writer, now_ms)
-        } else {
-            // `enqueueRecoveredUpdate` at the stored clock, or with no device a never-synced
-            // create at it: the core push rebinds `_offline` under its own device (`seal.rs`
-            // `wire_clock`). Such a create skips Electron's extra tick, which orders nothing, as
-            // the server holds no version of an id never synced.
-            let op = if create {
-                RecordOp::Create
-            } else {
-                RecordOp::Upsert
-            };
-            plan.queued
-                .push(queued(dirty.item_type, id, op, None, now_ms));
-            Ok(())
-        }
-    })
-}
-
 /// `pushClocklessContentRecreate`: a note or journal day re-created with no clock after this
 /// device deleted it is pushed past its delete when the replay retires the delete. The seed holds
 /// such a row back (`seedSkipsDeletedNote`, [`memry_core::domain::unclocked_seed`]), so this
@@ -387,14 +293,14 @@ fn plan_recreates(
         }
         let base = writer.tombstone_clock(&item_type, &id)?.unwrap_or_default();
         plan.recreated += 1;
-        push_minted(
-            plan,
-            &item_type,
-            id,
-            clock::increment(&base, device_id),
-            writer,
-            now_ms,
-        )?;
+        let mint = Mint {
+            base,
+            tick: true,
+            fields: &[],
+            field_clocks: None,
+            op: RecordOp::Create,
+        };
+        push_minted(plan, &item_type, id, mint, device_id, writer, now_ms)?;
     }
     Ok(())
 }
@@ -422,57 +328,6 @@ fn retired_note_deletes(
         },
     )?;
     Ok(retired)
-}
-
-/// A create carrying `minted` as the record's clock: the payload Electron's push rebuilds from the
-/// row once it holds the clock (`resolvePushPayload`). The staged payload is that builder's
-/// output, so the clock takes the builder's slot: a `clock` key is replaced in place (`clock:
-/// null` of templates and icons), else the clock goes before `createdAt`, where every builder
-/// that leaves out an unset clock (`clock ?? undefined`) writes it.
-fn push_minted(
-    plan: &mut RuntimeStart,
-    item_type: &str,
-    id: String,
-    minted: VectorClock,
-    writer: &ImportWriter,
-    now_ms: i64,
-) -> Result<(), ImportError> {
-    let stored = writer.record_payload(item_type, &id)?.unwrap_or_default();
-    let payload: Map<String, Value> = match serde_json::from_str(&stored) {
-        Ok(Value::Object(payload)) => payload,
-        _ => {
-            return Err(ImportError::CheckFailed {
-                check: 4,
-                detail: format!("{item_type}: a staged record is no JSON object"),
-            });
-        }
-    };
-    let text = serde_json::to_string(&minted).map_err(|e| ImportError::CheckFailed {
-        check: 4,
-        detail: format!("{item_type}: a minted clock will not serialise: {e}"),
-    })?;
-    let had_clock = payload.contains_key("clock");
-    let mut placed = Map::with_capacity(payload.len() + 1);
-    for (key, value) in payload {
-        if !had_clock && key == "createdAt" {
-            placed.insert("clock".to_owned(), json!(minted));
-        }
-        placed.insert(key, value);
-    }
-    // A payload with neither key (none of these types builds one) takes it last.
-    placed
-        .entry("clock")
-        .and_modify(|clock| *clock = json!(minted))
-        .or_insert_with(|| json!(minted));
-    plan.minted.insert((item_type.to_owned(), id.clone()), text);
-    plan.queued.push(queued(
-        item_type,
-        id,
-        RecordOp::Create,
-        Some(js_json::stringify(&Value::Object(placed))),
-        now_ms,
-    ));
-    Ok(())
 }
 
 fn queued(

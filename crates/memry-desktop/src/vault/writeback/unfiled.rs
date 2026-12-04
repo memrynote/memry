@@ -81,11 +81,12 @@ impl Pass {
         if let Err(error) = lane.put(note_id, &rel, unseeded) {
             return Outcome::Failed(format!("the new file's row: {error}"));
         }
-        self.echo.will_write(&rel, &hash);
-        between();
-        if let Err(error) = write_new_text(&self.root, &rel, &output) {
-            // Not this pass's file: what stands there now is someone else's.
-            self.echo.cancel_write(&rel);
+        let written = self.echo.writing(&rel, &hash, || {
+            between();
+            write_new_text(&self.root, &rel, &output)
+        });
+        // Not this pass's file: what stands there now is someone else's.
+        if let Err(error) = written {
             remove_row(lane, note_id);
             return match error {
                 NoteFileError::AlreadyExists => Outcome::Kept(Keep::PathTaken),

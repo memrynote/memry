@@ -241,7 +241,7 @@ function TagTreeItem({
             {isExpanded ? (
               <ChevronDown className="size-2.5 text-muted-foreground" />
             ) : (
-              <ChevronRight className="size-2.5 text-muted-foreground" />
+              <ChevronRight className="size-2.5 text-muted-foreground rtl:rotate-180" />
             )}
           </button>
         ) : (
@@ -601,7 +601,7 @@ export function SidebarTagList({
                   {isGroupExpanded ? (
                     <ChevronDown className="size-2.5 shrink-0" />
                   ) : (
-                    <ChevronRight className="size-2.5 shrink-0" />
+                    <ChevronRight className="size-2.5 shrink-0 rtl:rotate-180" />
                   )}
                   <span className="truncate">{group.name}</span>
                 </button>

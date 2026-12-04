@@ -39,7 +39,8 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
     }
 }
 
-/// `create`, `rename` and `delete` (`folders.ts:110-140`): each prints the folder as given,
+/// `create`, `rename` and `delete` (`folders.ts:110-140`): each reads its folders through
+/// [`normalize_path`], as `vaultFolder` does (`paths.ts:71`), and prints the folder so
 /// normalized, or `{ success: true }`.
 fn write(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliResult {
     let writer = vault
@@ -50,14 +51,16 @@ fn write(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliRes
     let printed = match parsed.subcommand.as_deref() {
         Some("create") => {
             let folder = require_first(&parsed.positionals, "folder path")?;
-            notes.create_folder(open, folder).map_err(notes_error)?;
+            notes
+                .create_folder(open, &normalize_path(folder))
+                .map_err(notes_error)?;
             json!({ "path": normalize_path(folder) })
         }
         Some("rename") => {
             let old = require_first(&parsed.positionals, "old folder path")?;
             let new = parsed.positionals.get(1).map_or("", String::as_str);
             notes
-                .rename_folder(open, old, new, |_| {})
+                .rename_folder(open, &normalize_path(old), &normalize_path(new), |_| {})
                 .map_err(notes_error)?;
             json!({ "path": normalize_path(new) })
         }
@@ -66,7 +69,7 @@ fn write(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliRes
                 return Err("Pass --yes to delete a folder".into());
             }
             let folder = require_first(&parsed.positionals, "folder path")?;
-            match notes.delete_folder(open, folder) {
+            match notes.delete_folder(open, &normalize_path(folder)) {
                 // `fs.rm(..., { force: true })`: a folder that is not there is deleted.
                 Ok(()) => {}
                 Err(NotesError::FolderNotFound)

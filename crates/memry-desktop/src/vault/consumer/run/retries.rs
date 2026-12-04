@@ -14,14 +14,30 @@ pub(super) struct Retries {
 struct Retry {
     attempts: u32,
     due: Option<Instant>,
+    /// A folder's fact (`FolderFound`, `FolderGone`): not a file the walk owes a row.
+    folder: bool,
 }
 
 impl Retries {
     pub(super) fn schedule(&mut self, path: String, now: Instant) {
+        self.schedule_fact(path, now, false);
+    }
+
+    /// [`Self::schedule`] for a folder's fact, which leaves the walk's count alone
+    /// ([`Self::owes_no_file`]).
+    pub(super) fn schedule_folder(&mut self, path: String, now: Instant) {
+        self.schedule_fact(path, now, true);
+    }
+
+    fn schedule_fact(&mut self, path: String, now: Instant, folder: bool) {
         let retry = self.by_path.entry(path).or_insert(Retry {
             attempts: 0,
             due: None,
+            folder,
         });
+        // The latest fact says what the path is now: a file where a folder was owes the walk
+        // its row, and a folder where a file was owes none.
+        retry.folder = folder;
         retry.attempts += 1;
         if retry.attempts > MAX_RETRIES {
             if retry.attempts == MAX_RETRIES + 1 {
@@ -41,6 +57,7 @@ impl Retries {
         let retry = self.by_path.entry(path).or_insert(Retry {
             attempts: 0,
             due: None,
+            folder: false,
         });
         retry.due = Some(at);
     }
@@ -50,9 +67,10 @@ impl Retries {
         self.by_path.remove(path).is_some()
     }
 
-    /// No path waits for a retry, nor gave up until the next open.
-    pub(super) fn is_empty(&self) -> bool {
-        self.by_path.is_empty()
+    /// No file waits for a retry, nor gave up until the next open. A folder's fact is no file
+    /// the walk owes a row, so it never holds the walk back.
+    pub(super) fn owes_no_file(&self) -> bool {
+        self.by_path.values().all(|retry| retry.folder)
     }
 
     pub(super) fn next_due(&self) -> Option<Instant> {
@@ -120,5 +138,32 @@ mod tests {
         }
         retries.schedule("a.md".into(), t0);
         assert_eq!(retries.next_due(), Some(t0 + FIRST_RETRY));
+    }
+
+    /// A folder's fact retried or given up owes the walk no file; a file's does.
+    #[test]
+    fn a_folder_fact_given_up_owes_the_walk_no_file() {
+        let t0 = Instant::now();
+        let mut retries = Retries::default();
+        for _ in 0..=MAX_RETRIES {
+            retries.schedule_folder("Work".into(), t0);
+        }
+        assert_eq!(retries.next_due(), None, "given up");
+        assert!(retries.owes_no_file());
+        retries.schedule("a.md".into(), t0);
+        assert!(!retries.owes_no_file());
+    }
+
+    /// A path's latest failed fact says what it is now: a file failing where a folder failed
+    /// before owes the walk its row, and a folder failing where a file failed owes none.
+    #[test]
+    fn a_path_owes_the_walk_a_file_as_its_latest_failed_fact_says() {
+        let t0 = Instant::now();
+        let mut retries = Retries::default();
+        retries.schedule_folder("Work".into(), t0);
+        retries.schedule("Work".into(), t0);
+        assert!(!retries.owes_no_file(), "a file failed at Work last");
+        retries.schedule_folder("Work".into(), t0);
+        assert!(retries.owes_no_file(), "a folder failed at Work last");
     }
 }

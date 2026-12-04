@@ -1,4 +1,5 @@
 import type { EditorView } from '@tiptap/pm/view'
+import { commands } from '../../../../../generated/bindings'
 
 interface PasteFallbackEditor {
   pasteHTML: (html: string) => void
@@ -11,7 +12,9 @@ interface PasteFallbackEditor {
  * API and replayed as a `paste` event on the editor DOM, so it runs the same
  * handlers a ⌘V does (BlockNote's paste pipeline, table cells, the link
  * menu, image upload). If nothing handled the event, BlockNote's own paste API
- * inserts the text.
+ * inserts the text. When the web view refuses both async reads (WKWebView after
+ * its own Paste callout is dismissed, WebKitGTK always), the shell reads the
+ * clipboard's text instead.
  */
 export async function pasteClipboardIntoEditor(
   view: EditorView,
@@ -38,7 +41,7 @@ export async function pasteClipboardIntoEditor(
     }
   } catch {
     // `read()` refuses some clipboard contents outright; plain text may still be there.
-    text = await navigator.clipboard.readText()
+    text = await navigator.clipboard.readText().catch(() => commands.shellClipboardReadText())
   }
   if (!html && !text && files.length === 0) return
 
