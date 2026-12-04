@@ -1,6 +1,10 @@
 //! The task, project, status and tag read tools: the `tasks`, `projects`, `statuses` and `tags`
 //! handles of Electron's `tools/handles-adapter.ts`, over [`TasksService`] and the tag reads the
 //! `tasks:*` and `tags:*` commands use.
+//!
+//! Every tool but `vault_get_tags` opens [`TasksService`], which mints and saves the device
+//! signing key when the device has none (`ensure_device_identity`). Electron's reads never write
+//! a key; the `tasks:*` commands mint the same key at their first use.
 
 use std::collections::HashMap;
 use std::sync::Arc;

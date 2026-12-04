@@ -7,6 +7,8 @@
  * @module lib/property-utils
  */
 
+import { toPlainDay } from './filter-date-compare'
+
 /**
  * Supported property types.
  * - text: Plain text string
@@ -69,7 +71,7 @@ export function getDefaultValueForType(type: PropertyType): unknown {
     case 'number':
       return 0
     case 'date':
-      return new Date().toISOString()
+      return toPlainDay(new Date())
     case 'multiselect':
     case 'relation':
     case 'project':

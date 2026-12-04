@@ -9,6 +9,7 @@ import {
 import { toast } from 'sonner'
 import { getI18n } from 'react-i18next'
 import { tasksService } from '@/services/tasks-service'
+import { writeTaskTitle } from './task-block-writes'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { parseQuickAdd } from '@/lib/quick-add-parser'
 import { resolveProjectIdForNoteTask } from '@/lib/note-task-project'
@@ -117,7 +118,7 @@ export function getTaskSlashMenuItem(editor: unknown, noteId?: string) {
             props: { taskId: result.task.id, title: currentTitle, checked: false }
           })
           if (currentTitle && currentTitle !== result.task.title) {
-            void tasksService.update({ id: result.task.id, title: currentTitle })
+            await writeTaskTitle(result.task.id, currentTitle)
           }
         }
       } catch (err) {

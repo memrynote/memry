@@ -86,10 +86,8 @@ pub fn delete(
     note_id: &str,
     permanent: bool,
 ) -> Result<(), NotesError> {
+    // `NotesService::delete` takes a day's id to the day's delete.
     let deleted = match notes.recorded(open, note_id)? {
-        Some(Recorded {
-            date: Some(date), ..
-        }) => notes.delete_day(open, &date, permanent).map(drop),
         Some(_) => notes.delete(open, note_id, permanent),
         None => Err(NotesError::NotFound(note_id.to_owned())),
     };
@@ -292,12 +290,8 @@ impl NotesService {
         output: &str,
         between: &mut dyn FnMut(),
     ) -> Result<(), NotesError> {
-        let echo = self.tier.echo();
-        echo.will_write(at, &content_hash(output));
-        write_new_text_checked(root, at, output, between).map_err(|error| {
-            echo.cancel_write(at);
-            error.into()
-        })
+        let write = || write_new_text_checked(root, at, output, between);
+        (self.tier.echo().writing(at, &content_hash(output), write)).map_err(NotesError::from)
     }
 
     /// The file text of the kept note `row` from its document, and the tags it says.

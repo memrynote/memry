@@ -27,20 +27,37 @@ function plainEditableField(target: EventTarget | null): target is HTMLElement {
   )
 }
 
+/** A right-click the engine's own menu serves: text, the note editor, a link, an image or a selection. */
+function engineMenuServes(target: EventTarget | null): boolean {
+  const served =
+    'input, textarea, [contenteditable]:not([contenteditable="false"]), .ProseMirror, a[href], img'
+  if (target instanceof Element && target.closest(served)) return true
+  const selection = window.getSelection()
+  return selection !== null && !selection.isCollapsed
+}
+
 /**
  * WebView2 and WKWebView already show a native edit menu over a text field; WebKitGTK shows
  * none. On Linux only, this builds Undo, Redo, Cut, Copy, Paste and Select All with the enabled
  * flags `document.queryCommandEnabled` reports.
+ *
+ * Elsewhere on the page (a blank board, a header, an empty list) Electron shows no menu
+ * (apps/desktop/src/main/index.ts:992-1012), while each engine shows its own: WKWebView Reload,
+ * WebKitGTK Back/Forward/Reload, WebView2 Refresh/Save as/Print. Tauri cannot turn those off, so
+ * this listener cancels a right-click no app menu claimed and the engine menu has nothing for.
  */
 export function useNativeEditMenu(): void {
   const { t } = useT('menu')
   useEffect(() => {
-    if (document.documentElement.getAttribute('data-platform') !== 'linux') return undefined
+    const linux = document.documentElement.getAttribute('data-platform') === 'linux'
     const onContextMenu = (event: MouseEvent): void => {
       const target = event.target
-      if (!plainEditableField(target)) return
-      event.preventDefault()
-      void showMenu(event, target, t)
+      if (linux && plainEditableField(target)) {
+        event.preventDefault()
+        void showMenu(event, target, t)
+        return
+      }
+      if (!event.defaultPrevented && !engineMenuServes(target)) event.preventDefault()
     }
     document.addEventListener('contextmenu', onContextMenu)
     return () => document.removeEventListener('contextmenu', onContextMenu)

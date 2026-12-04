@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use super::desktop_args;
 use super::errors::{ToolError, ToolErrorCode, error_text};
-use super::reply_cap::{ReplyCap, cap_reply};
+use super::reply_cap::{ReplyCap, cap_reply, json_text};
 use super::schemas::{Catalog, ToolClass, ToolSpec, catalog};
 use super::session::CallContext;
 
@@ -200,14 +200,14 @@ impl ToolRegistry {
     }
 }
 
-/// The JSON text part, the image part when there is one, and `structuredContent`: an object as
+/// The JSON text part (`JSON.stringify` of the reply), the image part when there is one, and `structuredContent`: an object as
 /// it is, anything else as `{result}`.
 fn render(reply: ToolReply) -> CallToolResult {
     let value = match &reply.cap {
         Some(cap) => cap_reply(reply.value, cap),
         None => reply.value,
     };
-    let mut content = vec![ContentBlock::text(value.to_string())];
+    let mut content = vec![ContentBlock::text(json_text(&value))];
     if let Some(image) = reply.image {
         content.push(ContentBlock::image(image.data, image.mime_type));
     }
