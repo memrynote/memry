@@ -33,7 +33,49 @@ impl Search {
     /// between the two commits leaves `data.db` ahead of an index whose resume point and
     /// watermarks are unmoved, so the next pass indexes that batch again from `data.db`.
     /// A failed index commit ends the pass, as a failed batch does.
+    ///
+    /// A pass that fails on corruption has FTS5 check the search tables and rebuilds the
+    /// damaged ones in place, for damage that appeared after `index.db` opened
+    /// ([`search::fts_repair`]); the pass then runs once more, as a full one. A repair that
+    /// finds nothing to rebuild, or fails, is logged and the pass's own error returned.
     pub(super) fn reindex_in_batches(
+        &self,
+        stop: &dyn Fn() -> bool,
+        links: &mut LinkChanges,
+    ) -> Result<Option<search::Reindexed>, StorageError> {
+        let error = match self.reindex_pass(stop, links) {
+            Err(error) if search::fts_repair::suspects_damage(&error) => error,
+            done => return done,
+        };
+        match self
+            .index
+            .call_blocking(|index| search::fts_repair::repair(index))
+        {
+            Ok(rebuilt) if !rebuilt.is_empty() => {
+                eprintln!(
+                    "memry-core: rebuilt the damaged search tables {rebuilt:?} after the \
+                     reindex failed: {error}"
+                );
+                self.reindex_pass(stop, links)
+            }
+            Ok(_) => {
+                eprintln!(
+                    "memry-core: the reindex failed on corruption FTS5 finds in no search \
+                     table: {error}"
+                );
+                Err(error)
+            }
+            Err(repair) => {
+                eprintln!(
+                    "memry-core: the search table repair failed ({repair}) after the reindex \
+                     failed: {error}"
+                );
+                Err(error)
+            }
+        }
+    }
+
+    fn reindex_pass(
         &self,
         stop: &dyn Fn() -> bool,
         links: &mut LinkChanges,
