@@ -119,6 +119,27 @@ impl Fixture {
         self.tasks.project_links(project).unwrap().len()
     }
 
+    /// Takes every queued outbox row, as a push would, and answers them as
+    /// `(item_type, item_id, op)`.
+    fn drain_outbox(&self) -> Vec<(String, String, String)> {
+        self.open
+            .vault
+            .db_handle()
+            .call_blocking(|conn| {
+                let mut statement = conn
+                    .prepare("SELECT item_type, item_id, op FROM outbox ORDER BY rowid")
+                    .unwrap();
+                let rows: Vec<(String, String, String)> = statement
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                    .unwrap()
+                    .map(Result::unwrap)
+                    .collect();
+                conn.execute("DELETE FROM outbox", []).unwrap();
+                Ok(rows)
+            })
+            .unwrap()
+    }
+
     fn record_names(&self) -> Option<Value> {
         let files = self.e.core().note_files();
         let listed = files.listed_by_id(&self.id).unwrap().unwrap();
@@ -175,6 +196,49 @@ fn a_link_and_an_unlink_reach_the_file_and_a_later_panel_edit_keeps_the_link() {
     assert!(unlinked.success);
     assert_eq!(f.shown().get("project"), Some(&json!(["Other"])));
     assert_eq!(f.links(&garden), 0);
+}
+
+#[test]
+fn a_link_of_a_note_whose_file_already_names_the_project_links_it() {
+    // The project is created after the note names it, and creating one links no note (#6866).
+    let rel = "Plan.md";
+    let text = "---\nstage: Draft\nproject:\n  - Garden\n---\n# Plan\n";
+    let f = opened(rel, text);
+    let garden = f.project("Garden");
+    assert_eq!(f.links(&garden), 0);
+    f.drain_outbox();
+
+    let (linked, events) = f.link(&garden);
+    assert!(linked.success, "{linked:?}");
+    assert_eq!(events, [TaskEvent::ProjectUpdated(garden.clone())]);
+    assert_eq!(f.links(&garden), 1, "the hub shows the note");
+    assert_eq!(
+        f.drain_outbox(),
+        [("project".into(), garden.clone(), "upsert".into())],
+        "the link reaches other devices"
+    );
+    assert_eq!(f.e.read(rel), text, "the file already says it");
+}
+
+#[test]
+fn an_unlink_of_a_note_whose_file_no_longer_names_the_project_drops_the_link() {
+    // A hub import may hold a markdown note as `file`; its file never names the project.
+    let f = opened("Plan.md", PLAN);
+    let garden = f.project("Garden");
+    let file = input(json!({ "projectId": garden, "itemType": "file", "itemId": f.id }));
+    f.finish(f.tasks.link_project_item(file).unwrap());
+    assert_eq!(f.links(&garden), 1);
+    f.drain_outbox();
+
+    let unlink = input(json!({ "projectId": garden, "itemType": "note", "itemId": f.id }));
+    let (unlinked, _) = f.finish(f.tasks.unlink_project_item(unlink).unwrap());
+    assert!(unlinked.success, "{unlinked:?}");
+    assert_eq!(f.links(&garden), 0, "the stale entry leaves the hub");
+    assert_eq!(
+        f.drain_outbox(),
+        [("project".into(), garden.clone(), "upsert".into())]
+    );
+    assert_eq!(f.e.read("Plan.md"), PLAN);
 }
 
 #[test]
