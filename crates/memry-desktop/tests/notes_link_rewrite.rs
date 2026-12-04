@@ -12,8 +12,10 @@ use crate::index_support;
 use crate::vault_env;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use index_support::until;
+use memry_core::crdt::body_edit::BlockEdit;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::index::NoteIndex;
@@ -152,5 +154,51 @@ fn a_title_with_a_quote_follows_in_the_frontmatter_and_the_body() {
     assert_eq!(
         e.read("Ideas.md"),
         "---\n# mine\nrelated: '[[Kaan''s Plan]]'\ntags: [x]\n---\nSee [[Kaan's Plan]].\n"
+    );
+}
+
+/// A linking note whose document is ahead of its file (an editor's typing the write-back has not
+/// written, #6950): the rename re-points the link in the document, the typing stays, and the
+/// write-back writes both to the file.
+#[test]
+fn a_source_whose_document_is_ahead_takes_the_rewrite_in_its_document() {
+    let (e, notes, store) = opened(&[
+        ("Plan.md", "The plan.\n"),
+        ("Ideas.md", "See [[Plan]].\n\nDraft\n"),
+    ]);
+    let open = e.session.current().unwrap();
+    let (plan, ideas) = (id_at(&e, "Plan.md"), id_at(&e, "Ideas.md"));
+    let links = NoteLinks::new(&open);
+    until("the links indexed", || {
+        links.get(&plan).unwrap().incoming.len() == 1
+    });
+    let core = e.core();
+    let blocks = core.notes().blocks(ideas.clone()).unwrap().unwrap();
+    let draft = blocks
+        .iter()
+        .find(|b| {
+            b.inline
+                .iter()
+                .map(|run| run.text.as_str())
+                .collect::<String>()
+                == "Draft"
+        })
+        .and_then(|b| b.id.clone())
+        .expect("the draft block");
+    let typed = BlockEdit::SetText {
+        block_id: draft,
+        text: "Draft typed".to_owned(),
+    };
+    let writer = core.notes_writer(store.clone()).unwrap();
+    assert!(writer.edit_block(ideas.clone(), typed).unwrap());
+
+    notes.rename(&open, &plan, "Roadmap").unwrap();
+
+    assert_eq!(e.body(&ideas), "See [[Roadmap]].\nDraft typed");
+    assert!(e.tier.flush(Duration::from_secs(10)));
+    let file = e.read("Ideas.md");
+    assert!(
+        file.contains("[[Roadmap]]") && !file.contains("[[Plan]]") && file.contains("Draft typed"),
+        "{file}"
     );
 }
