@@ -13,7 +13,7 @@ use memry_core::markdown::frontmatter::{
 };
 use memry_desktop::notes::frontmatter::{to_json, user_properties};
 use memry_desktop::shell::file_open::OpenError;
-use memry_desktop::vault::note_file::{NoteFileError, read_note_lossy};
+use memry_desktop::vault::note_file::{MAX_NOTE_BYTES, NoteFileError, read_note_lossy};
 use regex::Regex;
 use serde_json::{Map, Value, json};
 
@@ -54,7 +54,9 @@ pub fn record(root: &Path, row: &ListedNote) -> Result<Value, CliError> {
 
 /// The text of the note file at `rel`, read as the app reads one ([`read_note_lossy`]): inside the
 /// vault only, each invalid UTF-8 sequence one U+FFFD as Node decodes it, and a file over
-/// `MAX_NOTE_BYTES` refused before it is read. A missing file keeps Node's `ENOENT` message.
+/// `MAX_NOTE_BYTES` refused before it is read. A missing file keeps Node's `ENOENT` message; a
+/// file the reader refuses (too large, a second hard link, a link out of the vault) says why and
+/// what the user can do, in the command line's words, since the app's are about saving.
 pub fn read_raw(root: &Path, rel: &str) -> Result<String, CliError> {
     let file = root.join(rel.split('/').collect::<PathBuf>());
     match read_note_lossy(root, rel) {
@@ -63,7 +65,17 @@ pub fn read_raw(root: &Path, rel: &str) -> Result<String, CliError> {
         Err(NoteFileError::Io(error) | NoteFileError::Open(OpenError::Io(error))) => {
             Err(node_error(&error, "open", &file))
         }
-        Err(error) => Err(CliError(format!("{error}, open '{}'", file.display()))),
+        Err(error) => {
+            let reason = match error {
+                NoteFileError::TooLarge => format!(
+                    "note file is larger than {MAX_NOTE_BYTES} bytes, which MemryNote does not open; split it into smaller notes to use it"
+                ),
+                NoteFileError::HardLinked => "note file has another hard link, which MemryNote does not open; copy it to a new file to use it".to_owned(),
+                NoteFileError::Open(OpenError::Outside) => "note file resolves outside the vault, which MemryNote does not open; move the file into the vault to use it".to_owned(),
+                error => error.to_string(),
+            };
+            Err(CliError(format!("{reason}, open '{}'", file.display())))
+        }
     }
 }
 
