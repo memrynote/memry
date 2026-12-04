@@ -828,9 +828,7 @@ class NoteHandler extends BaseItemHandler<NoteSyncPayload> {
         id: itemId,
         path: relPath,
         fileContent,
-        // What the file parses to, not the record above: the row's header hash
-        // must match the file's, or the first body-only outside edit pushes (#6675).
-        frontmatter: parseNote(fileContent, relPath).frontmatter,
+        frontmatter,
         parsedContent: content,
         title,
         createdAt: data.createdAt ?? now,
