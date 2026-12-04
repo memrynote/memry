@@ -1,6 +1,6 @@
 # Electron profile format
 
-The Tauri app imports the data of the Electron app on first launch. The Electron app (`apps/desktop`) still ships, so it keeps writing these files until the cutover. The readers live in `crates/memry-desktop/src/electron_import/` and never write to the Electron profile or to Electron's keychain items (`electron_import/mod.rs`). This page lists the files they read, the byte layouts, the Rust module that reads each one and where each comes from in the Electron app. Every example on this page is a format description or a synthetic fixture, never a user's data.
+The Tauri app imports the data of the Electron app on first launch. The Electron app (`apps/desktop`) still ships, so it keeps writing these files until the cutover. The readers live in `crates/memry-desktop/src/electron_import/` and never write to the Electron profile or to Electron's keychain items (`electron_import/mod.rs`). This page lists the files they read, the byte layouts, the Rust module that reads each one and where each comes from in the Electron app. Every example on this page is a format description or a synthetic fixture, never a user's data. [First-launch migration](/architecture/electron-migration) describes the run that uses these readers. A path under `apps/desktop/` names the Electron source as it is in the last Electron release.
 
 | File or directory                                  | Read by (`electron_import/`)                     |
 | -------------------------------------------------- | ------------------------------------------------ |
@@ -16,7 +16,7 @@ The Tauri app imports the data of the Electron app on first launch. The Electron
 
 ## Where the profile is
 
-`profile.rs` reads it. `applyMemrynoteIdentity` in `apps/desktop/src/main/app-identity.ts` puts userData at `<appData>/memrynote` and leaves a symlink or junction at the legacy `<appData>/@memry/desktop`. `<appData>` is `~/Library/Application Support` on macOS, `%APPDATA%` on Windows and `$XDG_CONFIG_HOME` or `~/.config` on Linux. `MEMRY_ELECTRON_PROFILE_DIR` replaces the search.
+`profile.rs` reads it. `applyMemrynoteIdentity` in `apps/desktop/src/main/app-identity.ts` (in the last Electron release) puts userData at `<appData>/memrynote` and leaves a symlink or junction at the legacy `<appData>/@memry/desktop`. `<appData>` is `~/Library/Application Support` on macOS, `%APPDATA%` on Windows and `$XDG_CONFIG_HOME` or `~/.config` on Linux. `MEMRY_ELECTRON_PROFILE_DIR` replaces the search.
 
 A directory is a profile when it is a real directory (`lstat`, never a symlink) with an entry other than `logs`, `.DS_Store` and `app-identity.json`. Windows and Linux create `logs` at every start, so an existing directory alone proves nothing. A symlink is followed once and accepted only when its target is a profile. A dangling link finds nothing.
 
@@ -123,54 +123,9 @@ The Electron app keeps each vault's databases in `<vault>/.memry/`. The Tauri ap
 - `vault_db/source.rs` copies `data.db` and `index.db` with their `-wal` and `-journal` byte for byte (not `-shm`: the first connection to the copy rebuilds it from the WAL), opens and checks the copy, and writes it out once more through the SQLite online backup API, which folds the WAL into one file. A missing `data.db` or `index.db` is an error, because an Electron vault always has both.
 - `vault_evidence.rs` reads a copy of `data.db` and its `-wal` for the values the secrets phase checks against: the vault uuid, the local vault key verifier, the current device's id and registered public key, and whether the inline AI row holds a key the user must enter again.
 
-## How the first-launch migration runs
+## The first-launch migration
 
-`electron_import::orchestrator::run_first_launch` (`orchestrator.rs`) runs the readers above in a fixed order. The Tauri shell calls it from its `Migration` startup stage (`apps/desktop-tauri/src-tauri/src/migration/`), before telemetry starts and before any vault opens. The boot waits while the preboot window shows the progress. Electron has no such import, so this run is the only place where the Electron app's data moves.
-
-A launch migrates when the Tauri data dir has no `electron-import.json` and an Electron profile with a `memry-config.json` or a `secure-secrets.json` exists. Without such a profile the launch is a fresh install. With the marker file, an earlier run finished and nothing runs again.
-
-The run has these steps:
-
-1. Preflight (`orchestrator/preflight.rs`) checks that no running Electron holds the profile, that the `data.db` of every vault to import has the schema the table map reads, and that the disk has room for the copies. It writes nothing.
-2. `app-state` carries the files of the next section.
-3. `secrets` (`orchestrator/secrets.rs`) runs `secrets_import.rs`, which copies the decrypted secrets into this app's keychain services.
-4. `vault` imports the vaults of the Electron config. `vault_prep.rs` plans them. Then for each vault it digests the vault tree, replays the bulk-apply journal and folds the Yjs store, and the database import stages the vault and checks it (`orchestrator/vault.rs`). Every vault is staged and checked before the first one installs its `.memry/core`, so a failed run leaves no vault imported.
-5. `finish` saves the report, writes `electron-import.json` and removes the scratch directory.
-
-The plan (`vault_prep::Disposition`) decides what happens to each vault. The sandbox vault `<profile>/Sandbox` is never imported. A second entry that names the same folder under another path string (a trailing slash, another letter case, another Unicode normalization) is imported once, under the first entry. A vault whose `data.db` SQLite refuses is not imported. A vault is deferred when its folder is missing or unreachable, when it has no `data.db`, or when its `data.db` cannot be copied now. `migrate_vault` (`orchestrator/deferred.rs`) imports a deferred vault when the session first opens it. A vault whose CRDT store another planned vault also resolves to is deferred too, but it is never imported, and opening it fails with an error that names every path of the group.
-
-The report `electron-import-report.json` is saved after every phase. A rerun after a crash skips the phases the report holds, so the app-state phase is never applied again over changes the user made since. A rerun after a failure runs `app-state` and `secrets` again and first removes the sync secrets the failed run copied, because the user may have gone back to the Electron app in between. An installed vault is kept only while its Electron `data.db` has the fingerprint the import read, otherwise it is imported again.
-
-Any error stops the run. The report's `failure` names the failing check (`orchestrator/error.rs`), `electron-import.json` stays unwritten, and the Electron data stays as it is. The preboot window shows the check with Try again (`migration_retry`) and Show details (`migration_open_report`, which reveals the report in the file manager). Telemetry records `migration_started` after the app-state phase, then `migration_completed` or `migration_failed` with the check as its error code.
-
-`electron-import.json` (`orchestrator/marker.rs`) is `{version: 1, completedAt, electronProfile, vaults: [{path, vaultUuid, status, ...}], legacyStoreReadBy?}`. Every field is additive, and a field this build does not know is written back unchanged. `migrate_vault` reads the marker alone to learn what became of a vault.
-
-A build before #6147 opened an Electron vault that was copied or file-synced to a machine without an Electron profile by creating an empty `.memry/core`. That vault shows no notes. `orchestrator/reimport.rs` detects this state, the open shows the `electronNotImported` notice, and Re-import from this folder (`vault_reimport_electron`) moves the empty core aside to `.memry/core-empty-electron` and imports the folder's Electron `data.db`, `index.db` and vault files. It reads no Electron profile. It runs only while the empty core holds no row the user made and nothing queued for the server; otherwise the notice says why the vault cannot be re-imported.
-
-The tests of the run:
-
-```bash
-cd crates
-cargo test -p memry-desktop --test electron_first_launch          # the run over the profile fixture, with crash points
-cargo test -p memry-desktop --test electron_vault_import          # the vault database import, with crash points
-cargo test -p memry-desktop --lib electron_import::orchestrator   # the run over real Electron databases
-cargo test -p memry-tauri --lib migration                         # the shell's migration stage
-```
-
-An e2e build with an open gate replaces the import with a scripted one when `MEMRY_E2E_MIGRATION` is set (`apps/desktop-tauri/src-tauri/src/e2e/migration.rs`): `done`, `fail:<check>`, `hold:<phase>:<current>:<total>` or `notice`. A rehearsal on a copy of a real profile points the run at the copy with `MEMRY_ELECTRON_PROFILE_DIR` and at a temp data dir with `MEMRY_APP_DATA_DIR`.
-
-## What the app-state phase carries
-
-`electron_import::app_state::import_app_state` (`app_state.rs`, with the copies in `app_state/copy.rs`) is the first phase of the first-launch migration. It reads every input below and fails before its first write when one is corrupt or unreadable, then writes only the Tauri data dir, each file whole (temp file and rename). The model and OCR copies run first and `memry-config.json` last, so a write failure in a large copy (a full disk) leaves no state file. It reads the profile only, so a failure or a crash reruns it from the start with the same result, and a second run changes nothing.
-
-- `memry-config.json`, key by key through the app's own `AppConfig`: Electron's value wins and keys Electron alone knows survive. `crdtStore` is dropped. `vaults` is a union by `path` that keeps every Tauri entry. The sandbox vault `<userData>/Sandbox` (also when named through the legacy link) is not carried, and neither is a `currentVault` that points at it. Any other vault, inside the profile directory or not, is carried, as Electron keeps it; only a path named `Sandbox` is resolved, so an offline network vault never stalls the merge.
-- `telemetry.json`: the install id when it is a UUID, an explicit `false` for `enabled` or `autoSendDiagnostics` always, a `true` only where Tauri has no value. `lastRunVersion` and `diagnosticsSalt` stay behind. A file that is not a JSON object reads as empty, as `readTelemetryConfig` does; a file that cannot be read fails the phase, so an opt-out is never lost.
-- localStorage: written to `electron-localstorage.json` (`{version: 1, origin, pending: true, entries}`) for the first webview to apply. A file that is not `pending: true` (applied, or unparseable, which a whole write never leaves) is left alone, so a rerun never applies it twice.
-- `Custom Dictionary.txt`: written to `electron-dictionary.json` (`{version: 1, pending: true, words}`) under the same rerun rule, since a spell backend may take seconds per word. The shell calls `app_state::apply_pending_words` once its backend is `ready()`; words the backend refuses stay pending for the next launch. Words whose file and backup both fail the checksum are counted and not carried, as Chromium drops them.
-- `models/transformers/` and `ocr-languages/`: copied under the same paths, each file to a temp sibling, checked by size and sha256 against its source, synced, then renamed. A file the Tauri side already has is kept. Symlinks are not followed. `models/voice-transcription/` is not carried.
-- Not carried: `sync-packs/`, the sandbox vault and the updater markers `update-install-attempt.json`, `update-install-health.json` and `pending-update-install.json`.
-
-The counts land in `electron-import-report.json` (`report.rs`, `VerificationReport`, version 1). It holds config key names and counts, never a value, a path or note text, and keeps fields it does not know when a later build rewrites it. Progress goes to a `ProgressSink` as `{phase, current, total, label}`, with phases `app-state`, `secrets`, `vault` and `finish`.
+[First-launch migration](/architecture/electron-migration) describes the run built on these readers: what it reads and writes, the verification report, resuming after a crash or a failure, the marker, going back to the Electron app, and the backup.
 
 ## How the readers stay read-only
 
