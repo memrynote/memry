@@ -373,7 +373,8 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.post_merge != 'covered' && needs.plan.outputs.e2e_only != 'true' && (needs.plan.outputs.paths == 'true' || needs.plan.result == 'failure') && (needs.plan.result == 'failure' || needs.plan.outputs.full == 'true' || needs.plan.outputs.tauri == 'true') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    # windows-arm64 e2e builds and runs every spec serially; run 47232880456 attempt 1 hit 90 after all specs passed. Sharding it is the real fix.
+    timeout-minutes: ${{ (matrix.platform == 'windows-arm64' && matrix.variant == 'e2e') && 110 || 90 }}
     permissions:
       contents: read
       actions: read
