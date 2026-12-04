@@ -17,7 +17,8 @@
 //! `short.wav`) and aborts on a path ending in `crash-open.wav`; `EmbedAudioWindow` answers the child's pid, except that window 1 of a path ending
 //! in `crash.wav` aborts, of `hang.wav` never answers, and of `nan.wav` answers NaNs.
 //! `Ocr`'s first language picks its behaviour: `hang` never answers, `slow:<ms>` answers `read`
-//! after that many milliseconds, anything else answers `read` at once.
+//! after sleeping that many milliseconds, `busy:<ms>` after computing that long, anything
+//! else answers `read` at once.
 //! `TranscribeLoad` fails for a model path that ends in `missing.bin` and answers `Done` otherwise.
 //! `Transcribe`'s language picks its behaviour: `crash` aborts, `hang` never answers, `xx` answers
 //! `Rejected`, anything else answers the child's pid.
@@ -33,6 +34,15 @@ use memry_ml_worker::{
     EMBEDDING_DIMENSION, MAX_FRAME_LEN, MODEL_REPO, MODEL_REVISION, Manifest, ManifestFile,
     Request, Response,
 };
+
+/// Computes, never sleeping, for `time`.
+fn spin(time: std::time::Duration) {
+    let until = std::time::Instant::now() + time;
+    let mut x = 0u64;
+    while std::time::Instant::now() < until {
+        x = std::hint::black_box(x.wrapping_add(1));
+    }
+}
 
 fn park_forever() -> ! {
     loop {
@@ -190,6 +200,9 @@ fn main() {
                 }
                 if let Some(ms) = first.strip_prefix("slow:").and_then(|ms| ms.parse().ok()) {
                     std::thread::sleep(std::time::Duration::from_millis(ms));
+                }
+                if let Some(ms) = first.strip_prefix("busy:").and_then(|ms| ms.parse().ok()) {
+                    spin(std::time::Duration::from_millis(ms));
                 }
                 Response::Text("read".into())
             }

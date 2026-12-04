@@ -5,9 +5,9 @@
 //! | Test                                                  | Rule                                      |
 //! | ----------------------------------------------------- | ----------------------------------------- |
 //! | an imported unclocked row is seeded and pushed        | the driver registers `UnclockedSeed`      |
-//! | an imported `_offline` create goes out under the signing device | `seal.rs` `wire_clock`, §6.6 |
+//! | an imported `_offline` create goes out under this device's clock id | `push/offline.rs`, §6.6 |
 
-use crate::driver_fakes::Desktop;
+use crate::driver_fakes::{Desktop, session_on};
 
 use memry_core::protocol::types::Declaration;
 use memry_core::storage::import::{DATA_FILE, ImportQueued, ImportRecord, ImportWriter};
@@ -16,8 +16,6 @@ use memry_core::sync::outbox::RecordOp;
 use memry_core::sync::server_vault;
 use serde_json::{Value as Json, json};
 
-/// The registered device id `driver_fakes` signs pushes as; the seal rebinds `_offline` under it.
-const SIGNER_DEVICE: &str = "server-device-1";
 const NOW_MS: i64 = 1_800_000_000_000;
 
 /// A driver over a vault the import staged with `records` and `queued`.
@@ -88,9 +86,11 @@ async fn an_imported_unclocked_row_is_seeded_and_pushed_by_the_production_driver
 }
 
 /// A never-signed-in vault's template carries an `_offline` clock and a queued create; the push
-/// sends it with the ticks rebound to the signing device and no `_offline` key.
+/// sends it with the ticks rebound to this device's clock id, the locally derived id every local
+/// edit ticks (Kaan 3 Dec: clocks keyed by the local device id), and no `_offline` key. The row
+/// keeps the clock it pushed (§6.6), so the pulled echo is no concurrent edit.
 #[tokio::test]
-async fn an_imported_offline_create_goes_out_under_the_signing_device() {
+async fn an_imported_offline_create_goes_out_under_this_devices_clock_id() {
     let template = ImportRecord {
         item_type: "template",
         item_id: "t-off".to_owned(),
@@ -121,8 +121,15 @@ async fn an_imported_offline_create_goes_out_under_the_signing_device() {
             )
         })
         .collect();
+    let (session, _) = session_on(&desktop.server);
+    let device = session.local_device_id().expect("the clock device");
+    let rebound = json!({ device: 2 });
     assert_eq!(
         pushed,
-        vec![(json!("t-off"), json!("create"), json!({ SIGNER_DEVICE: 2 }))]
+        vec![(json!("t-off"), json!("create"), rebound.clone())]
     );
+    let stored: Json =
+        serde_json::from_str(&clock_of(&desktop, "template", "t-off").expect("a clock"))
+            .expect("a clock");
+    assert_eq!(stored, rebound, "the row keeps the clock it pushed");
 }

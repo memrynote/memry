@@ -180,6 +180,10 @@ mod new_names {
             ("com1", "com1_"),
             ("LPT9", "LPT9_"),
             ("COM\u{b9}", "COM\u{b9}_"),
+            ("COM0", "COM0_"),
+            ("lpt0.txt", "lpt0_.txt"),
+            ("CONOUT$", "CONOUT$_"),
+            ("conin$.md", "conin$_.md"),
             ("nul.txt", "nul_.txt"),
             ("aux.tar.gz", "aux_.tar.gz"),
             ("con .x", "con _.x"),
@@ -212,10 +216,16 @@ mod new_names {
     fn is_windows_safe(name: &str) -> bool {
         let base = name.split('.').next().unwrap_or("").trim_end_matches(' ');
         let upper = base.to_uppercase();
-        let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str())
-            || (upper.len() == 4
-                && (upper.starts_with("COM") || upper.starts_with("LPT"))
-                && upper.ends_with(|c: char| c.is_ascii_digit() && c != '0'));
+        let reserved = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&upper.as_str())
+            || ["COM", "LPT"].iter().any(|device| {
+                upper.strip_prefix(device).is_some_and(|n| {
+                    let mut digits = n.chars();
+                    matches!(
+                        (digits.next(), digits.next()),
+                        (Some('0'..='9' | '\u{b9}' | '\u{b2}' | '\u{b3}'), None)
+                    )
+                })
+            });
         !name.is_empty()
             && !reserved
             && !name.ends_with(['.', ' '])
@@ -228,7 +238,7 @@ mod new_names {
         /// Also at the length cut, and in bytes: `<name> 9999.md` fits the 255 bytes of one
         /// name on APFS and ext4, and a cut that lands among dots and spaces ends on neither.
         #[test]
-        fn a_new_name_is_always_safe_on_windows(title in "\\PC{0,300}|[ .a-zA-Z0-9\\u{1}\\u{7f}]{0,40}|(con|nul|com1|lpt3|aux|prn)[ .a-z]{0,6}|[\u{4e00}-\u{4e0f}]{190,200}|[\u{4e00}-\u{4e0f}]{75,80}[ .]{1,12}[a-z]{0,8}") {
+        fn a_new_name_is_always_safe_on_windows(title in "\\PC{0,300}|[ .a-zA-Z0-9\\u{1}\\u{7f}]{0,40}|(con|nul|com0|com1|lpt0|lpt3|aux|prn|conin\\$|conout\\$)[ .a-z]{0,6}|[\u{4e00}-\u{4e0f}]{190,200}|[\u{4e00}-\u{4e0f}]{75,80}[ .]{1,12}[a-z]{0,8}") {
             let name = sanitize_new_filename(&title);
             prop_assert!(is_windows_safe(&name), "{name:?}");
             prop_assert!(name.encode_utf16().count() <= 200);

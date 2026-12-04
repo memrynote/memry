@@ -4,7 +4,7 @@ description: How memrynote's desktop apps (Electron and Tauri), the Rust core, t
 
 # Architecture
 
-memrynote is a pnpm + Turborepo monorepo with a Cloudflare Workers sync server, shared TypeScript packages, and a Rust workspace in `crates/`. The repository holds two desktop apps. `apps/desktop` is the Electron app. `apps/desktop-tauri` is the Tauri v2 app, which runs the Rust core that the iPhone app also runs. [Desktop Runtime (Tauri)](/architecture/desktop-runtime) describes its processes, IPC, storage, and sync. Where the two apps differ, a section names the app it describes.
+memrynote is a pnpm + Turborepo monorepo with a Cloudflare Workers sync server, shared TypeScript packages, and a Rust workspace in `crates/`. The repository holds two desktop apps. `apps/desktop` is the Electron app. `apps/desktop-tauri` is the Tauri v2 app, which runs the Rust core that the iPhone app also runs. [Desktop Runtime](/architecture/desktop-runtime) describes its processes, IPC, storage, and sync. Where the two apps differ, a section names the app it describes.
 
 ## Top-Level Map
 

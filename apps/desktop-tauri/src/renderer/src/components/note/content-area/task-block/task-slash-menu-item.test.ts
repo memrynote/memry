@@ -1,11 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { getI18n } from 'react-i18next'
 
 const mocks = vi.hoisted(() => ({
   listProjects: vi.fn(),
   create: vi.fn(),
   listForItem: vi.fn(),
-  getTaskSettings: vi.fn()
+  getTaskSettings: vi.fn(),
+  update: vi.fn(),
+  toastError: vi.fn()
 }))
+
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }))
 
 // Keep the import graph light: the slash-menu item logic is what's under test,
 // not the React block renderer or BlockNote's spec factory.
@@ -21,6 +26,7 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: {
     listProjects: mocks.listProjects,
     create: mocks.create,
+    update: mocks.update,
     listForItem: mocks.listForItem
   }
 }))
@@ -54,6 +60,29 @@ beforeEach(() => {
 })
 
 describe('getTaskSlashMenuItem', () => {
+  it('takes its title and group from the notes namespace, so it joins the translated basic-blocks group', () => {
+    // #given a non-English translator for the notes namespace
+    const i18n = getI18n()
+    const realGetFixedT = i18n.getFixedT.bind(i18n)
+    const stub = (key: string): string => `notes:${key}@tr`
+    const spy = vi
+      .spyOn(i18n, 'getFixedT')
+      .mockImplementation(((lng: string | null, ns: string) =>
+        ns === 'notes' ? stub : realGetFixedT(lng, ns)) as typeof i18n.getFixedT)
+
+    try {
+      // #when the slash menu builds the Task item
+      const item = getTaskSlashMenuItem(makeEditor({ id: 'b1' }).editor)
+
+      // #then it sits in the same group as the callout item (ContentArea's `t('editor.callout.group')`)
+      expect(item.group).toBe(stub('editor.callout.group'))
+      // #and its title is the translated Task block name
+      expect(item.title).toBe(stub('editor.blockMenu.turnIntoTypes.task'))
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
   it('converts the current block to a taskBlock immediately, even when no project exists', async () => {
     // #given there is no default/inbox project (task creation cannot proceed)
     mocks.listProjects.mockResolvedValue({ projects: [] })
@@ -116,5 +145,25 @@ describe('getTaskSlashMenuItem', () => {
     // #then the note's project wins over both the settings default and the inbox
     expect(mocks.listForItem).toHaveBeenCalledWith('note', 'note-1')
     expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'work' }))
+  })
+
+  it('tells the user when the title written after create is refused', async () => {
+    // #given the block's title moved on while the create was in flight, and the rename is refused
+    mocks.listProjects.mockResolvedValue({ projects: [{ id: 'p1', isInbox: true }] })
+    mocks.create.mockResolvedValue({ success: true, task: { id: 'task-1', title: 'Buy milk' } })
+    mocks.update.mockResolvedValue({ success: false, error: 'refused' })
+    const block: FakeBlock = {
+      id: 'b1',
+      content: [{ text: 'Buy milk' }],
+      props: { title: 'Buy oat milk' }
+    }
+    const { editor } = makeEditor(block)
+
+    // #when the user selects /task
+    await getTaskSlashMenuItem(editor, 'note-1').onItemClick()
+
+    // #then the refusal is shown, not swallowed
+    expect(mocks.update).toHaveBeenCalledWith({ id: 'task-1', title: 'Buy oat milk' })
+    expect(mocks.toastError).toHaveBeenCalledWith('Failed to update task')
   })
 })

@@ -10,6 +10,10 @@
 //! wall-clock values on the wire and converting them would invent a timezone
 //! (§A.6).
 //!
+//! An anchored `note_date` row's `remind_at` is device-local ([`local_fire_time`]):
+//! the projection holds this device's own value and an inbound payload's
+//! `remindAt` is ignored for it.
+//!
 //! Null tolerance in the field table below follows [`super`]'s rule: an
 //! optional field is `opt_null`, because a projector substitutes and never
 //! refuses (§13.3, §A.4, spec-defect 53).
@@ -39,6 +43,19 @@ const REMINDER_FIELDS: &[Field] = &[
     Field::opt_null("modifiedAt", Kind::Text),
 ];
 
+/// Whether a reminder's fire time is this device's own, not the payload's.
+///
+/// An anchored `note_date` row's `remindAt` is derived on each device from the
+/// note's date pill at 09:00 local time (`note_dates::sync`), so two devices in
+/// different zones hold different instants. Desktop never pushes it and ignores
+/// it on apply (`packages/sync-client/src/reminder-outbound.ts:63`,
+/// `item-handlers/reminder-handler.ts:59-82`): a synced value would move the
+/// other device's time, and its next derive would reset its dismissal. An
+/// unanchored `note_date` row holds a time the user set, and it syncs.
+pub(crate) fn local_fire_time(target_type: &str, anchor_id: Option<&str>) -> bool {
+    target_type == "note_date" && anchor_id.is_some_and(|id| !id.is_empty())
+}
+
 pub fn read_reminder(parsed: &Object) -> Result<Object, ProjectionError> {
     read_fields("reminder", parsed, REMINDER_FIELDS)
 }
@@ -48,6 +65,16 @@ pub fn project_reminder(
     item: ItemContext<'_>,
     view: &Object,
 ) -> Result<(), StorageError> {
+    let target_type = text_or_default(view, "targetType", "");
+    let anchor_id = text(view, "anchorId");
+    // A local fire time keeps the row's own value; a new row has none until
+    // `note_dates::sync` derives it. An older payload's `remindAt` is ignored.
+    let local = local_fire_time(&target_type, anchor_id.as_deref());
+    let remind_at = if local {
+        String::new()
+    } else {
+        text_or_default(view, "remindAt", "")
+    };
     conn.execute(
         "INSERT INTO reminders (
              id, target_type, target_id, remind_at, anchor_id, highlight_text,
@@ -60,7 +87,7 @@ pub fn project_reminder(
          ON CONFLICT(id) DO UPDATE SET
              target_type = excluded.target_type,
              target_id = excluded.target_id,
-             remind_at = excluded.remind_at,
+             remind_at = CASE WHEN ?19 THEN reminders.remind_at ELSE excluded.remind_at END,
              anchor_id = excluded.anchor_id,
              highlight_text = excluded.highlight_text,
              highlight_start = excluded.highlight_start,
@@ -77,10 +104,10 @@ pub fn project_reminder(
              deleted_at = excluded.deleted_at",
         params![
             item.item_id,
-            text_or_default(view, "targetType", ""),
+            target_type,
             text_or_default(view, "targetId", ""),
-            text_or_default(view, "remindAt", ""),
-            text(view, "anchorId"),
+            remind_at,
+            anchor_id,
             text(view, "highlightText"),
             number(view, "highlightStart"),
             number(view, "highlightEnd"),
@@ -94,6 +121,7 @@ pub fn project_reminder(
             clock_text(view),
             item.synced_at,
             item.deleted_at,
+            local,
         ],
     )
     .map_err(failed)?;

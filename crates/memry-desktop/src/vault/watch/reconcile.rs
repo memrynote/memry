@@ -86,6 +86,9 @@ pub struct Reconciler {
     pub(super) held_adds: Vec<HeldAdd>,
     /// Removed canvas paths waiting out their rename window, with when it ends (`canvas`).
     pub(super) canvas_gone: Vec<(String, Instant)>,
+    /// Removed paths that were no note's file, waiting out their settle, with when it ends
+    /// (`folders`).
+    pub(super) folders_gone: Vec<(String, Instant)>,
     /// Rescans whose `Rescanned` waits for their deletes and held adds.
     pub(super) rescans: Vec<RescanReport>,
     pub(super) reported: Reported,
@@ -155,6 +158,7 @@ impl Reconciler {
             limits: Limits::DEFAULT,
             held_adds: Vec::new(),
             canvas_gone: Vec::new(),
+            folders_gone: Vec::new(),
             rescans: Vec::new(),
             reported: Reported::default(),
             new_files: NewFiles::Report,
@@ -198,6 +202,7 @@ impl Reconciler {
         self.tracker.clear();
         self.held_adds.clear();
         self.canvas_gone.clear();
+        self.folders_gone.clear();
         self.rescans.clear();
     }
 
@@ -328,6 +333,8 @@ impl Reconciler {
         }
         // A file created and removed inside the grace is history now.
         let below = format!("{rel}/");
+        let was_file =
+            self.held_adds.iter().any(|a| a.path == rel) || self.reported.get(rel).is_some();
         self.held_adds
             .retain(|a| a.path != rel && !a.path.starts_with(&below));
         if self.echo.absorbs_removal(rel) {
@@ -342,6 +349,10 @@ impl Reconciler {
         // What was reported for a note stays until its removal settles: it names where the note
         // lives, which the rows may not know. Entries that name no note have nothing to remove.
         self.reported.forget_unowned_tree(rel);
+        // A folder holds its notes below it; a note at the path itself was a file.
+        if !was_file && homes.iter().all(|home| home.path.starts_with(&below)) {
+            self.track_folder_gone(rel, now);
+        }
         for home in homes {
             self.tracker.track(home.pending(), observed(now), None);
         }
@@ -358,6 +369,7 @@ impl Reconciler {
             self.confirm_removed(pending);
         }
         self.settle_canvas_gone(now);
+        self.settle_folders_gone(now);
         self.report_settled_rescans(now);
     }
 
@@ -388,10 +400,13 @@ impl Reconciler {
         });
     }
 
-    /// A folder showed up (created or moved in): every file under it counts as touched. The
-    /// app's removal of a folder at that name, or of one below it that is back with it, is
-    /// over, so its going again is not the app's.
+    /// A folder showed up (created or moved in): it is reported, and every file under it counts
+    /// as touched. The app's removal of a folder at that name, or of one below it that is back
+    /// with it, is over, so its going again is not the app's.
     fn dir_appeared(&mut self, rel: &str, now: Instant) {
+        self.emit(VaultEvent::FolderFound {
+            path: rel.to_owned(),
+        });
         let root = &self.root;
         self.echo.seen_folder(rel, |path| {
             std::fs::symlink_metadata(root.join(path)).is_ok()

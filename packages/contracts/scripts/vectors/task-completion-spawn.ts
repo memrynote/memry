@@ -11,10 +11,12 @@
  * The next occurrence's id is random on both sides (chapter 13 §13.7.3), so
  * no row records it.
  *
- * Determinism: the process time zone is pinned to UTC for the build. Rows
- * marked `tzSensitive` give another answer under desktop outside UTC, which
- * reads the end date as UTC midnight; the Rust core reads it as the end day's
- * local midnight in every zone (chapter 13 §13.7.3).
+ * Determinism: the process time zone is pinned to UTC for the build, and a
+ * row with a `zone` is recorded under that zone. Rows marked `tzSensitive`
+ * bound the series by a date-only `endDate`, which both sides read as the end
+ * day's local midnight in every zone (chapter 13 §13.7.3); the Rust test
+ * reruns them under each zone. The `zone` rows complete a series that ends
+ * 03-11 at the end day's first and last second and at the next midnight.
  */
 import type { TasksCommandRepository } from '../../../domain-tasks/src/commands-types.ts'
 import { rollRepeatingSeries } from '../../../domain-tasks/src/repeat-completion.ts'
@@ -46,6 +48,8 @@ interface SpawnCase {
   repeatFrom?: 'due' | 'completion' | null
   task?: Partial<Task>
   tzSensitive?: boolean
+  /** The IANA zone the row is recorded under; UTC when absent. */
+  zone?: string
 }
 
 const daily: RepeatConfig = { ...base, frequency: 'daily', interval: 1 }
@@ -57,7 +61,25 @@ const counted = (endCount: number, completedCount: number): RepeatConfig => ({
   completedCount
 })
 
-/** The 18 rows of #3538's golden spawn table, plus a completion on the end day. Completion instants are local wall clock. */
+/** West and east of UTC: the series ends 03-11 through that day's last second. */
+const END_DAY_EDGES: SpawnCase[] = [
+  ['America/Los_Angeles', 'los-angeles'],
+  ['Pacific/Auckland', 'auckland']
+].flatMap(([zone, place]) =>
+  [
+    ['2026-03-11T00:00:00', 'end-day-start'],
+    ['2026-03-11T23:59:59', 'end-day-last-second'],
+    ['2026-03-12T00:00:00', 'next-day-start']
+  ].map(([completedAt, edge]) => ({
+    name: `end-date-${edge}-${place}`,
+    config: dateEnd('2026-03-11'),
+    due: '2026-03-10',
+    completedAt,
+    zone
+  }))
+)
+
+/** The 18 rows of #3538's golden spawn table, a completion on the end day, and the zone edges. Completion instants are local wall clock. */
 const CASES: SpawnCase[] = [
   {
     name: 'daily-due-anchor',
@@ -184,8 +206,8 @@ const CASES: SpawnCase[] = [
     tzSensitive: true
   },
   {
-    // Desktop east of UTC creates the end day's occurrence here (Auckland:
-    // 09:30 on 03-11 is before UTC midnight); the core and UTC create none.
+    // Completed late on the end day: the end day's occurrence is created
+    // (#3517, the series runs through the whole end day).
     name: 'end-date-complete-on-end-day',
     config: dateEnd('2026-03-11'),
     due: '2026-03-10',
@@ -210,7 +232,8 @@ const CASES: SpawnCase[] = [
     config: daily,
     due: '2026-03-07',
     completedAt: '2026-03-07T09:30:00'
-  }
+  },
+  ...END_DAY_EDGES
 ]
 
 /** The fields the next occurrence carries over from the closed one. */
@@ -339,9 +362,11 @@ export function buildTaskCompletionSpawn(): unknown {
       copiedFields: COPIED,
       cases: CASES.map((c) => {
         const task = taskFor(c)
+        process.env.TZ = c.zone ?? 'UTC'
         return {
           name: c.name,
           tzSensitive: c.tzSensitive ?? false,
+          ...(c.zone ? { zone: c.zone } : {}),
           task: { ...task },
           completedAt: c.completedAt,
           expected: roll(task, c.completedAt)

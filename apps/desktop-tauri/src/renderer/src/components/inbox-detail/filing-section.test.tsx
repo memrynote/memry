@@ -13,6 +13,12 @@ vi.mock('@memry/i18n/renderer', () => ({
   })
 }))
 
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), info: vi.fn(), error: toastError }
+}))
+
 vi.mock('@/components/ui/popover', () => ({
   Popover: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   PopoverTrigger: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -236,6 +242,53 @@ describe('FilingSection', () => {
       expect.objectContaining({ id: 'Areas/Writing', path: 'Areas/Writing', parent: 'Areas' })
     )
   })
+
+  it.each([
+    ['answers a failure', 'resolve', 'exists'],
+    ['rejects without a message', 'reject', 'failedToCreateFolder']
+  ])(
+    'tells the user when creating a folder from search %s, and keeps the picker as it was',
+    async (_case, outcome, shown) => {
+      const api = getMockApi() as any
+      api.notes.getFolders.mockResolvedValue([{ path: 'Archive' }])
+      api.inbox.getSuggestions.mockResolvedValue({ suggestions: [] })
+      if (outcome === 'resolve') {
+        api.notes.createFolder.mockResolvedValue({ success: false, error: 'exists' })
+      } else {
+        api.notes.createFolder.mockRejectedValue({})
+      }
+      toastError.mockClear()
+      const onFolderSelect = vi.fn()
+
+      renderWithProviders(
+        <FilingSection
+          item={item}
+          selectedFolder={null}
+          tags={[]}
+          linkedNotes={[]}
+          onFolderSelect={onFolderSelect}
+          onTagsChange={vi.fn()}
+          onLinkedNotesChange={vi.fn()}
+        />
+      )
+
+      const search = await screen.findByPlaceholderText('searchOrCreateFolder')
+      await userEvent.type(search, 'Areas/Writing')
+      await userEvent.click(
+        screen.getByRole('button', { name: 'detail.createFolder:Areas/Writing' })
+      )
+
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith(shown))
+      expect(onFolderSelect).not.toHaveBeenCalledWith(
+        expect.objectContaining({ path: 'Areas/Writing' })
+      )
+      expect(search).toHaveValue('Areas/Writing')
+      expect(screen.queryByText('Areas / Writing')).not.toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: 'detail.createFolder:Areas/Writing' })
+      ).toBeEnabled()
+    }
+  )
 
   it('offers the other AI folder suggestions as chips numbered like the 1-5 shortcuts', async () => {
     const api = getMockApi() as any

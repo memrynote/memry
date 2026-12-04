@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Gagal membuat templat",
-      "saveFailed": "Gagal menyimpan templat"
+      "saveFailed": "Gagal menyimpan templat",
+      "duplicateFailed": "Gagal menduplikasi templat",
+      "deleteFailed": "Gagal memadam templat"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Batal",
       "namePlaceholder": "hari_hingga_tarikh_akhir",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Menggunakan nota: “{title}”"
+      "usingNoteTitle": "Menggunakan nota: “{title}”",
+      "functionHelp": "Fungsi formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Kosongkan pengumpulan",
