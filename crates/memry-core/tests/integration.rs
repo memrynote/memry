@@ -597,6 +597,8 @@ mod recurrence_vectors;
 mod roundtrip_acceptance;
 #[path = "scratch_dirs.rs"]
 mod scratch_dirs;
+#[path = "search_backlink_order.rs"]
+mod search_backlink_order;
 #[path = "search_body_cache.rs"]
 mod search_body_cache;
 #[path = "search_task_writes.rs"]

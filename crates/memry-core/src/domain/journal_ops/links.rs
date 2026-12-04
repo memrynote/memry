@@ -17,6 +17,7 @@ use crate::api::errors::StorageError;
 use crate::api::search::BacklinkOrder;
 use crate::domain::note_meta;
 use crate::domain::notes::failed;
+use crate::domain::task_filter::locale_compare;
 use crate::domain::wiki_target::WikiNames;
 
 /// One item linking to a note or a journal day.
@@ -138,7 +139,7 @@ pub fn backlinks(
 /// Every link `source_id` (a note or journal day) makes, resolved now against
 /// `data.db` rather than the index's stored `target_id`, so a target created
 /// or renamed since the last reindex reads correctly. Ordered by the spelled
-/// title, case-insensitively. Empty when the source is not live.
+/// title in desktop's `localeCompare` order. Empty when the source is not live.
 pub fn outgoing_links(
     data: &Connection,
     index: &Connection,
@@ -153,11 +154,14 @@ pub fn outgoing_links(
              ORDER BY target_title COLLATE NOCASE, target_title",
         )
         .map_err(failed)?;
-    let titles = statement
+    let mut titles = statement
         .query_map(params![source_id], |row| row.get::<_, String>(0))
         .map_err(failed)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
+    // SQLite's NOCASE folds ASCII only; desktop sorts with `localeCompare`.
+    // Stable, so the SQL order breaks a full tie.
+    titles.sort_by(|a, b| locale_compare(a, b));
 
     let names = WikiNames::load_for(data, titles.iter().map(String::as_str))?;
     let mut out = Vec::with_capacity(titles.len());
@@ -319,9 +323,7 @@ fn sort(rows: &mut [BacklinkRow], order: BacklinkOrder) {
                 .then_with(|| a.source_id.cmp(&b.source_id))
         }),
         BacklinkOrder::Title => rows.sort_by(|a, b| {
-            a.source_title
-                .to_lowercase()
-                .cmp(&b.source_title.to_lowercase())
+            locale_compare(&a.source_title, &b.source_title)
                 .then_with(|| a.source_id.cmp(&b.source_id))
         }),
     }
