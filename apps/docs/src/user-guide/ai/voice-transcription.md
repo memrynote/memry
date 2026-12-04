@@ -15,19 +15,39 @@ discarded rather than filed as an inbox item.
 | **Local Whisper**      | Your machine  | Private, free, offline                 | Larger models = larger downloads             |
 | **OpenAI Whisper API** | OpenAI cloud  | Faster on small devices, latest models | Requires API key, content leaves your device |
 
-Pick a backend in [Settings → AI → Voice Transcription](/user-guide/settings#ai).
+Pick a backend in [Settings → AI & Agents](/user-guide/settings#ai) → **Models** → **Voice memos** →
+**Transcribe with**.
 
 ## Local Whisper
 
-memrynote uses Whisper Small as the default local model — a balance of accuracy and speed.
+memrynote runs Whisper Small on your computer — a balance of accuracy and speed. Local is the
+default backend.
 
 ### Setup
 
-1. Settings → AI → Voice Transcription → Provider: **Local**
-2. Click **Download** for the model
-3. Wait for status: **Loaded**
+1. Open Settings → AI & Agents → **Models**.
+2. Under **On-device models**, find **Voice transcription** and click **Download**.
+3. Wait while the status reads **Downloading**. It then reads **Downloaded**, and **Ready** while
+   the model is loaded for a transcription.
 
-Model files are stored locally in the app data directory. Disk usage is shown next to each option.
+If you picked OpenAI before, set **Voice memos** → **Transcribe with** back to **Local**.
+
+### Model size and location
+
+The model is one file, `ggml-small.bin`, of about 488 MB (487,601,967 bytes). Make sure you have
+that much free disk space before you download it. memrynote downloads it once per computer, and
+every vault uses the same copy.
+
+The file is stored in `models/voice-transcription/` inside the
+[app data folder](/guide/install#where-the-app-keeps-its-files). memrynote checks the file's size
+and SHA-256 checksum before it uses it. An interrupted download continues from where it stopped the
+next time you click **Download**. A file that fails the check is deleted, and the next download
+starts over.
+
+If you used the Electron version of memrynote, download the model again. The Electron version used
+a different file format, so its download does not count.
+
+Local Whisper does not run on Windows on ARM computers. Use the OpenAI backend there.
 
 Local transcription starts a native helper process while Whisper runs. After a transcription request
 finishes and no new voice work starts, memrynote shuts that helper down after a short idle period so the
@@ -48,8 +68,8 @@ and retries; existing transcripts are not changed.
 
 For machines that struggle with local Whisper or when you want maximum accuracy:
 
-1. Settings → AI → Voice Transcription → Provider: **OpenAI**
-2. Paste your **API key**
+1. Settings → AI & Agents → **Models** → **Voice memos** → **Transcribe with**: **OpenAI**
+2. Paste your key in **OpenAI API Key** and save it
 3. The key is stored on this device, encrypted with the operating system's secure storage, not in the vault
 
 Each transcription call counts against your OpenAI quota.
@@ -77,6 +97,20 @@ When a transcribed voice memo is filed into a note, task, or project, the audio 
 transcript with the file so the player and transcript stay together.
 
 If voice setup is incomplete, memrynote opens AI settings instead of starting a recording.
+
+## Microphone Permission
+
+Recording needs access to your microphone. memrynote asks only for audio. It never asks for the
+camera or for screen capture. Each operating system controls the access differently:
+
+| System  | The first recording                                                                                                                      | If recording fails                                                                                                                                                                              |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS   | macOS asks whether memrynote may use the microphone. memrynote's window can then ask too, as every macOS web view does. Click **Allow**. | Open System Settings → Privacy & Security → Microphone and turn on memrynote. The **Settings** button next to the error opens that pane.                                                        |
+| Windows | Windows shows no prompt. It allows or blocks the microphone for every desktop app.                                                       | Open Settings → Privacy & security → Microphone, then turn on **Microphone access** and **Let desktop apps access your microphone**. The **Settings** button next to the error opens that page. |
+| Linux   | No prompt. memrynote lets its own window use the microphone.                                                                             | Check that your system's sound settings list an input device. Linux has no permission pane to open.                                                                                             |
+
+"No microphone found" means the system reports no input device. Connect one, or pick one in your
+system's sound settings, then record again.
 
 ## What's Sent Where
 
