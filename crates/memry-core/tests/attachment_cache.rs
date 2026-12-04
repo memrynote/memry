@@ -1039,6 +1039,84 @@ fn a_folder_path_in_prose_counts_as_arrived() {
     .expect("the refusal");
 }
 
+/// Desktop counts a source as a row of the prefix that left this note's
+/// folder, so a sibling still named in another folder is a second source and
+/// the prefix is refused.
+#[test]
+fn a_sibling_used_in_another_folder_still_counts_as_a_source() {
+    let db = vault("renamed-sibling-elsewhere");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-new.png)\n\n![](attachments/note-2/abc123-keep.png)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachments::put_manifest(conn, "att-2", "{}", 10, "abc123-keep.png", "image/png")?;
+        attachment_refs::merge_note_references(
+            conn,
+            "note-1",
+            Some(&["att-1".to_owned(), "att-2".to_owned()]),
+        )?;
+
+        let resolved = resolves_to(conn, "attachments/note-1/abc123-new.png")?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Ambiguous { .. }),
+            "two sources must be ambiguous, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// An image name holding a folder path and a file: desktop's regex runs from
+/// the name across `](` and consumes the url, so the url never arrives.
+#[test]
+fn a_folder_path_in_an_image_name_swallows_the_url() {
+    let db = vault("renamed-name-path-file");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![attachments/note-1/notes](attachments/note-1/abc123-new.png)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        let resolved = resolves_to(conn, "attachments/note-1/abc123-new.png")?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Unknown),
+            "desktop pairs nothing here, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// An image name ending at the folder separator: desktop's capture starts at
+/// `]` and runs through the url, so the url never arrives either.
+#[test]
+fn a_bare_folder_in_an_image_name_swallows_the_url() {
+    let db = vault("renamed-name-path-bare");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![see attachments/note-1/](attachments/note-1/abc123-new.png)\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        let resolved = resolves_to(conn, "attachments/note-1/abc123-new.png")?;
+        assert!(
+            matches!(resolved, attachments::BlockAttachment::Unknown),
+            "desktop pairs nothing here, got {resolved:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
 /// A remote image is ordinary content, not a failed download. Desktop refuses
 /// to resolve these against the vault for the same reason.
 #[test]

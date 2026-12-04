@@ -211,8 +211,24 @@ pub fn read_body_attachment_names(
     // holds stands in for desktop's whole-markdown scan.
     let mut names = BodyAttachmentNames::default();
     for block in &blocks {
+        // Desktop writes an image block as `![{name}]({url})`, and its regex
+        // can run from a folder path in the name across `](` into the url.
+        let image = block.kind == "image";
+        let prop = |key: &str| {
+            block
+                .props
+                .iter()
+                .find(|prop| prop.name == key)
+                .map_or("", |prop| prop.value.as_str())
+        };
+        if image {
+            let markdown = format!("![{}]({})", prop("name"), prop("url"));
+            extract_attachment_filenames(note_id, &markdown, &mut names.in_folder);
+        }
         for prop in &block.props {
-            extract_attachment_filenames(note_id, &prop.value, &mut names.in_folder);
+            if !(image && (prop.name == "name" || prop.name == "url")) {
+                extract_attachment_filenames(note_id, &prop.value, &mut names.in_folder);
+            }
         }
         for run in &block.inline {
             let strings = std::iter::once(&run.text)

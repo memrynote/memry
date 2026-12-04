@@ -365,11 +365,11 @@ pub(crate) fn url_file_name(url: &str) -> Option<String> {
 /// re-uploads nothing, so the manifest keeps the upload name. When no row
 /// matches the basename, the fallback is desktop's `planAttachmentRenames`
 /// (apps/desktop/src/main/vault/attachment-rename-reconcile.ts:77) with
-/// previous = this note's row names; a row is gone when no url this device
-/// resolves names it (`in_use`), and a name arrives only from desktop's scan
-/// of this note's folder (`in_folder`). The url's name must be the one
-/// arrived name of its prefix, and that prefix must have exactly one gone
-/// row. Two on either side is `Ambiguous`, anything else
+/// previous = this note's row names and next = desktop's scan of this note's
+/// folder (`in_folder`). The url's name must be the one arrived name of its
+/// prefix, and that prefix must have exactly one source row (gone from
+/// `in_folder`, as desktop counts). That source binds only when no url this
+/// device resolves still names it (`in_use`). Two on either side is `Ambiguous`, anything else
 /// `Unknown`. An unnamed row of this note, or a body this device lacks, keeps
 /// the block `Unknown`: either could hide the real file, and a wrong binding
 /// persists and lets a block removal detach a sibling's bytes.
@@ -413,11 +413,18 @@ pub fn resolve_for_block(
             .iter()
             .filter(|name| name.starts_with(prefix) && !previous.contains(*name))
             .count();
-        let gone = named(&|name| name.starts_with(prefix) && !next.in_use.contains(name));
-        if arrived > 1 && !gone.is_empty() {
+        let sources = named(&|name| name.starts_with(prefix) && !next.in_folder.contains(name));
+        if (arrived > 1 && !sources.is_empty()) || sources.len() > 1 {
             return Ok(BlockAttachment::Ambiguous { basename: wanted });
         }
-        matches = gone;
+        matches = sources
+            .into_iter()
+            .filter(|row| {
+                row.filename
+                    .as_deref()
+                    .is_some_and(|name| !next.in_use.contains(&basename(name)))
+            })
+            .collect();
     }
 
     Ok(match matches.len() {
