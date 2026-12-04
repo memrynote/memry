@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DragEndEvent, DragStartEvent, DragOverEvent } from '@dnd-kit/core'
-import { arrayMove } from '@dnd-kit/sortable'
 import { toast } from 'sonner'
 import { useT } from '@memry/i18n/renderer'
 
@@ -63,42 +62,34 @@ interface UseDragHandlersReturn {
   droppedPriorities: Map<string, Priority>
 }
 
+// Moves the dragged ids as one block, kept in their section order, next to the over task.
 const buildReorderedTaskIds = (
   sectionTaskIds: string[] | undefined,
-  activeId: string,
+  activeIds: string[],
   overId: string,
   overTaskEdge: DragState['overTaskEdge'] = null
 ): string[] => {
+  const draggedIds = Array.from(new Set(activeIds))
   if (!sectionTaskIds || sectionTaskIds.length === 0) {
-    return [activeId, overId]
+    return [...draggedIds.filter((id) => id !== overId), overId]
   }
 
   const currentOrder = Array.from(new Set(sectionTaskIds))
-  const oldIndex = currentOrder.indexOf(activeId)
-  const newIndex = currentOrder.indexOf(overId)
-
-  if (newIndex === -1) {
+  const overIndex = currentOrder.indexOf(overId)
+  if (overIndex === -1 || draggedIds.includes(overId)) {
     return currentOrder
   }
 
-  if (oldIndex === -1) {
-    const nextOrder = [...currentOrder]
-    nextOrder.splice(overTaskEdge === 'after' ? newIndex + 1 : newIndex, 0, activeId)
-    return nextOrder
-  }
-
-  if (overTaskEdge !== 'after') {
-    return arrayMove(currentOrder, oldIndex, newIndex)
-  }
-
-  const withoutActive = currentOrder.filter((id) => id !== activeId)
-  const overIndexAfterRemoval = withoutActive.indexOf(overId)
-  if (overIndexAfterRemoval === -1) {
-    return currentOrder
-  }
-
-  const nextOrder = [...withoutActive]
-  nextOrder.splice(overIndexAfterRemoval + 1, 0, activeId)
+  const block = [
+    ...currentOrder.filter((id) => draggedIds.includes(id)),
+    ...draggedIds.filter((id) => !currentOrder.includes(id))
+  ]
+  const firstBlockIndex = currentOrder.findIndex((id) => draggedIds.includes(id))
+  // Without an 'after' edge a downward move lands after the over task, as dnd-kit's arrayMove does.
+  const placeAfter =
+    overTaskEdge === 'after' || (firstBlockIndex !== -1 && firstBlockIndex < overIndex)
+  const nextOrder = currentOrder.filter((id) => !draggedIds.includes(id))
+  nextOrder.splice(nextOrder.indexOf(overId) + (placeAfter ? 1 : 0), 0, ...block)
   return nextOrder
 }
 
@@ -853,31 +844,26 @@ export const useDragHandlers = ({
           const sourceSectionTaskIds =
             // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- dnd-kit data.current is any; its shape is set by the draggable/droppable registrations
             (event.active.data.current?.sectionTaskIds as string[] | undefined) ?? taskIds
+          // A selection that spans groups keeps the column drop below (priority, status, project).
+          const isSameGroupDrop = (groupId: string | undefined): boolean =>
+            !!groupId &&
+            groupId === sourceSectionId &&
+            (taskIds.length === 1 || taskIds.every((id) => overSectionTaskIds?.includes(id)))
 
-          if (
-            overSectionId &&
-            sourceSectionId &&
-            overSectionId === sourceSectionId &&
-            taskIds.length === 1
-          ) {
+          if (overSectionId && isSameGroupDrop(overSectionId)) {
             onReorder?.({
               [overSectionId]: buildReorderedTaskIds(
                 overSectionTaskIds,
-                taskIds[0],
+                taskIds,
                 overId,
                 dropTaskEdge
               )
             })
-          } else if (
-            overColumnId &&
-            sourceSectionId &&
-            overColumnId === sourceSectionId &&
-            taskIds.length === 1
-          ) {
+          } else if (overColumnId && isSameGroupDrop(overColumnId)) {
             onReorder?.({
               [overColumnId]: buildReorderedTaskIds(
                 overSectionTaskIds,
-                taskIds[0],
+                taskIds,
                 overId,
                 dropTaskEdge
               )
