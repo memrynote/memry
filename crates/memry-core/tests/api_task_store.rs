@@ -5,24 +5,30 @@
 //! | ------------------------------------------------- | -------------------------------------- |
 //! | a `fields` update logs one plain row per entry    | `fieldRows` (`activity-log.test.ts`)   |
 //! | reads run on the pooled readers                   | `createTasksQueries`                   |
+//! | a saved filter deleted under an edit is not found | `savedFilter.notFound`                 |
 
 #[allow(unused_imports)]
 use crate::http_fakes;
 
+use std::path::Path;
 use std::sync::Arc;
+use std::sync::mpsc;
+use std::time::Duration;
 
 use http_fakes::FakeSecureStore;
 use memry_core::api::projects::ProjectDraft;
-use memry_core::api::task_store::TaskStore;
+use memry_core::api::task_store::{SavedFilterEdit, TaskStore};
 use memry_core::api::tasks::Tasks;
 use memry_core::api::tasks_write::NewTaskInput;
 use memry_core::api::vault::Vault;
 use memry_core::crypto::sodium;
 use memry_core::domain::calendar::LocalDateTime;
+use memry_core::domain::saved_filters;
 use memry_core::domain::tasks::TaskPatch;
 use memry_core::domain::tasks::list::ListQuery;
 use memry_core::domain::tasks::stats::TaskStats;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::storage::{nested_tx, open_data};
 use serde_json::{Map, Value, json};
 
 /// A vault with one project holding one task titled "Plan", due `due`.
@@ -32,6 +38,11 @@ fn one_task(due: Option<&str>) -> (Vault, Arc<Tasks>, TaskStore, String) {
         .tempdir()
         .expect("the scratch directory")
         .keep();
+    one_task_in(&dir, due)
+}
+
+/// [`one_task`] in the vault folder `dir`.
+fn one_task_in(dir: &Path, due: Option<&str>) -> (Vault, Arc<Tasks>, TaskStore, String) {
     let vault = Vault::open("vault-1".to_string(), dir.display().to_string()).expect("open");
     let (_public, secret) = sodium::sign_seed_keypair(&[3u8; 32]).expect("a keypair");
     let store: Arc<dyn SecureStore> = FakeSecureStore::new();
@@ -153,4 +164,50 @@ fn reads_run_on_the_pooled_readers_and_see_the_last_commit() {
     assert_eq!(task_store.today(now).expect("today").len(), 1);
     assert_eq!(task_store.upcoming(now, 7).expect("upcoming").len(), 1);
     assert!(task_store.overdue(now).expect("overdue").is_empty());
+}
+
+/// Runs `edit` on a saved filter while a second writer (a sync apply on its own connection)
+/// holds the write lock with the filter's delete not yet committed, and answers the edit.
+fn edit_under_a_peer_delete<T: Send + 'static>(
+    edit: impl FnOnce(&TaskStore, &str) -> T + Send + 'static,
+) -> T {
+    let dir = tempfile::tempdir().expect("the scratch directory");
+    let (vault, _tasks, task_store, _id) = one_task_in(dir.path(), None);
+    let filter = task_store
+        .create_saved_filter("Mine", &json!({ "filters": {} }), None)
+        .expect("create the filter");
+    let peer = open_data(&dir.path().join("data.db")).expect("a second writer");
+    let (held, holding) = mpsc::channel();
+    let id = filter.id.clone();
+    let delete = std::thread::spawn(move || {
+        peer.call_blocking(move |conn| {
+            let tx = nested_tx::begin(conn).expect("BEGIN IMMEDIATE");
+            saved_filters::delete(&tx, &id, "device-b", 1_760_000_000_000)?;
+            held.send(()).expect("the edit waits");
+            // The edit reads before this commit and then waits on the lock.
+            std::thread::sleep(Duration::from_millis(300));
+            tx.commit().expect("the delete commits");
+            Ok(())
+        })
+    });
+    holding.recv().expect("the delete holds the lock");
+    let answer = edit(&task_store, &filter.id);
+    delete.join().expect("the peer").expect("the delete");
+    drop(vault);
+    answer
+}
+
+#[test]
+fn a_saved_filter_deleted_while_an_edit_waits_for_the_lock_is_not_found() {
+    let renamed = edit_under_a_peer_delete(|store, id| {
+        let edit = SavedFilterEdit {
+            name: Some("Renamed".to_owned()),
+            ..SavedFilterEdit::default()
+        };
+        store.update_saved_filter(id, &edit)
+    });
+    assert_eq!(renamed.expect("no storage failure"), None);
+
+    let deleted = edit_under_a_peer_delete(|store, id| store.delete_saved_filter(id));
+    assert!(!deleted.expect("no storage failure"));
 }

@@ -11,14 +11,18 @@ use memry_desktop::i18n::{self, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::registry::AppConfig;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore};
+use memry_desktop::services::capture::ingest::Ingested;
 use memry_desktop::services::capture::pairing::Pairing;
-use memry_desktop::services::capture::{self, CaptureDeps, CaptureServer, Consent};
-use memry_desktop::session::Session;
+use memry_desktop::services::capture::{self, Announce, CaptureDeps, CaptureServer, Consent};
+use memry_desktop::services::inbox_items::{InboxItems, InboxListItemView};
+use memry_desktop::session::{OpenVault, Session};
 use memry_desktop::telemetry::diagnostics::Failure;
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Manager, Runtime, Wry};
 
 use crate::commands::error::{CommandError, ErrorKind};
+use crate::commands::inbox_crud::calendar_effects;
 use crate::deep_link::DeepLinkRouter;
+use crate::events::{InboxCapturedEvent, InboxItemChanges, InboxUpdatedEvent, broadcast};
 use crate::shutdown::ShutdownService;
 use crate::startup::{self, Stage};
 use crate::windows::registry::WindowRegistry;
@@ -71,6 +75,7 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         version: app.package_info().version.to_string(),
         hero: None,
         filer: None,
+        announce: Some(announcer(app)),
         telemetry: telemetry.clone(),
     };
     let handle = app.clone();
@@ -99,6 +104,52 @@ fn start(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         }
     });
     Ok(())
+}
+
+/// What `ingestArticleCapture` sends for an extension capture: a new one is `inbox:captured`
+/// with the item as the inbox list shows it, then `syncInboxCreate`'s `calendar:changed` and
+/// Google push request (`inbox/domain.ts:222-224`, `runtime-effects.ts:14-15`); a repeat URL
+/// that enriched a live capture is `inbox:updated` with its new body (`ingest.ts:30-32,72`).
+pub fn announcer<R: Runtime>(app: &AppHandle<R>) -> Announce {
+    let app = app.clone();
+    Arc::new(
+        move |open: &OpenVault, ingested: &Ingested| match ingested {
+            Ingested::Created { id } => {
+                let store = app.state::<Arc<DeviceIdentityStore>>().inner().clone();
+                match listed(open, store, id) {
+                    Ok(Some(item)) => broadcast(&app, InboxCapturedEvent { item }),
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!(
+                        scope = "Capture",
+                        %error,
+                        "a capture landed but its event was not sent"
+                    ),
+                }
+                calendar_effects(&app, std::slice::from_ref(id));
+            }
+            Ingested::Enriched { id, content } => broadcast(
+                &app,
+                InboxUpdatedEvent {
+                    id: id.clone(),
+                    changes: InboxItemChanges {
+                        content: Some(content.clone()),
+                        ..InboxItemChanges::default()
+                    },
+                },
+            ),
+        },
+    )
+}
+
+fn listed(
+    open: &OpenVault,
+    store: Arc<DeviceIdentityStore>,
+    id: &str,
+) -> Result<Option<InboxListItemView>, String> {
+    let items = InboxItems::open(open, store).map_err(|error| error.to_string())?;
+    items
+        .list_item(id.to_owned())
+        .map_err(|error| error.to_string())
 }
 
 /// `showPairConsentDialog` (`consent-dialog.ts`): the main window comes forward first, since

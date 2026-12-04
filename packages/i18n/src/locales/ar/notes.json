@@ -912,6 +912,8 @@
     "namePlaceholder": "اسم الخاصية",
     "nameAria": "اسم الخاصية",
     "typeSection": "النوع",
+    "existingSection": "الخصائص الموجودة",
+    "existingUsage": "{type} · على {count, plural, zero {# ملاحظة} one {ملاحظة واحدة} two {ملاحظتين} few {# ملاحظات} many {# ملاحظة} other {# ملاحظة}}",
     "empty": "فارغ",
     "dragAria": "سحب لإعادة ترتيب الخاصية",
     "editName": "تعديل اسم الخاصية",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "تعذّر إنشاء القالب",
-      "saveFailed": "تعذّر حفظ القالب"
+      "saveFailed": "تعذّر حفظ القالب",
+      "duplicateFailed": "تعذّر تكرار القالب",
+      "deleteFailed": "تعذّر حذف القالب"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "إلغاء",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "باستخدام الملاحظة: «{title}»"
+      "usingNoteTitle": "باستخدام الملاحظة: «{title}»",
+      "functionHelp": "دوال الصيغة"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "مسح التجميع",

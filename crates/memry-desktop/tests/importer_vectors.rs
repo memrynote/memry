@@ -15,6 +15,7 @@ use memry_desktop::import::messages::{
     IMPORTING_ITEM_CODE, ONENOTE_DOWNLOADING_ATTACHMENT_CODE, STATUS, codes, importing_item,
     onenote_downloading_attachment,
 };
+use memry_desktop::import::notion::NotionImporter;
 use memry_desktop::import::todoist::TodoistImporter;
 use memry_desktop::import::{ImportContext, ImportInput, Importer, JournalEntry, Registry};
 use serde_json::{Map, Value, json};
@@ -258,6 +259,27 @@ fn evernote_importer_matches_the_typescript_importer() {
 #[test]
 fn apple_journal_importer_matches_the_typescript_importer() {
     assert_source("apple-journal");
+}
+
+#[test]
+fn notion_importer_matches_the_typescript_importer() {
+    // Every case's `timeZone`: the generator runs the TypeScript importer in it.
+    let zones: Vec<Value> = load("notion/expected.json")["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|case| case["timeZone"].clone())
+        .collect();
+    assert!(
+        zones.iter().all(|zone| zone == "America/New_York"),
+        "{zones:?}"
+    );
+    assert!(Registry::builtin().get("notion").is_some());
+    let zone = jiff::tz::TimeZoneDatabase::bundled().get("America/New_York");
+    let importer = NotionImporter {
+        local: Some(zone.unwrap()),
+    };
+    assert_importer("notion", &importer);
 }
 
 #[test]

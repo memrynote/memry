@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { useQueryClient } from '@tanstack/react-query'
 import type { VaultInfo } from '../../../../preload/index.d'
 import { VaultTitleRow, resolveVaultAccent } from '@/components/sidebar/vault-title-row'
+import { prefersReducedMotion } from '@/lib/scroll-behavior'
 import {
   INITIAL_SWIPE,
   applyWheel,
@@ -62,12 +63,6 @@ const SNAPSHOT_IDLE_MS = 1500
  * one open vault; the cover belongs to the switch, not to every mount.
  */
 let coveredArrival: VaultSwitchState['arrival'] = null
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false
-}
 
 /**
  * Animate between two style frames and resolve when done. jsdom (and any
