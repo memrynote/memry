@@ -30,8 +30,8 @@ impl StoreFactory for Keychain {
     }
 }
 
-struct Fixture {
-    mocked: Mocked,
+pub(crate) struct Fixture {
+    pub(crate) mocked: Mocked,
     telemetry: Arc<Service>,
     _dirs: (tempfile::TempDir, tempfile::TempDir),
 }
@@ -53,8 +53,8 @@ fn telemetry(dir: &std::path::Path) -> Arc<Service> {
 }
 
 /// A vault with one note, its open-time search reindex done, and the task and quick search
-/// commands.
-fn opened() -> Fixture {
+/// commands (`task_delete` uses it too).
+pub(crate) fn opened() -> Fixture {
     let commands = tauri_specta::Builder::<MockRuntime>::new()
         .error_handling(tauri_specta::ErrorHandlingMode::Throw)
         .commands(collect_commands![
@@ -66,6 +66,7 @@ fn opened() -> Fixture {
             memry_tauri::commands::task_writes::tasks_delete::<MockRuntime>,
             memry_tauri::commands::task_writes::tasks_complete::<MockRuntime>,
             memry_tauri::commands::task_writes::tasks_uncomplete::<MockRuntime>,
+            memry_tauri::commands::tasks::tasks_get::<MockRuntime>,
             memry_tauri::commands::tasks::tasks_update::<MockRuntime>,
             memry_tauri::commands::search::search_quick::<MockRuntime>,
         ]);
@@ -108,7 +109,7 @@ fn opened() -> Fixture {
     f
 }
 
-fn landed(f: &Fixture, cmd: &str, args: Value) -> Value {
+pub(crate) fn landed(f: &Fixture, cmd: &str, args: Value) -> Value {
     let answer = f
         .mocked
         .invoke(cmd, args)
