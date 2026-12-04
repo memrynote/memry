@@ -1359,7 +1359,7 @@ export const commands = {
 	tasksConvertToSubtask: (input: ConvertToSubtaskInput) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_subtask", { input }),
 	tasksConvertToTask: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_task", { id }),
 	tasksCreate: (input: TaskCreateInput) => __TAURI_INVOKE<TaskMutation>("tasks_create", { input }),
-	tasksDelete: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id }),
+	tasksDelete: (id: string, subtasks: TaskSubtasks | null) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id, subtasks }),
 	tasksDuplicate: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_duplicate", { id }),
 	tasksGet: (id: string) => __TAURI_INVOKE<TaskListItemView | null>("tasks_get", { id }),
 	tasksGetActivity: (input: TaskActivityListInput) => __TAURI_INVOKE<TaskActivityPageView>("tasks_get_activity", { input }),
@@ -7431,6 +7431,13 @@ export type TaskStatsView = {
 	dueToday: number,
 	dueThisWeek: number,
 };
+
+/**
+ *  What `tasks:delete` does with the task's subtasks. `Delete` (also when absent, as Electron's
+ *  `deleteTask`) deletes every subtask with it; `Promote`, the delete dialog's "Keep subtasks"
+ *  as one write, moves the direct subtasks into the task's place: its parent, or top level.
+ */
+export type TaskSubtasks = "delete" | "promote";
 
 /**  One entry of `tasks:get-tags`. */
 export type TaskTagCount = {
