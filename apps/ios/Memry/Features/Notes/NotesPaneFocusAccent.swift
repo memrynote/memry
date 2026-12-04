@@ -37,40 +37,62 @@ final class NotesPaneCover {
         let header: CGFloat
     }
 
+    /// A page's claim on its edges. The page holds it for as long as it
+    /// lives; the pane holds it weakly, so a page gone for good drops out.
+    final class Owner {}
+
+    private struct Parked {
+        weak var owner: Owner?
+        let edge: Edge
+    }
+
     /// Each note's pages on screen with a band, oldest placement first. A
     /// note leaves the map with its last page.
-    private var pages: [String: [(owner: UUID, edge: Edge)]] = [:]
-    /// The last page of each note to go off screen, placed again when that
-    /// page reappears. One per note, so it stays as small as the pane's notes.
-    @ObservationIgnored private var lifted: [String: (owner: UUID, edge: Edge)] = [:]
+    private var pages: [String: [(owner: ObjectIdentifier, edge: Edge)]] = [:]
+    /// Each note's pages off screen, by page, placed again when that page
+    /// reappears. Pruned of pages that no longer exist on every lift.
+    @ObservationIgnored private var lifted: [String: [Parked]] = [:]
 
     /// The note's edge: its most recently placed page's.
     func edge(for note: String) -> Edge? { pages[note]?.last?.edge }
 
-    func place(_ bottom: CGFloat, header: CGFloat, for note: String, owner: UUID) {
-        if lifted[note]?.owner == owner { lifted[note] = nil }
+    func place(_ bottom: CGFloat, header: CGFloat, for note: String, owner: Owner) {
+        unpark(note, owner)
+        let id = ObjectIdentifier(owner)
         let edge = Edge(bottom: bottom, header: header)
         var list = pages[note] ?? []
         // A scrolled point from the newest page keeps its place without a copy.
-        if list.last?.owner == owner {
+        if list.last?.owner == id {
             guard list[list.count - 1].edge != edge else { return }
             list[list.count - 1].edge = edge
         } else {
-            list.removeAll { $0.owner == owner }
-            list.append((owner, edge))
+            list.removeAll { $0.owner == id }
+            list.append((id, edge))
         }
         pages[note] = list
     }
 
-    func lift(for note: String, owner: UUID) {
-        guard var list = pages[note], let index = list.firstIndex(where: { $0.owner == owner }) else { return }
-        lifted[note] = list.remove(at: index)
+    func lift(for note: String, owner: Owner) {
+        let id = ObjectIdentifier(owner)
+        guard var list = pages[note], let index = list.firstIndex(where: { $0.owner == id }) else { return }
+        let edge = list.remove(at: index).edge
         pages[note] = list.isEmpty ? nil : list
+        lifted = lifted.compactMapValues { parked in
+            let live = parked.filter { $0.owner != nil }
+            return live.isEmpty ? nil : live
+        }
+        lifted[note, default: []].append(Parked(owner: owner, edge: edge))
     }
 
-    func restore(for note: String, owner: UUID) {
-        guard let parked = lifted[note], parked.owner == owner else { return }
+    func restore(for note: String, owner: Owner) {
+        guard let parked = lifted[note]?.first(where: { $0.owner === owner }) else { return }
         place(parked.edge.bottom, header: parked.edge.header, for: note, owner: owner)
+    }
+
+    private func unpark(_ note: String, _ owner: Owner) {
+        guard var parked = lifted[note], parked.contains(where: { $0.owner === owner }) else { return }
+        parked.removeAll { $0.owner === owner }
+        lifted[note] = parked.isEmpty ? nil : parked
     }
 }
 
@@ -118,14 +140,14 @@ extension View {
     /// Lifts the band's edge from the pane the page is drawn in while the
     /// band is off screen, and places it again as the band reappears.
     /// `owner` is the page's token, which its `place` calls carry too.
-    func tracksPaneCover(noteId: String, owner: UUID) -> some View {
+    func tracksPaneCover(noteId: String, owner: NotesPaneCover.Owner) -> some View {
         modifier(TracksPaneCover(noteId: noteId, owner: owner))
     }
 }
 
 private struct TracksPaneCover: ViewModifier {
     let noteId: String
-    let owner: UUID
+    let owner: NotesPaneCover.Owner
     @Environment(\.notesPaneCover) private var pane
 
     func body(content: Content) -> some View {

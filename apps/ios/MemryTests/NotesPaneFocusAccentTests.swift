@@ -167,7 +167,7 @@ extension KeyWindowSuites {
         /// the pane shows keeps its edge whatever the other page reports.
         @Test func a_page_leaving_or_hidden_never_moves_the_shown_notes_edge() {
             let shown = NotesPaneCover.Edge(bottom: 188, header: 76)
-            let (page, other) = (UUID(), UUID())
+            let (page, other) = (NotesPaneCover.Owner(), NotesPaneCover.Owner())
             // Popped: the pushed page lifts after the note reappears.
             let popped = NotesPaneCover()
             popped.place(198, header: 76, for: "pushed", owner: other)
@@ -189,7 +189,7 @@ extension KeyWindowSuites {
         /// VERIFY-6817 r2: the leaving copy of the note reports last, then
         /// lifts; the new page's edge stays.
         @Test func a_leaving_copy_placing_last_falls_back_to_the_new_pages_edge() {
-            let (root, popped) = (UUID(), UUID())
+            let (root, popped) = (NotesPaneCover.Owner(), NotesPaneCover.Owner())
             let pane = NotesPaneCover()
             pane.place(188, header: 76, for: "note", owner: root)
             pane.place(198, header: 76, for: "note", owner: popped)
@@ -203,13 +203,44 @@ extension KeyWindowSuites {
         /// VERIFY-6817 #1, on the model: two pages on one note, the new one
         /// placing before the old one lifts.
         @Test func a_leaving_copy_of_the_note_never_lifts_the_new_pages_edge() {
-            let (root, popped) = (UUID(), UUID())
+            let (root, popped) = (NotesPaneCover.Owner(), NotesPaneCover.Owner())
             let pane = NotesPaneCover()
             pane.place(198, header: 76, for: "note", owner: popped)
             pane.place(188, header: 76, for: "note", owner: root)
             pane.lift(for: "note", owner: popped)
             #expect(pane.edge(for: "note") == NotesPaneCover.Edge(bottom: 188, header: 76))
+            // The popped page reappearing is the newest page again.
+            pane.restore(for: "note", owner: popped)
+            #expect(pane.edge(for: "note") == NotesPaneCover.Edge(bottom: 198, header: 76))
+            pane.lift(for: "note", owner: popped)
             pane.lift(for: "note", owner: root)
+            #expect(pane.edge(for: "note") == nil)
+        }
+
+        /// VERIFY-6817 r3: the survivor goes off screen, a leaving copy comes
+        /// and goes, and the survivor reappears with its own edge.
+        @Test func each_page_off_screen_keeps_its_own_parked_edge() {
+            let (root, popped) = (NotesPaneCover.Owner(), NotesPaneCover.Owner())
+            let pane = NotesPaneCover()
+            pane.place(188, header: 76, for: "note", owner: root)
+            pane.lift(for: "note", owner: root)
+            pane.place(198, header: 76, for: "note", owner: popped)
+            pane.lift(for: "note", owner: popped)
+            pane.restore(for: "note", owner: root)
+            #expect(pane.edge(for: "note") == NotesPaneCover.Edge(bottom: 188, header: 76))
+        }
+
+        /// A page gone for good is not kept alive by the edge it parked.
+        @Test func the_pane_does_not_keep_a_gone_page_alive() {
+            let pane = NotesPaneCover()
+            weak var gone: NotesPaneCover.Owner?
+            do {
+                let page = NotesPaneCover.Owner()
+                gone = page
+                pane.place(188, header: 76, for: "note", owner: page)
+                pane.lift(for: "note", owner: page)
+            }
+            #expect(gone == nil)
             #expect(pane.edge(for: "note") == nil)
         }
     }

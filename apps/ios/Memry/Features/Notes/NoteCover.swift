@@ -57,7 +57,7 @@ struct NoteCoverSection: View {
     @State private var underStatusBar = true
     @Environment(\.notesPaneCover) private var paneCover
     /// This page's claim on its edge in the pane (#6682).
-    @State private var paneOwner = UUID()
+    @State private var paneOwner = NotesPaneCover.Owner()
 
     private var cover: NoteCoverValue? { NoteCoverValue.of(coverJson) }
 
