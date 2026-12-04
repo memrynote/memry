@@ -8,24 +8,26 @@ Select many tasks and act on them in one step.
 
 A checkbox sits at the start of each row. It fades in when you hover the row and stays visible once a selection is active.
 
-| How                           | Result                             |
-| ----------------------------- | ---------------------------------- |
-| Click the row checkbox        | Toggle that row                    |
-| Shift-click a row             | Range-select from the previous one |
-| <kbd>⌘</kbd>-click a row      | Toggle without affecting others    |
-| Drag-select (where supported) | Lasso-select rows                  |
+| How                      | Result                             |
+| ------------------------ | ---------------------------------- |
+| Click the row checkbox   | Toggle that row                    |
+| Shift-click a row        | Range-select from the previous one |
+| <kbd>⌘</kbd>-click a row | Toggle without affecting others    |
 
 The bulk action bar appears as a floating bar at the bottom of the view with the selection count.
 
 ## Available Actions
 
-- **Status** — change to any status (project-aware)
-- **Priority** — High / Medium / Low / None
-- **Due date** — set or clear
-- **Project** — move to a project (or remove project)
-- **Tags** — add or remove tags
-- **Subtask actions** — complete or uncomplete subtasks of the selection
+The bar has these actions, in this order:
+
+- **Complete** — mark every selected task done. Tasks that are already done stay as they are.
+- **Priority** — Urgent, High, Medium, Low, or None (Remove priority also clears it)
+- **Due date** — Today, Tomorrow, Next week, Next month, Pick a date..., or Remove due date
+- **Move to** — move the selection to another project. Archived projects are not listed.
+- **Archive** — archive the selection. In the Archived view this button is **Unarchive** and restores the selection instead.
 - **Delete** — remove with a confirmation
+
+The × at the end of the bar clears the selection.
 
 ## Drag the Selection
 

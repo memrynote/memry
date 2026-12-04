@@ -7,7 +7,8 @@
 //! A search never fails the palette: a read that fails is logged and answers empty, as
 //! Electron's handlers do (`search-handlers.ts:93-101,136-144`). The semantic leg degrades to the
 //! index alone when AI is off, the model is absent or not loaded yet (the first search starts the
-//! load), or the embedding or vector read fails.
+//! load), the query's vector is late (`EmbeddingService::embed_query`), or the embedding or
+//! vector read fails.
 
 pub mod view;
 
@@ -245,7 +246,8 @@ impl Searcher<'_> {
     /// `semanticNoteHits` (`semantic.ts:50-131`): the notes near the query, their images
     /// included when image embeddings are on, best first. Empty when the query is not worth
     /// embedding, AI is off, the app has no text model, or the model is not loaded, in which case
-    /// the load starts and this search answers from the index alone.
+    /// the load starts and this search answers from the index alone. The same holds for a query
+    /// vector that is late ([`EmbeddingService::embed_query`]).
     pub fn semantic_hits(&self, text: &str) -> Vec<SemanticHit> {
         let query = text.trim();
         if !grouped::semantic::wants(query) {
@@ -268,11 +270,7 @@ impl Searcher<'_> {
             }
             return Vec::new();
         }
-        let Some(vector) = model.embed(&build_query_embedding_input(query)) else {
-            tracing::warn!(
-                scope = "Search:Semantic",
-                "the query was not embedded, answering from the index"
-            );
+        let Some(vector) = model.embed_query(&build_query_embedding_input(query)) else {
             return Vec::new();
         };
         self.vault

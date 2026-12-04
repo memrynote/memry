@@ -83,14 +83,7 @@ impl InboxItems {
             return CaptureResponse::refused("Empty file data".to_owned());
         }
         let id = self.inbox.new_id();
-        let path = match store_attachment(
-            &self.vault,
-            &self.inbox,
-            &id,
-            data,
-            &meta.filename,
-            &meta.mime_type,
-        ) {
+        let path = match store_attachment(&self.vault, &id, data, &meta.filename, &meta.mime_type) {
             Ok(path) => path,
             Err(error) => return CaptureResponse::refused(error),
         };
