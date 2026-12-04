@@ -101,13 +101,8 @@ export const NoteTaskList = ({
   startInset
 }: NoteTaskListProps): React.JSX.Element => {
   const { t } = useT('notes')
-  const { tasks, projects, updateTask } = useTasksContext()
+  const { projects, updateTask } = useTasksContext()
   const openTaskDetail = useOpenTaskDetail()
-
-  const toggleComplete = (taskId: string): void => {
-    const target = tasks.find((task) => task.id === taskId)
-    if (target) void updateTask(taskId, { completedAt: target.completedAt ? null : new Date() })
-  }
 
   return (
     <ul
@@ -129,7 +124,6 @@ export const NoteTaskList = ({
               projects={projects}
               isCompleted={isCompleted}
               showProjectBadge
-              onToggleComplete={toggleComplete}
               onUpdateTask={(taskId, updates) => void updateTask(taskId, updates)}
               onProjectChange={(projectId) => void updateTask(task.id, { projectId })}
               onClick={openTaskDetail}

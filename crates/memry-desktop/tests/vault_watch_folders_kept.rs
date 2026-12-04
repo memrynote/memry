@@ -7,6 +7,7 @@
 //! | a folder whose note the removal kept keeps its records, no retry  | the note is still in that folder    |
 //! | a folder found while its pulled delete applies gets no record     | `scheduleDeletedFolderPrune`, #2512 |
 //! | a folder its pulled delete kept for a note gets no record found   | the delete, not a window            |
+//! | a folder made in an Electron vault not imported gets no record    | no user row before the import       |
 
 #[allow(unused_imports)]
 use crate::index_support;
@@ -99,6 +100,34 @@ fn pull_clockless_delete(e: &Env, path: &'static str) {
             Ok(())
         })
         .unwrap();
+}
+
+/// A folder made in a file manager while the vault is an Electron vault whose notes were not
+/// imported gets no record, as the open's backfill writes none: one would make the empty core
+/// hold the user's rows, so the re-import is no longer offered (#6138).
+#[test]
+fn a_folder_made_in_an_electron_vault_not_imported_gets_no_record() {
+    let answers = Answers::default();
+    let logged = answers.clone();
+    let mut e = env(|store| {
+        Some(Arc::new(LogsFolders {
+            inner: NotesIdentity::new(store),
+            answers: logged,
+            retried: AtomicBool::new(false),
+        }))
+    });
+    e.write(".memry/data.db", "");
+    e.open();
+    e.facts_until(indexed);
+    fs::create_dir_all(e.vault.join("Made/Inner")).unwrap();
+    until("the found folder's fact", || {
+        !answered(&answers, "found", "Made").is_empty()
+    });
+    let facts = answered(&answers, "found", "Made");
+    assert!(facts.iter().all(|ok| *ok), "applied: {facts:?}");
+    assert_eq!(records(&e), Vec::<String>::new());
+    assert_eq!(queued(&e, "Made"), None);
+    assert_eq!(queued(&e, "Made/Inner"), None);
 }
 
 #[test]
