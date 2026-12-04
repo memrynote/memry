@@ -21,12 +21,23 @@ extension KeyWindowSuites {
         private static let navigationBar: CGFloat = 70
         private static let accent = Tokens.Tint.base.color
 
-        enum Kind: String, CaseIterable, Sendable { case image, wash }
+        nonisolated private static let placements = NotesPaneSlot.allCases.flatMap { slot in
+            AccentCoverKind.allCases.flatMap { kind in
+                [false, true].map { Placement(slot: slot, kind: kind, dark: $0) }
+            }
+        }
 
         // MARK: placement
 
-        @Test(.timeLimit(.minutes(2)), arguments: NotesPaneSlot.allCases, Kind.allCases, [false, true])
-        func the_accent_runs_along_the_bands_bottom_edge(slot: NotesPaneSlot, kind: Kind, dark: Bool) async throws {
+        struct Placement: Sendable {
+            let slot: NotesPaneSlot
+            let kind: AccentCoverKind
+            let dark: Bool
+        }
+
+        @Test(.timeLimit(.minutes(2)), arguments: placements)
+        func the_accent_runs_along_the_bands_bottom_edge(_ placement: Placement) async throws {
+            let (slot, kind, dark) = (placement.slot, placement.kind, placement.dark)
             let stage = try await Stage(covers: [.main: kind, .side: kind], focus: slot, dark: dark)
             defer { stage.close() }
             let name = "\(slot.rawValue)-\(kind.rawValue)-\(dark ? "dark" : "light")"
@@ -101,6 +112,8 @@ extension KeyWindowSuites {
 
 // MARK: - The hosted split
 
+enum AccentCoverKind: String, CaseIterable, Sendable { case image, wash }
+
 @MainActor
 @Observable
 private final class Scroll {
@@ -114,7 +127,7 @@ private final class BandBox {
 
 private struct PaneStand: View {
     let slot: NotesPaneSlot
-    let kind: NotesPaneFocusAccentTests.Kind?
+    let kind: AccentCoverKind?
     let focused: Bool
     let pane: NotesPaneCover
     let band: BandBox
@@ -163,11 +176,11 @@ private struct PaneStand: View {
 @MainActor
 private final class Stage {
     let window: UIWindow
-    let scroll = Scroll()
+    let scroll: Scroll
     let bands: [NotesPaneSlot: BandBox]
     private let scale: CGFloat
 
-    init(covers: [NotesPaneSlot: NotesPaneFocusAccentTests.Kind?], focus: NotesPaneSlot, dark: Bool) async throws {
+    init(covers: [NotesPaneSlot: AccentCoverKind?], focus: NotesPaneSlot, dark: Bool) async throws {
         let size = CGSize(width: 1376, height: 1032)
         // The image cover's picture, on disk where the band reads attachments.
         let file = AttachmentPaths.url(for: "owner-6682-cover.png")
@@ -181,6 +194,8 @@ private final class Stage {
             boxes[slot] = BandBox()
         }
         bands = boxes
+        let scroll = Scroll()
+        self.scroll = scroll
         let split = HStack(spacing: 0) {
             ForEach(NotesPaneSlot.allCases, id: \.self) { slot in
                 PaneStand(
