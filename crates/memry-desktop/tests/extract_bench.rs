@@ -2,6 +2,12 @@
 //! under 25 ms (median of 5 runs, release build, the targets set on an M1). The page repeats the
 //! body of the long-read fixture. Run with
 //! `cargo test -p memry-desktop --release --test extract_bench -- --ignored --nocapture`.
+//!
+//! The binary also hosts the Readwise import reports (`readwise_perf`).
+
+// `vault_env`, which `readwise_perf` loads, reaches the device key at the crate root.
+mod device_key;
+mod readwise_perf;
 
 use std::time::{Duration, Instant};
 use std::{fs, path::PathBuf};

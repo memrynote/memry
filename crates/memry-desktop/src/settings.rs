@@ -8,7 +8,8 @@
 
 pub mod calendar;
 
-use std::sync::Arc;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use memry_core::api::auth::ensure_device_identity;
 use memry_core::api::errors::{AuthError, StorageError};
@@ -84,10 +85,44 @@ fn open_group(group: &str) -> Result<(), SettingsError> {
     Ok(())
 }
 
+/// A flat local JSON key's value. A row that will not parse reads as absent and stays until the
+/// next write replaces it; the warn is logged once per key per process, since sync passes read
+/// some keys on every tick.
+pub fn read_local(settings: &AppSettings, key: &str) -> Result<Option<Value>, StorageError> {
+    static WARNED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let read = settings.get_local(key)?;
+    if read.unreadable
+        && WARNED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key.to_owned())
+    {
+        tracing::warn!(scope = "Settings", error_code = %format!("settings_local_unreadable_{key}"), "settings key `{key}` is unreadable and reads as empty until it is written");
+    }
+    Ok(read.value)
+}
+
 fn object(value: Value) -> Map<String, Value> {
     match value {
         Value::Object(map) => map,
         _ => Map::new(),
+    }
+}
+
+/// Electron's read-time coercion (`apps/desktop/src/main/ipc/settings-handlers.ts:1123-1130`):
+/// older builds stored the widths `narrow`/`medium`/`wide`, so only `full` and `link` read as
+/// written. The stored value is left as it is.
+fn coerce_legacy_editor(editor: &mut Map<String, Value>) {
+    for (field, kept, otherwise) in [
+        ("width", "full", "normal"),
+        ("pdfDisplayMode", "link", "embed"),
+    ] {
+        let value = if editor.get(field).and_then(Value::as_str) == Some(kept) {
+            kept
+        } else {
+            otherwise
+        };
+        editor.insert(field.to_owned(), Value::from(value));
     }
 }
 
@@ -126,8 +161,12 @@ impl SettingsService {
             });
         };
         let read = self.settings(vault)?.get_group(group)?;
+        let mut value = object(read.value);
+        if group == "editor" {
+            coerce_legacy_editor(&mut value);
+        }
         Ok(Read {
-            value: object(read.value),
+            value,
             corrupt_reset: read.corrupt_reset,
         })
     }
@@ -231,7 +270,7 @@ impl SettingsService {
         key: &str,
     ) -> Result<Option<Value>, SettingsError> {
         match vault {
-            Some(vault) => Ok(self.settings(vault)?.get_local(key)?),
+            Some(vault) => Ok(read_local(&self.settings(vault)?, key)?),
             None => Ok(None),
         }
     }

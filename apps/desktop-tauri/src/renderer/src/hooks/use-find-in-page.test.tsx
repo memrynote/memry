@@ -1,6 +1,12 @@
 import { act, renderHook, type RenderHookResult } from '@testing-library/react'
+import { Activity, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useFindInPage } from './use-find-in-page'
+
+const warn = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/logger', () => ({
+  createLogger: () => ({ error: vi.fn(), warn, info: vi.fn(), debug: vi.fn() })
+}))
 
 /**
  * Counters for the DOM work one search costs. `findTextRanges` walks the whole
@@ -20,7 +26,7 @@ const KEYSTROKE_GAP_MS = 30
 /** The longest a user should wait after the last keystroke before results land. */
 const RESULTS_DEADLINE_MS = 200
 
-type Hook = RenderHookResult<ReturnType<typeof useFindInPage>, unknown>
+type Hook = Pick<RenderHookResult<ReturnType<typeof useFindInPage>, unknown>, 'result'>
 
 /** `node.textContent[start-end]` for every highlighted range, in document order. */
 function describeRanges(value: unknown): string[] {
@@ -245,7 +251,7 @@ describe('useFindInPage', () => {
     it('stays open on a click when the user opened it with the shortcut', () => {
       const { result } = renderHook(() => useFindInPage(ref))
       act(() => result.current.open())
-      typeQuery({ result } as Hook, 'beta')
+      typeQuery({ result }, 'beta')
 
       act(() => {
         container.dispatchEvent(new Event('pointerdown'))
@@ -502,5 +508,283 @@ describe('useFindInPage', () => {
 
       expect(treeWalks).toBe(0)
     })
+  })
+
+  describe('scroll motion', () => {
+    function navigatedScroll(): ScrollIntoViewOptions | undefined {
+      const hook = renderHook(() => useFindInPage(ref))
+      act(() => hook.result.current.open())
+      typeQuery(hook, 'alpha')
+      const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView)
+      return scrollIntoView.mock.lastCall?.[0] as ScrollIntoViewOptions | undefined
+    }
+
+    const setupMatchMedia = window.matchMedia
+    afterEach(() => {
+      delete document.documentElement.dataset.reduceMotion
+      window.matchMedia = setupMatchMedia
+    })
+
+    it('scrolls smoothly by default', () => {
+      expect(navigatedScroll()).toEqual({ behavior: 'smooth', block: 'center' })
+    })
+
+    it('jumps when the OS asks for reduced motion', () => {
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)'
+      })) as unknown as typeof window.matchMedia
+      expect(navigatedScroll()).toEqual({ behavior: 'auto', block: 'center' })
+    })
+
+    it('jumps when the app setting turns reduced motion on', () => {
+      document.documentElement.dataset.reduceMotion = 'on'
+      expect(navigatedScroll()).toEqual({ behavior: 'auto', block: 'center' })
+    })
+  })
+})
+
+/**
+ * WebKit before 17.2 (WKWebView on macOS 13, WebKitGTK before 2.42) has no
+ * `CSS.highlights` and no `Highlight`. The detection is cached per module, so
+ * every test loads a fresh copy of the hook.
+ */
+describe('useFindInPage without the CSS Custom Highlight API', () => {
+  let useFallbackFind: typeof useFindInPage
+  let container: HTMLDivElement
+  let ref: { current: HTMLElement | null }
+  let input: HTMLInputElement
+  /** How far the editor has scrolled: every match box moves up by this much. */
+  let scrolled = 0
+  /** How far the editor has moved right (a pane split, a sidebar toggle). */
+  let shifted = 0
+  /** The pane is `display: none`: a range in it has no client rects. */
+  let paneHidden = false
+  /** The match wraps onto a second line. */
+  let wrapped = false
+  /** Callbacks of the ResizeObservers watching the container; `resize()` fires them. */
+  let resizeCallbacks: ResizeObserverCallback[] = []
+  const SetupResizeObserver = globalThis.ResizeObserver
+
+  function resize(): void {
+    act(() => {
+      for (const callback of resizeCallbacks) callback([], {} as ResizeObserver)
+    })
+  }
+  const nativeGetClientRects = Object.getOwnPropertyDescriptor(
+    NativeRange.prototype,
+    'getClientRects'
+  )
+
+  function overlayBoxes(): { top: string; left: string; width: string }[] {
+    const layer = document.querySelector<HTMLElement>('[data-find-current-fallback]')
+    return Array.from(layer?.children ?? [], (box) => {
+      const { top, left, width } = (box as HTMLElement).style
+      return { top, left, width }
+    })
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers()
+    warn.mockClear()
+    Reflect.deleteProperty(globalThis, 'CSS')
+    Reflect.deleteProperty(globalThis, 'Highlight')
+    vi.resetModules()
+    ;({ useFindInPage: useFallbackFind } = await import('./use-find-in-page'))
+
+    container = document.createElement('div')
+    container.innerHTML = '<p>Alpha beta alpha</p><p>Beta</p>'
+    input = document.createElement('input')
+    document.body.append(input, container)
+    ref = { current: container }
+    scrolled = 0
+    shifted = 0
+    paneHidden = false
+    wrapped = false
+    resizeCallbacks = []
+    globalThis.ResizeObserver = class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe(target: Element): void {
+        if (target === container) resizeCallbacks.push(this.callback)
+      }
+      unobserve = vi.fn()
+      disconnect(): void {
+        resizeCallbacks = []
+      }
+    }
+    // jsdom lays nothing out: a match sits 10px per character from the left of a 16px row at y=10.
+    Object.defineProperty(NativeRange.prototype, 'getClientRects', {
+      configurable: true,
+      value(this: Range) {
+        if (paneHidden) return []
+        const line = {
+          top: 10 - scrolled,
+          bottom: 26 - scrolled,
+          left: shifted + this.startOffset * 10,
+          right: shifted + this.endOffset * 10
+        }
+        if (!wrapped) return [line]
+        return [
+          line,
+          { top: line.bottom, bottom: line.bottom + 16, left: shifted, right: shifted + 20 }
+        ]
+      }
+    })
+    Element.prototype.scrollIntoView = vi.fn()
+    window.requestAnimationFrame = (callback: FrameRequestCallback) => {
+      callback(0)
+      return 0
+    }
+  })
+
+  afterEach(() => {
+    document.body.innerHTML = ''
+    globalThis.ResizeObserver = SetupResizeObserver
+    if (nativeGetClientRects) {
+      Object.defineProperty(NativeRange.prototype, 'getClientRects', nativeGetClientRects)
+    } else {
+      Reflect.deleteProperty(NativeRange.prototype, 'getClientRects')
+    }
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('marks the current match with an overlay and leaves focus in the find bar', () => {
+    const hook = renderHook(() => useFallbackFind(ref))
+    hook.result.current.inputRef.current = input
+    act(() => hook.result.current.open())
+    expect(document.activeElement).toBe(input)
+
+    act(() => {
+      hook.result.current.setQuery('alpha')
+      vi.advanceTimersByTime(RESULTS_DEADLINE_MS)
+    })
+    expect(hook.result.current.matchCount).toBe(2)
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '0px', width: '50px' }])
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(1)
+    const layer = document.querySelector<HTMLElement>('[data-find-current-fallback]')
+    expect(layer?.getAttribute('aria-hidden')).toBe('true')
+    expect(layer?.style.pointerEvents).toBe('none')
+
+    act(() => hook.result.current.next())
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '110px', width: '50px' }])
+    // The match is painted, not selected: typing still goes to the find bar.
+    expect(document.activeElement).toBe(input)
+    expect(container.contains(window.getSelection()?.anchorNode ?? null)).toBe(false)
+
+    act(() => hook.result.current.close())
+    expect(document.querySelector('[data-find-current-fallback]')).toBeNull()
+
+    // One log for the renderer, however many find bars mount.
+    renderHook(() => useFallbackFind(ref))
+    expect(warn).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes the overlay when the query stops matching or the bar unmounts', () => {
+    const hook = renderHook(() => useFallbackFind(ref))
+    act(() => hook.result.current.openAt('beta', 1))
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '0px', width: '40px' }])
+
+    act(() => {
+      hook.result.current.setQuery('missing')
+      vi.advanceTimersByTime(RESULTS_DEADLINE_MS)
+    })
+    expect(document.querySelector('[data-find-current-fallback]')).toBeNull()
+
+    act(() => {
+      hook.result.current.setQuery('beta')
+      vi.advanceTimersByTime(RESULTS_DEADLINE_MS)
+    })
+    expect(overlayBoxes()).toHaveLength(1)
+    hook.unmount()
+    expect(document.querySelector('[data-find-current-fallback]')).toBeNull()
+  })
+
+  it('follows the match as the editor scrolls and hides what the scroller clips', () => {
+    container.style.overflowY = 'auto'
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      left: 0,
+      bottom: 100,
+      right: 500
+    } as DOMRect)
+    const hook = renderHook(() => useFallbackFind(ref))
+    act(() => hook.result.current.openAt('alpha', 0))
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '0px', width: '50px' }])
+
+    scrolled = -40
+    act(() => {
+      container.dispatchEvent(new Event('scroll'))
+    })
+    expect(overlayBoxes()).toEqual([{ top: '50px', left: '0px', width: '50px' }])
+
+    // Scrolled above the scroller's top edge: nothing is painted over the UI above it.
+    scrolled = 30
+    act(() => {
+      container.dispatchEvent(new Event('scroll'))
+    })
+    expect(overlayBoxes()).toEqual([])
+
+    // Closed: scrolling no longer repaints.
+    act(() => hook.result.current.close())
+    scrolled = 0
+    act(() => {
+      container.dispatchEvent(new Event('scroll'))
+    })
+    expect(document.querySelector('[data-find-current-fallback]')).toBeNull()
+  })
+
+  it('paints one box per line of a match that wraps', () => {
+    wrapped = true
+    const hook = renderHook(() => useFallbackFind(ref))
+    act(() => hook.result.current.openAt('alpha', 0))
+    expect(overlayBoxes()).toEqual([
+      { top: '10px', left: '0px', width: '50px' },
+      { top: '26px', left: '0px', width: '20px' }
+    ])
+  })
+
+  it('follows the container when the layout changes without a scroll', () => {
+    const hook = renderHook(() => useFallbackFind(ref))
+    act(() => hook.result.current.openAt('alpha', 1))
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '110px', width: '50px' }])
+
+    // Settings hides the panes: the container goes 0x0, nothing scrolls.
+    paneHidden = true
+    resize()
+    expect(overlayBoxes()).toEqual([])
+
+    // Back, and a sidebar opened meanwhile: the editor sits 200px further right.
+    paneHidden = false
+    shifted = 200
+    resize()
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '310px', width: '50px' }])
+
+    // Closed: the observer is gone.
+    act(() => hook.result.current.close())
+    expect(resizeCallbacks).toEqual([])
+  })
+
+  it('marks the match again when an <Activity> pane comes back with the bar open', () => {
+    let mode: 'visible' | 'hidden' = 'visible'
+    const Pane = ({ children }: { children: ReactNode }) => (
+      <Activity mode={mode}>{children}</Activity>
+    )
+    const hook = renderHook(() => useFallbackFind(ref), { wrapper: Pane })
+    act(() => hook.result.current.openAt('alpha', 1))
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '110px', width: '50px' }])
+    vi.mocked(Element.prototype.scrollIntoView).mockClear()
+
+    // A vault switch hides the pane: its effects clean up, its state stays.
+    mode = 'hidden'
+    hook.rerender()
+    expect(document.querySelector('[data-find-current-fallback]')).toBeNull()
+
+    mode = 'visible'
+    hook.rerender()
+    expect(hook.result.current.isOpen).toBe(true)
+    expect(hook.result.current.currentIndex).toBe(1)
+    expect(overlayBoxes()).toEqual([{ top: '10px', left: '110px', width: '50px' }])
+    // Marked in place: coming back does not move the view.
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
   })
 })

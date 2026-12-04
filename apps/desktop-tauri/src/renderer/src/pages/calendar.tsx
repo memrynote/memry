@@ -1178,7 +1178,7 @@ export function CalendarPage({ className: _className }: CalendarPageProps): Reac
         }
         onAnchorChange={(date) => setAnchorDate(date)}
         onWeekVisibleRangeChange={(startDate) => setAnchorDate(startDate)}
-        onPopoverSave={() => void handlePopoverSave()}
+        onPopoverSave={handlePopoverSave}
         onQuickSave={handleQuickSave}
         googleConnectAction={<GoogleCalendarConnectPrompt />}
       />

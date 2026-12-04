@@ -17,7 +17,6 @@ import { useRetryTranscription, useUpdateInboxItem } from '@/hooks/use-inbox'
 import { isInputFocused } from '@/hooks/use-keyboard-shortcuts'
 import { type DisplayDensity, DENSITY_CONFIG } from '@/hooks/use-display-density'
 import type { InboxItemListItem, Folder } from '@/types'
-import { openLink } from '@/lib/external-link-guard'
 import { notesService } from '@/services/notes-service'
 
 type InboxItem = InboxItemListItem
@@ -268,26 +267,8 @@ const ListView = ({
           }
           break
 
-        case 'Delete':
-        case 'Backspace':
-          e.preventDefault()
-          if (quickFileItemId) return
-          if (focusedItemId) {
-            onArchive(focusedItemId)
-          }
-          break
-
-        case 'o':
-        case 'O':
-          if (focusedItemId && !quickFileItemId) {
-            const focusedItem = flatItems.find((i) => i.id === focusedItemId)
-            if (focusedItem?.type === 'link' && focusedItem.sourceUrl) {
-              e.preventDefault()
-              openLink(focusedItem.sourceUrl)
-            }
-          }
-          break
-
+        // Delete/Backspace and O belong to the page's useInboxKeyboard, which
+        // knows bulk mode; handling them here too acted twice per press.
         case '1':
         case '2':
         case '3':
@@ -344,7 +325,6 @@ const ListView = ({
       quickFileItemId,
       filteredFolders,
       onPreview,
-      onArchive,
       setFocusedItemId,
       handleSelectionToggle,
       handleQuickFileFolderSelect,
