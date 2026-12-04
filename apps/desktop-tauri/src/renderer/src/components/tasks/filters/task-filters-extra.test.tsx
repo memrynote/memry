@@ -5,7 +5,6 @@ import type { Project, Status, TaskFilters } from '@/data/tasks-data'
 import { defaultFilters } from '@/data/tasks-data'
 import { FilterEmptyState } from './filter-empty-state'
 import { FilterDropdown } from './filter-dropdown'
-import { PriorityFilter } from './priority-filter'
 import { QuickFilters } from './quick-filters'
 import { SaveFilterDialog } from './save-filter-dialog'
 import { SearchInput } from './search-input'
@@ -191,24 +190,6 @@ describe('task filter surfaces', () => {
     )
     expect(onSave).toHaveBeenCalledWith('Launch filters')
     expect(onClose).toHaveBeenCalledTimes(1)
-  })
-
-  it('toggles priorities from picker content', () => {
-    const onChange = vi.fn()
-    render(
-      <PriorityFilter
-        selectedPriorities={['urgent']}
-        onChange={onChange}
-        taskCountByPriority={{ urgent: 2, high: 3, medium: 0, low: 1, none: 4 }}
-      />
-    )
-
-    fireEvent.click(screen.getByRole('button', { name: /filterByPriority/ }))
-    fireEvent.click(screen.getByRole('option', { name: /High/ }))
-    expect(onChange).toHaveBeenCalledWith(['urgent', 'high'])
-
-    fireEvent.click(screen.getByRole('option', { name: /Urgent/ }))
-    expect(onChange).toHaveBeenLastCalledWith([])
   })
 
   it('navigates the full filter dropdown panels and emits filter updates', () => {

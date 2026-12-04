@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use memry_desktop::seams::secure_store::DeviceIdentityStore;
+use memry_desktop::services::inbox_items::register_filing_recovery;
 use memry_desktop::services::inbox_jobs::{InboxJobNotice, InboxJobs};
 use memry_desktop::services::web_fetch::WebFetch;
 use memry_desktop::session::Session;
@@ -28,6 +29,7 @@ pub fn register(app: &AppHandle<Wry>, session: &Session) {
         );
         return;
     };
+    register_filing_recovery(session, store.inner().clone());
     let web = match WebFetch::new() {
         Ok(web) => web,
         Err(error) => {

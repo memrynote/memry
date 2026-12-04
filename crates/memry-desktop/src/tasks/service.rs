@@ -97,12 +97,6 @@ impl TasksService {
         Self { now, ..self }
     }
 
-    /// The notes whose header status the writes since the last call refreshed in their records,
-    /// for their files to take ([`crate::notes::service::NotesService::follow_header_status`]).
-    pub fn take_status_notes(&self) -> Vec<String> {
-        self.store.take_status_notes()
-    }
-
     /// `tasks:get`.
     pub fn get(&self, id: &str) -> Result<Option<TaskListItemView>, StorageError> {
         Ok(self.store.get(id)?.map(Into::into))

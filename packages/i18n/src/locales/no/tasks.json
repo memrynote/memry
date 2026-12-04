@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Hvelvroten",
-      "noNote": "Uten notat"
+      "noNote": "Uten notat",
+      "thisWeek": "Denne uken",
+      "later": "Senere",
+      "noDueDate": "Ingen forfallsdato",
+      "noProject": "Ikke noe prosjekt",
+      "yesterday": "I går",
+      "earlier": "Tidligere",
+      "uncategorized": "Ukategorisert"
     },
     "dueDate": {
       "any": "Alle forfallsdatoer",
@@ -291,7 +298,8 @@
         "title": "Ingenting planlagt",
         "subtitle": "Dra oppgaver hit for å endre tidspunkt"
       }
-    }
+    },
+    "columnRegion": "Kolonnen {title}, {count, plural, one {# oppgave} other {# oppgaver}}"
   },
   "toasts": {
     "projectUpdated": "Prosjektet er oppdatert",

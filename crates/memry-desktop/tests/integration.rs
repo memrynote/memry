@@ -271,6 +271,8 @@ mod import_imported_note;
 mod import_runner;
 #[path = "import_task_writes.rs"]
 mod import_task_writes;
+#[path = "import_ticktick_reminder.rs"]
+mod import_ticktick_reminder;
 #[path = "importer_bear.rs"]
 mod importer_bear;
 #[path = "importer_google_keep.rs"]
@@ -299,6 +301,8 @@ mod importer_untrusted_html;
 mod importer_vectors;
 #[path = "inbox_embed_image.rs"]
 mod inbox_embed_image;
+#[path = "inbox_file_binary.rs"]
+mod inbox_file_binary;
 #[path = "inbox_jobs.rs"]
 mod inbox_jobs;
 #[path = "inbox_jobs_retry.rs"]
@@ -567,6 +571,8 @@ mod task_writes;
 mod tasks_service;
 #[path = "telemetry_flush.rs"]
 mod telemetry_flush;
+#[path = "telemetry_queue_evict.rs"]
+mod telemetry_queue_evict;
 #[path = "telemetry_report_posts.rs"]
 mod telemetry_report_posts;
 #[path = "templates.rs"]

@@ -1227,7 +1227,8 @@
       "cancel": "Ακύρωση",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Χρήση σημείωσης: «{title}»"
+      "usingNoteTitle": "Χρήση σημείωσης: «{title}»",
+      "functionHelp": "Συναρτήσεις τύπων"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Κατάργηση ομαδοποίησης",

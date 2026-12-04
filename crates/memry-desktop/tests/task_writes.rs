@@ -252,12 +252,20 @@ fn tasks_complete_rolls_a_completion_series_from_the_given_completed_at() {
     let f = Fixture::new();
     let id = daily_with(&f, json!({ "repeatFrom": "completion" }));
 
-    // Noon UTC is the 20th on every clock from UTC-11 to UTC+11; the fixture's clock reads
-    // the 10th. `rollRepeatingSeries(.., completed.completedAt)` anchors on the 20th.
-    let done = complete_at(&f, &id, "2026-03-20T12:00:00.000Z");
+    // The fixture's clock reads the 10th. `rollRepeatingSeries(.., completed.completedAt)`
+    // anchors on the device-local day of the instant: the 20th from UTC-12 to UTC+11, the
+    // 21st from UTC+12 to UTC+14. Either way the next occurrence is the day after it.
+    let at = "2026-03-20T12:00:00.000Z";
+    let local_day = chrono::DateTime::parse_from_rfc3339(at)
+        .unwrap()
+        .with_timezone(&chrono::Local)
+        .date_naive();
+
+    let done = complete_at(&f, &id, at);
 
     let next = done.next_occurrence.expect("the next occurrence").task;
-    assert_eq!(next.due_date.as_deref(), Some("2026-03-21"));
+    let expected = local_day.succ_opt().unwrap().format("%Y-%m-%d").to_string();
+    assert_eq!(next.due_date.as_deref(), Some(expected.as_str()));
 }
 
 #[test]

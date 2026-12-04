@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from './active-locale'
 import {
   computeSummary,
   formatSummaryValue,
@@ -156,5 +158,25 @@ describe('summary evaluator', () => {
     expect(getSummaryTypeSymbol('unknown' as any)).toBe('?')
 
     vi.useRealTimers()
+  })
+
+  it('formats numbers and dates in the app language, not the OS locale', () => {
+    // The OS (process) locale is not Turkish, so OS-locale formatting would show English output.
+    expect(new Intl.NumberFormat().resolvedOptions().locale.startsWith('tr')).toBe(false)
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-05-10T12:00:00.000Z'))
+    setActiveLocale('tr')
+    try {
+      expect(formatSummaryValue(1234.567, { type: 'sum' } as any)).toBe('1.234,57')
+      expect(formatSummaryValue(3.5, { type: 'average' } as any)).toBe('3,5')
+      expect(formatSummaryValue(1200, { type: 'countUnique' } as any)).toBe('1.200')
+      expect(formatSummaryValue('2026-01-01T00:00:00.000Z', { type: 'min' } as any)).toBe('1 Oca')
+      expect(formatSummaryValue('2025-12-31T00:00:00.000Z', { type: 'max' } as any)).toBe(
+        '31 Ara 2025'
+      )
+    } finally {
+      setActiveLocale(FALLBACK_LOCALE)
+      vi.useRealTimers()
+    }
   })
 })

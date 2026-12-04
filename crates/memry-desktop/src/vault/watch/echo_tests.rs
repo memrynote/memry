@@ -289,3 +289,17 @@ fn a_write_that_lands_after_its_record_ended_is_the_apps_again() {
     written.unwrap();
     assert!(sees(&echo, "a.md", "B"));
 }
+
+/// Another writer records a write at the path while a write is in flight, and the first one
+/// fails: only the failed write's record goes.
+#[test]
+fn a_write_that_fails_ends_its_own_record_not_one_recorded_during_it() {
+    let echo = EchoGuard::default();
+    let failed: Result<(), ()> = echo.writing("a.md", "B", || {
+        echo.will_write("a.md", "C");
+        Err(())
+    });
+    assert!(failed.is_err());
+    assert!(sees(&echo, "a.md", "C"), "the other writer's echo");
+    assert!(!sees(&echo, "a.md", "B"), "the failed write's bytes");
+}
