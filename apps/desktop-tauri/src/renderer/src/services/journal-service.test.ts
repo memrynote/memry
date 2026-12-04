@@ -40,11 +40,7 @@ import {
   onJournalEntryUpdated,
   onJournalEntryDeleted,
   onJournalExternalChange,
-  getTodayDate,
-  formatJournalDate,
-  isToday,
-  isPastDate,
-  isFutureDate
+  formatJournalDate
 } from './journal-service'
 
 const view = {
@@ -216,19 +212,7 @@ describe('journal-service', () => {
     expect(external).toHaveBeenCalledWith({ date: '2025-01-01', type: 'modified' })
   })
 
-  it('formats and compares journal dates', () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date('2026-05-12T10:00:00.000Z'))
-
-    expect(getTodayDate()).toBe('2026-05-12')
+  it('formats journal dates', () => {
     expect(formatJournalDate('2026-05-12')).toBe('Tuesday, May 12, 2026')
-    expect(isToday('2026-05-12')).toBe(true)
-    expect(isToday('2026-05-11')).toBe(false)
-    expect(isPastDate('2026-05-11')).toBe(true)
-    expect(isPastDate('2026-05-13')).toBe(false)
-    expect(isFutureDate('2026-05-13')).toBe(true)
-    expect(isFutureDate('2026-05-11')).toBe(false)
-
-    vi.useRealTimers()
   })
 })

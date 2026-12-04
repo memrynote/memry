@@ -196,11 +196,12 @@ impl InboxItems {
     }
 
     /// `handleBulkTag` after [`check_bulk_tag`]: device-local tags, trimmed, a blank one
-    /// skipped and one already on the capture (in any case) kept once. Desktop announces
-    /// `inbox:updated` with the requested tags for every id, refused ones too.
+    /// skipped and one already on the capture (in any case) kept once. Only a written capture
+    /// is announced with `inbox:updated`; desktop also announces refused ids, showing tags that
+    /// were never written (`batch.ts` `handleBulkTag`).
     pub fn bulk_tag(&self, input: BulkTagInput) -> BulkWritten {
         let BulkTagInput { item_ids, tags } = input;
-        let mut written = each(item_ids.clone(), |id| {
+        each(item_ids, |id| {
             match self.inbox.get(id.clone()) {
                 Ok(Some(_)) => {}
                 Ok(None) => return Err("Item not found".to_owned()),
@@ -211,15 +212,10 @@ impl InboxItems {
                     .add_tag(id.clone(), tag.clone())
                     .map_err(|error| message(&error))?;
             }
-            Ok(None)
-        });
-        written.wrote = item_ids
-            .into_iter()
-            .map(|id| Wrote::Tagged {
+            Ok(Some(Wrote::Tagged {
                 id,
                 tags: tags.clone(),
-            })
-            .collect();
-        written
+            }))
+        })
     }
 }

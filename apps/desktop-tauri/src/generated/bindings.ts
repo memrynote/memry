@@ -828,6 +828,8 @@ export const commands = {
 	logWrite: (level: LogLevel, scope: string, message: string, fields: Value | null) => __TAURI_INVOKE<null>("log_write", { level, scope, message, fields }),
 	/**  Escape pressed while the Linux menu bar shows. */
 	menuHideAlt: () => __TAURI_INVOKE<null>("menu_hide_alt"),
+	/**  Runs the menu item of a key the page reported, as a click on it would. */
+	menuShortcut: (shortcut: MenuShortcut) => __TAURI_INVOKE<null>("menu_shortcut", { shortcut }),
 	/**
 	 *  Alt pressed and released alone (the renderer tells a bare Alt from an Alt chord). Linux
 	 *  shows or hides the menu bar, Windows pops the menu up. Returns whether a menu bar shows.
@@ -892,6 +894,13 @@ export const commands = {
 	 */
 	settingsSetGroup: (group: string, patch: Value) => __TAURI_INVOKE<null>("settings_set_group", { group, patch }),
 	settingsSetLocal: (key: string, value: Value) => __TAURI_INVOKE<null>("settings_set_local", { key, value }),
+	/**  Clears the recovery phrase now if the clipboard still holds it. */
+	clipboardClearSensitive: () => __TAURI_INVOKE<null>("clipboard_clear_sensitive"),
+	/**
+	 *  Puts `text` (the recovery phrase) on the clipboard and clears it 30 s later unless the user
+	 *  copied something else.
+	 */
+	clipboardWriteSensitive: (text: string) => __TAURI_INVOKE<null>("clipboard_write_sensitive", { text }),
 	/**  The clipboard text, `""` when it holds none. Quick capture (Step 27) prefills from it. */
 	shellClipboardReadText: () => __TAURI_INVOKE<string>("shell_clipboard_read_text"),
 	/**  The renderer painted its first frame: reveals the main window once. */
@@ -1350,7 +1359,7 @@ export const commands = {
 	tasksConvertToSubtask: (input: ConvertToSubtaskInput) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_subtask", { input }),
 	tasksConvertToTask: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_task", { id }),
 	tasksCreate: (input: TaskCreateInput) => __TAURI_INVOKE<TaskMutation>("tasks_create", { input }),
-	tasksDelete: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id }),
+	tasksDelete: (id: string, subtasks: TaskSubtasks | null) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id, subtasks }),
 	tasksDuplicate: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_duplicate", { id }),
 	tasksGet: (id: string) => __TAURI_INVOKE<TaskListItemView | null>("tasks_get", { id }),
 	tasksGetActivity: (input: TaskActivityListInput) => __TAURI_INVOKE<TaskActivityPageView>("tasks_get_activity", { input }),
@@ -1397,7 +1406,10 @@ export const commands = {
 	savedFiltersUpdate: (input: SavedFilterUpdateInput) => __TAURI_INVOKE<SavedFilterMutation>("saved_filters_update", { input }),
 	/**  Bookmarks each item not bookmarked yet and answers how many it made. */
 	bookmarksBulkCreate: (items: BookmarkItemInput[]) => __TAURI_INVOKE<number>("bookmarks_bulk_create", { items }),
-	/**  Removes each bookmark of `bookmark_ids` and answers how many it removed. */
+	/**
+	 *  Removes each bookmark of `bookmark_ids` and answers how many it removed; an empty list is
+	 *  refused, as Electron's `.min(1)` does.
+	 */
 	bookmarksBulkDelete: (bookmarkIds: string[]) => __TAURI_INVOKE<number>("bookmarks_bulk_delete", { bookmarkIds }),
 	/**
 	 *  Bookmarks the item at the end of the list; an item bookmarked already is refused with
@@ -4810,6 +4822,19 @@ export type MenuCommandInvokedEvent = {
 	command: string,
 };
 
+/**
+ *  A window key the Windows and Linux menus show but hold no accelerator for (Electron's role
+ *  accelerators: Ctrl+Q quits on Linux, F11 toggles full screen, Ctrl+M minimizes). The page
+ *  reports one on Windows and Linux only (`alt-menu.ts`): a keydown of that physical key with
+ *  exactly that modifier (bare F11, Ctrl+M, Ctrl+Q on Linux), not an auto-repeat, that no handler
+ *  default-prevented by the end of its dispatch. A key the page used without `preventDefault`,
+ *  such as Ctrl+M typed in a text field, is still reported. Electron ran these from the menu
+ *  accelerator after the page too, for a key the renderer returned unhandled
+ *  (`NativeWindowViews::HandleKeyboardEvent`), so `preventDefault` stopped them there as well.
+ *  The difference: Electron's accelerator ran again on each auto-repeat.
+ */
+export type MenuShortcut = "quit" | "toggleFullscreen" | "minimize";
+
 /**  `MergeTagSchema`. */
 export type MergeTagInput = {
 	source: string,
@@ -7412,6 +7437,13 @@ export type TaskStatsView = {
 	dueToday: number,
 	dueThisWeek: number,
 };
+
+/**
+ *  What `tasks:delete` does with the task's subtasks. `Delete` (also when absent, as Electron's
+ *  `deleteTask`) deletes every subtask with it; `Promote`, the delete dialog's "Keep subtasks"
+ *  as one write, moves the direct subtasks into the task's place: its parent, or top level.
+ */
+export type TaskSubtasks = "delete" | "promote";
 
 /**  One entry of `tasks:get-tags`. */
 export type TaskTagCount = {

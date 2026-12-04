@@ -2,7 +2,6 @@ import type { Task } from '@/data/task-model'
 import type { Project, StatusType } from '@/data/tasks-data'
 import { startOfDay, addDays, endOfWeek, isSameDay, isBefore, isAfter } from './task-date-utils'
 import { isTaskCompleted } from './task-status-helpers'
-import { getActiveLocale } from '@/lib/active-locale'
 import {
   getCompletedTasks as getCompletedTasksAt,
   getCompletedTasksInDueWindow as getCompletedTasksInDueWindowAt,
@@ -216,42 +215,6 @@ export const getTaskCounts = (
   return { total, dueToday, overdue, completed }
 }
 
-export const formatTaskSubtitle = (
-  counts: TaskCounts,
-  selectedId: string,
-  selectedType: 'view' | 'project'
-): string => {
-  if (selectedType === 'view') {
-    switch (selectedId) {
-      case 'all': {
-        const parts = [`${counts.total} tasks`]
-        if (counts.dueToday > 0) parts.push(`${counts.dueToday} due today`)
-        if (counts.overdue > 0) parts.push(`${counts.overdue} overdue`)
-        return parts.join(' · ')
-      }
-
-      case 'today': {
-        const parts = [`${counts.total + counts.overdue} tasks due`]
-        if (counts.overdue > 0) parts.push(`${counts.overdue} overdue`)
-        return parts.join(' · ')
-      }
-
-      case 'upcoming':
-        return `${counts.total} tasks in the next 7 days`
-
-      case 'completed':
-        return `${counts.completed} tasks completed`
-
-      default:
-        return `${counts.total} tasks`
-    }
-  }
-
-  const parts = [`${counts.total} tasks`]
-  if (counts.dueToday > 0) parts.push(`${counts.dueToday} due today`)
-  return parts.join(' · ')
-}
-
 // ============================================================================
 // TODAY & UPCOMING VIEW HELPERS
 // ============================================================================
@@ -272,46 +235,6 @@ export const getCompletedTasksInDueWindow = (
   window: TaskDueWindow,
   now = new Date()
 ): Task[] => getCompletedTasksInDueWindowAt(tasks, window, now)
-
-export interface DayHeaderText {
-  primary: string
-  secondary: string
-}
-
-export const getDayHeaderText = (date: Date): DayHeaderText => {
-  const now = new Date()
-  const todayStart = startOfDay(now)
-  const tomorrowStart = addDays(todayStart, 1)
-  const locale = getActiveLocale()
-
-  const secondary = date.toLocaleDateString(locale, {
-    weekday: 'long',
-    month: 'short',
-    day: 'numeric'
-  })
-
-  if (isSameDay(date, todayStart)) {
-    return {
-      primary: 'TODAY',
-      secondary
-    }
-  }
-
-  if (isSameDay(date, tomorrowStart)) {
-    return {
-      primary: 'TOMORROW',
-      secondary
-    }
-  }
-
-  const dayName = date.toLocaleDateString(locale, { weekday: 'long' }).toLocaleUpperCase(locale)
-  const shortDate = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
-
-  return {
-    primary: dayName,
-    secondary: shortDate
-  }
-}
 
 // ============================================================================
 // COMPLETED VIEW HELPERS

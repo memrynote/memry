@@ -4,9 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use memry_desktop::shell::external::{
-    OsAction, is_allowed_external_url, os_action, resolve_for_os,
-};
+use memry_desktop::shell::external::{OsAction, external_url_to_open, os_action, resolve_for_os};
 use memry_desktop::shell::file_open::Resolution;
 use memry_desktop::shell::local_scheme::{
     LocalScheme, locate, normalize_absolute, resolve_local_scheme_path,
@@ -23,21 +21,22 @@ fn refused(message: &str) -> CommandError {
     CommandError::new(ErrorKind::Invalid, "not_allowed", message)
 }
 
-/// Opens an `https:`, `http:` or `mailto:` URL in the OS.
+/// Opens an `https:`, `http:` or `mailto:` URL in the OS, as the parsed URL: the opener never
+/// sees the caller's string.
 pub fn open_url(app: &AppHandle<Wry>, url: &str) -> Result<(), CommandError> {
-    if !is_allowed_external_url(url) {
+    let Some(url) = external_url_to_open(url) else {
         tracing::warn!(
             scope = "External",
-            "refused a link with a scheme the app does not open"
+            "refused a link that is not a well-formed web or mail URL"
         );
         return Err(refused("only web and mail links open outside the app"));
-    }
+    };
     #[cfg(feature = "e2e")]
     if crate::e2e::record_os_open(app, &format!("url {url}")) {
         return Ok(());
     }
     app.opener()
-        .open_url(url, None::<&str>)
+        .open_url(&url, None::<&str>)
         .map_err(|error| CommandError::new(ErrorKind::Internal, "open_failed", error.to_string()))
 }
 

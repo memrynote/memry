@@ -298,9 +298,12 @@ impl VaultSync {
         let mut named = 0;
         for attachment_id in unnamed {
             let opened = match batch.remove(&attachment_id) {
-                Some(envelope) => {
-                    protocol_attachments::open_manifest(&envelope, &vault_key, &signers)
-                }
+                Some(envelope) => protocol_attachments::open_manifest(
+                    &envelope,
+                    &attachment_id,
+                    &vault_key,
+                    &signers,
+                ),
                 None => {
                     protocol_attachments::fetch_manifest(
                         &self.session.http(),
@@ -313,14 +316,7 @@ impl VaultSync {
                 }
             };
             let manifest = match opened {
-                Ok((manifest, _)) if manifest.id == attachment_id => manifest,
-                Ok((manifest, _)) => {
-                    eprintln!(
-                        "memry-core: naming attachment {attachment_id}: the manifest names {}",
-                        manifest.id
-                    );
-                    continue;
-                }
+                Ok((manifest, _)) => manifest,
                 Err(error) => {
                     if let protocol_attachments::AttachmentError::Api(ApiError::Status {
                         status: 404,
@@ -457,7 +453,9 @@ impl VaultSync {
 
         let signers = DirectorySigners(directory.clone());
         let (manifest, file_key) = match prefetched {
-            Some(envelope) => protocol_attachments::open_manifest(&envelope, &vault_key, &signers),
+            Some(envelope) => {
+                protocol_attachments::open_manifest(&envelope, &attachment_id, &vault_key, &signers)
+            }
             None => {
                 protocol_attachments::fetch_manifest(
                     &self.session.http(),
@@ -470,17 +468,6 @@ impl VaultSync {
             }
         }
         .map_err(attachment_error)?;
-        // §14.7: the attachment id is the manifest's own `id`. A manifest that
-        // names another attachment, by a single GET or under a batch key,
-        // would land that file under this id.
-        if manifest.id != attachment_id {
-            return Err(SyncError::AttachmentCorrupt {
-                what: format!(
-                    "manifest names attachment {}, not {attachment_id}",
-                    manifest.id
-                ),
-            });
-        }
 
         let bytes = self
             .download_chunks(&attachment_id, &manifest, &file_key)

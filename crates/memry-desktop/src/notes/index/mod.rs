@@ -58,6 +58,7 @@
 //!
 //! [`Search::reindex_until`]: memry_core::api::search::Search::reindex_until
 
+mod date_pills;
 mod learn;
 mod pass;
 mod progress;
