@@ -30,7 +30,7 @@ use crate::storage::repositories::schema::Object;
 use crate::storage::repositories::{Change, StoredPayload, sync_items};
 use crate::sync::outbox::{self, Durable};
 
-use super::notes::{failed, insert_local, next_clock, object, require_payload};
+use super::notes::{failed, insert_local, next_clock, object, require_payload, tombstone_local};
 use super::saved_filters::mint_id;
 
 /// The `(type, _)` half of every key this module writes.
@@ -210,6 +210,41 @@ pub fn set_scene_expecting(
     Ok(SceneWrite::Written(written))
 }
 
+/// Tombstones a canvas and queues its delete. Fails with `NotFound` for a
+/// canvas that is already deleted or was never stored.
+pub fn delete(
+    conn: &Connection,
+    canvas_id: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<Durable<()>, StorageError> {
+    outbox::commit(
+        conn,
+        &outbox::Change::delete(ITEM_TYPE, canvas_id),
+        now_ms,
+        |tx| {
+            live_payload(tx, canvas_id)?;
+            tombstone_local(tx, ITEM_TYPE, canvas_id, device_id, now_ms)
+        },
+    )
+}
+
+/// Tombstones and queues every live canvas the note owns, conflict copies
+/// included, inside the caller's transaction (#6668): a deleted note takes its
+/// whiteboards with it.
+pub(crate) fn delete_owned_in(
+    tx: &Connection,
+    owner_note_id: &str,
+    device_id: &str,
+    now_ms: i64,
+) -> Result<(), StorageError> {
+    for canvas in list_owned_by(tx, owner_note_id)? {
+        tombstone_local(tx, ITEM_TYPE, &canvas.id, device_id, now_ms)?;
+        outbox::enqueue(tx, &outbox::Change::delete(ITEM_TYPE, &canvas.id), now_ms)?;
+    }
+    Ok(())
+}
+
 /// Every live canvas whose `ownerNoteId` is `owner_note_id`, the note's own
 /// whiteboard and any "(conflict copy)" a pull made of it ([`merge`] gives the
 /// copy the same owner), ordered by id.
@@ -288,5 +323,7 @@ fn read_back(tx: &Connection, canvas_id: &str) -> Result<Canvas, StorageError> {
 
 #[cfg(test)]
 mod cas_tests;
+#[cfg(test)]
+mod delete_tests;
 #[cfg(test)]
 mod tests;

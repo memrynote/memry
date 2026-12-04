@@ -47,6 +47,10 @@ import { scanMarkdownFile } from './file-scan'
 import { syncLargeFileBodyToCache, syncNoteToCache } from './note-sync'
 import { baselineAfterRead } from '../sync/writeback-baseline'
 import { reconcileTaskCheckboxesLazily } from '../tasks/reconcile-markdown-tasks-lazy'
+import { restoreNoteCanvasesInBody } from '../canvas/note-owned'
+import { trackMainError } from '../telemetry/diagnostics'
+import { recordAppWrite } from './app-writes'
+import { atomicWrite } from './file-ops'
 
 const logger = createLogger('IngestBackfill')
 
@@ -71,6 +75,13 @@ export interface IngestBackfillEntry {
   relativePath: string
   /** From `stat` at ingest. Only used to order the queue. */
   fileBytes: number
+  /**
+   * Listed under a new id, as a note put back from the Trash is. Only such a
+   * note brings back whiteboards deleted with a note: a renamed or moved note
+   * keeps its id, and a block it holds naming another note's deleted board
+   * must not take that board.
+   */
+  adoptedNew: boolean
 }
 
 const queue = new Map<string, IngestBackfillEntry>()
@@ -78,7 +89,9 @@ let idleTimer: NodeJS.Timeout | null = null
 let inFlight: Promise<void> | null = null
 
 export function enqueueIngestBackfill(entry: IngestBackfillEntry): void {
-  queue.set(entry.noteId, entry)
+  // A later add of the same note (a write, a touch) must not drop the put-back.
+  const adoptedNew = entry.adoptedNew || (queue.get(entry.noteId)?.adoptedNew ?? false)
+  queue.set(entry.noteId, { ...entry, adoptedNew })
   scheduleDrain()
 }
 
@@ -161,9 +174,39 @@ async function backfillOne(entry: IngestBackfillEntry): Promise<void> {
       await backfillLargeFile(entry, cached, stats.mtime, file)
       return
     }
-    await backfillNote(entry, cached, stats, await file.readFile('utf-8'))
+    const content = await file.readFile('utf-8')
+    const body = entry.adoptedNew ? await restorePutBackCanvases(entry, content) : content
+    await backfillNote(entry, cached, stats, body)
   } finally {
     await file.close()
+  }
+}
+
+/**
+ * A note put back from the Trash names the whiteboards its delete took with it
+ * (#6668). They come back here, where main first reads its body, and the body
+ * points at them before anything else reads it. The block's own restore in the
+ * renderer stays as the fallback for a body this could not rewrite: a failed
+ * write leaves the restored canvas live and the stash in place, and the
+ * block's restore reuses that canvas.
+ */
+async function restorePutBackCanvases(
+  entry: IngestBackfillEntry,
+  content: string
+): Promise<string> {
+  try {
+    return await restoreNoteCanvasesInBody(entry.noteId, content, async (restored) => {
+      const landed = recordAppWrite(entry.absolutePath, restored)
+      await atomicWrite(entry.absolutePath, restored)
+      landed()
+    })
+  } catch (error) {
+    logger.error('Could not bring back the whiteboards of a put-back note', {
+      path: entry.relativePath,
+      error
+    })
+    trackMainError('canvas', 'put_back_restore', error)
+    return content
   }
 }
 

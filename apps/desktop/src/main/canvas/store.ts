@@ -145,9 +145,9 @@ export function createCanvas(
   db: DataDb,
   vaultPath: string,
   vaultId: string,
-  input: CanvasCreateInput
+  input: CanvasCreateInput,
+  id: string = generateId()
 ): Canvas {
-  const id = generateId()
   const now = Date.now()
   const scene = input.scene ?? ''
   // Resolved through the folder index, not taken as typed: a caller asking for
