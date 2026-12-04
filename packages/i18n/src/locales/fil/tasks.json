@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Root ng vault",
-      "noNote": "Walang tala"
+      "noNote": "Walang tala",
+      "thisWeek": "Ngayong linggo",
+      "later": "Mamaya",
+      "noDueDate": "Walang takdang petsa",
+      "noProject": "Walang proyekto",
+      "yesterday": "Kahapon",
+      "earlier": "Mas maaga",
+      "uncategorized": "Walang kategorya"
     },
     "dueDate": {
       "any": "Anumang takdang petsa",
@@ -291,7 +298,8 @@
         "title": "Walang nakaiskedyul",
         "subtitle": "I-drag dito ang mga gawain para muling iiskedyul"
       }
-    }
+    },
+    "columnRegion": "Column na {title}, {count, plural, one {# gawain} other {# na gawain}}"
   },
   "toasts": {
     "projectUpdated": "Na-update ang proyekto",
@@ -452,7 +460,10 @@
       "removeDate": "Tanggalin ang petsa",
       "clearTime": "Alisin ang oras",
       "addTime": "Magdagdag ng oras",
-      "time": "Oras"
+      "time": "Oras",
+      "today": "Ngayong araw",
+      "tomorrow": "Bukas",
+      "nextWeek": "Sa susunod na linggo"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Tanggalin ang \"",

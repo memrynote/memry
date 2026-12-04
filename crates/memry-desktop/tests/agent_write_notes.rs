@@ -974,3 +974,6 @@ async fn a_denied_update_or_move_changes_nothing() {
     assert_eq!(vault_files(&app.e.vault), before);
     assert_eq!(app.e.read("root.md"), "Root body\n");
 }
+
+#[path = "agent_write_notes/journal_day.rs"]
+mod journal_day;

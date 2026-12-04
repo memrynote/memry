@@ -32,10 +32,18 @@
 //!
 //! `editor_perf_ai_proxy` holds the inline AI provider proxy's rows (#3539), described in
 //! [`ai_proxy_perf`].
+//!
+//! This binary also hosts report-only rows that print p50 and p95 against an issue's budget and
+//! assert no time: [`sticky_perf`] (#3548), [`nav_perf`] (#3547) and [`export_perf`] (#3551).
+//! Their test names leave out `editor_perf`, so CI's `editor_perf` filter does not run them.
 
 mod ai_proxy_perf;
 mod device_key;
 mod editor_window;
+mod export_perf;
+mod index_support;
+mod nav_perf;
+mod sticky_perf;
 mod vault_env;
 
 use std::path::Path;
@@ -237,6 +245,13 @@ impl Report {
             println!("over budget (not enforced):\n{}", self.failures.join("\n"));
         }
     }
+}
+
+/// A report-only row: p50 and p95 beside the issue's budget, which nothing enforces.
+fn print_report(what: &str, samples: Vec<Duration>, budget_ms: f64) {
+    let count = samples.len();
+    let (p50, p95) = percentiles(samples, 95);
+    println!("{what}: p50 {p50:?}, p95 {p95:?}, n {count} (budget {budget_ms} ms, report only)");
 }
 
 fn timed(work: impl FnOnce()) -> Duration {

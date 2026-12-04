@@ -1,0 +1,43 @@
+# memrynote CLI guide
+
+This crate builds `memrynote`, the command line for a user's vault, as a port of the TypeScript CLI in `apps/cli` (Step 35, #3552) on the desktop services of `memry-desktop`. It runs two ways. The `memrynote-cli` binary (`src/main.rs`) ships as a sidecar of the Tauri app (`externalBin` in `apps/desktop-tauri/src-tauri/tauri.release.conf.json`, built by `apps/desktop-tauri/scripts/build-sidecars.mjs`). The app binary runs the same code for everything after `--cli` (`apps/desktop-tauri/src-tauri/src/main.rs` calls `headless_args` and `run_headless`), so shims that Electron installed keep working. A CLI change ships inside the next desktop release.
+
+`apps/cli/src/run.ts` and `apps/cli/src/cli-support.ts` are the source of truth for commands, flags, output bytes and exit codes until Step 43 (#3560) freezes them. Read the TypeScript you port. The golden scenarios hold this crate to its output byte for byte.
+
+## Layout
+
+- `src/lib.rs` owns dispatch. `run` handles the four registry commands (`src/registry.rs`), then the migration guard, then opens the vault and calls `route`. `NOT_PORTED` lists the command groups that have no port yet, and `not_ported` is their error. `writes` decides which subcommands open the vault through the headless writer: the `WRITES` lists in `src/notes.rs` and `src/folders.rs`.
+- `src/context.rs` opens the vault. `check_app` refuses every command but the registry ones while the Electron import has not run. `open` serves read commands; `open_writer` serves writes, reads the device from `device-id.pub` in the app data folder and never makes a key.
+- `src/parse.rs` is `parseCli`, and `src/output.rs` is `print` and `formatHuman` with the rules of `JSON.stringify` and `Number.prototype.toString`.
+- `src/shim.rs` is the terminal command shim (`apps/desktop/src/main/cli/terminal-command.ts`) that the app installs through `memrynote_cli::shim`. `src/console.rs` attaches the parent console for a `--cli` launch of the GUI binary on Windows. `src/migrate_installer.rs` is `--cli migrate-installer`.
+- `build.rs` reads the bundle identifier from `apps/desktop-tauri/src-tauri/tauri.conf.json`, so the command line and the app resolve one app data folder.
+
+## Golden scenarios
+
+`tests/golden/` holds the CLI to the TypeScript output. `tests/golden/generate.mjs` is the only code that runs the TypeScript CLI. It needs better-sqlite3 built for Node, so run `pnpm --filter @memry/desktop rebuild:node` first.
+
+- `scenarios/<name>.json` holds a registry, seed files and steps of argv, with `{tmp}`, `{vault}` and `{home}` tokens. `node crates/memrynote-cli/tests/golden/generate.mjs` runs each scenario through the TypeScript CLI and writes `expected/<name>.json`. Regenerate `expected/`; never edit it by hand.
+- `manifest.json` lists every `case` label of the TypeScript command switches. Rerun it with `generate.mjs --manifest` when `apps/cli` gains a case. A switch with no entry in the script's `PREFIX` table fails the scan.
+- `pending.json` lists the manifest entries without a Rust port. It may only shrink: CI runs `generate.mjs --pending-base <base>` on pull requests. A command leaves `pending.json` in the same change that adds its scenario steps. `tests/golden.rs` fails when an entry outside `pending.json` has no scenario step, when a pending entry runs instead of returning `not_ported`, or when the file is unsorted. When a port finishes a group, remove the group from `NOT_PORTED` and route it in `route` in the same change.
+- `deliberate-differences.json` records each place where the Rust output differs from the TypeScript output on purpose. Every entry fills `case`, `typescript`, `rust`, `approval` and `test`, and the named test pins the Rust behaviour. `approval` names where the difference was approved, such as a #3552 design or review comment or #4278; a difference with no approval stays a defect.
+- `normalize.mjs` and the normalizer in `tests/golden.rs` must agree. `normalize-cases.json` holds them equal.
+
+Desktop CI (`.github/workflows/desktop-ci.yml`) fails on a stale `manifest.json` or `expected/` file (`generate.mjs --manifest --check` and `generate.mjs --check`), and Rust CI runs `tests/golden.rs`.
+
+## Behavior
+
+- The CLI writes to a real user vault. Every destructive operation requires `--yes`, as `notes delete`, `folders delete`, `vault remove` and `vault activity clear` do.
+- `run_cli` returns 0 on success and 1 on any failure. Results go to stdout through `CliIo::out`, one line per call. A failure is one `CliError`, whose message is the whole stderr output, so piped output stays machine-readable.
+- Print through `output::print`, so `--json` and human output keep the TypeScript bytes, key order and number format. `serde_json`'s own serializer does not match them.
+- The crate reads no stdin. A prompt, when one is needed, runs only when stdin is a terminal (`std::io::IsTerminal`), and a non-interactive run never waits for input.
+- Read commands open the vault through `context::open` and never rewrite vault files. A subcommand that writes goes in its module's `WRITES` list and runs through the app's own note or folder operation on the headless writer.
+
+## Compatibility
+
+- Command names, flags, output shape and exit codes are a contract once shipped (root [Compatibility](../../AGENTS.md#compatibility)). Adding is fine. Renaming or removing one needs Kaan's request.
+- The CLI opens a vault that the running app also opens, and that an older or newer app last wrote. It never runs the app's recovery and never creates core databases beside Electron data the import has not brought over (`src/context.rs`).
+- The registry file `memry-config.json` belongs to the app. The registry commands edit only the fields they own (`tests/registry.rs`), and a bad file fails the command and stays as it is.
+
+## Tests
+
+Run the crate's tests from `crates/` with `cargo test -p memrynote-cli`; `crates/.cargo/config.toml` applies only there. `tests/golden.rs` holds the scenarios and the coverage ratchet. `tests/context.rs`, `tests/notes_read.rs`, `tests/notes_write.rs`, `tests/registry.rs`, `tests/shim.rs` and `tests/legacy_shim.rs` cover what a scenario cannot, over real folders and the real binary. A deliberate difference gets its own test there.

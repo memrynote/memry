@@ -24,6 +24,7 @@ use memry_core::domain::body_tags;
 use memry_core::seams::secure_store::SecureStore;
 
 use super::error::{NotesError, SCOPE};
+use super::properties::task_status::StatusQueue;
 use super::tag_template::Undos;
 use super::write_order::WriteOrder;
 use crate::session::OpenVault;
@@ -48,6 +49,9 @@ pub struct NotesService {
     pub(crate) renaming: Mutex<()>,
     /// Held while a field rename runs (`tags::schema::rename`): one at a time.
     pub(crate) field_renaming: Mutex<()>,
+    /// The notes task writes reached, until their files take the header status
+    /// ([`Self::register_task_status`]).
+    pub(crate) task_status: StatusQueue,
     /// Test hook: runs once inside the next journal save, after the day's new file is written
     /// aside and before it lands ([`Self::before_next_day_file_lands`]).
     pub(crate) day_file_lands: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -101,6 +105,7 @@ impl NotesService {
             undos: Undos::default(),
             renaming: Mutex::new(()),
             field_renaming: Mutex::new(()),
+            task_status: StatusQueue::default(),
             day_file_lands: Mutex::new(None),
             #[cfg(feature = "test-hooks")]
             rename_lands: Mutex::new(None),

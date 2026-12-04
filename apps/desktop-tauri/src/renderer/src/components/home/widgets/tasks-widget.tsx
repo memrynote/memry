@@ -122,7 +122,6 @@ export function TasksWidget({ config, size }: WidgetComponentProps): React.JSX.E
                 projects={projects}
                 isCompleted={task.completedAt != null}
                 showProjectBadge
-                onToggleComplete={toggleComplete}
                 onUpdateTask={(id, updates) => {
                   void updateTask(id, updates)
                 }}

@@ -32,9 +32,11 @@ vi.mock('@/lib/logger', () => ({
 }))
 
 vi.mock('@/services/tasks-service', () => {
-  const subscribe = (name: string) =>
-    vi.fn((callback: () => void) => {
-      mocks.listeners[name] = callback
+  const change = (kind: string) =>
+    vi.fn((changes: string[], callback: () => void) => {
+      for (const name of changes) {
+        mocks.listeners[`${kind}${name[0].toUpperCase()}${name.slice(1)}`] = callback
+      }
       return mocks.unsubscribe
     })
 
@@ -54,13 +56,8 @@ vi.mock('@/services/tasks-service', () => {
       updateProject: vi.fn(),
       deleteProject: vi.fn()
     },
-    onTaskCreated: subscribe('taskCreated'),
-    onTaskUpdated: subscribe('taskUpdated'),
-    onTaskDeleted: subscribe('taskDeleted'),
-    onTaskCompleted: subscribe('taskCompleted'),
-    onProjectCreated: subscribe('projectCreated'),
-    onProjectUpdated: subscribe('projectUpdated'),
-    onProjectDeleted: subscribe('projectDeleted')
+    onTaskChange: change('task'),
+    onProjectChange: change('project')
   }
 })
 

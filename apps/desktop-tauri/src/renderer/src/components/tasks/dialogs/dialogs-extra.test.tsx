@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { getI18n } from 'react-i18next'
 import { describe, expect, it, vi } from 'vitest'
 
 import type { Task } from '@/data/task-model'
@@ -92,6 +93,54 @@ describe('task dialogs', () => {
 
     expect(onApply).toHaveBeenCalledWith('high', true)
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('labels bulk priority options in the active locale', async () => {
+    const i18n = getI18n()
+    await i18n.changeLanguage('tr')
+    try {
+      render(
+        <BulkPriorityDialog
+          isOpen
+          parentTitle="Parent task"
+          subtaskCount={1}
+          completedCount={0}
+          onClose={vi.fn()}
+          onApply={vi.fn()}
+        />
+      )
+
+      for (const label of ['Öncelik yok', 'Düşük', 'Orta', 'Yüksek', 'Acil']) {
+        expect(screen.getByLabelText(label)).toHaveAttribute('role', 'radio')
+      }
+      expect(screen.queryByText('Urgent')).not.toBeInTheDocument()
+    } finally {
+      await i18n.changeLanguage('en')
+    }
+  })
+
+  it('keeps bulk priority radios labelled when another element shares a priority id', () => {
+    const onApply = vi.fn()
+    render(
+      <>
+        <input id="high" aria-label="unrelated" />
+        <BulkPriorityDialog
+          isOpen
+          parentTitle="Parent task"
+          subtaskCount={1}
+          completedCount={0}
+          onClose={vi.fn()}
+          onApply={onApply}
+        />
+      </>
+    )
+
+    const high = screen.getByLabelText('High')
+    expect(high).toHaveAttribute('role', 'radio')
+    fireEvent.click(high)
+    fireEvent.click(screen.getByRole('button', { name: /apply/ }))
+
+    expect(onApply).toHaveBeenCalledWith('high', false)
   })
 
   it('clears and applies bulk due dates with completed-subtask choice', () => {

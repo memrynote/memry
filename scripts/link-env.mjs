@@ -43,6 +43,8 @@ import {
 } from 'node:fs'
 import path from 'node:path'
 
+import { isMain } from './release/is-main.mjs'
+
 /** Directories never worth walking: build output, dependencies, nested worktrees. */
 const SKIP_DIRS = new Set([
   '.git',
@@ -337,15 +339,6 @@ function main() {
 }
 
 // Only run when invoked directly, so the helpers above stay unit-testable.
-function selfPath() {
-  try {
-    return path.resolve(new URL(import.meta.url).pathname)
-  } catch {
-    return null // not a file: URL (bundled, eval'd): never the CLI entry point
-  }
-}
-
-const self = selfPath()
-if (process.argv[1] && self && path.resolve(process.argv[1]) === self) {
+if (isMain(import.meta)) {
   main()
 }
