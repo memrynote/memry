@@ -616,6 +616,8 @@ mod vault_exclude;
 mod vault_exclude_read_only;
 #[path = "vault_init.rs"]
 mod vault_init;
+#[path = "vault_key_rebind.rs"]
+mod vault_key_rebind;
 #[path = "vault_locks_app_edit.rs"]
 mod vault_locks_app_edit;
 #[path = "vault_notices.rs"]

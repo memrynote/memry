@@ -13,14 +13,22 @@
 //!
 //! It never mints a key: the vault key is derived from the master key in the keychain, and
 //! `Vault::set_at_rest_key` refuses one that does not match the vault's stored verifier, so
-//! another account's key never opens this vault's records.
+//! another key never opens this vault's records. A verifier no one can restore the key of is
+//! rebound first, as Electron's `getOrInitializeLocalVaultKey` does
+//! (`crypto/vault-key-state.ts:136-174`): with no account on this device, or once the account
+//! confirms the key this install read is its own ([`AtRestKeys::confirm_with`]). Otherwise the refusal
+//! stands and the caller asks for recovery.
 
 use std::sync::{Arc, Mutex, Weak};
+use std::time::{SystemTime, UNIX_EPOCH};
 
+use futures_util::future::BoxFuture;
 use memry_core::api::errors::{CryptoError, SecureStoreError, StorageError, SyncError};
 use memry_core::api::vault::Vault;
-use memry_core::crypto::keys::derive_vault_key;
+use memry_core::crypto::keys::{account_key_verifier, derive_vault_key, local_vault_key_verifier};
+use memry_core::domain::agent_records;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use tokio::runtime::Handle;
 use zeroize::Zeroizing;
 
 /// Why the at-rest key could not be installed.
@@ -59,10 +67,19 @@ impl From<KeyError> for SyncError {
     }
 }
 
+/// Whether the account confirms the master key named by its account key verifier (the argument)
+/// is its own (`checkLocalKeyAgainstAccount() === 'match'`). Any other answer is `false`.
+pub type ConfirmKey = Arc<dyn Fn(String) -> BoxFuture<'static, bool> + Send + Sync>;
+
+/// Whether the last sign-out was the `integrity` one (`account::teardown::SIGNED_OUT_BY_INTEGRITY`).
+pub type IntegrityMark = Arc<dyn Fn() -> bool + Send + Sync>;
+
 /// The session's at-rest key owner, shared by sync and the agent.
 pub struct AtRestKeys {
     store: Arc<dyn SecureStore>,
     slot: Mutex<Slot>,
+    confirm: Mutex<Option<(Handle, ConfirmKey)>>,
+    integrity_signed_out: IntegrityMark,
 }
 
 /// The vault the key is for, how many guards hold it, and whether it is installed (sign-out
@@ -105,10 +122,26 @@ pub struct AtRestKeyGuard {
 
 impl AtRestKeys {
     pub fn new(store: Arc<dyn SecureStore>) -> Arc<Self> {
+        Self::with_integrity_mark(store, Arc::new(|| false))
+    }
+
+    /// [`Self::new`] reading the integrity sign-out mark through `signed_out`.
+    pub fn with_integrity_mark(
+        store: Arc<dyn SecureStore>,
+        signed_out: IntegrityMark,
+    ) -> Arc<Self> {
         Arc::new(Self {
             store,
             slot: Mutex::default(),
+            confirm: Mutex::default(),
+            integrity_signed_out: signed_out,
         })
+    }
+
+    /// How the account confirms a master key, run on `runtime`. Until it is set, a device
+    /// with an account never rebinds a vault's verifier.
+    pub fn confirm_with(&self, runtime: Handle, confirm: ConfirmKey) {
+        *crate::session::lock(&self.confirm) = Some((runtime, confirm));
     }
 
     /// Installs the key in `vault` unless it is installed there. Blocking: the keychain
@@ -174,6 +207,7 @@ impl AtRestKeys {
                 actual: vault_key.len() as u64,
             })
         })?;
+        self.rebind_if_unrestorable(vault, &master, &key)?;
         let sealed = vault.set_at_rest_key(Some(Zeroizing::new(key)))?;
         if sealed.wal_kept {
             tracing::info!(
@@ -182,6 +216,85 @@ impl AtRestKeys {
             );
         }
         Ok(())
+    }
+}
+
+impl AtRestKeys {
+    /// Rebinds the vault to `key` when its stored verifier is another key's that nobody can
+    /// restore (`bindOrVerifyVaultKey`, `vault-key-state.ts:136-163`): the agent records sealed
+    /// under the old key and the key-scoped sync state go ([`agent_records::rebind_verifier`]).
+    /// When the account may restore the old key, nothing changes and the install refuses `key`.
+    fn rebind_if_unrestorable(
+        &self,
+        vault: &Vault,
+        master: &[u8],
+        key: &[u8; 32],
+    ) -> Result<(), KeyError> {
+        let candidate = local_vault_key_verifier(key, &vault.id())?;
+        let db = vault.db_handle();
+        let stored = candidate.clone();
+        if !db.read_blocking(move |conn| agent_records::verifier_differs(conn, &stored))?
+            || self.restorable(master)
+        {
+            return Ok(());
+        }
+        let now_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |elapsed| {
+                i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+            });
+        db.call_blocking(move |conn| agent_records::rebind_verifier(conn, &candidate, now_ms))?;
+        tracing::warn!(
+            scope = "Sync",
+            "the vault key verifier named a key no one can restore: rebound to this key, its sealed \
+             agent records dropped and the record feed read again"
+        );
+        Ok(())
+    }
+
+    /// `mismatchIsRecoverable` (`vault-key-state.ts:171-174`): the account may restore the key
+    /// that bound the vault unless no account is on this device or the account confirms
+    /// `master`, the key this install derived from. A keychain that does not answer, no confirmer
+    /// and every answer but a match count as restorable, so an uncertain read never rebinds.
+    ///
+    /// No credentials after an integrity sign-out is not "no account": that sign-out deleted
+    /// them and kept a master key the account may not confirm, so the phrase can still restore
+    /// the vault's key. Electron treats it as no account and rebinds (`vault-key-state.ts:172`).
+    ///
+    /// The account checks `master` itself, never a second keychain read: Electron's
+    /// `checkLocalKeyAgainstAccount` reads the keychain again (`sync/key-verification.ts:112`) after
+    /// `getOrInitializeLocalVaultKey` read it (`crypto/vault-key-state.ts:85`), so a recovery phrase
+    /// saved between the two reads confirms the new key while the stale one rebinds the vault,
+    /// deleting the agent records that phrase restores.
+    fn restorable(&self, master: &[u8]) -> bool {
+        let credential = |key| {
+            self.store
+                .get(key)
+                .map(|value| value.map(Zeroizing::new).is_some())
+        };
+        match (
+            credential(SecureStoreKey::RefreshToken),
+            credential(SecureStoreKey::DeviceSigningKey),
+        ) {
+            (Ok(false), Ok(false)) => return (self.integrity_signed_out)(),
+            (Ok(_), Ok(_)) => {}
+            _ => return true,
+        }
+        let Some((runtime, confirm)) = crate::session::lock(&self.confirm).clone() else {
+            return true;
+        };
+        let Ok(local) = account_key_verifier(master) else {
+            return true;
+        };
+        // On a thread of its own: `block_on` panics on a thread that runs async tasks, and an
+        // acquire may come from one. The account check reads the keychain and may ask the server.
+        let confirmed = std::thread::scope(|scope| {
+            scope
+                .spawn(|| runtime.block_on(confirm(local)))
+                .join()
+                .unwrap_or(false)
+        });
+        !confirmed
     }
 }
 
