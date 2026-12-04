@@ -121,7 +121,6 @@ export const AllTab = ({ source, showDone, handlers }: AllTabProps): React.JSX.E
           project={project}
           onOpen={handlers.onOpenTask}
           onStatusChange={handlers.onStatusChange}
-          onToggleComplete={handlers.onToggleComplete}
           onPriorityChange={handlers.onPriorityChange}
           showDue={false}
         />

@@ -1,6 +1,9 @@
+import { dirname, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
 import { FALLBACK_LOCALE } from '@memry/i18n/shared'
 import { setActiveLocale } from './active-locale'
+import { runTsInTz } from './test-support/run-in-tz'
 import {
   computeSummary,
   formatSummaryValue,
@@ -61,10 +64,10 @@ describe('summary evaluator', () => {
     expect(computeSummary([1, '2.5', Number.NaN, 'x', 4], { type: 'sum' } as any)).toBe(7.5)
     expect(computeSummary([1, '2', null], { type: 'average' } as any)).toBe(1.5)
     expect(computeSummary(['2026-01-03', '2026-01-01'], { type: 'min' } as any)).toBe(
-      '2026-01-01T00:00:00.000Z'
+      new Date(2026, 0, 1).toISOString()
     )
     expect(computeSummary(['2026-01-03', '2026-01-01'], { type: 'max' } as any)).toBe(
-      '2026-01-03T00:00:00.000Z'
+      new Date(2026, 0, 3).toISOString()
     )
     expect(computeSummary([null, undefined, 'x'], { type: 'min' } as any)).toBeNull()
     expect(computeSummary([null, 5, 2, '1.5x'], { type: 'min' } as any)).toBe(1.5)
@@ -178,5 +181,26 @@ describe('summary evaluator', () => {
       setActiveLocale(FALLBACK_LOCALE)
       vi.useRealTimers()
     }
+  })
+})
+
+// Min/max over a date column read a bare `YYYY-MM-DD` as its local day, so the summary does not
+// show the previous day west of UTC. Runs in a child `node` with a real TZ (see run-in-tz.ts).
+describe('summary of date-only values', () => {
+  const MODULE_URL = pathToFileURL(
+    resolve(dirname(expect.getState().testPath!), 'summary-evaluator.ts')
+  ).href
+
+  it('takes min and max at local midnight of the day in America/Los_Angeles', () => {
+    const result = runTsInTz<unknown[]>(
+      'America/Los_Angeles',
+      `const { computeSummary } = await import(${JSON.stringify(MODULE_URL)})
+       const days = ['2026-10-13', '2026-10-11']
+       process.stdout.write(JSON.stringify([
+         computeSummary(days, { type: 'min' }),
+         computeSummary(days, { type: 'max' })
+       ]))`
+    )
+    expect(result).toEqual(['2026-10-11T07:00:00.000Z', '2026-10-13T07:00:00.000Z'])
   })
 })

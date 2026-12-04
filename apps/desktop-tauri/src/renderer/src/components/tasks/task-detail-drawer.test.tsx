@@ -347,14 +347,14 @@ describe('TaskDetailDrawer — editable properties', () => {
     it('renders InteractiveDueDateBadge with current date', () => {
       renderWithI18n(<TaskDetailDrawer {...defaultProps} />)
 
-      const dueDateBtn = screen.getByRole('button', { name: /due:.*click to change/i })
+      const dueDateBtn = screen.getByRole('button', { name: /^due .*\. change due date$/i })
       expect(dueDateBtn).toBeInTheDocument()
     })
 
     it('renders due date badge even when no due date set', () => {
       renderWithI18n(<TaskDetailDrawer {...defaultProps} task={createTask({ dueDate: null })} />)
 
-      const dueDateBtn = screen.getByRole('button', { name: /due:.*click to change/i })
+      const dueDateBtn = screen.getByRole('button', { name: /^due .*\. change due date$/i })
       expect(dueDateBtn).toBeInTheDocument()
     })
   })

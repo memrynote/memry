@@ -332,7 +332,9 @@ export function VaultSwitcher({ renderTrigger, placement }: VaultSwitcherProps =
                         <span
                           className={cn(
                             'flex items-center gap-0.5 transition-all',
-                            isMissing ? 'opacity-100' : 'opacity-0 group-hover/vault:opacity-100'
+                            isMissing
+                              ? 'opacity-100'
+                              : 'opacity-0 group-hover/vault:opacity-100 focus-within:opacity-100'
                           )}
                         >
                           <span

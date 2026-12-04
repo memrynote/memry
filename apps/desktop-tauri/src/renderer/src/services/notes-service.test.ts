@@ -12,6 +12,7 @@ const commands = vi.hoisted(() => ({
   notesGet: vi.fn(),
   notesGetByPath: vi.fn(),
   notesGetFile: vi.fn(),
+  notesGetCarriedTasks: vi.fn(),
   notesList: vi.fn(),
   notesExists: vi.fn(),
   notesOpenExternal: vi.fn(),
@@ -536,10 +537,28 @@ describe('notes-service', () => {
   })
 
   it('forwards the methods later steps port to window.api.notes', async () => {
-    api.notes.getCarriedTasks = vi.fn().mockResolvedValue({ taskIds: [] })
+    api.notes.getPositions = vi.fn().mockResolvedValue({ success: true, positions: {} })
 
-    await notesService.getCarriedTasks({ noteIds: ['n1'] })
-    expect(api.notes.getCarriedTasks).toHaveBeenCalledWith({ noteIds: ['n1'] })
+    await notesService.getPositions('Work')
+    expect(api.notes.getPositions).toHaveBeenCalledWith('Work')
+  })
+
+  it('asks the command which tasks a delete would leave behind, and rejects as it does', async () => {
+    api.notes.getCarriedTasks = vi.fn()
+    commands.notesGetCarriedTasks.mockResolvedValueOnce({ taskIds: ['t1'] })
+
+    await expect(
+      notesService.getCarriedTasks({ noteIds: ['n1'], folderPaths: ['Archive'] })
+    ).resolves.toEqual({ taskIds: ['t1'] })
+    expect(commands.notesGetCarriedTasks).toHaveBeenCalledWith({
+      noteIds: ['n1'],
+      folderPaths: ['Archive']
+    })
+
+    const unreadable = new Error('could not read the note')
+    commands.notesGetCarriedTasks.mockRejectedValueOnce(unreadable)
+    await expect(notesService.getCarriedTasks({ noteIds: ['n1'] })).rejects.toBe(unreadable)
+    expect(api.notes.getCarriedTasks).not.toHaveBeenCalled()
   })
 
   it("reads and writes folders through their commands, a failure in Electron's shape", async () => {
