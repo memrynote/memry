@@ -14,7 +14,7 @@ import SwiftUI
 extension View {
     func lensPresenter(
         _ request: Binding<LensEntry?>,
-        toast: CaptureToastState,
+        toast: CaptureToastState<CaptureReceipt>,
         openCapture: @escaping () -> Void
     ) -> some View {
         modifier(LensShellPresenter(request: request, toast: toast, openCapture: openCapture))
@@ -37,7 +37,7 @@ final class LensScanSession: Identifiable {
 
 private struct LensShellPresenter: ViewModifier {
     @Binding var request: LensEntry?
-    let toast: CaptureToastState
+    let toast: CaptureToastState<CaptureReceipt>
     let openCapture: () -> Void
 
     @Environment(\.vaultBrowse) private var browse

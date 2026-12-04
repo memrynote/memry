@@ -19,7 +19,7 @@ struct EditorScanSources: ViewModifier {
 
     @State private var lens: LensCaptureSource?
     /// A Lens save that went somewhere other than this page.
-    @State private var receipt: LensReceipt?
+    @State private var toast = CaptureToastState<LensReceipt>()
 
     @Environment(\.journalStore) private var journalStore
     @Environment(\.inboxStore) private var inboxStore
@@ -38,7 +38,7 @@ struct EditorScanSources: ViewModifier {
                 source = nil
                 lens = .documentScan
             }
-            .fullScreenCover(item: $lens) { initial in
+            .fullScreenCover(item: $lens, onDismiss: toast.sheetGone) { initial in
                 LensFlowSheet(
                     request: LensLaunchRequest(
                         initialSource: initial,
@@ -48,20 +48,19 @@ struct EditorScanSources: ViewModifier {
                     pipeline: .live(dependencies),
                     notes: notes
                 ) { saved in
-                    if saved.destination.kind != .currentNote { receipt = saved }
+                    if saved.destination.kind != .currentNote { toast.hold(saved) }
                 }
             }
             .safeAreaInset(edge: .top) {
-                if let receipt {
+                if let receipt = toast.receipt {
                     CaptureToast(receipt: receipt.captureReceipt) { view(receipt) }
                         .padding(.bottom, Tokens.Space.small)
                 }
             }
-            .task(id: receipt) {
-                guard let receipt else { return }
+            .task(id: toast.receipt) {
+                guard let receipt = toast.receipt else { return }
                 UIAccessibility.post(notification: .announcement, argument: receipt.message)
-                try? await Task.sleep(for: .seconds(4))
-                self.receipt = nil
+                await toast.expire { try await Task.sleep(for: $0) }
             }
     }
 
@@ -80,7 +79,7 @@ struct EditorScanSources: ViewModifier {
     }
 
     private func view(_ saved: LensReceipt) {
-        receipt = nil
+        toast.clear()
         switch saved.destination {
         case .currentNote, .existingNote, .newNote:
             open?(NoteRoute(id: saved.targetId))

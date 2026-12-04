@@ -82,7 +82,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     @State private var commandPalette: CommandPaletteRequest?
     /// Quick capture: Home's "+" and ⇧⌘N open the same sheet from here.
     @State private var capturing = false
-    @State private var toast = CaptureToastState()
+    @State private var toast = CaptureToastState<CaptureReceipt>()
     /// A Lens flow to open (#5981), and one Quick Capture asked for, held
     /// until its sheet is gone: one sheet never opens over another.
     @State private var lensRequest: LensEntry?
@@ -194,7 +194,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     kinds: CaptureKind.allCases.filter(\.isShown),
                     capture: capture,
                     draft: capture.homeDraft,
-                    captured: { toast.show($0) },
+                    captured: { toast.hold($0) },
                     scan: { (lensAfterCapture, capturing) = (.quickCapture(kind: $0, today: capture.today), false) }
                 )
             }
@@ -317,8 +317,11 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
 
     private func openCapture() { capturing = true }
 
-    /// Quick Capture is gone: open the scan it asked for (#5981).
-    private func openLensAfterCapture() { (lensRequest, lensAfterCapture) = (lensAfterCapture, nil) }
+    /// Quick Capture is gone: show its toast, or open the scan it asked for (#5981).
+    private func openLensAfterCapture() {
+        toast.sheetGone()
+        (lensRequest, lensAfterCapture) = (lensAfterCapture, nil)
+    }
 
     /// ⌘N, or ⇧⌘T's note to scan text into: the Notes page makes it, as its "+" does.
     private func newNote(scanning: Bool = false) {
@@ -372,26 +375,4 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
 private enum ShellTab: Hashable {
     case page(VaultTab)
     case search
-}
-
-/// A tab that exists in the product and not yet on this phone.
-///
-/// It names the feature, says where it works today, and stops. No date, no
-/// waitlist, no button: `DESIGN.md` rejects promising a mechanism the build
-/// does not have.
-private struct ComingSoonTab: View {
-    let title: String
-    let detail: String
-
-    var body: some View {
-        NavigationStack {
-            ContentUnavailableView {
-                Label(title, systemImage: "hourglass")
-            } description: {
-                Text(detail)
-            }
-            .navigationTitle(title)
-            .background(Tokens.Canvas.background.color)
-        }
-    }
 }
