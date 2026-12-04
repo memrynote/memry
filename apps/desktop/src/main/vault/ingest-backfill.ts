@@ -89,7 +89,9 @@ let idleTimer: NodeJS.Timeout | null = null
 let inFlight: Promise<void> | null = null
 
 export function enqueueIngestBackfill(entry: IngestBackfillEntry): void {
-  queue.set(entry.noteId, entry)
+  // A later add of the same note (a write, a touch) must not drop the put-back.
+  const adoptedNew = entry.adoptedNew || (queue.get(entry.noteId)?.adoptedNew ?? false)
+  queue.set(entry.noteId, { ...entry, adoptedNew })
   scheduleDrain()
 }
 

@@ -211,8 +211,7 @@ export function registerCanvasHandlers(): void {
   ipcMain.handle(
     CanvasChannels.invoke.RESTORE_DELETED,
     createValidatedHandler(CanvasRestoreDeletedSchema, async ({ canvasId, noteId }) => {
-      const restored = restoreNoteCanvas(canvasId, noteId)
-      return restored ? announceCanvasCreated(restored) : null
+      return restoreNoteCanvas(canvasId, noteId)
     })
   )
 

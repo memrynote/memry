@@ -97,7 +97,7 @@ import {
 import { reconcileCanvasFiles } from '../canvas/reconcile'
 import { withCanvasMeta } from '../canvas/scene-file'
 import { scanMarkdownFile } from './file-scan'
-import { clearIngestBackfill, drainIngestBackfill } from './ingest-backfill'
+import { clearIngestBackfill, drainIngestBackfill, enqueueIngestBackfill } from './ingest-backfill'
 import { indexVault } from './indexer'
 import { clearAllPendingDeletes, getPendingDeleteCount } from './rename-tracker'
 import { VaultWatcher } from './watcher'
@@ -336,17 +336,52 @@ describe('vault open replays removals made while the app was closed (#3013)', ()
       .where(and(eq(canvases.ownerNoteId, noteId), isNull(canvases.deletedAt)))
       .all()
 
-  it('undoes the restore when the put-back body cannot be written, and keeps the stash (#6668)', async () => {
+  it('keeps the stash when the put-back body cannot be written, and the block reuses the board (#6668)', async () => {
     const body = '# Gone\n\n![whiteboard](memry://canvas/cv-owned)\n'
     mocks.failNextWrite = true
 
     const noteId = await putBackOwner(body)
 
     expect(fs.readFileSync(abs('notes/gone.md'), 'utf8')).toBe(body)
-    expect(liveOwnedBy(noteId)).toHaveLength(0)
+    const kept = liveOwnedBy(noteId)
+    expect(kept).toHaveLength(1)
     expect(syncCanvasCreate).not.toHaveBeenCalled()
-    // The block's own restore in the renderer still finds the drawing.
-    expect(restoreNoteCanvas('cv-owned', noteId)).toMatchObject({ ownerNoteId: noteId })
+    // The block's own restore in the renderer ends on that board, not a second one.
+    expect(restoreNoteCanvas('cv-owned', noteId)).toMatchObject({
+      id: kept[0].id,
+      ownerNoteId: noteId
+    })
+    expect(liveOwnedBy(noteId)).toHaveLength(1)
+  })
+
+  it('still brings the board back when the put-back note is added again before the backfill runs', async () => {
+    seedNote('note-gone', 'notes/gone.md')
+    seedCanvas('cv-owned', 'canvases/Gone whiteboard.excalidraw')
+    data.db
+      .update(canvases)
+      .set({ ownerNoteId: 'note-gone' })
+      .where(eq(canvases.id, 'cv-owned'))
+      .run()
+    fs.rmSync(abs('notes/gone.md'))
+    await openVault()
+    fs.writeFileSync(abs('notes/gone.md'), '![whiteboard](memry://canvas/cv-owned)\n')
+    const internals = watcher as unknown as { handleFileAdd(p: string): Promise<void> }
+
+    await internals.handleFileAdd(abs('notes/gone.md'))
+    const noteId = idAt('notes/gone.md')!
+    // A second add before the index cache has the row adopts the canonical row,
+    // so it queues the same note as not new.
+    enqueueIngestBackfill({
+      noteId,
+      vaultPath: vault.path,
+      absolutePath: abs('notes/gone.md'),
+      relativePath: 'notes/gone.md',
+      fileBytes: 1,
+      adoptedNew: false
+    })
+    await drainIngestBackfill()
+
+    expect(liveOwnedBy(noteId)).toHaveLength(1)
   })
 
   it('restores only whiteboard blocks outside code', async () => {

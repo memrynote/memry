@@ -31,6 +31,7 @@ vi.mock('@main/database/queries/notes', () => ({
 }))
 vi.mock('./sync-bridge', () => ({ syncCanvasDelete: vi.fn(), syncCanvasCreate: vi.fn(() => true) }))
 vi.mock('../lib/window-broadcast', () => ({ broadcastToAllWindows: vi.fn() }))
+vi.mock('../telemetry/diagnostics', () => ({ trackMainError: vi.fn() }))
 
 import {
   pruneNoteCanvasStash,
@@ -38,7 +39,8 @@ import {
   restoreNoteCanvas,
   restoreNoteCanvasesInBody
 } from './note-owned'
-import { syncCanvasDelete } from './sync-bridge'
+import { syncCanvasCreate, syncCanvasDelete } from './sync-bridge'
+import { trackMainError } from '../telemetry/diagnostics'
 import { ASSET_RELEASE_GRACE_MS } from './assets/asset-store'
 import { createCanvas, deleteCanvas, getCanvas, readCanvasScene } from './store'
 
@@ -55,6 +57,8 @@ describe('note-owned canvases', () => {
     ctx.vaultPath = fs.mkdtempSync(path.join(os.tmpdir(), 'memry-note-canvases-'))
     ctx.liveNotes = new Set(['note-restored'])
     vi.mocked(syncCanvasDelete).mockClear()
+    vi.mocked(syncCanvasCreate).mockClear()
+    vi.mocked(trackMainError).mockClear()
   })
 
   afterEach(() => {
@@ -64,6 +68,19 @@ describe('note-owned canvases', () => {
 
   const board = (title: string, ownerNoteId: string | null) =>
     createCanvas(db(), ctx.vaultPath, 'vault-1', { title, ownerNoteId, scene: SCENE })
+
+  const liveOwnedBy = (noteId: string) =>
+    db()
+      .select()
+      .from(canvases)
+      .where(eq(canvases.ownerNoteId, noteId))
+      .all()
+      .filter((row) => row.deletedAt === null)
+
+  const sceneOf = (id: string) => {
+    const row = db().select().from(canvases).where(eq(canvases.id, id)).get()!
+    return JSON.parse(readCanvasScene(ctx.vaultPath, row.filePath)!)
+  }
 
   it("tombstones and syncs the note's board and its conflict copy, and keeps the others", async () => {
     const own = board('Plan whiteboard', 'note-1')
@@ -116,24 +133,22 @@ describe('note-owned canvases', () => {
     expect(restored!.id).not.toBe(own.id)
     expect(restored!.ownerNoteId).toBe('note-restored')
     expect(restored!.title).toBe('Plan whiteboard')
-    expect(JSON.parse(restored!.scene).elements).toEqual([{ id: 'ink' }])
-    const row = db().select().from(canvases).where(eq(canvases.id, restored!.id)).get()!
-    expect(JSON.parse(readCanvasScene(ctx.vaultPath, row.filePath)!).elements).toEqual([
-      { id: 'ink' }
-    ])
+    expect(sceneOf(restored!.id).elements).toEqual([{ id: 'ink' }])
     expect(
       db().select().from(canvasAssets).where(eq(canvasAssets.canvasId, restored!.id)).all()
     ).toHaveLength(1)
-    // The old id stays deleted, and a second ask finds nothing to bring back.
+    // The old id stays deleted, and a second ask gets the same board, announced once.
     expect(getCanvas(db(), ctx.vaultPath, own.id)).toBeNull()
     expect(fs.readdirSync(stashDir())).toEqual([])
-    expect(restoreNoteCanvas(own.id, 'note-restored')).toBeNull()
+    expect(restoreNoteCanvas(own.id, 'note-restored')?.id).toBe(restored!.id)
+    expect(liveOwnedBy('note-restored')).toHaveLength(1)
+    expect(syncCanvasCreate).toHaveBeenCalledTimes(1)
   })
 
-  it('gives a block asking while the put-back body is written nothing, and the board once', async () => {
+  it('gives a block asking while the put-back body is written the same board', async () => {
     const own = board('Plan whiteboard', 'note-1')
     await removeNoteCanvases('note-1')
-    let asked: unknown = 'not asked'
+    let asked: { id: string } | null = null
 
     const body = await restoreNoteCanvasesInBody(
       'note-restored',
@@ -143,15 +158,112 @@ describe('note-owned canvases', () => {
       }
     )
 
-    expect(asked).toBeNull()
-    const owned = db()
-      .select()
-      .from(canvases)
-      .where(eq(canvases.ownerNoteId, 'note-restored'))
-      .all()
+    const owned = liveOwnedBy('note-restored')
     expect(owned).toHaveLength(1)
+    expect(asked!.id).toBe(owned[0].id)
     expect(body).toBe(`![whiteboard](memry://canvas/${owned[0].id})`)
     expect(fs.readdirSync(stashDir())).toEqual([])
+  })
+
+  it('leaves one board when a put-back write never lands and the block restores after a restart', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    let pointed = ''
+    void restoreNoteCanvasesInBody(
+      'note-restored',
+      `![whiteboard](memry://canvas/${own.id})\n`,
+      (restoredBody) => {
+        pointed = restoredBody
+        return new Promise<void>(() => {})
+      }
+    )
+
+    // The app quits mid-write: every in-memory record of the restore is gone.
+    vi.resetModules()
+    const fresh = await import('./note-owned')
+    const asked = fresh.restoreNoteCanvas(own.id, 'note-restored')
+
+    const owned = liveOwnedBy('note-restored')
+    expect(owned).toHaveLength(1)
+    expect(asked?.id).toBe(owned[0].id)
+    expect(pointed).toBe(`![whiteboard](memry://canvas/${owned[0].id})\n`)
+    expect(sceneOf(owned[0].id).elements).toEqual([{ id: 'ink' }])
+  })
+
+  it('keeps the board live, never a local-only tombstone, when the write fails after a sync clocked it', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    vi.mocked(syncCanvasDelete).mockClear()
+
+    await expect(
+      restoreNoteCanvasesInBody(
+        'note-restored',
+        `![whiteboard](memry://canvas/${own.id})`,
+        async (restoredBody) => {
+          // A full sync seeds the unclocked canvas while the write is awaited.
+          const id = /canvas\/([\w-]+)/.exec(restoredBody)![1]
+          db()
+            .update(canvases)
+            .set({ clock: { 'device-a': 1 } })
+            .where(eq(canvases.id, id))
+            .run()
+          throw new Error('disk full')
+        }
+      )
+    ).rejects.toThrow('disk full')
+
+    const owned = liveOwnedBy('note-restored')
+    expect(owned).toHaveLength(1)
+    expect(owned[0].clock).toEqual({ 'device-a': 1 })
+    expect(syncCanvasDelete).not.toHaveBeenCalled()
+    expect(fs.readdirSync(stashDir())).toEqual([`${own.id}.excalidraw`])
+    // A retry, by main or by the block, ends on that same board.
+    expect(restoreNoteCanvas(own.id, 'note-restored')?.id).toBe(owned[0].id)
+    expect(liveOwnedBy('note-restored')).toHaveLength(1)
+  })
+
+  it('returns and announces the written body when the stash cannot be dropped', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    let written = ''
+
+    try {
+      const body = await restoreNoteCanvasesInBody(
+        'note-restored',
+        `![whiteboard](memry://canvas/${own.id})`,
+        async (restoredBody) => {
+          written = restoredBody
+          fs.chmodSync(stashDir(), 0o555)
+        }
+      )
+      expect(body).toBe(written)
+    } finally {
+      fs.chmodSync(stashDir(), 0o755)
+    }
+
+    const owned = liveOwnedBy('note-restored')
+    expect(written).toBe(`![whiteboard](memry://canvas/${owned[0].id})`)
+    expect(syncCanvasCreate).toHaveBeenCalledWith(owned[0].id, expect.any(String))
+    expect(trackMainError).toHaveBeenCalledWith('canvas', 'put_back_stash', expect.anything())
+  })
+
+  it('restores whole whiteboard lines only, never an inline image of a canvas', async () => {
+    const inline = board('Shot', 'note-1')
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    const inlineLine = `See ![shot](memry://canvas/${inline.id}) inline.`
+
+    const body = await restoreNoteCanvasesInBody(
+      'note-restored',
+      `${inlineLine}\r\n![whiteboard](memry://canvas/${own.id})\r\n`,
+      async () => {}
+    )
+
+    const owned = liveOwnedBy('note-restored')
+    expect(owned).toHaveLength(1)
+    expect(owned[0].title).toBe('Plan whiteboard')
+    expect(body).toBe(`${inlineLine}\r\n![whiteboard](memry://canvas/${owned[0].id})\r\n`)
+    expect(fs.readdirSync(stashDir())).toEqual([`${inline.id}.excalidraw`])
   })
 
   it('restores nothing for a deleted note, a live canvas, or a canvas deleted on its own', async () => {
