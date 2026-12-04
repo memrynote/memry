@@ -955,7 +955,7 @@ describe('settings section coverage', () => {
       'aria-pressed',
       'true'
     )
-    expect(screen.getByLabelText('appearance.v2.colorTheme')).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'appearance.v2.colorTheme' })).toHaveTextContent(
       'appearance.colorTheme.default'
     )
     mocks.generalSettings.settings.theme = 'system'
@@ -975,7 +975,7 @@ describe('settings section coverage', () => {
     mocks.generalSettings.settings.theme = 'white'
     render(<AppearanceSettings />)
 
-    fireEvent.pointerDown(screen.getByLabelText('appearance.v2.colorTheme'), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'appearance.v2.colorTheme' }), {
       button: 0,
       ctrlKey: false
     })
@@ -991,7 +991,9 @@ describe('settings section coverage', () => {
   it('shows the theme accent option only for a community theme', () => {
     mocks.generalSettings.settings.colorTheme = 'dracula'
     render(<AppearanceSettings />)
-    expect(screen.getByLabelText('appearance.v2.colorTheme')).toHaveTextContent('Dracula')
+    expect(screen.getByRole('button', { name: 'appearance.v2.colorTheme' })).toHaveTextContent(
+      'Dracula'
+    )
     expect(screen.getByLabelText('appearance.accent.aria')).toHaveTextContent(
       'appearance.accent.options.theme'
     )
@@ -1000,7 +1002,7 @@ describe('settings section coverage', () => {
   it('saves a background override for the mode on screen and clears it on reset', async () => {
     render(<AppearanceSettings />)
 
-    const input = screen.getByLabelText('appearance.colors.background')
+    const input = screen.getByRole('textbox', { name: 'appearance.colors.background' })
     fireEvent.change(input, { target: { value: '#111111' } })
     fireEvent.blur(input)
     await waitFor(() =>
@@ -1034,7 +1036,7 @@ describe('settings section coverage', () => {
   it('puts the saved colors back when a picker try-out is abandoned', () => {
     render(<AppearanceSettings />)
 
-    const input = screen.getByLabelText('appearance.colors.background')
+    const input = screen.getByRole('textbox', { name: 'appearance.colors.background' })
     fireEvent.change(input, { target: { value: '#101010' } })
     const root = document.documentElement
     expect(root.style.getPropertyValue('--ct-light-bg')).toBe('#101010')
@@ -1048,12 +1050,14 @@ describe('settings section coverage', () => {
   it('writes the advanced options and resets them', async () => {
     render(<AppearanceSettings />)
 
-    fireEvent.click(screen.getByLabelText('appearance.advanced.pointerCursors.label'))
+    fireEvent.click(screen.getByText('appearance.advanced.title'))
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'appearance.advanced.pointerCursors.label' })
+    )
     await waitFor(() =>
       expect(mocks.generalSettings.updateSettings).toHaveBeenCalledWith({ pointerCursors: true })
     )
 
-    fireEvent.click(screen.getByText('appearance.advanced.title'))
     fireEvent.click(screen.getByText('appearance.advanced.reset'))
     await waitFor(() =>
       expect(mocks.generalSettings.updateSettings).toHaveBeenCalledWith({
@@ -1067,7 +1071,7 @@ describe('settings section coverage', () => {
   it('saves a color theme picked from the themes submenu', async () => {
     render(<AppearanceSettings />)
 
-    fireEvent.pointerDown(screen.getByLabelText('appearance.v2.colorTheme'), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'appearance.v2.colorTheme' }), {
       button: 0,
       ctrlKey: false
     })
@@ -1172,7 +1176,7 @@ describe('settings section coverage', () => {
       })
     )
 
-    fireEvent.click(screen.getByLabelText('editor.v2.spellCheck'))
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.spellCheck' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({ spellCheck: true })
     )
@@ -1184,14 +1188,14 @@ describe('settings section coverage', () => {
       })
     )
 
-    fireEvent.click(screen.getByLabelText('editor.v2.convertChecklists'))
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.convertChecklists' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({
         convertChecklistsToTasks: false
       })
     )
 
-    fireEvent.click(screen.getByLabelText('editor.v2.convertAgentChecklists'))
+    fireEvent.click(screen.getByRole('switch', { name: 'editor.v2.convertAgentChecklists' }))
     await waitFor(() =>
       expect(mocks.editorSettings.updateSettings).toHaveBeenCalledWith({
         convertAgentChecklistsToTasks: true
