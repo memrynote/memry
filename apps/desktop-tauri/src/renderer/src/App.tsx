@@ -10,9 +10,11 @@ import {
   useRef
 } from 'react'
 import { useToday } from '@/hooks/use-today'
-import { resolveProjectReorderTarget } from '@/components/sidebar/sidebar-drag-types'
+import {
+  commitProjectReorder,
+  resolveProjectReorderTarget
+} from '@/components/sidebar/sidebar-drag-types'
 import type { DragEndEvent } from '@dnd-kit/core'
-import { arrayMove } from '@dnd-kit/sortable'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
@@ -536,13 +538,11 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
         projectIds: projects.map((p) => p.id)
       })
       if (projectReorder) {
-        setProjects((prev) => {
-          const reorderedProjects = arrayMove(prev, projectReorder.from, projectReorder.to)
-          void tasksService.reorderProjects(
-            reorderedProjects.map((project) => project.id),
-            reorderedProjects.map((_, index) => index)
-          )
-          return reorderedProjects
+        void commitProjectReorder({
+          projects,
+          target: projectReorder,
+          setProjects,
+          persist: tasksService.reorderProjects
         })
         return
       }
