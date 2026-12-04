@@ -10,8 +10,8 @@ import type { ProjectTabKey } from '../use-project-hub'
 export interface HubHandlers {
   onGoToTab: (tab: ProjectTabKey) => void
   onOpenTask: (taskId: string) => void
+  /** A status pick: completing or reopening when it crosses done. */
   onStatusChange: (taskId: string, statusId: string) => void
-  onToggleComplete: (taskId: string) => void
   onPriorityChange: (taskId: string, priority: Priority) => void
   onOpenNote: (noteId: string) => void
   onNoteIconChange: (noteId: string, icon: string | null) => void

@@ -80,6 +80,17 @@ fn reads_a_section_with_its_subsections_or_the_whole_page() {
 }
 
 #[test]
+fn the_bundled_guide_reads_without_frontmatter_or_carriage_returns() {
+    let pages: Vec<(String, String)> = serde_json::from_str(PAGES_JSON).unwrap();
+    for (page, markdown) in &pages {
+        assert!(!markdown.contains('\r'), "{page}");
+    }
+    let page = text("guide/first-run", None);
+    assert!(page.starts_with("# First Run & Vault Setup\n"), "{page:?}");
+    assert!(!page.contains("description:"));
+}
+
+#[test]
 fn answers_that_pdf_annotation_is_not_supported() {
     let hits = search_in(index(), "annotate highlight pdf", 1);
     assert_eq!(hits[0].page, "user-guide/faq");

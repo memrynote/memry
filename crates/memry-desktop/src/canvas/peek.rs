@@ -6,6 +6,7 @@ use memry_core::domain::canvas;
 use memry_core::domain::canvas::file_format::strip_file_meta;
 use rusqlite::Connection;
 
+use super::files;
 use super::service::{CanvasError, CanvasService, CanvasView, Found, summary};
 
 impl CanvasService {
@@ -25,7 +26,9 @@ impl CanvasService {
         };
         let (scene, sha256, unreadable) = match self.locate(conn, id)? {
             Found::File { document, .. } => {
-                (strip_file_meta(&document.text), Some(document.sha256), None)
+                let scene = strip_file_meta(&document.text);
+                let token = files::scene_sha256(&scene);
+                (scene, Some(token), None)
             }
             Found::Outside => (String::new(), None, Some(true)),
             Found::None => (record.scene.clone(), None, None),

@@ -71,7 +71,7 @@ mod takeover;
 
 use editor_window::Window;
 use readwise_server::{Reply, Seen, Server};
-use vault_env::{Env, QUIET, WAIT, env, indexed};
+use vault_env::{Env, QUIET, WAIT, env_named, indexed};
 
 const END_PREFIX: &str = "<!-- readwise:end";
 
@@ -210,9 +210,14 @@ struct Vault {
 /// A vault holding `files`, its notes served by an editor host, and a Readwise library of
 /// `books`.
 fn vault(files: &[(&str, &str)], books: Vec<Value>) -> Vault {
+    vault_named("vault", files, books)
+}
+
+/// [`vault`] in the folder `name`; `app/Sandbox` is the sandbox vault.
+fn vault_named(name: &str, files: &[(&str, &str)], books: Vec<Value>) -> Vault {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let kept = Mutex::new(None);
-    let mut e = env(|store| {
+    let mut e = env_named(name, |store| {
         *kept.lock().unwrap() = Some(store.clone());
         Some(NotesIdentity::new(store))
     });

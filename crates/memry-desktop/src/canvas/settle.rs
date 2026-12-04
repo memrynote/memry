@@ -18,8 +18,11 @@
 //!   scene.
 //! - A document that is not a drawing is left alone on both sides, and records nothing.
 //!
-//! Wherever the document is, the record's folder follows it: the path is the truth for
-//! placement, as in Electron's reconcile.
+//! A document found away from where this device last filed it was moved outside the app, and the
+//! record's folder follows it: the path is the truth for placement, as in Electron's reconcile. A
+//! document still where this device last filed it was not moved here, so a record in another
+//! folder is a remote move the file has not followed yet (a refused rename), and the record keeps
+//! its folder.
 
 use memry_core::domain::canvas::file_format::{strip_file_meta, with_file_meta};
 use memry_core::domain::canvas::folder_paths::canvas_path_key;
@@ -85,8 +88,12 @@ impl CanvasService {
             != Some(record_sha256.as_str());
         let on_disk = canonical_scene(&strip_file_meta(&document.text)).ok();
         let folder = folder_of_canvas_path(&path);
-        let moved =
-            folder.as_deref().map(canvas_path_key) != canvas.folder.as_deref().map(canvas_path_key);
+        let filed_elsewhere = agreed
+            .as_ref()
+            .is_none_or(|row| canvas_path_key(&row.path) != canvas_path_key(&path));
+        let moved = filed_elsewhere
+            && folder.as_deref().map(canvas_path_key)
+                != canvas.folder.as_deref().map(canvas_path_key);
         let refile = moved.then_some(folder.as_deref());
         let agree = |sha256: String, record_sha256: String| FileRow {
             path: path.clone(),

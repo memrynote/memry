@@ -232,28 +232,22 @@ fn readers(data: &Connection, index: &Connection, n: usize) {
     }
     report(
         "task_notes, every pair",
-        fastest(|| rows::task_notes(data, Among::All).expect("read").len()).0,
+        fastest(|| {
+            rows::task_notes(data, "task_id", Among::All)
+                .expect("read")
+                .len()
+        })
+        .0,
     );
-    // The lookup by note each ring ran before the walk read the pairs once (e87c428bd2).
-    let reverse = "SELECT DISTINCT t.id, j.value FROM tasks t, json_each(\
-           CASE WHEN json_valid(t.linked_note_ids) AND json_type(t.linked_note_ids) = 'array' \
-           THEN t.linked_note_ids ELSE '[]' END) j \
-         WHERE t.deleted_at IS NULL AND j.type = 'text' \
-           AND j.value IN (SELECT value FROM json_each(?1))";
-    for size in [8, 1_500] {
-        let list = serde_json::to_string(&notes[..size.min(notes.len())]).expect("ids");
-        let (time, _) = fastest(|| {
-            let mut statement = data.prepare(reverse).expect("prepare");
-            let rows = statement
-                .query_map([&list], |row| row.get::<_, String>(0))
-                .expect("query");
-            rows.count()
-        });
-        report(
-            &format!("per-ring task lookup by {size} notes (removed)"),
-            time,
-        );
-    }
+    report(
+        "task_notes by note",
+        fastest(|| {
+            rows::task_notes(data, "target_id", ids)
+                .expect("read")
+                .len()
+        })
+        .0,
+    );
     let entities = serde_json::to_string(&notes).expect("ids");
     report(
         "canvas touching",

@@ -156,6 +156,8 @@ vi.mock('../src/generated/bindings', () => {
   return {
     commands: {
       appInfo: () => Promise.resolve({}),
+      clipboardWriteSensitive: () => Promise.resolve(null),
+      clipboardClearSensitive: () => Promise.resolve(null),
       inboxBulkFile: (input: unknown) => inbox().bulkFile(input),
       inboxBulkArchive: (input: unknown) => inbox().bulkArchive(input),
       inboxBulkTag: (input: unknown) => inbox().bulkTag(input),
@@ -272,6 +274,7 @@ vi.mock('../src/generated/bindings', () => {
       folderViewSetConfig: (folderPath: string, config: unknown) =>
         viewWrite(folderView().setConfig(folderPath, config)),
       folderViewFolderExists: (folderPath: string) => folderView().folderExists(folderPath),
+      folderViewGetFolderSuggestions: (noteId: string) => folderView().getFolderSuggestions(noteId),
       // `openLink` (lib/external-link-guard.ts); a test spies on it to see what was opened.
       shellOpenLink: (_url: string) => Promise.resolve(null),
       // Quick capture's prefill and window calls (services/quick-capture-service.ts); its tests
@@ -335,6 +338,7 @@ vi.mock('../src/generated/bindings', () => {
         if (!result?.success || !result.note) throw new Error(result?.error ?? '')
         return result.note
       },
+      notesGetCarriedTasks: (input: unknown) => notes().getCarriedTasks(input),
       notesDelete: async (id: string) => {
         const result = (await notes().delete(id)) as
           | { success?: boolean; error?: string }
@@ -882,6 +886,10 @@ const createMockApi = () => ({
   properties: {
     get: vi.fn().mockResolvedValue([]),
     set: vi.fn().mockResolvedValue({ success: true })
+  },
+
+  folderView: {
+    getAvailableProperties: vi.fn().mockResolvedValue({ builtIn: [], properties: [] })
   },
 
   // Tasks API
