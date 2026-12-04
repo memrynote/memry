@@ -93,7 +93,7 @@ interface CalendarShellProps {
   ) => void | Promise<void>
   onPopoverDismiss: () => void
   onPopoverDraftChange: (draft: CalendarEventDraft) => void
-  onPopoverSave: () => void
+  onPopoverSave: () => void | Promise<void>
   onAnchorChange?: (date: string) => void
   onWeekVisibleRangeChange?: (startDate: string) => void
   onQuickSave?: (draft: CalendarEventDraft) => void | Promise<void>

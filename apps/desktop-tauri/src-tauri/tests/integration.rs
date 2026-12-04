@@ -42,6 +42,8 @@ mod build_env;
 mod calendar_google_events;
 #[path = "canvas.rs"]
 mod canvas;
+#[path = "capture_events.rs"]
+mod capture_events;
 #[path = "crash_monitor.rs"]
 mod crash_monitor;
 #[cfg(feature = "e2e")]
@@ -103,6 +105,8 @@ mod journal_calendar;
 mod migration;
 #[path = "ml_embedding_lane.rs"]
 mod ml_embedding_lane;
+#[path = "nav_input.rs"]
+mod nav_input;
 #[path = "note_frontmatter.rs"]
 mod note_frontmatter;
 #[path = "notes_excluded.rs"]
@@ -159,6 +163,10 @@ mod tags;
 mod tags_pin;
 #[path = "tags_rename.rs"]
 mod tags_rename;
+#[path = "task_delete.rs"]
+mod task_delete;
+#[path = "task_header_status.rs"]
+mod task_header_status;
 #[path = "task_push.rs"]
 mod task_push;
 #[path = "task_search.rs"]

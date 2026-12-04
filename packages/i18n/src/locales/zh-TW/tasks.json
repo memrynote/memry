@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "儲存庫根目錄",
-      "noNote": "無筆記"
+      "noNote": "無筆記",
+      "thisWeek": "本週",
+      "later": "稍後",
+      "noDueDate": "沒有到期日",
+      "noProject": "無專案",
+      "yesterday": "昨天",
+      "earlier": "更早",
+      "uncategorized": "未分類"
     },
     "dueDate": {
       "any": "任何到期日",
@@ -291,7 +298,8 @@
         "title": "沒有排定的項目",
         "subtitle": "將任務拖曳至此以重新排程"
       }
-    }
+    },
+    "columnRegion": "{title} 欄，{count, plural, other {# 個任務}}"
   },
   "toasts": {
     "projectUpdated": "專案已更新",
@@ -452,7 +460,10 @@
       "removeDate": "移除日期",
       "clearTime": "清除時間",
       "addTime": "新增時間",
-      "time": "時間"
+      "time": "時間",
+      "today": "今天",
+      "tomorrow": "明天",
+      "nextWeek": "下週"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "刪除 \"",

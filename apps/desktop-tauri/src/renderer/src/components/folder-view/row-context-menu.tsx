@@ -212,14 +212,13 @@ export function RowContextMenu({
             <>
               <ContextMenuItem onClick={handleBulkMoveToFolder}>
                 <FolderInput className="me-2 h-4 w-4" />
-                Move {selectedNoteCount} Notes to Folder...
+                {tPhaseF('tree.actions.moveSelectedItems', { count: selectedNoteCount })}
                 <ContextMenuShortcut>⇧⌘M</ContextMenuShortcut>
               </ContextMenuItem>
               <ContextMenuSeparator />
               <ContextMenuItem variant="destructive" onClick={handleBulkDelete}>
                 <Trash2 className="me-2 h-4 w-4" />
-                {tPhaseF('phaseF.componentsFolderViewRowContextMenu.delete')}
-                {selectedNoteCount} {tPhaseF('phaseF.componentsFolderViewRowContextMenu.notes')}
+                {tPhaseF('tree.actions.deleteSelectedItems', { count: selectedNoteCount })}
               </ContextMenuItem>
             </>
           ) : (
@@ -233,7 +232,7 @@ export function RowContextMenu({
               </ContextMenuItem>
               <ContextMenuItem onClick={handleOpenInNewTab}>
                 <FileText className="me-2 h-4 w-4" />
-                Open in New Tab
+                {tPhaseF('tree.actions.openInNewTab')}
                 <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
               </ContextMenuItem>
 
@@ -279,7 +278,7 @@ export function RowContextMenu({
               {isNote && (
                 <ContextMenuItem onClick={handleMoveToFolder}>
                   <FolderInput className="me-2 h-4 w-4" />
-                  Move to Folder...
+                  {tPhaseF('editor.toolbar.moveToFolder')}
                   <ContextMenuShortcut>⇧⌘M</ContextMenuShortcut>
                 </ContextMenuItem>
               )}

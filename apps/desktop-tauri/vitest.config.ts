@@ -6,10 +6,10 @@ const appRoot = import.meta.dirname
 const workspaceRoot = resolve(appRoot, '../..')
 const pkg = (name: string) => resolve(workspaceRoot, 'packages', name, 'src')
 
-// Port of the `renderer` project of apps/desktop/config/vitest.config.ts. The shared packages'
-// tests stay in apps/desktop's `shared` project.
+// Port of the `shared` and `renderer` projects of apps/desktop/config/vitest.config.ts. `shared`
+// keeps only the packages the Tauri app keeps (#3560 section 5); the CI renderer-tests shards
+// split the files of both projects.
 export default defineConfig({
-  plugins: [react()],
   resolve: {
     alias: {
       '@memry/contracts': pkg('contracts'),
@@ -30,22 +30,50 @@ export default defineConfig({
   test: {
     globals: true,
     passWithNoTests: true,
-    name: 'renderer',
-    root: appRoot,
-    environment: 'jsdom',
-    include: ['src/renderer/**/*.{test,spec}.{ts,tsx}', 'scripts/*.test.ts'],
-    setupFiles: ['tests/setup.ts', 'tests/setup-dom.ts'],
-    // `threads`, as in apps/desktop: tests such as renderer-process-env-tz-is-inert document its
-    // per-worker `process.env`.
-    pool: 'threads',
-    isolate: true,
-    css: true,
-    // `@react-sigma/core` is the one dependency a test drives for real rather than stubbing
-    // (local-graph-panel-sigma-lifecycle.test.tsx needs its genuine recreate rule); inlined,
-    // `vi.mock('sigma')` applies to it.
-    server: { deps: { inline: ['@react-sigma/core'] } },
-    testTimeout: 30000,
-    hookTimeout: 30000,
-    environmentOptions: { jsdom: { resources: 'usable' } }
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'shared',
+          root: appRoot,
+          environment: 'node',
+          include: [
+            '../../packages/contracts/src/**/*.{test,spec}.{ts,tsx}',
+            '../../packages/domain-tasks/src/**/*.{test,spec}.{ts,tsx}',
+            '../../packages/article-extract/src/**/*.{test,spec}.{ts,tsx}',
+            '../../packages/shared/src/**/*.{test,spec}.{ts,tsx}'
+          ],
+          setupFiles: ['tests/setup.ts'],
+          // apps/desktop's root defaults, which its `shared` project inherits.
+          pool: 'threads',
+          isolate: true,
+          testTimeout: 10000,
+          hookTimeout: 10000
+        }
+      },
+      {
+        extends: true,
+        plugins: [react()],
+        test: {
+          name: 'renderer',
+          root: appRoot,
+          environment: 'jsdom',
+          include: ['src/renderer/**/*.{test,spec}.{ts,tsx}', 'scripts/*.test.ts'],
+          setupFiles: ['tests/setup.ts', 'tests/setup-dom.ts'],
+          // `threads`, as in apps/desktop: tests such as renderer-process-env-tz-is-inert document
+          // its per-worker `process.env`.
+          pool: 'threads',
+          isolate: true,
+          css: true,
+          // `@react-sigma/core` is the one dependency a test drives for real rather than stubbing
+          // (local-graph-panel-sigma-lifecycle.test.tsx needs its genuine recreate rule); inlined,
+          // `vi.mock('sigma')` applies to it.
+          server: { deps: { inline: ['@react-sigma/core'] } },
+          testTimeout: 30000,
+          hookTimeout: 30000,
+          environmentOptions: { jsdom: { resources: 'usable' } }
+        }
+      }
+    ]
   }
 })

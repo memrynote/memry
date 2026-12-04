@@ -147,24 +147,24 @@ export class Page {
    * Only a navigation to a new document is supported: a same-document one (`#hash`) fails at the
    * wait limit.
    *
-   * The script only schedules the assignment and returns: on WebView2 (msedgedriver) a script
-   * that starts a new-document navigation itself never answers, since its document goes away
-   * first, and the call fails at the script timeout.
+   * It uses the driver's navigate command, never a script that assigns `location`. The driver
+   * (tauri-plugin-wdio-webdriver) answers execute/sync by polling a result global the script left
+   * on `window`; once the assignment swaps the document, that global is gone and the poll runs to
+   * the script timeout. A slow webview (WebView2 on windows-arm64) lost that race even with the
+   * assignment deferred by `setTimeout`. Navigate, like refresh, is one call that returns as soon
+   * as the assignment ran.
    */
   goto(url: string): Promise<void> {
-    return this.navigate(`goto ${url}`, () =>
-      this.core.browser.execute(
-        'const url = arguments[0]; setTimeout(() => location.assign(url), 0)',
-        url
-      )
+    return this.navigate(`goto ${url}`, async () =>
+      this.core.browser.navigateTo(new URL(url, await this.core.browser.getUrl()).href)
     )
   }
 
   /**
    * Starts a navigation and resolves once the new document has loaded. The driver's refresh and
-   * the script that schedules a `location` assignment return before the new document loads, and a script sent
-   * while the old document unloads gets no answer until the script timeout (as long as a local
-   * test), so the wait probes with a short one.
+   * navigate return before the new document loads, and a script sent while the old document
+   * unloads gets no answer until the script timeout (as long as a local test), so the wait probes
+   * with a short one.
    */
   private async navigate(name: string, start: () => Promise<unknown>): Promise<void> {
     const mark = randomUUID()

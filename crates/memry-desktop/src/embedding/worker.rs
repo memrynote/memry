@@ -6,7 +6,11 @@
 //! (three in a row pause it for ten minutes). The child exits 30 s after its last call, as
 //! Electron's `IDLE_SHUTDOWN_MS`. Each unexpected exit is logged as Electron's `worker_exit_<phase>`
 //! (`apps/desktop/src/main/lib/embeddings.ts:715-755`). The child runs at the lowest process
-//! priority, so ONNX Runtime's intra-op threads yield to the app as well.
+//! priority, so ONNX Runtime's intra-op threads yield to the app as well, and on macOS in
+//! background QoS, which keeps it off the performance cores (`moveToBackground`, embeddings.ts:600).
+//! Its timeouts read its state, so a busy Mac holding it back is not taken for a hang
+//! (`Supervisor::in_background`), and a search query lifts it out of background QoS while it
+//! waits ([`ModelLoader::foreground`]).
 //!
 //! The app owns the files: the worker names memry-ml's pins (the `ModelManifest` op), which the
 //! app checks against its own repo and revision ([`MODEL_REPO`], [`MODEL_REVISION`]) and for shape,
@@ -46,6 +50,7 @@ use super::download::{Abort, ModelSource, PinnedFile};
 use super::service::{AudioOpened, EmbedError, Engine, ImageInput, ModelLoader, ModelProgress};
 use crate::services::file_text::WorkerPaths;
 use crate::session::Session;
+use crate::shell::file_open::is_reserved_device_name;
 use crate::telemetry::events::Metrics;
 use crate::telemetry::main_warning::Level;
 use crate::telemetry::service::Service;
@@ -103,6 +108,7 @@ impl WorkerModel {
             },
             Arc::new(SystemClock),
         )
+        .in_background()
         .observing_exits(exits);
         Arc::new(Self(Arc::new(Shared {
             supervisor,
@@ -199,6 +205,14 @@ impl ModelLoader for WorkerModel {
 
     fn prepare_vision(&self, abort: &Abort) -> Result<(), String> {
         self.0.prepare(ModelGroup::Vision, &self.0.vision, abort)
+    }
+
+    fn worker_pid(&self) -> Option<u32> {
+        self.0.supervisor.pid()
+    }
+
+    fn foreground(&self, on: bool) {
+        self.0.supervisor.foreground(on);
     }
 }
 
@@ -341,24 +355,11 @@ fn plain_path(path: &str) -> bool {
         && path.split('/').all(|part| {
             !part.is_empty()
                 && !part.ends_with('.')
-                && !windows_device(part)
+                && !is_reserved_device_name(part)
                 && part
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
         })
-}
-
-/// `CON`, `aux.json`, `com1.txt`, `LPT0`: Windows opens the device whatever the extension or case.
-fn windows_device(part: &str) -> bool {
-    let stem = part
-        .split('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_uppercase();
-    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ((stem.starts_with("COM") || stem.starts_with("LPT"))
-            && stem.len() == 4
-            && stem.as_bytes()[3].is_ascii_digit())
 }
 
 fn is_lower_hex(text: &str) -> bool {
@@ -452,6 +453,9 @@ mod tests {
             Box::new(|m| m.files[0].path = "lpt9.bin".into()),
             Box::new(|m| m.files[0].path = "COM0".into()),
             Box::new(|m| m.files[0].path = "onnx/lpt0.json".into()),
+            Box::new(|m| m.files[0].path = "CONIN$".into()),
+            Box::new(|m| m.files[0].path = "COM\u{b9}.bin".into()),
+            Box::new(|m| m.files[0].path = "onnx/con .json".into()),
             Box::new(|m| m.files[0].path = "onnx/model.".into()),
         ];
         for (index, case) in cases.iter().enumerate() {

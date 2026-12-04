@@ -42,7 +42,7 @@ export const NOTES = [
 // Neither app reads a frontmatter `id`: the file path is the note's identity, and each app
 // indexes it under its own id. So the bench asks the app's read-only debug query for the id of
 // the note's path.
-const APPS = {
+export const APPS = {
   tauri: {
     script: join(REPO, 'apps/desktop-tauri/scripts/agent-app.mjs'),
     connect: connectWebDriver,
@@ -106,7 +106,7 @@ export function assertNoRunningSandbox(app, statusOutput) {
   }
 }
 
-function agent(app, args, env = {}) {
+export function agent(app, args, env = {}) {
   const command = args[0]
   const run = spawnSync(process.execPath, [APPS[app].script, ...args], {
     env: { ...process.env, ...env },
@@ -120,7 +120,7 @@ function agent(app, args, env = {}) {
 }
 
 /** The app's id of the note at `path`, once the app has indexed it. */
-async function noteId(app, path) {
+export async function noteId(app, path) {
   const deadline = Date.now() + 120_000
   for (;;) {
     // Electron's debug handle answers `undefined` until its vault is open.
@@ -150,6 +150,11 @@ async function connectWebDriver() {
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ script: 120_000 })
   })
+  return webDriverPage(client, session)
+}
+
+/** The page of a WebDriver `session`: `evaluate(fnSource, arg)` as for CDP. */
+export function webDriverPage(client, session) {
   const script = `const done = arguments[arguments.length - 1];
     Promise.resolve((FN)(arguments[0])).then(
       (value) => done({ ok: true, value }),

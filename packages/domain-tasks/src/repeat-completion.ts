@@ -1,6 +1,6 @@
 import type { TasksCommandRepository, TasksDomainEvent } from './commands-types.ts'
 import type { RepeatConfig, Task } from './types.ts'
-import { completeRepeatingTask } from './parsing/recurrence.ts'
+import { completeRepeatingTask, parseRepeatEndDate } from './parsing/recurrence.ts'
 import { addDays, formatDateKey, parseDateKey } from './parsing/dates.ts'
 import type { RepeatConfig as RecurrenceConfig } from './parsing/types.ts'
 
@@ -25,7 +25,7 @@ function toRecurrenceConfig(config: RepeatConfig): RecurrenceConfig {
   return {
     ...config,
     interval: config.interval ?? 1,
-    endDate: config.endDate ? new Date(config.endDate) : null,
+    endDate: parseRepeatEndDate(config.endDate),
     completedCount: config.completedCount ?? 0,
     createdAt: config.createdAt ? new Date(config.createdAt) : new Date()
   }
