@@ -259,6 +259,30 @@ struct NoteCoverBandTests {
         )
     }
 
+    /// A pass's reload whose binding read throws keeps the picture it found;
+    /// a first load shows the cover as missing. A read sets the provisional
+    /// binding only when it is provisional.
+    @Test func aFailedReloadKeepsTheShownPicture() {
+        let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))
+        let held = NoteCoverBinding(attachment: mine, provisional: true)
+        let shown = NoteCoverPicture.image(Self.pixel)
+        #expect(Self.settles(nil, shown: shown, held: held, as: shown, held))
+        #expect(Self.settles(nil, shown: nil, held: nil, as: .missing, nil))
+        let settled = NoteCoverBinding(attachment: mine, provisional: false)
+        let read = NoteCoverRead(picture: .waiting, binding: settled)
+        #expect(Self.settles(read, shown: shown, held: held, as: .waiting, nil))
+        let again = NoteCoverRead(picture: .waiting, binding: held)
+        #expect(Self.settles(again, shown: shown, held: nil, as: .waiting, held))
+    }
+
+    private static func settles(
+        _ read: NoteCoverRead?, shown: NoteCoverPicture?, held: NoteCoverBinding?,
+        as picture: NoteCoverPicture, _ binding: NoteCoverBinding?
+    ) -> Bool {
+        let settled = NoteCoverRead.settle(read, shown: shown, held: held)
+        return settled.0 == picture && settled.1 == binding
+    }
+
     /// The cover's own note answers first, so nothing is provisional.
     @Test func anOwnNoteBindingIsNotProvisional() async throws {
         let mine = BlockAttachment.bound(attachment: cached(id: "mine", localPath: "a/cover.jpg"))

@@ -241,6 +241,23 @@ struct NoteCoverBinding: Equatable, Sendable {
     let provisional: Bool
 }
 
+/// One resolve of an attachment cover: the picture and the binding it drew.
+struct NoteCoverRead: Equatable {
+    let picture: NoteCoverPicture
+    let binding: NoteCoverBinding
+
+    /// The band's picture and provisional binding after `read`, which is
+    /// `nil` when the binding could not be read. A first load shows that as
+    /// missing. A pass's reload keeps `shown` and the binding it `held`, since
+    /// the pass reloads a picture that may be good (#6703).
+    static func settle(
+        _ read: NoteCoverRead?, shown: NoteCoverPicture?, held: NoteCoverBinding?
+    ) -> (NoteCoverPicture, NoteCoverBinding?) {
+        guard let read else { return (shown ?? .missing, held) }
+        return (read.picture, read.binding.provisional ? read.binding : nil)
+    }
+}
+
 /// Turning a picked picture into a cover upload.
 enum NoteCoverUpload {
     /// The formats desktop draws as a cover and every Memry client can show.
