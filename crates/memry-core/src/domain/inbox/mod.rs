@@ -33,6 +33,7 @@ pub mod filing;
 pub mod ingest;
 pub mod jobs;
 pub mod merge;
+pub mod note_folders;
 pub mod panel;
 pub mod queries;
 pub mod review;

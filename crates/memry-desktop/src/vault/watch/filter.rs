@@ -72,7 +72,9 @@ mod tests {
             ".memry/core/data.db",
             "notes/.hidden.md",
             ".git/x.md",
+            "attachments",
             "attachments/a.png",
+            "attachments/n1/a.png",
             "node_modules/p/readme.md",
             "a/node_modules/x.md",
             "vendor/cache/x.md",
@@ -83,11 +85,18 @@ mod tests {
         for rel in [
             "notes/a.md",
             "notes/attachments/b.md",
+            // Matched by name, not prefix (Electron's watcher-windows-paths.test.ts).
+            "attachments-old/a.png",
+            "Projects/attachments",
+            "Projects/attachments/a.png",
             "vendor/other.md",
             "node_modules_not.md",
         ] {
             assert!(!f.ignores(rel), "{rel}");
         }
+        assert!(f.in_attachments("attachments/n1/a.png"));
+        assert!(!f.in_attachments("attachments-old/a.png"));
+        assert!(!f.in_attachments("Projects/attachments/a.png"));
     }
 
     #[test]
