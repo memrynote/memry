@@ -2,6 +2,7 @@ import { useState, useMemo, useCallback } from 'react'
 
 import { Clock, X } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { getActiveLocale } from '@/lib/active-locale'
 import { formatTime } from '@/lib/task-utils'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useWeekStartsOn } from '@/hooks/use-calendar-preferences'
@@ -33,7 +34,7 @@ function getNextMonday(from: Date): Date {
 }
 
 function formatPresetDate(date: Date): string {
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return date.toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
 }
 
 function getDefaultTime(): string {
@@ -70,11 +71,23 @@ export function DatePickerContent({
     tomorrow.setDate(tomorrow.getDate() + 1)
     const nextMon = getNextMonday(today)
     return [
-      { label: 'Today', date: today, dateLabel: formatPresetDate(today) },
-      { label: 'Tomorrow', date: tomorrow, dateLabel: formatPresetDate(tomorrow) },
-      { label: 'Next week', date: nextMon, dateLabel: formatPresetDate(nextMon) }
+      {
+        label: tPhaseF('phaseF.componentsTasksDatePickerContent.today'),
+        date: today,
+        dateLabel: formatPresetDate(today)
+      },
+      {
+        label: tPhaseF('phaseF.componentsTasksDatePickerContent.tomorrow'),
+        date: tomorrow,
+        dateLabel: formatPresetDate(tomorrow)
+      },
+      {
+        label: tPhaseF('phaseF.componentsTasksDatePickerContent.nextWeek'),
+        date: nextMon,
+        dateLabel: formatPresetDate(nextMon)
+      }
     ]
-  }, [today])
+  }, [today, tPhaseF])
 
   const handleCalendarSelect = useCallback(
     (date: Date | undefined) => {

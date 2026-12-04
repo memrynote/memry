@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "יצירת התבנית נכשלה",
-      "saveFailed": "שמירת התבנית נכשלה"
+      "saveFailed": "שמירת התבנית נכשלה",
+      "duplicateFailed": "שכפול התבנית נכשל",
+      "deleteFailed": "מחיקת התבנית נכשלה"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "ביטול",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "שימוש בפתק: \"{title}\""
+      "usingNoteTitle": "שימוש בפתק: \"{title}\"",
+      "functionHelp": "פונקציות נוסחה"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "ניקוי הקיבוץ",

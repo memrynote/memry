@@ -13,6 +13,7 @@ interface TagPillProps {
 }
 
 const TagPill = ({ tag, onRemove, variant = 'selected' }: TagPillProps): React.JSX.Element => {
+  const { t } = useT('notes')
   const handleRemove = (e: React.MouseEvent): void => {
     e.stopPropagation()
     onRemove(tag)
@@ -45,7 +46,7 @@ const TagPill = ({ tag, onRemove, variant = 'selected' }: TagPillProps): React.J
             'hover:bg-primary-foreground/20 rounded-full p-0.5',
             'transition-colors duration-[var(--duration-instant)]'
           )}
-          aria-label={`Remove tag ${tag}`}
+          aria-label={t('tagsRow.removeAria', { tag })}
         >
           <X className="size-3" aria-hidden="true" />
         </button>

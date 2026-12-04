@@ -5,7 +5,9 @@
  * `useNoteFoldersQuery`, `useTagCategories`) mount once per task row, widget or panel, and a
  * subscription inside each made every mount read the list again once its listener went live
  * (#4270), which defeats `METADATA_STALE_TIME`. Here the listeners go live once and invalidate
- * the cache keys, so every mounted reader reads once.
+ * the cache keys, so every mounted reader reads once. The folder list goes through the shared
+ * refresher (`holdQueryRefresher`): a first sync creates thousands of notes, and a walk of every
+ * vault directory per created note kept the app busy long after the notes landed (Electron #5390).
  */
 
 import { useEffect } from 'react'
@@ -20,7 +22,26 @@ import {
 } from '@/services/notes-service'
 import { onTagCategoriesChanged } from '@/services/tags-service'
 import { subscribeToEvents } from '@/services/tauri-event'
-import { notesKeys, rereadQueries } from './use-notes-query'
+import {
+  bySource,
+  holdQueryRefresher,
+  notesKeys,
+  rereadQueries,
+  type RefreshTriggers
+} from './use-notes-query'
+
+// Electron `apps/desktop/src/renderer/src/hooks/use-notes-query.ts:232-238`.
+const folderTriggers: RefreshTriggers = (request) =>
+  subscribeToEvents(
+    [
+      (live) => onNoteCreated(bySource(request), live),
+      (live) => onNoteDeleted(bySource(request), live),
+      (live) => onNoteMoved(() => request(true), live),
+      (live) => onNoteRenamed(() => request(true), live),
+      (live) => onFolderConfigUpdated(() => request(true), live)
+    ],
+    () => request(true)
+  )
 
 export function useNoteMetadataEvents(): void {
   const queryClient = useQueryClient()
@@ -29,7 +50,6 @@ export function useNoteMetadataEvents(): void {
     // A list's first read may still be out when its change lands: `rereadQueries` makes the
     // re-read a new read instead of folding it into the one that began before the change.
     const invalidateTags = () => rereadQueries(queryClient, notesKeys.tags())
-    const invalidateFolders = () => rereadQueries(queryClient, notesKeys.folders())
     // The category rows and the tags' `categoryId` change together: a drag that moves a tag
     // between categories must show without waiting for an unrelated tag event.
     const invalidateCategories = () => {
@@ -45,20 +65,11 @@ export function useNoteMetadataEvents(): void {
       ],
       invalidateCategories
     )
-    const unsubFolders = subscribeToEvents(
-      [
-        (live) => onNoteCreated(invalidateFolders, live),
-        (live) => onNoteDeleted(invalidateFolders, live),
-        (live) => onNoteMoved(invalidateFolders, live),
-        (live) => onNoteRenamed(invalidateFolders, live),
-        (live) => onFolderConfigUpdated(invalidateFolders, live)
-      ],
-      invalidateFolders
-    )
+    const folders = holdQueryRefresher(queryClient, notesKeys.folders(), folderTriggers)
 
     return () => {
       unsubTags()
-      unsubFolders()
+      folders.release()
     }
   }, [queryClient])
 }

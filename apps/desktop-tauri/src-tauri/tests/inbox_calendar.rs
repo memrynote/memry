@@ -1,9 +1,11 @@
-//! The calendar effects of an inbox write (Electron's `syncInboxUpdate` / `syncInboxDelete`,
-//! `inbox/runtime-effects.ts:22-23,29-30`), through the IPC a renderer calls over a real vault:
-//! each write desktop syncs sends one `calendar:changed` for the capture's projection and leaves
-//! its `inbox_snooze` source queued for the Google push; a device-local or refused write sends
-//! none, and the Google runner polling the vault pushes that queue at once. What the push sends
-//! is covered in memry-desktop's `calendar_google_sync.rs`.
+//! The calendar effects of an inbox write (Electron's `syncInboxCreate` / `syncInboxUpdate` /
+//! `syncInboxDelete`, `inbox/runtime-effects.ts:14-15,22-23,29-30`), through the IPC a renderer
+//! calls over a real vault and the job runner's notices: each capture and each write desktop
+//! syncs sends one `calendar:changed` for the capture's projection and leaves its `inbox_snooze`
+//! source queued for the Google push; a device-local or refused write sends none, and the Google
+//! runner polling the vault pushes that queue at once. What the push sends is covered in
+//! memry-desktop's `calendar_google_sync.rs`; which job writes carry the effects in its
+//! `inbox_jobs.rs`.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +16,7 @@ use memry_desktop::calendar_providers::google::auth::{GoogleAuth, GoogleClientCo
 use memry_desktop::calendar_providers::google_accounts::GoogleAccounts;
 use memry_desktop::calendar_providers::google_sync::{GoogleRunner, GoogleSync};
 use memry_desktop::seams::secure_store::GenericSecrets;
+use memry_desktop::services::inbox_jobs::{InboxJobNotice, ItemChanges};
 use memry_tauri::events::CalendarChangedEvent;
 use serde_json::{Value, json};
 use tauri::Manager;
@@ -22,6 +25,7 @@ use tauri_specta::Event;
 use crate::inbox::Fixture;
 use crate::inbox::opened;
 use crate::inbox_batch::{Heard, captures, db, listen, take};
+use crate::inbox_capture_voice::{WAV, capture as capture_voice, with_jobs};
 use crate::inbox_snooze::{come_due, review};
 use crate::sync_account::{EMAIL, GOOGLE_SERVICE, Secrets};
 
@@ -131,6 +135,122 @@ fn each_synced_inbox_write_sends_calendar_changed_once_and_queues_its_google_pus
     });
 }
 
+/// The capture's own `inbox_snooze` push row, if still queued.
+fn queued_for(f: &Fixture, id: &str) -> bool {
+    push_queued(f).iter().any(|(_, source)| source == id)
+}
+
+#[test]
+fn each_capture_sends_calendar_changed_once_and_queues_its_google_push() {
+    let f = opened();
+    let heard = listen(&f, CalendarChangedEvent::NAME);
+    clear_push_queue(&f);
+
+    // `emitCapturedAndSync` -> `syncInboxCreate` (`inbox/domain.ts:224`), for every capture kind.
+    let text = f.capture(json!({ "content": "Pick up the cable before Friday, please" }));
+    let text = text["item"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(take(&heard), [projection(&text)]);
+    let link = f.ok(
+        "inbox_capture_link",
+        json!({ "input": { "url": "https://example.com/blog/post" } }),
+    );
+    let link = link["item"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(take(&heard), [projection(&link)]);
+    let mut both = vec![
+        ("inbox_snooze".to_owned(), text.clone()),
+        ("inbox_snooze".to_owned(), link),
+    ];
+    both.sort();
+    assert_eq!(push_queued(&f), both);
+
+    // A duplicate answered without a write is no capture.
+    let again = f.capture(json!({ "content": "Pick up the cable before Friday, please" }));
+    assert_eq!(again["duplicate"], true, "{again}");
+    assert!(take(&heard).is_empty());
+}
+
+#[test]
+fn a_capture_asks_the_polling_google_runner_to_push() {
+    let f = opened();
+    let runner = polling_google(&f);
+    clear_push_queue(&f);
+
+    let id = f.capture(json!({ "content": "Pick up the cable before Friday, please" }));
+    let id = id["item"]["id"].as_str().unwrap().to_owned();
+    // The runner's next tick is an hour away: only the capture's push request drains its row (a
+    // capture no snooze routes to Google plans `none`, so it leaves the queue unsent).
+    until(|| !queued_for(&f, &id));
+    assert!(runner.stop(Duration::from_secs(5)));
+}
+
+#[test]
+fn a_voice_capture_sends_no_calendar_changed_and_asks_no_google_push() {
+    let f = with_jobs();
+    let heard = listen(&f, CalendarChangedEvent::NAME);
+    let runner = polling_google(&f);
+    clear_push_queue(&f);
+
+    // `captureVoice` (`capture.ts:314-319`) sends `inbox:captured` but never `syncInboxCreate`:
+    // the memo's effects wait for its attachment upload (`attachment-sync.ts:153`).
+    let voice = capture_voice(&f, WAV, json!({ "duration": 3, "format": "wav" })).unwrap();
+    assert_eq!(voice["success"], true, "{voice}");
+    let id = voice["item"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(f.heard().last().unwrap()["item"]["id"], id.as_str());
+    assert!(take(&heard).is_empty());
+    // The core queues the memo's row; with no push request the hourly runner leaves it there.
+    assert!(queued_for(&f, &id));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(runner.is_idle() && queued_for(&f, &id));
+    assert!(runner.stop(Duration::from_secs(5)));
+}
+
+fn updated(id: &str, calendar: bool) -> InboxJobNotice {
+    InboxJobNotice::Updated {
+        item_id: id.to_owned(),
+        changes: ItemChanges::default(),
+        calendar,
+    }
+}
+
+#[test]
+fn a_job_write_with_sync_inbox_update_sends_calendar_changed_and_its_google_push() {
+    let f = opened();
+    let ids = captures(&f, 1);
+    let id = ids[0].as_str();
+    let runner = polling_google(&f);
+    let heard = listen(&f, CalendarChangedEvent::NAME);
+    let app = f.mocked.webview.app_handle().clone();
+    clear_push_queue(&f);
+
+    // The article's enrichment and the job's other notices carry no calendar effects.
+    memry_tauri::shell::inbox_jobs::send(&app, updated(id, false));
+    memry_tauri::shell::inbox_jobs::send(
+        &app,
+        InboxJobNotice::ProcessingError {
+            item_id: id.to_owned(),
+            operation: "metadata",
+            error: "HTTP 500".to_owned(),
+        },
+    );
+    assert!(take(&heard).is_empty());
+
+    // The metadata job's preview or last failure (`jobs.ts:268,309`): its write queued the
+    // capture's push row, and the notice drains it now.
+    let queued = id.to_owned();
+    db(&f, move |conn| {
+        conn.execute(
+            "INSERT INTO calendar_push_queue (source_type, source_id, queued_at)
+             VALUES ('inbox_snooze', ?1, 1)",
+            [queued],
+        )
+        .map(drop)
+    });
+    memry_tauri::shell::inbox_jobs::send(&app, updated(id, true));
+    assert_eq!(take(&heard), [projection(id)]);
+    until(|| !queued_for(&f, id));
+    assert!(runner.stop(Duration::from_secs(5)));
+}
+
 #[test]
 fn a_snooze_that_came_due_sends_calendar_changed_for_its_capture() {
     let f = opened();
@@ -181,7 +301,7 @@ fn device_local_and_refused_inbox_writes_send_no_calendar_change() {
 /// A Google runner polling the fixture's vault, past its first pass, with an account connected
 /// here, the primary calendar as the write target and Google unreachable (each request is
 /// refused at once): the push queue shows what it sent.
-fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
+pub(crate) fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
     let unreachable = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -242,7 +362,7 @@ fn polling_google(f: &Fixture) -> Arc<GoogleRunner> {
     runner
 }
 
-fn until(mut done: impl FnMut() -> bool) {
+pub(crate) fn until(mut done: impl FnMut() -> bool) {
     for _ in 0..400 {
         if done() {
             return;

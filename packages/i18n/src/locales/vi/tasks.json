@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Thư mục gốc của kho",
-      "noNote": "Không có ghi chú"
+      "noNote": "Không có ghi chú",
+      "thisWeek": "Tuần này",
+      "later": "Sau này",
+      "noDueDate": "Không có ngày đến hạn",
+      "noProject": "Không có dự án",
+      "yesterday": "Hôm qua",
+      "earlier": "Trước đó",
+      "uncategorized": "Chưa phân loại"
     },
     "dueDate": {
       "any": "Mọi ngày đến hạn",
@@ -291,7 +298,8 @@
         "title": "Chưa có gì được lên lịch",
         "subtitle": "Kéo công việc vào đây để lên lịch lại"
       }
-    }
+    },
+    "columnRegion": "Cột {title}, {count, plural, other {# công việc}}"
   },
   "toasts": {
     "projectUpdated": "Đã cập nhật dự án",
@@ -452,7 +460,10 @@
       "removeDate": "Gỡ ngày",
       "clearTime": "Xóa giờ",
       "addTime": "Thêm giờ",
-      "time": "Giờ"
+      "time": "Giờ",
+      "today": "Hôm nay",
+      "tomorrow": "Ngày mai",
+      "nextWeek": "Tuần tới"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Xóa \"",
