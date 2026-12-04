@@ -7,11 +7,11 @@ use serde_json::Value;
 use crate::agent::mcp::{ToolClass, catalog};
 
 /// `AgentToolApprovalModeSchema` (`ipc-agent.ts:201`).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolApprovalMode {
     AlwaysAccept,
-    /// Absent means nobody has chosen, and the safe reading of that is to ask.
+    // Absent means nobody has chosen, and the safe reading of that is to ask.
     #[default]
     Ask,
 }

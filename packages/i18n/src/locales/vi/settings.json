@@ -2625,7 +2625,8 @@
         "group": "Quyền",
         "hint": "Áp dụng cho mọi cuộc trò chuyện với tác nhân",
         "access": "Truy cập",
-        "changes": "Thay đổi"
+        "changes": "Thay đổi",
+        "saveFailed": "Thay đổi chưa được lưu. Cài đặt đang hiển thị là cài đặt có hiệu lực."
       },
       "runtimes": {
         "group": "Môi trường chạy tác nhân",

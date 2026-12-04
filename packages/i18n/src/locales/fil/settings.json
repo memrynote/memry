@@ -2625,7 +2625,8 @@
         "group": "Mga pahintulot",
         "hint": "Nalalapat sa bawat usapan sa Agent Chat",
         "access": "Access",
-        "changes": "Mga pagbabago"
+        "changes": "Mga pagbabago",
+        "saveFailed": "Hindi na-save ang pagbabago. Ang ipinapakitang setting ang umiiral."
       },
       "runtimes": {
         "group": "Mga runtime ng agent",

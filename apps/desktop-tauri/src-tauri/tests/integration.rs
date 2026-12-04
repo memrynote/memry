@@ -18,6 +18,8 @@ mod agent_chat;
 mod agent_local_provider;
 #[path = "agent_mcp.rs"]
 mod agent_mcp;
+#[path = "agent_preferences.rs"]
+mod agent_preferences;
 #[path = "agent_preview.rs"]
 mod agent_preview;
 #[path = "agent_tools.rs"]

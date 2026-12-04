@@ -2625,7 +2625,8 @@
         "group": "Permisiuni",
         "hint": "Se aplică tuturor conversațiilor cu agentul",
         "access": "Acces",
-        "changes": "Modificări"
+        "changes": "Modificări",
+        "saveFailed": "Modificarea nu a fost salvată. Setarea afișată este cea în vigoare."
       },
       "runtimes": {
         "group": "Medii de rulare pentru agenți",
