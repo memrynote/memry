@@ -56,6 +56,8 @@ struct NoteCoverSection: View {
     @State private var statusBarHeight: CGFloat = 0
     @State private var underStatusBar = true
     @Environment(\.notesPaneCover) private var paneCover
+    /// This page's claim on its edge in the pane (#6682).
+    @State private var paneOwner = UUID()
 
     private var cover: NoteCoverValue? { NoteCoverValue.of(coverJson) }
 
@@ -80,7 +82,7 @@ struct NoteCoverSection: View {
                 ))
             }
             .toolbarColorScheme(statusBarScheme, for: .navigationBar)
-            .tracksPaneCover(noteId: noteId)
+            .tracksPaneCover(noteId: noteId, owner: paneOwner)
             .overlay(alignment: .bottomLeading) { credit(for: cover) }
             .padding(.horizontal, -bleed)
             .padding(.top, -topBleed)
@@ -116,7 +118,7 @@ struct NoteCoverSection: View {
     /// resizes or crosses the bar, not on every scrolled point; the split
     /// pane's focus accent rides every point of the bottom edge (#6682).
     private func follow(_ band: NoteCoverBandFrame) {
-        paneCover?.place(band.maxY, header: header, for: noteId)
+        paneCover?.place(band.maxY, header: header, for: noteId, owner: paneOwner)
         if band.statusBarHeight != statusBarHeight { statusBarHeight = band.statusBarHeight }
         if band.size != bandSize { bandSize = band.size }
         if band.underStatusBar != underStatusBar { underStatusBar = band.underStatusBar }

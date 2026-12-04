@@ -106,6 +106,28 @@ extension KeyWindowSuites {
             try await stage.expectAccent(in: .main, at: try stage.bandBottom(in: .main))
         }
 
+        /// VERIFY-6817 #1: opening the split clears a stack whose top is the
+        /// covered note. The new root page for that note places its edge, and
+        /// the popped page for the same note disappears after it.
+        @Test(.timeLimit(.minutes(1)))
+        func the_split_opening_over_a_followed_note_keeps_its_edge() async throws {
+            let stage = try await AccentStage(dark: false)
+            defer { stage.close() }
+            stage.router.splitFits = false
+            stage.router.select(NoteRoute(id: stage.covered))
+            stage.router.openToTheSide(NoteRoute(id: stage.other))
+            stage.router.activate(.main)
+            try await stage.waitForPage(in: .main)
+
+            stage.router.follow(NoteRoute(id: stage.pushed), in: .main)
+            try await stage.settle()
+            stage.router.splitFits = true
+            try await stage.waitForPage(in: .main)
+            try await stage.settle()
+
+            try await stage.expectAccent(in: .main, at: try stage.bandBottom(in: .main))
+        }
+
         // MARK: scrolling
 
         @Test(.timeLimit(.minutes(1)), arguments: NotesPaneSlot.allCases)
@@ -145,22 +167,38 @@ extension KeyWindowSuites {
         /// the pane shows keeps its edge whatever the other page reports.
         @Test func a_page_leaving_or_hidden_never_moves_the_shown_notes_edge() {
             let shown = NotesPaneCover.Edge(bottom: 188, header: 76)
+            let (page, other) = (UUID(), UUID())
             // Popped: the pushed page lifts after the note reappears.
             let popped = NotesPaneCover()
-            popped.place(198, header: 76, for: "pushed")
-            popped.place(188, header: 76, for: "note")
-            popped.lift(for: "pushed")
+            popped.place(198, header: 76, for: "pushed", owner: other)
+            popped.place(188, header: 76, for: "note", owner: page)
+            popped.lift(for: "pushed", owner: other)
             #expect(popped.edges["note"] == shown)
             // A leaving page reports once more after the note did.
             let late = NotesPaneCover()
-            late.place(188, header: 76, for: "note")
-            late.place(242, header: 76, for: "leaving")
+            late.place(188, header: 76, for: "note", owner: page)
+            late.place(242, header: 76, for: "leaving", owner: other)
             #expect(late.edges["note"] == shown)
-            late.lift(for: "note")
+            late.lift(for: "note", owner: page)
             #expect(late.edges["note"] == nil)
             // The page pushed over reappears where it was and reports nothing.
-            late.restore(for: "note")
+            late.restore(for: "note", owner: page)
             #expect(late.edges["note"] == shown)
+        }
+
+        /// VERIFY-6817 #1, on the model: two pages on one note, the new one
+        /// placing before the old one lifts.
+        @Test func a_leaving_copy_of_the_note_never_lifts_the_new_pages_edge() {
+            let (root, popped) = (UUID(), UUID())
+            let pane = NotesPaneCover()
+            pane.place(198, header: 76, for: "note", owner: popped)
+            pane.place(188, header: 76, for: "note", owner: root)
+            pane.lift(for: "note", owner: popped)
+            #expect(pane.edges["note"] == NotesPaneCover.Edge(bottom: 188, header: 76))
+            pane.restore(for: "note", owner: popped)
+            #expect(pane.edges["note"] == NotesPaneCover.Edge(bottom: 188, header: 76))
+            pane.lift(for: "note", owner: root)
+            #expect(pane.edges["note"] == nil)
         }
     }
 }
