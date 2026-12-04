@@ -1227,7 +1227,8 @@
       "cancel": "Zrušit",
       "namePlaceholder": "dny_do_terminu",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Použitá poznámka: „{title}“"
+      "usingNoteTitle": "Použitá poznámka: „{title}“",
+      "functionHelp": "Funkce vzorců"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Zrušit seskupení",
