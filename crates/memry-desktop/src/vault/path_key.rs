@@ -7,10 +7,14 @@
 //! overwrites another note. The vault tier therefore asks [`PathIndex::check`] before every
 //! `upsert_stat` and `rename_path`, on every platform: a vault is copied between volumes.
 //!
-//! The key is NFC, then lowercase. That is the common denominator of APFS (normalization
-//! insensitive, case insensitive by default) and NTFS (case insensitive by the upcase
-//! table); it can call two files on a case-sensitive Linux volume a collision, and then the
-//! second is refused instead of risking an overwrite elsewhere.
+//! The key is NFC, then uppercase, then lowercase, as Electron's `foldNotePath`
+//! (packages/storage-data/src/note-metadata-repository.ts:47-49). Lowercase alone misses the
+//! folds the disks make: NTFS upcases `ı` to `I` and `ς` to `Σ`, so `Işık.md` and `ışık.md`
+//! are one file there, and APFS folds `ß` to `ss` and `ﬁ` to `fi`. Uppercasing first gives
+//! each of those one key. That covers APFS (normalization insensitive, case insensitive by
+//! default) and NTFS (case insensitive by the upcase table); it can call two files on a
+//! case-sensitive Linux volume a collision, and then the second is refused instead of risking
+//! an overwrite elsewhere.
 
 use std::collections::HashMap;
 
@@ -20,7 +24,7 @@ use unicode_normalization::UnicodeNormalization;
 
 /// The comparison key of a vault-relative path.
 pub fn folded_key(path: &str) -> String {
-    path.nfc().collect::<String>().to_lowercase()
+    path.nfc().collect::<String>().to_uppercase().to_lowercase()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -155,5 +159,30 @@ impl PathIndex {
 
     pub fn is_empty(&self) -> bool {
         self.by_note.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::folded_key;
+
+    /// Expected keys come from Electron's fold:
+    /// `node -e 'f=s=>s.normalize("NFC").toUpperCase().toLowerCase()'`.
+    #[test]
+    fn the_key_folds_as_electrons_fold_note_path() {
+        for (spellings, key) in [
+            (&["Straße.md", "STRASSE.md", "strasse.md"][..], "strasse.md"),
+            (&["\u{fb01}le.md", "file.md", "FILE.md"], "file.md"),
+            (&["ılık.md", "ILIK.md", "ilik.md"], "ilik.md"),
+            (&["Işık.md", "ışık.md", "IŞIK.md"], "i\u{15f}ik.md"),
+            (&["λόγος.md", "λόγοσ.md", "ΛΌΓΟΣ.md"], "λόγοσ.md"),
+            (&["λόγος/a.md", "λόγοσ/a.md", "ΛΌΓΟΣ/a.md"], "λόγος/a.md"),
+            (&["\u{130}.md"], "i\u{307}.md"),
+            (&["Cafe\u{301}.md", "CAF\u{c9}.md"], "caf\u{e9}.md"),
+        ] {
+            for spelling in spellings {
+                assert_eq!(folded_key(spelling), key, "{spelling}");
+            }
+        }
     }
 }

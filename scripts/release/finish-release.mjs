@@ -388,9 +388,9 @@ export function uploadVerifiedAssets({ assetDir, gh, releaseId, repo }) {
 /**
  * Publishes the draft once its assets equal the verified files. The rename to the release tag goes
  * in the same call as `draft=false`, so a refused publish leaves the draft as release-drafter made
- * it and a rerun finishes it.
+ * it and a rerun finishes it. A canary is published as a prerelease that never becomes latest.
  */
-export function publishVerifiedRelease({ assetDir, gh, metadata, repo }) {
+export function publishVerifiedRelease({ assetDir, canary = false, gh, metadata, repo }) {
   const problems = draftProblems({ assetDir, gh, releaseId: metadata.releaseId, repo })
   if (problems.length > 0) {
     throw new Error(
@@ -412,9 +412,9 @@ export function publishVerifiedRelease({ assetDir, gh, metadata, repo }) {
     '-F',
     'draft=false',
     '-F',
-    'prerelease=false',
+    `prerelease=${canary}`,
     '-f',
-    'make_latest=true'
+    `make_latest=${!canary}`
   ])
 }
 

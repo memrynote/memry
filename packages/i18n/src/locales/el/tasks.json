@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Ρίζα θησαυροφυλακίου",
-      "noNote": "Χωρίς σημείωση"
+      "noNote": "Χωρίς σημείωση",
+      "thisWeek": "Αυτήν την εβδομάδα",
+      "later": "Αργότερα",
+      "noDueDate": "Χωρίς ημερομηνία λήξης",
+      "noProject": "Κανένα έργο",
+      "yesterday": "Χθες",
+      "earlier": "Παλαιότερα",
+      "uncategorized": "Χωρίς κατηγορία"
     },
     "dueDate": {
       "any": "Οποιαδήποτε ημερομηνία λήξης",
@@ -291,7 +298,8 @@
         "title": "Τίποτα προγραμματισμένο",
         "subtitle": "Σύρετε εργασίες εδώ για επαναπρογραμματισμό"
       }
-    }
+    },
+    "columnRegion": "Στήλη {title}, {count, plural, one {# εργασία} other {# εργασίες}}"
   },
   "toasts": {
     "projectUpdated": "Το έργο ενημερώθηκε",
@@ -452,7 +460,10 @@
       "removeDate": "Αφαίρεση ημερομηνίας",
       "clearTime": "Εκκαθάριση ώρας",
       "addTime": "Προσθήκη ώρας",
-      "time": "Ώρα"
+      "time": "Ώρα",
+      "today": "Σήμερα",
+      "tomorrow": "Αύριο",
+      "nextWeek": "Την επόμενη εβδομάδα"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Διαγραφή \"",

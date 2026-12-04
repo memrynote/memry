@@ -5,6 +5,7 @@
 
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use memry_tauri::events::{InboxArchivedEvent, InboxSnoozedEvent, InboxUpdatedEvent};
 use serde_json::{Value, json};
@@ -220,6 +221,83 @@ fn bulk_snooze_refuses_as_desktop_does_and_writes_nothing() {
     assert!(take(&snoozed).is_empty());
 }
 
+/// The instant is stored in UTC to the millisecond; `inbox:snoozed` carries it as sent.
+#[test]
+fn bulk_snooze_stores_the_instant_in_utc_and_announces_it_as_sent() {
+    let f = opened();
+    let snoozed = listen(&f, InboxSnoozedEvent::NAME);
+    let ids = captures(&f, 1);
+    let sent = "2999-01-01T03:00:00.5+03:00";
+
+    let answer = f.ok(
+        "inbox_bulk_snooze",
+        json!({ "input": { "itemIds": [ids[0]], "snoozeUntil": sent } }),
+    );
+    assert_eq!(
+        answer,
+        json!({ "success": true, "processedCount": 1, "errors": [] })
+    );
+    assert_eq!(
+        take(&snoozed),
+        [json!({ "id": ids[0], "snoozeUntil": sent })]
+    );
+    assert_eq!(get(&f, &ids[0])["snoozedUntil"], "2999-01-01T00:00:00.500Z");
+}
+
+/// With no vault open, desktop's snooze and archive loops catch `requireDatabase`'s throw per
+/// item, after the input checks; bulk tag calls it outside its catch, so that call rejects.
+#[test]
+fn with_no_vault_bulk_snooze_and_archive_refuse_each_id_and_bulk_tag_rejects() {
+    let f = opened();
+    f.mocked.session().close();
+    let no_vault = "No vault is open. Please open a vault first.";
+    let each = json!({
+        "success": false,
+        "processedCount": 0,
+        "errors": [
+            { "itemId": "a", "error": no_vault },
+            { "itemId": "b", "error": no_vault },
+        ],
+    });
+
+    assert_eq!(
+        f.ok(
+            "inbox_bulk_snooze",
+            json!({ "input": { "itemIds": ["a", "b"], "snoozeUntil": "next week" } })
+        ),
+        each
+    );
+    assert_eq!(
+        f.ok(
+            "inbox_bulk_archive",
+            json!({ "input": { "itemIds": ["a", "b"] } })
+        ),
+        each
+    );
+    assert_eq!(
+        f.ok(
+            "inbox_bulk_snooze",
+            json!({ "input": { "itemIds": ["a"] } })
+        ),
+        json!({
+            "success": false,
+            "processedCount": 0,
+            "errors": [{ "itemId": "", "error": "snoozeUntil is required" }],
+        })
+    );
+    assert!(
+        f.invoke("inbox_bulk_archive", json!({ "input": { "itemIds": [] } }))
+            .is_err()
+    );
+    assert!(
+        f.invoke(
+            "inbox_bulk_tag",
+            json!({ "input": { "itemIds": ["a"], "tags": ["x"] } })
+        )
+        .is_err()
+    );
+}
+
 fn tags_of(f: &Fixture, id: &str) -> Vec<String> {
     let mut tags: Vec<String> = serde_json::from_value(get(f, id)["tags"].clone()).unwrap();
     tags.sort();
@@ -227,7 +305,7 @@ fn tags_of(f: &Fixture, id: &str) -> Vec<String> {
 }
 
 #[test]
-fn bulk_tag_adds_each_tag_once_and_announces_every_id() {
+fn bulk_tag_adds_each_tag_once_and_announces_only_written_items() {
     let f = opened();
     let updated = listen(&f, InboxUpdatedEvent::NAME);
     let ids = captures(&f, 2);
@@ -252,10 +330,11 @@ fn bulk_tag_adds_each_tag_once_and_announces_every_id() {
     assert_eq!(tags_of(&f, &ids[1]), ["idea", "research"]);
     // Tags are device-local: nothing to push.
     assert_eq!(queued(&f, &ids[0]), 0);
+    // The refused id is not announced: Electron's `batch.ts` announces it with tags never written.
     let tags = json!(["research", " idea ", "  "]);
     assert_eq!(
         take(&updated),
-        [ids[0].as_str(), "missing", ids[1].as_str()]
+        [ids[0].as_str(), ids[1].as_str()]
             .map(|id| json!({ "id": id, "changes": { "tags": tags } }))
     );
 }
@@ -268,6 +347,22 @@ fn bulk_writes_request_a_push() {
     wait_until("the start pass never ran", || {
         passes.load(Ordering::SeqCst) >= 1
     });
+    // Tags are device-local: a bulk tag asks for no push. A requested push runs at once, as the
+    // snooze and archive below show, so one would have run within the second.
+    let before = passes.load(Ordering::SeqCst);
+    assert_eq!(
+        f.ok(
+            "inbox_bulk_tag",
+            json!({ "input": { "itemIds": [ids[0]], "tags": ["x"] } })
+        )["success"],
+        true
+    );
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(
+        passes.load(Ordering::SeqCst),
+        before,
+        "bulk tag requested a push"
+    );
     for (cmd, input) in [
         (
             "inbox_bulk_snooze",

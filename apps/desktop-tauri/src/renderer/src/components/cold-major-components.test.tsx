@@ -436,14 +436,8 @@ vi.mock('@/components/ui/primary-action-button', () => ({
 }))
 
 vi.mock('@/components/tasks/drag-drop', () => ({
-  SortableTaskRow: ({ task: rowTask, onToggleComplete, onClick }: any) => (
-    <button
-      type="button"
-      onClick={() => {
-        onToggleComplete(rowTask.id)
-        onClick?.(rowTask.id)
-      }}
-    >
+  SortableTaskRow: ({ task: rowTask, onClick }: any) => (
+    <button type="button" onClick={() => onClick?.(rowTask.id)}>
       sortable {rowTask.title}
     </button>
   )
@@ -476,14 +470,8 @@ vi.mock('@/components/tasks/expand-chevron', () => ({
 }))
 
 vi.mock('@/components/tasks/inline-status-popover', () => ({
-  InlineStatusPopover: ({ onStatusChange, onToggleComplete }: any) => (
-    <button
-      type="button"
-      onClick={() => {
-        onStatusChange('done')
-        onToggleComplete()
-      }}
-    >
+  InlineStatusPopover: ({ onStatusChange }: any) => (
+    <button type="button" onClick={() => onStatusChange('done')}>
       status
     </button>
   )
@@ -914,7 +902,7 @@ describe('cold major renderer components', () => {
       />
     )
     fireEvent.click(screen.getByText('sortable Done task'))
-    expect(callbacks.toggle).toHaveBeenCalledWith('done-task')
+    expect(callbacks.click).toHaveBeenCalledWith('done-task')
 
     rerender(
       <ParentTaskRow

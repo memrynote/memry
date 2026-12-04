@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { VaultLockState } from '@memry/contracts/vault-locks-api'
 import {
   isNoteLockedIn,
@@ -13,8 +13,9 @@ import {
 
 // The store starts once per renderer: the first subscriber loads the state and
 // wires `VaultLocksChangedEvent`. These tests share that one start, in order.
-const { broadcasts, list, set } = vi.hoisted(() => ({
+const { broadcasts, pulled, list, set } = vi.hoisted(() => ({
   broadcasts: [] as Array<(received: { payload: unknown }) => void>,
+  pulled: [] as Array<(received: { payload: unknown }) => void>,
   list: vi.fn(),
   set: vi.fn()
 }))
@@ -26,10 +27,27 @@ vi.mock('../../../generated/bindings', () => ({
         broadcasts.push(handler)
         return () => {}
       }
+    },
+    syncItemSyncedEvent: {
+      listen: async (handler: (received: { payload: unknown }) => void) => {
+        pulled.push(handler)
+        return () => {}
+      }
     }
   }
 }))
 list.mockResolvedValue({ notes: ['note-own'], folders: ['Archive'] })
+
+async function pull(types: string[]): Promise<void> {
+  const items = types.map((type, i) => ({ itemId: `item-${i}`, type, itemOperation: 'update' }))
+  await act(async () => {
+    for (const handler of pulled) handler({ payload: { operation: 'pull', items } })
+    // Past the sync service's coalescing window.
+    await vi.advanceTimersByTimeAsync(150)
+  })
+}
+
+afterEach(() => vi.useRealTimers())
 
 function broadcast(state: VaultLockState): void {
   act(() => {
@@ -151,5 +169,28 @@ describe('vault-locks-store (#2606)', () => {
     expect(lockedFolderFor('Work/Plans-old/q1.md', locks)).toBeNull()
     expect(isNoteLockedIn(locks, new Set(['n1']), 'n1', null)).toBe(true)
     expect(isNoteLockedIn(locks, new Set(), 'n2', undefined)).toBe(false)
+  })
+
+  it('reads the locks again when a pulled page holds a lock from another device', async () => {
+    vi.useFakeTimers()
+    const state = renderHook(() => useVaultLockState())
+    const locked = renderHook(() => useIsNoteLocked('note-peer', 'Shared/peer.md'))
+    list.mockClear()
+    list.mockResolvedValueOnce({ notes: ['note-peer'], folders: [] })
+
+    await pull(['note', 'vault_lock'])
+
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(state.result.current).toEqual({ notes: ['note-peer'], folders: [] })
+    expect(locked.result.current).toBe(true)
+  })
+
+  it('a pulled page with no lock in it does not read the locks again', async () => {
+    vi.useFakeTimers()
+    list.mockClear()
+
+    await pull(['note', 'task'])
+
+    expect(list).not.toHaveBeenCalled()
   })
 })

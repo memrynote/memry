@@ -17,9 +17,11 @@ import {
   events,
   type HomePageView,
   type SetCoverOutcome,
+  type SyncItemOperation,
   type WidgetInput
 } from '../../../generated/bindings'
 import { invokeBinary } from '../lib/ipc-binary'
+import { withSyncedRecords } from './sync-service'
 import { subscribeToEvent } from './tauri-event'
 
 interface HomePageCreateInput {
@@ -93,15 +95,35 @@ export const homePagesService = {
   }
 }
 
+/**
+ * A local command's event, or a board sync pulled with this operation (Electron's
+ * `home-page-handler.ts` sent the same three events when it applied a pulled board).
+ */
+function onHomePage(
+  event: Parameters<typeof subscribeToEvent<{ id: string }>>[0],
+  operation: SyncItemOperation,
+  callback: (event: { id: string }) => void
+): () => void {
+  return withSyncedRecords(
+    (live) => subscribeToEvent(event, callback, live),
+    ['home_page'],
+    (items) => {
+      for (const item of items) {
+        if (item.itemOperation === operation) callback({ id: item.itemId })
+      }
+    }
+  )
+}
+
 // Event listeners: each carries the board's id; the board list refetches.
 export function onHomePageCreated(callback: (event: { id: string }) => void): () => void {
-  return subscribeToEvent(events.homePageCreatedEvent, callback)
+  return onHomePage(events.homePageCreatedEvent, 'create', callback)
 }
 
 export function onHomePageUpdated(callback: (event: { id: string }) => void): () => void {
-  return subscribeToEvent(events.homePageUpdatedEvent, callback)
+  return onHomePage(events.homePageUpdatedEvent, 'update', callback)
 }
 
 export function onHomePageDeleted(callback: (event: { id: string }) => void): () => void {
-  return subscribeToEvent(events.homePageDeletedEvent, callback)
+  return onHomePage(events.homePageDeletedEvent, 'delete', callback)
 }

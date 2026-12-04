@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TagInput } from './tag-input'
 
 vi.mock('@memry/i18n/renderer', () => ({
-  useT: () => ({ t: (key: string) => key })
+  useT: () => ({
+    t: (key: string, params?: Record<string, string>) =>
+      params ? `${key}:${Object.values(params).join(',')}` : key
+  })
 }))
 
 describe('TagInput', () => {
@@ -43,7 +46,7 @@ describe('TagInput', () => {
     const selected = screen.getByRole('list', {
       name: 'phaseF.componentsFilingTagInput.selectedTags'
     })
-    fireEvent.click(within(selected).getByRole('button', { name: 'Remove tag work' }))
+    fireEvent.click(within(selected).getByRole('button', { name: 'tagsRow.removeAria:work' }))
     expect(onTagsChange).toHaveBeenCalledWith(['home'])
 
     fireEvent.keyDown(screen.getByLabelText('phaseF.componentsFilingTagInput.addTags2'), {

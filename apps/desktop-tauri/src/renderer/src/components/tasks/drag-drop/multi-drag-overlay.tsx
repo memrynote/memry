@@ -106,7 +106,6 @@ const ListGhostRow = ({
         projects={projects}
         isCompleted={isCompletedTask(task, projects)}
         showProjectBadge={Boolean(showProjectBadge)}
-        onToggleComplete={noop}
         renderMode="overlay"
         dataTestId={testId}
         overlayWidth={width}

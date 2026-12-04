@@ -35,6 +35,7 @@ import {
   onBookmarkDeleted,
   onBookmarksReordered
 } from '@/services/bookmarks-service'
+import { onSyncedRecords } from '@/services/sync-service'
 
 // ============================================================================
 // Hook
@@ -351,10 +352,9 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
       void refresh()
     })
 
-    // Only sync emits UPDATED: an inbound merge changed an existing row's
-    // position (a reorder done on another device). Refresh to pick up the order.
-    // Inbound sync events are not ported yet, so this stays on the shim.
-    const unsubUpdated = window.api.onBookmarkUpdated?.(() => {
+    // A bookmark created, reordered or deleted on another device arrives as a
+    // pulled record; refresh to pick up the list and its order.
+    const unsubSynced = onSyncedRecords(['bookmark'], () => {
       void refresh()
     })
 
@@ -370,7 +370,7 @@ export function useBookmarks(options: UseBookmarksOptions = {}): UseBookmarksRet
 
     return () => {
       unsubCreated()
-      unsubUpdated?.()
+      unsubSynced()
       unsubDeleted()
       unsubReordered()
     }
