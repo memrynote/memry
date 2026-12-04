@@ -57,31 +57,37 @@ impl<W: Write> Dedupe<W> {
         );
         self.inner.write_all(line.as_bytes())
     }
+
+    /// A failed count does not cost `buf`: on a failing log disk that line may
+    /// be the one that explains the failure. Returns the first error.
+    fn close_run_and_write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let closed = self.close_run();
+        let written = self.inner.write_all(buf).map(|()| buf.len());
+        closed.and(written)
+    }
 }
 
 impl<W: Write> Write for Dedupe<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         let Ok(text) = std::str::from_utf8(buf) else {
-            self.close_run()?;
-            return self.inner.write(buf);
+            return self.close_run_and_write(buf);
         };
         let Some((_, rest)) = split(text) else {
-            self.close_run()?;
-            return self.inner.write(buf);
+            return self.close_run_and_write(buf);
         };
         if let Some(run) = self.run.as_mut().filter(|run| run.key == rest) {
             run.repeats += 1;
             run.last = text.to_owned();
             return Ok(buf.len());
         }
-        self.close_run()?;
-        self.run = Some(Run {
+        let run = Run {
             key: rest.to_owned(),
             repeats: 0,
             last: text.to_owned(),
-        });
-        self.inner.write_all(buf)?;
-        Ok(buf.len())
+        };
+        let written = self.close_run_and_write(buf);
+        self.run = Some(run);
+        written
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -140,6 +146,69 @@ mod tests {
         assert!(out.ends_with(
             "[info] [Sync] Previous line repeated 1 more times, the last at this time\n"
         ));
+    }
+
+    /// Fails the write with index `fail_at`; every other write succeeds.
+    struct FailOnce {
+        out: Vec<u8>,
+        writes: usize,
+        fail_at: usize,
+    }
+
+    impl Write for FailOnce {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.writes += 1;
+            if self.writes - 1 == self.fail_at {
+                return Err(io::Error::other("disk full"));
+            }
+            self.out.extend_from_slice(buf);
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_failed_count_still_writes_the_next_line_and_reports_the_error() {
+        let mut inner = FailOnce {
+            out: Vec::new(),
+            writes: 0,
+            fail_at: 1,
+        };
+        let unsplittable = b"\xff not a formatted line\n";
+        {
+            let mut dedupe = Dedupe::new(&mut inner);
+            dedupe
+                .write_all(line(1, "warn", "a").as_bytes())
+                .expect("a");
+            dedupe
+                .write_all(line(2, "warn", "a").as_bytes())
+                .expect("repeat");
+            let error = dedupe
+                .write_all(line(3, "error", "b").as_bytes())
+                .expect_err("the failed count is reported");
+            assert_eq!(error.to_string(), "disk full");
+            dedupe
+                .write_all(line(4, "error", "b").as_bytes())
+                .expect("repeat");
+            dedupe.inner.fail_at = 3;
+            let error = dedupe
+                .write_all(unsplittable)
+                .expect_err("the failed count is reported");
+            assert_eq!(error.to_string(), "disk full");
+        }
+        let out = String::from_utf8_lossy(&inner.out);
+        assert_eq!(
+            out,
+            format!(
+                "{}{}{}",
+                line(1, "warn", "a"),
+                line(3, "error", "b"),
+                String::from_utf8_lossy(unsplittable)
+            )
+        );
     }
 
     #[test]
