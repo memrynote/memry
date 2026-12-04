@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Şablon oluşturulamadı",
-      "saveFailed": "Şablon kaydedilemedi"
+      "saveFailed": "Şablon kaydedilemedi",
+      "duplicateFailed": "Şablon çoğaltılamadı",
+      "deleteFailed": "Şablon silinemedi"
     }
   },
   "reminders": {

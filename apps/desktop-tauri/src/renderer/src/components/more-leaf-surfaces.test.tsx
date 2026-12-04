@@ -446,7 +446,7 @@ describe('more leaf renderer surfaces', () => {
     fireEvent.click(screen.getByText('select today'))
     fireEvent.click(screen.getByText('select tomorrow'))
     fireEvent.click(screen.getByText('select custom'))
-    fireEvent.click(screen.getByRole('button', { name: '' }))
+    fireEvent.click(screen.getByRole('button', { name: 'back' }))
 
     expect(onClearDueDate).toHaveBeenCalledTimes(1)
     expect(onSelectDueDate).toHaveBeenCalledWith('today')

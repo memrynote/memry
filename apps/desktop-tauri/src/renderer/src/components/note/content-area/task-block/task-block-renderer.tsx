@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { useTaskBlockData } from './use-task-block-data'
 import { useTaskPrefetch } from './task-prefetch-context'
 import { serviceTaskToDisplayTask } from './task-block-utils'
+import { deleteTaskRow, writeTaskTitle } from './task-block-writes'
 import { hasPendingQuickAddSyntax, parseQuickAddEdit } from './quick-add-edit'
 import { useTitleNotePicker } from './title-note-picker'
 import { TaskBlockProperties, missingTaskProperties } from './properties/task-block-properties'
@@ -261,7 +262,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
           task.title !== editTitle.trim() &&
           !hasPendingQuickAddSyntax(editTitle, task.title)
         ) {
-          void tasksService.update({ id: taskId, title: editTitle.trim() })
+          void writeTaskTitle(taskId, editTitle.trim())
           queueMicrotask(() => {
             if (cancelled) return
             editor.updateBlock(block, {
@@ -373,7 +374,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
       editor.updateBlock(block, { props: { title: newTitle.trim() } })
       if (taskId) {
         try {
-          await tasksService.update({ id: taskId, title: newTitle.trim() })
+          await writeTaskTitle(taskId, newTitle.trim())
         } finally {
           syncingRef.current = false
         }
@@ -496,7 +497,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
         if (titleSaveTimeoutRef.current) clearTimeout(titleSaveTimeoutRef.current)
         if (edit) void applyUpdates(edit.changes)
         if (trimmedTitle && taskId && task && task.title !== trimmedTitle) {
-          void tasksService.update({ id: taskId, title: trimmedTitle })
+          void writeTaskTitle(taskId, trimmedTitle)
         }
         setIsEditingTitle(false)
         return
@@ -518,7 +519,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
         // just its line, so the editor's removal prompt stays out of it.
         if (taskId) {
           markTaskRemovalsHandled(editor, [taskId])
-          void tasksService.delete(taskId)
+          void deleteTaskRow(taskId)
         }
 
         const doc = editor.document
@@ -588,7 +589,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
           setIsEditingTitle(false)
           if (taskId) {
             markTaskRemovalsHandled(editor, [taskId])
-            void tasksService.delete(taskId)
+            void deleteTaskRow(taskId)
           }
           const doc = editor.document
           const blockIdx = doc.findIndex((b) => b.id === block.id)
@@ -874,6 +875,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
         <button
           type="button"
           onClick={handleRemoveGhost}
+          aria-label={tCommon('button.remove')}
           className="ms-auto rounded p-0.5 hover:bg-stone-200 dark:hover:bg-stone-700"
         >
           <X className="size-3" />

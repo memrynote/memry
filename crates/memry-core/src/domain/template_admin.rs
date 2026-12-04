@@ -244,8 +244,8 @@ fn source_payload(conn: &Connection, id: &str) -> Result<Value, StorageError> {
 }
 
 /// Copies any template (built-in included) into a new one named `name`.
-/// Returns the new id.
-pub fn duplicate(
+/// Returns the new id. Callers go through `template_store::duplicate`, which owns the name rules.
+pub(crate) fn duplicate(
     conn: &Connection,
     id: &str,
     name: &str,

@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Nem sikerült létrehozni a sablont",
-      "saveFailed": "Nem sikerült menteni a sablont"
+      "saveFailed": "Nem sikerült menteni a sablont",
+      "duplicateFailed": "Nem sikerült duplikálni a sablont",
+      "deleteFailed": "Nem sikerült törölni a sablont"
     }
   },
   "reminders": {

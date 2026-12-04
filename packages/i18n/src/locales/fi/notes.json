@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Pohjan luominen epäonnistui",
-      "saveFailed": "Pohjan tallentaminen epäonnistui"
+      "saveFailed": "Pohjan tallentaminen epäonnistui",
+      "duplicateFailed": "Pohjan monistaminen epäonnistui",
+      "deleteFailed": "Pohjan poistaminen epäonnistui"
     }
   },
   "reminders": {

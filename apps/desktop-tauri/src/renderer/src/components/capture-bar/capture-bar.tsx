@@ -529,10 +529,16 @@ export const CaptureBar = ({
         }
       }
 
-      // Tab and → accept the ghost. Enter deliberately does not: it submits
-      // exactly what is on screen, so a suggestion is never captured by
-      // accident.
-      if (ghost && (e.key === 'Tab' || e.key === 'ArrowRight')) {
+      // Tab and the arrow toward the ghost accept it: → in LTR, ← in RTL,
+      // where the ghost paints to the left of the caret. Enter deliberately
+      // does not: it submits exactly what is on screen, so a suggestion is
+      // never captured by accident.
+      if (
+        ghost &&
+        (e.key === 'Tab' ||
+          e.key ===
+            (getComputedStyle(e.currentTarget).direction === 'rtl' ? 'ArrowLeft' : 'ArrowRight'))
+      ) {
         e.preventDefault()
         acceptGhost()
         return

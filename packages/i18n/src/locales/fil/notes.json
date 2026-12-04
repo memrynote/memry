@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Hindi magawa ang template",
-      "saveFailed": "Hindi ma-save ang template"
+      "saveFailed": "Hindi ma-save ang template",
+      "duplicateFailed": "Hindi ma-duplicate ang template",
+      "deleteFailed": "Hindi ma-delete ang template"
     }
   },
   "reminders": {

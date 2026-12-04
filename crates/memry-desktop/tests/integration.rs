@@ -301,6 +301,8 @@ mod importer_untrusted_html;
 mod importer_vectors;
 #[path = "inbox_embed_image.rs"]
 mod inbox_embed_image;
+#[path = "inbox_file_binary.rs"]
+mod inbox_file_binary;
 #[path = "inbox_jobs.rs"]
 mod inbox_jobs;
 #[path = "inbox_jobs_retry.rs"]
@@ -311,6 +313,8 @@ mod inbox_jobs_voice;
 mod inbox_link_editor;
 #[path = "inbox_review.rs"]
 mod inbox_review;
+#[path = "index_note_date_reminders.rs"]
+mod index_note_date_reminders;
 #[path = "index_tag_definitions.rs"]
 mod index_tag_definitions;
 #[path = "indexer_facts.rs"]
@@ -459,6 +463,8 @@ mod notes_outside_after_reopen;
 mod notes_outside_aliases;
 #[path = "notes_outside_tags.rs"]
 mod notes_outside_tags;
+#[path = "notes_outside_tasks.rs"]
+mod notes_outside_tasks;
 #[path = "notes_plain_checklists.rs"]
 mod notes_plain_checklists;
 #[path = "notes_properties.rs"]
@@ -529,6 +535,8 @@ mod seams_tls;
 mod seams_transport;
 #[path = "search_reasons.rs"]
 mod search_reasons;
+#[path = "settings_editor_legacy.rs"]
+mod settings_editor_legacy;
 #[path = "settings_service.rs"]
 mod settings_service;
 #[path = "sticky_drafts.rs"]
@@ -612,6 +620,10 @@ mod vault_walk;
 mod vault_watch;
 #[path = "vault_watch_coarse_mtime.rs"]
 mod vault_watch_coarse_mtime;
+#[path = "vault_watch_folders.rs"]
+mod vault_watch_folders;
+#[path = "vault_watch_folders_kept.rs"]
+mod vault_watch_folders_kept;
 #[path = "vault_watch_reported.rs"]
 mod vault_watch_reported;
 #[path = "vault_watch_session.rs"]
