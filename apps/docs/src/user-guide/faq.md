@@ -34,6 +34,23 @@ The Linux `.deb` package does not update itself. Install the new `.deb` from the
 
 Yes. An update replaces the app, not your notes, and the vault is never part of the install. When an install does not finish, Memry opens on the version you had and shows **MemryNote couldn't finish installing** with a manual download. See [Updates](/user-guide/settings#updates).
 
+## Can I go back to the previous version?
+
+<!-- legacy:start -->
+
+Yes. The previous version is the Electron app, and the update to this version never changes the Electron app's data. Install the last Electron release again from the [releases page](https://github.com/memrynote/memry/releases), and it opens your vaults as they were at the moment your data moved to this version.
+
+Changes you made in this version after the move reach the Electron app only through sync. This version keeps a vault's data in its own databases in `.memry/core/`, which the Electron app never reads. On a vault that does not sync, the Electron app does not show the tasks, inbox items and settings you changed in this version, and it can show the older text of a note you edited here. The same holds the other way: changes you make in the Electron app reach this version only through sync.
+
+The backup is the Electron app's data, which stays where it was:
+
+- The Electron profile folder: `~/Library/Application Support/memrynote` on macOS, `%APPDATA%\memrynote` on Windows and `~/.config/memrynote` on Linux. The message **Your data moved to this version**, shown after the move, names this folder.
+- In each vault, the Electron databases `.memry/data.db` and `.memry/index.db`.
+
+Keep both. See [Where the Electron version's data stays](/guide/install#where-the-electron-version-s-data-stays).
+
+<!-- legacy:end -->
+
 ## Why does Windows say Memry needs the WebView2 Runtime?
 
 Memry draws its window with Microsoft Edge WebView2, a part of Windows 10 and 11 that can be removed. When Memry starts without it, it installs the runtime from a copy of Microsoft's installer that ships with the app. A box says **MemryNote is installing the Microsoft Edge WebView2 Runtime** while that runs, which can take up to two minutes, and then Memry opens.

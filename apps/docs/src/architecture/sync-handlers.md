@@ -2,6 +2,11 @@
 
 Per-type handlers encapsulate how each sync item is encoded, decoded, and merged into the local data DB.
 
+The sections up to [Tauri app](#tauri-app) describe the Electron app (`apps/desktop`) and the
+shared `@memry/sync-client` package. The Tauri app (`apps/desktop-tauri`) and the iPhone app have no
+handler objects: they apply sync items in the Rust core, and [Tauri app](#tauri-app) names the files
+that own each rule there.
+
 ## Pattern
 
 A registry maps each `type` to a handler implementing a shared interface:
@@ -635,3 +640,35 @@ const result = mergeFields({
 ```
 
 When a record predates Phase 8 and lacks `fieldClocks`, `initAllFieldClocks(docClock, fields)` initializes them on first merge.
+
+## Tauri app
+
+The Tauri app links the Rust core (`crates/memry-core`), which the iPhone app also runs. Both apps
+follow the same item table, chapter 06 §6.8 of `docs/protocol/`, so a record merges the same way on
+every device. The core keeps each rule in one file instead of one handler per type:
+
+| Rule                                     | Electron owner                                 | Tauri owner                                                                                            |
+| ---------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Pick the merge for an item's type        | `getHandler(type)` in `item-handlers/index.ts` | `apply_inbound` in `crates/memry-core/src/sync/apply/record.rs`, the one `match` on the type           |
+| Apply one pulled page                    | `ItemApplier` (`apply-item.ts`)                | `apply_page_into` in `crates/memry-core/src/sync/apply.rs`; deletes in `apply/tombstone.rs`            |
+| Vector-clock compare and merge           | `resolveClockConflict()`                       | `compare` and `merge` in `crates/memry-core/src/sync/clock.rs`                                         |
+| Field-level merge (tasks, projects)      | `mergeFields()` in `field-merge.ts`            | `crates/memry-core/src/sync/field_merge.rs`; versioned keys in `versioned_apply.rs`                    |
+| Keep text a pulled delete never saw      | `keepUnseenText` (`keep-unseen-text.ts`)       | `crates/memry-core/src/sync/delete_keep.rs`                                                            |
+| Drop queued edits of a deleted item      | `ItemApplier` in the delete's transaction      | `outbox::drop_upserts` (`crates/memry-core/src/sync/outbox.rs`)                                        |
+| Server answers `SYNC_DELETE_WINS`        | `engine/push-coordinator.ts`                   | `crates/memry-core/src/sync/delete_wins.rs`                                                            |
+| Platform seams (keychain, HTTP, network) | `apps/desktop/src/main/sync/adapters/`         | traits in `crates/memry-core/src/seams/`, desktop implementations in `crates/memry-desktop/src/seams/` |
+
+An Electron handler writes vault files and sends renderer events from inside its apply. The core
+does neither. After a pulled page commits, it tells each `ApplyObserver`
+(`crates/memry-core/src/sync/driver/observer.rs`) what the page changed, off the async runtime, so a
+slow file write never holds the database writer. The Tauri app registers these observers:
+
+- `crates/memry-desktop/src/sync/disk.rs` schedules the vault file write-back for each changed note
+  or journal day, and reconciles locks.
+- `crates/memry-desktop/src/sync/attachments/mod.rs` downloads the attachments a pulled note needs.
+- `crates/memry-desktop/src/canvas/mirror.rs` writes pulled canvases to disk.
+- `Loop::observers` in `crates/memry-desktop/src/sync/run_loop_pass.rs` sends the renderer events,
+  reports notes too large to push, and records conflict telemetry.
+
+[Desktop Runtime (Tauri)](/architecture/desktop-runtime#where-sync-runs) shows where sync runs in
+the Tauri app.
