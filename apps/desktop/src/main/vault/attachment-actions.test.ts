@@ -24,8 +24,10 @@ vi.mock('@main/database/queries/notes', () => ({
   getNoteCacheById: (...args: unknown[]) => getNoteCacheById(...args)
 }))
 
+let indexOpen = true
 vi.mock('../database', () => ({
-  getIndexDatabase: () => ({})
+  getIndexDatabase: () => ({}),
+  isIndexDatabaseInitialized: () => indexOpen
 }))
 
 let vaultPath = ''
@@ -38,6 +40,7 @@ import {
   revealAttachmentInFinder,
   openAttachmentExternal
 } from './attachment-actions'
+import { cachedNotePath, resolveVaultRefUrl } from './attachment-ref'
 import { NoteError, NoteErrorCode } from '../lib/errors'
 
 const NOTE_ID = 'n1'
@@ -55,12 +58,39 @@ beforeEach(() => {
   getNoteCacheById.mockImplementation((_db: unknown, id: string) =>
     id === NOTE_ID ? { path: NOTE_PATH } : undefined
   )
+  indexOpen = true
   showItemInFolder.mockClear()
   openPath.mockClear()
 })
 
 afterEach(() => {
   fs.rmSync(vaultPath, { recursive: true, force: true })
+})
+
+// A renderer file url names its note by id; the path comes from the index (#6703).
+describe('resolveVaultRefUrl with the index lookup', () => {
+  const urlFor = (ref: string): { url: string; requested: string } => {
+    const requested = path.join(vaultPath, 'notes', ref)
+    return {
+      url: `memry-file://local${requested}?${new URLSearchParams({ id: NOTE_ID, ref })}`,
+      requested
+    }
+  }
+
+  it('resolves a nested note ref against the indexed note path', () => {
+    const root = writeAttachment('attachments/images/photo.png')
+    const { url, requested } = urlFor('attachments/images/photo.png')
+
+    expect(resolveVaultRefUrl(url, requested, [vaultPath], cachedNotePath)).toBe(root)
+  })
+
+  it('resolves nothing while no index is open', () => {
+    writeAttachment('attachments/images/photo.png')
+    indexOpen = false
+    const { url, requested } = urlFor('attachments/images/photo.png')
+
+    expect(resolveVaultRefUrl(url, requested, [vaultPath], cachedNotePath)).toBeNull()
+  })
 })
 
 describe('shared attachment references (#2077)', () => {

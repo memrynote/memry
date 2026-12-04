@@ -41,7 +41,7 @@ describe('FolderGalleryView cover', () => {
 
     const images = screen.getAllByTestId('gallery-card-cover-image')
     expect(images.map((img) => img.getAttribute('src'))).toEqual([
-      expect.stringMatching(/^memry-file:.*Books\/cover\.jpg$/),
+      expect.stringMatching(/^memry-file:.*Books\/cover\.jpg\?/),
       'https://example.com/a.png'
     ])
     expect(screen.queryByText('📚')).toBeNull()
