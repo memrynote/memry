@@ -264,13 +264,21 @@ async fn capture(shared: &Shared, asked: &Asked, body: Body, deadline: Instant) 
     };
     let (folder, vault_id) = (capture.folder.clone(), capture.vault_id.clone());
     // Inbox first, always: the clip is safe before any routing is attempted.
-    let item_id = ingest::ingest(
+    let ingested = ingest::ingest(
         open.clone(),
         shared.deps.store.clone(),
         shared.deps.hero.clone(),
         capture,
     )
     .await?;
+    let item_id = ingested.id().to_owned();
+    if let Some(announce) = shared.deps.announce.clone() {
+        let open = open.clone();
+        // The capture is stored: a failed announcement leaves the answer a success.
+        if let Err(error) = blocking(move || announce(&open, &ingested)).await {
+            tracing::warn!(scope = "Capture", item_id, "capture not announced: {error}");
+        }
+    }
     let filed_to = match folder {
         Some(folder) => {
             let filer = shared.deps.filer.clone();

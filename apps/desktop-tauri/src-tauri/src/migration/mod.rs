@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use memry_desktop::electron_import::orchestrator::RunError;
 use memry_desktop::electron_import::progress::{ProgressSink, ProgressUpdate};
-use memry_desktop::electron_import::report::REPORT_FILE;
+use memry_desktop::electron_import::report::{REPORT_FILE, VaultStatus, VerificationReport};
 use memry_desktop::i18n::{self, Arg, Args};
 use memry_desktop::locale::LocaleService;
 use memry_desktop::paths::AppPaths;
@@ -288,13 +288,8 @@ fn first_launch_migration(app: &AppHandle<Wry>) -> Result<(), CommandError> {
         let shown = app.clone();
         let backup = backend.backup();
         crate::post_reveal::once_window_shown("tell of changes in the previous app", move || {
-            tell(
-                &shown,
-                locale,
-                "system:migration.notice.title",
-                "system:migration.notice.body",
-                &backup,
-            );
+            let body = i18n::t(locale, "system:migration.notice.body", &path_args(&backup));
+            tell(&shown, locale, "system:migration.notice.title", &body);
         });
     }
     if !backend.needed() {
@@ -341,6 +336,8 @@ fn resume_on_main_thread(app: AppHandle<Wry>, backup: PathBuf) -> impl Fn() + Se
 /// window once the main window shows and tells the user where the untouched Electron data is.
 fn resume(app: &AppHandle<Wry>, backup: &Path) {
     let locale = relocalize(app);
+    let report = app.state::<AppPaths>().data_dir.join(REPORT_FILE);
+    let body = completed_body(locale, &report, backup);
     let result = startup::resume_boot(app);
     let preboot = app.get_webview_window(&WindowKind::Preboot.label(0));
     if let Err(failure) = result {
@@ -351,19 +348,57 @@ fn resume(app: &AppHandle<Wry>, backup: &Path) {
         return;
     }
     let shown = app.clone();
-    let backup = backup.to_path_buf();
     crate::post_reveal::once_window_shown("close the migration window", move || {
         if let Some(window) = preboot {
             let _ = window.close();
         }
-        tell(
-            &shown,
-            locale,
-            "system:migration.completed.title",
-            "system:migration.completed.body",
-            &backup,
-        );
+        tell(&shown, locale, "system:migration.completed.title", &body);
     });
+}
+
+/// The completion message: everything moved, unless the run's `report` holds a vault it kept
+/// ([`VaultStatus::Kept`]: an earlier import this app opened since, then written by the previous
+/// app). Those are named, with the section's `detail` in the user's language: the previous app's
+/// later changes to them did not move.
+fn completed_body(locale: &str, report: &Path, backup: &Path) -> String {
+    let kept = kept_vaults(report);
+    let mut args = path_args(backup);
+    if kept.is_empty() {
+        return i18n::t(locale, "system:migration.completed.body", &args);
+    }
+    let count = i64::try_from(kept.len()).unwrap_or(i64::MAX);
+    args.insert("count".to_owned(), Arg::from(count));
+    args.insert("vaults".to_owned(), Arg::from(kept.join("\n").as_str()));
+    i18n::t(locale, "system:migration.completedKept.body", &args)
+}
+
+/// The paths of the report's kept vaults. A run that read no profile writes no report.
+fn kept_vaults(report: &Path) -> Vec<String> {
+    let bytes = match std::fs::read(report) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
+        Err(error) => {
+            tracing::warn!(scope = "Migration", "import report not read: {error}");
+            return Vec::new();
+        }
+    };
+    match VerificationReport::parse(&bytes) {
+        Ok(parsed) => parsed
+            .vaults
+            .into_iter()
+            .filter(|vault| vault.status == VaultStatus::Kept)
+            .map(|vault| vault.path)
+            .collect(),
+        Err(error) => {
+            tracing::warn!(scope = "Migration", "import report not read: {error}");
+            Vec::new()
+        }
+    }
+}
+
+fn path_args(backup: &Path) -> Args {
+    let path = backup.display().to_string();
+    Args::from([("path".to_owned(), Arg::from(path.as_str()))])
 }
 
 /// The `I18n` stage resolved the locale from an empty config (the OS language); the import
@@ -397,12 +432,10 @@ fn locale_after_import(
 /// A native message naming the Electron data, which never waits for an answer.
 /// On macOS it is a sheet of the main window: without a parent, rfd picks the app's first
 /// window, which can be a hidden one, and nobody sees the message.
-fn tell(app: &AppHandle<Wry>, locale: &str, title: &str, body: &str, backup: &Path) {
-    let path = backup.display().to_string();
-    let args = Args::from([("path".to_owned(), Arg::from(path.as_str()))]);
+fn tell(app: &AppHandle<Wry>, locale: &str, title: &str, body: &str) {
     let mut dialog = app
         .dialog()
-        .message(i18n::t(locale, body, &args))
+        .message(body)
         .title(i18n::t(locale, title, &Args::new()))
         .kind(MessageDialogKind::Info);
     if let Some(main) = app.get_webview_window(&WindowKind::Main.label(0)) {

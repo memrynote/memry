@@ -5,21 +5,26 @@
 //! | -------------------------------------------------------------------- | -------------------------- |
 //! | the settings outbox reads from a run thread; no supervisor is queued | `pull-gate.ts` `readPullEnv` |
 //! | signed out with no supervisor is decided and pulls with no claim     | `session-teardown.ts:59`, `pull-gate.ts:52-54` |
+//! | signed in, the open sandbox is decided and a run pulls with no claim | `vault/index.ts:945-946`, `pull-gate.ts:52-54` |
 
 use memry_core::api::errors::SyncError;
 use memry_core::seams::reachability::{Reachability, ReachabilityObserver, Reachable};
 use memry_core::sync::driver::ApplyObserver;
 use memry_desktop::readwise::claim::Claim;
 use memry_desktop::readwise::claim::write_claim;
-use memry_desktop::readwise::pull_gate::{Authority, SyncView, authority};
+use memry_desktop::readwise::pull_gate::{Authority, PullGate, SyncView, authority};
+use memry_desktop::readwise::run_types::RunGate;
 use memry_desktop::readwise::sync_view::SessionSyncView;
+use memry_desktop::readwise::token::ReadwiseToken;
+use memry_desktop::seams::secure_store::GenericSecrets;
 use memry_desktop::session::{OpenVault, SupervisorFactory};
 use memry_desktop::sync::backend::{SyncBackend, SyncPasses};
 use memry_desktop::sync::gate::{AuthFacts, SyncStartGate, VaultBinding};
 use memry_desktop::sync::signals::AuthSignals;
 use memry_desktop::sync::supervisor::{SupervisorParts, SyncSupervisor};
 
-use super::gate::{settings, two_books};
+use super::claim::{TOKEN, vault_files};
+use super::gate::{keychain_with_token, settings, two_books};
 use super::*;
 
 struct NeverOpens;
@@ -125,4 +130,35 @@ fn signed_out_with_no_supervisor_is_decided_and_pulls_with_no_claim() {
 
     let env = view(&v, true).env();
     assert!(!env.decided, "signed in, sync not attached yet: {env:?}");
+}
+
+/// Signed in, the open sandbox gets no supervisor, as Electron's open marks it sync-ineligible
+/// instead of starting sync. That is a verdict: a Readwise run there pulls with no claim, as
+/// with sync off, and is not held back waiting for a sync that never starts.
+#[test]
+fn signed_in_the_open_sandbox_is_decided_and_a_run_pulls_with_no_claim() {
+    let v = vault_named("app/Sandbox", &[], two_books());
+    assert!(v.e.session.sync_supervisor().is_none(), "the sandbox syncs");
+    let sync: Arc<dyn SyncView> = Arc::new(view(&v, true));
+    let env = sync.env();
+    assert!(env.decided && !env.eligible, "the sandbox: {env:?}");
+
+    let secrets: Arc<dyn GenericSecrets> = keychain_with_token(&v);
+    let token = ReadwiseToken::new(secrets, &v.e.vault, None).unwrap();
+    let gate = PullGate::new(v.library.store(), settings(&v), token, sync)
+        .with_poll(Duration::from_millis(1));
+    let engine = Engine::new(
+        v._server.client(),
+        Arc::new(gate) as Arc<dyn RunGate>,
+        Arc::new(|| chrono::Utc::now().timestamp_millis()),
+        Arc::new(|| Ok(chrono_tz::UTC)),
+    );
+    let cancel = CancellationToken::new();
+    let run = engine
+        .run(&v.library, TOKEN, &Unobserved, &cancel)
+        .expect("the sandbox's run");
+    assert!(!run.claim_lost, "{run:?}");
+    assert!(vault_files(&v) > 0, "the run wrote no book");
+    let claim = Claim::read(&v.library.store()).unwrap();
+    assert_eq!(claim, Claim::default(), "the sandbox claimed Readwise");
 }

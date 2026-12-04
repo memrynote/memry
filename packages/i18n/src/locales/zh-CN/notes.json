@@ -912,6 +912,8 @@
     "namePlaceholder": "属性名称",
     "nameAria": "属性名称",
     "typeSection": "类型",
+    "existingSection": "现有属性",
+    "existingUsage": "{type} · 用于 {count, plural, other {# 篇笔记}}",
     "empty": "空",
     "dragAria": "拖动以重新排序属性",
     "editName": "编辑属性名称",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "无法创建模板",
-      "saveFailed": "无法保存模板"
+      "saveFailed": "无法保存模板",
+      "duplicateFailed": "无法复制模板",
+      "deleteFailed": "无法删除模板"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "取消",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "使用笔记：“{title}”"
+      "usingNoteTitle": "使用笔记：“{title}”",
+      "functionHelp": "公式函数"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "清除分组",

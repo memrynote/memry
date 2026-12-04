@@ -3,14 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import { useCalendarRange } from '@/hooks/use-calendar-range'
 import { useToday } from '@/hooks/use-today'
-import {
-  tasksService,
-  onTaskCreated,
-  onTaskUpdated,
-  onTaskDeleted,
-  onTaskCompleted,
-  type TaskListItem
-} from '@/services/tasks-service'
+import { tasksService, onTaskChange, type TaskListItem } from '@/services/tasks-service'
 import { useTasksContext } from '@/contexts/tasks'
 import { useTabActions } from '@/contexts/tabs'
 import type { Priority } from '@/data/task-model'
@@ -110,13 +103,7 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
         void queryClient.invalidateQueries({ queryKey: ['journal-day-panel', 'overdue-count'] })
       }
     }
-    const unsubs = [
-      onTaskCreated(refresh),
-      onTaskUpdated(refresh),
-      onTaskDeleted(refresh),
-      onTaskCompleted(refresh)
-    ]
-    return () => unsubs.forEach((fn) => fn())
+    return onTaskChange(['created', 'updated', 'deleted', 'completed'], refresh)
   }, [date, isToday, queryClient])
 
   const handleToggleComplete = useCallback(async (id: string, isCompleted: boolean) => {
@@ -295,7 +282,6 @@ export function JournalDayPanel({ date, className, onHoverColor }: JournalDayPan
                 )
               }
               handlers={{
-                onToggleComplete: (...args) => void handleToggleComplete(...args),
                 onStatusChange: (...args) => void handleStatusChange(...args),
                 onPriorityChange: (...args) => void handlePriorityChange(...args),
                 onNavigate: handleNavigateToTask

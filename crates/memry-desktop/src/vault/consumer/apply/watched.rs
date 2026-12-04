@@ -6,6 +6,7 @@ use std::sync::atomic::Ordering;
 use super::super::rows::{Lane, RowError, RowStat};
 use super::{Applier, SCOPE, Step};
 use crate::editor::BARRIER_WAIT;
+use crate::tasks::service::local_now;
 use crate::vault::file_types::{FileType, extension, file_type_of_extension};
 use crate::vault::note_file::{large_file_class, record_large_file};
 use crate::vault::watch::VaultEvent;
@@ -58,9 +59,57 @@ impl Applier {
             Ok(lane) => lane,
             Err(error) => return Step::no_lane(path, error),
         };
+        let checkboxes = self.task_checkboxes(note_id);
         let step = self.changed(&mut lane, note_id, path, size, modified_ms, None);
+        if let Some(before) = checkboxes {
+            self.follow_task_checkboxes(note_id, &before, modified_ms);
+        }
         self.protected(path);
         step
+    }
+
+    /// The checkbox of each task line in the note's body before the change reaches it; `None`
+    /// without a feed (no edit reaches the body) or a body to read.
+    fn task_checkboxes(&self, note_id: &str) -> Option<Vec<(String, bool)>> {
+        match self.feed.as_ref()?.task_checkboxes(note_id) {
+            Ok(states) => states,
+            Err(error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    note_id,
+                    "the task lines were not read: {error}"
+                );
+                None
+            }
+        }
+    }
+
+    /// A task line the change ticked or unticked in the body completes or reopens its task
+    /// (`reconcileTaskCheckboxesFromMarkdown`, `watcher.ts:1483`). Whatever the step came to:
+    /// a body that took the file before a retry holds the flip already, and its retry finds
+    /// nothing to compare. A body that did not take the file (it won over it) flipped nothing.
+    fn follow_task_checkboxes(&self, note_id: &str, before: &[(String, bool)], modified_ms: i64) {
+        let Some(feed) = &self.feed else {
+            return;
+        };
+        match feed.follow_task_checkboxes(note_id, before, modified_ms, local_now()) {
+            Ok(followed) if !followed.is_empty() => {
+                tracing::info!(
+                    scope = SCOPE,
+                    note_id,
+                    count = followed.len(),
+                    "tasks followed their checkboxes in the file"
+                );
+            }
+            Ok(_) => {}
+            Err(error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    note_id,
+                    "the task lines were not followed: {error}"
+                );
+            }
+        }
     }
 
     /// Whether the markdown file at `path` is the text the note's row names, as `changed` reads

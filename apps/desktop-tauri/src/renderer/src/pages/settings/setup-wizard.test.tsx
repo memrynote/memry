@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { commands } from '../../../../generated/bindings'
 import { SetupWizard } from './setup-wizard'
 
 const authMock = vi.hoisted(() => ({
@@ -167,19 +168,6 @@ const baseAuthState = {
   wizardError: null
 }
 
-const clipboardWrite = vi.fn()
-
-function stubClipboard() {
-  clipboardWrite.mockReset()
-  clipboardWrite.mockResolvedValue(undefined)
-  Object.defineProperty(navigator, 'clipboard', {
-    configurable: true,
-    value: {
-      writeText: clipboardWrite
-    }
-  })
-}
-
 function mockAuth(
   state: Partial<typeof baseAuthState> = {},
   methods: Record<string, unknown> = {}
@@ -223,7 +211,6 @@ describe('SetupWizard', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useRealTimers()
-    stubClipboard()
     phraseMock.getRecoveryPhrase.mockResolvedValue('alpha beta gamma')
   })
 
@@ -289,7 +276,7 @@ describe('SetupWizard', () => {
 
   it('fetches, advances, and confirms recovery phrases', async () => {
     const user = userEvent.setup()
-    stubClipboard()
+    const clearPhrase = vi.spyOn(commands, 'clipboardClearSensitive').mockResolvedValue(null)
     const auth = mockAuth({ wizardStep: 'recovery-display' })
 
     const { rerender } = render(<SetupWizard />)
@@ -307,7 +294,7 @@ describe('SetupWizard', () => {
     expect(await screen.findByText('confirm:alpha beta gamma')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'confirm recovery' }))
     await waitFor(() => expect(auth.confirmRecoveryPhrase).toHaveBeenCalled())
-    expect(clipboardWrite).toHaveBeenCalledWith('')
+    await waitFor(() => expect(clearPhrase).toHaveBeenCalledOnce())
 
     await user.click(screen.getByRole('button', { name: 'back to phrase' }))
     expect(auth.setWizardStep).toHaveBeenCalledWith('recovery-display')

@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use memry_desktop::services::inbox_items::{
-    self, BulkArchiveInput, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
+    self, BulkArchiveInput, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten, InboxItems,
 };
 use memry_desktop::telemetry::Service;
 use memry_desktop::telemetry::events::Metrics;
@@ -49,7 +49,23 @@ pub(super) fn finish<R: Runtime>(
     response
 }
 
-/// `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do.
+/// Desktop's `requireDatabase` throw inside a per-item catch: with no vault open, `refuse`
+/// answers each item with its message; any other failure to open the inbox rejects.
+fn or_without_vault<R: Runtime, T>(
+    app: &AppHandle<R>,
+    input: T,
+    write: impl FnOnce(InboxItems, T) -> BulkWritten,
+    refuse: impl FnOnce(T, &str) -> BulkWritten,
+) -> Result<BulkWritten, CommandError> {
+    match opened(app) {
+        Ok(items) => Ok(write(items, input)),
+        Err(error) if error.code == "no_vault_open" => Ok(refuse(input, &error.message)),
+        Err(error) => Err(error),
+    }
+}
+
+/// `inbox:bulkSnooze`: a missing field answers `success: false`, as desktop's checks do, and so
+/// does each item with no vault open.
 #[tauri::command]
 #[specta::specta]
 pub async fn inbox_bulk_snooze<R: Runtime>(
@@ -57,7 +73,12 @@ pub async fn inbox_bulk_snooze<R: Runtime>(
     input: Option<BulkSnoozeInput>,
 ) -> Result<BulkResponse, CommandError> {
     blocking("inbox_bulk_snooze", move || {
-        let written = opened(&app)?.bulk_snooze(input);
+        let written = or_without_vault(
+            &app,
+            input,
+            |items, input| items.bulk_snooze(input),
+            inbox_items::bulk_snooze_without_vault,
+        )?;
         Ok(finish(
             &app,
             written,
@@ -68,7 +89,8 @@ pub async fn inbox_bulk_snooze<R: Runtime>(
     .await
 }
 
-/// `inbox:bulkArchive`: a schema refusal rejects.
+/// `inbox:bulkArchive`: a schema refusal rejects; with no vault open each item answers
+/// `success: false`.
 #[tauri::command]
 #[specta::specta]
 pub async fn inbox_bulk_archive<R: Runtime>(
@@ -77,7 +99,12 @@ pub async fn inbox_bulk_archive<R: Runtime>(
 ) -> Result<BulkResponse, CommandError> {
     blocking("inbox_bulk_archive", move || {
         inbox_items::check_bulk_archive(&input).map_err(|e| CommandError::from_core(&e))?;
-        let written = opened(&app)?.bulk_archive(input);
+        let written = or_without_vault(
+            &app,
+            input,
+            |items, input| items.bulk_archive(input),
+            inbox_items::bulk_archive_without_vault,
+        )?;
         Ok(finish(
             &app,
             written,
@@ -88,7 +115,8 @@ pub async fn inbox_bulk_archive<R: Runtime>(
     .await
 }
 
-/// `inbox:bulkTag`: a schema refusal rejects; device-local, so no push.
+/// `inbox:bulkTag`: a schema refusal rejects, and so does a closed vault (desktop calls
+/// `requireDatabase` outside its catch); device-local, so no push.
 #[tauri::command]
 #[specta::specta]
 pub async fn inbox_bulk_tag<R: Runtime>(
