@@ -1,6 +1,6 @@
-# Vault Files (Tauri)
+# Vault Files
 
-How the Tauri app (`apps/desktop-tauri`) keeps the Markdown files of a vault and the note documents in step. The code is in `crates/memry-desktop/src/vault/`. The Electron app does the same work in `apps/desktop/src/main/vault/` and `src/main/sync/crdt-writeback.ts`, described in [Local Storage](/architecture/local-storage) and [Markdown Write-Back](/architecture/crdt#markdown-write-back). How the app's own note, folder and journal operations use this tier is in [Notes and Folders (Tauri)](/architecture/notes-and-folders).
+How the Tauri app (`apps/desktop-tauri`) keeps the Markdown files of a vault and the note documents in step. The code is in `crates/memry-desktop/src/vault/`. The Electron app does the same work in `apps/desktop/src/main/vault/` and `src/main/sync/crdt-writeback.ts`, described in [Local Storage](/architecture/local-storage) and [Markdown Write-Back](/architecture/crdt#markdown-write-back). How the app's own note, folder and journal operations use this tier is in [Notes and Folders](/architecture/notes-and-folders).
 
 ## The problem
 

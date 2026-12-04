@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::api::errors::StorageError;
 use crate::api::search::Search;
 use crate::api::vault::Vault;
+use crate::storage::task_writes::TaskObserver;
 
 impl Vault {
     /// [`Vault::search`] for a process that is not the index's owner (the command line beside
@@ -20,12 +21,20 @@ impl Vault {
     }
 
     /// [`Vault::search`] that also says why `index.db` was rebuilt (`None` when the file
-    /// was reused or migrated in place). Not on the FFI surface.
+    /// was reused or migrated in place), and keeps `fts_tasks` in step with every task write
+    /// on this vault while it lives ([`crate::storage::task_writes`]). Not on the FFI surface.
     pub fn search_reporting(&self) -> Result<(Arc<Search>, Option<String>), StorageError> {
         // Desktop has no on-device semantic search (the `semantic` feature is iOS-only).
         let pass = Arc::clone(&self.reindexing);
         let (search, reason) =
             Search::over_reporting(self.db.clone(), pass, &self.directory, None)?;
-        Ok((Arc::new(search), reason))
+        let search = Arc::new(search);
+        let observer: Arc<dyn TaskObserver> = search.clone();
+        if !self.db.observe_tasks(Arc::downgrade(&observer)) {
+            return Err(StorageError::Failed {
+                what: "the vault's task writes already have a search".to_owned(),
+            });
+        }
+        Ok((search, reason))
     }
 }

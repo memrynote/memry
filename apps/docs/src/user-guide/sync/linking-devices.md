@@ -12,12 +12,19 @@ of its own. On a free account, sign in on the new device with your recovery phra
 
 When you link a new device:
 
-1. The new device generates a fresh Ed25519 keypair
-2. The existing device approves the link (you confirm a fingerprint match)
-3. The vault key is **sealed** for the new device's public key
-4. The new device pulls every encrypted item and decrypts locally
+1. The existing device creates a one-time key pair and puts its public key in the QR code and
+   linking code
+2. The new device reads the code, creates its own one-time key pair, and both devices derive the
+   same shared secret from the two keys. Each device shows a 6-digit **verification code**
+   computed from that secret
+3. You approve the link on the existing device after checking that the two codes match
+4. The existing device encrypts the vault key with a key derived from the shared secret and sends
+   the encrypted vault key, its nonce and a key confirmation code through the server
+5. The new device checks the confirmation code, decrypts the vault key, then pulls every encrypted
+   item and decrypts it locally
 
-The new device never receives your recovery phrase. The existing device never exposes the unsealed vault key.
+The new device never receives your recovery phrase. The server only relays the encrypted vault
+key and cannot read it.
 
 ## On the Existing Device
 
@@ -57,10 +64,11 @@ final step after a network change and required a fresh code.
 The existing device shows an approval prompt:
 
 - New device's name (auto-generated, editable)
-- Public key fingerprint (visual hash)
+- Verification code (6 digits)
 - Platform (macOS / Windows / Linux)
 
-Compare the fingerprint with what the new device shows. If they match, approve. The vault key is sealed for the new device and the new device starts pulling.
+Compare the verification code with the one the new device shows. If they match, approve. The
+existing device sends the encrypted vault key and the new device starts pulling.
 
 If something looks wrong, **deny** and start over.
 

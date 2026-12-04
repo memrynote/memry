@@ -10,8 +10,11 @@ use std::path::{Path, PathBuf};
 use memry_desktop::e2e::dialog_queue::DialogKind;
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_dialog::{
-    DialogExt, FileDialogBuilder, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+    DialogExt, FileDialogBuilder, MessageDialogBuilder, MessageDialogButtons, MessageDialogKind,
+    MessageDialogResult,
 };
+
+use crate::windows::registry::WindowRegistry;
 
 /// The e2e answer for `kind`, when the queue exists (an open gate in an e2e build).
 #[cfg(feature = "e2e")]
@@ -172,6 +175,24 @@ pub fn save_file<R: Runtime>(
         .and_then(into_path)
 }
 
+/// A warning owned by the main window while that window is visible, as Electron's pair prompt
+/// is (consent-dialog.ts:16): Windows and Linux keep it above the window and block input to the
+/// window, and macOS shows it as a sheet. Unparented, it is a box the user can bury behind the
+/// window, and macOS attaches it to the app's first window, which can be hidden. A hidden owner
+/// hides its dialog on Windows, so a hidden or missing main window leaves it unparented. File
+/// pickers stay unparented, as Electron's `showOpenDialog` (vault/index.ts:214).
+fn warning<R: Runtime>(app: &AppHandle<R>, title: &str, text: String) -> MessageDialogBuilder<R> {
+    let dialog = app
+        .dialog()
+        .message(text)
+        .title(title)
+        .kind(MessageDialogKind::Warning);
+    match WindowRegistry::main_window(app).filter(|main| main.is_visible().unwrap_or(false)) {
+        Some(main) => dialog.parent(&main),
+        None => dialog,
+    }
+}
+
 /// A warning with two buttons. `true` when the user chose `confirm_label`.
 pub fn confirm<R: Runtime>(
     app: &AppHandle<R>,
@@ -186,14 +207,12 @@ pub fn confirm<R: Runtime>(
             .first()
             .is_some_and(|word| word.as_os_str() == "confirm");
     }
-    app.dialog()
-        .message(if detail.is_empty() {
-            message.to_owned()
-        } else {
-            format!("{message}\n\n{detail}")
-        })
-        .title(title)
-        .kind(MessageDialogKind::Warning)
+    let text = if detail.is_empty() {
+        message.to_owned()
+    } else {
+        format!("{message}\n\n{detail}")
+    };
+    warning(app, title, text)
         .buttons(MessageDialogButtons::OkCancelCustom(
             confirm_label.to_owned(),
             cancel_label.to_owned(),
@@ -220,11 +239,7 @@ pub fn choose<R: Runtime>(
             .unwrap_or(CANCEL);
     }
     let [first, second, third] = buttons.map(str::to_owned);
-    let chosen = app
-        .dialog()
-        .message(format!("{message}\n\n{detail}"))
-        .title(title)
-        .kind(MessageDialogKind::Warning)
+    let chosen = warning(app, title, format!("{message}\n\n{detail}"))
         .buttons(MessageDialogButtons::YesNoCancelCustom(
             first, second, third,
         ))

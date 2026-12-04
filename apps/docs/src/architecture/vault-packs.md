@@ -8,10 +8,13 @@ cold vault's first sync was dominated by small-object round trips rather than by
 follows finds those notes already seeded and issues zero `GET /sync/crdt/snapshot/:noteId` for
 them.
 
-Packs are written by the sync server (`apps/sync-server/src/services/pack-compaction.ts`), read by
-the desktop client (`apps/desktop/src/main/sync/packs/`), and the layout they share lives in
-`packages/contracts/src/pack-format.ts` — the only package both halves depend on, since the
-architecture check forbids the desktop app importing from `apps/sync-server`.
+Packs are written by the sync server (`apps/sync-server/src/services/pack-compaction.ts`) and read
+by two clients: the Electron app (`apps/desktop/src/main/sync/packs/`) and the Rust core
+(`crates/memry-core/src/sync/pack_bootstrap/`), which the Tauri app and the iPhone app run. The
+layout the server and the Electron app share lives in `packages/contracts/src/pack-format.ts` — the
+only package both halves depend on, since the architecture check forbids the desktop app importing
+from `apps/sync-server`. The Rust reader follows the same layout as specified in
+`docs/protocol/08-pack-container.md`.
 
 ## Packs Are a Derived Cache
 
@@ -498,6 +501,14 @@ waits for that work: it takes whatever is not covered item by item.
   vaults.
 
 ## Client Bootstrap Flow
+
+This section traces the Electron client (`apps/desktop/src/main/sync/packs/`). The Rust core's
+reader, `PackBootstrap` in `crates/memry-core/src/sync/pack_bootstrap.rs`, lists packs with the same
+limits (`pack_bootstrap/listing.rs`: 50 per page, at most 20 pages, a URL that expires within
+30 seconds is skipped), applies record entries through the same apply as `POST /sync/pull`
+(`pack_bootstrap/records.rs`), and applies a body entry only as far as a body check read after the
+pack confirms it (`pack_bootstrap/bodies.rs`). Every pack failure there falls back to the
+item-granular pull; only a local storage failure fails the first sync.
 
 The pack path runs on a **fresh device only** — the engine's `LAST_CURSOR` state key is absent —
 after the bootstrap session opens and before the item-granular pull. It is awaited rather than

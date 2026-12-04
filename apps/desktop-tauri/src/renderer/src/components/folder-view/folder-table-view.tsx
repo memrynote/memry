@@ -56,6 +56,7 @@ import { dragRefsForRow, startCanvasRowsDrag } from '@/pages/canvas/canvas-bulk-
 import { Calendar, FileText, Folder, Hash, Sigma, Tag, type AppIcon } from '@/lib/icons'
 import { PROPERTY_TYPE_ICONS } from './column-icons'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { handleMiddleClick } from '@/lib/middle-click'
 import { getColumnLabel } from '@/lib/contract-display-names'
 import { evaluateFormula } from '@/lib/expression-evaluator'
@@ -959,7 +960,7 @@ export function FolderTableView({
         (item) => item.kind === 'note' && item.row.original.id === rowId
       )
       if (itemIndex >= 0) {
-        rowVirtualizer.scrollToIndex(itemIndex, { align: 'auto', behavior: 'smooth' })
+        rowVirtualizer.scrollToIndex(itemIndex, { align: 'auto', behavior: scrollBehavior() })
       }
     },
     [displayItems, rowVirtualizer]

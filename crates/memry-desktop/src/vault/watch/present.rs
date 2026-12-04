@@ -4,6 +4,7 @@
 use std::fs::Metadata;
 use std::time::Instant;
 
+use super::echo::Sighting;
 use super::event::VaultEvent;
 use super::home::{Home, spelling_listed};
 use super::reconcile::{ADD_GRACE, HeldAdd, MAX_HELD_ADDS, Reconciler, coarse_mtime, modified_ms};
@@ -39,6 +40,8 @@ impl Reconciler {
         // too coarse to show an edit inside the tick (`coarse_mtime`).
         let coarse = !is_markdown && coarse_mtime(modified);
 
+        // Before the read: an app write that lands during it may be what the file holds now.
+        let reading = self.echo.reading();
         let hash = if is_markdown {
             match hash_file(&self.root, rel) {
                 Ok(Some(hash)) => Some(hash),
@@ -55,9 +58,11 @@ impl Reconciler {
         } else {
             None
         };
-        if let Some(hash) = &hash
-            && self.echo.absorbs_write(rel, hash)
-        {
+        let sighting = match &hash {
+            Some(hash) => self.echo.sighting(rel, hash, reading),
+            None => Sighting::Other,
+        };
+        if let (Some(hash), Sighting::Own) = (&hash, sighting) {
             // The app's write is the state now: an outside edit back to what was reported
             // before it must not read as "unchanged". Only the cheap lookups run here: the
             // app's own writes are the common case and must not scan the table.
@@ -119,7 +124,8 @@ impl Reconciler {
             let bytes_kept = read.is_some() && known_hash == read;
             (stat_kept && (!coarse || bytes_kept), read)
         };
-        if unchanged && !self.reported.is_owed(rel) {
+        // Bytes put back over an app write the watcher never saw are a change all the same.
+        if unchanged && sighting != Sighting::AfterOwn && !self.reported.is_owed(rel) {
             return;
         }
         if let Some(home) = home {

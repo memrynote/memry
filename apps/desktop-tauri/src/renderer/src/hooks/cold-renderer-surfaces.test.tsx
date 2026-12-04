@@ -31,7 +31,8 @@ vi.mock('@memry/i18n/renderer', () => ({
 
 vi.mock('react-i18next', () => ({
   getI18n: () => ({
-    getFixedT: () => (key: string) => key
+    getFixedT: () => (key: string) => key,
+    dir: () => 'ltr'
   })
 }))
 
