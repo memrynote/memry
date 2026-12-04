@@ -431,26 +431,22 @@ impl AppEdit {
             return Ok(Edited::Kept(Kept::FileChanged));
         }
         let hash = content_hash(&text);
-        if takes {
-            self.echo.will_write(&row.path, &hash);
-        } else {
-            // What the watcher sees next must reach the consumer, which feeds it. Earlier
-            // writes still pending there stay the app's (#4222).
-            self.echo.disown(&row.path, &hash);
-        }
-        let replaced =
-            match write_note_over_checked(&self.root, &row.path, &text, &file.hash, between) {
-                Ok(replaced) => replaced,
-                Err(error) => {
-                    if takes {
-                        self.echo.cancel_write(&row.path);
-                    }
-                    return match error {
-                        NoteFileError::ChangedUnderWrite => Ok(Edited::Kept(Kept::FileChanged)),
-                        error => Err(AppEditError::from(error).into()),
-                    };
-                }
-            };
+        let mut write =
+            || write_note_over_checked(&self.root, &row.path, &text, &file.hash, between);
+        let written = match takes {
+            true => self.echo.writing(&row.path, &hash, write),
+            false => {
+                // What the watcher sees next must reach the consumer, which feeds it. Earlier
+                // writes still pending there stay the app's (#4222).
+                self.echo.disown(&row.path, &hash);
+                write()
+            }
+        };
+        let replaced = match written {
+            Ok(replaced) => replaced,
+            Err(NoteFileError::ChangedUnderWrite) => return Ok(Edited::Kept(Kept::FileChanged)),
+            Err(error) => return Err(AppEditError::from(error).into()),
+        };
         // A writer of bytes the run did not write may still be writing the file replaced.
         if !self.own_files.ours(note_id, &file.hash) {
             let told = Applied::OutsideEditKept {

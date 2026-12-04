@@ -16,8 +16,7 @@ const mocks = vi.hoisted(() => ({
     noteRenamed: null as ((e: { id: string }) => void) | null,
     noteDeleted: null as ((e: { id: string }) => void) | null,
     noteMoved: null as ((e: { id: string }) => void) | null,
-    taskCreated: null as (() => void) | null,
-    taskMoved: null as (() => void) | null,
+    taskChange: null as (() => void) | null,
     projectUpdated: null as ((e: { id: string }) => void) | null,
     projectDeleted: null as ((e: { id: string }) => void) | null,
     taskUpdated: null as ((e: { id: string }) => void) | null,
@@ -59,12 +58,8 @@ vi.mock('@/services/tasks-service', () => ({
     get: (id: string) => mocks.tasksGet(id),
     listProjects: () => mocks.listProjects()
   },
-  onTaskCreated: (cb: () => void) => {
-    mocks.cb.taskCreated = cb
-    return () => {}
-  },
-  onTaskMoved: (cb: () => void) => {
-    mocks.cb.taskMoved = cb
+  onTaskChange: (_changes: string[], cb: () => void) => {
+    mocks.cb.taskChange = cb
     return () => {}
   },
   onProjectUpdated: (cb: (e: { id: string }) => void) => {

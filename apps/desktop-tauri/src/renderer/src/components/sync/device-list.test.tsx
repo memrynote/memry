@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 
 import { DeviceList } from './device-list'
@@ -55,5 +55,26 @@ describe('DeviceList device symbol', () => {
     expect(rowGlyph('iPad')).toBe(tablet)
     expect(rowGlyph('iPhone')).toBe(phone)
     expect(rowGlyph('Old iOS')).toBe(phone)
+  })
+})
+
+describe('DeviceList row actions trigger', () => {
+  it('stays visible on keyboard focus and while its menu is open, not only on hover', async () => {
+    getDevices.mockResolvedValue({
+      devices: [
+        { id: 'a', name: 'Laptop', platform: 'macos', isCurrentDevice: false, linkedAt: Date.now() }
+      ]
+    })
+
+    render(<DeviceList />)
+    const trigger = await screen.findByRole('button', { name: 'devices.renameAria' })
+
+    expect(trigger).toHaveClass('opacity-0', 'group-hover:opacity-100')
+    expect(trigger).toHaveClass('focus-visible:opacity-100', 'data-[state=open]:opacity-100')
+
+    trigger.focus()
+    fireEvent.keyDown(trigger, { key: 'Enter' })
+    expect(await screen.findByRole('menuitem', { name: 'devices.rename' })).toBeInTheDocument()
+    expect(trigger).toHaveAttribute('data-state', 'open')
   })
 })

@@ -16,6 +16,7 @@
 //! | a metered path defers the download                          | FR-045                                   |
 //! | a path outside the capture's folder is never written        | receiver path rule                       |
 //! | a deleted capture's chunks are dereferenced after 30 days   | §14.8                                    |
+//! | a release keeps its record on another attachment's manifest | §14.7 id = manifest id                   |
 //! | a file a note references is not dereferenced                | filing reuse                             |
 //! | filing reuses a cached upload and answers its manifest name | §14.7.2 filing                           |
 //! | filing an unsynced capture uploads it into the note         | §14.7.2 filing                           |
@@ -657,6 +658,54 @@ async fn a_release_without_a_cached_manifest_fetches_it_first() {
         .map(|c| c.reference.encrypted_hash.clone())
         .collect();
     assert_eq!(body_json(&call)["chunkHashes"], json!(wanted));
+}
+
+/// §14.7: the server answers another id with this attachment's manifest.
+#[tokio::test]
+async fn a_release_keeps_its_record_on_another_attachments_manifest() {
+    const OTHER: &str = "fedcba9876543210fedcba9876543210";
+    let fx = fixture();
+    let env = env(vec![
+        response(200, &fx.devices_body),
+        response(200, &fx.manifest_body),
+    ]);
+    let seed = |conn: &rusqlite::Connection| {
+        conn.execute(
+            "INSERT INTO inbox_attachment_releases (item_id, attachment_id, deleted_at)
+             VALUES ('gone', ?1, 0)",
+            [OTHER],
+        )
+        .map_err(|error| memry_core::api::errors::StorageError::Failed {
+            what: error.to_string(),
+        })
+    };
+    env.vault
+        .db_handle()
+        .call_blocking(move |conn| seed(conn).map(drop))
+        .expect("seed");
+
+    let summary = env
+        .sync
+        .sync_inbox_attachments(Reachable::Wifi)
+        .await
+        .expect("pass");
+
+    assert_eq!((summary.released, summary.failed), (0, 1));
+    assert!(env.transport.calls_to("/dereference").is_empty());
+    let left: i64 = env
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT count(*) FROM inbox_attachment_releases",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("count"))
+        })
+        .expect("count");
+    assert_eq!(left, 1, "the record waits for the next pass");
 }
 
 #[tokio::test]

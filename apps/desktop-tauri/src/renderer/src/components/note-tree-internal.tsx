@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { SIDEBAR_REVEAL_FOLDER_EVENT } from '@/components/note/note-breadcrumb'
 import { useTree } from '@/components/kibo-ui/tree'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { FolderIconButton } from '@/components/folder-icon-button'
 
 // ============================================================================
@@ -137,7 +138,7 @@ export function FolderRevealHandler() {
         const nodeId = `folder-${folderPath}`
         const element = document.querySelector(`[data-tree-node-id="${nodeId}"]`)
         if (element) {
-          element.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          element.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
           element.classList.add('bg-accent')
           setTimeout(() => element.classList.remove('bg-accent'), 2000)
         }

@@ -51,7 +51,7 @@ export function CalendarMiniMonth({
           onClick={() => onMonthChange(addLocalMonths(anchorDate, -1))}
           aria-label={t('toolbar.previous-month')}
         >
-          <ChevronLeft className="size-5" />
+          <ChevronLeft className="size-5 rtl:rotate-180" />
         </button>
         <span className="text-sm font-semibold text-foreground">{monthLabel}</span>
         <button
@@ -60,7 +60,7 @@ export function CalendarMiniMonth({
           onClick={() => onMonthChange(addLocalMonths(anchorDate, 1))}
           aria-label={t('toolbar.next-month')}
         >
-          <ChevronRight className="size-5" />
+          <ChevronRight className="size-5 rtl:rotate-180" />
         </button>
       </div>
 

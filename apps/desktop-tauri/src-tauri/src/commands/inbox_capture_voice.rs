@@ -35,8 +35,10 @@ fn queue_transcription<R: Runtime>(app: &AppHandle<R>, open: &OpenVault, id: &st
     }
 }
 
-/// `inbox:capture-voice`: a schema refusal rejects; empty audio or a file or row that cannot be
-/// written answers `success: false`.
+/// `inbox:capture-voice`: a schema refusal rejects; empty or oversized audio or a file or row
+/// that cannot be written answers `success: false`. The recording is checked on the borrowed
+/// body, so an oversized one is refused before it is copied (Electron checks after its IPC
+/// clone).
 #[tauri::command]
 pub async fn inbox_capture_voice<R: Runtime>(
     app: AppHandle<R>,
@@ -48,7 +50,13 @@ pub async fn inbox_capture_voice<R: Runtime>(
         log_failure("inbox_capture_voice", &error);
         error
     })?;
-    let audio = binary::raw_body(&request)?.to_vec();
+    let body = binary::raw_body(&request)?;
+    if let Err(error) = inbox_items::check_voice_audio(&meta, body.len()) {
+        tracing::warn!(scope = "Inbox", format = %meta.format, bytes = body.len(), %error, "voice capture refused");
+        track(&app, "voice", false);
+        return Ok(CaptureResponse::refused(error));
+    }
+    let audio = body.to_vec();
     blocking("inbox_capture_voice", move || {
         let open = open_vault(&app)?;
         let items = opened(&app)?;

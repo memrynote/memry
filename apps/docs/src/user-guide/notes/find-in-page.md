@@ -6,38 +6,39 @@ Search the current note with <kbd>⌘</kbd>+<kbd>F</kbd>. For global search, use
 
 ## Opening the Bar
 
-Press <kbd>⌘</kbd>+<kbd>F</kbd> while focused on a note. A floating bar appears at the top with:
+Press <kbd>⌘</kbd>+<kbd>F</kbd> while focused on a note or a journal day. A small bar appears at the top right with:
 
 - Query input
-- Match counter (`3 of 12`)
-- Up / down arrows
+- Match counter: `3/12` means the third of twelve matches, and `0` means no match
 - Close button
+
+The bar has no arrow buttons and no options. You move between matches from the keyboard.
 
 ## Navigating Matches
 
-| Action         | Shortcut                                  |
-| -------------- | ----------------------------------------- |
-| Next match     | <kbd>Enter</kbd> or down arrow            |
-| Previous match | <kbd>⇧</kbd>+<kbd>Enter</kbd> or up arrow |
-| Close          | <kbd>Esc</kbd>                            |
+| Action         | Shortcut                           |
+| -------------- | ---------------------------------- |
+| Next match     | <kbd>Enter</kbd>                   |
+| Previous match | <kbd>⇧</kbd>+<kbd>Enter</kbd>      |
+| Close          | <kbd>Esc</kbd> or the close button |
 
 Matches are highlighted inline. Typing a query or moving to the next or previous match scrolls the active match into view. Otherwise the note scrolls freely while the bar is open, and stays where you leave it.
 
-## Case Sensitivity
+## Matching
 
-The bar matches case-insensitively by default. Toggle case sensitivity from the bar's options menu.
-
-## Whole Word
-
-Whole-word matching is also a toggle in the options menu.
+Matching always ignores case: `memo` finds `Memo` and `MEMO`. It also matches inside words, so `memo` finds `memory`. There is no case-sensitive or whole-word option.
 
 ## Scope
 
 Find-in-page is **local to the current note**. To search across notes, journals, tasks, and the inbox, open [Search](/user-guide/search) with <kbd>⌘</kbd>+<kbd>K</kbd>.
 
-## Inside Embedded PDF Previews
+## Large Files
 
-PDF previews use their own embedded find — memrynote's find bar doesn't reach into them. Click into the PDF and use the embedded viewer's controls.
+A markdown file too big for the editor opens in the read-only large-file viewer. <kbd>⌘</kbd>+<kbd>F</kbd> opens the same bar there. While the search is still reading the file, the counter shows how many matches it has found so far. When there are more matches than the viewer can step through, the counter reads like `3/500 of 2000`: the third of the 500 matches you can step to, out of 2000 in the file.
+
+## PDFs
+
+The PDF viewer has no find. The find bar does not search PDF text.
 
 ## Performance
 

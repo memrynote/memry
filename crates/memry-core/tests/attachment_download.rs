@@ -11,7 +11,8 @@
 //!   rather than truncated or refused (§14.6);
 //! - an unresolvable signer device is a hard failure, not a fallback
 //!   (§14.4.1);
-//! - the signature is checked before the file key is unwrapped (§14.4.1).
+//! - the signature is checked before the file key is unwrapped (§14.4.1);
+//! - a manifest naming another attachment is refused (§14.7).
 
 #[allow(unused_imports)]
 use crate::http_fakes;
@@ -203,6 +204,35 @@ async fn a_resolvable_signer_opens_the_manifest() {
         hex_field(&file["meta"], "fileKeyHex"),
         "the unwrapped file key"
     );
+}
+
+#[tokio::test]
+async fn a_manifest_naming_another_attachment_is_refused_after_its_signature() {
+    // §14.7: the server answers `att-other` with `att-single`'s manifest. It
+    // is validly signed, so only the id check catches it, and it is not a 404.
+    let file = vector_file("attachment-manifest");
+    let vault_key = hex_field(&file["meta"], "vaultKeyHex");
+    let signers = Known {
+        device_id: str_field(&file["meta"], "signerDeviceId").to_owned(),
+        public_key: BASE64_STANDARD
+            .decode(str_field(&file["meta"], "signerPublicKeyB64"))
+            .expect("base64"),
+    };
+    let http = client(FakeTransport::new(vec![response(200, &manifest_body())]));
+
+    let error = fetch_manifest(&http, VAULT, "att-other", &vault_key, &signers)
+        .await
+        .expect_err("the manifest names att-single");
+
+    match error {
+        AttachmentError::WrongManifest { asked, named } => {
+            assert_eq!(
+                (asked.as_str(), named.as_str()),
+                ("att-other", "att-single")
+            );
+        }
+        other => panic!("expected a wrong-manifest refusal, got {other:?}"),
+    }
 }
 
 #[tokio::test]

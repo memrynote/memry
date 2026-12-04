@@ -309,6 +309,11 @@ pub const DATA_MIGRATIONS: &[Migration] = &[
         name: "attachment_file_stamps",
         sql: include_str!("migrations/data/0051_attachment_file_stamps.sql"),
     },
+    Migration {
+        version: 52,
+        name: "task_write_indexes",
+        sql: include_str!("migrations/data/0052_task_write_indexes.sql"),
+    },
 ];
 
 /// `index.db`: the rebuildable search and link index.
