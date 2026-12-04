@@ -59,11 +59,14 @@ impl<W: Write> Dedupe<W> {
     }
 
     /// A failed count does not cost `buf`: on a failing log disk that line may
-    /// be the one that explains the failure. Returns the first error.
+    /// be the one that explains the failure. The count's error goes to stderr,
+    /// so `Err` means `buf` was not written.
     fn close_run_and_write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let closed = self.close_run();
-        let written = self.inner.write_all(buf).map(|()| buf.len());
-        closed.and(written)
+        if let Err(error) = self.close_run() {
+            eprintln!("MemryNote could not write a log repeat count: {error}");
+        }
+        self.inner.write_all(buf)?;
+        Ok(buf.len())
     }
 }
 
@@ -85,9 +88,10 @@ impl<W: Write> Write for Dedupe<W> {
             repeats: 0,
             last: text.to_owned(),
         };
-        let written = self.close_run_and_write(buf);
+        // A line that never reached the file starts no run: its retry is written, not counted.
+        let written = self.close_run_and_write(buf)?;
         self.run = Some(run);
-        written
+        Ok(written)
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -171,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_count_still_writes_the_next_line_and_reports_the_error() {
+    fn a_failed_count_still_writes_the_next_line_and_reports_it_written() {
         let mut inner = FailOnce {
             out: Vec::new(),
             writes: 0,
@@ -180,24 +184,20 @@ mod tests {
         let unsplittable = b"\xff not a formatted line\n";
         {
             let mut dedupe = Dedupe::new(&mut inner);
-            dedupe
-                .write_all(line(1, "warn", "a").as_bytes())
-                .expect("a");
-            dedupe
-                .write_all(line(2, "warn", "a").as_bytes())
-                .expect("repeat");
-            let error = dedupe
-                .write_all(line(3, "error", "b").as_bytes())
-                .expect_err("the failed count is reported");
-            assert_eq!(error.to_string(), "disk full");
+            let lines = [line(1, "warn", "a"), line(2, "warn", "a")];
+            for line in &lines {
+                dedupe.write_all(line.as_bytes()).expect("a");
+            }
+            let b = line(3, "error", "b");
+            assert_eq!(dedupe.write(b.as_bytes()).expect("b"), b.len());
             dedupe
                 .write_all(line(4, "error", "b").as_bytes())
                 .expect("repeat");
             dedupe.inner.fail_at = 3;
-            let error = dedupe
-                .write_all(unsplittable)
-                .expect_err("the failed count is reported");
-            assert_eq!(error.to_string(), "disk full");
+            assert_eq!(
+                dedupe.write(unsplittable).expect("unsplittable"),
+                unsplittable.len()
+            );
         }
         let out = String::from_utf8_lossy(&inner.out);
         assert_eq!(
@@ -209,6 +209,27 @@ mod tests {
                 String::from_utf8_lossy(unsplittable)
             )
         );
+    }
+
+    #[test]
+    fn a_line_that_failed_to_write_is_written_again_not_counted() {
+        let mut inner = FailOnce {
+            out: Vec::new(),
+            writes: 0,
+            fail_at: 0,
+        };
+        {
+            let mut dedupe = Dedupe::new(&mut inner);
+            let error = dedupe
+                .write_all(line(1, "error", "x").as_bytes())
+                .expect_err("the failed line is reported");
+            assert_eq!(error.to_string(), "disk full");
+            dedupe
+                .write_all(line(2, "error", "x").as_bytes())
+                .expect("retry");
+        }
+        let out = String::from_utf8_lossy(&inner.out);
+        assert_eq!(out, line(2, "error", "x"));
     }
 
     #[test]
