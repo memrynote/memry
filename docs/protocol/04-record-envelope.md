@@ -60,10 +60,9 @@ other's output, so a suite that only asserts `decompress(compress(x)) == x`
 passes on every one of them; only the committed frame bytes catch it.
 
 **No gzip touches this frame.** The product's one gzip reader is unrelated: the
-Apple Notes importer unpacks Apple's own note data with `zlib.gunzipSync`
-(`apps/desktop/src/main/import/apple-notes/apple-notes-importer.ts:292`; the
-Tauri build has not ported that importer,
-`crates/memry-desktop/src/import/registry.rs:117`). A client
+Electron desktop's Apple Notes importer unpacks Apple's own note data with
+`zlib.gunzipSync`, and the Tauri build has not ported that importer
+(`crates/memry-desktop/src/import/registry.rs:117`). A client
 that frames payloads with gzip cannot read any note body, and `compression.json`
 carries a case that MUST fail for exactly that implementation
 (`packages/contracts/test-vectors/compression.json:89-92`).
@@ -119,8 +118,8 @@ compress then encrypt
 
 Compression before encryption is a deliberate, recorded trade: the compression
 oracle risk is accepted because CRDT updates have low entropy variance and every
-crypto operation uses constant-time primitives (recorded in Electron's writer,
-`apps/desktop/src/main/sync/encrypt.ts:8-10`).
+crypto operation uses constant-time primitives (recorded in the Electron
+desktop's writer).
 
 ## 4.3 AEAD
 
@@ -250,16 +249,15 @@ else. Row 3 proves recursion.
 
 **Input insertion order has no effect on the bytes.** The Rust encoder sorts the
 encoded keys before it writes them
-(`crates/memry-core/src/crypto/cbor.rs:167-184`), and Electron's encoder test
-asserts the same for `TOMBSTONE`
-(`apps/desktop/src/main/crypto/cbor.test.ts:77-97`).
+(`crates/memry-core/src/crypto/cbor.rs:167-184`), and the Electron desktop's
+encoder test asserts the same for `TOMBSTONE`.
 
 ### 4.7.1 The stale in-code comments — Q04.8
 
 Three comments in the tree claim CBOR preserves a nested object's own key order:
 `packages/sync-client/src/pull/record-decrypt.ts:72-74`,
 `packages/sync-client/src/push/record-encrypt.ts:74-76`, and the section-number
-citation at `apps/desktop/src/main/crypto/cbor.test.ts:70-73`.
+citation in the Electron desktop's CBOR encoder test.
 
 **They are wrong about the mechanism.** The encoder sorts. The bytes happen to be
 identical either way here because `clock` (5 bytes) is shorter than `stateVector`
@@ -408,9 +406,8 @@ Tombstones travel as ordinary signed records with `deletedAt` set (chapter 05
 
 **Normative — `TOMBSTONE` is reserved and unused.** A conforming client never
 encodes under it. The Rust core names it and never encodes under it
-(`crates/memry-core/src/crypto/cbor.rs:33-35`, `:49`); only Electron's
-insertion-order test encodes it
-(`apps/desktop/src/main/crypto/cbor.test.ts:77-97`).
+(`crates/memry-core/src/crypto/cbor.rs:33-35`, `:49`); only the Electron
+desktop's insertion-order test encodes it.
 
 **Disposition of Q04.6: answered** (this section).
 
@@ -448,8 +445,8 @@ ms, including the server's tombstone expiry
 (`apps/sync-server/src/services/cleanup.ts`, #3053). Writers: the Rust core
 (`crates/memry-core/src/protocol/delete_attestation.rs`, called at
 `crates/memry-core/src/protocol/account/seal.rs:255-268`),
-`packages/sync-client/src/push/record-encrypt.ts`, and Electron
-(`apps/desktop/src/main/sync/encrypt.ts:93-102`). Vectors:
+`packages/sync-client/src/push/record-encrypt.ts`, and the Electron desktop.
+Vectors:
 `packages/contracts/test-vectors/delete-attestation.json`.
 
 **Normative — versions (#5247).** v2 binds the vault, so the server cannot
@@ -463,20 +460,18 @@ before #5247 signs it.
   verifies a v2 attestation as v1 and rejects the delete as
   `403 SYNC_INVALID_SIGNATURE`, and a client cannot tell an old server from a
   hostile one, so a writer MUST NOT fall back to v1 on a rejection. Writers:
-  Electron passes no vault id (`apps/desktop/src/main/sync/engine/push-coordinator.ts:334`,
-  used at `apps/desktop/src/main/sync/encrypt.ts:97`); the Rust core seals
+  the Electron desktop passes no vault id; the Rust core seals
   without a vault (`crates/memry-core/src/api/sync/pass.rs:214-215`). The flip to
   v2 (`AccountSealer::with_vault`, `crates/memry-core/src/protocol/account/seal.rs:202`)
   is held until production servers verify v2 and the version floor (chapter 11) excludes builds that refuse a v2 purged marker.
 - A verifier MUST accept v2 whose `vaultId` is the vault it serves or syncs,
   and MUST accept v1 (`packages/contracts/src/delete-attestation.ts:83`;
-  server `apps/sync-server/src/services/sync.ts:225`; Electron
-  `apps/desktop/src/main/sync/delete-attestation.ts:53`; Rust
+  server `apps/sync-server/src/services/sync.ts:225`; Rust
   `crates/memry-core/src/protocol/delete_attestation.rs:141-154`,
   `crates/memry-core/src/sync/purged_markers.rs:169`).
 - A client that holds an attested purged marker and cannot read its vault id
   MUST end the pull with an error and keep its cursor, never check v1 only
-  (Electron, `apps/desktop/src/main/sync/engine/pull-envelope.ts:226-228`). The Rust core
+  (the Electron desktop does the same). The Rust core
   fails the by-id pull that carries one, so the manifest reconcile ends with an
   error and a `SYNC_DELETE_WINS` item is deferred
   (`crates/memry-core/src/sync/pull/shared_apply.rs:85-94`).
@@ -610,8 +605,7 @@ second port must not reproduce it; **the code is the contract**.
 
 **A stale comment in Electron's `crdt-encrypt.ts` once put the signature slot at
 offset 72.** It is at 96 (`crates/memry-core/src/protocol/crdt_envelope.rs:45`),
-and the comment now says so
-(`apps/desktop/src/main/sync/crdt-encrypt.ts:35-36`). No 168-byte figure survives anywhere in the tree.
+and the Electron desktop's comment now says so. No 168-byte figure survives anywhere in the tree.
 
 **Disposition of Q04.1: answered** (this section).
 
