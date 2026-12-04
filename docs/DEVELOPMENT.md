@@ -19,6 +19,18 @@ pnpm dev
 
 The Electron app launches with hot reload.
 
+## Run the Tauri desktop app
+
+The Tauri v2 app in `apps/desktop-tauri` runs next to the Electron app until the cutover, so `pnpm dev` still starts Electron.
+On top of Node and pnpm it needs the Rust toolchain pinned in [`crates/rust-toolchain.toml`](../crates/rust-toolchain.toml)
+and native build tools. [`apps/docs/src/contribute/desktop-tauri.md`](../apps/docs/src/contribute/desktop-tauri.md)
+lists the prerequisites for each OS.
+
+```bash
+pnpm install
+pnpm dev:tauri
+```
+
 ## Other surfaces
 
 ```bash
@@ -41,6 +53,7 @@ pnpm test:e2e     # Playwright (Electron)
 | Package                | Description                                   |
 | ---------------------- | --------------------------------------------- |
 | `apps/desktop`         | Electron 43 + React 19 + Vite                 |
+| `apps/desktop-tauri`   | Tauri v2 desktop app (Rust shell + React)     |
 | `apps/cli`             | `memrynote` CLI, bundled into the desktop app |
 | `apps/ios`             | SwiftUI app over the Rust core                |
 | `apps/sync-server`     | Cloudflare Workers sync server                |
@@ -48,6 +61,8 @@ pnpm test:e2e     # Playwright (Electron)
 | `apps/landing`         | Landing site                                  |
 | `apps/docs`            | VitePress docs                                |
 | `crates/memry-core`    | Rust core: sync, crypto, CRDT, storage        |
+| `crates/memry-desktop` | Desktop services of the Tauri app             |
+| `crates/memrynote-cli` | `memrynote` CLI on the Rust desktop services  |
 | `packages/contracts`   | IPC + API contracts (Zod)                     |
 | `packages/db-schema`   | Drizzle ORM schema                            |
 | `packages/sync-client` | Desktop sync client                           |

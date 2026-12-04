@@ -10,6 +10,8 @@
 //! after. It keeps no version: the bytes it replaces are the stale `aliases` lines alone, and a
 //! version of a large file would copy the whole body for them.
 
+use std::convert::Infallible;
+
 use memry_core::domain::note_files::{NoteFile as Row, StampMark, Unfiled};
 use memry_core::domain::notes::EditedAliases;
 
@@ -147,6 +149,10 @@ impl Pass {
                 Err(NoteFileError::ChangedUnderWrite) => return Outcome::Kept(Keep::FileChanged),
                 Err(error) => return Outcome::Failed(format!("the file was not written: {error}")),
             };
+        // `told` recorded the write before the rename; the hash is known only from there, so
+        // the write lands here, once it is in the file, superseding the writes recorded before.
+        let landed: Result<(), Infallible> = self.echo.writing(path, &hash, || Ok(()));
+        let Ok(()) = landed;
         self.own_files.wrote_back(note_id, &hash);
         let stat = RowStat {
             file_type: FileType::Markdown,

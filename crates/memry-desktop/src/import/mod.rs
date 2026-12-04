@@ -27,6 +27,7 @@ pub mod imported_note;
 pub mod markdown;
 pub mod messages;
 pub mod noteplan;
+pub mod notion;
 pub mod obsidian_tasks;
 pub mod raindrop;
 pub mod registry;

@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "שורש הכספת",
-      "noNote": "ללא פתק"
+      "noNote": "ללא פתק",
+      "thisWeek": "השבוע",
+      "later": "מאוחר יותר",
+      "noDueDate": "ללא תאריך יעד",
+      "noProject": "ללא פרויקט",
+      "yesterday": "אתמול",
+      "earlier": "מוקדם יותר",
+      "uncategorized": "ללא קטגוריה"
     },
     "dueDate": {
       "any": "כל תאריך יעד",
@@ -291,7 +298,8 @@
         "title": "שום דבר לא מתוזמן",
         "subtitle": "אפשר לגרור משימות לכאן כדי לתזמן אותן מחדש"
       }
-    }
+    },
+    "columnRegion": "עמודה {title}, {count, plural, one {משימה אחת} two {שתי משימות} other {# משימות}}"
   },
   "toasts": {
     "projectUpdated": "הפרויקט עודכן",
@@ -452,7 +460,10 @@
       "removeDate": "הסרת התאריך",
       "clearTime": "ניקוי השעה",
       "addTime": "הוספת שעה",
-      "time": "שעה"
+      "time": "שעה",
+      "today": "היום",
+      "tomorrow": "מחר",
+      "nextWeek": "בשבוע הבא"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "למחוק את \"",

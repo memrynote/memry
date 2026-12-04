@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { ItemProjectChips } from './item-project-chips'
 
-const { mockListForItem, mockOnProjectUpdated, mockUnlinkProjectItem, mockToastError } = vi.hoisted(
+const { mockListForItem, mockOnProjectChange, mockUnlinkProjectItem, mockToastError } = vi.hoisted(
   () => ({
     mockListForItem: vi.fn(),
     // Declares the subscriber parameter the component actually passes, so
     // the mockImplementation below that captures it still typechecks.
-    mockOnProjectUpdated: vi.fn((_callback: () => void) => () => {}),
+    mockOnProjectChange: vi.fn((_changes: string[], _callback: () => void) => () => {}),
     mockUnlinkProjectItem: vi.fn(),
     mockToastError: vi.fn()
   })
@@ -18,7 +18,7 @@ vi.mock('@/services/tasks-service', () => ({
     listForItem: mockListForItem,
     unlinkProjectItem: mockUnlinkProjectItem
   },
-  onProjectUpdated: mockOnProjectUpdated
+  onProjectChange: mockOnProjectChange
 }))
 
 vi.mock('sonner', () => ({ toast: { error: mockToastError } }))
@@ -26,7 +26,7 @@ vi.mock('sonner', () => ({ toast: { error: mockToastError } }))
 describe('ItemProjectChips', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockOnProjectUpdated.mockReturnValue(() => {})
+    mockOnProjectChange.mockReturnValue(() => {})
     mockUnlinkProjectItem.mockResolvedValue({ success: true })
   })
 
@@ -76,7 +76,7 @@ describe('ItemProjectChips', () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ id: 'p1', name: 'Launch', color: '#f00', icon: null }])
     let updateHandler: (() => void) | undefined
-    mockOnProjectUpdated.mockImplementation((cb: () => void) => {
+    mockOnProjectChange.mockImplementation((_changes: string[], cb: () => void) => {
       updateHandler = cb
       return () => {}
     })

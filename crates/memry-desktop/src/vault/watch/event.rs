@@ -44,6 +44,14 @@ pub enum VaultEvent {
     /// window closed, the vault is there and the path is not on disk. The canvas service decides
     /// which canvas, if any, that deletes (`canvas::watch`).
     CanvasGone { path: String },
+    /// A folder is there that the OS reported touched: made or moved in, outside the app or by
+    /// it (`addDir`). The consumer gives it, and each folder below it, a record when it has none.
+    FolderFound { path: String },
+    /// A path that was no file the watcher knew of is gone, and stayed gone for
+    /// [`DIR_UNLINK_SETTLE`](super::folders::DIR_UNLINK_SETTLE) with the vault there, and the app
+    /// did not remove it (`unlinkDir`). The watcher does not read `data.db`, so the consumer
+    /// decides whether it was a folder: one with a record at that path or below it.
+    FolderGone { path: String },
     /// A file of a type the vault does not index appeared.
     Unsupported { path: String },
     /// A file in a note's folder under the root `attachments/` (`attachments/<noteId>/<file>`)
@@ -89,6 +97,8 @@ impl VaultEvent {
             Self::Removed { .. } => "removed",
             Self::Renamed { .. } => "renamed",
             Self::CanvasGone { .. } => "canvas_gone",
+            Self::FolderFound { .. } => "folder_found",
+            Self::FolderGone { .. } => "folder_gone",
             Self::Unsupported { .. } => "unsupported",
             Self::AttachmentFound { .. } => "attachment_found",
             Self::Unreadable { .. } => "unreadable",

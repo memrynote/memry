@@ -134,6 +134,7 @@ jobs:
         run: |
           node scripts/release/pe-imports.mjs pack/Memrynote.exe
           node scripts/release/pe-imports.mjs pack/memry-ml-worker.exe
+          node scripts/release/pe-imports.mjs pack/memrynote-cli.exe
       - name: Check the payload
         run: node scripts/release/assert-payload.mjs pack windows
       - name: The bundled worker opens a PDF with the bundled pdfium
@@ -282,8 +283,10 @@ jobs:
         run: |
           unzip -q -o out/MemryNote-${{ matrix.target }}-Portable.zip -d inspect
           codesign -d --entitlements - inspect/MemryNote.app
-          worker_entitlements="$(codesign -d --entitlements - --xml inspect/MemryNote.app/Contents/MacOS/memry-ml-worker)"
-          if [[ "$worker_entitlements" == *'<key>'* ]]; then echo "::error::the packed worker has entitlements"; exit 1; fi
+          for sidecar in memry-ml-worker memrynote-cli; do
+            entitlements="$(codesign -d --entitlements - --xml "inspect/MemryNote.app/Contents/MacOS/$sidecar")"
+            if [[ "$entitlements" == *'<key>'* ]]; then echo "::error::the packed $sidecar has entitlements"; exit 1; fi
+          done
           node scripts/release/assert-eventkit-signature.mjs inspect/MemryNote.app
           plutil -p inspect/MemryNote.app/Contents/Info.plist
           lipo -archs inspect/MemryNote.app/Contents/MacOS/MemryNote
