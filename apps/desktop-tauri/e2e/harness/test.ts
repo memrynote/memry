@@ -175,7 +175,43 @@ function recipeOf(name: string, def: FixtureDef<unknown, never>): Recipe {
   }
 }
 
+/**
+ * The mocha timeout every harness test is declared with. WDIO races a test's body against the
+ * timeout it reads when the test starts, so `this.timeout()` from inside the body extends nothing;
+ * the test's real budget is its `Deadline`. Covers the largest `test.setTimeout` a spec asks for.
+ */
+const MAX_TEST_TIMEOUT_MS = 900_000
+
+/** A running test's budget, counted from its start; `slow()` and `setTimeout()` move it. */
+class Deadline {
+  private readonly start = Date.now()
+  private timer: ReturnType<typeof setTimeout> | undefined
+  private expire!: (error: Error) => void
+  readonly expired = new Promise<never>((_, reject) => {
+    this.expire = reject
+  })
+
+  constructor(
+    private readonly test: Mocha.Runnable,
+    ms: number
+  ) {
+    this.set(ms)
+  }
+
+  set(ms: number): void {
+    clearTimeout(this.timer)
+    // Mocha's own timeout error, so an expired deadline reads as a mocha timeout.
+    const error = (this.test as unknown as { _timeoutError(ms: number): Error })._timeoutError(ms)
+    this.timer = setTimeout(() => this.expire(error), this.start + ms - Date.now())
+  }
+
+  clear(): void {
+    clearTimeout(this.timer)
+  }
+}
+
 let current: Mocha.Context | undefined
+let deadline: Deadline | undefined
 
 async function runWithFixtures(
   recipes: Record<string, Recipe>,
@@ -239,15 +275,20 @@ function createTest<F>(recipes: Record<string, Recipe>): TestApi<F> {
       // oxlint-disable-next-line typescript/no-this-alias -- Mocha's context is only reachable as `this`; skip, slow and setTimeout act on it
       current = this
       const own = this.test
-      try {
-        await runWithFixtures(recipes, fn)
-      } finally {
+      const budget = new Deadline(own!, TEST_TIMEOUT_MS)
+      deadline = budget
+      const body = runWithFixtures(recipes, fn).finally(() => {
+        budget.clear()
         // A timed-out test's body keeps running after Mocha has started the next test; when it
         // ends it must not clear that test's context, or the next test's skip turns into a no-op.
         // A suite's tests share one context, whose `test` Mocha moves to the running test.
-        if (current?.test === own) current = undefined
-      }
-    })) as TestApi<F>
+        if (current?.test === own) {
+          current = undefined
+          deadline = undefined
+        }
+      })
+      await Promise.race([body, budget.expired])
+    }).timeout(MAX_TEST_TIMEOUT_MS)) as TestApi<F>
 
   const describeApi = ((name: string, fn: () => void) =>
     describe(name, fn)) as TestApi<F>['describe']
@@ -265,10 +306,14 @@ function createTest<F>(recipes: Record<string, Recipe>): TestApi<F> {
     it.skip(name, () => {})
   }
   api.slow = () => {
-    current?.timeout(TEST_TIMEOUT_MS * 3)
+    deadline?.set(TEST_TIMEOUT_MS * 3)
   }
   api.setTimeout = (ms: number) => {
-    current?.timeout(ms)
+    if (ms > MAX_TEST_TIMEOUT_MS)
+      throw new HarnessError(
+        `test.setTimeout(${ms}) is over the harness maximum ${MAX_TEST_TIMEOUT_MS}`
+      )
+    deadline?.set(ms)
   }
   api.use = (options) => {
     launchOptions = { ...launchOptions, ...options }
