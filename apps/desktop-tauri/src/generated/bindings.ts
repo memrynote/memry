@@ -2844,7 +2844,7 @@ export type CanvasUpdateInput = {
 	expectedUpdatedAt?: number | null,
 	/**
 	 *  The `sha256` of the [`CanvasView`] the scene was drawn over; absent or `null` when the
-	 *  reader got no document. A scene saved over other bytes first keeps them as a copy.
+	 *  reader got no document. A scene saved over another one first keeps it as a copy.
 	 */
 	expectedSha256?: string | null,
 };
@@ -2852,7 +2852,7 @@ export type CanvasUpdateInput = {
 /**  `CanvasUpdateResponse`. */
 export type CanvasUpdateResponse = {
 	tooLarge: boolean,
-	/**  The document's sha256 after the save: the saver's next `expectedSha256`. */
+	/**  The sha256 of the document's scene after the save: the saver's next `expectedSha256`. */
 	sha256: string | null,
 } & CanvasSummaryView;
 
@@ -2876,8 +2876,9 @@ export type CanvasUploadAssetInput = {
 export type CanvasView = {
 	scene: string,
 	/**
-	 *  The sha256 of the document bytes this reader got, `null` when it got none. The reader
-	 *  sends it back as `expectedSha256`, so its save never replaces bytes it did not see.
+	 *  The sha256 of the document's scene this reader got ([`files::read_token`]), `null` when it got
+	 *  none. The reader sends it back as `expectedSha256`, so its save never replaces a scene it
+	 *  did not see.
 	 */
 	sha256: string | null,
 	unreadable?: boolean | null,
