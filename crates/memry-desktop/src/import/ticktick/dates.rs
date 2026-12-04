@@ -54,7 +54,7 @@ pub(super) fn wall_offset_ms(zone: &TimeZone, wall_ms: f64) -> f64 {
 }
 
 /// `new Date(text).getTime()` on a machine in `local`; `None` for `NaN`.
-pub(super) fn parse_instant(text: &str, local: &TimeZone) -> Option<f64> {
+pub(crate) fn parse_instant(text: &str, local: &TimeZone) -> Option<f64> {
     parse_date_in(text, |wall| wall_offset_ms(local, wall))
 }
 

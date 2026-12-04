@@ -12,7 +12,7 @@
 //! [`MAX_PLANNED_BYTES`] budget. A file past it fails before any of its writes, and the other
 //! files still import.
 
-mod dates;
+pub(crate) mod dates;
 mod legacy_zones;
 mod map;
 mod order;
@@ -334,8 +334,12 @@ fn apply(plan: Plan, sink: &dyn ImportSink, ctx: &mut ImportContext, now_ms: f64
                 ctx.report_skipped(&title, Some("reminder in the past".into()));
                 continue;
             }
-            if sink.create_reminder(&id, &reminder.at).is_err() {
-                tracing::warn!(scope = "import", "TickTick reminder creation failed");
+            // Electron only pushed a warning the summary never showed (apply-plan.ts:176-179);
+            // the task stays imported and its lost reminder is a skip the user sees.
+            if let Err(error) = sink.create_reminder(&id, &reminder.at) {
+                tracing::warn!(scope = "import", error = %error.0, "TickTick reminder creation failed");
+                let reason = format!("reminder failed: {}", error.0);
+                ctx.report_skipped(&title, Some(reason.as_str().into()));
             }
         }
     }

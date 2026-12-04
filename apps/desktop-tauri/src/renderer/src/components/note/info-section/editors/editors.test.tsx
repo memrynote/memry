@@ -387,6 +387,56 @@ describe('note info property editors', () => {
     expect(onMultiChange).toHaveBeenCalledWith(['Todo', 'Unknown', 'Soon'])
   })
 
+  // The per-option delete buttons are icon-only, so a screen reader needs a name for each one.
+  it('names every option delete button and removes the option it belongs to', () => {
+    const onRemove = vi.fn()
+    const pickers = [
+      {
+        element: (
+          <SelectEditor
+            value={null}
+            options={options}
+            onChange={vi.fn()}
+            onRemoveOption={onRemove}
+          />
+        ),
+        values: ['Todo', 'Done']
+      },
+      {
+        element: (
+          <MultiselectEditor
+            value={[]}
+            options={options}
+            onChange={vi.fn()}
+            onRemoveOption={onRemove}
+          />
+        ),
+        values: ['Todo', 'Done']
+      },
+      {
+        element: (
+          <StatusEditor
+            value={null}
+            categories={categories}
+            onChange={vi.fn()}
+            onRemoveOption={onRemove}
+          />
+        ),
+        values: ['Backlog', 'Working', 'Shipped']
+      }
+    ]
+
+    for (const { element, values } of pickers) {
+      onRemove.mockClear()
+      const { unmount } = render(element)
+      const deleteButtons = screen.getAllByRole('button', { name: 'button.delete' })
+      expect(deleteButtons).toHaveLength(values.length)
+      deleteButtons.forEach((button) => fireEvent.click(button))
+      expect(onRemove.mock.calls).toEqual(values.map((value) => [value]))
+      unmount()
+    }
+  })
+
   it('drives status categories, selection, creation, removal, and orphan display', () => {
     const onChange = vi.fn()
     const onAdd = vi.fn()

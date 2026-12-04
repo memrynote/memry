@@ -151,7 +151,7 @@ fn exists(vault: &Path, rel: &str) -> bool {
 }
 
 /// A project for a checklist's tasks, and the setting that makes an agent's checklists tasks.
-fn checklists_become_tasks(chat: &Chat) {
+pub(crate) fn checklists_become_tasks(chat: &Chat) {
     let open = chat.mocked.session().current().unwrap();
     let store = chat.mocked.store.clone();
     ImportTaskWrites::new(

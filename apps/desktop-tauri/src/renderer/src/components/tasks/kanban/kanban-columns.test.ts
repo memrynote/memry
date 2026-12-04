@@ -1,6 +1,7 @@
+import { changeLanguage } from 'i18next'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { Task, Priority } from '@/data/task-model'
-import type { Project, Status, StatusType } from '@/data/tasks-data'
+import type { Project, SortField, Status, StatusType } from '@/data/tasks-data'
 import { buildColumnConfig } from './kanban-columns'
 import { resolveColumnDrop } from '@/lib/kanban-drop-resolver'
 
@@ -358,5 +359,44 @@ describe('buildColumnConfig', () => {
         expect(result!.type).toBe('projectStatus')
       }
     })
+  })
+})
+
+describe('built-in column titles follow the active language', () => {
+  afterEach(async () => {
+    await changeLanguage('en')
+  })
+
+  const titles = (sortField: SortField) =>
+    buildColumnConfig([], [createProject()], 'view', null, sortField).columns.map((c) => c.title)
+
+  it('shows English titles under en', () => {
+    expect(titles('status')).toEqual(['To Do', 'In Progress', 'Done'])
+    expect(titles('priority')).toEqual(['Urgent', 'High', 'Medium', 'Low', 'No Priority'])
+    expect(titles('dueDate')).toEqual([
+      'Overdue',
+      'Today',
+      'Tomorrow',
+      'This week',
+      'Later',
+      'No due date'
+    ])
+  })
+
+  it('translates status, priority and due date titles, including columns built before the switch', async () => {
+    const canonical = buildColumnConfig([], [createProject()], 'view', null, 'status').columns
+
+    await changeLanguage('de')
+
+    expect(canonical.map((c) => c.title)).toEqual(['Zu erledigen', 'In Arbeit', 'Erledigt'])
+    expect(titles('priority')).toEqual(['Dringend', 'Hoch', 'Mittel', 'Niedrig', 'Keine Priorität'])
+    expect(titles('dueDate')).toEqual([
+      'Überfällig',
+      'Heute',
+      'Morgen',
+      'Diese Woche',
+      'Später',
+      'Kein Fälligkeitsdatum'
+    ])
   })
 })

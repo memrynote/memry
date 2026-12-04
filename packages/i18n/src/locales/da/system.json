@@ -118,9 +118,12 @@
       "sourceChanged": "Den tidligere MemryNote-app ændrede sine data under flytningen. Luk den, og prøv igen.",
       "coreFileExists": "En vault har allerede data fra denne version af MemryNote, så den blev ikke erstattet. Bliv ved med at bruge den tidligere app, og send rapporten under Vis detaljer til support.",
       "malformedRow": "Nogle af den tidligere apps data har en form, der ikke kan flyttes. Bliv ved med at bruge den tidligere app, og send rapporten under Vis detaljer til support.",
-      "deleteWithoutDevice": "En sletning i en vault er ikke synkroniseret endnu. Åbn den tidligere MemryNote-app, lad den synkronisere færdig, luk den, og prøv igen.",
+      "deleteWithoutDevice": "En sletning i en vault er ikke synkroniseret endnu. Åbn den tidligere MemryNote-app, log ind, åbn den vault, hvor sletningen skete, lad den synkronisere færdig, luk den, og prøv igen.",
       "unreadableJournalDay": "En journaldagsfil kan ikke læses, så dens tekst er ikke synkroniseret endnu: {file}. Ret eller fjern egenskabsblokken mellem linjerne med --- øverst i filen. Hvis den er et link til en fil uden for vaulten eller er for stor til at åbne, så erstat den med en almindelig fil i vaulten. Åbn derefter den tidligere MemryNote-app med internetforbindelse, lad den synkronisere færdig, luk den, og prøv igen.",
+      "unreadableJournalDayAny": "En journaldagsfil kan ikke læses, så dens tekst er ikke synkroniseret endnu. Ret eller fjern egenskabsblokken mellem linjerne med --- øverst i filen. Hvis den er et link til en fil uden for vaulten eller er for stor til at åbne, så erstat den med en almindelig fil i vaulten. Åbn derefter den tidligere MemryNote-app med internetforbindelse, lad den synkronisere færdig, luk den, og prøv igen.",
       "undrainedJournalDay": "En journaldag har ændringer, der ikke er synkroniseret endnu: {file}. Åbn den tidligere MemryNote-app med internetforbindelse, lad den synkronisere færdig, luk den, og prøv igen.",
+      "undrainedJournalDayAny": "En journaldag har ændringer, der ikke er synkroniseret endnu. Åbn den tidligere MemryNote-app med internetforbindelse, lad den synkronisere færdig, luk den, og prøv igen.",
+      "andMore": "{files} {count, plural, one {og # mere} other {og # mere}}",
       "deviceKeyMismatch": "Den tidligere apps enhedsnøgle passer ikke til denne enheds synkroniseringsregistrering, så dit login blev ikke flyttet. Bliv ved med at bruge den tidligere app, og send rapporten under Vis detaljer til support.",
       "keyVerifierMismatch": "Den tidligere apps krypteringsnøgle passer ikke til din konto, så dit login blev ikke flyttet. Bliv ved med at bruge den tidligere app, og send rapporten under Vis detaljer til support.",
       "targetOccupied": "Denne version af MemryNote er allerede logget ind, så den tidligere apps login blev ikke flyttet hen over det. Bliv ved med at bruge den tidligere app, og send rapporten under Vis detaljer til support."
@@ -135,6 +138,9 @@
     "completed": {
       "title": "Dine data er nu i denne version",
       "body": "Dine noter, indstillinger og dit login er nu i denne version af MemryNote. Den tidligere apps data ligger urørt i {path}."
+    },
+    "completedKept": {
+      "body": "Dine noter, indstillinger og dit login er nu i denne version af MemryNote. Den tidligere apps data ligger urørt i {path}.\n\n{count, plural, one {Denne boks beholder kopien, der blev flyttet tidligere, fordi MemryNote allerede har åbnet den:} other {Disse bokse beholder kopien, der blev flyttet tidligere, fordi MemryNote allerede har åbnet dem:}}\n{vaults}\n\nÆndringer, der blev lavet i den tidligere MemryNote-app efter det, blev ikke flyttet. De ligger der stadig: lav dem igen i MemryNote."
     },
     "notice": {
       "title": "Ændringer i den tidligere app",

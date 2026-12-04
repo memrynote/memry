@@ -23,6 +23,13 @@ import { isWindowBlur } from '@/lib/inline-rename-focus'
  * named — its absence is what tells the row to render its label instead.
  */
 export interface CanvasRowEdit {
+  /**
+   * Which request to name the row opened this field. Rows key the field by it,
+   * so asking again (Rename on a row whose field is already open) mounts a new
+   * field, and only a mount focuses and selects it. A field left open but
+   * unfocused by a window blur would otherwise stay unfocused.
+   */
+  session: number
   value: string
   /** True while the mutation is in flight. The field goes inert, never away. */
   busy: boolean
