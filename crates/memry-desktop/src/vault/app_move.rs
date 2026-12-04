@@ -109,13 +109,12 @@ impl NoteFileMove<'_> {
     ) -> Result<(), MoveError> {
         lane.begin_move(writer, note_id, moved)?;
         let (source, target) = (on_disk(self.root, self.old), on_disk(self.root, self.new));
-        if let Some(hash) = self.hash {
-            self.echo.will_write(self.new, hash);
-        }
-        if let Err(error) = self.file_move(&source, &target, self.old).run(self.echo) {
-            if self.hash.is_some() {
-                self.echo.cancel_write(self.new);
-            }
+        let file_move = || self.file_move(&source, &target, self.old).run(self.echo);
+        let moved = match self.hash {
+            Some(hash) => self.echo.writing(self.new, hash, file_move),
+            None => file_move(),
+        };
+        if let Err(error) = moved {
             self.forget(lane, writer, note_id);
             return Err(error.into());
         }

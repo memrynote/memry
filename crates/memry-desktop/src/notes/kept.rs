@@ -290,12 +290,8 @@ impl NotesService {
         output: &str,
         between: &mut dyn FnMut(),
     ) -> Result<(), NotesError> {
-        let echo = self.tier.echo();
-        echo.will_write(at, &content_hash(output));
-        write_new_text_checked(root, at, output, between).map_err(|error| {
-            echo.cancel_write(at);
-            error.into()
-        })
+        let write = || write_new_text_checked(root, at, output, between);
+        (self.tier.echo().writing(at, &content_hash(output), write)).map_err(NotesError::from)
     }
 
     /// The file text of the kept note `row` from its document, and the tags it says.
