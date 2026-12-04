@@ -101,7 +101,7 @@ import { isVaultReachable } from './init'
 import { findVaultFiles } from './indexer'
 import { isInAttachmentStore } from '@memry/shared/attachment-store'
 import { liveCanvasPaths, trackExternalCanvasRemoval } from '../canvas/delete'
-import { removeNoteCanvases } from '../canvas/note-owned'
+import { markNoteCanvasesForRemoval, removeNoteCanvases } from '../canvas/note-owned'
 import { isCanvasFilePath, resolveCanvasFile } from '../canvas/scene-file'
 import { hasBulkApplyJournal } from '../sync/bulk-apply'
 import { isGoneFromDisk } from './gone-from-disk'
@@ -1673,6 +1673,8 @@ export class VaultWatcher {
           ) {
             return
           }
+          // Before the note goes, so a crash before its whiteboards follow is resumed.
+          markNoteCanvasesForRemoval(cached.id)
           // Enqueue sync delete BEFORE cache removal (enqueue reads cache for vector clock)
           if (isJournal && journalDate) {
             await enqueueJournalDelete(cached.id, journalDate)

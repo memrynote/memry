@@ -217,8 +217,9 @@ final class LensViewModel {
         let currentPages = pages
         let currentMode = outputMode
         let currentDestination = destination
-
-        guard let attachments = await buildAttachments(for: currentMode, pages: currentPages) else {
+        guard let attachments = await buildAttachments(
+            for: currentMode, to: currentDestination, pages: currentPages
+        ) else {
             return nil
         }
         let paragraphs = currentMode.includesText ? formattedEditableParagraphs : []
@@ -249,7 +250,7 @@ final class LensViewModel {
 
 private extension LensViewModel {
     func buildAttachments(
-        for mode: LensOutputMode,
+        for mode: LensOutputMode, to target: LensDestination,
         pages snapshot: [LensCapturedPage]
     ) async -> [AttachmentPayload]? {
         let images = snapshot.map(\.image)
@@ -264,8 +265,7 @@ private extension LensViewModel {
                 saveState = .failed(ErrorMapping.lensPDFBuildFailed)
                 return nil
             }
-            let filename = NoteAttachmentComposer.capturedName("scan", at: now, extension: "pdf")
-            return [AttachmentPayload(filename: filename, mimeType: "application/pdf", bytes: pdfData)]
+            return [target.scanPayload(pdfData, at: now)]
         case .images:
             saveState = .saving
             let encoded = await imageEncoder(images, now)

@@ -50,7 +50,8 @@ final class FakeLiveEditor: LensNoteAttaching {
             noteId: noteId, filename: payload.filename, mimeType: payload.mimeType, byteCount: payload.bytes.count
         ))
         let block = AttachmentBlock.make(
-            noteId: noteId, filename: payload.filename, mimeType: payload.mimeType, size: payload.bytes.count
+            noteId: noteId, filename: payload.filename, name: payload.filename,
+            mimeType: payload.mimeType, size: payload.bytes.count
         )
         return .success(LensUploadedAttachment(attachmentId: "live-att-\(index + 1)", block: block))
     }

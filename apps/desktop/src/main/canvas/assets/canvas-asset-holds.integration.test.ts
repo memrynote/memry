@@ -217,7 +217,8 @@ async function deleteAndFree(dev: Device, canvasId: string): Promise<void> {
     now: () => Date.now() + 31 * DAY,
     chunkHashesOf: async () => [],
     dereference: dev.ctx.dereference,
-    releaseHolds: dev.ctx.releaseHolds
+    releaseHolds: dev.ctx.releaseHolds,
+    uploadedHere: async () => false
   })
   expect(settled).toBe(1)
   await server.triggerScheduled()

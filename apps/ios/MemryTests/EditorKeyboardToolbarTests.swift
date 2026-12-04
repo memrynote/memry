@@ -93,32 +93,38 @@ struct TagSuggestionsTests {
 
 struct AttachmentBlockTests {
     @Test func aPictureIsAnImageBlockNamingItsFileRootRelative() {
-        let block = AttachmentBlock.make(noteId: "n1", filename: "my photo.png", mimeType: "image/png", size: 10)
+        let block = AttachmentBlock.make(
+            noteId: "n1", filename: "ab12cd-my-photo.png", name: "my photo.png", mimeType: "image/png", size: 10
+        )
         #expect(block.kind == "image")
         #expect(block.props == [
-            .init(name: "url", value: "attachments/n1/my%20photo.png"),
+            .init(name: "url", value: "attachments/n1/ab12cd-my-photo.png"),
             .init(name: "caption", value: "my photo.png"),
             .init(name: "previewWidth", value: "600"),
         ])
     }
 
     @Test func aPdfIsAFileBlock() {
-        let block = AttachmentBlock.make(noteId: "n1", filename: "scan.pdf", mimeType: "application/pdf", size: 42)
+        let block = AttachmentBlock.make(
+            noteId: "n1", filename: "x9y8z7-Receipt.pdf", name: "Receipt.pdf", mimeType: "application/pdf", size: 42
+        )
         #expect(block.kind == "file")
         #expect(block.props == [
-            .init(name: "url", value: "attachments/n1/scan.pdf"),
-            .init(name: "name", value: "scan.pdf"),
+            .init(name: "url", value: "attachments/n1/x9y8z7-Receipt.pdf"),
+            .init(name: "name", value: "Receipt.pdf"),
             .init(name: "size", value: "42"),
             .init(name: "mimeType", value: "application/pdf"),
         ])
     }
 
     @Test func aRecordingIsAFileBlockThatPlays() {
-        let block = AttachmentBlock.make(noteId: "n1", filename: "ab12cd-memo.m4a", mimeType: "audio/x-m4a", size: 2048)
+        let block = AttachmentBlock.make(
+            noteId: "n1", filename: "ab12cd-memo.m4a", name: "memo.m4a", mimeType: "audio/x-m4a", size: 2048
+        )
         #expect(block.kind == "file")
         #expect(block.props == [
             .init(name: "url", value: "attachments/n1/ab12cd-memo.m4a"),
-            .init(name: "name", value: "ab12cd-memo.m4a"),
+            .init(name: "name", value: "memo.m4a"),
             .init(name: "size", value: "2048"),
             .init(name: "mimeType", value: "audio/x-m4a"),
         ])
@@ -126,11 +132,13 @@ struct AttachmentBlockTests {
     }
 
     @Test func aVideoIsAFileBlockThatPlays() {
-        let block = AttachmentBlock.make(noteId: "n1", filename: "ab12cd-clip.mp4", mimeType: "video/mp4", size: 1_048_576)
+        let block = AttachmentBlock.make(
+            noteId: "n1", filename: "ab12cd-clip.mp4", name: "clip.mp4", mimeType: "video/mp4", size: 1_048_576
+        )
         #expect(block.kind == "file")
         #expect(block.props == [
             .init(name: "url", value: "attachments/n1/ab12cd-clip.mp4"),
-            .init(name: "name", value: "ab12cd-clip.mp4"),
+            .init(name: "name", value: "clip.mp4"),
             .init(name: "size", value: "1048576"),
             .init(name: "mimeType", value: "video/mp4"),
         ])
@@ -161,7 +169,9 @@ struct AttachmentBlockTests {
         let model = NoteEditorViewModel(noteId: "n1", editor: editor)
         let session = model.session
         session.model = model
-        await session.insertAttachment(AttachmentBlock.make(noteId: "n1", filename: "a.jpg", mimeType: "image/jpeg", size: 1))
+        await session.insertAttachment(AttachmentBlock.make(
+            noteId: "n1", filename: "a.jpg", name: "a.jpg", mimeType: "image/jpeg", size: 1
+        ))
         let edits = editor.all
         #expect(edits.count == 4)
         guard case let .insertBlock(kind, after, _, newId) = edits.first else {
@@ -179,7 +189,9 @@ struct AttachmentBlockTests {
         let model = NoteEditorViewModel(noteId: "n1", editor: editor)
         let session = model.session
         session.model = model
-        await session.insertAttachment(AttachmentBlock.make(noteId: "n1", filename: "a.pdf", mimeType: "application/pdf", size: 3))
+        await session.insertAttachment(AttachmentBlock.make(
+            noteId: "n1", filename: "a.pdf", name: "a.pdf", mimeType: "application/pdf", size: 3
+        ))
         guard case let .insertBlock(_, _, _, newId) = editor.all.first else {
             Issue.record("expected an insert first")
             return
@@ -208,6 +220,17 @@ struct AttachmentBlockTests {
         let second = AttachmentFilename.unique("photo.jpg")
         #expect(first.range(of: "^[0-9a-z]{6}-photo\\.jpg$", options: .regularExpression) != nil)
         #expect(first != second, "two uploads of one name do not collide")
+    }
+
+    /// #6703: 200 characters of CJK or emoji pass 255 bytes, the file name limit.
+    @Test func aLongNonLatinNameFitsTheFileSystem() {
+        let cjk = AttachmentFilename.unique(String(repeating: "領", count: 100) + ".png", prefix: "abc123")
+        #expect(cjk == "abc123-" + String(repeating: "領", count: 50) + ".png")
+        // A family is one character of 25 bytes: six fit whole, none is split.
+        let family = "👨‍👩‍👧‍👦"
+        let emoji = AttachmentFilename.unique(String(repeating: family, count: 10) + ".jpg", prefix: "abc123")
+        #expect(emoji == "abc123-" + String(repeating: family, count: 6) + ".jpg")
+        #expect(cjk.utf8.count <= 255 && emoji.utf8.count <= 255)
     }
 
     @MainActor

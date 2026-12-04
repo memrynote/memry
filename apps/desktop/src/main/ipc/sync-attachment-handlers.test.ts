@@ -25,7 +25,8 @@ const attachmentMocks = vi.hoisted(() => ({
     getUploadProgress: vi.fn(),
     getDownloadProgress: vi.fn(),
     setProgressCallback: vi.fn(),
-    checksumOf: vi.fn()
+    checksumOf: vi.fn(),
+    uploadedHere: vi.fn()
   },
   queue: {
     enqueue: vi.fn(),
@@ -243,6 +244,7 @@ vi.mock('libsodium-wrappers-sumo', () => ({
 }))
 
 import {
+  attachmentUploadedHere,
   clearAttachmentState,
   getCanvasAssetIO,
   registerAttachmentHandlers,
@@ -1148,6 +1150,15 @@ describe('sync-attachment-handlers', () => {
     } finally {
       vi.mocked(recordUploadedFile).mockResolvedValue(true)
     }
+  })
+
+  it('asks the shared attachment service whether this device uploaded an attachment (#6721)', async () => {
+    vi.mocked(isDatabaseInitialized).mockReturnValue(true)
+    registerAttachmentHandlers()
+    attachmentMocks.service.uploadedHere.mockResolvedValueOnce(true)
+
+    await expect(attachmentUploadedHere('att-1')).resolves.toBe(true)
+    expect(attachmentMocks.service.uploadedHere).toHaveBeenCalledWith('att-1')
   })
 
   it("lands a note's download once its file's check against its attachment answered", async () => {

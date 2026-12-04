@@ -337,6 +337,13 @@ export async function getAttachmentChunkHashes(attachmentId: string): Promise<st
   return service.chunkHashesOf(attachmentId)
 }
 
+/** Whether this device uploaded an attachment, through the shared service (#6721). */
+export async function attachmentUploadedHere(attachmentId: string): Promise<boolean> {
+  const service = getOrCreateAttachmentService()
+  if (!service) throw new Error('Sync not initialized')
+  return service.uploadedHere(attachmentId)
+}
+
 /**
  * Bound upload/download IO over the SHARED attachment singletons, for the
  * canvas asset service to reuse (no second queue/service). Uploads go through

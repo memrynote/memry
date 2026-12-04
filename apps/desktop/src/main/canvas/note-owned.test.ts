@@ -9,7 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { canvasAssets, canvases } from '@memry/db-schema/data-schema'
+import { canvasAssets, canvases, noteMetadata, settings } from '@memry/db-schema/data-schema'
 import { asClientDb, createTestDataDb, type TestDatabaseResult } from '@tests/utils/test-db'
 
 const ctx = vi.hoisted(() => ({
@@ -51,11 +51,15 @@ vi.mock('../telemetry/diagnostics', () => ({ trackMainError: vi.fn(), trackMainL
 vi.mock('../sync/local-mutations', () => ({ enqueueLocalSyncUpdate: vi.fn() }))
 
 import {
+  markNoteCanvasesForRemoval,
   pruneNoteCanvasStash,
   removeNoteCanvases,
   restoreNoteCanvas,
-  restoreNoteCanvasesInBody
+  restoreNoteCanvasesInBody,
+  resumeNoteCanvasRemovals
 } from './note-owned'
+import { broadcastToAllWindows } from '../lib/window-broadcast'
+import { CanvasChannels } from '@memry/contracts/canvas-api'
 import { syncCanvasCreate, syncCanvasDelete, syncCanvasUpdate } from './sync-bridge'
 import { reconcileCanvasFiles } from './reconcile'
 import { trackMainError } from '../telemetry/diagnostics'
@@ -255,6 +259,119 @@ describe('note-owned canvases', () => {
     restoreNoteCanvas(own.id, 'note-restored')
     expect(syncCanvasUpdate).toHaveBeenCalledWith(first.id)
     expect(liveOwnedBy('note-restored')).toHaveLength(1)
+  })
+
+  it('gives the note one board when a restore is retried before reconcile adopts the first document (#6703)', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    const first = restoreNoteCanvas(own.id, 'note-restored')!
+    // The crash: the document is on disk, the row and the stash's drop never happened.
+    db().delete(canvases).where(eq(canvases.id, first.id)).run()
+    fs.mkdirSync(stashDir(), { recursive: true })
+    fs.writeFileSync(path.join(stashDir(), `${own.id}.excalidraw`), SCENE)
+
+    expect(restoreNoteCanvas(own.id, 'note-restored')?.id).toBe(first.id)
+    await reconcileCanvasFiles(db(), ctx.vaultPath, 'vault-1')
+
+    expect(fs.readdirSync(path.join(ctx.vaultPath, 'canvases'))).toEqual([
+      'Plan whiteboard.excalidraw'
+    ])
+    expect(liveOwnedBy('note-restored').map((canvas) => canvas.id)).toEqual([first.id])
+    expect(
+      db()
+        .select()
+        .from(canvases)
+        .all()
+        .filter((row) => row.deletedAt === null)
+    ).toHaveLength(1)
+  })
+
+  it('announces a board over the sync size cap once when two restores of it overlap (#6703)', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    const stamp = vi.mocked(syncCanvasCreate).getMockImplementation()!
+    // Too large to sync: no clock is stamped (§5.6).
+    vi.mocked(syncCanvasCreate).mockImplementation(() => false)
+    vi.mocked(broadcastToAllWindows).mockClear()
+    try {
+      await restoreNoteCanvasesInBody(
+        'note-restored',
+        `![whiteboard](memry://canvas/${own.id})`,
+        async () => {
+          restoreNoteCanvas(own.id, 'note-restored')
+        }
+      )
+    } finally {
+      vi.mocked(syncCanvasCreate).mockImplementation(stamp)
+    }
+
+    const sent = vi.mocked(broadcastToAllWindows).mock.calls.map(([channel]) => channel)
+    expect(sent.filter((channel) => channel === CanvasChannels.events.CREATED)).toHaveLength(1)
+    expect(sent.filter((channel) => channel === CanvasChannels.events.TOO_LARGE)).toHaveLength(1)
+    expect(liveOwnedBy('note-restored')).toHaveLength(1)
+  })
+
+  describe('resuming a note removal at vault open (#6703)', () => {
+    const noteRow = (id: string) =>
+      db()
+        .insert(noteMetadata)
+        .values({
+          id,
+          path: `${id}.md`,
+          title: id,
+          createdAt: new Date(0).toISOString(),
+          modifiedAt: new Date(0).toISOString()
+        })
+        .run()
+
+    it('removes the boards of a note whose removal a crash cut short, kept for a put-back', async () => {
+      const own = board('Plan whiteboard', 'note-1')
+      const other = board('Other', 'note-2')
+      // The note is gone, then the app quits before its boards follow.
+      markNoteCanvasesForRemoval('note-1')
+
+      await resumeNoteCanvasRemovals(db())
+
+      expect(getCanvas(db(), ctx.vaultPath, own.id)).toBeNull()
+      expect(vi.mocked(syncCanvasDelete).mock.calls).toEqual([[own.id]])
+      expect(getCanvas(db(), ctx.vaultPath, other.id)).not.toBeNull()
+      expect(restoreNoteCanvas(own.id, 'note-restored')).not.toBeNull()
+      // Done: the next vault open has nothing to resume.
+      await resumeNoteCanvasRemovals(db())
+      expect(vi.mocked(syncCanvasDelete)).toHaveBeenCalledTimes(1)
+      expect(db().select().from(settings).all()).toEqual([])
+    })
+
+    it('keeps the boards of a note whose removal never happened', async () => {
+      noteRow('note-1')
+      const own = board('Plan whiteboard', 'note-1')
+      markNoteCanvasesForRemoval('note-1')
+
+      await resumeNoteCanvasRemovals(db())
+
+      expect(getCanvas(db(), ctx.vaultPath, own.id)).not.toBeNull()
+      expect(syncCanvasDelete).not.toHaveBeenCalled()
+      expect(db().select().from(settings).all()).toEqual([])
+    })
+
+    it('keeps the boards of a note this device never started removing', async () => {
+      // A peer's board whose note has not synced here yet.
+      const own = board('Plan whiteboard', 'note-unsynced')
+
+      await resumeNoteCanvasRemovals(db())
+
+      expect(getCanvas(db(), ctx.vaultPath, own.id)).not.toBeNull()
+      expect(syncCanvasDelete).not.toHaveBeenCalled()
+    })
+
+    it('clears the record once the removal finishes', async () => {
+      board('Plan whiteboard', 'note-1')
+      markNoteCanvasesForRemoval('note-1')
+
+      await removeNoteCanvases('note-1')
+
+      expect(db().select().from(settings).all()).toEqual([])
+    })
   })
 
   it("announces the put-back's board when another note restores the same stash during the write", async () => {

@@ -24,11 +24,16 @@ import type { DataDb } from '../../database'
  * whose chunks no release can have freed (#3015):
  * - a live canvas, or
  * - a canvas THIS device deleted whose release is still pending inside the
- *   grace period. The release runs here, after this upload's row exists, and
- *   keeps every hash a live canvas holds.
- * A row of any other deleted canvas is never a source. On a peer the delete
- * left no release record and `canvases.deletedAt` is the apply time, not the
- * deleter's, so the deleting device may already have freed those chunks.
+ *   grace period. That release runs here, after this upload's row exists, and
+ *   keeps every hash a live canvas holds. It is not the only release: another
+ *   desktop that applied the delete dereferences the uploads it made itself
+ *   once its own grace period ends (#6721), and it cannot see a canvas this
+ *   device has not pushed yet. The push holds the image first, so the server
+ *   then reports the chunks missing and this device uploads its copy again.
+ * A row of any other deleted canvas is never a source, a delete applied from
+ * a peer (a `peer-canvas` record) included: there `canvases.deletedAt` is the
+ * apply time, not the deleter's, so the deleting device may already have
+ * freed those chunks.
  * Rows of a canvas whose release ran are skipped too: only the kept ones
  * survive, and they stay only as restore links (see `releaseCanvas`).
  */

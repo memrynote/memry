@@ -57,7 +57,10 @@ extension NoteAttachmentComposer {
         case let .failure(refusal): return .failure(refusal)
         case .success:
             return await .success(session.insertAttachment(
-                AttachmentBlock.make(noteId: noteId, filename: filename, mimeType: payload.mimeType, size: payload.bytes.count),
+                AttachmentBlock.make(
+                    noteId: noteId, filename: filename, name: payload.name,
+                    mimeType: payload.mimeType, size: payload.bytes.count
+                ),
                 after: blockId
             ))
         }

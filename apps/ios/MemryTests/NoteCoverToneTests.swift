@@ -45,7 +45,7 @@ struct NoteCoverToneTests {
     @Test func washesMatchLightModeExceptSlate() {
         let band = CGSize(width: 402, height: 200)
         for wash in NoteCoverWash.allCases {
-            let luminance = NoteCoverTone(wash: wash).luminance(strip: 62, band: band, focus: 0)
+            let luminance = NoteCoverTone(wash: wash).luminance(strip: 62, scrolled: 0, band: band, focus: 0)
             let bar = NoteCoverTone.statusBar(luminance: luminance, underStatusBar: true, scheme: .light)
             #expect(bar == (wash == .slate ? .dark : nil), "\(wash)")
         }
@@ -64,8 +64,8 @@ struct NoteCoverToneTests {
         let image = twoTone(size: CGSize(width: 400, height: 1200))
         let tone = try #require(NoteCoverTone(image: image, size: image.size))
         let band = CGSize(width: 400, height: 200)
-        let top = tone.luminance(strip: 62, band: band, focus: 0)
-        let bottom = tone.luminance(strip: 62, band: band, focus: 100)
+        let top = tone.luminance(strip: 62, scrolled: 0, band: band, focus: 0)
+        let bottom = tone.luminance(strip: 62, scrolled: 0, band: band, focus: 100)
         #expect(NoteCoverTone.statusBar(luminance: top, underStatusBar: true, scheme: .light) == .dark)
         #expect(NoteCoverTone.statusBar(luminance: bottom, underStatusBar: true, scheme: .dark) == .light)
     }
@@ -98,5 +98,66 @@ struct NoteCoverToneTests {
         #expect(NoteCoverToneSample.of(
             kind: kind, picture: .image(image), pictureTone: read, focus: 30, noteId: "note-1"
         ) == NoteCoverToneSample(tone: read, focus: 30))
+    }
+
+    /// Scrolled 200pt, the bar sits over the band's white lower half, not
+    /// the dark top it covered at rest.
+    @Test func theStripFollowsTheScroll() throws {
+        let image = twoTone()
+        let tone = try #require(NoteCoverTone(image: image, size: image.size))
+        let band = image.size
+        let rest = tone.luminance(strip: 62, scrolled: 0, band: band, focus: 0)
+        let scrolled = tone.luminance(strip: 62, scrolled: 200, band: band, focus: 0)
+        #expect(NoteCoverTone.statusBar(luminance: rest, underStatusBar: true, scheme: .light) == .dark)
+        #expect(NoteCoverTone.statusBar(luminance: scrolled, underStatusBar: true, scheme: .dark) == .light)
+    }
+
+    /// The band's frame moves in whole rows of the tone, so a scrolled point
+    /// inside a row is the same frame and changes no state.
+    @Test func theBandFrameScrollsInWholeRows() {
+        func frame(_ minY: CGFloat) -> NoteCoverBandFrame {
+            NoteCoverBandFrame(
+                frame: CGRect(x: 0, y: minY, width: 402, height: 320), statusBarHeight: 62, tracksBottom: false
+            )
+        }
+        #expect(frame(5).scrolled == 0)
+        #expect(frame(-10).scrolled == 10)
+        #expect(frame(-10) == frame(-19.5))
+        #expect(frame(-25).scrolled == 20)
+        #expect(frame(-257).underStatusBar)
+        #expect(!frame(-259).underStatusBar)
+        #expect(frame(-10).bottom == nil)
+        let tracked = NoteCoverBandFrame(
+            frame: CGRect(x: 0, y: -10, width: 402, height: 320), statusBarHeight: 62, tracksBottom: true
+        )
+        #expect(tracked.bottom == 310)
+    }
+
+    /// A read that finishes after its band moved on reports nothing, so an
+    /// older picture's tone never replaces a newer one's.
+    @Test func aCancelledReadReportsNoTone() async {
+        let image = twoTone()
+        let read = Task { try await NoteCoverTone.read(image, size: image.size) }
+        read.cancel()
+        await #expect(throws: CancellationError.self) { try await read.value }
+    }
+
+    /// A tall remote picture reads as the centred crop the band shows: white
+    /// in the middle third, not the dark top the band never shows.
+    @MainActor
+    @Test func aRemotePictureReadsItsVisibleCrop() throws {
+        let size = CGSize(width: 400, height: 1200)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let tall = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor(red: 0.1, green: 0.08, blue: 0.06, alpha: 1).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor.white.setFill()
+            context.fill(CGRect(x: 0, y: 400, width: 400, height: 400))
+        }
+        let band = CGSize(width: 400, height: 200)
+        let crop = try #require(NoteCoverTone.visibleCrop(of: Image(uiImage: tall), band: band))
+        let tone = try #require(NoteCoverTone(image: crop, size: nil))
+        #expect(tone.luminance(strip: 62, scrolled: 0, band: band, focus: 0) > 0.9)
     }
 }

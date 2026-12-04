@@ -1,5 +1,5 @@
 import { buildAssetServiceContext } from '../canvas/assets/asset-service-context'
-import { getAttachmentChunkHashes } from '../ipc/sync-attachment-handlers'
+import { attachmentUploadedHere, getAttachmentChunkHashes } from '../ipc/sync-attachment-handlers'
 import { createLogger } from '../lib/logger'
 import { isVaultReachable } from '../vault/init'
 import { releaseExpiredDeletedAssets } from './deleted-asset-release'
@@ -32,7 +32,8 @@ async function run(): Promise<void> {
       now: Date.now,
       chunkHashesOf: getAttachmentChunkHashes,
       dereference: ctx.dereference,
-      releaseHolds: ctx.releaseHolds
+      releaseHolds: ctx.releaseHolds,
+      uploadedHere: attachmentUploadedHere
     })
     if (settled > 0) log.info('Freed the assets of deleted items', { settled })
   } catch (error) {
