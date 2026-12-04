@@ -765,7 +765,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   })
 
   // Hook #2: Content sync (initial load + debounced change handler)
-  const { handleChange, flushPendingMarkdown } = useEditorSync({
+  const { handleChange, flushPendingMarkdown, readMarkdown } = useEditorSync({
     editor,
     noteId,
     notePath,
@@ -842,14 +842,16 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     // A review action writes its change here at once: a remote change of the
     // marks between the action and the render after it would otherwise replace
     // the window's marks with the doc's, which lack the change.
-    onMarksDocBound?.((change) =>
-      yjsDoc.transact(() => updateCriticMarkupMarksInYDoc(yjsDoc, change), origin)
-    )
+    onMarksDocBound?.({
+      writeMarks: (change) =>
+        yjsDoc.transact(() => updateCriticMarkupMarksInYDoc(yjsDoc, change), origin),
+      readBody: readMarkdown
+    })
     return () => {
       array.unobserve(onArrayChange)
       onMarksDocBound?.(null)
     }
-  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, yjsDoc])
+  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, readMarkdown, yjsDoc])
 
   useEffect(() => {
     if (!isReviewEnabled) return undefined
