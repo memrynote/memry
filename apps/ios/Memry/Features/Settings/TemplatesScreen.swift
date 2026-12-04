@@ -6,24 +6,25 @@ import SwiftUI
 // The editor edits title, icon, tags and the body; notes made from a template
 // are never changed by editing or deleting it.
 struct TemplatesScreen: View {
-    let context: SettingsContext
-    @State private var templates: [TemplateItem] = []
-    @State private var failure: UserFacingError?
+    @State private var model: TemplatesListModel
     @State private var deleting: TemplateItem?
     @State private var duplicating: TemplateItem?
     @State private var draftName = ""
     @State private var creating = false
-    @State private var notice: String?
     @Environment(TasksRouter.self) private var router
+
+    init(context: SettingsContext) {
+        _model = State(initialValue: TemplatesListModel(context: context))
+    }
 
     var body: some View {
         List {
-            if let failure { Section { ErrorNotice(error: failure, code: nil) } }
+            if let failure = model.failure { Section { ErrorNotice(error: failure, code: nil) } }
             Section(TemplatesCopy.builtIn) {
-                ForEach(templates.filter(\.isBuiltIn), id: \.id) { row($0) }
+                ForEach(model.templates.filter(\.isBuiltIn), id: \.id) { row($0) }
             }
             Section {
-                ForEach(templates.filter { !$0.isBuiltIn }, id: \.id) { template in
+                ForEach(model.templates.filter { !$0.isBuiltIn }, id: \.id) { template in
                     NavigationLink(value: SettingsRoute.template(template.id)) { label(template) }
                         .contextMenu { menu(template) }
                         // Tinted, not `role: .destructive`: a destructive swipe
@@ -33,7 +34,10 @@ struct TemplatesScreen: View {
                         .confirmationDialog(TemplatesCopy.deleteTitle(template.name),
                                             isPresented: Binding(get: { deleting?.id == template.id }, set: { if !$0 { deleting = nil } }),
                                             titleVisibility: .visible) {
-                            Button(TemplatesCopy.deleteAction, role: .destructive) { Task { await delete(template) } }
+                            Button(TemplatesCopy.deleteAction, role: .destructive) {
+                                deleting = nil
+                                Task { await model.delete(template) }
+                            }
                         } message: {
                             Text(TemplatesCopy.deleteMessage)
                         }
@@ -56,8 +60,8 @@ struct TemplatesScreen: View {
                 .accessibilityIdentifier("settings.templates.new")
             }
         }
-        .overlay(alignment: .bottom) { SettingsToast(text: $notice) }
-        .task { await load() }
+        .overlay(alignment: .bottom) { SettingsToast(text: $model.notice) }
+        .task { await model.load() }
         .alert(TemplatesCopy.new, isPresented: $creating) {
             TextField(TemplatesCopy.namePlaceholder, text: $draftName)
             Button(SettingsCopy.cancel, role: .cancel) {}
@@ -100,17 +104,8 @@ struct TemplatesScreen: View {
         }
     }
 
-    private func load() async {
-        switch await context.read({ try $0.templateList() }) {
-        case let .success(list): templates = list
-        case let .failure(error): failure = error
-        }
-    }
-
     private func create() async {
-        let name = draftName
-        if case let .success(id) = await context.run({ try $0.createTemplate(name: name) }) {
-            await load()
+        if let id = await model.create(name: draftName) {
             router.settingsPath.append(SettingsRoute.template(id))
         }
     }
@@ -119,20 +114,62 @@ struct TemplatesScreen: View {
         guard let source else { return }
         let name = draftName
         duplicating = nil
-        switch await context.run({ try $0.duplicateTemplate(id: source.id, name: name) }) {
+        await model.duplicate(source, name: name)
+    }
+}
+
+/// The list's rows and each write's outcome. A refused write (a taken name, a
+/// name over 200 characters) sets `failure`, which the list shows above its rows
+/// until the next successful write or load.
+@MainActor
+@Observable
+final class TemplatesListModel {
+    let context: SettingsContext
+    private(set) var templates: [TemplateItem] = []
+    var failure: UserFacingError?
+    var notice: String?
+
+    init(context: SettingsContext) {
+        self.context = context
+    }
+
+    func load() async {
+        switch await context.read({ try $0.templateList() }) {
+        case let .success(list):
+            templates = list
+            failure = nil
+        case let .failure(error): failure = error
+        }
+    }
+
+    /// The new template's id, or `nil` with `failure` set.
+    func create(name: String) async -> String? {
+        switch await context.run({ try $0.createTemplate(name: name) }) {
+        case let .success(id):
+            await load()
+            return id
+        case let .failure(error):
+            failure = error
+            return nil
+        }
+    }
+
+    func duplicate(_ source: TemplateItem, name: String) async {
+        let result = await context.run({ try $0.duplicateTemplate(id: source.id, name: name) })
+        await load()
+        switch result {
         case .success: notice = TemplatesCopy.duplicated
         case let .failure(error): failure = error
         }
-        await load()
     }
 
-    private func delete(_ template: TemplateItem) async {
-        deleting = nil
-        switch await context.run({ try $0.deleteTemplate(id: template.id) }) {
+    func delete(_ template: TemplateItem) async {
+        let result = await context.run({ try $0.deleteTemplate(id: template.id) })
+        await load()
+        switch result {
         case .success: notice = TemplatesCopy.deleted
         case let .failure(error): failure = error
         }
-        await load()
     }
 }
 

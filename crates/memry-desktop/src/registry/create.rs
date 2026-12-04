@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::shell::file_open::is_reserved_device_name;
+
 /// Why a vault could not be created. The two coded reasons are part of the IPC contract
 /// (`errorCode` of `SelectVaultResponse`).
 #[derive(Debug, thiserror::Error)]
@@ -33,22 +35,7 @@ pub fn is_valid_folder_name(name: &str) -> bool {
         && !name.chars().any(|c| {
             c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
         })
-        && !is_windows_reserved(name)
-}
-
-/// `CON`, `NUL`, `COM1` and the rest name devices on Windows, with or without an extension.
-fn is_windows_reserved(name: &str) -> bool {
-    let stem = name
-        .split('.')
-        .next()
-        .unwrap_or(name)
-        .trim_end()
-        .to_ascii_uppercase();
-    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || ["COM", "LPT"].iter().any(|prefix| {
-            stem.strip_prefix(prefix)
-                .is_some_and(|n| matches!(n, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9"))
-        })
+        && !is_reserved_device_name(name)
 }
 
 /// Creates `<parent>/<name>` and returns its path. Refuses an existing folder: adopting
@@ -85,10 +72,41 @@ mod tests {
             assert!(is_valid_folder_name(ok), "{ok}");
         }
         for bad in [
-            "", ".hidden", "a/b", "a\\b", "a:b", "a*b", "a?b", "a\"b", "a<b", "a>b", "a|b", "a\0b",
-            "a\tb", "trail.", "trail ", "CON", "nul.txt", "Com3", "LPT9.md",
+            "",
+            ".hidden",
+            "a/b",
+            "a\\b",
+            "a:b",
+            "a*b",
+            "a?b",
+            "a\"b",
+            "a<b",
+            "a>b",
+            "a|b",
+            "a\0b",
+            "a\tb",
+            "trail.",
+            "trail ",
+            "CON",
+            "nul.txt",
+            "Com3",
+            "LPT9.md",
+            "COM0",
+            "lpt0.md",
+            "COM\u{b9}",
+            "CONIN$",
         ] {
             assert!(!is_valid_folder_name(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn a_device_name_is_refused_as_invalid_before_any_folder_is_made() {
+        let dir = tempfile::tempdir().expect("dir");
+        for name in ["COM0", "LPT\u{b9}", "conout$.x"] {
+            let err = create_vault_folder(dir.path(), name).expect_err(name);
+            assert_eq!(err.code(), Some("invalid-name"), "{name:?}");
+            assert!(!dir.path().join(name).exists(), "{name:?}");
         }
     }
 

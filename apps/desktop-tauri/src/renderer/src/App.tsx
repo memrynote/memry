@@ -10,9 +10,11 @@ import {
   useRef
 } from 'react'
 import { useToday } from '@/hooks/use-today'
-import { resolveProjectReorderTarget } from '@/components/sidebar/sidebar-drag-types'
+import {
+  commitProjectReorder,
+  resolveProjectReorderTarget
+} from '@/components/sidebar/sidebar-drag-types'
 import type { DragEndEvent } from '@dnd-kit/core'
-import { arrayMove } from '@dnd-kit/sortable'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { APP_QUERY_DEFAULT_OPTIONS } from '@/lib/query-client-options'
 import { VaultScopeProvider } from '@/contexts/vault-scope'
@@ -47,9 +49,10 @@ import { ThemeProvider } from 'next-themes'
 import { useAltMenuToggle } from '@/lib/alt-menu'
 import { useNativeEditMenu } from '@/lib/native-edit-menu'
 import { useWindowChromeSync } from '@/lib/window-chrome'
+import { whenIdle } from '@/lib/idle-callback'
 
 // Tab System imports
-import { TabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
+import { SavedSettingsTabProvider, useActiveTab, useTabs, type TabType } from '@/contexts/tabs'
 import { TabsCommandBridge } from '@/contexts/tabs/tabs-command-bridge'
 import {
   AppCommandOwners,
@@ -242,15 +245,7 @@ const AppContent = (): React.JSX.Element => {
         (error: unknown) => log.warn('Commands palette preload failed', error)
       )
     }
-    // jsdom has no requestIdleCallback; Chromium always does.
-    if (typeof window.requestIdleCallback !== 'function') {
-      const timer = setTimeout(mountPalette, 0)
-      return () => clearTimeout(timer)
-    }
-    const handle = window.requestIdleCallback(mountPalette, {
-      timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS
-    })
-    return () => window.cancelIdleCallback(handle)
+    return whenIdle(mountPalette, { timeout: COMMAND_PALETTE_IDLE_TIMEOUT_MS })
   }, [])
 
   // Fire `page_viewed` whenever the active tab type changes. Only ever surface enums,
@@ -543,13 +538,11 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
         projectIds: projects.map((p) => p.id)
       })
       if (projectReorder) {
-        setProjects((prev) => {
-          const reorderedProjects = arrayMove(prev, projectReorder.from, projectReorder.to)
-          void tasksService.reorderProjects(
-            reorderedProjects.map((project) => project.id),
-            reorderedProjects.map((_, index) => index)
-          )
-          return reorderedProjects
+        void commitProjectReorder({
+          projects,
+          target: projectReorder,
+          setProjects,
+          persist: tasksService.reorderProjects
         })
         return
       }
@@ -582,7 +575,7 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
               <AISettingsProvider>
                 <AIInlineProvider>
                   <HintModeProvider>
-                    <TabProvider>
+                    <SavedSettingsTabProvider>
                       <AgentFeatureProvider>
                         <TabPersistenceManager vaultPath={vaultPath}>
                           <SettingsModalProvider>
@@ -615,7 +608,7 @@ function VaultWorkspace({ vaultPath }: { vaultPath: string }): React.JSX.Element
                           </SettingsModalProvider>
                         </TabPersistenceManager>
                       </AgentFeatureProvider>
-                    </TabProvider>
+                    </SavedSettingsTabProvider>
                   </HintModeProvider>
                 </AIInlineProvider>
               </AISettingsProvider>

@@ -332,8 +332,9 @@ describe('ListView', () => {
     fireEvent.keyDown(document, { key: 'x' })
     expect(onSelectionChange).toHaveBeenCalledWith(new Set(['two']))
 
+    // O belongs to the page's useInboxKeyboard; ListView handling it too opened links twice.
     fireEvent.keyDown(document, { key: 'o' })
-    expect(commands.shellOpenLink).toHaveBeenCalledWith('https://example.com/two')
+    expect(commands.shellOpenLink).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('archive one'))
     expect(onArchive).toHaveBeenCalledWith('one')

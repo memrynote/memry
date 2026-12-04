@@ -22,18 +22,20 @@ vi.mock('@/contexts/ai-settings-context', () => ({
   useAISettingsContext: mockUseAISettingsContext
 }))
 
+const api = vi.hoisted(() => ({
+  getWindowId: vi.fn(),
+  getBackendStatuses: vi.fn(),
+  getDisclosureState: vi.fn(),
+  listConversations: vi.fn(),
+  setStreamTarget: vi.fn(),
+  onEvent: vi.fn(),
+  onConversationsChanged: vi.fn()
+}))
+
+vi.mock('@/services/agent-service', () => ({ agentService: api }))
+
 import { AgentFeatureProvider } from '../agent-feature-provider'
 import { SidebarTabs } from '../sidebar-tabs'
-
-function agentApiStub() {
-  return {
-    getWindowId: vi.fn().mockResolvedValue({ windowId: 'window-1' }),
-    getBackendStatuses: vi.fn().mockResolvedValue({}),
-    getDisclosureState: vi.fn().mockResolvedValue({ accepted: false }),
-    listConversations: vi.fn().mockResolvedValue([]),
-    onEvent: vi.fn(() => () => {})
-  }
-}
 
 function renderApp() {
   return render(
@@ -49,12 +51,18 @@ function renderApp() {
 }
 
 describe('AgentFeatureProvider', () => {
-  let api: ReturnType<typeof agentApiStub>
-
   beforeEach(() => {
     localStorage.clear()
-    api = agentApiStub()
-    ;(window.api as unknown as Record<string, unknown>).agent = api
+    vi.clearAllMocks()
+    // The Tauri build has no `window.api.agent`; the provider reaches the agent through its service.
+    delete (window.api as unknown as Record<string, unknown>).agent
+    api.getWindowId.mockResolvedValue({ windowId: 'window-1' })
+    api.getBackendStatuses.mockResolvedValue({})
+    api.getDisclosureState.mockResolvedValue({ accepted: false })
+    api.listConversations.mockResolvedValue([])
+    api.setStreamTarget.mockResolvedValue({ ok: true })
+    api.onEvent.mockReturnValue(() => {})
+    api.onConversationsChanged.mockReturnValue(() => {})
     mockUseAISettingsContext.mockReturnValue({
       enabled: true,
       isLoading: false,

@@ -245,15 +245,10 @@ pub struct MentionSources {
 }
 
 /// The live notes and days whose indexed text holds every word of one of the target's names
-/// (`getUnlinkedMentions`'s candidates), less the target and every source whose links
-/// resolved to it, which is a backlink. `None` when the target is not live. The caller
+/// (`getUnlinkedMentions`'s candidates), less the target and every source that already
+/// references it ([`referencing_ids`]). `None` when the target is not live. The caller
 /// matches each candidate's markdown exactly (`mention_mask`). Sources sort as [`incoming`]'s
 /// do: by title, then id.
-///
-/// Only `note_links` sources count as backlinks here. Electron's `getIncomingReferences` also
-/// drops notes that reference the target from a property and notes that embed it as a portal
-/// (`link-queries.ts:69`); those indexes are not ported, so such a note still lists its plain
-/// mentions until they are.
 pub fn mention_sources(
     data: &Connection,
     index: &Connection,
@@ -270,7 +265,9 @@ pub fn mention_sources(
             sources: Vec::new(),
         }));
     };
-    let linked: HashSet<String> = linking_ids(index, target_id)?.into_iter().collect();
+    // A day's title is its date, and its id `j<date>`.
+    let date = target_id.strip_prefix('j').filter(|date| *date == title);
+    let linked = referencing_ids(index, target_id, date)?;
     let mut statement = index
         .prepare("SELECT id FROM fts_notes WHERE fts_notes MATCH ?1")
         .map_err(failed)?;
@@ -286,6 +283,29 @@ pub fn mention_sources(
         names,
         sources: named_sources(&sources, ids, target_id),
     }))
+}
+
+/// The ids of the notes and days that reference `target_id` (desktop `getIncomingReferences`,
+/// `link-queries.ts:70`): a link resolved to it, a relation property naming it (or naming
+/// `date`, the day it is), or a portal showing it.
+fn referencing_ids(
+    index: &Connection,
+    target_id: &str,
+    date: Option<&str>,
+) -> Result<HashSet<String>, StorageError> {
+    let mut statement = index
+        .prepare(
+            "SELECT source_id FROM note_links WHERE target_id = ?1 \
+             UNION SELECT source_id FROM property_refs WHERE target_type = 'note' AND target_id = ?1 \
+             UNION SELECT source_id FROM property_refs WHERE target_type = 'journal' AND target_id = ?2 \
+             UNION SELECT host_note_id FROM portal_refs WHERE source_note_id = ?1",
+        )
+        .map_err(failed)?;
+    statement
+        .query_map(params![target_id, date], |row| row.get::<_, String>(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
 }
 
 /// The note or journal day a title or wiki-link target names.

@@ -57,7 +57,7 @@ fn an_activity_row_that_fails_after_the_write_is_answered_as_missed() {
                 created: vec!["t1".to_owned()],
                 ..TaskWrite::default()
             };
-            Ok(after(conn, &write, &HashMap::new(), DEVICE, NOW))
+            Ok(after(conn, &write, &HashMap::new(), DEVICE, NOW).0)
         })
         .expect("the write");
 

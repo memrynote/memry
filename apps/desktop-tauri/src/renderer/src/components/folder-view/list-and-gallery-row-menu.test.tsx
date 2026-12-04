@@ -1,7 +1,9 @@
 import type React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
 import { FolderListView } from './folder-list-view'
 import { FolderGalleryView } from './folder-gallery-view'
 
@@ -151,4 +153,23 @@ describe.each(views)('%s row context menu', (_name, View) => {
       expect(container.textContent).not.toContain(emoji)
     }
   )
+})
+
+describe('FolderListView locale', () => {
+  afterEach(() => setActiveLocale(FALLBACK_LOCALE))
+
+  it('formats the word count in the active locale, not the OS locale', () => {
+    expect(new Intl.NumberFormat().resolvedOptions().locale).not.toMatch(/^tr/)
+    setActiveLocale('tr')
+
+    render(
+      <FolderListView
+        notes={[{ ...notes[0], wordCount: 1234 }]}
+        tagMetaMap={new Map()}
+        onNoteOpen={vi.fn()}
+      />
+    )
+
+    expect(screen.getByText('1.234w')).toBeInTheDocument()
+  })
 })
