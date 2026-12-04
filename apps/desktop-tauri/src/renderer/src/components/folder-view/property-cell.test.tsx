@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ResolvedRelationRef } from '@memry/contracts/properties-api'
+import { FALLBACK_LOCALE } from '@memry/i18n/shared'
+import { setActiveLocale } from '@/lib/active-locale'
 import {
   EditablePropertyCell,
   FolderCell,
@@ -318,6 +320,27 @@ describe('folder-view property cells', () => {
     expect(screen.queryByRole('button', { name: /Ghost/ })).not.toBeInTheDocument()
 
     mocks.projects = []
+  })
+})
+
+describe('folder-view number formatting follows the app language', () => {
+  afterEach(() => setActiveLocale(FALLBACK_LOCALE))
+
+  it('formats number and word count cells with the active locale, not the OS locale', () => {
+    // The runtime default stands in for the OS locale; it must differ from the
+    // app language or this test cannot tell the two apart.
+    expect(new Intl.NumberFormat().resolvedOptions().locale).not.toMatch(/^tr/)
+    setActiveLocale('tr')
+
+    render(
+      <div>
+        <PropertyCell value="1234" type="number" />
+        <WordCountCell value={5678} />
+      </div>
+    )
+
+    expect(screen.getByText('1.234')).toBeInTheDocument()
+    expect(screen.getByText('5.678')).toBeInTheDocument()
   })
 })
 

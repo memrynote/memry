@@ -68,6 +68,7 @@ import {
 } from '@/lib/icons'
 import { PROPERTY_TYPE_ICONS } from './column-icons'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 import { handleMiddleClick } from '@/lib/middle-click'
 import { getColumnLabel } from '@/lib/contract-display-names'
 import { evaluateFormula } from '@/lib/expression-evaluator'
@@ -909,7 +910,7 @@ export function GroupedTable({
     (rowId: string) => {
       const rowIndex = rows.findIndex((r) => r.original?.id === rowId)
       if (rowIndex >= 0) {
-        rowVirtualizer.scrollToIndex(rowIndex, { align: 'auto', behavior: 'smooth' })
+        rowVirtualizer.scrollToIndex(rowIndex, { align: 'auto', behavior: scrollBehavior() })
       }
     },
     [rows, rowVirtualizer]

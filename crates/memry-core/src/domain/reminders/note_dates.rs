@@ -6,6 +6,10 @@
 //! matched to it by the pill's anchor id. Every device derives the rows from
 //! its own copy of the note, so a new row's id is the note's and the anchor's
 //! ([`note_date_reminder_id`]): two devices that derive one pill write one row.
+//! The fire time is the device's own, at its 09:00 local: it stays in the
+//! device's `reminders` row and never syncs, as desktop's
+//! (`packages/sync-client/src/reminder-outbound.ts:63`). The row's dismissal
+//! and snooze sync.
 //! [`sync`] writes only what differs from the note's rows, so a run over an
 //! unchanged note queues nothing, and a dismissed or snoozed reminder whose
 //! pill did not move keeps its state.
@@ -28,9 +32,12 @@ use crate::api::errors::StorageError;
 use crate::crdt::inline_tokens::{DateMention, date_mentions};
 use crate::domain::notes::iso;
 use crate::domain::related_items::date_from_journal_id;
-use crate::storage::repositories::{Change, instants};
+use crate::storage::repositories::instants;
 
-use super::{NewReminder, NewTarget, Reminder, delete, edit, insert, rescheduled, select_where};
+use super::{
+    NewReminder, NewTarget, Reminder, delete, edit, insert, rescheduled, select_where,
+    set_local_fire_time,
+};
 
 /// `targetType` of a reminder on a note's date pill.
 pub const TARGET_NOTE_DATE: &str = "note_date";
@@ -206,13 +213,11 @@ fn sync_note(
                 insert(conn, &reminder, remind_at.clone(), true, device_id, now_ms)?.acknowledge();
                 synced.created.push(id);
             }
-            // Desktop keeps an anchored row's `remindAt` on the device and pushes the row
-            // without it (`reminder-outbound.ts:63`), so a row a desktop peer wrote holds none
-            // here. Its fire time is filled in, its dismissal or snooze kept: the pill did not
-            // move.
+            // A row a peer wrote holds no fire time here: the time is each device's own and
+            // never synced (`local_fire_time`). It is filled in on this device only, its
+            // dismissal or snooze kept: the pill did not move.
             (Some(row), None) => {
-                let fill = vec![("remindAt", Change::set(remind_at.as_str()))];
-                edit(conn, &row.id, fill, device_id, now_ms)?.acknowledge();
+                set_local_fire_time(conn, &row.id, &remind_at)?;
                 synced.filled.push(row.id.clone());
             }
             // Both times past: the row has fired. Moving it would ring it again after a zone

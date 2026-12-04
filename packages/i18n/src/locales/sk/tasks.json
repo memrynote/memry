@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Koreňový priečinok trezora",
-      "noNote": "Bez poznámky"
+      "noNote": "Bez poznámky",
+      "thisWeek": "Tento týždeň",
+      "later": "Neskôr",
+      "noDueDate": "Bez termínu",
+      "noProject": "Žiadny projekt",
+      "yesterday": "Včera",
+      "earlier": "Skôr",
+      "uncategorized": "Nezaradené"
     },
     "dueDate": {
       "any": "Ľubovoľný termín",
@@ -291,7 +298,8 @@
         "title": "Nič naplánované",
         "subtitle": "Presuňte sem úlohy na preplánovanie"
       }
-    }
+    },
+    "columnRegion": "Stĺpec {title}, {count, plural, one {# úloha} few {# úlohy} many {# úlohy} other {# úloh}}"
   },
   "toasts": {
     "projectUpdated": "Projekt aktualizovaný",

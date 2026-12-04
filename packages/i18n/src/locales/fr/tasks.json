@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Racine du coffre",
-      "noNote": "Sans note"
+      "noNote": "Sans note",
+      "thisWeek": "Cette semaine",
+      "later": "Plus tard",
+      "noDueDate": "Sans date d'échéance",
+      "noProject": "Aucun projet",
+      "yesterday": "Hier",
+      "earlier": "Plus tôt",
+      "uncategorized": "Sans catégorie"
     },
     "dueDate": {
       "any": "Toutes les échéances",
@@ -291,7 +298,8 @@
         "title": "Rien de prévu",
         "subtitle": "Faites glisser des tâches ici pour les replanifier"
       }
-    }
+    },
+    "columnRegion": "Colonne {title}, {count, plural, one {# tâche} other {# tâches}}"
   },
   "toasts": {
     "projectUpdated": "Projet mis à jour",

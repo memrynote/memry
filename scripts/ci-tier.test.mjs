@@ -1906,3 +1906,68 @@ describe('tauri e2e split', () => {
     })
   }
 })
+
+// The i18n check reads source outside the Electron app (#6707: a Tauri renderer diff dropped a key's
+// last caller, Desktop CI skipped it as electron=false, and feat/tauri-v2 went red on the next
+// Electron diff). Every file the check reads must start a Static checks job that runs it.
+describe('ci tier runs the i18n check for every diff that can change its result', () => {
+  const check = 'node apps/desktop/scripts/i18n/check.mjs --max-todo 0'
+  const checkTest = 'node --test apps/desktop/scripts/i18n/check.test.mjs'
+  const job = (file, start, end) => {
+    const text = readFileSync(join(repo, file), 'utf8')
+    return {
+      text,
+      steps: text.slice(text.indexOf(`\n  ${start}:\n`), text.indexOf(`\n  ${end}:\n`))
+    }
+  }
+  const tauri = job('.github/workflows/desktop-tauri-ci.yml', 'static', 'renderer-tests')
+  const electron = job('.github/workflows/desktop-ci.yml', 'static', 'unit')
+  const tauriInclude = tauri.text.match(/include: '([^']+)'/)[1]
+  const scanSource = readFileSync(join(repo, 'apps/desktop/scripts/i18n/scan-source.mjs'), 'utf8')
+  const scanRoots = [
+    ...scanSource
+      .match(/const DEFAULT_SCAN_PATHS = \[([\s\S]*?)\n\]/)[1]
+      .replace(/\/\/.*$/gm, '')
+      .matchAll(/'([^']+)'/g)
+  ].map(([, root]) => root)
+
+  // Desktop CI's Static checks run when the tier says `electron`; Desktop Tauri CI's when its
+  // paths gate fires (true on every non-PR event, the merge queue included).
+  function runsI18nCheck(files) {
+    const pr = tier({ files, patches: {} })
+    const queue = tier({ event: 'merge_group', base: '', files })
+    const desktop = electron.steps.includes(check)
+    const desktopTauri =
+      tauri.steps.includes(check) &&
+      tauri.steps.includes(checkTest) &&
+      pathsChanged(files, tauriInclude) === 'true'
+    return {
+      pr: (pr.electron && desktop) || desktopTauri,
+      queue: (queue.electron && desktop) || desktopTauri
+    }
+  }
+
+  it('runs it for a #6707-shaped diff (Tauri renderer and i18n strings only)', () => {
+    const renderer = [
+      'apps/desktop-tauri/src/renderer/src/components/note/backlinks/index.ts',
+      'apps/desktop-tauri/src/renderer/src/components/note/backlinks/types.ts',
+      'apps/desktop-tauri/src/renderer/src/lib/task-utils/task-view-helpers.ts'
+    ]
+    assert.equal(tier({ files: renderer, patches: {} }).electron, false)
+    assert.deepEqual(runsI18nCheck(renderer), { pr: true, queue: true })
+    const withStrings = [...renderer, 'packages/i18n/src/locales/en/notes.json']
+    assert.deepEqual(runsI18nCheck(withStrings), { pr: true, queue: true })
+  })
+
+  it('runs it for a change under every root the check reads', () => {
+    assert.ok(scanRoots.includes('apps/desktop-tauri/src/renderer/src'), scanRoots.join(','))
+    const files = [
+      ...scanRoots.map((root) => (/\.[a-z]+$/.test(root) ? root : `${root}/x.ts`)),
+      'packages/i18n/src/shared/config.ts',
+      'packages/i18n/src/locales/de/common.json',
+      'apps/desktop/scripts/i18n/scan-source.mjs'
+    ]
+    for (const file of files)
+      assert.deepEqual(runsI18nCheck([file]), { pr: true, queue: true }, file)
+  })
+})

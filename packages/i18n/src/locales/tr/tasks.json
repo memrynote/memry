@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Kasa kökü",
-      "noNote": "Not yok"
+      "noNote": "Not yok",
+      "thisWeek": "Bu hafta",
+      "later": "Daha sonra",
+      "noDueDate": "Son tarih yok",
+      "noProject": "Proje yok",
+      "yesterday": "Dün",
+      "earlier": "Daha önce",
+      "uncategorized": "Kategorisiz"
     },
     "dueDate": {
       "any": "Herhangi bir son tarih",
@@ -291,7 +298,8 @@
         "title": "Planlanmış bir şey yok",
         "subtitle": "Yeniden planlamak için görevleri buraya sürükleyin"
       }
-    }
+    },
+    "columnRegion": "{title} sütunu, {count, plural, one {# görev} other {# görev}}"
   },
   "toasts": {
     "projectUpdated": "Proje güncellendi",

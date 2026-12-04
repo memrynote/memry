@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "볼트 루트",
-      "noNote": "노트 없음"
+      "noNote": "노트 없음",
+      "thisWeek": "이번 주",
+      "later": "나중에",
+      "noDueDate": "마감일 없음",
+      "noProject": "프로젝트 없음",
+      "yesterday": "어제",
+      "earlier": "이전",
+      "uncategorized": "미분류"
     },
     "dueDate": {
       "any": "모든 마감일",
@@ -291,7 +298,8 @@
         "title": "예정된 작업 없음",
         "subtitle": "여기로 작업을 끌어와 일정을 변경하세요"
       }
-    }
+    },
+    "columnRegion": "{title} 열, {count, plural, other {작업 #개}}"
   },
   "toasts": {
     "projectUpdated": "프로젝트를 업데이트했습니다.",

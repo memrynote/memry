@@ -213,8 +213,7 @@
     "now": "ora",
     "minutesShort": "{count} min",
     "hoursShort": "{count} h",
-    "daysShort": "{count} g",
-    "daysAgoShort": "{count} g fa"
+    "daysShort": "{count} g"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Ogni giorno} other {Ogni # giorni}}",
