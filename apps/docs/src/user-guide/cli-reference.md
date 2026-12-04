@@ -9,7 +9,7 @@ prose walkthrough, see [Command Line](/user-guide/cli).
 memrynote [--vault <path>] [--json] <command> [subcommand] [args] [flags]
 ```
 
-The 26 top-level commands are listed in the [usage error](https://github.com/memrynote/memry/blob/main/apps/cli/src/run.ts)
+The 26 top-level commands are listed in the [usage error](https://github.com/memrynote/memry/blob/main/crates/memrynote-cli/src/lib.rs)
 when you run `memrynote` with no arguments:
 
 ```
@@ -1928,19 +1928,27 @@ Lists supported locales.
 
 ### create
 
-| Positional      | Description                        |
-| --------------- | ---------------------------------- |
-| `<target-type>` | `note`, `journal`, or `highlight`. |
-| `<target-id>`   | Id of the targeted entity.         |
+| Positional      | Description                                             |
+| --------------- | ------------------------------------------------------- |
+| `<target-type>` | `note`, `journal`, `highlight`, `task`, or `note_date`. |
+| `<target-id>`   | Id of the targeted entity. See the target table below.  |
 
-| Flag                      | Type   | Required | Description             |
-| ------------------------- | ------ | -------- | ----------------------- |
-| `--at <ISO>`              | string | yes      | Fire time.              |
-| `--title <text>`          | string |          |                         |
-| `--note <text>`           | string |          |                         |
-| `--highlight-text <text>` | string |          | For `highlight` target. |
-| `--highlight-start <n>`   | number |          | Character offset.       |
-| `--highlight-end <n>`     | number |          | Character offset.       |
+| Target type | `<target-id>`                       | Target-specific flags                                                                     |
+| ----------- | ----------------------------------- | ----------------------------------------------------------------------------------------- |
+| `note`      | Note id.                            | None.                                                                                     |
+| `journal`   | Journal date, `YYYY-MM-DD`.         | None.                                                                                     |
+| `highlight` | Id of the note that holds the text. | `--highlight-text` (required), `--highlight-start`, `--highlight-end`.                    |
+| `task`      | Task id.                            | None.                                                                                     |
+| `note_date` | Id of the note that holds the date. | None. The CLI has no anchor flag, so the reminder is not tied to a date pill in the note. |
+
+| Flag                      | Type   | Required             | Description                                 |
+| ------------------------- | ------ | -------------------- | ------------------------------------------- |
+| `--at <ISO>`              | string | yes                  | Fire time.                                  |
+| `--title <text>`          | string |                      |                                             |
+| `--note <text>`           | string |                      |                                             |
+| `--highlight-text <text>` | string | for `highlight` only | Highlighted text. Only `highlight` targets. |
+| `--highlight-start <n>`   | number |                      | Character offset. Only `highlight` targets. |
+| `--highlight-end <n>`     | number |                      | Character offset. Only `highlight` targets. |
 
 ### get
 
@@ -1962,22 +1970,22 @@ Lists supported locales.
 
 ### list
 
-| Flag                   | Type   | Description                                        |
-| ---------------------- | ------ | -------------------------------------------------- |
-| `--target-type <name>` | string | `note`, `journal`, or `highlight`.                 |
-| `--target-id <id>`     | string |                                                    |
-| `--status <name>`      | string | `pending`, `triggered`, `dismissed`, or `snoozed`. |
-| `--from <ISO>`         | string | Window start.                                      |
-| `--to <ISO>`           | string | Window end.                                        |
-| `--limit <n>`          | number | Default `50`.                                      |
-| `--offset <n>`         | number | Default `0`.                                       |
+| Flag                   | Type   | Description                                             |
+| ---------------------- | ------ | ------------------------------------------------------- |
+| `--target-type <name>` | string | `note`, `journal`, `highlight`, `task`, or `note_date`. |
+| `--target-id <id>`     | string |                                                         |
+| `--status <name>`      | string | `pending`, `triggered`, `dismissed`, or `snoozed`.      |
+| `--from <ISO>`         | string | Window start.                                           |
+| `--to <ISO>`           | string | Window end.                                             |
+| `--limit <n>`          | number | Default `50`.                                           |
+| `--offset <n>`         | number | Default `0`.                                            |
 
 ### for-target
 
-| Positional      | Description                        |
-| --------------- | ---------------------------------- |
-| `<target-type>` | `note`, `journal`, or `highlight`. |
-| `<target-id>`   | Entity id.                         |
+| Positional      | Description                                             |
+| --------------- | ------------------------------------------------------- |
+| `<target-type>` | `note`, `journal`, `highlight`, `task`, or `note_date`. |
+| `<target-id>`   | Entity id, as for `create`.                             |
 
 ### due
 
@@ -2884,15 +2892,3 @@ The most common error messages are:
 - `Pass --yes to delete a <thing>` — a destructive command needs the safety flag.
 - `Multiple vaults found. Choose one with memrynote vault use ... or run with --vault <path>.`
 - `No default vault configured. Open memrynote and choose Settings > Command Line > Default vault, or run with --vault <path>.`
-
----
-
-## Environment variables
-
-| Variable               | Meaning                                                                                                                                                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MEMRY_MIGRATIONS_DIR` | Directory holding `drizzle-data/` and `drizzle-index/`. An escape hatch — the CLI finds them on its own, both from a packaged install and from a source checkout. Set it only if it ever reports that it could not. |
-
-If a command fails with `Could not find the drizzle-data migrations folder`, the
-error lists every path that was checked; point `MEMRY_MIGRATIONS_DIR` at the
-right one and please open an issue, since finding them should not need help.

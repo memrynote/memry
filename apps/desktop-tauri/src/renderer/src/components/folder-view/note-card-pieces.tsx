@@ -6,6 +6,7 @@
 import { useT } from '@memry/i18n/renderer'
 import { PageInboxIcon, PageTasksIcon } from '@/lib/icons/page-icons'
 import { cn } from '@/lib/utils'
+import { getActiveLocale } from '@/lib/active-locale'
 import type { NoteWithProperties } from '@memry/contracts/folder-view-api'
 import type { Tag } from '@/components/note/tags-row/TagChip'
 
@@ -89,5 +90,5 @@ export function formatRelative(iso: string): string {
   if (h < 24) return `${h}h ago`
   const d = Math.floor(h / 24)
   if (d < 7) return `${d}d ago`
-  return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return new Date(iso).toLocaleDateString(getActiveLocale(), { month: 'short', day: 'numeric' })
 }

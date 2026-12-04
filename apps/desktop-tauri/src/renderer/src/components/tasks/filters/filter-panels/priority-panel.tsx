@@ -5,24 +5,26 @@ import { cn } from '@/lib/utils'
 import { CheckMark } from '@/components/ui/check-mark'
 import { FilterSearchHeader } from '@/components/ui/filter-search-header'
 import { FilterFooter } from '@/components/ui/filter-footer'
-import type { Priority, Task } from '@/data/task-model'
+import { priorityConfig, type Priority, type Task } from '@/data/task-model'
 import { PriorityIcon } from '@/components/tasks/task-icons'
 import { useT } from '@memry/i18n/renderer'
 
 const PRIORITY_ORDER: Priority[] = ['urgent', 'high', 'medium', 'low', 'none']
-const PRIORITY_LABELS: Record<Priority, string> = {
-  urgent: 'Urgent',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
-  none: 'No priority'
-}
+const priorityLabel = (p: Priority): string => priorityConfig[p].label ?? p
 
-const BackButton = ({ onClick }: { onClick: () => void }): React.JSX.Element => (
-  <button type="button" onClick={onClick} className="shrink-0 p-0.5 -ms-0.5 text-text-tertiary">
-    <ChevronLeft size={12} />
-  </button>
-)
+const BackButton = ({ onClick }: { onClick: () => void }): React.JSX.Element => {
+  const { t } = useT('common')
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={t('button.back')}
+      className="shrink-0 p-0.5 -ms-0.5 text-text-tertiary"
+    >
+      <ChevronLeft size={12} className="rtl:rotate-180" />
+    </button>
+  )
+}
 
 interface PriorityPanelProps {
   searchQuery: string
@@ -44,11 +46,11 @@ export function PriorityPanel({
   tasks
 }: PriorityPanelProps): React.JSX.Element {
   const { t: tPhaseF } = useT('tasks')
-  const filteredPriorities = useMemo(() => {
-    if (!searchQuery) return PRIORITY_ORDER
-    const q = searchQuery.toLowerCase()
-    return PRIORITY_ORDER.filter((p) => PRIORITY_LABELS[p].toLowerCase().includes(q))
-  }, [searchQuery])
+  // Not memoized: the labels follow the active locale, which is not a dependency here.
+  const q = searchQuery.toLowerCase()
+  const filteredPriorities = PRIORITY_ORDER.filter((p) =>
+    priorityLabel(p).toLowerCase().includes(q)
+  )
 
   const countsByPriority = useMemo(() => {
     const counts: Record<Priority, number> = { urgent: 0, high: 0, medium: 0, low: 0, none: 0 }
@@ -107,7 +109,7 @@ export function PriorityPanel({
                   p === 'none' && !checked && 'text-muted-foreground/60'
                 )}
               >
-                {PRIORITY_LABELS[p]}
+                {priorityLabel(p)}
               </span>
               <span
                 className={cn(

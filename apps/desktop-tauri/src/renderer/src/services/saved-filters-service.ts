@@ -220,10 +220,13 @@ export const savedFiltersService = {
  * Subscribe to saved filter created events
  */
 export function onSavedFilterCreated(
-  callback: (event: { savedFilter: SavedFilter }) => void
+  callback: (event: { savedFilter: SavedFilter }) => void,
+  onListening?: () => void
 ): () => void {
-  return subscribeToEvent(events.savedFilterCreatedEvent, ({ savedFilter }) =>
-    callback({ savedFilter: toSavedFilter(savedFilter) })
+  return subscribeToEvent(
+    events.savedFilterCreatedEvent,
+    ({ savedFilter }) => callback({ savedFilter: toSavedFilter(savedFilter) }),
+    onListening
   )
 }
 
@@ -231,18 +234,24 @@ export function onSavedFilterCreated(
  * Subscribe to saved filter updated events
  */
 export function onSavedFilterUpdated(
-  callback: (event: { id: string; savedFilter: SavedFilter }) => void
+  callback: (event: { id: string; savedFilter: SavedFilter }) => void,
+  onListening?: () => void
 ): () => void {
-  return subscribeToEvent(events.savedFilterUpdatedEvent, ({ id, savedFilter }) =>
-    callback({ id, savedFilter: toSavedFilter(savedFilter) })
+  return subscribeToEvent(
+    events.savedFilterUpdatedEvent,
+    ({ id, savedFilter }) => callback({ id, savedFilter: toSavedFilter(savedFilter) }),
+    onListening
   )
 }
 
 /**
  * Subscribe to saved filter deleted events
  */
-export function onSavedFilterDeleted(callback: (event: { id: string }) => void): () => void {
-  return subscribeToEvent(events.savedFilterDeletedEvent, callback)
+export function onSavedFilterDeleted(
+  callback: (event: { id: string }) => void,
+  onListening?: () => void
+): () => void {
+  return subscribeToEvent(events.savedFilterDeletedEvent, callback, onListening)
 }
 
 // Default export

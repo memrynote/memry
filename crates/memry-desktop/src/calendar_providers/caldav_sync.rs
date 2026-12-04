@@ -30,6 +30,7 @@ use super::google_sync::{CalendarChange, OnCalendarChanged};
 use super::zones::feed_zones;
 use crate::error::{CoreError, FailureKind};
 use crate::session::OpenVault;
+use crate::settings::read_local;
 
 const SCOPE: &str = "calendar_caldav_sync";
 /// `AUTH_FAILURES_KEY`: this device only, as Electron's settings table.
@@ -190,7 +191,7 @@ impl CaldavSync {
     /// The accounts the server rejected the password of, on this device.
     pub async fn auth_failures(&self, open: &OpenVault) -> Result<Map<String, Value>, SyncError> {
         let settings = open.vault.app_settings(self.store.clone())?;
-        let value = blocking(move || settings.get_local(AUTH_FAILURES_KEY)).await??;
+        let value = blocking(move || read_local(&settings, AUTH_FAILURES_KEY)).await??;
         Ok(match value {
             Some(Value::Object(map)) => map,
             _ => Map::new(),

@@ -97,6 +97,10 @@ impl Vault {
         &self,
         device: &LocalDevice,
     ) -> crate::api::external_feed::ExternalFeed {
-        crate::api::external_feed::ExternalFeed::for_device(self.db.clone(), device)
+        crate::api::external_feed::ExternalFeed::for_device(
+            self.db.clone(),
+            device,
+            self.task_status.clone(),
+        )
     }
 }

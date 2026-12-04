@@ -503,6 +503,49 @@ async fn a_failure_is_stored_on_the_memo_and_a_retry_completes_it() {
     );
 }
 
+/// `transcribeAudio`'s catch (transcription.ts:368-372): when the transcript cannot be stored, the
+/// memo is marked failed with the reason and announced, never left `processing`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transcript_that_cannot_be_stored_fails_the_memo() {
+    let dir = tempfile::tempdir().unwrap();
+    let (endpoint, seen) = openai_host(vec![(200, "Call the bank.")]).await;
+    let notified = Arc::<Mutex<Vec<String>>>::default();
+    let voice = notifying(
+        dir.path(),
+        &endpoint,
+        Some("sk-test"),
+        None,
+        notified.clone(),
+    );
+    let memo = memo(b"RIFFaudio", "wav");
+    memo.vault
+        .db_handle()
+        .call_blocking(|conn| {
+            for event in ["INSERT", "UPDATE"] {
+                conn.execute_batch(&format!(
+                    "CREATE TRIGGER refuse_complete_{event} BEFORE {event} ON sync_items
+                     WHEN json_extract(NEW.payload, '$.transcriptionStatus') = 'complete'
+                     BEGIN SELECT RAISE(ABORT, 'transcript refused'); END;"
+                ))
+                .unwrap();
+            }
+            Ok(())
+        })
+        .unwrap();
+    let openai = settings(VoiceProvider::OpenAi, MemoNameMode::Transcript, None);
+
+    let result = memo.transcribe(&voice, openai).await;
+    assert_eq!(seen.lock().unwrap().len(), 1);
+    assert!(!result.success, "{result:?}");
+    let error = result.error.expect("the reason");
+    assert!(error.contains("transcript refused"), "{error}");
+    let payload = memo.payload();
+    assert_eq!(payload["transcriptionStatus"], "failed");
+    assert_eq!(payload["processingError"], error.as_str());
+    assert_eq!(payload["transcription"], Value::Null);
+    assert_eq!(*notified.lock().unwrap(), std::slice::from_ref(&memo.id));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_retry_refuses_a_memo_that_is_not_voice_and_an_unknown_item() {
     let dir = tempfile::tempdir().unwrap();

@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Hoofdmap van kluis",
-      "noNote": "Geen notitie"
+      "noNote": "Geen notitie",
+      "thisWeek": "Deze week",
+      "later": "Later",
+      "noDueDate": "Geen vervaldatum",
+      "noProject": "Geen project",
+      "yesterday": "Gisteren",
+      "earlier": "Eerder",
+      "uncategorized": "Zonder categorie"
     },
     "dueDate": {
       "any": "Elke vervaldatum",
@@ -291,7 +298,8 @@
         "title": "Niets gepland",
         "subtitle": "Sleep taken hierheen om ze opnieuw in te plannen"
       }
-    }
+    },
+    "columnRegion": "Kolom {title}, {count, plural, one {# taak} other {# taken}}"
   },
   "toasts": {
     "projectUpdated": "Project bijgewerkt",
@@ -452,7 +460,10 @@
       "removeDate": "Datum verwijderen",
       "clearTime": "Tijd wissen",
       "addTime": "Tijd toevoegen",
-      "time": "Tijd"
+      "time": "Tijd",
+      "today": "Vandaag",
+      "tomorrow": "Morgen",
+      "nextWeek": "Volgende week"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Project verwijderen: \"",
