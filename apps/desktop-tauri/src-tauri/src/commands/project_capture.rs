@@ -13,6 +13,7 @@
 //!   as success. A storage failure rejects with the `CommandError`.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use memry_desktop::notes::create::NewNoteFile;
 use memry_desktop::notes::import_files::import_folder;
@@ -63,9 +64,10 @@ pub async fn tasks_project_capture_url<R: Runtime>(
     app: AppHandle<R>,
     input: ProjectCaptureUrlInput,
 ) -> Result<CaptureUrlResult, CommandError> {
+    // `withDb` refuses before `fetchUrlMetadata` runs: no vault, no request.
+    let open = open_vault(&app)?;
     let page_title = page_title(&app, &input.url).await;
     blocking("tasks_project_capture_url", move || {
-        let open = open_vault(&app)?;
         let notes = service(&app)?;
         let tasks = tasks_service(&app)?;
         let (title, content) = capture_note(page_title.as_deref(), &input.url);
@@ -192,7 +194,7 @@ async fn page_title<R: Runtime>(app: &AppHandle<R>, url: &str) -> Option<String>
 fn link_item<R: Runtime>(
     app: &AppHandle<R>,
     tasks: &TasksService,
-    notes: &NotesService,
+    notes: &Arc<NotesService>,
     open: &OpenVault,
     input: ProjectLinkItemInput,
 ) -> Result<(), String> {

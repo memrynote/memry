@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Не вдалося створити шаблон",
-      "saveFailed": "Не вдалося зберегти шаблон"
+      "saveFailed": "Не вдалося зберегти шаблон",
+      "duplicateFailed": "Не вдалося дублювати шаблон",
+      "deleteFailed": "Не вдалося видалити шаблон"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Скасувати",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Використовується нотатка: «{title}»"
+      "usingNoteTitle": "Використовується нотатка: «{title}»",
+      "functionHelp": "Функції формул"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Скасувати групування",

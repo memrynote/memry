@@ -227,6 +227,8 @@ function VersionHistorySession({
       const result = await notesService.restoreVersion(selectedVersion)
       if (result.success) {
         toast.success(t('versionHistory.toast.restored'))
+        // The restore kept the text it replaced as the newest version (#6757).
+        void queryClient.invalidateQueries({ queryKey: ['notes', 'versions', noteId] })
         onOpenChange(false)
         onRestore?.()
       } else {
@@ -250,7 +252,7 @@ function VersionHistorySession({
       setRestoring(false)
       setRestoreDialogOpen(false)
     }
-  }, [selectedVersion, onOpenChange, onRestore, t])
+  }, [noteId, queryClient, selectedVersion, onOpenChange, onRestore, t])
 
   /**
    * Delete a version.
@@ -444,6 +446,7 @@ function VersionHistorySession({
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8"
+                          aria-label={tCommon('button.delete')}
                           onClick={() => {
                             setVersionToDelete(selectedVersion)
                             setDeleteDialogOpen(true)

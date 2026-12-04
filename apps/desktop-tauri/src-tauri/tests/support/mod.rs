@@ -106,6 +106,9 @@ impl Mocked {
             },
         );
         index.register(&session);
+        // Before the open, as `vault_boot` registers it: the open's walk can write tasks.
+        let notes = NotesService::new(tier.clone(), store.clone());
+        notes.register_task_status(&session);
         let mut facts = tier.subscribe();
         session.open(&vault, OpenSource::Select).unwrap();
         let deadline = Instant::now() + WAIT;
@@ -135,7 +138,7 @@ impl Mocked {
             data_dir: dir.path().join("app"),
             log_dir: dir.path().join("logs"),
         });
-        app.manage(NotesService::new(tier.clone(), store.clone()));
+        app.manage(notes);
         app.manage(tier.clone());
         let _ = handle.set(app.handle().clone());
         journal_events::forward(app.handle().clone(), tier.subscribe());

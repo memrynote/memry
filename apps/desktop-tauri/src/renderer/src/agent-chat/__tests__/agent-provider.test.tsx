@@ -15,6 +15,14 @@ vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t })
 }))
 
+const service = vi.hoisted(() => ({ current: null as unknown }))
+
+vi.mock('@/services/agent-service', () => ({
+  get agentService() {
+    return service.current
+  }
+}))
+
 import { AgentProvider, useAgent } from '../agent-context'
 
 const claudeStatus: AgentBackendStatus = {
@@ -34,6 +42,14 @@ const backendStatuses: BackendStatusesResponse = {
     version: '0.130.0',
     minimumRequired: '0.130.0',
     reason: null,
+    detail: null
+  },
+  antigravity_cli: {
+    backend: 'antigravity_cli',
+    available: false,
+    version: null,
+    minimumRequired: '1.2.7',
+    reason: 'missing_binary',
     detail: null
   },
   local_openai_compatible: {
@@ -95,6 +111,7 @@ describe('AgentProvider', () => {
     getWindowId: ReturnType<typeof vi.fn>
     setStreamTarget: ReturnType<typeof vi.fn>
     onEvent: ReturnType<typeof vi.fn>
+    onConversationsChanged: ReturnType<typeof vi.fn>
   }
 
   beforeEach(() => {
@@ -119,14 +136,10 @@ describe('AgentProvider', () => {
       onEvent: vi.fn((callback: (event: unknown) => void) => {
         eventHandler = callback
         return unsubscribe
-      })
+      }),
+      onConversationsChanged: vi.fn(() => () => {})
     }
-    Object.assign(window, {
-      api: {
-        ...window.api,
-        agent: agentApi
-      }
-    })
+    service.current = agentApi
   })
 
   it('bootstraps state from the agent IPC API', async () => {
@@ -147,7 +160,10 @@ describe('AgentProvider', () => {
     const { result } = renderHook(() => useAgent(), { wrapper })
 
     await waitFor(() =>
-      expect(agentApi.setStreamTarget).toHaveBeenCalledWith({ conversationId: null })
+      expect(agentApi.setStreamTarget).toHaveBeenCalledWith(
+        { conversationId: null },
+        expect.any(Function)
+      )
     )
 
     await act(async () => {
@@ -155,7 +171,10 @@ describe('AgentProvider', () => {
     })
 
     await waitFor(() =>
-      expect(agentApi.setStreamTarget).toHaveBeenCalledWith({ conversationId: conversation.id })
+      expect(agentApi.setStreamTarget).toHaveBeenCalledWith(
+        { conversationId: conversation.id },
+        expect.any(Function)
+      )
     )
   })
 
@@ -453,6 +472,18 @@ describe('AgentProvider', () => {
 
       return { renders, result }
     }
+
+    it("applies the deltas that arrive over this window's stream channel", async () => {
+      const { result } = await mountStreamingConversation()
+      const [, onStream] = agentApi.setStreamTarget.mock.lastCall ?? []
+
+      act(() => {
+        ;(onStream as (event: unknown) => void)(delta('streamed'))
+      })
+      runFrame()
+
+      expect(streamedText(result.current.state)).toBe('Readystreamed')
+    })
 
     it('coalesces a burst of deltas into a single commit without dropping a token', async () => {
       const { renders, result } = await mountStreamingConversation()

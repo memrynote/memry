@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Folder główny sejfu",
-      "noNote": "Bez notatki"
+      "noNote": "Bez notatki",
+      "thisWeek": "Ten tydzień",
+      "later": "Później",
+      "noDueDate": "Bez terminu",
+      "noProject": "Brak projektu",
+      "yesterday": "Wczoraj",
+      "earlier": "Wcześniej",
+      "uncategorized": "Bez kategorii"
     },
     "dueDate": {
       "any": "Dowolny termin",
@@ -291,7 +298,8 @@
         "title": "Nic nie zaplanowano",
         "subtitle": "Przeciągnij tu zadania, aby zmienić ich termin"
       }
-    }
+    },
+    "columnRegion": "Kolumna {title}, {count, plural, one {# zadanie} few {# zadania} many {# zadań} other {# zadania}}"
   },
   "toasts": {
     "projectUpdated": "Zaktualizowano projekt",
@@ -452,7 +460,10 @@
       "removeDate": "Usuń datę",
       "clearTime": "Usuń godzinę",
       "addTime": "Dodaj godzinę",
-      "time": "Godzina"
+      "time": "Godzina",
+      "today": "Dzisiaj",
+      "tomorrow": "Jutro",
+      "nextWeek": "Następny tydzień"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Usunąć projekt „",
