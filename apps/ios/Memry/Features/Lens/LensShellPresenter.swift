@@ -90,6 +90,7 @@ private struct LensShellPresenter: ViewModifier {
     }
 
     private func finishScan() {
+        toast.sheetGone()
         guard let session = closingScan else { return }
         closingScan = nil
         let model = session.model
@@ -111,7 +112,6 @@ private struct LensShellPresenter: ViewModifier {
                 surface: session.entry.surface
             ))
         }
-        toast.sheetGone()
         if !session.saved, session.entry.returnsToCapture { openCapture() }
     }
 }
