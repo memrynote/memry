@@ -5,6 +5,7 @@ import './tour.css'
 import { useT } from '@memry/i18n/renderer'
 import { useDayPanel } from '@/contexts/day-panel-context'
 import { createLogger } from '@/lib/logger'
+import { prefersReducedMotion } from '@/lib/scroll-behavior'
 import { STAR_PROMPT_EVENT, STAR_PROMPT_KEY } from './star-prompt'
 import { recordOnboarded, TOUR_KEY } from './onboarding-record'
 import { notesService } from '@/services/notes-service'
@@ -54,7 +55,7 @@ export function useFirstRunTour(): void {
     let unmounted = false
     let frame: number | undefined
 
-    const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reducedMotion = prefersReducedMotion()
 
     // Drive the right Day Panel's tabs by clicking the real tab buttons, so the
     // tour reuses the app's own handlers instead of reaching into tab state.
@@ -187,7 +188,7 @@ export function useFirstRunTour(): void {
         nextBtnText: t('onboarding.tour.next'),
         prevBtnText: t('onboarding.tour.previous'),
         doneBtnText: t('button.done'),
-        animate: !prefersReducedMotion,
+        animate: !reducedMotion,
         allowClose: true,
         steps: visibleSteps,
         // driver.js builds its ✕ button with a hardcoded English aria-label, and
