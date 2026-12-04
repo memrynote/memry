@@ -291,3 +291,68 @@ fn prefers_a_writable_dir_on_path_and_hints_otherwise() {
         ))
     );
 }
+
+/// A shim is under 1 KiB. A file at the shim path longer than 64 KiB is someone else's program
+/// (a developer's `memrynote` build), so the app never reads it whole and never touches it.
+const READ_BOUND: usize = 64 * 1024;
+
+fn oversized(head: &[u8], len: usize) -> Vec<u8> {
+    let mut content = head.to_vec();
+    content.resize(len, b'x');
+    content
+}
+
+fn assert_left_alone(options: &ShimOptions, path: &Path, content: &[u8]) {
+    assert!(!shim::status(options).unwrap().installed);
+    not_owned(shim::install(options), path);
+    not_owned(shim::uninstall(options), path);
+    assert!(shim::refresh(options).is_empty());
+    // `assert!` rather than `assert_eq!`: a failure must not print megabytes.
+    assert!(fs::read(path).unwrap() == content, "the file is untouched");
+}
+
+#[test]
+fn a_large_foreign_binary_is_left_alone() {
+    let (_root, bin, options) = unix_case(Platform::Darwin);
+    fs::create_dir_all(&bin).unwrap();
+    let path = bin.join("memrynote");
+    let content = oversized(b"#!/bin/sh\n", 8 * 1024 * 1024);
+    fs::write(&path, &content).unwrap();
+
+    assert_left_alone(&options, &path, &content);
+}
+
+#[test]
+fn a_file_over_the_read_bound_is_foreign_even_with_the_marker() {
+    let (_root, bin, options) = unix_case(Platform::Linux);
+    fs::create_dir_all(&bin).unwrap();
+    let path = bin.join("memrynote");
+    let marker_first = oversized(
+        format!("#!/bin/sh\n# {SHIM_MARKER}\n").as_bytes(),
+        READ_BOUND + 1,
+    );
+    fs::write(&path, &marker_first).unwrap();
+    assert_left_alone(&options, &path, &marker_first);
+
+    let mut marker_late = oversized(b"#!/bin/sh\n", READ_BOUND + 8);
+    marker_late.extend_from_slice(format!("\n# {SHIM_MARKER}\n").as_bytes());
+    fs::write(&path, &marker_late).unwrap();
+    assert_left_alone(&options, &path, &marker_late);
+}
+
+#[test]
+fn a_shim_at_the_read_bound_is_still_ours() {
+    let (_root, bin, options) = unix_case(Platform::Linux);
+    fs::create_dir_all(&bin).unwrap();
+    let path = bin.join("memrynote");
+    let mut legacy =
+        format!("#!/bin/sh\n# {SHIM_MARKER}\nexec \"/old/memrynote\" --cli \"$@\"\n").into_bytes();
+    legacy.resize(READ_BOUND, b'\n');
+    fs::write(&path, &legacy).unwrap();
+
+    assert!(shim::refresh(&options).is_empty());
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        shim::render(Platform::Linux, &options.launcher)
+    );
+}
