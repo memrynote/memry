@@ -82,7 +82,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     @State private var commandPalette: CommandPaletteRequest?
     /// Quick capture: Home's "+" and ⇧⌘N open the same sheet from here.
     @State private var capturing = false
-    @State private var captureReceipt: CaptureReceipt?
+    @State private var toast = CaptureToastState()
     /// A Lens flow to open (#5981), and one Quick Capture asked for, held
     /// until its sheet is gone: one sheet never opens over another.
     @State private var lensRequest: LensEntry?
@@ -110,11 +110,11 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                 }
             }
             // Turning a module off stops its reminders on this phone (flow lane 06).
-            .onChange(of: local.isOn(.tasks)) { _, on in
-                if !on { Task { await ReminderScheduler.shared.clearAll() } }
+            .onChange(of: local.isOn(.tasks)) { _, isOn in
+                if !isOn { Task { await ReminderScheduler.shared.clearAll() } }
             }
-            .onChange(of: local.isOn(.inbox)) { _, on in
-                if !on { Task { await InboxNotifications.clearAll() } }
+            .onChange(of: local.isOn(.inbox)) { _, isOn in
+                if !isOn { Task { await InboxNotifications.clearAll() } }
             }
             // Sign out lives on Settings › Account (F1), so the shell stops
             // drawing it over every screen of the vault.
@@ -194,15 +194,13 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                     kinds: CaptureKind.allCases.filter(\.isShown),
                     capture: capture,
                     draft: capture.homeDraft,
-                    captured: { captureReceipt = $0 },
+                    captured: { toast.show($0) },
                     scan: { (lensAfterCapture, capturing) = (.quickCapture(kind: $0, today: capture.today), false) }
                 )
             }
         }
-        .task(id: captureReceipt) {
-            guard captureReceipt != nil else { return }
-            try? await Task.sleep(for: .seconds(4))
-            captureReceipt = nil
+        .task(id: toast.receipt) {
+            await toast.expire { try await Task.sleep(for: $0) }
         }
         .sheet(isPresented: searchShown(.compact)) { searchView(.sheet) }
         // D3: a palette over the window at regular width (#4426).
@@ -211,7 +209,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
                 .presentationBackground(.clear)
         }
         .commandPalette($commandPalette, width: width)
-        .lensPresenter($lensRequest, receipt: $captureReceipt, openCapture: openCapture)
+        .lensPresenter($lensRequest, toast: toast, openCapture: openCapture)
     }
 
     private func routes(_ shell: some View) -> some View {
@@ -331,7 +329,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
 
     /// A capture's "View": the item on its page.
     private func open(_ receipt: CaptureReceipt) {
-        captureReceipt = nil
+        toast.clear()
         switch receipt.kind {
         case .inbox: inboxRouter.openItem(receipt.id, in: router)
         case .task: router.openTask(receipt.id)
@@ -344,8 +342,8 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     /// Home shows its own confirmation beside its "+".
     private func shown(_ page: VaultTab) -> some View {
         content(page).overlay(alignment: .bottom) {
-            if page != .home, let captureReceipt {
-                CaptureToast(receipt: captureReceipt) { open(captureReceipt) }
+            if page != .home, let receipt = toast.receipt {
+                CaptureToast(receipt: receipt) { open(receipt) }
                     .frame(maxWidth: Tokens.Size.form)
                     .padding(.horizontal, Tokens.Space.inset)
                     .padding(.bottom, Tokens.Space.medium)
@@ -358,7 +356,7 @@ struct VaultTabsView<Notes: View, Tasks: View, Journal: View, More: View>: View 
     /// is built in one place at a time.
     @ViewBuilder private func content(_ page: VaultTab) -> some View {
         switch page {
-        case .home: HomeTab(switchVault: switchVault, receipt: captureReceipt, capture: openCapture) { open($0) }
+        case .home: HomeTab(switchVault: switchVault, receipt: toast.receipt, capture: openCapture) { open($0) }
         case .notes: notes()
         case .inbox: InboxTab(store: inboxStore)
         case .tasks: tasks()

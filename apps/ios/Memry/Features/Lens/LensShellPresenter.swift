@@ -8,33 +8,26 @@ import SwiftUI
 // **Quick Capture hand-off.** The shell closes Quick Capture first and asks
 // only once it is gone (`VaultTabsView`). Its draft lives on the vault's
 // `QuickCapture`, so closing loses nothing; a scan that saves nothing
-// reopens Quick Capture once this sheet is gone.
-//
-// **The toast waits for the sheet** (#6667). The shell clears a receipt 4 s
-// after it is set, so one set at Save lost the dismiss animation's time
-// under the sheet, and all of it when the dismiss was slow. The save's
-// receipt goes to the shell once the sheet is gone, so every route shows
-// the toast for the same time.
+// reopens Quick Capture once this sheet is gone. A save's toast waits for
+// this sheet to go too (`CaptureToastState`, #6667).
 
 extension View {
     func lensPresenter(
         _ request: Binding<LensEntry?>,
-        receipt: Binding<CaptureReceipt?>,
+        toast: CaptureToastState,
         openCapture: @escaping () -> Void
     ) -> some View {
-        modifier(LensShellPresenter(request: request, receipt: receipt, openCapture: openCapture))
+        modifier(LensShellPresenter(request: request, toast: toast, openCapture: openCapture))
     }
 }
 
-/// One open `LensFlowSheet`, kept for telemetry, the toast, and the return to Quick Capture.
+/// One open `LensFlowSheet`, kept for telemetry and the return to Quick Capture.
 @MainActor
 final class LensScanSession: Identifiable {
     let model: LensViewModel
     let entry: LensEntry
     let started = Date()
-    /// The save's toast, shown once the sheet is gone.
-    var receipt: CaptureReceipt?
-    var saved: Bool { receipt != nil }
+    var saved = false
 
     init(model: LensViewModel, entry: LensEntry) {
         self.model = model
@@ -44,7 +37,7 @@ final class LensScanSession: Identifiable {
 
 private struct LensShellPresenter: ViewModifier {
     @Binding var request: LensEntry?
-    @Binding var receipt: CaptureReceipt?
+    let toast: CaptureToastState
     let openCapture: () -> Void
 
     @Environment(\.vaultBrowse) private var browse
@@ -66,7 +59,8 @@ private struct LensShellPresenter: ViewModifier {
             }
             .sheet(item: $scan, onDismiss: finishScan) { session in
                 LensShellFlow(session: session, browse: browse) { saved in
-                    session.receipt = saved.captureReceipt
+                    session.saved = true
+                    toast.hold(saved.captureReceipt)
                 }
             }
     }
@@ -116,11 +110,8 @@ private struct LensShellPresenter: ViewModifier {
                 surface: session.entry.surface
             ))
         }
-        if let saved = session.receipt {
-            receipt = saved
-        } else if session.entry.returnsToCapture {
-            openCapture()
-        }
+        toast.sheetGone()
+        if !session.saved, session.entry.returnsToCapture { openCapture() }
     }
 }
 
