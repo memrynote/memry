@@ -1,7 +1,8 @@
 //! The Google push over a real vault (`sync-service.ts` `pushSourceToGoogleCalendar`,
 //! `push-conflict-retry.ts`), drained at the head of each pass: a local edit reaches Google once
 //! and the pull after it sends nothing back; a create whose answer was lost is found by its own
-//! id, not created twice, and an edit made after it still goes out; a 412 merges Google's copy
+//! id, not created twice, even after the app died mid-`POST` and the vault was reopened, and an
+//! edit made after it still goes out; a 412 merges Google's copy
 //! (each field Google changed wins, the rest keep the local edit) and retries with its ETag; a
 //! write Google refuses for good takes Google's copy, deletes only an event Google shows cancelled
 //! or gone (410) and keeps one it answers 404 for, still bound; a failed push stays queued and
@@ -23,6 +24,7 @@ use memry_desktop::calendar_providers::google_sync::{CalendarChange, GoogleSync}
 use memry_desktop::registry::{AppConfig, VaultRegistry};
 use memry_desktop::session::{OpenSource, OpenVault, Session};
 use serde_json::{Value, json};
+use tokio::sync::Notify;
 
 use crate::caldav_server::{Reply, Seen};
 use crate::calendar_google::{
@@ -45,6 +47,8 @@ struct Cal {
     patch_fails: VecDeque<u16>,
     /// The next `POST` lands, but its answer is a 500.
     lose_post: bool,
+    /// The next `POST` lands, this is notified, and its answer never comes (the app is killed).
+    cut_post: Option<Arc<Notify>>,
     /// Statuses the next `DELETE`s answer instead of applying.
     delete_fails: VecDeque<u16>,
     /// Statuses the next `GET`s of one event answer instead of reading it.
@@ -80,6 +84,13 @@ impl Cal {
                     event["id"] = json!(id);
                     self.calendar_of.insert(id, calendar.to_owned());
                     let event = self.stamp(event);
+                    if let Some(landed) = self.cut_post.take() {
+                        landed.notify_one();
+                        return Some(Reply::Gated {
+                            gate: Arc::new(Notify::new()),
+                            then: Box::new(reply(200, event)),
+                        });
+                    }
                     if std::mem::take(&mut self.lose_post) {
                         reply(500, json!({}))
                     } else {
@@ -216,16 +227,29 @@ impl Rig {
             .unwrap();
     }
 
-    async fn connected(&self) -> OpenVault {
+    async fn open(&self) -> OpenVault {
         let (session, vault) = (self.session.clone(), self.root.join("vault"));
         std::fs::create_dir_all(&vault).unwrap();
-        let open = tokio::task::spawn_blocking(move || {
-            session.open(&vault, OpenSource::Select).unwrap().vault
-        })
-        .await
-        .unwrap();
+        tokio::task::spawn_blocking(move || session.open(&vault, OpenSource::Select).unwrap().vault)
+            .await
+            .unwrap()
+    }
+
+    async fn connected(&self) -> OpenVault {
+        let open = self.open().await;
         self.connect(&open).await;
         open
+    }
+
+    /// Closes the vault (every handle on it dropped, as at quit) and opens it again. The tokens
+    /// stay in the device's secret store, as the keychain keeps them over a restart.
+    async fn reopen(&self, open: OpenVault) -> OpenVault {
+        drop(open);
+        let session = self.session.clone();
+        tokio::task::spawn_blocking(move || session.close())
+            .await
+            .unwrap();
+        self.open().await
     }
 
     /// The `POST`s and `PATCH`es Google got.
@@ -328,6 +352,16 @@ fn queued(open: &OpenVault) -> Vec<(String, i64)> {
         .collect()
 }
 
+/// The device-local journal of creates whose `POST` may have landed unrecorded.
+fn pending_creates(open: &OpenVault) -> Option<Value> {
+    open.vault
+        .app_settings(with_device_key())
+        .unwrap()
+        .get_local(PENDING_CREATES_KEY)
+        .unwrap()
+        .value
+}
+
 /// The items the calendar shows over the next three days.
 fn shown(open: &OpenVault) -> usize {
     let start = jiff::Timestamp::now();
@@ -405,14 +439,58 @@ async fn a_create_whose_answer_was_lost_is_recorded_not_created_again() {
     assert_eq!(rig.writes("POST").len(), 1, "never created twice");
     assert_eq!(rig.remote().len(), 1);
     assert!(queued(&open).is_empty());
-    let pending = open
-        .vault
-        .app_settings(with_device_key())
-        .unwrap()
-        .get_local(PENDING_CREATES_KEY)
-        .unwrap()
-        .value;
-    assert_eq!(pending, Some(json!({})));
+    assert_eq!(pending_creates(&open), Some(json!({})));
+}
+
+/// The app dies after Google stored the `POST` but before the binding was recorded: the journal
+/// survives the vault's close, and the next open's pass finds the event by its id and sends
+/// nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_pass_cut_off_after_its_post_lands_one_event_after_a_restart() {
+    let rig = Rig::new().await;
+    let open = rig.connected().await;
+    let id = new_event(&open, "Plan");
+    let landed = Arc::new(Notify::new());
+    rig.cal.lock().unwrap().cut_post = Some(landed.clone());
+
+    let (sync, cut) = (rig.sync.clone(), open.clone());
+    let pass = tokio::spawn(async move { sync.sync_now(&cut).await });
+    landed.notified().await;
+    pass.abort();
+    assert!(pass.await.unwrap_err().is_cancelled());
+    assert_eq!(rig.remote().len(), 1, "the POST landed");
+    assert_eq!(queued(&open), vec![(id.clone(), 0)], "nothing was recorded");
+
+    let open = rig.reopen(open).await;
+    let remote_id = rig.remote()[0]["id"].clone();
+    let journal = pending_creates(&open).expect("the journal survives a close");
+    let entries: Vec<&Value> = journal.as_object().unwrap().values().collect();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["eventId"], remote_id);
+    assert_eq!(
+        queued(&open),
+        vec![(id.clone(), 0)],
+        "the queue survives a close"
+    );
+
+    rig.sync.sync_now(&open).await.unwrap();
+    assert_eq!(rig.writes("POST").len(), 1, "never created twice");
+    assert_eq!(rig.remote().len(), 1);
+    assert!(queued(&open).is_empty());
+    assert_eq!(pending_creates(&open), Some(json!({})));
+
+    // The binding was recorded: the next edit updates that event.
+    retitle(&open, &id, "Plan B");
+    rig.sync.sync_now(&open).await.unwrap();
+    let patches = rig.writes("PATCH");
+    assert_eq!(patches.len(), 1);
+    assert!(
+        url_of(&patches[0])
+            .path()
+            .ends_with(remote_id.as_str().unwrap())
+    );
+    assert_eq!(rig.remote().len(), 1);
+    assert_eq!(rig.remote()[0]["summary"], json!("Plan B"));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

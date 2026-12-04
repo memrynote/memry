@@ -44,7 +44,12 @@ fn session(w: &World) -> Session {
             telemetry: &Quiet,
             crash_after: None,
             now_ms: || 1_800_000_000_000,
-            free_space: |_| Ok(u64::MAX),
+            volume_of: |_| {
+                Ok(preflight::Volume {
+                    id: None,
+                    available: u64::MAX,
+                })
+            },
         };
         migrate_vault(&ctx, path).map_err(SessionError::from)
     }));

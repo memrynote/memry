@@ -100,7 +100,6 @@ export function ProjectWidget({ config }: WidgetComponentProps): React.JSX.Eleme
                     project={project}
                     onOpen={handlers.onOpenTask}
                     onStatusChange={handlers.onStatusChange}
-                    onToggleComplete={handlers.onToggleComplete}
                     onPriorityChange={handlers.onPriorityChange}
                   />
                 </li>
