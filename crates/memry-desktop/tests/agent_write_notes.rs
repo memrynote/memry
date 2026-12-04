@@ -84,7 +84,7 @@ impl NoteWriteEvents for Events {
     fn checklist_written(&self, _: ImportWriteEvent) {
         *self.checklist.lock().unwrap() += 1;
     }
-    fn tasks_landed(&self) {}
+    fn rows_landed(&self) {}
 }
 
 struct App {

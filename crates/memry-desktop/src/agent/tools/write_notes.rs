@@ -62,8 +62,9 @@ pub trait NoteWriteEvents: Send + Sync {
     fn settings_changed(&self, settings: &VaultConfig);
     /// A task or reminder the body's checklist lines became (`commands/import.rs`).
     fn checklist_written(&self, event: ImportWriteEvent);
-    /// The call's checklist task writes are done and landed rows: sync pushes them once.
-    fn tasks_landed(&self);
+    /// The call landed outbox rows (a created note, its checklist's task writes): sync pushes
+    /// them once.
+    fn rows_landed(&self);
 }
 
 /// The notes owner the app manages and the events of its writes.
@@ -180,7 +181,10 @@ fn create_note(
     let (created, sent, tasks) = if become_tasks {
         let task_writes = task_writes(open, writes, identity)?;
         let created = create_with_checklist_tasks(&writes.notes, open, &task_writes, note);
-        push_landed(writes, &task_writes);
+        if created.is_err() {
+            // The rollback's task deletes.
+            push_landed(writes, &task_writes);
+        }
         created.map_err(refused)?
     } else {
         // What the write sends: the body with its checklist lines marked plain.
@@ -188,6 +192,9 @@ fn create_note(
         let note = writes.notes.create(open, note).map_err(refused)?;
         (note, sent, Vec::new())
     };
+    // One push for the note's record row and its checklist's task rows, as Electron's queue asks
+    // on each row it enqueues (`notes/runtime-effects.ts:52`, `runtime.ts:899`).
+    writes.events.rows_landed();
     if !created.tags.is_empty() {
         writes.events.tags_changed();
     }
@@ -308,7 +315,7 @@ fn task_writes(
 /// Electron's queue asks on each row it enqueues (`runtime.ts:899`).
 fn push_landed(writes: &NoteWrites, task_writes: &ImportTaskWrites) {
     if task_writes.wrote_tasks() {
-        writes.events.tasks_landed();
+        writes.events.rows_landed();
     }
 }
 
