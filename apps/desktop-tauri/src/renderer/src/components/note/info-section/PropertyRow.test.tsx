@@ -1,8 +1,11 @@
+import { pathToFileURL } from 'node:url'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PropertyRow } from './PropertyRow'
 import type { Property } from './types'
 import type * as EditorsModule from './editors'
+import type * as FilterDateCompare from '@/lib/filter-date-compare'
+import { runInTz } from '@/lib/test-support/run-in-tz'
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
@@ -19,6 +22,31 @@ vi.mock('@/hooks/use-calendar-properties', () => ({
     setEnabled: mocks.setEnabled
   })
 }))
+
+// The renderer cannot move its own clock (see run-in-tz.ts). A test sets a bare day's reading in
+// another zone, computed by the real parser in a child `node`; every other value reads for real.
+const dayReader = vi.hoisted(() => ({ zoneReading: new Map<string, string>() }))
+
+vi.mock('@/lib/filter-date-compare', async (importOriginal) => {
+  const actual = await importOriginal<typeof FilterDateCompare>()
+  return {
+    ...actual,
+    parseFilterDay: (value: unknown) => {
+      const reading = typeof value === 'string' ? dayReader.zoneReading.get(value) : undefined
+      return reading ? new Date(reading) : actual.parseFilterDay(value)
+    }
+  }
+})
+
+/** The instant the real day parser reads a bare `day` as in America/Los_Angeles. */
+function losAngelesReading(day: string, parserPath: string): string {
+  const url = new URL(parserPath, pathToFileURL(expect.getState().testPath!)).href
+  return runInTz<string>(
+    'America/Los_Angeles',
+    `const { parseFilterDay } = await import(${JSON.stringify(url)})
+     process.stdout.write(JSON.stringify(parseFilterDay(${JSON.stringify(day)}).toISOString()))`
+  )
+}
 
 vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key })
@@ -265,7 +293,10 @@ describe('PropertyRow', () => {
     mocks.addStatusOption.mockResolvedValue({ success: true })
     mocks.removePropertyOption.mockResolvedValue({ success: true })
   })
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    dayReader.zoneReading.clear()
+  })
 
   it('displays values, edits text and names, deletes custom rows, and shows drag handle', async () => {
     const onValueChange = vi.fn()
@@ -380,8 +411,10 @@ describe('PropertyRow', () => {
 
   // A bare `YYYY-MM-DD` names a calendar day. Read as `new Date('2026-10-13')` it is UTC
   // midnight, the 12th west of UTC; written as toISOString it becomes a zone-bound instant.
-  // Run with TZ=America/Los_Angeles to see the read half fail on the old code.
   it('shows a date-only value as its local day and stores the picked day as YYYY-MM-DD', () => {
+    const reading = losAngelesReading('2026-10-13', '../../../lib/filter-date-compare.ts')
+    expect(reading).toBe('2026-10-13T07:00:00.000Z')
+    dayReader.zoneReading.set('2026-10-13', reading)
     const onValueChange = vi.fn()
     render(
       <PropertyRow
@@ -391,6 +424,8 @@ describe('PropertyRow', () => {
     )
 
     const trigger = screen.getByText(/date:/)
+    // The editor gets the day as Los Angeles reads it: local midnight, not UTC midnight.
+    expect(trigger).toHaveAttribute('data-instant', reading)
     expect(trigger).toHaveTextContent('date:2026-10-13')
     fireEvent.click(trigger)
     expect(onValueChange).toHaveBeenCalledWith('2026-10-13')
