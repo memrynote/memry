@@ -249,11 +249,13 @@ struct NoteCoverRead: Equatable {
     /// The band's picture and provisional binding after `read`, which is
     /// `nil` when the binding could not be read. A first load shows that as
     /// missing. A pass's reload keeps `shown` and the binding it `held`, since
-    /// the pass reloads a picture that may be good (#6703).
+    /// the pass reloads a picture that may be good (#6703). A `.pending`
+    /// snapshot, taken while an overlapping pass reloaded, becomes `.waiting`
+    /// so the next pass asks again.
     static func settle(
         _ read: NoteCoverRead?, shown: NoteCoverPicture?, held: NoteCoverBinding?
     ) -> (NoteCoverPicture, NoteCoverBinding?) {
-        guard let read else { return (shown ?? .missing, held) }
+        guard let read else { return (shown == .pending ? .waiting : shown ?? .missing, held) }
         return (read.picture, read.binding.provisional ? read.binding : nil)
     }
 }

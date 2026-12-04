@@ -268,6 +268,8 @@ struct NoteCoverBandTests {
         let shown = NoteCoverPicture.image(Self.pixel)
         #expect(Self.settles(nil, shown: shown, held: held, as: shown, held))
         #expect(Self.settles(nil, shown: nil, held: nil, as: .missing, nil))
+        // An overlapping pass left `.pending`: waiting, so the next pass reloads it.
+        #expect(Self.settles(nil, shown: .pending, held: nil, as: .waiting, nil))
         let settled = NoteCoverBinding(attachment: mine, provisional: false)
         let read = NoteCoverRead(picture: .waiting, binding: settled)
         #expect(Self.settles(read, shown: shown, held: held, as: .waiting, nil))
