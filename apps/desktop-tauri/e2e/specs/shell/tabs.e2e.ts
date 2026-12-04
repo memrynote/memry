@@ -77,7 +77,7 @@ async function openPage(page: Page, name: RailPage): Promise<void> {
 async function closeTab(page: Page, title: string): Promise<void> {
   const tab = tabNamed(page, title)
   await tab.hover()
-  await tab.locator(`button[aria-label="Close ${title}"]`).click()
+  await tab.locator(`button[aria-label="Close: ${title}"]`).click()
 }
 
 /** Moves the focus off any field: app chords stand down while one has it. */

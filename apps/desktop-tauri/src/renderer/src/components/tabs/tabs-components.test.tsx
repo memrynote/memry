@@ -113,7 +113,8 @@ describe('tabs components coverage', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: /Daily Note/ }))
     fireEvent.doubleClick(screen.getByRole('tab', { name: /Daily Note/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Close Daily Note' }))
+    // The close label comes from common:tabs.contextMenu.close, so a localized app announces it.
+    fireEvent.click(screen.getByRole('button', { name: 'tabs.contextMenu.close: Daily Note' }))
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Daily Note/ }), { button: 1 })
 
     expect(tabsApi.setActiveTab).toHaveBeenCalledWith('tab-1', 'group-1')
