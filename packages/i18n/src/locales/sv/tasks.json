@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Valvets rot",
-      "noNote": "Ingen anteckning"
+      "noNote": "Ingen anteckning",
+      "thisWeek": "Den här veckan",
+      "later": "Senare",
+      "noDueDate": "Inget förfallodatum",
+      "noProject": "Inget projekt",
+      "yesterday": "Igår",
+      "earlier": "Tidigare",
+      "uncategorized": "Okategoriserat"
     },
     "dueDate": {
       "any": "Valfritt förfallodatum",
@@ -291,7 +298,8 @@
         "title": "Inget schemalagt",
         "subtitle": "Dra uppgifter hit för att planera om"
       }
-    }
+    },
+    "columnRegion": "Kolumnen {title}, {count, plural, one {# uppgift} other {# uppgifter}}"
   },
   "toasts": {
     "projectUpdated": "Projekt uppdaterat",

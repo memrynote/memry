@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "仓库根目录",
-      "noNote": "未关联笔记"
+      "noNote": "未关联笔记",
+      "thisWeek": "本周",
+      "later": "稍后",
+      "noDueDate": "无截止日期",
+      "noProject": "无项目",
+      "yesterday": "昨天",
+      "earlier": "更早",
+      "uncategorized": "未分类"
     },
     "dueDate": {
       "any": "任意截止日期",
@@ -291,7 +298,8 @@
         "title": "未安排任何任务",
         "subtitle": "将任务拖到这里以重新安排"
       }
-    }
+    },
+    "columnRegion": "{title} 列，{count, plural, other {# 个任务}}"
   },
   "toasts": {
     "projectUpdated": "项目已更新",
