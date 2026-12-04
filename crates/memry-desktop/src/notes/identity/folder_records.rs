@@ -11,7 +11,8 @@
 //! Only folders the tree lists ([`tree_filter`]: not the journal folder unless the sidebar shows
 //! it, `attachments`, `canvases`, excluded roots, hidden names) have records, the set the open's
 //! backfill records. Nothing is written while an app folder move is unfinished, since its
-//! records name the old path while the disk has the new one.
+//! records name the old path while the disk has the new one. Nor while the vault is an Electron
+//! vault whose notes were not imported ([`awaits_import`]).
 //!
 //! A record names a folder in another case or Unicode form only while its own spelling still
 //! resolves on disk (APFS and NTFS fold names; a case-sensitive volume does not, so an outside
@@ -35,7 +36,7 @@ use memry_core::api::notes_write::NotesWriter;
 use memry_core::api::vault::Vault;
 use memry_core::domain::folders::valid_path;
 
-use super::{NotesIdentity, SCOPE};
+use super::{NotesIdentity, SCOPE, electron_db_beside};
 use crate::notes::error::NotesError;
 use crate::notes::folders::{directories, tree_filter};
 use crate::session::{OpenVault, Session};
@@ -76,6 +77,13 @@ impl NotesIdentity {
             return Ok(());
         }
         let writer = self.writer(ctx)?;
+        if awaits_import(ctx.root, &writer)? {
+            tracing::info!(
+                scope = SCOPE,
+                "a found folder in an Electron vault whose notes were not imported gets no record"
+            );
+            return Ok(());
+        }
         if !writer.pending_folder_moves()?.is_empty() {
             tracing::info!(
                 scope = SCOPE,
@@ -169,13 +177,14 @@ const BACKFILL_CHUNK: usize = 200;
 /// `backfillFolderConfigs`: each folder the tree lists that no record names gets one, with the
 /// icon of its `.folder.md`, by the found-folder rules above: a folder deleted in any form, here
 /// or pulled, gets none (Electron kept no tombstone and wrote it again), nor does a name no record
-/// can hold, nor any folder while an app folder move is unfinished. The disk and the icons are
-/// read first. Then each [`BACKFILL_CHUNK`] folders take the rows' lane, where an app folder move
-/// or delete is over or not begun: the records are read again, a folder named or gone meanwhile is
-/// left, and the rest go to the core in one transaction ([`NotesWriter::record_found_folders`]),
-/// so the pass is linear in the folders and records and holds the lane one chunk at a time. A
-/// second run writes nothing. Returns how many it wrote; `stopped` ends it between chunks, and a
-/// core failure ends it (the next open goes on).
+/// can hold, nor any folder while an app folder move is unfinished or the vault awaits its
+/// Electron import (`awaits_import`). The disk and the icons are read first. Then each
+/// [`BACKFILL_CHUNK`] folders take the rows' lane, where an app folder move or delete is over or
+/// not begun: the records are read again, a folder named or gone meanwhile is left, and the rest
+/// go to the core in one transaction ([`NotesWriter::record_found_folders`]), so the pass is
+/// linear in the folders and records and holds the lane one chunk at a time. A second run writes
+/// nothing. Returns how many it wrote; `stopped` ends it between chunks, and a core failure ends
+/// it (the next open goes on).
 pub fn record_unrecorded_folders(
     open: &OpenVault,
     rows: &RowOwner,
@@ -183,6 +192,13 @@ pub fn record_unrecorded_folders(
     stopped: &dyn Fn() -> bool,
 ) -> Result<usize, NotesError> {
     let root = open.path.as_path();
+    if awaits_import(root, writer)? {
+        tracing::info!(
+            scope = SCOPE,
+            "an Electron vault whose notes were not imported gets no folder records"
+        );
+        return Ok(0);
+    }
     let shown = tree_filter(root);
     let recorded = Recorded::read(root, &open.vault)?;
     let (missing, unholdable): (Vec<String>, Vec<String>) = (directories(root)?.into_iter())
@@ -272,6 +288,17 @@ pub(crate) fn record_unrecorded_folders_at_open(
             }
         }),
     );
+}
+
+/// Whether the vault is an Electron vault whose notes were not imported: by the core's rule
+/// (`identity::mints_beside_electron`), as its files get no note ([`NoteIdentity::leaves_vault`]).
+/// A folder record there would make the empty core hold the user's rows, so the re-import is no
+/// longer offered (`electron_import::orchestrator::reimport`), and would reach the server before
+/// the notes it holds. The import brings Electron's folders; the open after it records the rest.
+///
+/// [`NoteIdentity::leaves_vault`]: crate::vault::consumer::identity::NoteIdentity::leaves_vault
+fn awaits_import(root: &Path, writer: &NotesWriter) -> Result<bool, StorageError> {
+    Ok(electron_db_beside(root) && !writer.mints_beside_electron()?)
 }
 
 /// The live folder records by folded key.

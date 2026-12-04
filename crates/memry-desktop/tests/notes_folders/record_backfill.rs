@@ -12,11 +12,13 @@
 //! | a folder deleted in another case is not recorded again      | the core's folded tombstone lookup           |
 //! | a record in another case or form names a folder it resolves | the found-folder rule of the watcher         |
 //! | an unfinished folder move holds the backfill                | the move's target record stays free          |
+//! | an Electron vault records its folders only once imported    | no user row before the import (#6138)        |
 
 use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use memry_core::domain::notes::identity::ELECTRON_IMPORT_META_KEY;
 use memry_core::seams::secure_store::SecureStore;
 use memry_desktop::notes::identity::{NotesIdentity, record_unrecorded_folders};
 
@@ -218,5 +220,43 @@ fn an_unfinished_folder_move_holds_the_backfill() {
     let open = e.session.current().unwrap();
     let written = record_unrecorded_folders(&open, &e.tier.rows(), &writer, &|| false).unwrap();
     assert_eq!(written, 0);
+    assert_eq!(paths(&e), names(&["Empty", "Empty/Nested"]));
+}
+
+/// An Electron vault whose notes were not imported (Electron's `data.db` beside the core, the
+/// core created over it, no import marker) gets no folder record: one would make the empty core
+/// hold the user's rows, so the re-import is no longer offered. Once the import marked the core,
+/// the backfill records the folders.
+#[test]
+fn an_electron_vault_records_its_folders_only_once_its_notes_were_imported() {
+    let mut kept: Option<Arc<dyn SecureStore>> = None;
+    let mut e = env(|store| {
+        kept = Some(store.clone());
+        Some(NotesIdentity::new(store))
+    });
+    seed(&e);
+    e.write(".memry/data.db", "");
+    e.open();
+    e.facts_until(indexed);
+    let writer = e.core().notes_writer(kept.expect("the store")).unwrap();
+    let open = e.session.current().unwrap();
+    let written = record_unrecorded_folders(&open, &e.tier.rows(), &writer, &|| false).unwrap();
+    assert_eq!(written, 0);
+    assert_eq!(paths(&e), Vec::<String>::new());
+    assert_eq!(queued(&e), Vec::new());
+
+    e.core()
+        .db_handle()
+        .call_blocking(|conn| {
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES (?1, '{\"version\":1}')",
+                [ELECTRON_IMPORT_META_KEY],
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let written = record_unrecorded_folders(&open, &e.tier.rows(), &writer, &|| false).unwrap();
+    assert_eq!(written, 2);
     assert_eq!(paths(&e), names(&["Empty", "Empty/Nested"]));
 }
