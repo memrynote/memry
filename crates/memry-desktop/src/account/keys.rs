@@ -219,8 +219,11 @@ impl AccountService {
         });
         let store = Arc::clone(&self.store);
         // Off the async workers: the keychain can block on an access prompt.
+        let unreadable = "the keychain did not answer";
         let lost = tokio::task::spawn_blocking(move || {
-            let master = store.get(SecureStoreKey::MasterKey).map_err(|_| ())?;
+            let master = store
+                .get(SecureStoreKey::MasterKey)
+                .map_err(|_| unreadable)?;
             if master.map(Zeroizing::new).is_none() {
                 return Ok(Some(
                     "the master key is missing from the keychain but the device is registered",
@@ -228,7 +231,7 @@ impl AccountService {
             }
             let Some(signing) = store
                 .get(SecureStoreKey::DeviceSigningKey)
-                .map_err(|_| ())?
+                .map_err(|_| unreadable)?
             else {
                 return Ok(Some(
                     "the signing key is missing from the keychain but the device is registered",
@@ -237,8 +240,7 @@ impl AccountService {
             // `crypto_sign_ed25519_sk_to_pk` throws on a key that is not 64 bytes, and
             // `checkSyncIntegrity`'s catch ends the check there.
             let Some(held) = signing_public_key(&Zeroizing::new(signing)) else {
-                tracing::error!(scope = "Sync", "the device signing key is malformed");
-                return Err(());
+                return Err("the device signing key is malformed");
             };
             Ok(match registered {
                 Some(registered) if registered != held => Some(
@@ -248,12 +250,12 @@ impl AccountService {
             })
         })
         .await;
-        let lost = match lost {
-            Ok(Ok(lost)) => lost,
-            Ok(Err(())) | Err(_) => {
+        let lost = match lost.unwrap_or(Err(unreadable)) {
+            Ok(lost) => lost,
+            Err(reason) => {
                 tracing::warn!(
                     scope = "Sync",
-                    "integrity check skipped: the keychain did not answer, nothing is cleaned up"
+                    "integrity check skipped: {reason}, nothing is cleaned up"
                 );
                 return Ok(DeviceKeyCheck::Unreadable);
             }

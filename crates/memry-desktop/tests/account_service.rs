@@ -523,6 +523,39 @@ async fn a_crash_while_the_keys_are_published_reopens_the_unconfirmed_phrase() {
     assert!(relaunched.recovery_phrase().is_none());
 }
 
+/// The verifier cache is best effort (`device-registration.ts:178-187`): a config that refuses it
+/// keeps the master key and still links the device with the phrase.
+#[tokio::test]
+async fn a_verifier_cache_the_config_refuses_keeps_the_master_key() {
+    let f = fixture(Keychain::default());
+    f.verify(json!({ "needsSetup": false })).await.unwrap();
+    let (phrase, material) = account_phrase();
+    f.script.answer(200, material);
+    f.answer_registration("server-device-1");
+    std::fs::write(f._dir.path().join("memry-config.json"), "[]").unwrap();
+
+    let device = f.service.link_via_recovery(phrase).await.unwrap();
+
+    assert_eq!(device, "server-device-1");
+    assert!(f.keychain.has(SecureStoreKey::MasterKey));
+}
+
+/// A signed-in device never scans a linking code: it has no setup token to register with, and a
+/// scan would run beside a sign-out or a phrase link.
+#[tokio::test]
+async fn a_signed_in_device_refuses_to_scan_a_linking_code() {
+    let s = crate::account_teardown::signed_in();
+    let before = s.script.requests().len();
+
+    let error = s.account.link_via_qr("{}".into()).await.unwrap_err();
+
+    assert!(
+        matches!(error, AccountError::SetupSessionExpired),
+        "{error:?}"
+    );
+    assert_eq!(s.script.requests().len(), before);
+}
+
 /// A phrase another device set up the account with, and the account's key material for it.
 fn account_phrase() -> (String, Value) {
     let phrase = memry_core::crypto::recovery::generate_phrase().to_string();

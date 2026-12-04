@@ -54,3 +54,22 @@ fn a_leftover_recovery_is_never_run_by_the_command_line() {
     assert!(marker_path(&path).exists(), "the marker is the app's");
     assert!(!path.exists(), "no rescue built a new data.db");
 }
+
+/// The origin row is what keeps a rerun of the Electron import from replacing a core the command
+/// line wrote into: an open that cannot record it fails, as the app's open does.
+#[test]
+fn an_origin_the_core_cannot_record_fails_the_open() {
+    let f = fixture();
+    let vault = f.vault("v");
+    let path = created(&vault);
+    let conn = rusqlite::Connection::open(&path).expect("core");
+    conn.execute_batch(
+        "DELETE FROM meta WHERE key = 'vault.origin.v1';
+         CREATE TRIGGER refuse_origin BEFORE INSERT ON meta
+         WHEN NEW.key = 'vault.origin.v1' BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+    )
+    .expect("refuse the origin write");
+    drop(conn);
+
+    assert!(open_headless(&vault).is_err());
+}

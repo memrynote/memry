@@ -74,7 +74,7 @@ impl AccountService {
     /// operation in flight, never beside one.
     pub async fn sign_out(&self, session: &Session) -> Result<SignedOut, AccountError> {
         // First: a write that started under this account and waits on the network lands nowhere,
-        // and none starts until the teardown is done (the guard ends the term again on drop).
+        // and none starts until the teardown is done (the guard allows new terms on drop).
         let _term = self.epoch.end();
         let _op = self.key_op.lock().await;
         self.teardown(session, Reason::Logout).await
