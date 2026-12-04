@@ -22,11 +22,14 @@
 //! before an earlier one: a rename Garden to Orchard the file refused, then Orchard to Grove,
 //! writes Grove once the file takes it, never Orchard, whose write would unlink the note
 //! (#6618). A rename or delete whose note already owes edits joins them and gets the tries
-//! again; the retry thread that took the note first tries it until the file takes them all or
-//! the last try is refused. A vault that closed ends the note's tries.
+//! again; the note's owner, the retry thread of the command that owed it first, is the only
+//! thread that tries it, until the file takes them all or the last try is refused. A later
+//! write that takes the edits ends that ownership, so a note owed again gets one new owner.
+//! A vault that closed ends the note's tries.
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::thread::{self, sleep};
 
@@ -96,13 +99,14 @@ impl ProjectWrite {
             }
             NoteWrite::Propagation(names) => {
                 announce(&self.written);
+                let owner = NEXT_OWNER.fetch_add(1, Ordering::Relaxed);
                 let taken: Vec<String> = names
                     .note_ids
                     .into_iter()
-                    .filter(|note_id| first_try(notes, open, note_id, &names.edit))
+                    .filter(|note_id| first_try(notes, open, note_id, &names.edit, owner))
                     .collect();
                 if !taken.is_empty() {
-                    retry_off_command(notes.clone(), open.clone(), taken);
+                    retry_off_command(notes.clone(), open.clone(), owner, taken);
                 }
             }
         }
@@ -114,11 +118,17 @@ impl ProjectWrite {
 type NoteKey = (String, String);
 
 /// The edits a note owes: those a rename's or delete's try did not write, in the order their
-/// commands landed, and the tries the last of them had.
+/// commands landed, the tries the last of them had, and the retry thread that tries them.
 struct Owed {
     edits: Vec<NameEdit>,
     tries: u32,
+    owner: Owner,
 }
+
+/// A rename's or delete's retry thread, the only one that tries the notes it owns.
+type Owner = u64;
+
+static NEXT_OWNER: AtomicU64 = AtomicU64::new(0);
 
 /// Every note that owes edits. Held from a write's read of the note's names to its answer.
 static OWED: LazyLock<Mutex<HashMap<NoteKey, Owed>>> = LazyLock::new(Mutex::default);
@@ -170,8 +180,15 @@ fn try_names(
 }
 
 /// Try 1 of a rename's or delete's `edit`, behind the edits the note owes. A refused note owes
-/// `edit` too; answers whether this command's retry takes the note (no other retry has it).
-fn first_try(notes: &NotesService, open: &OpenVault, note_id: &str, edit: &NameEdit) -> bool {
+/// `edit` too; answers whether `owner`, this command's retry, takes the note (no other retry
+/// owns it).
+fn first_try(
+    notes: &NotesService,
+    open: &OpenVault,
+    note_id: &str,
+    edit: &NameEdit,
+    owner: Owner,
+) -> bool {
     let (taken, error) = {
         let mut owed = OWED.lock().unwrap_or_else(PoisonError::into_inner);
         let key = key(open, note_id);
@@ -183,14 +200,18 @@ fn first_try(notes: &NotesService, open: &OpenVault, note_id: &str, edit: &NameE
                 return false;
             }
             Err(error) => {
-                let again = Owed { edits, tries: 1 };
                 let taken = match owed.entry(key) {
                     Entry::Occupied(mut held) => {
-                        held.insert(again);
+                        let held = held.get_mut();
+                        (held.edits, held.tries) = (edits, 1);
                         false
                     }
                     Entry::Vacant(free) => {
-                        free.insert(again);
+                        free.insert(Owed {
+                            edits,
+                            tries: 1,
+                            owner,
+                        });
                         true
                     }
                 };
@@ -211,12 +232,12 @@ enum Retried {
     GaveUp,
 }
 
-/// The next try of the edits `note_id` owes, with the lock held across it.
-fn retry_owed(notes: &NotesService, open: &OpenVault, note_id: &str) -> Retried {
+/// `owner`'s next try of the edits `note_id` owes, with the lock held across it.
+fn retry_owed(notes: &NotesService, open: &OpenVault, note_id: &str, owner: Owner) -> Retried {
     let (tries, error) = {
         let mut owed = OWED.lock().unwrap_or_else(PoisonError::into_inner);
         let key = key(open, note_id);
-        let Some(entry) = owed.get_mut(&key) else {
+        let Some(entry) = owed.get_mut(&key).filter(|entry| entry.owner == owner) else {
             drop(owed);
             tracing::info!(
                 scope = SCOPE,
@@ -277,9 +298,16 @@ fn refused(note_id: &str, tries: u32, error: &NotesError) {
 
 /// The later tries of the notes this command's first tries left owed, on [`RETRY_THREAD`] with
 /// the caller's subscriber, each [`DEBOUNCE`] after the last; `propagate_failed` once with the
-/// notes whose last try was refused. A thread that does not start leaves them owed no more.
-fn retry_off_command(notes: Arc<NotesService>, open: OpenVault, mut taken: Vec<String>) {
-    let keys: Vec<NoteKey> = taken.iter().map(|note_id| key(&open, note_id)).collect();
+/// notes whose last try was refused. A thread that does not start leaves the notes `owner`
+/// owns owed no more.
+fn retry_off_command(
+    notes: Arc<NotesService>,
+    open: OpenVault,
+    owner: Owner,
+    mut taken: Vec<String>,
+) {
+    let vault_id = open.vault_id.clone();
+    let note_ids = taken.clone();
     let dispatch = tracing::dispatcher::get_default(Dispatch::clone);
     let spawned = thread::Builder::new()
         .name(RETRY_THREAD.to_owned())
@@ -288,7 +316,7 @@ fn retry_off_command(notes: Arc<NotesService>, open: OpenVault, mut taken: Vec<S
                 let mut failed = 0_usize;
                 while !taken.is_empty() {
                     sleep(DEBOUNCE);
-                    taken.retain(|note_id| match retry_owed(&notes, &open, note_id) {
+                    taken.retain(|note_id| match retry_owed(&notes, &open, note_id, owner) {
                         Retried::Refused => true,
                         Retried::Settled => false,
                         Retried::GaveUp => {
@@ -304,13 +332,18 @@ fn retry_off_command(notes: Arc<NotesService>, open: OpenVault, mut taken: Vec<S
         });
     if let Err(error) = spawned {
         let mut owed = OWED.lock().unwrap_or_else(PoisonError::into_inner);
-        for key in &keys {
-            owed.remove(key);
+        for note_id in &note_ids {
+            let key = (vault_id.clone(), note_id.clone());
+            if owed.get(&key).is_some_and(|entry| entry.owner == owner) {
+                owed.remove(&key);
+            }
         }
         drop(owed);
         tracing::error!(
             scope = SCOPE,
-            failed = keys.len(),
+            vault_id = %vault_id,
+            ?note_ids,
+            failed = note_ids.len(),
             "propagate_failed: the later tries did not start: {error}"
         );
     }
