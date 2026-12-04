@@ -14,7 +14,7 @@ use memry_core::seams::transport::{
 };
 use memry_core::storage::import::DATA_FILE;
 use memry_core::sync::engine::{PushWave, SyncEngine};
-use memry_core::sync::hardening::history;
+use memry_core::sync::hardening::{declined, history};
 use memry_core::sync::pull::{PullLoop, RecordCipher};
 use memry_core::sync::state::PassTrigger;
 use memry_desktop::electron_import::ImportError;
@@ -484,6 +484,26 @@ fn sync_history_keeps_the_newest_500_with_kind_and_ms() {
             1_700_000_502_000
         )
     );
+}
+
+/// The manifest check skips the declined calendar sources (`sync_hardening_declined`); a declined
+/// note, journal or project is counted and pulled again.
+#[test]
+fn declined_calendar_sources_carry_into_the_set_the_manifest_check_skips() {
+    let vault = Vault::new();
+    seed_key(
+        &vault,
+        "declinedSyncRefs",
+        r#"[{"type":"calendar_source","id":"cs-dup"},{"type":"project","id":"inbox-2"},{"id":"x"},3]"#,
+    );
+    let report = import(&vault);
+    let set = declined::read(&core_conn(&vault)).unwrap();
+    assert_eq!(
+        set.into_iter().collect::<Vec<_>>(),
+        vec![("calendar_source".to_owned(), "cs-dup".to_owned())]
+    );
+    assert_eq!(report.notices["declinedSyncRefsPulledAgain"], 1);
+    assert!(!report.dropped.contains_key("declinedSyncRefs"));
 }
 
 #[test]
