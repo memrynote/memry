@@ -13,6 +13,7 @@
 
 import { useSyncExternalStore } from 'react'
 import type { FolderNoteShortcut, ShortcutBinding } from '@memry/contracts/settings-schemas'
+import { onVaultStatusChanged } from '@/services/vault-service'
 import { SHORTCUT_ENTRIES, type ShortcutId } from './shortcut-catalog'
 
 const DEFAULT_BINDINGS = new Map<string, ShortcutBinding>(
@@ -69,7 +70,7 @@ function start(): void {
   // renderer (and this store) alive. Without a reload here the previous
   // vault's chords would stay in effect until the next launch.
   let vaultPath: string | null = null
-  api.onVaultStatusChanged?.((status) => {
+  onVaultStatusChanged((status) => {
     if (!status.isOpen || status.path === vaultPath) return
     vaultPath = status.path
     load()

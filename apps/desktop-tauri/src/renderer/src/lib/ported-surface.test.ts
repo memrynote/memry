@@ -68,7 +68,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
     'window.api.calendar.listProviders': '#6270',
     'window.api.calendar.listProviderCalendars': '#6270'
   },
-  'lib/shortcut-bindings.ts': { 'window.api.onVaultStatusChanged': 'no PR (#6399)' },
   'pages/settings/agent-providers-section.tsx': {
     'window.api.agent.getBackendStatuses': 'lane AGENT-CHAT-CMDS',
     'window.api.agent.clearMemory': 'no PR (#3545)'
