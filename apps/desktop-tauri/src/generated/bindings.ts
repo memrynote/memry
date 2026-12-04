@@ -1373,7 +1373,7 @@ export const commands = {
 	tasksConvertToSubtask: (input: ConvertToSubtaskInput) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_subtask", { input }),
 	tasksConvertToTask: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_convert_to_task", { id }),
 	tasksCreate: (input: TaskCreateInput) => __TAURI_INVOKE<TaskMutation>("tasks_create", { input }),
-	tasksDelete: (id: string) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id }),
+	tasksDelete: (id: string, subtasks: TaskSubtasks | null) => __TAURI_INVOKE<TaskAck>("tasks_delete", { id, subtasks }),
 	tasksDuplicate: (id: string) => __TAURI_INVOKE<TaskMutation>("tasks_duplicate", { id }),
 	tasksGet: (id: string) => __TAURI_INVOKE<TaskListItemView | null>("tasks_get", { id }),
 	tasksGetActivity: (input: TaskActivityListInput) => __TAURI_INVOKE<TaskActivityPageView>("tasks_get_activity", { input }),
@@ -4860,7 +4860,13 @@ export type MenuCommandInvokedEvent = {
 /**
  *  A window key the Windows and Linux menus show but hold no accelerator for (Electron's role
  *  accelerators: Ctrl+Q quits on Linux, F11 toggles full screen, Ctrl+M minimizes). The page
- *  reports it when nothing on the page took the key (`alt-menu.ts`).
+ *  reports one on Windows and Linux only (`alt-menu.ts`): a keydown of that physical key with
+ *  exactly that modifier (bare F11, Ctrl+M, Ctrl+Q on Linux), not an auto-repeat, that no handler
+ *  default-prevented by the end of its dispatch. A key the page used without `preventDefault`,
+ *  such as Ctrl+M typed in a text field, is still reported. Electron ran these from the menu
+ *  accelerator after the page too, for a key the renderer returned unhandled
+ *  (`NativeWindowViews::HandleKeyboardEvent`), so `preventDefault` stopped them there as well.
+ *  The difference: Electron's accelerator ran again on each auto-repeat.
  */
 export type MenuShortcut = "quit" | "toggleFullscreen" | "minimize";
 
@@ -7520,6 +7526,13 @@ export type TaskStatsView = {
 	dueToday: number,
 	dueThisWeek: number,
 };
+
+/**
+ *  What `tasks:delete` does with the task's subtasks. `Delete` (also when absent, as Electron's
+ *  `deleteTask`) deletes every subtask with it; `Promote`, the delete dialog's "Keep subtasks"
+ *  as one write, moves the direct subtasks into the task's place: its parent, or top level.
+ */
+export type TaskSubtasks = "delete" | "promote";
 
 /**  One entry of `tasks:get-tags`. */
 export type TaskTagCount = {
