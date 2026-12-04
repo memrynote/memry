@@ -502,9 +502,11 @@ describe('App', () => {
       success: true,
       note: { id: 'note-1', title: 'Created note' }
     })
-    setProjects.mockImplementation((updater: (current: typeof projects) => typeof projects) => {
-      projects = updater(projects)
-    })
+    setProjects.mockImplementation(
+      (updater: typeof projects | ((current: typeof projects) => typeof projects)) => {
+        projects = typeof updater === 'function' ? updater(projects) : updater
+      }
+    )
     ;(
       window as Window & { api: { onSettingsOpenRequested?: unknown } }
     ).api.onSettingsOpenRequested = vi.fn((callback: (section?: string) => void) => {
@@ -895,6 +897,7 @@ describe('App', () => {
   })
 
   it('handles project drag reordering and delegates task drags', async () => {
+    reorderProjects.mockResolvedValue({ success: true })
     render(<App />)
 
     await userEvent.click(screen.getByText('project drag'))
