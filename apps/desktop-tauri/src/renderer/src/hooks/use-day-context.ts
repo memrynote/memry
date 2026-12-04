@@ -37,25 +37,34 @@ export function useDayContext(date: string): UseDayContextResult {
   })
 
   useEffect(() => {
+    const queryKey = journalKeys.dayContextForDate(date)
+    // Task events carry only the new task, so a task leaving the day is found in the cached
+    // list, and any task due before the day may change `overdueCount`.
+    const touchesDay = (task: { id: string; dueDate: string | null }): boolean =>
+      task.dueDate === date ||
+      (task.dueDate !== null && task.dueDate < date) ||
+      (queryClient.getQueryData<DayContext>(queryKey)?.tasks.some(({ id }) => id === task.id) ??
+        false)
+
     const unsubscribeTaskUpdated = onTaskUpdated((event) => {
-      if (event.task.dueDate === date || event.changes?.dueDate === date) {
-        void queryClient.invalidateQueries({ queryKey: journalKeys.dayContextForDate(date) })
+      if (touchesDay(event.task)) {
+        void queryClient.invalidateQueries({ queryKey })
       }
     })
 
     const unsubscribeTaskCreated = onTaskCreated((event) => {
-      if (event.task.dueDate === date) {
-        void queryClient.invalidateQueries({ queryKey: journalKeys.dayContextForDate(date) })
+      if (touchesDay(event.task)) {
+        void queryClient.invalidateQueries({ queryKey })
       }
     })
 
     const unsubscribeTaskDeleted = onTaskDeleted(() => {
-      void queryClient.invalidateQueries({ queryKey: journalKeys.dayContextForDate(date) })
+      void queryClient.invalidateQueries({ queryKey })
     })
 
     const unsubscribeTaskCompleted = onTaskCompleted((event) => {
-      if (event.task.dueDate === date) {
-        void queryClient.invalidateQueries({ queryKey: journalKeys.dayContextForDate(date) })
+      if (touchesDay(event.task)) {
+        void queryClient.invalidateQueries({ queryKey })
       }
     })
 
