@@ -1,4 +1,5 @@
-import { posix } from 'node:path'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { posix, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
 // Excalidraw subsets export fonts in a module worker. It gets the worker URL by
@@ -17,10 +18,48 @@ import type { Plugin } from 'vite'
 // own entry with its own dependency graph, so the worker never loads app code.
 // Build only: in dev, esbuild pre-bundles Excalidraw and the chunk stays
 // self-contained.
+//
+// The regression is invisible at runtime, so `writeBundle` fails the build when
+// a `subset-worker.chunk*.js` in the output statically imports any other chunk,
+// or when there is none (a check that finds nothing proves nothing). Both files
+// of that name are self-contained when this plugin works: the `WorkerUrl` module
+// and the worker build. Without it, Rollup hoists app modules into the entry
+// chunk or into shared chunks, and the worker evaluates either.
+// apps/desktop/scripts/check-worker-bundles.mjs checks only the entry chunk.
 
 export const EXCALIDRAW_SUBSET_WORKER_CHUNK = 'subset-worker.chunk.js'
 const EXCALIDRAW_DIST_SEGMENT = '/@excalidraw/excalidraw/dist/'
 const VIRTUAL_ID_PREFIX = '\0excalidraw-subset-worker-url:'
+
+// Static imports and re-exports as minified chunks write them: `import"./a.js"`,
+// `import{a as b}from"./a.js"`, `export{a}from"./a.js"`. A dynamic `import("./a.js")`
+// does not run when the worker loads, so it does not match.
+const RELATIVE_STATIC_IMPORT =
+  /(?:^|[;\n}])\s*(?:import\s*(?:[^'"();]*?\bfrom\s*)?|export\s*[^'"();]*?\bfrom\s*)["'](\.[^"']+)["']/g
+
+function checkSubsetWorkerChunks(outDir: string): void {
+  const assets = resolve(outDir, 'assets')
+  const workerChunks = existsSync(assets)
+    ? readdirSync(assets).filter(
+        (file) => file.startsWith('subset-worker.chunk') && file.endsWith('.js')
+      )
+    : []
+  if (workerChunks.length === 0) {
+    throw new Error(`could not find the Excalidraw subset worker chunk in ${assets}`)
+  }
+  for (const chunk of workerChunks) {
+    const imports = [
+      ...readFileSync(resolve(assets, chunk), 'utf8').matchAll(RELATIVE_STATIC_IMPORT)
+    ].map((match) => match[1])
+    if (imports.length > 0) {
+      throw new Error(
+        `${chunk} statically imports ${imports.join(', ')}, so the ` +
+          'Excalidraw subset worker would evaluate renderer chunks and crash on `window` (#2530). ' +
+          'Keep excalidrawSubsetWorker() in the renderer plugins so the worker builds as its own entry.'
+      )
+    }
+  }
+}
 
 export function excalidrawSubsetWorker(): Plugin {
   return {
@@ -43,6 +82,10 @@ export function excalidrawSubsetWorker(): Plugin {
         'export const WorkerUrl = new URL(workerUrl, import.meta.url)',
         ''
       ].join('\n')
+    },
+    writeBundle(options) {
+      if (!options.dir) throw new Error('the build has no output dir')
+      checkSubsetWorkerChunks(options.dir)
     }
   }
 }

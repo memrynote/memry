@@ -118,7 +118,7 @@ struct OpenerFixture {
     var id: String { summary.id }
 
     /// The background entry, over a keychain that holds a master key.
-    func background(mint: (any VaultFillerMinting)?, items: any KeychainItemStore? = nil) -> BackgroundVaultOpen {
+    func background(mint: (any VaultFillerMinting)?, items: (any KeychainItemStore)? = nil) -> BackgroundVaultOpen {
         BackgroundVaultOpen(
             opener: shared,
             mint: mint,

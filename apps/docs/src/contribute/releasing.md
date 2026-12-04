@@ -183,7 +183,7 @@ gh workflow run velopack-smoke.yml \
   -f update_tag=<new tag>
 ```
 
-The workflow runs five jobs. In `smoke-windows`, `smoke-macos` and `smoke-linux`, every launch of the app sets `MEMRY_TEST_LOG_DIR`, and the job fails unless the log holds `MemryNote <version> starting (packaged)`.
+The workflow runs six jobs. `versions` fails the run when `from_version` equals `to_version`, since the update legs would then pass without applying an update; `smoke-windows`, `smoke-macos` and `smoke-linux` wait for it. In `smoke-windows`, `smoke-macos` and `smoke-linux`, every launch of the app sets `MEMRY_TEST_LOG_DIR`, and the job fails unless the log holds `MemryNote <version> starting (packaged)`.
 
 - `smoke-windows` on `windows-2022` (x64) and `windows-11-arm` (arm64) installs the previous release's signed Setup, checks the install layout, the Authenticode status and the PE machine field (`0x8664` or `0xAA64`), applies the new release's package with `Update.exe`, and launches the app before and after.
 - `smoke-macos` on `macos-15` (arm64) and `macos-15-intel` (x64) installs the previous release's dmg of that arch into `/Applications`, checks `codesign`, `spctl` (`Notarized Developer ID`), `stapler`, `sq.version` and the `lipo -archs` of the main binary, applies the new release's `osx-arm64` or `osx-x64` package with `UpdateMac apply`, and launches the app before and after.

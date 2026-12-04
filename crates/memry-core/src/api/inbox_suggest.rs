@@ -7,6 +7,9 @@ use crate::api::inbox::Inbox;
 use crate::api::tasks_write::now_ms;
 use crate::domain::inbox;
 use crate::domain::inbox::feedback::{self, Feedback};
+use crate::domain::inbox::note_folders::{
+    NoteFolderSignals, NoteFolderSuggestion, note_folder_suggestions,
+};
 use crate::domain::inbox::suggest::{
     self, FilingHistory, SuggestHit, SuggestIndex, Suggestion, TaggedNote,
 };
@@ -183,6 +186,24 @@ impl Inbox {
                 rejected_count: stats.rejected,
                 acceptance_rate: stats.acceptance_rate,
             })
+        })
+    }
+}
+
+/// Desktop's Move to folder suggestions. Not exported: iOS moves notes without them.
+impl Inbox {
+    /// `getNoteFolderSuggestions` (`domain::inbox::note_folders`), with the history of filed
+    /// note captures read here. The caller answers an empty list itself when local AI is off.
+    pub fn note_folder_suggestions(
+        &self,
+        note: NoteFolderSignals,
+    ) -> Result<Vec<NoteFolderSuggestion>, StorageError> {
+        self.db.read_blocking(move |conn| {
+            let history = FilingHistory {
+                patterns: suggest::filing_patterns(conn, "note")?,
+                recent: suggest::recent_destinations(conn)?,
+            };
+            Ok(note_folder_suggestions(&note, &history))
         })
     }
 }

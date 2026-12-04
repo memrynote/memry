@@ -147,6 +147,22 @@ pub fn sanitize_filename(filename: &str) -> String {
     String::from_utf16_lossy(&units)
 }
 
+/// The save dialog's default name for an exported note: [`sanitize_filename`] (pinned by the
+/// `export.json` vectors) with control characters dropped, trailing dots and spaces trimmed
+/// (Windows strips them), and `Untitled` when nothing is left. Electron offers
+/// `${sanitizeFilename(note.title)}.pdf` as is (`notes-handlers.ts:1010`, `:1098`), so a
+/// note titled `???` gets the hidden name `.pdf`.
+pub fn export_file_name(title: &str, ext: &str) -> String {
+    let without_controls: String = title
+        .chars()
+        .filter(|c| !c.is_control() || is_js_space(*c))
+        .collect();
+    let name = sanitize_filename(&without_controls);
+    let stem = name.trim_end_matches(['.', ' ']);
+    let stem = if stem.is_empty() { "Untitled" } else { stem };
+    format!("{stem}.{ext}")
+}
+
 /// JavaScript's `\s` and `String.prototype.trim` set.
 fn is_js_space(c: char) -> bool {
     matches!(
@@ -164,4 +180,21 @@ fn is_js_space(c: char) -> bool {
 
 fn js_trim(text: &str) -> &str {
     text.trim_matches(is_js_space)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::export_file_name;
+
+    #[test]
+    fn export_file_name_is_never_hidden_or_trailing_dotted() {
+        assert_eq!(export_file_name("???", "pdf"), "Untitled.pdf");
+        assert_eq!(export_file_name("...", "pdf"), "Untitled.pdf");
+        assert_eq!(export_file_name("<>", "html"), "Untitled.html");
+        assert_eq!(export_file_name("Report.", "html"), "Report.html");
+        assert_eq!(export_file_name("Report . ", "pdf"), "Report.pdf");
+        assert_eq!(export_file_name("a\u{0}b", "pdf"), "ab.pdf");
+        assert_eq!(export_file_name("a\nb", "pdf"), "a b.pdf");
+        assert_eq!(export_file_name("Plan: Q1/Q2", "pdf"), "Plan Q1Q2.pdf");
+    }
 }
