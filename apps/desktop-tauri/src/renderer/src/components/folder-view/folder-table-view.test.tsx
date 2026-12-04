@@ -155,23 +155,15 @@ vi.mock('@/hooks/use-reminders', () => ({
 }))
 
 vi.mock('@/components/tasks/task-row', () => ({
-  TaskRow: ({
-    task,
-    project,
-    isCompleted,
-    onToggleComplete,
-    onClick,
-    renderTitle,
-    actions
-  }: any) => (
+  TaskRow: ({ task, project, isCompleted, onUpdateTask, onClick, renderTitle, actions }: any) => (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/prefer-tag-over-role, jsx-a11y/interactive-supports-focus -- test double; keyboard behaviour is not under test; test double mirrors the real widget ARIA role; test double; focus is not under test
     <div role="button" onClick={() => onClick(task.id)}>
       <button
         type="button"
-        aria-label="Mark as complete"
+        aria-label="Set status Done"
         onClick={(e) => {
           e.stopPropagation()
-          onToggleComplete(task.id)
+          onUpdateTask(task.id, { statusId: 'done' })
         }}
       />
       {renderTitle()}
@@ -1211,14 +1203,15 @@ describe('FolderTableView note tasks', () => {
     expect(screen.queryByText('Dig post holes')).toBeNull()
   })
 
-  it('opens the task detail on a task row and completes in place from its checkbox', () => {
+  it('opens the task detail on a task row and completes in place from its status menu', () => {
     taskMocks.openTaskDetail.mockClear()
     taskMocks.updateTask.mockClear()
     renderTable()
     fireEvent.click(screen.getByRole('button', { name: /expand Alpha plan/ }))
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Mark as complete' })[0])
-    expect(taskMocks.updateTask).toHaveBeenCalledWith('t1', { completedAt: expect.any(Date) })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Set status Done' })[0])
+    expect(taskMocks.updateTask).toHaveBeenCalledTimes(1)
+    expect(taskMocks.updateTask).toHaveBeenCalledWith('t1', { statusId: 'done' })
     expect(taskMocks.openTaskDetail).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByText('Pour footings'))
