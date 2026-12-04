@@ -356,6 +356,7 @@ fn a_vault_named_like_a_windows_device_downloads_into_a_suffixed_folder() {
         ("com", "com"),
         ("com10", "com10"),
         ("con-2", "con-2"),
+        ("CONIN$", "conin"),
     ] {
         assert_eq!(
             suggest_vault_folder("u", Some(name), &parent),

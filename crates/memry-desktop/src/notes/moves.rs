@@ -69,7 +69,7 @@ use super::service::NotesService;
 use super::view::{MovedNoteView, NoteView};
 use crate::locks::Locks;
 use crate::session::OpenVault;
-use crate::shell::file_open::{Resolution, is_plain_relative};
+use crate::shell::file_open::{Resolution, is_plain_relative, is_reserved_device_name};
 use crate::vault::app_move::{NoteFileMove, on_disk};
 use crate::vault::config::read_vault_config;
 use crate::vault::consumer::identity::{IdentityCtx, IdentityError};
@@ -79,9 +79,7 @@ use crate::vault::embeds::Relocated;
 use crate::vault::file_move::is_respelling;
 use crate::vault::file_types::FileType;
 use crate::vault::path_key::folded_key;
-use crate::vault::paths::{
-    is_reserved_windows_name, resolve_vault_file, sanitize_filename, sanitize_new_filename,
-};
+use crate::vault::paths::{resolve_vault_file, sanitize_filename, sanitize_new_filename};
 use crate::vault::watch::filter::WatchFilter;
 
 /// Names tried before a rename or move gives up: `<name>.md`, then `<name> 1.md` up to this.
@@ -321,10 +319,8 @@ pub(crate) fn plain_folder(folder: &str) -> Result<String, NotesError> {
         .collect();
     // Windows strips a trailing dot or space, so no folder there ends in one: `x.` would be
     // created as `x` while the record says `x.`. Nor is a device name (`con`, `nul.x`) one.
-    let windows_refuses = |segment: &str| {
-        let stem = segment.split('.').next().unwrap_or(segment);
-        segment.ends_with(['.', ' ']) || is_reserved_windows_name(stem.trim_end_matches(' '))
-    };
+    let windows_refuses =
+        |segment: &str| segment.ends_with(['.', ' ']) || is_reserved_device_name(segment);
     let one_name = |segment: &&str| {
         is_plain_relative(segment)
             && Path::new(segment).components().count() == 1

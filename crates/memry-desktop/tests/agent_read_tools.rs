@@ -1,7 +1,7 @@
 //! `DesktopToolHost` behind the tool registry over a real `Session` (Step 28c4): the task,
 //! project, status and tag reads answer Electron's reply shapes from the open vault, a call after
-//! the vault switched never reads the other vault, and the help tools answer from the bundled
-//! guide.
+//! the vault switched or closed never reads another vault, and the help tools answer from the
+//! bundled guide.
 
 use std::sync::Arc;
 
@@ -214,15 +214,22 @@ async fn get_tags_answers_a_list() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_call_after_a_switch_never_reads_the_other_vault() {
-    let app = app();
-    app.session.switch(&app.vault_b).unwrap();
-    for tool in ["vault_list_tasks", "vault_list_projects", "vault_get_tags"] {
-        let (code, message) = app.refused(tool, json!({})).await;
-        assert_eq!(
-            (code.as_str(), message.as_str()),
-            ("PERMISSION_DENIED", VAULT_CLOSED)
-        );
+async fn a_call_after_a_switch_or_close_never_reads_another_vault() {
+    for close in [false, true] {
+        let app = app();
+        if close {
+            app.session.close();
+        } else {
+            app.session.switch(&app.vault_b).unwrap();
+        }
+        for tool in ["vault_list_tasks", "vault_list_projects", "vault_get_tags"] {
+            let (code, message) = app.refused(tool, json!({})).await;
+            assert_eq!(
+                (code.as_str(), message.as_str()),
+                ("PERMISSION_DENIED", VAULT_CLOSED),
+                "{tool} after close={close}"
+            );
+        }
     }
 }
 

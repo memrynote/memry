@@ -325,3 +325,36 @@ fn take_over_answers_electrons_sentence_and_moves_nothing_when_refused() {
     assert!(!f.has_token());
     f.runs.stop();
 }
+
+fn launch_env(gate: &str, origin: Option<&str>) -> memry_desktop::launch_env::LaunchEnv {
+    let mut env = memry_desktop::launch_env::LaunchEnv::default();
+    env.set("MEMRY_E2E", gate);
+    if let Some(origin) = origin {
+        env.set(memry_tauri::shell::readwise::TEST_ORIGIN_VAR, origin);
+    }
+    env
+}
+
+/// The fake-server switch of the e2e suite: honoured only by an e2e build under an open gate,
+/// so a release build (no `e2e` feature, as CI's test run) always talks to readwise.io.
+#[test]
+fn only_an_e2e_build_under_an_open_gate_points_readwise_at_the_test_origin() {
+    use memry_tauri::shell::readwise::test_origin;
+
+    let fake = "http://127.0.0.1:4567/";
+    assert_eq!(
+        test_origin(&launch_env("1", Some(fake))),
+        cfg!(feature = "e2e").then(|| url::Url::parse(fake).unwrap()),
+    );
+    assert_eq!(
+        test_origin(&launch_env("0", Some(fake))),
+        None,
+        "closed gate"
+    );
+    assert_eq!(test_origin(&launch_env("1", None)), None, "no switch");
+    assert_eq!(
+        test_origin(&launch_env("1", Some("not a url"))),
+        None,
+        "an unreadable origin never reaches the client"
+    );
+}
