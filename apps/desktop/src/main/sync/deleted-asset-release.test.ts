@@ -96,7 +96,8 @@ const release = () =>
       return [`chunk-of-${attachmentId}`]
     },
     dereference,
-    releaseHolds: async () => ({ ok: true })
+    releaseHolds: async () => ({ ok: true }),
+    uploadedHere: async () => false
   })
 
 /**
@@ -104,7 +105,7 @@ const release = () =>
  * `chunk-of-<id>`. `servedAs` maps a requested id to the attachment whose
  * manifest the server answers with instead.
  */
-async function manifestServer(ids: string[]) {
+async function manifestServer(ids: string[], ownDeviceId = 'd1') {
   // oxlint-disable-next-line import/no-named-as-default-member -- libsodium is a CJS default-export object and sibling crypto tests mock it as default-only
   await sodium.ready
   // oxlint-disable-next-line import/no-named-as-default-member -- libsodium is a CJS default-export object and sibling crypto tests mock it as default-only
@@ -143,7 +144,7 @@ async function manifestServer(ids: string[]) {
     getSigningKeys: async () => ({
       secretKey: signer.privateKey.slice(),
       publicKey: signer.publicKey,
-      deviceId: 'd1'
+      deviceId: ownDeviceId
     }),
     getDevicePublicKey: async () => signer.publicKey,
     getSyncServerUrl: () => 'http://sync.test',
@@ -214,6 +215,13 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   fs.rmSync(vaultPath, { recursive: true, force: true })
+})
+
+describe('uploadedHere', () => {
+  it("reads this device's uploads from the signer of the verified manifest (#6721)", async () => {
+    expect(await (await manifestServer(['a-1'])).service.uploadedHere('a-1')).toBe(true)
+    expect(await (await manifestServer(['a-1'], 'd2')).service.uploadedHere('a-1')).toBe(false)
+  })
 })
 
 describe('deleted canvas assets', () => {
@@ -391,7 +399,8 @@ describe('deleted note attachments', () => {
         throw new Error('manifest signer revoked')
       },
       dereference,
-      releaseHolds: async () => ({ ok: true })
+      releaseHolds: async () => ({ ok: true }),
+      uploadedHere: async () => false
     })
     expect(settled).toBe(0)
     expect(releaseRows()).toHaveLength(1)
@@ -415,7 +424,8 @@ describe('deleted note attachments', () => {
         now: () => now,
         chunkHashesOf: (id) => server.service.chunkHashesOf(id),
         dereference,
-        releaseHolds: async () => ({ ok: true })
+        releaseHolds: async () => ({ ok: true }),
+        uploadedHere: async () => false
       })
 
     expect(await releaseFromServer()).toBe(0)

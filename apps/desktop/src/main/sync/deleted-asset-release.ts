@@ -9,9 +9,16 @@
  * see references the same asset. The server's chunk GC then deletes the bytes,
  * and the dereference that frees a chunk refunds its storage quota.
  *
- * Only the device that raised the delete records it. A delete applied from a
- * peer records nothing, so each delete is freed once. The record is a row in
- * `deleted_asset_releases`, so the grace period survives restarts.
+ * The device that raised a delete records it and frees every chunk the item
+ * held. A note or inbox delete applied from a peer records nothing, so each
+ * one is freed once. A canvas delete applied from a peer records a
+ * `peer-canvas` release (#6721): the deleting device may be iOS, which frees
+ * nothing, so each device that sees the delete releases the canvas's holds and
+ * dereferences only the attachments it uploaded itself (§14.8: dereferencing
+ * is the uploader's obligation). The record is a row in
+ * `deleted_asset_releases`, so the grace period survives restarts. A canvas
+ * that comes back loses its record (`cancelDeletedCanvasRelease`), and one
+ * live again when its record is due is skipped.
  *
  * What counts as still referenced:
  * - a live note's attachment references or its own file attachment;
@@ -33,8 +40,11 @@ import {
   canvases,
   deletedAssetReleases,
   inboxItems,
-  noteMetadata
+  noteMetadata,
+  type CanvasAssetRow,
+  type DeletedAssetReleaseRow
 } from '@memry/db-schema'
+import type { DrizzleDb } from '@memry/db-schema/drizzle-db'
 import { getDatabase, type DataDb } from '../database'
 import { canvasAssetDiskPath } from '../canvas/assets/asset-service'
 import { ASSET_RELEASE_GRACE_MS } from '../canvas/assets/asset-store'
@@ -55,6 +65,11 @@ export interface AssetReleaseDeps {
   dereference: (chunkHashes: string[]) => Promise<{ ok: boolean }>
   /** Release one canvas's chunk holds on these images (#3022). Idempotent; never throws. */
   releaseHolds: (canvasId: string, contentHashes: string[]) => Promise<{ ok: boolean }>
+  /**
+   * Whether this device uploaded the attachment, from the signer of its
+   * manifest; false when the server has none. Throws on failure.
+   */
+  uploadedHere: (attachmentId: string) => Promise<boolean>
 }
 
 /**
@@ -62,8 +77,8 @@ export interface AssetReleaseDeps {
  * removed, so its attachment ids can still be read.
  */
 export function recordDeletedItemAssets(
-  db: DataDb,
-  itemType: 'note' | 'canvas' | 'inbox',
+  db: DrizzleDb,
+  itemType: DeletedAssetReleaseRow['itemType'],
   itemId: string,
   now = Date.now()
 ): void {
@@ -95,6 +110,22 @@ export function recordDeletedItemAssets(
       target: [deletedAssetReleases.itemType, deletedAssetReleases.itemId],
       set: { deletedAt: now, attachmentIds }
     })
+    .run()
+}
+
+/**
+ * A deleted canvas is live again (a peer's edit revived it): its pending
+ * release would free images it shows, so it goes. A canvas deleted again
+ * records a fresh one.
+ */
+export function cancelDeletedCanvasRelease(db: DrizzleDb, canvasId: string): void {
+  db.delete(deletedAssetReleases)
+    .where(
+      and(
+        inArray(deletedAssetReleases.itemType, ['canvas', 'peer-canvas']),
+        eq(deletedAssetReleases.itemId, canvasId)
+      )
+    )
     .run()
 }
 
@@ -191,11 +222,16 @@ function stillReferenced(db: DataDb, vaultPath: string, graceStart: number): Ref
   return { contentHashes, attachmentIds, liveSceneOwner }
 }
 
-/** Free one canvas's assets. Returns false when the server could not be reached. */
+/**
+ * Free one canvas's assets. A delete applied from a peer (`raisedHere` false)
+ * dereferences only the attachments this device uploaded. Returns false when
+ * the server could not be reached.
+ */
 async function releaseCanvas(
   deps: AssetReleaseDeps,
   canvasId: string,
-  kept: References
+  kept: References,
+  raisedHere: boolean
 ): Promise<boolean> {
   const { db } = deps
   const canvas = db
@@ -215,7 +251,8 @@ async function releaseCanvas(
   const freed = rows.filter(
     (row) => !kept.contentHashes.has(row.contentHash) && !kept.attachmentIds.has(row.attachmentId)
   )
-  const chunkHashes = freed.flatMap((row) => row.chunkHashes)
+  const owed = raisedHere ? freed : await uploadedHere(deps, freed)
+  const chunkHashes = owed.flatMap((row) => row.chunkHashes)
   if (chunkHashes.length > 0 && !(await deps.dereference(chunkHashes)).ok) return false
 
   // A kept row whose hash no other canvas has a row for is the one local
@@ -265,6 +302,18 @@ async function releaseCanvas(
     }
   }
   return true
+}
+
+/** The rows whose attachment this device uploaded. Throws when the server cannot say. */
+async function uploadedHere(
+  deps: AssetReleaseDeps,
+  rows: CanvasAssetRow[]
+): Promise<CanvasAssetRow[]> {
+  const own = new Map<string, boolean>()
+  for (const { attachmentId } of rows) {
+    if (!own.has(attachmentId)) own.set(attachmentId, await deps.uploadedHere(attachmentId))
+  }
+  return rows.filter((row) => own.get(row.attachmentId))
 }
 
 /**
@@ -330,8 +379,8 @@ export async function releaseExpiredDeletedAssets(deps: AssetReleaseDeps): Promi
   for (const release of due) {
     try {
       const done =
-        release.itemType === 'canvas'
-          ? await releaseCanvas(deps, release.itemId, kept)
+        release.itemType === 'canvas' || release.itemType === 'peer-canvas'
+          ? await releaseCanvas(deps, release.itemId, kept, release.itemType === 'canvas')
           : release.itemType === 'inbox'
             ? await releaseAttachmentIds(deps, release.attachmentIds ?? [], kept)
             : await releaseNote(deps, release.itemId, release.attachmentIds ?? [], kept)

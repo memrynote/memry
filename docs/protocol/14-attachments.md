@@ -569,7 +569,11 @@ a replayed request lowers nothing twice. The decrement that takes a chunk to
 zero refunds its `size_bytes` to `users.storage_used`, because the upload
 charged it and the sweep below refunds nothing (#3015). The desktop frees a
 deleted note's or canvas's chunks this way 30 days after the delete
-(`apps/desktop/src/main/sync/deleted-asset-release.ts`).
+(`apps/desktop/src/main/sync/deleted-asset-release.ts`). A canvas delete it
+applies from a peer, which may be iOS and free nothing, it frees 30 days after
+the apply: it releases the canvas's holds and dereferences only the attachments
+whose manifest names it as signer (#6721), so each upload is dereferenced by
+its uploader. A canvas a peer revives in that time keeps its chunks.
 
 A dereference only lowers `blob_chunks.ref_count`; the scheduled
 `cleanupOrphanedBlobChunks` sweep reaps rows at `ref_count <= 0` that no hold

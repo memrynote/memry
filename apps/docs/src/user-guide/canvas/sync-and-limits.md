@@ -46,6 +46,9 @@ shows them everywhere. After 30 days, the device you deleted the canvas on
 releases the stored copies of images that no other canvas or note still uses,
 once it has synced with your other devices and sync isn't paused, and they stop counting against your storage quota (1 GiB or 10 GiB, depending on
 your plan). A canvas put back after that can come back with missing images.
+A canvas deleted on your iPhone or iPad, for example with its note, works the
+same way: 30 days after a desktop receives the delete, it releases the images
+that desktop uploaded.
 An image you delete from a board is released right away, unless another canvas
 still uses it, or a deleted canvas that can still be put back does.
 

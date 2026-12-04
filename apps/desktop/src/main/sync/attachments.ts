@@ -1381,6 +1381,24 @@ export class AttachmentSyncService {
   }
 
   /**
+   * Whether this device uploaded the attachment: the signer of its verified
+   * manifest is this device (#6721). False when the server has no manifest for
+   * the id. Any other failure throws.
+   */
+  async uploadedHere(attachmentId: string): Promise<boolean> {
+    const [token, vaultKey, signingKeys] = await this.requireAuth()
+    let encrypted: EncryptedAttachmentManifest
+    try {
+      encrypted = await this.fetchManifest(token, attachmentId)
+    } catch (err) {
+      if (err instanceof SyncServerError && err.statusCode === 404) return false
+      throw err
+    }
+    await this.verifiedManifest(attachmentId, encrypted, vaultKey)
+    return encrypted.signerDeviceId === signingKeys.deviceId
+  }
+
+  /**
    * The whole-file sha256 of an uploaded attachment, read from its signed
    * manifest (#5608). Throws when the server has no manifest for the id, or
    * it cannot be fetched or verified, or it names another attachment.
