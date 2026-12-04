@@ -319,6 +319,7 @@ export function AudioPlayer({
                 size="lg"
                 onClick={togglePlay}
                 className="h-16 w-16 rounded-full p-0"
+                aria-label={isPlaying ? tInbox('content.pause') : tInbox('content.play')}
               >
                 {isPlaying ? <Pause className="h-8 w-8" /> : <Play className="h-8 w-8 ms-1" />}
               </Button>
