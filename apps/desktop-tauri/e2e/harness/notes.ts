@@ -87,13 +87,13 @@ export async function newNote(
 }
 
 /**
- * Opens the Collections section and waits for its open transition to end. The section opens
- * through a 100 ms transition inside an overflow-hidden box. The driver scrolls a row it clicks
- * into view, which scrolls that box mid-transition; the box springs back when the transition
- * ends and the click lands on the row above.
+ * Opens a sidebar section (`collections`, `canvases`, ...) and waits for its open transition to
+ * end. The section opens through a 100 ms transition inside an overflow-hidden box. The driver
+ * scrolls a row it clicks into view, which scrolls that box mid-transition; the box springs back
+ * when the transition ends and the click lands on the row above.
  */
-export async function expandCollections(page: Page): Promise<void> {
-  const header = page.locator('#section-header-collections')
+export async function expandSection(page: Page, id: string): Promise<void> {
+  const header = page.locator(`#section-header-${id}`)
   await expect(header).toBeVisible({ timeout: 30_000 })
   if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click()
   await expect(header).toHaveAttribute('aria-expanded', 'true')
@@ -101,7 +101,7 @@ export async function expandCollections(page: Page): Promise<void> {
   await expect
     .poll(() =>
       page
-        .locator('#section-content-collections')
+        .locator(`#section-content-${id}`)
         .evaluate(
           (section: HTMLElement) =>
             section.getAnimations().length === 0 && section.getBoundingClientRect().height > 0
@@ -109,6 +109,8 @@ export async function expandCollections(page: Page): Promise<void> {
     )
     .toBe(true)
 }
+
+export const expandCollections = (page: Page) => expandSection(page, 'collections')
 
 export const treeRow = (page: Page, nodeId: string) =>
   page.locator(`[data-tree-node-id="${nodeId}"]`)
