@@ -703,6 +703,13 @@ jobs:
           name: memry-tauri-e2e-${{ matrix.platform }}
           path: e2e-app
 
+      # A debug app on a runner reads <checkout>/src-tauri/resources before the dir beside the exe
+      # (`debug_resource_dir`, ml_worker.rs), and the harness checks pdfium there too
+      # (e2e/harness/file-text.ts). pdfium is gitignored, so the shard puts the build's copy there.
+      - name: Place pdfium in the checkout
+        if: matrix.platform == 'windows-arm64'
+        run: cp -R e2e-app/resources/pdfium apps/desktop-tauri/src-tauri/resources/
+
       # The artifact zip drops the executable bit.
       - name: Locate binary
         id: binary
