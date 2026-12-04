@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { useTaskBlockData } from './use-task-block-data'
 import { useTaskPrefetch } from './task-prefetch-context'
 import { serviceTaskToDisplayTask } from './task-block-utils'
+import { deleteTaskRow, writeTaskTitle } from './task-block-writes'
 import { hasPendingQuickAddSyntax, parseQuickAddEdit } from './quick-add-edit'
 import { useTitleNotePicker } from './title-note-picker'
 import { TaskBlockProperties, missingTaskProperties } from './properties/task-block-properties'
@@ -42,7 +43,6 @@ export interface TaskBlockProps {
 /** Row edits made before the block had a task id, replayed once it has one. */
 interface PendingTaskUpdates {
   changes: Partial<DisplayTask>
-  completed?: boolean
 }
 
 /** Anything in the row that takes its own clicks and keys. */
@@ -261,7 +261,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
           task.title !== editTitle.trim() &&
           !hasPendingQuickAddSyntax(editTitle, task.title)
         ) {
-          void tasksService.update({ id: taskId, title: editTitle.trim() })
+          void writeTaskTitle(taskId, editTitle.trim())
           queueMicrotask(() => {
             if (cancelled) return
             editor.updateBlock(block, {
@@ -373,7 +373,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
       editor.updateBlock(block, { props: { title: newTitle.trim() } })
       if (taskId) {
         try {
-          await tasksService.update({ id: taskId, title: newTitle.trim() })
+          await writeTaskTitle(taskId, newTitle.trim())
         } finally {
           syncingRef.current = false
         }
@@ -496,7 +496,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
         if (titleSaveTimeoutRef.current) clearTimeout(titleSaveTimeoutRef.current)
         if (edit) void applyUpdates(edit.changes)
         if (trimmedTitle && taskId && task && task.title !== trimmedTitle) {
-          void tasksService.update({ id: taskId, title: trimmedTitle })
+          void writeTaskTitle(taskId, trimmedTitle)
         }
         setIsEditingTitle(false)
         return
@@ -518,7 +518,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
         // just its line, so the editor's removal prompt stays out of it.
         if (taskId) {
           markTaskRemovalsHandled(editor, [taskId])
-          void tasksService.delete(taskId)
+          void deleteTaskRow(taskId)
         }
 
         const doc = editor.document
@@ -588,7 +588,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
           setIsEditingTitle(false)
           if (taskId) {
             markTaskRemovalsHandled(editor, [taskId])
-            void tasksService.delete(taskId)
+            void deleteTaskRow(taskId)
           }
           const doc = editor.document
           const blockIdx = doc.findIndex((b) => b.id === block.id)
@@ -631,37 +631,6 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
 
   // --- Task action handlers ---
 
-  const handleToggleComplete = useCallback(
-    async (taskIdArg: string) => {
-      const newChecked = !isCompleted
-      // No row behind the block yet. A draft (`taskId: ''`) is one the
-      // create is still catching up with, so the tick lands on the markdown
-      // checkbox now and on the task once it exists. An unresolved
-      // `{task:<id>}` has nothing to tick and never gets one (#1907).
-      if (!taskIdArg) {
-        if (taskId) return
-        editor.updateBlock(block, { props: { ...block.props, checked: newChecked } })
-        pendingUpdatesRef.current.completed = newChecked
-        return
-      }
-      editor.updateBlock(block, { props: { ...block.props, checked: newChecked } })
-      // complete/uncomplete resolve a {success:false} envelope instead of
-      // rejecting; a failure must revert the optimistic flip or the markdown
-      // checkbox (source of truth) diverges from the tasks row.
-      const result = newChecked
-        ? await tasksService.complete({ id: taskIdArg })
-        : await tasksService.uncomplete(taskIdArg)
-      if (!result?.success) {
-        editor.updateBlock(block, { props: { ...block.props, checked: !newChecked } })
-        trackRendererError(
-          'task_checkbox_toggle',
-          new Error(result?.error ?? 'Task toggle returned success:false')
-        )
-      }
-    },
-    [isCompleted, block, editor, taskId]
-  )
-
   const handleUpdateTask = useCallback(
     (_taskId: string, updates: Partial<DisplayTask>) => applyUpdates(updates),
     [applyUpdates]
@@ -678,7 +647,6 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
   useEffect(() => {
     if (!taskId) return
     const {
-      completed,
       changes: { projectId, ...updates }
     } = pendingUpdatesRef.current
     pendingUpdatesRef.current = { changes: {} }
@@ -691,8 +659,6 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
       if (Object.keys(updates).length > 0) {
         await tasksService.update(toTaskUpdateInput(taskId, updates))
       }
-      if (completed === true) await tasksService.complete({ id: taskId })
-      else if (completed === false) await tasksService.uncomplete(taskId)
     })()
   }, [taskId])
 
@@ -874,6 +840,7 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
         <button
           type="button"
           onClick={handleRemoveGhost}
+          aria-label={tCommon('button.remove')}
           className="ms-auto rounded p-0.5 hover:bg-stone-200 dark:hover:bg-stone-700"
         >
           <X className="size-3" />
@@ -992,7 +959,6 @@ export const TaskBlockRenderer: FC<TaskBlockRendererProps> = ({ block, editor: e
           isCompleted={isCompleted}
           showProjectBadge
           interactive={hasResolvedTask || isDraft}
-          onToggleComplete={(...args) => void handleToggleComplete(...args)}
           onUpdateTask={(...args) => void handleUpdateTask(...args)}
           onProjectChange={(...args) => void handleProjectChange(...args)}
           actions={actions}

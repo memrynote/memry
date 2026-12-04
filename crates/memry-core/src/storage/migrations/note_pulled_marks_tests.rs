@@ -113,3 +113,32 @@ fn a_mark_keeps_the_first_title_and_settles_only_what_its_pass_read() {
         .unwrap();
     assert_eq!(mark(&db), None);
 }
+
+/// A journal day's mark is listed as a note's is, so the open reconcile reschedules a pulled day
+/// a quit left before its pass; a deleted day's is not. Red before: only notes were listed.
+#[test]
+fn a_live_journal_days_mark_is_listed_and_a_deleted_days_is_not() {
+    let db = Db::open_in_memory().expect("open");
+    db.call_blocking(|conn| run(conn, DATA_MIGRATIONS)).unwrap();
+    exec(
+        &db,
+        "INSERT INTO notes (id, title) VALUES ('n1', 'n');
+         INSERT INTO journal_entries (id, date) VALUES ('j1', '2026-01-02');
+         INSERT INTO journal_entries (id, date) VALUES ('j2', '2026-01-03');",
+    );
+    db.call_blocking(|conn| {
+        for id in ["n1", "j1", "j2"] {
+            pulled::mark_pulled(conn, id, None)?;
+        }
+        Ok(())
+    })
+    .unwrap();
+    exec(
+        &db,
+        "UPDATE journal_entries SET deleted_at = 1 WHERE id = 'j2'",
+    );
+    let listed = db
+        .read_blocking(|conn| pulled::pulled_notes(conn, 2))
+        .unwrap();
+    assert_eq!(listed, ["j1", "n1"]);
+}

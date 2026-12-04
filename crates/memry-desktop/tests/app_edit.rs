@@ -333,6 +333,29 @@ fn a_failed_feed_back_to_an_earlier_pending_save_is_brought_in_by_the_watcher() 
     });
 }
 
+/// #5707 for the app's edits: an edit put back from outside right after the next edit landed,
+/// before the watcher read that one (a `git checkout`, an editor saving the buffer it loaded), is
+/// reported, and the consumer feeds it. Recorded but never landed, the earlier edit's bytes
+/// stayed the app's and the document kept the later text.
+#[test]
+fn an_edit_put_back_after_the_next_edit_landed_is_brought_in_by_the_watcher() {
+    let (e, _, _) = opened(&[("Plan.md", "First text.\n")]);
+    let open = e.session.current().unwrap();
+    let id = id_at(&e, "Plan.md");
+    let edit = AppEdit::new(&e.tier, &open).unwrap();
+    let second = "Second text.\n";
+    for text in [second, "Third text.\n"] {
+        let done = run(&edit, &id, Precondition::Held, ChangeSource::App, |_| {
+            Some(text.to_owned())
+        });
+        assert!(matches!(done, Edited::Wrote { held: true, .. }), "{done:?}");
+    }
+    e.write("Plan.md", second);
+    until("the watcher fed the edit put back", || {
+        e.body(&id) == "Second text." && row_hash(&e, &id) == Some(content_hash(second))
+    });
+}
+
 /// The app's own write records its file's class (#3531 14c-2): the watcher skips the echo, so
 /// no read of it would. A save grown past the ceiling by its frontmatter alone opens read-only
 /// at once.

@@ -250,3 +250,23 @@ fn a_delete_then_a_create_of_a_journal_day_queues_the_create() {
     let payload: serde_json::Value = serde_json::from_str(&payload).unwrap();
     assert_eq!(payload["content"], "Today.");
 }
+
+/// A local-only note's push is withheld, so its clockless delete needs no Electron device: the
+/// note is live, which supersedes the delete (#2423) before any clock is asked for.
+#[test]
+fn a_clockless_delete_of_a_local_only_note_needs_no_device() {
+    let mut vault = Vault::new();
+    vault.device_id = None;
+    seed_note(&vault, "Local-note-1", "Local.md", None, true);
+    queue(
+        &vault.data_conn(),
+        "note",
+        "Local-note-1",
+        "delete",
+        r#"{"id":"Local-note-1"}"#,
+        100,
+    );
+    let report = import(&vault);
+    assert_eq!(report.dropped["staleQueueDeletes"], 1);
+    assert_eq!(outbox(&core(&vault)), Vec::new());
+}

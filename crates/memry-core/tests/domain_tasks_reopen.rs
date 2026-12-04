@@ -31,6 +31,17 @@ fn seed_reordered_project(conn: &Connection) {
 
 /// Desktop's three default statuses, To Do at `todo` and In Progress at `doing`.
 fn seed_project(conn: &Connection, doing: i64, todo: i64) {
+    seed_statuses(
+        conn,
+        json!([
+            {"id": "pa-doing", "name": "In Progress", "color": "#F59E0B", "position": doing},
+            {"id": "pa-todo", "name": "To Do", "color": "#6b7280", "position": todo, "isDefault": true},
+            {"id": "pa-done", "name": "Done", "color": "#22c55e", "position": 2, "isDone": true}
+        ]),
+    );
+}
+
+fn seed_statuses(conn: &Connection, statuses: Value) {
     let outcome = sync_items::apply_remote(
         conn,
         &InboundRecord {
@@ -39,11 +50,7 @@ fn seed_project(conn: &Connection, doing: i64, todo: i64) {
             payload_json: json!({
                 "name": "pa",
                 "color": "#0ea5e9",
-                "statuses": [
-                    {"id": "pa-doing", "name": "In Progress", "color": "#F59E0B", "position": doing},
-                    {"id": "pa-todo", "name": "To Do", "color": "#6b7280", "position": todo, "isDefault": true},
-                    {"id": "pa-done", "name": "Done", "color": "#22c55e", "position": 2, "isDone": true}
-                ],
+                "statuses": statuses,
                 "clock": {"device-b": 1}
             })
             .to_string(),
@@ -141,4 +148,28 @@ fn a_repeating_completion_puts_the_next_occurrence_in_the_default_open_status() 
         Ok(())
     })
     .expect("the roll");
+}
+
+#[test]
+fn with_no_default_open_status_a_reopen_takes_the_first_open_one_by_position() {
+    let db = open("reopen-no-default");
+    db.call_blocking(|conn| {
+        // No open status is flagged default, and the list is not in position order.
+        seed_statuses(
+            conn,
+            json!([
+                {"id": "pa-doing", "name": "In Progress", "color": "#F59E0B", "position": 1},
+                {"id": "pa-done", "name": "Done", "color": "#22c55e", "position": 2, "isDone": true},
+                {"id": "pa-todo", "name": "To Do", "color": "#6b7280", "position": 0}
+            ]),
+        );
+        create(conn, "t1", None, None);
+        tasks::complete(conn, "t1", noon(), DEVICE, NOW + 1_000)?;
+        assert_eq!(payload_of(conn, "t1")["statusId"], json!("pa-done"));
+
+        tasks::uncomplete(conn, "t1", DEVICE, NOW + 2_000)?;
+        assert_eq!(payload_of(conn, "t1")["statusId"], json!("pa-todo"));
+        Ok(())
+    })
+    .expect("the reopen");
 }

@@ -24,7 +24,7 @@ Pick at least one of:
 
 memrynote shows the phrase once, during account setup, on the screen "Save your recovery phrase". It cannot show the phrase again later. If the phrase cannot be loaded during setup, the screen "Couldn't load your recovery phrase" says: "Your recovery phrase is shown only once during setup and can't be retrieved later. Start over to generate a new one."
 
-**Copy** puts the phrase on the clipboard and clears the clipboard after 30 seconds. **Download** saves `memrynote-recovery-phrase.txt`.
+**Copy** puts the phrase on the clipboard and clears it after 30 seconds, or when you leave the phrase screen, unless you copied something else in the meantime. **Download** saves `memrynote-recovery-phrase.txt`.
 
 ## Restoring with Recovery
 

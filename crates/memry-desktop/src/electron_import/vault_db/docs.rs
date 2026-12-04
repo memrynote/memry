@@ -9,9 +9,9 @@
 //! a failed write-back) reaches the file at the next write-back. The import keeps that: a body
 //! the file does not hold gets a row stamped before its log entry, and the first session's
 //! write-back writes it ([`ImportWriter::put_file_hashes`]). A file edited since Electron read
-//! it is fed into the body, as Electron's cached-hash guard does (`crdt-writeback.ts:827-878`),
-//! with the body kept as a version first. The Electron files and the vault files are never
-//! written here.
+//! it is fed into the body, as Electron's cached-hash guard does (`crdt-writeback.ts:827-878`);
+//! the feed keeps the body it replaces as a version ([`memry_core::domain::external_feed`]).
+//! The Electron files and the vault files are never written here.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
@@ -28,7 +28,7 @@ use memry_core::markdown::convert::restore::SerializeOptions;
 use memry_core::markdown::frontmatter::split_frontmatter_block;
 use memry_core::markdown::schema::callout_types::CalloutTypes;
 use memry_core::storage::import::{
-    ImportBodyPush, ImportBodySync, ImportBodyVersion, ImportDocument, ImportFileHash, ImportWriter,
+    ImportBodyPush, ImportBodySync, ImportDocument, ImportFileHash, ImportWriter,
 };
 use rusqlite::{Connection, OptionalExtension};
 use yrs::updates::decoder::Decode as _;
@@ -296,8 +296,8 @@ fn note_ids(source: &Connection, table: &'static str) -> Result<Vec<String>, Imp
 }
 
 /// Writes the documents, their cursors, the extra owed documents' debts and those of the server's
-/// notes the fold brought no body of ([`ImportWriter::put_unfolded_body_debts`]), the bodies an
-/// outside edit replaces and the hash of each document's file. Runs after every table, so the
+/// notes the fold brought no body of ([`ImportWriter::put_unfolded_body_debts`]) and the hash of
+/// each document's file. Runs after every table, so the
 /// `note_files` rows, the owed markers, the outbox and the record cursor it reads are staged.
 ///
 /// A document whose body is ahead of its file is stored at `now_ms`, after its row's stamp, so
@@ -315,13 +315,13 @@ pub(super) fn import_documents(
         .map(|(id, _)| id)
         .collect();
     let confirmed = confirmed_at(source)?;
-    let (mut docs, mut hashes, mut versions) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut docs, mut hashes) = (Vec::new(), Vec::new());
     for doc in &input.docs {
         let found = match owed.contains(&doc.doc_id) {
             true => None,
-            false => file_hash(input.vault_dir.as_path(), source, index, writer, doc)?,
+            false => file_hash(input.vault_dir.as_path(), index, writer, doc)?,
         };
-        let ahead = found.as_ref().is_some_and(|(hash, _)| hash.ahead);
+        let ahead = found.as_ref().is_some_and(|hash| hash.ahead);
         docs.push(ImportDocument {
             doc_id: doc.doc_id.clone(),
             state: doc.state.clone(),
@@ -334,15 +334,11 @@ pub(super) fn import_documents(
                     .unwrap_or(NO_OWN_BODY_AT),
             },
         });
-        if let Some((hash, version)) = found {
-            hashes.push(hash);
-            versions.extend(version);
-        }
+        hashes.extend(found);
     }
     writer.put_documents(&docs, input.now_ms)?;
     writer.put_body_debts(&input.extra_owed_docs)?;
     writer.put_unfolded_body_debts()?;
-    writer.put_body_versions(&versions, input.now_ms)?;
     writer.put_file_hashes(&hashes, input.now_ms)?;
     Ok(())
 }
@@ -366,8 +362,7 @@ fn confirmed_at(source: &Connection) -> Result<HashMap<String, i64>, ImportError
 }
 
 /// The hashes of `doc`'s markdown file, when Electron read it (`note_cache.content_hash`; a
-/// file it never read is never written over, `crdt-writeback.ts:827-832`), and the body kept as
-/// a version when an outside edit replaces it.
+/// file it never read is never written over, `crdt-writeback.ts:827-832`).
 ///
 /// The baseline is the cached hash, or the file when `pending_write_hash` names it: a plain
 /// pending hash is Electron's own write (`isOutsideEdit`, `writeback-baseline.ts`), and an
@@ -378,14 +373,14 @@ fn confirmed_at(source: &Connection) -> Result<HashMap<String, i64>, ImportError
 ///   `ahead`, and the first write-back writes it, keeping the file as a version.
 /// - The file changed since Electron read it, or an unstored mark's file may hold text the
 ///   store lacks: the row names a file the body does not hold, so the consumer feeds the file
-///   into the body as Electron's open would; the body is kept as a version first.
+///   into the body as Electron's open would. The feed keeps the body it replaces as a version,
+///   once: a copy kept here too is a second version whenever its bytes differ from the feed's.
 fn file_hash(
     vault: &Path,
-    source: &Connection,
     index: &Connection,
     writer: &ImportWriter,
     doc: &FoldedDoc,
-) -> Result<Option<(ImportFileHash, Option<ImportBodyVersion>)>, ImportError> {
+) -> Result<Option<ImportFileHash>, ImportError> {
     let Some(row) = writer.note_file(&doc.doc_id)? else {
         return Ok(None);
     };
@@ -410,7 +405,7 @@ fn file_hash(
         ahead,
     };
     let Some(text) = read_file(vault, &row.path) else {
-        return Ok(Some((row_of(cached, None, true), None)));
+        return Ok(Some(row_of(cached, None, true)));
     };
     let on_disk = content_hash(&text);
     let split = split_frontmatter_block(text.strip_prefix('\u{feff}').unwrap_or(&text));
@@ -422,7 +417,7 @@ fn file_hash(
         .as_deref()
         .is_some_and(|body| same_text(body, split.body))
     {
-        return Ok(Some((row_of(on_disk.clone(), Some(on_disk), false), None)));
+        return Ok(Some(row_of(on_disk.clone(), Some(on_disk), false)));
     }
     let takes_file = match pending.as_deref() {
         Some(mark) if mark.starts_with(UNSTORED_FILE) => document
@@ -436,29 +431,15 @@ fn file_hash(
     };
     let baseline = if own_write { on_disk.clone() } else { cached };
     let Some(body) = body.filter(|_| on_disk != baseline || takes_file) else {
-        return Ok(Some((row_of(baseline, Some(on_disk), true), None)));
-    };
-    let title: Option<String> = source
-        .query_row(
-            "SELECT title FROM note_metadata WHERE id = ?1",
-            [&doc.doc_id],
-            |row| row.get(0),
-        )
-        .optional()
-        .map_err(|e| source_error(SourceDb::Data, e))?;
-    let version = ImportBodyVersion {
-        note_id: doc.doc_id.clone(),
-        content: format!("{}{body}", split.block.unwrap_or("")),
-        body,
-        title: title.unwrap_or_default(),
+        return Ok(Some(row_of(baseline, Some(on_disk), true)));
     };
     // A taken file that is the cached one gets the hash of the body's own file, which the file
     // on disk is not, so the consumer feeds it in.
     let named = match on_disk == baseline {
-        true => content_hash(&version.content),
+        true => content_hash(&format!("{}{body}", split.block.unwrap_or(""))),
         false => baseline,
     };
-    Ok(Some((row_of(named, Some(on_disk), false), Some(version))))
+    Ok(Some(row_of(named, Some(on_disk), false)))
 }
 
 /// Electron's `takesUnstoredFile` (`writeback-baseline.ts`): whether the file on disk, under the

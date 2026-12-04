@@ -24,11 +24,12 @@ use crate::sync::engine::PullSink;
 use crate::sync::pull::PullReport;
 use crate::sync::push::{SnapshotFallback, SnapshotFallbackOutcome};
 
-// TODO(#3664): desktop tells the user a note is too large to sync or over
-// quota (`emitNoteTooLarge`, `emitQuotaExceeded`,
-// `apps/desktop/src/main/sync/runtime.ts:661-671`). The core has no per-note
-// sync status to carry either yet, so the reason sits on the deferred outbox
-// row's `last_error` ([`crate::crdt::Refusal::TooLarge`]).
+// TODO(#3664): a snapshot refused with 413 `STORAGE_QUOTA_EXCEEDED` is
+// deferred with the reason on its outbox row's `last_error` and tells no one,
+// where desktop pauses the body outbox and shows the quota status
+// (`emitQuotaExceeded`, `apps/desktop/src/main/sync/runtime.ts:674-677`).
+// A refused `Refusal::TooLarge` already reaches the shells through
+// `Observers::too_large` (`crate::sync::push`).
 pub(crate) struct PassSnapshots {
     pub(crate) pusher: SnapshotPusher,
     pub(crate) db: Db,

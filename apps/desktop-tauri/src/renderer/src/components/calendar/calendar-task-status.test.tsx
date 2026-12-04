@@ -63,24 +63,28 @@ describe('CalendarTaskStatus', () => {
     expect(mocks.uncomplete).not.toHaveBeenCalled()
   })
 
+  // One write: main completes (and rolls a series) on a done status.
   it('completes the task, with undo, when a done status is picked', async () => {
     renderStatus('todo', false)
     await pick('To Do', 'Done')
 
-    await waitFor(() => expect(mocks.complete).toHaveBeenCalledTimes(1))
-    expect(mocks.update).toHaveBeenCalledWith({ id: 't1', statusId: 'done' })
     await waitFor(() => expect(mocks.toast).toHaveBeenCalled())
+    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(mocks.update).toHaveBeenCalledWith({ id: 't1', statusId: 'done' })
+    expect(mocks.complete).not.toHaveBeenCalled()
     const [, options] = mocks.toast.mock.calls[0] as [string, { action: { onClick: () => void } }]
     options.action.onClick()
     expect(mocks.uncomplete).toHaveBeenCalledWith('t1')
   })
 
+  // One write: main reopens on a status that is not done.
   it('reopens a completed task when another status is picked', async () => {
     renderStatus('done', true)
     await pick('Done', 'Doing')
 
-    await waitFor(() => expect(mocks.uncomplete).toHaveBeenCalledWith('t1'))
-    expect(mocks.update).toHaveBeenCalledWith({ id: 't1', statusId: 'doing' })
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledWith({ id: 't1', statusId: 'doing' }))
+    expect(mocks.update).toHaveBeenCalledTimes(1)
+    expect(mocks.uncomplete).not.toHaveBeenCalled()
     expect(mocks.complete).not.toHaveBeenCalled()
   })
 

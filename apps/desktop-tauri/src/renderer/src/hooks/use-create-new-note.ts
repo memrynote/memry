@@ -1,18 +1,13 @@
 import { useCallback } from 'react'
-import { getI18n } from 'react-i18next'
-import { toast } from 'sonner'
 import { useTabActions } from '@/contexts/tabs'
 import { useSelectedFolder } from '@/contexts/selected-folder-context'
 import { useGeneralSettings } from '@/hooks/use-general-settings'
 import { useOpenPage } from '@/hooks/use-open-target'
-import { extractErrorMessage } from '@/lib/ipc-error'
-import { createLogger } from '@/lib/logger'
 import { NEW_NOTE_TITLE, markNewNoteTitlePending } from '@/lib/new-note-title'
+import { reportCreateFailure } from '@/lib/report-create-failure'
 import { revealNoteInSidebar } from '@/lib/reveal-in-sidebar'
 import { getVaultSwitchState } from '@/lib/vault-switch-state'
 import { notesService } from '@/services/notes-service'
-
-const log = createLogger('NewNote')
 
 interface CreateNewNoteOptions {
   /** Open the note as a new tab in this pane, whatever the open-in-new-tab preference says. */
@@ -36,7 +31,8 @@ interface CreateNewNoteOptions {
  * `defaultNoteFolder`. Main gives a note in a folder that folder's default
  * template. The note opens through the open-in-new-tab preference (#1644), with
  * its title field empty and focused (#3323), and the sidebar reveals wherever it
- * landed. A failure is logged and shown as a toast.
+ * landed. A failure, thrown or answered as `{ success: false }`, is logged and
+ * shown as a toast.
  *
  * Call it from a component that stays mounted while the sidebar is collapsed:
  * the selected folder is read from `SelectedFolderProvider`, not from the tree.
@@ -82,15 +78,11 @@ export function useCreateNewNote(): (options?: CreateNewNoteOptions) => Promise<
           // The folder may have come from `defaultNoteFolder` rather than the
           // selection, so the created note is what says where to look.
           revealNoteInSidebar(result.note.id)
+        } else {
+          reportCreateFailure(result.error)
         }
       } catch (error) {
-        log.error('Failed to create new note', error)
-        toast.error(
-          extractErrorMessage(
-            error,
-            getI18n().getFixedT(null, 'common')('phaseI.errors.failedToCreateNote')
-          )
-        )
+        reportCreateFailure(error)
       }
     },
     [createInSelectedFolder, selectedFolder, openPage, openTab]

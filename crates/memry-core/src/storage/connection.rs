@@ -36,6 +36,7 @@ use crate::crdt::body_writes::{self, BodyObserver};
 use crate::storage::pool::ReaderPool;
 use crate::storage::pragmas;
 pub use crate::storage::pragmas::{BUSY_TIMEOUT_MS, Profile};
+use crate::storage::task_writes::{self, TaskObserver};
 
 const STATEMENT_CACHE_CAPACITY: usize = 64;
 
@@ -55,6 +56,7 @@ pub struct Db {
     /// Calls blocked on `writer` right now ([`Db::writers_waiting`]).
     waiting: Arc<AtomicUsize>,
     observer: Arc<OnceLock<Weak<dyn BodyObserver>>>,
+    tasks: Arc<OnceLock<Weak<dyn TaskObserver>>>,
 }
 
 /// The writer connection.
@@ -107,6 +109,7 @@ impl Db {
             readers: Some(Arc::new(readers)),
             waiting: Arc::default(),
             observer: Arc::default(),
+            tasks: Arc::default(),
         })
     }
 
@@ -128,6 +131,7 @@ impl Db {
             readers: None,
             waiting: Arc::default(),
             observer: Arc::default(),
+            tasks: Arc::default(),
         })
     }
 
@@ -154,19 +158,25 @@ impl Db {
         F: FnOnce(&mut Connection) -> Result<T, StorageError>,
     {
         let observer = self.observer.get().and_then(Weak::upgrade);
-        let (result, writes) = body_writes::recording(observer.is_some(), || {
-            let mut guard = self.lock_writer()?;
-            let result = f(&mut guard);
-            if let Some(observer) = &observer {
-                let noted = body_writes::recorded();
-                if !noted.is_empty() {
-                    observer.bodies_committing(&noted);
+        let tasks = self.tasks.get().and_then(Weak::upgrade);
+        let ((result, writes), task_ids) = task_writes::recording(tasks.is_some(), || {
+            body_writes::recording(observer.is_some(), || {
+                let mut guard = self.lock_writer()?;
+                let result = f(&mut guard);
+                if let Some(observer) = &observer {
+                    let noted = body_writes::recorded();
+                    if !noted.is_empty() {
+                        observer.bodies_committing(&noted);
+                    }
                 }
-            }
-            result
+                result
+            })
         });
         if let Some(observer) = observer.filter(|_| !writes.is_empty()) {
             observer.bodies_written(&writes);
+        }
+        if let Some(tasks) = tasks.filter(|_| !task_ids.is_empty()) {
+            tasks.tasks_written(&task_ids);
         }
         result
     }
@@ -190,12 +200,12 @@ impl Db {
 
     /// The writer, held until the guard drops, for a caller that must let go of another
     /// database's writer while it still holds this one: the search reindex commits `index.db`
-    /// after it lets go of `data.db` (#5468). It tells no body observer, so a database that has
-    /// one is refused.
+    /// after it lets go of `data.db` (#5468). It tells no body or task observer, so a database
+    /// that has one is refused.
     pub(crate) fn hold_writer(&self) -> Result<MutexGuard<'_, Connection>, StorageError> {
-        if self.observer.get().is_some() {
+        if self.observer.get().is_some() || self.tasks.get().is_some() {
             return Err(StorageError::Failed {
-                what: "a database with a body observer cannot hand out its writer".to_owned(),
+                what: "a database with an observer cannot hand out its writer".to_owned(),
             });
         }
         self.lock_writer()
@@ -212,6 +222,12 @@ impl Db {
     /// clone of the handle. False when one is already registered.
     pub fn observe(&self, observer: Weak<dyn BodyObserver>) -> bool {
         self.observer.set(observer).is_ok()
+    }
+
+    /// Registers the one observer of this database's task writes, for every clone of the
+    /// handle. False when one is already registered.
+    pub fn observe_tasks(&self, observer: Weak<dyn TaskObserver>) -> bool {
+        self.tasks.set(observer).is_ok()
     }
 
     /// Runs the `SELECT`-only `f` on a pooled reader, on the blocking pool. It

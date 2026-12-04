@@ -7,6 +7,7 @@ pub mod chrome;
 pub mod close;
 pub mod edge_tab;
 pub mod events;
+pub mod load_failure;
 #[cfg(target_os = "macos")]
 pub mod mac_window;
 pub mod main_window;

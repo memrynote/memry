@@ -4,6 +4,8 @@
 # workflow (and later in the retired iOS CI workflow), because none of them
 # were ever platform-specific:
 #   - crypto vector parity (the desktop proof suite the Rust core is measured against)
+#   - protocol and native string vectors are current (on every path their generators import),
+#     and the editor schema tests
 #   - the architecture boundary walk (non-Node client reachability)
 #   - line ceilings
 # The editor asset gates left with packages/editor-web. The required check name
@@ -23,9 +25,35 @@ on:
       - 'packages/article-extract/**'
       - 'packages/contracts/**'
       - 'packages/editor-schema/**'
+      - 'packages/i18n/**'
+      # Every other file the vector generators import (scripts/check-vector-inputs.mjs keeps this
+      # list and the include regex below complete), and the lockfile, since a dependency bump can
+      # move the vectors too.
+      - 'packages/db-schema/**'
+      - 'packages/domain-notes/**'
+      - 'packages/domain-tasks/**'
+      - 'packages/shared/**'
+      - 'packages/sync-client/**'
+      - 'packages/sync-core/**'
+      - 'apps/desktop/src/main/agent/storage/encryption.ts'
+      - 'apps/desktop/src/main/calendar/all-day-date.ts'
+      - 'apps/desktop/src/main/calendar/google/mappers.ts'
+      - 'apps/desktop/src/main/calendar/ical/ical-events.ts'
+      - 'apps/desktop/src/main/calendar/ical/ical-time.ts'
+      - 'apps/desktop/src/main/calendar/ical/ical-timezone.ts'
+      - 'apps/desktop/src/main/calendar/ical/ical-write.ts'
+      - 'apps/desktop/src/main/calendar/ics/ics-feed.ts'
+      - 'apps/desktop/src/main/canvas/assets/chunk-holds.ts'
+      - 'apps/desktop/src/main/crypto/crypto-errors.ts'
+      - 'apps/desktop/src/main/crypto/encryption.ts'
+      - 'apps/desktop/src/main/lib/embedding-input.ts'
+      - 'apps/desktop/src/main/lib/logger.ts'
+      - 'apps/desktop/src/main/sync/vault-name-crypto.ts'
+      - 'pnpm-lock.yaml'
       - 'crates/**'
       - 'scripts/check-architecture-boundaries.js'
       - 'scripts/check-line-ceilings.mjs'
+      - 'scripts/check-vector-inputs.mjs'
       - '.github/workflows/editor-crypto-gates.yml'
   # The merge queue (feat/tauri-v2) runs the full matrix on the merge-group commit; `paths` do not apply.
   merge_group:
@@ -71,7 +99,7 @@ jobs:
         uses: ./.github/actions/paths-changed
         with:
           token: ${{ github.token }}
-          include: '^(apps/extension/src/|apps/landing/src/|packages/(article-extract|contracts|editor-schema)/|crates/|scripts/check-architecture-boundaries\.js$|scripts/check-line-ceilings\.mjs$|\.github/workflows/editor-crypto-gates\.yml$)'
+          include: '^(apps/extension/src/|apps/landing/src/|packages/(article-extract|contracts|db-schema|domain-notes|domain-tasks|editor-schema|i18n|shared|sync-client|sync-core)/|apps/desktop/src/main/(agent/storage/encryption\.ts|calendar/all-day-date\.ts|calendar/google/mappers\.ts|calendar/ical/ical-events\.ts|calendar/ical/ical-time\.ts|calendar/ical/ical-timezone\.ts|calendar/ical/ical-write\.ts|calendar/ics/ics-feed\.ts|canvas/assets/chunk-holds\.ts|crypto/crypto-errors\.ts|crypto/encryption\.ts|lib/embedding-input\.ts|lib/logger\.ts|sync/vault-name-crypto\.ts)$|pnpm-lock\.yaml$|crates/|scripts/check-architecture-boundaries\.js$|scripts/check-line-ceilings\.mjs$|scripts/check-vector-inputs\.mjs$|\.github/workflows/editor-crypto-gates\.yml$)'
 
       - name: Checkout
         if: steps.paths.outputs.changed == 'true'
@@ -126,6 +154,28 @@ jobs:
       - name: Crypto parity vectors (desktop proof suite)
         if: steps.paths.outputs.changed == 'true'
         run: pnpm --filter @memry/contracts test -- src/__tests__/crypto-vectors.test.ts
+
+      # The Rust core reproduces packages/contracts/test-vectors byte for byte. --check writes nothing.
+      - name: Protocol vectors are current
+        if: steps.paths.outputs.changed == 'true'
+        run: pnpm --filter @memry/contracts vectors:check
+
+      # The native strings the Rust and iOS shells format, as the real i18n produces them.
+      - name: Native string vectors are current
+        if: steps.paths.outputs.changed == 'true'
+        run: pnpm --filter @memry/i18n vectors:check
+
+      # The two vector checks above run only when a protected path changes, so every file the
+      # generators import must be one. Fails naming each file the paths miss.
+      - name: Vector generator inputs run this gate
+        if: steps.paths.outputs.changed == 'true'
+        run: node scripts/check-vector-inputs.mjs
+
+      # A node name the schema cannot build makes y-prosemirror delete the element from the
+      # shared Y.Doc, on every device.
+      - name: Editor schema tests
+        if: steps.paths.outputs.changed == 'true'
+        run: pnpm --filter @memry/editor-schema test
 
       # This is the ONLY place this gate runs in CI — no husky hook, no other
       # workflow. It keeps node builtins out of the non-Node client graph
