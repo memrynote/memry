@@ -68,6 +68,7 @@ fn store(ctx: &Ctx<'_>, job: &InboxJob, capture: ArticleCapture) -> Result<(), H
                 content: Some(content),
                 ..ItemChanges::default()
             },
+            calendar: false,
         },
     );
     ctx.finish(job);

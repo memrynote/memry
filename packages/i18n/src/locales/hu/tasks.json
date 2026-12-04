@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Széf gyökérmappája",
-      "noNote": "Nincs jegyzet"
+      "noNote": "Nincs jegyzet",
+      "thisWeek": "Ezen a héten",
+      "later": "Később",
+      "noDueDate": "Nincs határidő",
+      "noProject": "Nincs projekt",
+      "yesterday": "Tegnap",
+      "earlier": "Korábban",
+      "uncategorized": "Kategória nélkül"
     },
     "dueDate": {
       "any": "Bármilyen határidő",
@@ -291,7 +298,8 @@
         "title": "Nincs semmi ütemezve",
         "subtitle": "Húzzon ide feladatokat az átütemezéshez"
       }
-    }
+    },
+    "columnRegion": "{title} oszlop, {count, plural, one {# feladat} other {# feladat}}"
   },
   "toasts": {
     "projectUpdated": "Projekt frissítve",
@@ -452,7 +460,10 @@
       "removeDate": "Dátum eltávolítása",
       "clearTime": "Időpont törlése",
       "addTime": "Időpont hozzáadása",
-      "time": "Idő"
+      "time": "Idő",
+      "today": "Ma",
+      "tomorrow": "Holnap",
+      "nextWeek": "Jövő héten"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Törli a projektet: \"",

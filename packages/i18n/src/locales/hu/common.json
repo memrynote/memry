@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# napja lejárt} other {# napja lejárt}}",
     "daysLate": "{count, plural, one {# napos késés} other {# napos késés}}",
     "inDays": "{count, plural, one {# nap múlva} other {# nap múlva}}",
-    "inWeeks": "{count, plural, one {# hét múlva} other {# hét múlva}}"
+    "inWeeks": "{count, plural, one {# hét múlva} other {# hét múlva}}",
+    "now": "most",
+    "minutesShort": "{count} p",
+    "hoursShort": "{count} ó",
+    "daysShort": "{count} n"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Minden nap} other {# naponta}}",

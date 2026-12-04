@@ -80,7 +80,7 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
     projects,
     addTask: (...args) => void addTask(...args),
     updateTask: (...args) => void updateTask(...args),
-    deleteTask: (...args) => void deleteTask(...args),
+    deleteTask: (...args) => deleteTask(...args),
     registerUndo,
     removeUndoEntry
   })
@@ -453,9 +453,12 @@ export const ProjectPage = ({ projectId, className }: ProjectPageProps): React.J
         isOpen={isEditing}
         onClose={() => setIsEditing(false)}
         onSave={(updated: Project) => {
-          // updateProject rejects on failure (already logged + tracked there);
-          // this surface has no failure toast, so just avoid an unhandled rejection.
-          updateProject(updated.id, updated).catch(() => {})
+          // updateProject rejects on failure (already logged + tracked there).
+          // The modal has closed, so the toast is the only sign the edit was lost.
+          updateProject(updated.id, updated).catch(() => {
+            toast.error(t('toasts.projectSaveError'))
+            hub.refresh()
+          })
           setIsEditing(false)
         }}
         project={project}

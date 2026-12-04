@@ -282,7 +282,8 @@ fn a_folder_deleted_after_its_notes_moved_into_it_removes_those_notes() {
     f.touch(&mut r, &["dir"], 2);
     let events = f.take();
     assert!(
-        matches!(events.as_slice(), [VaultEvent::Removed { note_id, path }] if note_id == "n1" && path == "dir/a.md"),
+        matches!(events.as_slice(), [VaultEvent::Removed { note_id, path }, VaultEvent::FolderGone { path: folder }]
+            if note_id == "n1" && path == "dir/a.md" && folder == "dir"),
         "{events:?}"
     );
 }
@@ -327,7 +328,8 @@ fn a_file_back_after_its_notes_row_went_is_new_whatever_was_reported_for_it() {
     f.touch(&mut r, &["f"], 2);
     let events = f.take();
     assert!(
-        matches!(events.as_slice(), [VaultEvent::Added { path, .. }] if path == "f/a.md"),
+        matches!(events.as_slice(), [VaultEvent::FolderFound { path: folder }, VaultEvent::Added { path, .. }]
+            if folder == "f" && path == "f/a.md"),
         "the file of a deleted note read as unchanged: {events:?}"
     );
 }
@@ -348,7 +350,8 @@ fn a_file_reported_new_and_given_a_note_is_new_again_once_that_notes_row_went() 
     f.touch(&mut r, &["f"], 2);
     let events = f.take();
     assert!(
-        matches!(events.as_slice(), [VaultEvent::Added { path, .. }] if path == "f/a.md"),
+        matches!(events.as_slice(), [VaultEvent::FolderFound { path: folder }, VaultEvent::Added { path, .. }]
+            if folder == "f" && path == "f/a.md"),
         "the file of a deleted note read as unchanged: {events:?}"
     );
 }
