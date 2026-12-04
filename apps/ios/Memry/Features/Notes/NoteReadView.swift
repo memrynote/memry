@@ -318,7 +318,9 @@ struct NoteReadView: View {
                     )
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // Top: the body's lazy stack outgrows its measured height as rows
+            // realise, and the title stays under the cover (#6674).
+            .frame(maxWidth: .infinity, alignment: .topLeading)
             .readingColumn()
             }
             .padding(.horizontal, Tokens.Space.screenInline)
