@@ -113,6 +113,7 @@ fn a_folder_made_in_an_electron_vault_not_imported_gets_no_record() {
         Some(Arc::new(LogsFolders {
             inner: NotesIdentity::new(store),
             answers: logged,
+            retried: AtomicBool::new(false),
         }))
     });
     e.write(".memry/data.db", "");
