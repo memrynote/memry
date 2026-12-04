@@ -1227,7 +1227,8 @@
       "cancel": "Kanselahin",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Gamit ang tala: “{title}”"
+      "usingNoteTitle": "Gamit ang tala: “{title}”",
+      "functionHelp": "Mga function ng formula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "I-clear ang pagpapangkat",

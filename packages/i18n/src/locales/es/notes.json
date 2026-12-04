@@ -1227,7 +1227,8 @@
       "cancel": "Cancelar",
       "namePlaceholder": "dias_hasta_vencimiento",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Usando la nota: «{title}»"
+      "usingNoteTitle": "Usando la nota: «{title}»",
+      "functionHelp": "Funciones de fórmula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Quitar agrupación",

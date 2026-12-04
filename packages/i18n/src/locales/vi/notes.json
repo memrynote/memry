@@ -1227,7 +1227,8 @@
       "cancel": "Hủy",
       "namePlaceholder": "so_ngay_den_han",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Đang dùng ghi chú: “{title}”"
+      "usingNoteTitle": "Đang dùng ghi chú: “{title}”",
+      "functionHelp": "Hàm công thức"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Bỏ nhóm",

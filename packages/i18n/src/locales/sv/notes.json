@@ -1227,7 +1227,8 @@
       "cancel": "Avbryt",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Använder anteckning: ”{title}”"
+      "usingNoteTitle": "Använder anteckning: ”{title}”",
+      "functionHelp": "Formelfunktioner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Rensa gruppering",

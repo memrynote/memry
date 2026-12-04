@@ -1227,7 +1227,8 @@
       "cancel": "ยกเลิก",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "ใช้โน้ต: “{title}”"
+      "usingNoteTitle": "ใช้โน้ต: “{title}”",
+      "functionHelp": "ฟังก์ชันสูตร"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "ล้างการจัดกลุ่ม",

@@ -1227,7 +1227,8 @@
       "cancel": "Anulează",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Se folosește notița: „{title}”"
+      "usingNoteTitle": "Se folosește notița: „{title}”",
+      "functionHelp": "Funcții pentru formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Elimină gruparea",
