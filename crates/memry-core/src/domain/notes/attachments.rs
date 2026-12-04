@@ -153,15 +153,20 @@ pub fn read_attachment_references(
         .unwrap_or_default())
 }
 
-/// Every file name this note's body names, percent-decoded, or `None` when
-/// this device holds no body for it.
+/// Every file name this device resolves for this note, percent-decoded, or
+/// `None` when this device holds no body for it.
 ///
-/// The `next` set of the rename binding (#6671): `attachments::url_file_name`
-/// of each block's `url` prop and each link target, the names the resolver
-/// binds, plus desktop's `extractAttachmentFilenames` scan of the same values
-/// (the tail after `attachments/<noteId>/`), so the shapes the resolver calls
-/// remote (file marker, legacy absolute) count too. Captions, names and alt
-/// text name nothing the resolver binds, so they are not read.
+/// The `next` set of the rename binding (#6671), and its rule: next = every
+/// url this device resolves for the note. `attachments::url_file_name` of
+/// each one, plus desktop's `extractAttachmentFilenames` scan of the same
+/// values (the tail after `attachments/<noteId>/`), so the shapes the
+/// resolver calls remote (file marker, legacy absolute) count too. The urls
+/// iOS hands `attachmentForBlock`: a block's `url` prop
+/// (`NoteReadViewModel.attachmentUrls`), a table cell's `inlineImage` src
+/// (same), and a cover ref bound against this note (`NoteCoverSource`), this
+/// note's own or another note's naming `attachments/<noteId>/`. Link targets
+/// count as desktop's scan reads them. Captions, names and alt text name
+/// nothing either reader binds, so they are not read.
 pub fn read_body_attachment_names(
     conn: &Connection,
     note_id: &str,
@@ -176,22 +181,30 @@ pub fn read_body_attachment_names(
         format!("attachments/{note_id}/"),
         format!("attachments\\{note_id}\\"),
     ];
+    let mut values: Vec<String> = Vec::new();
+    for block in &blocks {
+        values.extend(
+            block
+                .props
+                .iter()
+                .filter(|prop| prop.name == "url")
+                .map(|prop| prop.value.clone()),
+        );
+        for run in &block.inline {
+            let link = run.marks.iter().any(|m| m == "link" || m == "href");
+            let image = run.marks.iter().any(|m| m == "inlineImage");
+            if image && let Some(src) = run.mark_attrs.get("inlineImage.src") {
+                values.push(src.clone());
+            } else if (link || image)
+                && let Some(target) = &run.target
+            {
+                values.push(target.clone());
+            }
+        }
+    }
+    values.extend(cover_urls(conn, note_id)?);
     let mut names = HashSet::new();
-    let values = blocks.iter().flat_map(|block| {
-        block
-            .props
-            .iter()
-            .filter(|prop| prop.name == "url")
-            .map(|prop| prop.value.as_str())
-            .chain(
-                block
-                    .inline
-                    .iter()
-                    .filter(|run| run.marks.iter().any(|m| m == "link" || m == "href"))
-                    .filter_map(|run| run.target.as_deref()),
-            )
-    });
-    for value in values {
+    for value in &values {
         if let Some(name) = attachments::url_file_name(value).filter(|name| !name.is_empty()) {
             names.insert(name);
         }
@@ -208,4 +221,69 @@ pub fn read_body_attachment_names(
         }
     }
     Ok(Some(names))
+}
+
+/// Every cover ref this device binds against `note_id`, with the url iOS's
+/// `NoteCoverSource.of` hands `attachmentForBlock` for it: this note's own
+/// cover, and any note's cover naming `attachments/<note_id>/`.
+fn cover_urls(conn: &Connection, note_id: &str) -> Result<Vec<String>, StorageError> {
+    let pattern = format!(
+        "%{}%",
+        note_id
+            .replace('\\', "\\\\")
+            .replace('%', "\\%")
+            .replace('_', "\\_")
+    );
+    let mut payloads = conn
+        .prepare(
+            "SELECT item_id, payload FROM sync_items \
+             WHERE item_type = ?1 AND item_id != ?2 AND payload LIKE ?3 ESCAPE '\\'",
+        )
+        .and_then(|mut statement| {
+            statement
+                .query_map(rusqlite::params![ITEM_TYPE, note_id, pattern], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .map_err(|error| StorageError::Failed {
+            what: error.to_string(),
+        })?;
+    if let Some(own) = crate::domain::note_meta::note_payload(conn, note_id)? {
+        payloads.push((note_id.to_owned(), Value::Object(own).to_string()));
+    }
+    let mut urls = Vec::new();
+    for (owner_note, payload) in payloads {
+        let Ok(Value::Object(payload)) = serde_json::from_str::<Value>(&payload) else {
+            continue;
+        };
+        let Some(reference) = crate::domain::note_meta::cover_of(&payload)
+            .and_then(|cover| cover.get("ref").and_then(Value::as_str).map(str::to_owned))
+        else {
+            continue;
+        };
+        let lowered = reference.to_ascii_lowercase();
+        if lowered.starts_with("http://")
+            || lowered.starts_with("https://")
+            || reference.starts_with("wash:")
+        {
+            continue;
+        }
+        let decoded = attachments::percent_decode(&reference).replace('\\', "/");
+        let segments: Vec<&str> = decoded.split('/').filter(|it| !it.is_empty()).collect();
+        let own = owner_note == note_id;
+        // `attachments/<owner>/<file>` hands over `<file>`, tried against the
+        // owner segment and then the cover's own note; any other ref binds
+        // as written against its own note. Desktop's scan reads the raw ref.
+        if let Some(index) = segments.iter().rposition(|it| *it == "attachments")
+            && segments.len() - index >= 3
+            && (own || segments[index + 1] == note_id)
+        {
+            urls.push(segments[segments.len() - 1].to_owned());
+        }
+        if own {
+            urls.push(reference);
+        }
+    }
+    Ok(urls)
 }

@@ -784,6 +784,130 @@ fn two_arrived_names_sharing_a_prefix_are_ambiguous() {
     .expect("the refusal");
 }
 
+fn bound_id(resolved: attachments::BlockAttachment) -> Option<String> {
+    match resolved {
+        attachments::BlockAttachment::Bound { attachment } => Some(attachment.attachment_id),
+        _ => None,
+    }
+}
+
+/// iOS binds a table cell's `inlineImage` src (`NoteReadParts.swift`), so a
+/// cell still naming the old file keeps it in use: a renamed block sharing
+/// its prefix is a different file, and binding it too would give one row two
+/// blocks.
+#[test]
+fn a_table_cell_image_keeping_the_old_name_keeps_the_block_from_binding() {
+    let db = vault("renamed-cell-old");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "![](attachments/note-1/abc123-new.png)\n\n\
+             | a |\n| --- |\n| ![i](attachments/note-1/abc123-old.png) |\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        let new = resolves_to(conn, "attachments/note-1/abc123-new.png")?;
+        assert!(
+            matches!(new, attachments::BlockAttachment::Unknown),
+            "the block must not bind a row the cell still names, got {new:?}"
+        );
+        assert_eq!(
+            bound_id(resolves_to(conn, "attachments/note-1/abc123-old.png")?).as_deref(),
+            Some("att-1")
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// A table cell image renamed on desktop binds by its prefix like a block.
+#[test]
+fn a_renamed_table_cell_image_binds_by_its_prefix() {
+    let db = vault("renamed-cell-new");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(
+            conn,
+            "note-1",
+            "| a |\n| --- |\n| ![i](attachments/note-1/abc123-new.png) |\n",
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        assert_eq!(
+            bound_id(resolves_to(conn, "attachments/note-1/abc123-new.png")?).as_deref(),
+            Some("att-1")
+        );
+        Ok(())
+    })
+    .expect("the binding");
+}
+
+/// iOS binds a cover ref against the note (`NoteCoverSource`), and desktop's
+/// scan reads frontmatter, so a cover still naming the old file keeps it in
+/// use: the renamed block does not bind it a second time.
+#[test]
+fn a_cover_keeping_the_old_name_keeps_a_block_from_binding() {
+    let db = vault("renamed-cover");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(conn, "note-1", "![](attachments/note-1/abc123-new.png)\n")?;
+        notes::set_cover(
+            conn,
+            "note-1",
+            Some("attachments/note-1/abc123-old.png"),
+            0.5,
+            DEVICE,
+            NOW,
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        // The url `NoteCoverSource.of` hands the resolver for this cover.
+        assert_eq!(
+            bound_id(resolves_to(conn, "abc123-old.png")?).as_deref(),
+            Some("att-1")
+        );
+        let new = resolves_to(conn, "attachments/note-1/abc123-new.png")?;
+        assert!(
+            matches!(new, attachments::BlockAttachment::Unknown),
+            "the block must not bind the cover's row too, got {new:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
+/// A cover desktop picked from another note's images names
+/// `attachments/<thatNote>/<file>`, and iOS binds it against that note. It
+/// keeps the old name in use there the same way.
+#[test]
+fn another_notes_cover_naming_the_old_file_keeps_a_block_from_binding() {
+    let db = vault("renamed-foreign-cover");
+    db.call_blocking(|conn: &mut Connection| {
+        note_with_body(conn, "note-1", "![](attachments/note-1/abc123-new.png)\n")?;
+        note_with_body(conn, "note-2", "text\n")?;
+        notes::set_cover(
+            conn,
+            "note-2",
+            Some("../attachments/note-1/abc123-old.png"),
+            0.5,
+            DEVICE,
+            NOW,
+        )?;
+        attachments::put_manifest(conn, "att-1", "{}", 10, "abc123-old.png", "image/png")?;
+        attachment_refs::merge_note_references(conn, "note-1", Some(&["att-1".to_owned()]))?;
+
+        let new = resolves_to(conn, "attachments/note-1/abc123-new.png")?;
+        assert!(
+            matches!(new, attachments::BlockAttachment::Unknown),
+            "the block must not bind the foreign cover's row too, got {new:?}"
+        );
+        Ok(())
+    })
+    .expect("the refusal");
+}
+
 /// A remote image is ordinary content, not a failed download. Desktop refuses
 /// to resolve these against the vault for the same reason.
 #[test]
