@@ -7,6 +7,7 @@
 //! `secure-secrets.json`. Vault level: [`memry_desktop::session::open_headless`] decides.
 //! Either fails every command but the four registry ones.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -19,6 +20,7 @@ use memry_desktop::session::{
     HeadlessOpen, HeadlessWriter, HeadlessWriterError, HeadlessWriterOpen, open_headless,
     open_headless_writer,
 };
+use memry_desktop::vault::config::{self, ConfigRead};
 
 use crate::registry::normalize;
 use crate::{CliDeps, CliError};
@@ -64,11 +66,12 @@ pub fn check_app(deps: &CliDeps) -> Result<(), CliError> {
     }
 }
 
-/// Opens the vault: creates the folder as `ensureVaultLayout`'s recursive `mkdir` does, then
-/// the headless open.
+/// Opens the vault: creates the folder as `ensureVaultLayout`'s recursive `mkdir` does, warns
+/// about an unusable config as it does, then the headless open.
 pub fn open(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError> {
     let root = normalize(&deps.cwd.join(vault));
     create_dir(&root)?;
+    warn_config(&root);
     match open_headless(&root).map_err(|error| CliError(error.to_string()))? {
         HeadlessOpen::Opened(opened) => Ok(VaultContext {
             path: vault.to_owned(),
@@ -87,6 +90,7 @@ pub fn open_writer(vault: &str, deps: &CliDeps) -> Result<VaultContext, CliError
     let device = local_device(deps)?;
     let root = normalize(&deps.cwd.join(vault));
     create_dir(&root)?;
+    warn_config(&root);
     match open_headless_writer(&root, device) {
         Ok(HeadlessWriterOpen::Opened(writer)) => Ok(VaultContext {
             path: vault.to_owned(),
@@ -134,6 +138,28 @@ fn refusal(refused: HeadlessOpen) -> CliError {
         HeadlessOpen::Recovering => RECOVERING.into(),
         HeadlessOpen::Damaged => DAMAGED.into(),
     }
+}
+
+/// The warnings of `ensureVaultLayout` (`apps/cli/src/app-core/paths.ts:341-350`). They go
+/// straight to the process's stderr as its `process.stderr.write` does, past the command's
+/// output, and change neither stdout nor the exit code. A closed stderr is not an error.
+fn warn_config(root: &Path) {
+    let path = config::config_path(root);
+    let warning = match config::read_checked(root) {
+        ConfigRead::Missing => return,
+        ConfigRead::Object(map) => match map.get("excludePatterns") {
+            None | Some(serde_json::Value::Array(_)) => return,
+            Some(_) => format!(
+                "{} has an excludePatterns that is not a list; using the default patterns.",
+                path.display()
+            ),
+        },
+        ConfigRead::Unusable(reason) => format!(
+            "{} cannot be read ({reason}); using default settings and leaving the file unchanged.",
+            path.display()
+        ),
+    };
+    let _ = writeln!(std::io::stderr().lock(), "Warning: {warning}");
 }
 
 fn create_dir(root: &Path) -> Result<(), CliError> {
