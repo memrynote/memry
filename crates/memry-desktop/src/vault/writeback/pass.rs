@@ -337,13 +337,14 @@ impl Pass {
                 );
             }
         };
-        self.echo.will_write(&path, &hash);
         // Until the pass ends: the row names the old bytes until it is stamped below.
         let _writing = self.own_files.writing(note_id, &hash);
         // A locked note's document takes only another device's edits (the core refuses local
         // ones), so its write-back goes through the lock, and its text becomes the baseline.
-        let written = Locks::new(&self.root, &self.vault).write_through(&path, &output, || {
-            write_note_over_checked(&self.root, &path, &output, &file.hash, between)
+        let written = self.echo.writing(&path, &hash, || {
+            Locks::new(&self.root, &self.vault).write_through(&path, &output, || {
+                write_note_over_checked(&self.root, &path, &output, &file.hash, between)
+            })
         });
         match written {
             // A writer of bytes the run did not write may still be writing the file replaced.

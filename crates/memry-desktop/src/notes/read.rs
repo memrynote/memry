@@ -46,8 +46,8 @@ pub fn get(
     }
 }
 
-/// [`get`] for a note or a journal day (`getNoteCacheById` holds both), as listed with
-/// `include_journals`.
+/// [`get`] for a note or a journal day (`entry_by_id`): a day's file reads as a note's, as
+/// Electron's `note_cache` holds days and notes alike.
 pub fn get_entry(open: &OpenVault, id: &str) -> Result<Option<NoteView>, NotesError> {
     match open.vault.note_files().entry_by_id(id)? {
         Some(listed) => Ok(recorded(open, note_of(open, listed, None)?)),

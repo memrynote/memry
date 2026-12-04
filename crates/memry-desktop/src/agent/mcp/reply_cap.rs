@@ -3,8 +3,12 @@
 //! Sizes are UTF-8 bytes; the cut point counts UTF-16 units, as `String.slice` does, and never
 //! ends on a high surrogate.
 
+use std::io;
+
+use memry_core::markdown::frontmatter::number_to_string;
 use serde::Serialize;
 use serde_json::Value;
+use serde_json::ser::{Formatter, Serializer};
 
 /// The cap a tool's reply is held to, and what to tell the agent when it is cut.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,8 +26,30 @@ struct TruncatedReply {
     partial: String,
 }
 
+/// `JSON.stringify(value)`: serde_json's compact text with each float printed as JS prints a
+/// number (`0.000001`, `1.5e+21`, `1` for `1.0`, `0` for `-0`), where serde_json prints `1e-6`,
+/// `1.5e21`, `1.0` and `-0.0`.
+pub fn json_text(value: &Value) -> String {
+    struct JsNumbers;
+    impl Formatter for JsNumbers {
+        fn write_f64<W: ?Sized + io::Write>(
+            &mut self,
+            writer: &mut W,
+            value: f64,
+        ) -> io::Result<()> {
+            writer.write_all(number_to_string(value).as_bytes())
+        }
+    }
+    let mut text = Vec::new();
+    // Writing a `Value` into a `Vec` cannot fail, and serde_json writes UTF-8.
+    value
+        .serialize(&mut Serializer::with_formatter(&mut text, JsNumbers))
+        .expect("a Value serializes");
+    String::from_utf8(text).expect("serde_json writes UTF-8")
+}
+
 pub fn cap_reply(value: Value, cap: &ReplyCap) -> Value {
-    let text = value.to_string();
+    let text = json_text(&value);
     let total_bytes = text.len();
     if total_bytes <= cap.max_bytes {
         return value;

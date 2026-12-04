@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
 import { registerPendingSave, unregisterPendingSave } from '@/lib/save-registry'
 import { ApplyTemplateToNoteDialog } from './apply-template-to-note-dialog'
 
@@ -72,5 +73,18 @@ describe('ApplyTemplateToNoteDialog', () => {
 
     expect(order).toEqual(['flush', 'get', 'apply'])
     unregisterPendingSave('note-page:n1')
+  })
+
+  it('a failed note read shows an error toast and closes without applying', async () => {
+    get.mockRejectedValue(new Error('note read failed'))
+    const onClose = vi.fn()
+    const user = userEvent.setup()
+
+    render(<ApplyTemplateToNoteDialog noteId="n1" isOpen onClose={onClose} />)
+    await user.click(screen.getByText('Apply Template'))
+
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(toast.error).toHaveBeenCalledWith('note read failed')
+    expect(applyTemplate).not.toHaveBeenCalled()
   })
 })

@@ -173,9 +173,17 @@ pub async fn notes_upload_attachment_chunk<R: Runtime>(
     request: Request<'_>,
 ) -> Result<Option<SavedAttachment>, CommandError> {
     let meta: ChunkMeta = binary::meta(&request)?;
-    let body = binary::raw_body(&request)?.to_vec();
+    let body = binary::raw_body(&request)?;
+    let uploads = uploads(&app)?;
+    // On the borrowed body, so an unknown id or a part that does not fit is never copied.
+    if let Err(error) = uploads.check_chunk(&meta.id, meta.offset, body.len()) {
+        let error = attachment_error(&app, "notes_upload_attachment_chunk", &error);
+        log_failure("notes_upload_attachment_chunk", &error);
+        return Err(error);
+    }
+    let body = body.to_vec();
     blocking("notes_upload_attachment_chunk", move || {
-        uploads(&app)?
+        uploads
             .write_chunk(&open_vault(&app)?, &meta.id, meta.offset, &body)
             .map_err(|error| attachment_error(&app, "notes_upload_attachment_chunk", &error))
     })

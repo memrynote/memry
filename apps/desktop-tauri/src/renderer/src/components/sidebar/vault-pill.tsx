@@ -13,6 +13,7 @@ import {
 import { requestVaultPage, useVaultSwipeProgress } from '@/lib/vault-switch-state'
 import { Smile, X } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { scrollBehavior } from '@/lib/scroll-behavior'
 
 interface VaultPillProps {
   /** Switchable vaults in the user's order, including the open one. */
@@ -23,12 +24,6 @@ interface VaultPillProps {
 /** Edge fade while the row is wider than the panel; both edges, so RTL needs nothing. */
 const OVERFLOW_MASK =
   'linear-gradient(to right, transparent, black 12px, black calc(100% - 12px), transparent)'
-
-function prefersReducedMotion(): boolean {
-  return typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false
-}
 
 /**
  * Page indicator at the foot of the sidebar panel: one icon per vault in its
@@ -75,7 +70,7 @@ export function VaultPill({ vaults, activePath }: VaultPillProps) {
     button.scrollIntoView({
       block: 'nearest',
       inline: 'nearest',
-      behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+      behavior: scrollBehavior()
     })
   }, [focusPath])
 

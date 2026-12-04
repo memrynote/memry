@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { getActiveLocale } from '@/lib/active-locale'
 import { extractErrorMessage } from '@/lib/ipc-error'
 import { linkingService } from '@/services/linking-service'
 import { Loader2 } from '@/lib/icons'
@@ -14,7 +15,7 @@ interface VaultPickerStepProps {
 }
 
 const formatDate = (createdAt?: number | null): string =>
-  createdAt ? new Date(createdAt * 1000).toLocaleDateString() : ''
+  createdAt ? new Date(createdAt * 1000).toLocaleDateString(getActiveLocale()) : ''
 
 /**
  * Multi-vault linking picker (shown when the linked account has 2+ vaults).
