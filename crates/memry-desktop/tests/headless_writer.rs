@@ -512,7 +512,8 @@ fn a_journal_change_that_waits_holds_its_folder_against_the_cli() {
     let deleted = w.notes.delete_folder(&w.open, "Box/Diary");
     let moved = w
         .notes
-        .rename_folder(&w.open, "Box/Diary", "Moved", |_| panic!("announced"));
+        .rename_folder(&w.open, "Box/Diary", "Moved", |_| panic!("announced"))
+        .map(|_| ());
 
     for refused in [deleted, moved] {
         assert!(
