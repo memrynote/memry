@@ -76,6 +76,12 @@ const syncBoundaryExemptIpcFiles = new Set([
   // runtime involvement beyond the shared HTTP client.
   'apps/desktop/src/main/ipc/feedback-handlers.ts'
 ])
+// Single imports allowed past the IPC sync rule, by `file -> specifier`. The
+// account vault directory handlers have lazy-loaded it since #510; the scanner
+// only saw dynamic imports from #3517 on, and Electron is frozen until cutover.
+const allowedIpcSyncImports = new Set([
+  'apps/desktop/src/main/ipc/vault-handlers.ts -> ../sync/vault-directory'
+])
 const dataOnlySchemaSpecifiers = new Map([
   ['@memry/db-schema/schema/tag-definitions', 'data-db schema import'],
   ['@memry/db-schema/schema/note-positions', 'data-db schema import']
@@ -151,13 +157,17 @@ function resolveImport(fromFile, specifier) {
   return null
 }
 
+// `from` clauses, then side-effect `import 'x'` and dynamic `import('x')`, then
+// `require('x')`. Only the `from` statement names symbols for the symbol rules.
+const importPatterns = [
+  /\b(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/g,
+  /\bimport\s*\(?\s*['"]([^'"]+)['"]/g,
+  /\brequire\s*\(\s*['"]([^'"]+)['"]/g
+]
+
 function scanImports(source) {
-  return Array.from(
-    source.matchAll(/\b(?:import|export)\b[\s\S]*?\bfrom\s+['"]([^'"]+)['"]/g),
-    (match) => ({
-      statement: match[0],
-      specifier: match[1]
-    })
+  return importPatterns.flatMap((pattern) =>
+    Array.from(source.matchAll(pattern), (match) => ({ statement: match[0], specifier: match[1] }))
   )
 }
 
@@ -703,7 +713,12 @@ async function main() {
         continue
       }
 
-      if (!syncBoundaryExempt && resolvedPath && isInside(resolvedPath, mainSyncRoot)) {
+      if (
+        !syncBoundaryExempt &&
+        !allowedIpcSyncImports.has(`${relativeFilePath} -> ${specifier}`) &&
+        resolvedPath &&
+        isInside(resolvedPath, mainSyncRoot)
+      ) {
         blockingViolations.add(
           formatViolation(filePath, specifier, 'feature IPC import of sync module')
         )

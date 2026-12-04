@@ -14,7 +14,7 @@ use super::service::{TaskEvent, TaskWritten, TasksService, invalid, refused};
 use super::write_contract::{
     BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 
 /// `Task not found`, the refusal of a write on a task no vault holds.
@@ -72,13 +72,24 @@ impl TasksService {
         })
     }
 
-    /// `tasks:delete`: the task and its subtasks, deepest first. A task no vault holds still
-    /// succeeds and is announced, as Electron's `deleteTask` does.
-    pub fn delete(&self, id: &str) -> Result<TaskWritten<TaskAck>, StorageError> {
-        let write = self.store.delete(id.to_owned())?;
+    /// `tasks:delete`: the task and its subtasks deleted deepest first, or its direct subtasks
+    /// promoted (`taskUpdated` each, before the delete's events), in one transaction. A task no
+    /// vault holds still succeeds and is announced, as Electron's `deleteTask` does.
+    pub fn delete(
+        &self,
+        id: &str,
+        subtasks: TaskSubtasks,
+    ) -> Result<TaskWritten<TaskAck>, StorageError> {
+        let write = self.store.delete(id.to_owned(), subtasks.into())?;
+        let mut events: Vec<TaskEvent> = write
+            .changed_ids()
+            .into_iter()
+            .map(TaskEvent::Updated)
+            .collect();
+        events.extend(deleted(&write, &[id.to_owned()]));
         Ok(TaskWritten {
             mutation: TaskAck::ok(),
-            events: deleted(&write, &[id.to_owned()]),
+            events,
         })
     }
 

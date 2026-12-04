@@ -178,16 +178,22 @@ export function useProjectHub(projectId: string | undefined): ProjectHubData {
         if (cancelled) return
         log.error('Failed to load project contents', extractErrorMessage(error))
         trackRendererError('project_hub_load', error)
-        // `isLoading` is derived from "no payload for this project", so leaving
-        // the slot empty would pin the hub on its skeleton for good. An empty
-        // payload renders the page instead, and refresh() can still retry.
-        setLoaded({
-          projectId,
-          contents: EMPTY_CONTENTS,
-          homeNoteId: null,
-          createdAt: null,
-          modifiedAt: null
-        })
+        // A failed refresh keeps this project's last good payload: blanking it
+        // hid every note and offered "create overview note" over the real one.
+        // A failed first load gets an empty payload, because `isLoading` is
+        // derived from "no payload for this project" and would otherwise pin
+        // the hub on its skeleton for good; refresh() can still retry.
+        setLoaded((current) =>
+          current?.projectId === projectId
+            ? current
+            : {
+                projectId,
+                contents: EMPTY_CONTENTS,
+                homeNoteId: null,
+                createdAt: null,
+                modifiedAt: null
+              }
+        )
       }
     })()
 

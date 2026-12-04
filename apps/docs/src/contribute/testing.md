@@ -37,7 +37,7 @@ CI runs the suite with `cargo nextest run` over `memry-core`, `memry-desktop`, `
 - `node scripts/check-test-timing.mjs` rejects a test that asserts an elapsed time is below a bound. Drive time through the code's own clock.
 - `node scripts/check-quarantine.mjs` checks the merge-queue quarantine list. In the merge queue, the quarantined tests are filtered out of the run.
 
-`rust-ci.yml` also runs the live keychain tests (`--features live-os-secrets`), release-mode budget tests such as `editor_perf`, and clippy with the `e2e`, `semantic` and `markdown` features. The Keychain seam section of [Desktop app (Tauri)](/contribute/desktop-tauri#keychain-seam) explains why the macOS live rows run only in CI.
+`rust-ci.yml` also runs the live keychain tests (`--features live-os-secrets`), release-mode budget tests such as `editor_perf`, and clippy with the `e2e`, `semantic` and `markdown` features. The Keychain seam section of [Desktop app](/contribute/desktop-tauri#keychain-seam) explains why the macOS live rows run only in CI.
 
 ## Tauri app
 
@@ -157,7 +157,7 @@ The command is `cargo xtask seed bench` in `crates/`. Content comes from a seede
 
 ### Launch, memory and query benchmarks
 
-`pnpm bench:launch` (`scripts/launch-bench.mjs`) measures launch time. The Logs section of [Desktop app (Tauri)](/contribute/desktop-tauri#logs) describes what it reads and the profile it runs on.
+`pnpm bench:launch` (`scripts/launch-bench.mjs`) measures launch time. The Logs section of [Desktop app](/contribute/desktop-tauri#logs) describes what it reads and the profile it runs on.
 
 `pnpm bench:memory` (`cargo xtask measure-memory`) measures the idle memory of a Tauri build and its web view processes. Each run starts the app on a fresh profile in the temp folder (`MEMRY_APP_DATA_DIR`, `MEMRY_TEST_LOG_DIR`, and `MEMRY_DEVICE=memory-bench`, so the user's profile, log and keychain accounts stay untouched). It waits for the `launch mark vault_open_ready` line in `main.log`, idles, then sums the processes the app owns: its process tree, plus on macOS the WebKit XPC services the system holds it responsible for. The metric is the one each OS charges: `ri_phys_footprint` on macOS, `PrivateUsage` on Windows, `Pss` on Linux. Each run has its own temp profile with telemetry off (`telemetry.json`), removed when the run ends, Ctrl-C included. Only a benchmark vault from `pnpm seed1k` is accepted, and Electron builds are refused. A run fails rather than undercount: when a process cannot be read or no web view process is found. On macOS 13 WKWebView has no per-instance store, so a run there shares web storage (localStorage) with an installed app of the same bundle id.
 
@@ -384,6 +384,8 @@ pnpm ipc:generate    # both apps: regenerate
 
 For the Electron app, `ipc:generate` rewrites the RPC bindings and the typed invoke map from `packages/contracts`. For the Tauri app, it rewrites `apps/desktop-tauri/src/generated/bindings.ts` from the Rust commands, the menu table and the OCR language data. `pnpm --filter <app> ipc:check` checks one app.
 
+The pre-commit hook runs only the parts a staged change can make stale (`scripts/check-staged-ipc.mjs`). The Tauri bindings check builds all of `memry-tauri`, so it runs only for a staged registry file, generated output, or Rust file under `crates/memry-desktop/src` or `apps/desktop-tauri/src-tauri/src` that mentions `specta`. A `packages/contracts` change runs the Electron check and the Tauri table check (`ipc:check:tables`) without cargo. CI runs the whole `ipc:check` in every typecheck.
+
 Run it when you:
 
 - touch a Zod schema in `packages/contracts`,
@@ -430,7 +432,7 @@ pnpm i18n:check
 pnpm test:i18n-tools
 ```
 
-`pnpm i18n:check` runs `apps/desktop/scripts/i18n/check.mjs --max-todo 0`. It scans desktop source for untranslated UI text, verifies that every referenced key exists in the English bundles, and keeps non-English locale files aligned with English resources. Run the tool tests when changing `apps/desktop/scripts/i18n/*`, so scanner allowlists, JSON output, TODO limits and locale-completeness behavior stay covered. The strings of the Tauri process have their own vectors, described in the Native strings section of [Desktop app (Tauri)](/contribute/desktop-tauri#native-strings).
+`pnpm i18n:check` runs `apps/desktop/scripts/i18n/check.mjs --max-todo 0`. It scans desktop source for untranslated UI text, verifies that every referenced key exists in the English bundles, and keeps non-English locale files aligned with English resources. Run the tool tests when changing `apps/desktop/scripts/i18n/*`, so scanner allowlists, JSON output, TODO limits and locale-completeness behavior stay covered. The strings of the Tauri process have their own vectors, described in the Native strings section of [Desktop app](/contribute/desktop-tauri#native-strings).
 
 Alongside it, the `i18n/no-toast-string-literal` oxlint rule guards toast copy in the renderer. It judges the static text of the first argument, so interpolation is no exemption: a hard-coded English template such as ``toast.error(`Could not open ${name}`)`` is reported exactly like `toast.error('Could not open file')`. Pass the values as placeholders instead:
 

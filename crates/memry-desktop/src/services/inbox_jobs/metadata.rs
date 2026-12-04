@@ -115,6 +115,7 @@ fn store(ctx: &Ctx<'_>, job: &InboxJob, url: &str, metadata: UrlMetadata) -> Res
                 thumbnail_path: thumbnail_path.clone(),
                 ..ItemChanges::default()
             },
+            calendar: true,
         },
     );
     ctx.notify(InboxJobNotice::MetadataComplete {
@@ -185,6 +186,7 @@ fn failed(ctx: &Ctx<'_>, job: &InboxJob, url: &str, error: &str) {
                     processing_error: Some(error.to_owned()),
                     ..ItemChanges::default()
                 },
+                calendar: true,
             },
         ),
         Err(store) => {

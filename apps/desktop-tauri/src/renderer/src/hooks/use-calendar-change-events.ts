@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { onCalendarChanged } from '@/services/calendar-service'
 import { onSettingsChanged } from '@/services/settings-service'
+import { onSyncedRecords } from '@/services/sync-service'
 import { calendarRangeKeys } from './use-calendar-range'
 
 /**
@@ -30,6 +31,15 @@ export function useCalendarChangeEvents(): void {
 
     const unsubscribeCalendar = onCalendarChanged(invalidate)
 
+    // Electron's item handlers sent `calendar:changed` for every applied calendar record;
+    // main here sends only the pulled page. A page sent before the listener went live
+    // names nobody, so the ranges are read again once it is.
+    const unsubscribeSynced = onSyncedRecords(
+      ['calendar_event', 'calendar_source', 'calendar_binding', 'calendar_external_event'],
+      invalidate,
+      invalidate
+    )
+
     // Calendar settings (e.g. "show notes on calendar") change what the projection
     // returns for a range, so they invalidate the same keys.
     const unsubscribeSettings = onSettingsChanged((event) => {
@@ -38,6 +48,7 @@ export function useCalendarChangeEvents(): void {
 
     return () => {
       unsubscribeCalendar()
+      unsubscribeSynced()
       unsubscribeSettings()
     }
   }, [queryClient])
