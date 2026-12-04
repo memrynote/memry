@@ -189,13 +189,3 @@ struct NoteCoverToneSample: Equatable, Sendable {
         }
     }
 }
-
-/// The page's cover band as NoteCoverSection measures it, in global points.
-struct NoteCoverBandFrame: Equatable {
-    let size: CGSize
-    let maxY: CGFloat
-    /// The top safe-area inset of the band's window.
-    let statusBarHeight: CGFloat
-
-    var underStatusBar: Bool { maxY > statusBarHeight }
-}
