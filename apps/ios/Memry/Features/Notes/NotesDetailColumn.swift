@@ -103,7 +103,9 @@ struct NotesDetailColumn: View {
             }
             .navigationDestination(for: NoteRoute.self) { reader($0, in: slot) }
         }
-        .notesPaneFocusAccent(focused, cover: cover(of: slot))
+        // The accent shows only with the split, where the pane draws its
+        // current note.
+        .notesPaneFocusAccent(focused, cover: cover(of: slot), note: router.pane(slot)?.current?.id)
         .gesture(TouchDown { _ in router.activate(slot) })
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(focused ? .isSelected : [])
@@ -190,7 +192,9 @@ private struct NotesPanePicker: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Tokens.Canvas.background.color)
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotesPaneCopy.pickerPrompt)
+        .searchable(
+            text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: NotesPaneCopy.pickerPrompt
+        )
         .navigationTitle(NotesPaneCopy.pickerTitle)
         .navigationBarTitleDisplayMode(.inline)
     }

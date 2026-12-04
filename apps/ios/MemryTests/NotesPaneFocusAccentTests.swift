@@ -7,231 +7,299 @@ import UIKit
 
 // #6682. In the iPad split view the focused pane's 2pt accent runs along the
 // bottom edge of its cover band instead of across the photo, and stays along
-// the pane's top for a note with no cover. The panes are the production band
-// (`NoteCoverBand`) and the production accent (`notesPaneFocusAccent`) in two
-// hosted scroll views at an iPad Pro 13" window; the accent's place is read
-// from the rendered pixels, not from the offset it was given.
+// the pane's top for a note with no cover. The stage is the production
+// `NotesDetailColumn` over a scratch vault, so every page is the production
+// `NoteReadView` and its `NoteCoverSection`. The band's edge is worked out
+// from the page's own scroll view, never from what the band reported, and
+// the accent's place is read from the rendered pixels.
 
 extension KeyWindowSuites {
     @MainActor
-    @Suite("Split focus accent over a cover")
+    @Suite("Split focus accent over a cover", .serialized)
     struct NotesPaneFocusAccentTests {
-        private static let window = CGSize(width: 1376, height: 1032)
-        private static let paneWidth = window.width / 2
-        private static let navigationBar: CGFloat = 70
-        private static let accent = Tokens.Tint.base.color
-
-        nonisolated private static let placements = NotesPaneSlot.allCases.flatMap { slot in
-            AccentCoverKind.allCases.flatMap { kind in
-                [false, true].map { Placement(slot: slot, kind: kind, dark: $0) }
-            }
-        }
-
         // MARK: placement
 
-        struct Placement: Sendable {
-            let slot: NotesPaneSlot
-            let kind: AccentCoverKind
-            let dark: Bool
-        }
-
-        @Test(.timeLimit(.minutes(2)), arguments: placements)
-        func the_accent_runs_along_the_bands_bottom_edge(_ placement: Placement) async throws {
-            let (slot, kind, dark) = (placement.slot, placement.kind, placement.dark)
-            let stage = try await Stage(covers: [.main: kind, .side: kind], focus: slot, dark: dark)
+        @Test(.timeLimit(.minutes(1)), arguments: NotesPaneSlot.allCases, [false, true])
+        func the_accent_runs_along_the_bands_bottom_edge(slot: NotesPaneSlot, dark: Bool) async throws {
+            let stage = try await AccentStage(dark: dark)
             defer { stage.close() }
-            let name = "\(slot.rawValue)-\(kind.rawValue)-\(dark ? "dark" : "light")"
+            try await stage.split(main: stage.covered, side: stage.other, focus: slot)
+            let name = "\(slot.rawValue)-\(dark ? "dark" : "light")"
             Attachment.record(try #require(stage.screenshot().pngData()), named: "focus-accent-\(name).png")
 
-            let bottom = try #require(stage.bands[slot]).bottom
-            try stage.expectAccent(in: slot, startsAt: bottom)
-            #expect(bottom > Self.navigationBar, "the band does not reach under the navigation bar")
+            let bottom = try stage.bandBottom(in: slot)
+            #expect(bottom > (try stage.headerButtonsBottom(in: slot)), "the band does not reach under the header")
+            try await stage.expectAccent(in: slot, at: bottom)
             let other: NotesPaneSlot = slot == .main ? .side : .main
             #expect(try stage.accentRows(in: other).isEmpty, "the unfocused pane drew an accent")
         }
 
         @Test(.timeLimit(.minutes(1)), arguments: NotesPaneSlot.allCases, [false, true])
         func a_pane_without_a_cover_keeps_the_accent_at_its_top(slot: NotesPaneSlot, dark: Bool) async throws {
-            let stage = try await Stage(covers: [.main: nil, .side: nil], focus: slot, dark: dark)
+            let stage = try await AccentStage(dark: dark)
             defer { stage.close() }
+            try await stage.split(main: stage.plain, side: stage.plainToo, focus: slot)
             Attachment.record(
                 try #require(stage.screenshot().pngData()),
                 named: "focus-accent-none-\(slot.rawValue)-\(dark ? "dark" : "light").png"
             )
-            try stage.expectAccent(in: slot, startsAt: 0)
+            try await stage.expectAccent(in: slot, at: 0)
         }
 
         @Test(.timeLimit(.minutes(1)))
         func a_focused_pane_beside_a_pane_with_a_cover_follows_only_its_own_note() async throws {
-            let stage = try await Stage(covers: [.main: nil, .side: .wash], focus: .main, dark: false)
+            let stage = try await AccentStage(dark: false)
             defer { stage.close() }
-            try stage.expectAccent(in: .main, startsAt: 0)
+            try await stage.split(main: stage.plain, side: stage.covered, focus: .main)
+            try await stage.expectAccent(in: .main, at: 0)
             #expect(try stage.accentRows(in: .side).isEmpty)
+        }
+
+        // MARK: the note changing under the accent
+
+        @Test(.timeLimit(.minutes(1)))
+        func the_accent_leaves_a_removed_cover_and_returns_to_an_added_one() async throws {
+            let stage = try await AccentStage(dark: false)
+            defer { stage.close() }
+            try await stage.split(main: stage.covered, side: stage.other, focus: .main)
+            try await stage.expectAccent(in: .main, at: try stage.bandBottom(in: .main))
+
+            try await stage.setCover(of: stage.covered, to: nil)
+            try await stage.expectAccent(in: .main, at: 0)
+
+            try await stage.setCover(of: stage.covered, to: AccentStage.wash)
+            try await stage.expectAccent(in: .main, at: try stage.bandBottom(in: .main))
+        }
+
+        @Test(.timeLimit(.minutes(1)))
+        func a_note_swapped_into_the_pane_brings_its_own_edge() async throws {
+            let stage = try await AccentStage(dark: false)
+            defer { stage.close() }
+            try await stage.split(main: stage.covered, side: stage.other, focus: .main)
+
+            stage.router.open(NoteRoute(id: stage.plain), in: .main)
+            try await stage.expectAccent(in: .main, at: 0)
+
+            stage.router.open(NoteRoute(id: stage.pushed), in: .main)
+            try await stage.expectAccent(in: .main, at: try stage.bandBottom(in: .main))
+        }
+
+        /// REVIEW-6817 #3: the popped note's band keeps its place and reports
+        /// nothing new, while the page leaving it lifts its own edge.
+        @Test(.timeLimit(.minutes(1)))
+        func a_push_then_a_pop_then_the_split_opening_finds_the_notes_edge() async throws {
+            let stage = try await AccentStage(dark: false)
+            defer { stage.close() }
+            stage.router.splitFits = false
+            stage.router.select(NoteRoute(id: stage.covered))
+            stage.router.openToTheSide(NoteRoute(id: stage.other))
+            stage.router.activate(.main)
+            try await stage.waitForPage(in: .main)
+
+            stage.router.follow(NoteRoute(id: stage.pushed), in: .main)
+            try await stage.settle()
+            stage.router.setTrail([], in: .main)
+            try await stage.settle()
+            stage.router.splitFits = true
+            try await stage.waitForPage(in: .main)
+
+            try await stage.expectAccent(in: .main, at: try stage.bandBottom(in: .main))
         }
 
         // MARK: scrolling
 
         @Test(.timeLimit(.minutes(1)), arguments: NotesPaneSlot.allCases)
-        func the_accent_rides_the_band_while_it_scrolls_and_stays_at_the_top_after(slot: NotesPaneSlot) async throws {
-            let stage = try await Stage(covers: [.main: .wash, .side: .wash], focus: slot, dark: false)
+        func the_accent_rides_the_band_and_stops_at_the_header(slot: NotesPaneSlot) async throws {
+            let stage = try await AccentStage(dark: false)
             defer { stage.close() }
-            let rest = try #require(stage.bands[slot]).bottom
+            try await stage.split(main: stage.covered, side: stage.other, focus: slot)
+            let rest = try stage.bandBottom(in: slot)
+            let header = try stage.headerBottom(in: slot)
 
-            await stage.scroll(slot, to: 40)
-            let partway = try #require(stage.bands[slot]).bottom
+            try stage.scroll(slot, by: 40)
+            let partway = try stage.bandBottom(in: slot)
             #expect(abs(partway - (rest - 40)) <= 1, "the band did not scroll")
-            try stage.expectAccent(in: slot, startsAt: partway)
+            try await stage.expectAccent(in: slot, at: partway)
 
-            await stage.scroll(slot, to: 600)
-            #expect(try #require(stage.bands[slot]).bottom < 0)
-            try stage.expectAccent(in: slot, startsAt: 0)
+            try stage.scroll(slot, by: 600)
+            #expect(try stage.bandBottom(in: slot) < header)
+            Attachment.record(
+                try #require(stage.screenshot().pngData()), named: "focus-accent-scrolled-\(slot.rawValue).png"
+            )
+            try await stage.expectAccent(in: slot, at: header)
+            #expect(header >= (try stage.headerButtonsBottom(in: slot)), "the accent crosses the header's buttons")
 
-            await stage.scroll(slot, to: 0)
-            try stage.expectAccent(in: slot, startsAt: rest)
+            try stage.scroll(slot, by: 0)
+            try await stage.expectAccent(in: slot, at: rest)
         }
 
         // MARK: the pure placement
 
-        @Test func the_offset_is_the_bands_bottom_held_inside_the_pane() {
-            #expect(NotesPaneFocusAccent.offset(bandBottom: nil, paneTop: 20) == 0)
-            #expect(NotesPaneFocusAccent.offset(bandBottom: 220, paneTop: 20) == 200)
-            #expect(NotesPaneFocusAccent.offset(bandBottom: 10, paneTop: 20) == 0)
+        @Test func the_offset_is_the_bands_bottom_held_below_the_header() {
+            #expect(NotesPaneFocusAccent.offset(edge: nil, paneTop: 20) == 0)
+            #expect(NotesPaneFocusAccent.offset(edge: .init(bottom: 220, header: 70), paneTop: 20) == 200)
+            #expect(NotesPaneFocusAccent.offset(edge: .init(bottom: 60, header: 70), paneTop: 20) == 70)
         }
 
-        @Test func a_leaving_note_does_not_clear_the_edge_of_the_note_arriving() {
-            let pane = NotesPaneCover()
-            pane.place(120, for: "a")
-            pane.place(150, for: "b")
-            pane.lift(for: "a")
-            #expect(pane.bottom == 150)
-            pane.lift(for: "b")
-            #expect(pane.bottom == nil)
+        /// REVIEW-6817 #3, in each order SwiftUI may tell the pane: the note
+        /// the pane shows keeps its edge whatever the other page reports.
+        @Test func a_page_leaving_or_hidden_never_moves_the_shown_notes_edge() {
+            let shown = NotesPaneCover.Edge(bottom: 188, header: 76)
+            // Popped: the pushed page lifts after the note reappears.
+            let popped = NotesPaneCover()
+            popped.place(198, header: 76, for: "pushed")
+            popped.place(188, header: 76, for: "note")
+            popped.lift(for: "pushed")
+            #expect(popped.edges["note"] == shown)
+            // A leaving page reports once more after the note did.
+            let late = NotesPaneCover()
+            late.place(188, header: 76, for: "note")
+            late.place(242, header: 76, for: "leaving")
+            #expect(late.edges["note"] == shown)
+            late.lift(for: "note")
+            #expect(late.edges["note"] == nil)
         }
     }
 }
 
-// MARK: - The hosted split
-
-enum AccentCoverKind: String, CaseIterable, Sendable { case image, wash }
+// MARK: - The hosted column
 
 @MainActor
-@Observable
-private final class Scroll {
-    var offsets: [NotesPaneSlot: CGFloat] = [:]
-}
+private final class AccentStage {
+    static let wash = "wash:plum"
+    private static let size = CGSize(width: 1376, height: 1032)
 
-@MainActor
-private final class BandBox {
-    var bottom: CGFloat = 0
-}
+    let router: NotesSplitRouter
+    /// Notes with a cover.
+    let covered: String
+    let other: String
+    let pushed: String
+    /// Notes without one.
+    let plain: String
+    let plainToo: String
 
-private struct PaneStand: View {
-    let slot: NotesPaneSlot
-    let kind: AccentCoverKind?
-    let focused: Bool
-    let pane: NotesPaneCover
-    let band: BandBox
-    let scroll: Scroll
-    @State private var position = ScrollPosition()
-
-    private static let topBleed = Tokens.Space.screenBlock + 70
-
-    var body: some View {
-        let noteId = "note-\(slot.rawValue)"
-        let json = kind == .wash ? #"{"ref":"wash:plum"}"# : #"{"ref":"attachments/\#(noteId)/cover.png"}"#
-        let picture = cached(id: "att-\(noteId)", localPath: "owner-6682-cover.png")
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                if let kind {
-                    NoteCoverBand(
-                        cover: NoteCoverValue.of(json)!,
-                        noteId: noteId,
-                        reader: ScriptedAttachments(blocks: [], bindings: ["cover.png": .bound(attachment: picture)]),
-                        filler: nil,
-                        reachability: nil,
-                        topBleed: Self.topBleed
-                    )
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { band.bottom = $0 }
-                    .reportsPaneCoverBottom(noteId: noteId)
-                    .padding(.horizontal, -Tokens.Space.screenInline)
-                    .padding(.top, -Self.topBleed)
-                    .padding(.bottom, Tokens.Space.section)
-                }
-                Text("A note's title").font(.largeTitle)
-                Color.clear.frame(height: 2000)
-            }
-            .padding(.horizontal, Tokens.Space.screenInline)
-            .padding(.top, Tokens.Space.screenBlock)
-        }
-        .scrollPosition($position)
-        .onChange(of: scroll.offsets[slot]) { _, offset in
-            if let offset { position.scrollTo(y: offset) }
-        }
-        .background(Tokens.Canvas.background.color)
-        .environment(\.notesPaneCover, pane)
-        .notesPaneFocusAccent(focused, cover: pane)
-    }
-}
-
-@MainActor
-private final class Stage {
-    let window: UIWindow
-    let scroll: Scroll
-    let bands: [NotesPaneSlot: BandBox]
+    private let vault: TasksTestVault
+    private let writer: CoreNoteMetadataWriter
+    private let window: UIWindow
     private let scale: CGFloat
 
-    init(covers: [NotesPaneSlot: AccentCoverKind?], focus: NotesPaneSlot, dark: Bool) async throws {
-        let size = CGSize(width: 1376, height: 1032)
-        // The image cover's picture, on disk where the band reads attachments.
-        let file = AttachmentPaths.url(for: "owner-6682-cover.png")
-        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Self.picture().write(to: file)
+    init(dark: Bool) async throws {
+        vault = try TasksTestVault()
+        let notes = try vault.vault.notesWriter(store: TaskTestKeychain())
+        writer = CoreNoteMetadataWriter(vault: vault.vault, store: TaskTestKeychain(), executor: .shared)
+        covered = try notes.create(title: "Covered", folderPath: nil)
+        other = try notes.create(title: "Beside", folderPath: nil)
+        pushed = try notes.create(title: "Followed", folderPath: nil)
+        plain = try notes.create(title: "Plain", folderPath: nil)
+        plainToo = try notes.create(title: "Plain too", folderPath: nil)
+        for id in [covered, other, pushed] {
+            try await writer.setCover(id: id, url: Self.wash, offsetY: 0.5)
+        }
 
-        var panes: [NotesPaneSlot: NotesPaneCover] = [:]
-        var boxes: [NotesPaneSlot: BandBox] = [:]
-        for slot in NotesPaneSlot.allCases {
-            panes[slot] = NotesPaneCover()
-            boxes[slot] = BandBox()
-        }
-        bands = boxes
-        let scroll = Scroll()
-        self.scroll = scroll
-        let split = HStack(spacing: 0) {
-            ForEach(NotesPaneSlot.allCases, id: \.self) { slot in
-                PaneStand(
-                    slot: slot, kind: covers[slot].flatMap { $0 }, focused: slot == focus,
-                    pane: panes[slot]!, band: boxes[slot]!, scroll: scroll
-                )
-                .frame(width: size.width / 2)
-            }
-        }
+        router = NotesSplitRouter()
+        router.splitFits = true
+        let browse = VaultBrowseViewModel(reader: CoreNotesReader(vault: vault.vault, executor: .shared))
         let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         window = UIWindow(windowScene: scene)
-        window.frame = CGRect(origin: .zero, size: size)
+        window.frame = CGRect(origin: .zero, size: Self.size)
         window.overrideUserInterfaceStyle = dark ? .dark : .light
-        let host = UIHostingController(rootView: split)
+        let host = UIHostingController(rootView: NotesDetailColumn(model: browse, router: router))
         host.safeAreaRegions = []
         window.rootViewController = host
         window.makeKeyAndVisible()
         scale = window.traitCollection.displayScale
-
-        for _ in 0 ..< 100 {
-            let ready = NotesPaneSlot.allCases.allSatisfy { slot in
-                covers[slot].flatMap { $0 } == nil || panes[slot]?.bottom != nil
-            }
-            if ready { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        // The picture loads in a task after the band appears.
-        try await Task.sleep(for: .milliseconds(600))
     }
 
     func close() { window.isHidden = true }
 
-    func scroll(_ slot: NotesPaneSlot, to offset: CGFloat) async {
-        scroll.offsets[slot] = offset
-        try? await Task.sleep(for: .milliseconds(500))
+    func split(main: String, side: String, focus: NotesPaneSlot) async throws {
+        router.select(NoteRoute(id: main))
+        router.openToTheSide(NoteRoute(id: side))
+        router.activate(focus)
+        try await waitForPage(in: .main)
+        try await waitForPage(in: .side)
     }
+
+    /// Writes the note's cover as another pane would, and has the page read
+    /// it again the way a second pane's save does.
+    func setCover(of note: String, to ref: String?) async throws {
+        try await writer.setCover(id: note, url: ref, offsetY: 0.5)
+        NotificationCenter.default.post(name: NoteReadViewModel.titleSaved, object: note)
+        try await settle()
+    }
+
+    func settle() async throws { try await Task.sleep(for: .milliseconds(400)) }
+
+    func waitForPage(in slot: NotesPaneSlot) async throws {
+        for _ in 0 ..< 100 {
+            if anyPage(in: slot) != nil { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await settle()
+    }
+
+    // MARK: geometry, from UIKit
+
+    private func paneRange(_ slot: NotesPaneSlot) -> ClosedRange<CGFloat> {
+        let half = window.bounds.width / 2
+        return slot == .main ? 0 ... half : half ... window.bounds.width
+    }
+
+    private func views<T: UIView>(_: T.Type) -> [T] {
+        func walk(_ view: UIView) -> [T] {
+            ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap(walk)
+        }
+        return walk(window)
+    }
+
+    private func inPane(_ view: UIView, _ slot: NotesPaneSlot) -> Bool {
+        paneRange(slot).contains(view.convert(view.bounds, to: window).midX)
+    }
+
+    /// The note page's scroll view in the pane: the tallest content that is
+    /// not a text view.
+    private func anyPage(in slot: NotesPaneSlot) -> UIScrollView? {
+        views(UIScrollView.self)
+            .filter { !($0 is UITextView) && inPane($0, slot) && $0.bounds.width > 200 }
+            .max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    private func page(in slot: NotesPaneSlot) throws -> UIScrollView {
+        try #require(anyPage(in: slot), "no page in \(slot.rawValue)")
+    }
+
+    /// Where the page lays the band's bottom edge: its slot is half the cover
+    /// token, under the page's top padding.
+    func bandBottom(in slot: NotesPaneSlot) throws -> CGFloat {
+        let edge = CGPoint(x: 0, y: Tokens.Space.screenBlock + Tokens.Size.coverHeight / 2)
+        return try page(in: slot).convert(edge, to: window).y
+    }
+
+    /// The page's safe-area top: where the pane's header ends.
+    func headerBottom(in slot: NotesPaneSlot) throws -> CGFloat {
+        let scroll = try page(in: slot)
+        return scroll.convert(scroll.bounds, to: window).minY + scroll.adjustedContentInset.top
+    }
+
+    /// The lowest edge of the header's buttons (the page menu; Back once a
+    /// note is followed): iOS 26 floats them over the page with no bar.
+    func headerButtonsBottom(in slot: NotesPaneSlot) throws -> CGFloat {
+        let edges = views(UIButton.self)
+            .filter { inPane($0, slot) && !$0.isHidden }
+            .map { $0.convert($0.bounds, to: window) }
+            .filter { $0.minY < 150 }
+            .map(\.maxY)
+        return try #require(edges.max(), "no header buttons in \(slot.rawValue)")
+    }
+
+    /// Scrolls the page to `offset` below its resting place.
+    func scroll(_ slot: NotesPaneSlot, by offset: CGFloat) throws {
+        let scroll = try page(in: slot)
+        scroll.setContentOffset(CGPoint(x: 0, y: offset - scroll.adjustedContentInset.top), animated: false)
+        scroll.layoutIfNeeded()
+    }
+
+    // MARK: pixels
 
     func screenshot() -> UIImage {
         UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
@@ -245,10 +313,10 @@ private final class Stage {
         let image = try #require(screenshot().cgImage)
         let width = image.width, height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(CGContext(
             data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         ))
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
 
@@ -256,42 +324,31 @@ private final class Stage {
         UIColor(Tokens.Tint.base.color).resolvedColor(with: window.traitCollection)
             .getRed(&red, green: &green, blue: &blue, alpha: nil)
         let want = [red, green, blue].map { Int(($0 * 255).rounded()) }
-        let paneMiddle = slot == .main ? window.bounds.width / 4 : window.bounds.width * 3 / 4
-        let column = Int(paneMiddle * scale)
+        let range = paneRange(slot)
+        let column = Int((range.lowerBound + range.upperBound) / 2 * scale)
         return (0 ..< height).filter { row in
             let index = (row * width + column) * 4
             return (0 ..< 3).allSatisfy { abs(Int(pixels[index + $0]) - want[$0]) <= 2 }
         }.map { CGFloat($0) / scale }
     }
 
-    /// The accent is `thickness` tall and its top is at `top`, or at the
-    /// pane's top where the band is not on screen.
+    /// The accent is `thickness` tall and its top is at `top`. Waits for the
+    /// column to draw it there, then checks the last frame.
     func expectAccent(
-        in slot: NotesPaneSlot, startsAt top: CGFloat, sourceLocation: SourceLocation = #_sourceLocation
-    ) throws {
-        let rows = try accentRows(in: slot)
+        in slot: NotesPaneSlot, at top: CGFloat, sourceLocation: SourceLocation = #_sourceLocation
+    ) async throws {
+        var rows: [CGFloat] = []
+        for _ in 0 ..< 30 {
+            rows = try accentRows(in: slot)
+            if let first = rows.first, abs(first - top) <= 1 / scale { break }
+            try await Task.sleep(for: .milliseconds(100))
+        }
         let first = try #require(rows.first, "no accent in the \(slot.rawValue) pane", sourceLocation: sourceLocation)
-        #expect(
-            abs(first - max(top, 0)) <= 1 / scale,
-            "accent at \(first), wanted \(max(top, 0))",
-            sourceLocation: sourceLocation
-        )
+        #expect(abs(first - top) <= 1 / scale, "accent at \(first), wanted \(top)", sourceLocation: sourceLocation)
         #expect(
             abs(CGFloat(rows.count) / scale - NotesPaneFocusAccent.thickness) <= 1 / scale,
             "accent is \(CGFloat(rows.count) / scale)pt tall",
             sourceLocation: sourceLocation
         )
-    }
-
-    /// A grey photograph with no hue near the accent.
-    private static func picture() throws -> Data {
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 800)).image { context in
-            let colors = [UIColor.darkGray.cgColor, UIColor.lightGray.cgColor]
-            let gradient = CGGradient(colorsSpace: nil, colors: colors as CFArray, locations: nil)!
-            context.cgContext.drawLinearGradient(
-                gradient, start: .zero, end: CGPoint(x: 1200, y: 800), options: []
-            )
-        }
-        return try #require(image.pngData())
     }
 }

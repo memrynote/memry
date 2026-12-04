@@ -41,6 +41,9 @@ struct NoteCoverSection: View {
     /// How far the band reaches above its slot: the host's top padding plus
     /// the navigation bar, so the cover runs under the back and menu buttons.
     var topBleed: CGFloat = 0
+    /// The pane header's height over the page: its safe-area top, which a
+    /// split pane's focus accent stays below (#6682).
+    var header: CGFloat = 0
     /// The picker, raised from the page menu's "Change cover".
     @Binding var picking: Bool
     /// The reposition sheet, raised from the page menu.
@@ -58,7 +61,7 @@ struct NoteCoverSection: View {
                 reachability: reachability,
                 topBleed: topBleed
             )
-            .reportsPaneCoverBottom(noteId: noteId)
+            .reportsPaneCoverBottom(noteId: noteId, header: header)
             .overlay(alignment: .bottomLeading) { credit(for: cover) }
             .padding(.horizontal, -bleed)
             .padding(.top, -topBleed)
@@ -162,7 +165,7 @@ struct NoteCoverBand: View {
             case (.image, .remote(let url)):
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: .fill)
+                        image.resizable().scaledToFill()
                     } else {
                         seedWash
                     }

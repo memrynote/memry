@@ -258,6 +258,7 @@ struct NoteReadView: View {
                     reload: { await model.reload() },
                     bleed: Tokens.Space.screenInline,
                     topBleed: Tokens.Space.screenBlock + topInset,
+                    header: topInset,
                     picking: $choosingCover,
                     repositioning: $repositioningCover
                 )
@@ -331,7 +332,9 @@ struct NoteReadView: View {
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topInset = $0 }
         // A cover runs under the navigation bar; the edge blur would smear it.
         .scrollEdgeEffectHidden(model.hasCover, for: .top)
-        .modifier(NoteFindScroll(target: .note(model.route.id), blocks: model.blocks, blocksRead: model.blocksRead, finding: $finding))
+        .modifier(NoteFindScroll(
+            target: .note(model.route.id), blocks: model.blocks, blocksRead: model.blocksRead, finding: $finding
+        ))
         // The keyboard accessory is floating glass: paint the page colour under
         // it and drop the bottom edge blur, or the strip behind the toolbar reads
         // as a black band with a shadow over it.
@@ -348,7 +351,8 @@ struct NoteReadView: View {
         // regular width the tab bar sits at the top and holds the button that
         // brings a hidden page sidebar back, so it stays.
         .toolbar(
-            LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass) == .compact ? .hidden : .automatic,
+            LayoutWidth(horizontal: horizontalSizeClass, vertical: verticalSizeClass) == .compact
+                ? .hidden : .automatic,
             for: .tabBar
         )
         .modifier(
