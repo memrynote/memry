@@ -132,6 +132,13 @@ describe('maskHtmlComments (AF-015)', () => {
     }
   })
 
+  it('keeps a link-card line that an unclosed comment above swallows', () => {
+    const markdown = '<!-- align:center -*->\n<!-- link-card:{"preview":true} -->\n[[Dune]]'
+    const unmasked = decodeHtmlCommentTokens(maskHtmlComments(markdown))
+    expect(unmasked).not.toContain('MEMRYLINKCARD')
+    expect(unmasked).toBe(markdown)
+  })
+
   it('masks a comment that only looks like a marker when it is not on its own line', () => {
     expect(masked('Text <!-- align:center -->')).not.toContain('<!--')
   })

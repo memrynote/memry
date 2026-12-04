@@ -9,6 +9,7 @@
 
 import type { NoteWithProperties, SummaryConfig } from '@memry/contracts/folder-view-api'
 import { evaluateFormula } from './expression-evaluator'
+import { parseFilterDay } from './filter-date-compare'
 import { createLogger } from '@/lib/logger'
 import { getActiveLocale } from './active-locale'
 
@@ -162,8 +163,8 @@ function computeMin(values: unknown[]): number | string | null {
 
     // Try as date string
     if (typeof value === 'string') {
-      const date = new Date(value)
-      if (!isNaN(date.getTime())) {
+      const date = parseFilterDay(value)
+      if (date && !isNaN(date.getTime())) {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the accumulator mixes numbers and Dates across rows; relational operators coerce both to numbers, which is the existing semantics
         if (min === null || date < (min as Date)) {
           min = date
@@ -207,8 +208,8 @@ function computeMax(values: unknown[]): number | string | null {
 
     // Try as date string
     if (typeof value === 'string') {
-      const date = new Date(value)
-      if (!isNaN(date.getTime())) {
+      const date = parseFilterDay(value)
+      if (date && !isNaN(date.getTime())) {
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the accumulator mixes numbers and Dates across rows; relational operators coerce both to numbers, which is the existing semantics
         if (max === null || date > (max as Date)) {
           max = date

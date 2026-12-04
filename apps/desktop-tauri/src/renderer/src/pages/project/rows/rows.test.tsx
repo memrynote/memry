@@ -65,7 +65,6 @@ describe('TaskRow', () => {
           project={project}
           onOpen={onOpen}
           onStatusChange={noop}
-          onToggleComplete={noop}
           onPriorityChange={noop}
         />
       </ul>
@@ -84,7 +83,6 @@ describe('TaskRow', () => {
           project={project}
           onOpen={onOpen}
           onStatusChange={noop}
-          onToggleComplete={noop}
           onPriorityChange={noop}
         />
       </ul>
@@ -102,7 +100,6 @@ describe('TaskRow', () => {
           project={project}
           onOpen={noop}
           onStatusChange={noop}
-          onToggleComplete={noop}
           onPriorityChange={noop}
         />
       </ul>
@@ -120,7 +117,6 @@ describe('TaskRow', () => {
           project={project}
           onOpen={noop}
           onStatusChange={noop}
-          onToggleComplete={noop}
           onPriorityChange={noop}
         />
       </ul>

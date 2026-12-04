@@ -5,6 +5,8 @@ import type {
   AttachmentInfo,
   AttachmentResult,
   AttachmentUploadFile,
+  CarriedTasksInput,
+  CarriedTasksResponse,
   CreatePropertyDefinitionInput,
   CreatePropertyDefinitionResponse,
   DeleteAttachmentResponse,
@@ -286,7 +288,9 @@ function definitionInput(
  * (`commands/notes.rs`, `commands/property_definitions.rs`, `commands/folders.rs`,
  * `commands/tags.rs`, `commands/attachments.rs`), and the version history of 14d
  * (`commands/notes_versions.rs`), and the files imported into the vault of Step 32h1
- * (`commands/notes_import.rs`); every other method still goes to `window.api.notes`.
+ * (`commands/notes_import.rs`), and the tasks a delete would leave behind
+ * (`notes_get_carried_tasks`, `commands/tasks.rs`); every other method still goes to
+ * `window.api.notes`.
  */
 const ported = {
   create: async (input: NoteCreateInput): Promise<NoteCreateResponse> => {
@@ -440,6 +444,9 @@ const ported = {
     const note = await commands.notesGetByPath(path)
     return note ? toNote(note) : null
   },
+  /** Rejects on failure: the delete dialog then deletes the notes without asking. */
+  getCarriedTasks: (input: CarriedTasksInput): Promise<CarriedTasksResponse> =>
+    commands.notesGetCarriedTasks(input),
   getFile: async (id: string): Promise<FileMetadata | null> => {
     const file = await commands.notesGetFile(id)
     return file ? toFile(file) : null
