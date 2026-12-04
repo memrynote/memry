@@ -29,9 +29,10 @@ use crate::attachments::{
     MAX_FILE_SIZE, RemoteFailure, extension, is_allowed_extension, random_prefix, stored_name,
 };
 use crate::notes::unsplash::UnsplashFailure;
-use crate::shell::file_open::is_plain_segment;
+use crate::shell::file_open::{OpenError, is_plain_segment};
 use crate::vault::covers::{cover_file_path, prune_cover_files, write_cover};
 use crate::vault::layout::ATTACHMENTS_DIR;
+use crate::vault::paths::open_vault_file;
 
 static COVER_LOCK: Mutex<()> = Mutex::new(());
 
@@ -241,7 +242,10 @@ impl HomeBoards {
     }
 
     /// The `vaultFile` source: an image already in a note's attachments
-    /// folder, `attachments/<ownerNoteId>/<filename>`.
+    /// folder, `attachments/<ownerNoteId>/<filename>`. Read through
+    /// [`open_vault_file`] like every other vault reader: a link out of the
+    /// vault, a hard link or anything but a regular file is refused, so a
+    /// planted link never copies its target into a cover that syncs.
     pub fn read_vault_image(
         &self,
         owner_note_id: &str,
@@ -250,14 +254,11 @@ impl HomeBoards {
         if !is_plain_segment(owner_note_id) || !is_plain_segment(filename) {
             return Err(CoverFailure::Failed);
         }
-        let file = self
-            .vault
-            .join(ATTACHMENTS_DIR)
-            .join(owner_note_id)
-            .join(filename);
-        let bytes = read_capped(&file).map_err(|error| {
+        let rel = format!("{ATTACHMENTS_DIR}/{owner_note_id}/{filename}");
+        let bytes = read_capped(&self.vault, &rel).map_err(|error| {
             tracing::error!(
                 scope = SCOPE,
+                owner_note_id,
                 "the vault image picked as a board cover was not read: {error}"
             );
             CoverFailure::Failed
@@ -306,8 +307,8 @@ impl HomeBoards {
 
 /// The file's bytes, or `None` when it is over the attachment cap: refused
 /// before reading on its size, and again if it grew past the cap while read.
-fn read_capped(file: &Path) -> io::Result<Option<Vec<u8>>> {
-    let handle = fs::File::open(file)?;
+fn read_capped(vault: &Path, rel: &str) -> Result<Option<Vec<u8>>, OpenError> {
+    let handle = open_vault_file(vault, rel)?.ok_or(io::Error::from(io::ErrorKind::NotFound))?;
     if handle.metadata()?.len() > MAX_FILE_SIZE as u64 {
         return Ok(None);
     }

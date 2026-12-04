@@ -55,7 +55,7 @@ const DIGESTS: Record<string, string> = {
   'markdown-convert/serialize.json':
     '2dae79897be07de6dbc53706875289c9e84f96a543ef409873f28118d137311a',
   'markdown-convert/layer-text.json':
-    '664cbaa6d376f488b860e2500a9c5aa9bc19aa3aaf7ffecf638ff76eefce5b26',
+    '764f5bb9208b56af1a4a54437f8a4a28658212e4edec41ef4640843f68e0486c',
   'markdown-convert/layer-markers.json':
     '1c9d54aff8681f0024ea978cbfc99a058af69b7489b9e04273f4b7aa5122cb8b',
   'markdown-convert/layer-blocks.json':
@@ -95,7 +95,7 @@ const OPS_PER_FILE: Record<string, Record<string, number>> = {
   'markdown-convert/parse.json': { 'bn-parse': 1025 },
   'markdown-convert/memry-parse.json': { 'memry-parse': 933 },
   'markdown-convert/serialize.json': { 'serialize-blocks': 189, 'serialize-seed': 933 },
-  'markdown-convert/layer-text.json': { fn: 14181 },
+  'markdown-convert/layer-text.json': { fn: 14205 },
   'markdown-convert/layer-markers.json': { fn: 3336 },
   'markdown-convert/layer-blocks.json': { fn: 5692 },
   'markdown-convert/layer-critic.json': { fn: 3781 },

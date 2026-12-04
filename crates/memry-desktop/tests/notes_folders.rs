@@ -16,6 +16,8 @@
 //! | a file in the way is a name conflict, a folder under one none   | `NotADirectory` named on every disk      |
 //! | a folder the tree hides is not created                         | `createTreeFolderFilter`, dot folders    |
 //! | a folder made outside the app seeds its record with its icon   | `syncFolderConfigDiscovered`             |
+//!
+//! The open's record backfill of folders that have none is in [`record_backfill`].
 
 #[allow(unused_imports)]
 use crate::device_key;
@@ -32,6 +34,9 @@ use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::service::NotesService;
 use memry_desktop::session::OpenVault;
 use vault_env::{Env, env, indexed};
+
+#[path = "notes_folders/record_backfill.rs"]
+mod record_backfill;
 
 fn opened() -> (Env, Arc<NotesService>, OpenVault) {
     let mut kept: Option<Arc<dyn SecureStore>> = None;

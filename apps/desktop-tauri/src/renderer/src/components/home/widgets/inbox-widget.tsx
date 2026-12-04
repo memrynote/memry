@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { InboxTypeIcon } from '@/components/inbox/inbox-type-icon'
 import { formatTimeAgo } from '@/services/inbox-service'
 import { extractErrorMessage } from '@/lib/ipc-error'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 import type { WidgetComponentProps } from '@/lib/home/widget-registry'
 import { inboxWidgetLimit } from '@/lib/home/inbox-widget-filter'
 import { WidgetRow, WidgetEmptyState } from './widget-list'
@@ -93,7 +94,7 @@ export function InboxWidget({ config, size }: WidgetComponentProps): React.JSX.E
             <InboxTypeIcon type={item.type} className="shrink-0" />
             {item.thumbnailUrl && (
               <img
-                src={item.thumbnailUrl}
+                src={toWebviewUrl(item.thumbnailUrl)}
                 alt=""
                 loading="lazy"
                 className="size-7 shrink-0 rounded-md object-cover ring-1 ring-border/50"

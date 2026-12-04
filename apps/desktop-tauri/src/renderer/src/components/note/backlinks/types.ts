@@ -53,25 +53,6 @@ export interface BacklinksSectionProps {
   onShowMore?: () => void // For lazy loading
 }
 
-// Format date for display
-export function formatBacklinkDate(date: Date): string {
-  const now = new Date()
-  const diffMs = now.getTime() - date.getTime()
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
-
-  if (diffDays === 0) return 'Today'
-  if (diffDays === 1) return 'Yesterday'
-  if (diffDays < 7) return `${diffDays}d ago`
-
-  // Format as "Dec 3" or "Dec 3, 2023" if different year
-  const options: Intl.DateTimeFormatOptions = {
-    month: 'short',
-    day: 'numeric',
-    ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' })
-  }
-  return date.toLocaleDateString('en-US', options)
-}
-
 /**
  * The card for a backlink as `notes:get-links` sends it, in `folder`. The count is every link in
  * the source, which the card shows and the panel sorts and totals by; a source whose snippets

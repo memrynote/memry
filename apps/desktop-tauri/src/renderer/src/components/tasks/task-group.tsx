@@ -175,7 +175,6 @@ export const TaskGroup = ({
                 isCompleted={completed}
                 isSelected={selectedTaskId === task.id}
                 showProjectBadge={showProjectBadge}
-                onToggleComplete={onToggleComplete}
                 onUpdateTask={onUpdateTask}
                 onClick={onTaskClick}
                 isSelectionMode={isSelectionMode}
@@ -273,7 +272,6 @@ export const StatusTaskGroup = ({
                 isCompleted={completed}
                 isSelected={selectedTaskId === task.id}
                 showProjectBadge={false}
-                onToggleComplete={onToggleComplete}
                 onUpdateTask={onUpdateTask}
                 onClick={onTaskClick}
                 isSelectionMode={isSelectionMode}
