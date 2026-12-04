@@ -129,8 +129,9 @@ fn native_audio_embeddings_match_transformers_js() {
 #[ignore = "needs the downloaded model in MEMRY_ML_MODEL_DIR"]
 fn the_audio_encoder_loads_with_the_first_window() {
     let dir = model_dir();
-    // Copies, not hard links: on ReFS the final path of a hard link names the original file, so
-    // ONNX Runtime sees `model_q4.onnx_data` outside this folder and refuses the load.
+    // Copies, not hard links: the final path of a hard-linked file can name its other link (ReFS,
+    // APFS), so ONNX Runtime sees `model_q4.onnx_data` outside the folder it loads, here or in
+    // the parallel test that loads `MEMRY_ML_MODEL_DIR`, and refuses the load.
     let text_only = tempfile::Builder::new()
         .prefix("memry-ml-text-only")
         .tempdir_in(dir.parent().expect("parent"))
