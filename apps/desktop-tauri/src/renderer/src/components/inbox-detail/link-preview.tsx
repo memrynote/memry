@@ -1,6 +1,7 @@
 import { memo, useState } from 'react'
 import { Globe, Play } from '@/lib/icons'
 import { extractYouTubeVideoId, getYouTubeEmbedUrl } from '@/lib/youtube-utils'
+import { toWebviewUrl } from '@/lib/memry-file-url'
 import { metadataAs } from './item-metadata'
 import type { InboxItem, InboxItemListItem, LinkMetadata } from '@/types'
 
@@ -19,7 +20,7 @@ const PreviewImage = ({
 }): React.JSX.Element =>
   heroImageUrl ? (
     <img
-      src={heroImageUrl}
+      src={toWebviewUrl(heroImageUrl)}
       alt=""
       className="size-full object-cover"
       onError={onImgError}

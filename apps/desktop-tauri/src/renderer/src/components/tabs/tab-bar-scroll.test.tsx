@@ -59,7 +59,7 @@ vi.mock('./tab-bar-context-menu', () => ({
 // flag below stands in for it. The animation engine itself stays real.
 vi.mock('motion/react', async (importOriginal) => ({
   ...(await importOriginal<typeof MotionReact>()),
-  useReducedMotion: () => prefersReducedMotion
+  useReducedMotionConfig: () => prefersReducedMotion
 }))
 
 vi.mock('./tab-context-menu', () => ({

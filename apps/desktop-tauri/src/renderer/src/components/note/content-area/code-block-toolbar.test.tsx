@@ -19,6 +19,9 @@ vi.mock('@memry/i18n/renderer', () => ({
   useT: () => ({ t: (key: string) => key.split('.').at(-1) ?? key })
 }))
 
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+
 const writeText = vi.fn<(text: string) => Promise<void>>()
 
 function makeEditor(code = 'Get-ChildItem') {
@@ -42,6 +45,7 @@ describe('CodeBlockToolbar', () => {
     document.body.innerHTML = ''
     writeText.mockReset().mockResolvedValue(undefined)
     editor.updateBlock.mockReset()
+    toastError.mockReset()
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText }
@@ -71,6 +75,21 @@ describe('CodeBlockToolbar', () => {
     // #then
     expect(writeText).toHaveBeenCalledWith('Get-ChildItem')
     await waitFor(() => expect(screen.getByRole('button', { name: 'copied' })).toBeTruthy())
+  })
+
+  it('tells the user when the clipboard refuses the write', async () => {
+    // #given a clipboard that rejects, as an unfocused window's does.
+    writeText.mockRejectedValue(new DOMException('', 'NotAllowedError'))
+    const { container, pre } = makeEditor()
+    render(<CodeBlockToolbar containerEl={container} />)
+
+    // #when
+    fireEvent.pointerOver(pre)
+    fireEvent.click(screen.getByRole('button', { name: 'copy' }))
+
+    // #then an error toast, and no "Copied" confirmation.
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('clipboardFailed'))
+    expect(screen.getByRole('button', { name: 'copy' })).toBeTruthy()
   })
 
   it('places itself in the block’s block-start / inline-end corner', () => {

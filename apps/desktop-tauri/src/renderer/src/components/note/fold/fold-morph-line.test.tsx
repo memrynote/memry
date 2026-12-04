@@ -14,6 +14,7 @@ describe('MorphLine', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     delete (Element.prototype as { animate?: unknown }).animate
+    document.documentElement.removeAttribute('data-reduce-motion')
   })
 
   it('swaps instantly and leaves one layer when the browser cannot animate', () => {
@@ -94,6 +95,27 @@ describe('MorphLine', () => {
         b
       </MorphLine>
     )
+    expect(animate).not.toHaveBeenCalled()
+    expect(container.querySelector('[data-morph]')).toBeNull()
+  })
+
+  it("plays nothing under the app's Reduce motion setting with the OS preference off", async () => {
+    const animate = vi.fn(() => ({ finished: Promise.resolve(), cancel: vi.fn() }))
+    stubAnimate(animate)
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+    document.documentElement.setAttribute('data-reduce-motion', 'on')
+    const { rerender, container } = render(
+      <MorphLine level="brief" tokens={words('one two three')}>
+        one two three
+      </MorphLine>
+    )
+    await act(async () => {
+      rerender(
+        <MorphLine level="takeaway" tokens={words('one three')}>
+          one three
+        </MorphLine>
+      )
+    })
     expect(animate).not.toHaveBeenCalled()
     expect(container.querySelector('[data-morph]')).toBeNull()
   })

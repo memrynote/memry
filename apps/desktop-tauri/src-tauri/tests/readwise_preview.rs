@@ -251,6 +251,7 @@ fn preview_answers_electrons_error_group() {
     let server = readwise(json!([]), json!([]), false);
     let f = fixture_at(server.origin.clone());
     f.reader_documents(true);
+    let before = f.written();
 
     let missing = f.preview("a").expect("an error group, not a failure");
     assert_eq!(
@@ -275,6 +276,7 @@ fn preview_answers_electrons_error_group() {
         down,
         error_group("readwise.unreachable", "Could not reach Readwise")
     );
+    assert_eq!(f.written(), before, "a failed preview wrote something");
     f.runs.stop();
 }
 
@@ -287,6 +289,7 @@ fn import_cancel_stops_the_preview_with_its_import_id() {
     );
     let f = fixture_at(server.origin.clone());
     f.store_token(TOKEN);
+    let before = f.written();
 
     let webview = f.mocked.webview.clone();
     let preview = std::thread::spawn(move || {
@@ -310,6 +313,7 @@ fn import_cancel_stops_the_preview_with_its_import_id() {
         .expect("the cancel");
     let cancelled = preview.join().unwrap().unwrap_err();
     assert_eq!(cancelled["code"], "readwise_preview_cancelled");
+    assert_eq!(f.written(), before, "a cancelled preview wrote something");
     drop(server.release.take());
 
     // The id is free again once the preview ended.

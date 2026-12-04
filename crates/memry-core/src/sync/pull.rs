@@ -509,10 +509,7 @@ impl PullLoop {
         // A chunk with no envelope is a server fault counted in
         // `dropped_pages`, so only the answered chunks' ids can be uncovered
         // (#5492).
-        report.uncovered = answered
-            .iter()
-            .filter(|id| !typed_covers(&pending, id) && !named.contains(*id))
-            .count();
+        shared_apply::tally_unserved(&mut report, &answered, &pending, &named);
         self.apply_fetched(report, pending).await
     }
 

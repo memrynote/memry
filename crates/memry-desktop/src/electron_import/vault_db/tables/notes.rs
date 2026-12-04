@@ -6,10 +6,12 @@
 //! vault file ([`super::note_file`]) and the note payload reads the `note_properties` and
 //! `note_tags` copies in the Electron `index.db`, so the record holds what the file and the
 //! index said and the first native open has nothing to change. Each row also gets its
-//! `note_files` row.
+//! `note_files` row, but a binary row in the attachment store: that file is another note's embed
+//! (#5607), so the record stays unfiled, as a pulled one does, and is never listed or deleted.
 
 use std::path::Path;
 
+use memry_core::domain::note_files::attachment_store::is_attachment_store_row;
 use memry_core::domain::property_values::indexed_value;
 use memry_core::storage::import::{ImportNoteFile, ImportNoteSnapshot, ImportRecord};
 use memry_core::storage::repositories::instants::to_epoch_ms;
@@ -46,6 +48,7 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
     let mut files = Vec::new();
     let mut pins = Vec::new();
     let mut unread = 0u64;
+    let mut strays = 0u64;
     let mut stats = records(
         ctx,
         "SELECT rowid, id, path, title, emoji, file_type, mime_type, file_size, attachment_id, \
@@ -73,7 +76,7 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
                 journal_date,
                 create,
             };
-            files.push(ImportNoteFile {
+            let file = ImportNoteFile {
                 note_id: note.id.clone(),
                 path: note.path.clone(),
                 file_type: note.file_type.clone(),
@@ -82,7 +85,12 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
                     .get("file_size")
                     .map_err(|_| malformed(TABLE, rowid, "file_size is not an integer"))?,
                 local_only,
-            });
+            };
+            if is_attachment_store_row(&file.file_type, &file.path) {
+                strays += 1;
+            } else {
+                files.push(file);
+            }
             let (item_type, mut payload) = match &note.journal_date {
                 Some(date) => ("journal", journal_payload(vault, &note, date, &mut unread)?),
                 None if note.file_type != "markdown" => {
@@ -118,6 +126,9 @@ pub fn note_metadata(ctx: &mut TableCtx<'_>) -> Result<TableStats, ImportError> 
     ctx.writer.put_pinned_at(&pins)?;
     if unread > 0 {
         stats.notices.push(("unreadNoteFiles", unread));
+    }
+    if strays > 0 {
+        stats.notices.push(("attachmentStoreRows", strays));
     }
     Ok(stats)
 }

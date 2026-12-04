@@ -13,6 +13,7 @@ use memry_desktop::session::HeadlessWriter;
 use serde_json::{Map, Value, json};
 
 use crate::context::{VaultContext, notes_error};
+use crate::folders::normalize_path;
 use crate::note_record::{record, tags};
 use crate::notes::find;
 use crate::output::print;
@@ -58,12 +59,12 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
         }
         Some("move") => {
             let id = require_first(&parsed.positionals, "note id or path")?;
-            let folder = parsed.positionals.get(1).map_or("", String::as_str);
+            let folder = normalize_path(parsed.positionals.get(1).map_or("", String::as_str));
             let row = existing(vault, id)?;
             refuse_day(&row, "move", id)?;
             writer
                 .notes
-                .move_to_folder(&writer.open, &row.id, folder)
+                .move_to_folder(&writer.open, &row.id, &folder)
                 .map_err(notes_error)?;
             reread(vault, &row.id)?
         }
@@ -118,7 +119,9 @@ pub fn run(parsed: &ParsedCli, io: &mut dyn CliIo, vault: &VaultContext) -> CliR
     Ok(())
 }
 
-/// `create` (`notes.ts:292-330`): the note in `--folder`, or the default note folder.
+/// `create` (`notes.ts:292-330`): the note in `--folder`, or the default note folder. A
+/// given folder is read as `vaultFolder` reads it (`paths.ts:71`), so one that names the vault
+/// itself (`/`, `./`) is the vault root `.`, not the default note folder.
 fn create(
     parsed: &ParsedCli,
     vault: &VaultContext,
@@ -128,7 +131,14 @@ fn create(
     let note = NewNoteFile {
         title: title.to_owned(),
         content: parsed.flags.get("content").unwrap_or_default().to_owned(),
-        folder: parsed.flags.get("folder").map(str::to_owned),
+        folder: parsed
+            .flags
+            .get("folder")
+            .filter(|folder| !folder.is_empty())
+            .map(|folder| match normalize_path(folder) {
+                root if root.is_empty() => ".".to_owned(),
+                folder => folder,
+            }),
         tags: parsed.flags.list("tag").to_vec(),
         properties: properties_flag(parsed)?.unwrap_or_default(),
         ..NewNoteFile::default()

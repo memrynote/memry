@@ -27,8 +27,8 @@ use crate::protocol::account;
 use crate::protocol::http::{ApiRequest, Auth, HttpClient};
 use crate::protocol::linking::transfer::{VAULT_TRANSFER_AAD_PREFIX, VAULT_TRANSFER_VERSION};
 use crate::protocol::linking::{
-    self, LinkingError, confirm_mac, linking_proof_message, vault_transfer_confirm_message,
-    verify_confirm_mac,
+    self, LinkingError, LinkingSubkeys, confirm_mac, linking_proof_message,
+    vault_transfer_confirm_message, verify_confirm_mac,
 };
 use crate::seams::secure_store::{SecureStore, SecureStoreKey};
 
@@ -71,23 +71,32 @@ pub struct DeviceApprover {
     pending: Mutex<Option<Pending>>,
 }
 
-/// The `approve` body, built offline so it can be tested without a server.
-pub(crate) fn approval_body(
+/// §3.9's first step: the new device's `newDeviceConfirm`, verified under the confirm-channel
+/// key. The subkeys come back only when it verifies.
+pub(crate) fn verified_subkeys(
     session_id: &str,
     my_secret: &[u8],
     device_public_b64: &str,
     device_confirm_b64: &str,
-    master_key: &[u8],
-    vault_ids: &[String],
-) -> Result<Json, LinkingError> {
+) -> Result<LinkingSubkeys, LinkingError> {
     let device_public = linking::decode_b64("newDevicePublicKey", device_public_b64)?;
     let shared = linking::shared_secret(my_secret, &device_public)?;
     let subkeys = linking::derive_subkeys(&shared)?;
     let proof = linking_proof_message(session_id, device_public_b64)?;
     verify_confirm_mac(&proof, device_confirm_b64, &subkeys.mac)?;
+    Ok(subkeys)
+}
 
+/// The `approve` body, sealed under [`verified_subkeys`], built offline so it can be tested
+/// without a server.
+pub(crate) fn approval_body(
+    session_id: &str,
+    subkeys: &LinkingSubkeys,
+    master_key: &[u8],
+    vault_ids: &[String],
+) -> Result<Json, LinkingError> {
     let nonce = sodium::random_bytes(NONCE_BYTES);
-    let (block, key_confirm) = linking::send_master_key(session_id, master_key, &subkeys, &nonce)?;
+    let (block, key_confirm) = linking::send_master_key(session_id, master_key, subkeys, &nonce)?;
     let mut body = json!({
         "sessionId": session_id,
         "encryptedMasterKey": block.encrypted_master_key_b64,
@@ -248,8 +257,7 @@ impl DeviceApprover {
             let confirm = session["newDeviceConfirm"]
                 .as_str()
                 .ok_or_else(|| malformed(path, "no newDeviceConfirm"))?;
-            // Verified inside `approval_body` before the key is used; read the
-            // key only after the session answered.
+            let subkeys = verified_subkeys(&session_id, &secret, public, confirm)?;
             let master_key = Zeroizing::new(self.store.get(SecureStoreKey::MasterKey)?.ok_or(
                 LinkingError::InvalidLength {
                     what: "master key".into(),
@@ -262,7 +270,7 @@ impl DeviceApprover {
                 .map(|rows| rows.into_iter().map(|v| v.id).collect())
                 .unwrap_or_default();
             let vaults = if listed.is_empty() { fallback } else { listed };
-            let body = approval_body(&session_id, &secret, public, confirm, &master_key, &vaults)?;
+            let body = approval_body(&session_id, &subkeys, &master_key, &vaults)?;
             let _: Json = self
                 .http
                 .send_json(
@@ -366,15 +374,14 @@ mod tests {
         let device_confirm = B64.encode(confirm_mac(&proof, &device_keys.mac).expect("m"));
 
         let master = vec![7u8; 32];
-        let body = approval_body(
+        let subkeys = verified_subkeys(
             session,
             &approver_secret,
             &device_public_b64,
             &device_confirm,
-            &master,
-            &["vault-1".into()],
         )
-        .expect("body");
+        .expect("verified");
+        let body = approval_body(session, &subkeys, &master, &["vault-1".into()]).expect("body");
 
         let block = MasterKeyBlock {
             encrypted_master_key_b64: body["encryptedMasterKey"].as_str().expect("k").into(),
@@ -409,13 +416,11 @@ mod tests {
     fn a_device_confirm_that_does_not_verify_is_refused_before_sealing() {
         let (_, approver_secret) = linking::ephemeral_keypair().expect("a");
         let (device_public, _) = linking::ephemeral_keypair().expect("d");
-        let refused = approval_body(
+        let refused = verified_subkeys(
             "s",
             &approver_secret,
             &B64.encode(device_public),
             &B64.encode([0u8; 32]),
-            &[7u8; 32],
-            &[],
         );
         assert!(matches!(refused, Err(LinkingError::ConfirmMacInvalid)));
     }

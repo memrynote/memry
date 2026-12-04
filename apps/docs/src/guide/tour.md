@@ -208,9 +208,9 @@ A right-side panel with:
 
 Drag the left edge to resize; double-click to reset.
 
-## Inbox & Triage
+## Inbox
 
-A capture surface for links, files, voice memos, and other ephemera. The **Triage** view shows one item at a time as a card so you can process them quickly.
+A capture surface for links, files, voice memos, and other ephemera. You process items from the list: open one in the detail panel beside it to file it into a folder, convert it to a task, event, or reminder, snooze it, or archive it. See [Processing the Inbox](/user-guide/inbox/triage).
 
 ## Tasks & Projects
 
