@@ -14,6 +14,7 @@ use memry_core::api::errors::SecureStoreError;
 use memry_core::crypto::sodium;
 use memry_core::domain::folders;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
+use memry_core::sync::store::mark_deleted;
 use memry_desktop::locale::LocaleService;
 use memry_desktop::notes::identity::NotesIdentity;
 use memry_desktop::notes::service::NotesService;
@@ -329,7 +330,12 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         "a folder with no tombstone stays"
     );
 
-    // As a pull leaves a delete of a folder this device has no record of: no record, no clock.
+    // As a pull leaves a delete of a folder this device has no record of: no record, no clock,
+    // only the deleted row `apply_tombstone` marks before the applied feed reaches the prune.
+    vault
+        .db_handle()
+        .call_blocking(|conn| mark_deleted(conn, "folder_config", "Remote/Unknown", 3, None, 3))
+        .unwrap();
     fs::create_dir(f.vault.join("Remote/Unknown")).unwrap();
     tauri::async_runtime::block_on(folder_sync::remote_folder_deleted(
         f.app.clone(),

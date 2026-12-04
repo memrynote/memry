@@ -483,6 +483,33 @@ fn a_folder_left_aside_that_is_not_a_sandbox_is_never_swept() {
     assert_eq!(siblings(dir.path()), [".Sandbox.replaced-left", "Sandbox"]);
 }
 
+/// With the target missing, a kept folder left aside stays aside: the replay makes a new
+/// sandbox, and a previous sandbox beside it is the one renamed back.
+#[test]
+fn a_folder_left_aside_that_is_not_a_sandbox_is_never_renamed_into_the_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("Sandbox");
+    let store = device_key::with_device_key();
+    let aside = dir.path().join(".Sandbox.replaced-left");
+    fs::create_dir(&aside).unwrap();
+    fs::write(aside.join("Mine.md"), "my note\n").unwrap();
+
+    let counts = replay(&template(), &target, &options(true), store.clone()).unwrap();
+    assert_eq!(core_notes(&target).len(), counts.notes);
+    assert_eq!(files(&aside), BTreeSet::from(["Mine.md".to_owned()]));
+    assert_eq!(siblings(dir.path()), [".Sandbox.replaced-left", "Sandbox"]);
+
+    let before = core_notes(&target);
+    fs::rename(&target, dir.path().join(".Sandbox.replaced-dead")).unwrap();
+    let mut broken = template();
+    broken.assets = dir.path().join("no-assets");
+    let failed = replay(&broken, &target, &options(true), store);
+    assert!(matches!(failed, Err(SandboxError::Io { .. })), "{failed:?}");
+    assert_eq!(core_notes(&target), before);
+    assert_eq!(files(&aside), BTreeSet::from(["Mine.md".to_owned()]));
+    assert_eq!(siblings(dir.path()), [".Sandbox.replaced-left", "Sandbox"]);
+}
+
 /// A folder renamed into the target while the build runs is not the sandbox the check saw: it
 /// is put back with every file and the replay stops.
 #[test]

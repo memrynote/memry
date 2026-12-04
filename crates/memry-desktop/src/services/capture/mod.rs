@@ -53,6 +53,11 @@ pub trait HeroDownload: Send + Sync {
     fn download<'a>(&'a self, url: &'a str, dir: &'a Path) -> BoxFuture<'a, Option<String>>;
 }
 
+/// Tells the app's windows what a capture did to the Inbox, as `ingestArticleCapture` does
+/// (`inbox:captured` and `syncInboxCreate`'s calendar effects, or `inbox:updated`). Called on a
+/// blocking thread once the row committed, before any folder routing.
+pub type Announce = Arc<dyn Fn(&OpenVault, &ingest::Ingested) + Send + Sync>;
+
 /// Files a captured item into `folder` of the open vault (`fileToFolder`). Blocking.
 pub trait CaptureFiler: Send + Sync {
     fn file(&self, open: &OpenVault, item_id: &str, folder: &str) -> Result<(), String>;
@@ -72,6 +77,8 @@ pub struct CaptureDeps {
     /// `None` until the inbox filing service lands (Step 27 stage 6): a capture sent to a
     /// folder then stays in the Inbox (`filedTo: null`, reason `file-failed`).
     pub filer: Option<Arc<dyn CaptureFiler>>,
+    /// `None` where no window listens (the server's own tests).
+    pub announce: Option<Announce>,
     pub telemetry: Option<Arc<Service>>,
 }
 

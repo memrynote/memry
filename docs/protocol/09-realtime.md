@@ -28,37 +28,43 @@ running:
   backgrounded mobile app, so its socket cannot be serviced and every broadcast
   to it is a wasted wake. The Rust core leaves the lifecycle to the shell: it
   exposes `RealtimeClient::connect` and `RealtimeClient::disconnect`
-  (`crates/memry-core/src/sync/socket.rs:252`, `:294`) and observes no app
+  (`crates/memry-core/src/sync/socket.rs:270`, `:310`) and observes no app
   state itself. The shell starts `VaultRealtime::run` and calls
   `VaultRealtime::stop` (`crates/memry-core/src/api/sync/realtime.rs:95`,
   `:111`); iOS runs it until the scene goes to the background
   (`apps/ios/Memry/Features/Tasks/TasksRootView.swift:173`, `:193`).
 - **A resident desktop process keeps the socket open for as long as the process
-  runs and sync is started.** Closing the main window hides it to the tray and
-  leaves the process running
-  (`apps/desktop/src/main/index.ts:836-839`); losing window focus only records
-  telemetry (`apps/desktop/src/main/index.ts:1614-1620`). Neither is a socket
-  lifecycle event. Desktop disconnects only when the engine stops
-  (`apps/desktop/src/main/sync/engine.ts:352`), the network drops (`:811`; a
-  system `suspend` counts as offline,
-  `apps/desktop/src/main/sync/network.ts:92-95`), the device is revoked
-  (`apps/desktop/src/main/sync/engine/error-recovery-handler.ts:72`), or a
-  close is terminal (`apps/desktop/src/main/sync/websocket.ts:181-203`, §9.9).
+  runs and sync is started.** Closing the main window with the tray on hides
+  it and leaves the process running
+  (`apps/desktop-tauri/src-tauri/src/tray.rs:63-73`); losing window focus only
+  records the focus and its telemetry
+  (`apps/desktop-tauri/src-tauri/src/shell/services.rs:473-480`). Neither is a
+  socket lifecycle event. Desktop opens the socket while sync is started,
+  online, unpaused and not latched off
+  (`crates/memry-desktop/src/sync/run_loop_realtime.rs:35-43`), and
+  disconnects only when the sync loop stops or closes its driver (`:67-77`,
+  `crates/memry-desktop/src/sync/run_loop_pause.rs:90-91`), the network drops
+  (`crates/memry-desktop/src/sync/run_loop.rs:317-319`; a system suspend
+  counts as offline, `crates/memry-desktop/src/seams/reachability.rs:226-232`),
+  sync is paused (`crates/memry-desktop/src/sync/run_loop_pause.rs:63-64`), the
+  device is revoked (`crates/memry-desktop/src/sync/run_loop_realtime.rs:199-210`),
+  or a close is terminal (`crates/memry-core/src/sync/socket.rs:364-375`, §9.9).
 
 An idle desktop socket costs the server nothing. The Durable Object accepts it
 through the hibernation API
 (`apps/sync-server/src/durable-objects/user-sync-state.ts:190`) and answers the
 client's `ping` with the registered `pong` auto-response without waking
 (`:69`, §9.6). The client pings every 25 s and terminates the socket after 31 s
-without a frame (`apps/desktop/src/main/sync/websocket.ts:11`, `:15`,
-`:311-334`), so a half-open connection reports disconnected instead of being
-trusted.
+without a frame (`crates/memry-core/src/sync/socket.rs:66`, `:69`,
+`crates/memry-core/src/sync/socket_run.rs:155`, `:180-190`), so a half-open
+connection reports disconnected instead of being trusted.
 
 **On any surface, a client that returns to the foreground or regains a socket
 MUST run a full pull rather than assuming the socket told it everything**:
-broadcasts sent while it was away are gone. Desktop pulls on every socket
-`connected` event and on network return
-(`apps/desktop/src/main/sync/engine.ts:892-906`, `:759-793`).
+broadcasts sent while it was away are gone. Desktop pulls on every socket open
+and on network return
+(`crates/memry-desktop/src/sync/run_loop_realtime.rs:54-62`,
+`crates/memry-desktop/src/sync/run_loop.rs:314-316`).
 
 **Disposition of Q09.1: answered** (this section).
 
@@ -145,7 +151,9 @@ and where it is produced:
 narrows them to `{ kind: 'calendar_changes_available', sourceId }`,
 `{ kind: 'linking_request', sessionId, newDeviceName, newDevicePlatform }` and
 `{ kind: 'linking_approved', sessionId }` (`:180-191`). Desktop parses every
-frame through that helper (`apps/desktop/src/main/sync/websocket.ts:157-169`).
+frame through `parse_frame` (`crates/memry-core/src/sync/socket.rs:483-494`),
+which narrows the three to the same shapes and required fields
+(`crates/memry-core/src/sync/socket_frame.rs:102-123`).
 Until #2291 the contract had no schema for them and desktop read their payloads
 directly; a frame missing a required field was forwarded to the renderer as-is.
 It is now `ignored`.
@@ -185,8 +193,9 @@ share of notifications, so a client MUST keep polling the calendar provider.
 `heartbeat` is in the type list (`packages/contracts/src/sync-socket.ts:31`),
 has no payload schema, and **has no producer anywhere in
 `apps/sync-server/src`**. `parseSyncSocketFrame` collapses it to `ignored`
-(`packages/contracts/src/sync-socket.ts:200-201`), which desktop drops with a
-debug log (`apps/desktop/src/main/sync/websocket.ts:164-167`).
+(`packages/contracts/src/sync-socket.ts:200-201`), as `parse_frame` does
+(`crates/memry-core/src/sync/socket_frame.rs:131-134`), and desktop drops it
+(`crates/memry-desktop/src/sync/frames.rs:62`).
 
 **Normative — `heartbeat` is dead. There is no server-initiated keepalive.** The
 keepalive is client-initiated and is §9.6. A client MUST ignore a `heartbeat`
@@ -208,9 +217,11 @@ costs a wake on every beat and consumes rate-limit budget**
 (`packages/contracts/src/sync-socket.ts:41-46`).
 
 Reference cadence: send `ping` every **25 s**
-(`apps/desktop/src/main/sync/websocket.ts:15`, `PING_INTERVAL_MS = 25_000`,
-started at `:311-318`), and terminate the socket if no frame arrives within the
-heartbeat timeout (`apps/desktop/src/main/sync/websocket.ts:327-334`).
+(`crates/memry-core/src/sync/socket.rs:65-66`, `PING_INTERVAL_MS = 25_000`,
+on the interval at `crates/memry-core/src/sync/socket_run.rs:155`), and
+terminate the socket if no frame arrives within **31 s**
+(`crates/memry-core/src/sync/socket.rs:69`, `STALE_AFTER_MS = 31_000`, checked
+on each beat at `crates/memry-core/src/sync/socket_run.rs:180-187`).
 
 ## 9.7 Inbound rate limit
 
@@ -256,54 +267,65 @@ access token (chapter 02 §2.10), rather than tearing the socket down.
 
 **4004 and 4009 are terminal.** A conforming client MUST latch reconnection off
 for both — for 4004 by signing the device out, for 4009 until the application is
-updated (`apps/desktop/src/main/sync/websocket.ts:181-203`, where 4004 clears
-`shouldBeConnected` and 4009 sets `versionRejected`). The Rust core keeps the
-latch on `VaultSync`, which outlives the per-foreground socket the shell mints
-and is dropped on sign-out (`crates/memry-core/src/api/sync/mod.rs:324-326`,
+updated (`crates/memry-core/src/sync/socket.rs:364-375`, where 4004 latches
+`Terminal::DeviceRevoked` and 4009 `Terminal::VersionIncompatible`, and both
+clear `wants_connection`; desktop signs out on the first,
+`crates/memry-desktop/src/sync/run_loop_realtime.rs:147-150`, `:175-176`). The
+Rust core keeps the latch on `VaultSync`, which outlives the per-foreground
+socket the shell mints and is dropped on sign-out
+(`crates/memry-core/src/api/sync/mod.rs:326-328`,
 `crates/memry-core/src/sync/socket_run.rs:133`).
 
 ## 9.10 Reconnect and backoff — Q09.4
 
 **Normative.** A reconnect policy exists in the reference implementation
-(`apps/desktop/src/main/sync/websocket.ts:12-14`, `:343-364`) and this chapter
-adopts it:
+(`crates/memry-core/src/sync/socket.rs:73-76`, `:138-142`, `:354-398`) and
+this chapter adopts it:
 
 | Constant                  | Value  | Line  |
 | ------------------------- | ------ | ----- |
-| `BASE_RECONNECT_DELAY_MS` | 1 000  | `:13` |
-| `MAX_RECONNECT_DELAY_MS`  | 30 000 | `:12` |
-| `RECONNECT_JITTER_MS`     | 500    | `:14` |
+| `BASE_RECONNECT_DELAY_MS` | 1 000  | `:74` |
+| `MAX_RECONNECT_DELAY_MS`  | 30 000 | `:75` |
+| `RECONNECT_JITTER_MS`     | 500    | `:76` |
 
 ```
 delay = min(BASE * 2^attempt + random()*JITTER, MAX)
 ```
 
-(`apps/desktop/src/main/sync/websocket.ts:349-353`), with `attempt` incremented
-per scheduled reconnect (`:355`) and **reset to zero on a successful open**.
+(`crates/memry-core/src/sync/socket.rs:138-142`), with `attempt` incremented
+per scheduled reconnect (`:393-397`) and **reset to zero on a successful open**
+(`:478`).
 
 A reconnect MUST NOT be scheduled when any of these latches is set:
 the client no longer wants a connection, the handshake was rejected `401` or
 `403`, the version was rejected (a `426` handshake or a 4009 close), or
-transport pinning failed (`apps/desktop/src/main/sync/websocket.ts:344-346`; the handshake
-statuses set their latches at `:212-239`).
+transport pinning failed (`crates/memry-core/src/sync/socket.rs:364-385`, where
+the handshake status recorded at `:503-506` decides; pinning,
+`crates/memry-desktop/src/sync/realtime.rs:115-119`,
+`crates/memry-desktop/src/sync/run_loop_realtime.rs:143-146`).
 A `403` handshake is an unknown or revoked device (§9.2), or an edge in front
 of the server refusing the upgrade; reconnecting fixes neither, so it latches,
 but it is not §9.9's 4004 (below). A reconnect MUST only fire when the device
-believes it is online (`:359`).
+believes it is online: desktop runs the socket only while online
+(`crates/memry-desktop/src/sync/run_loop_realtime.rs:40`) and stops it when the
+network goes (`crates/memry-desktop/src/sync/run_loop.rs:317-319`).
 
 The Rust core learns the handshake's status from the shell as
 `TransportError::HandshakeRejected` (`crates/memry-core/src/api/errors.rs:183`).
 It latches `403` and `426` like their in-socket counterparts 4004 and 4009, and
 ends the run on `401` without latching, so the next foreground tries again
-(`crates/memry-core/src/sync/socket.rs:346-351`, `:364`). It reports a `403` as
+(`crates/memry-core/src/sync/socket.rs:364-375`, `:382-384`). It reports a `403` as
 `Terminal::HandshakeForbidden`, apart from 4004's `Terminal::DeviceRevoked`
-(`:347-348`): an edge in front of the server can refuse a handshake `403` too, so
+(`:365-366`): an edge in front of the server can refuse a handshake `403` too, so
 a client MUST NOT treat it as a revoked device. Desktop turns the socket off and
-leaves revocation to the HTTP path's `403 AUTH_DEVICE_REVOKED`
-(`apps/desktop/src/main/sync/websocket.ts:219-224`). A handshake with neither
-an open nor an error after `HANDSHAKE_TIMEOUT_MS` (15 000) is dropped and
-retried along the ladder (`crates/memry-core/src/sync/socket_run.rs:39`,
-`:166`).
+runs a pass, so the HTTP path's `403 AUTH_DEVICE_REVOKED` decides revocation
+(`crates/memry-desktop/src/sync/run_loop_realtime.rs:151-157`). Desktop retries
+a `401` socket only after a pass succeeds
+(`crates/memry-desktop/src/sync/run_loop_realtime.rs:139-142`,
+`crates/memry-desktop/src/sync/run_loop_pass.rs:248-251`). A handshake with
+neither an open nor an error after `HANDSHAKE_TIMEOUT_MS` (15 000) is dropped
+and retried along the ladder (`crates/memry-core/src/sync/socket_run.rs:39`,
+`:171-178`).
 
 ### 9.10.1 What a client does between a 4003 and a successful refresh
 
@@ -340,11 +362,14 @@ below the applied cursor is already on the device. A broadcast without a
 `cursor` MUST still be treated as a wake. The desktop also coalesces wakes: one
 that arrives while a wake-driven pull is queued adds nothing, and any number
 that arrive while a pull runs queue exactly one trailing pull
-(`apps/desktop/src/main/sync/engine.ts` `scheduleWakePull`, #2290). The Rust
-core does the same in `SyncEngine::wake`
-(`crates/memry-core/src/sync/engine.rs`), fed by the `cursor` that
-`Hint::ChangesAvailable` carries (`crates/memry-core/src/sync/socket_frame.rs`). The
-periodic pull stays the fallback for a missed broadcast.
+(`crates/memry-desktop/src/sync/run_loop.rs:424-430`; two queued wakes merge
+into one past both cursors, `crates/memry-desktop/src/sync/triggers.rs:69-75`;
+#2290). The Rust core's `SyncEngine::wake` drops a wake at or below the applied
+cursor and one that arrives while another is queued
+(`crates/memry-core/src/sync/engine.rs:284-299`), fed by the `cursor` that
+`Hint::ChangesAvailable` carries
+(`crates/memry-core/src/sync/socket_frame.rs:83-91`). The periodic pull stays
+the fallback for a missed broadcast.
 
 Items on the frame (§9.13) change none of this: a client MUST NOT move its
 cursor because of them, and MUST still treat the frame as a wake.
@@ -518,48 +543,44 @@ socket's `changes_available` payload:
   socket path samples only frames it applied, and dropped frames reach the
   device through the pull. Both sources emit one sample per changed row.
 
-**Desktop.** `WebSocketManager` sends both headers with the types its HTTP
-requests declare (`apps/desktop/src/main/sync/websocket.ts:124-125`). On a frame
-with items the engine fires the socket applier and schedules the wake pull
-unconditionally (`apps/desktop/src/main/sync/engine.ts:964-965`). The applier
-(`apps/desktop/src/main/sync/engine/socket-apply.ts:105`) runs frames one at a
-time in arrival order (`:265`). It skips a frame while sync is paused, offline,
-cancelled, stopped or in a full sync, and when `cursor` is at or below the
-larger of `LAST_CURSOR` and the owned-through mark
-(`apps/desktop/src/main/sync/engine/pull-coordinator.ts:114`, `:343`). It
-applies at most 50 items of a frame; the rest are left to the pull. It drops
-quarantined items, then decrypts and verifies signatures with the pull's batch
-decrypt. It then waits until no pull page transaction is open, every journaled
-page file op has landed (`apps/desktop/src/main/sync/bulk-apply.ts:166-195`)
-and no push is in flight
-(`apps/desktop/src/main/sync/engine/push-coordinator.ts:71`, `:76`), for at
-most 5 s together, and drops the frame otherwise, with one diagnostic per
-session naming the cause (`page_apply` or `push_in_flight`). Only the push
-that set the in-flight gate clears it; the stale-lock watchdog resets it for a
-push it abandons (`apps/desktop/src/main/sync/engine.ts:853`). The last check
-runs in the applier's own continuation
-(`apps/desktop/src/main/sync/engine/socket-apply.ts:221`), and from it through
-the eligibility and cursor re-checks to the last note file write nothing is
-awaited, so neither a page nor a push can start in between.
+**Desktop.** It opts in with the types its HTTP requests declare
+(`crates/memry-desktop/src/sync/backend.rs:111-114`,
+`crates/memry-core/src/sync/driver/socket_items.rs:49-51`) and sends both
+headers on the handshake (`crates/memry-core/src/sync/socket.rs:63`,
+`:413-416`). A frame with items goes to the sync loop as a socket-items command
+(`crates/memry-desktop/src/sync/frames.rs:30-32`, `:76`). The loop applies
+frames one at a time in arrival order, each after the previous frame's apply
+(`crates/memry-desktop/src/sync/run_loop_realtime.rs:95-101`), then sends the
+frame's wake unconditionally, after asking for a push when a merge re-queued a
+row (`:110-115`). It applies nothing while sync is paused, blocked or stopping
+(`:91-94`, `:102`). The driver skips a frame while sync is paused or the vault
+has not finished its first sync, and when `cursor` is at or below the applied
+cursor (`crates/memry-core/src/sync/driver/socket_items.rs:87-97`,
+`crates/memry-core/src/sync/pull.rs:336-346`). It then waits at most 20 s for
+the pass gate, which a pass holds through its pages and its push, and drops the
+frame otherwise (`crates/memry-core/src/sync/driver/socket_items.rs:16`,
+`:68-74`). Under the gate it checks eligibility and the cursor again (`:75-77`),
+so no page and no push runs beside the apply and a pass that moved the cursor
+past the frame drops it.
 
-The frame then applies in its own page session, exactly as a pull page
-(`apps/desktop/src/main/sync/engine/socket-apply.ts:134`): one transaction on
-both DBs, each item on a SAVEPOINT (`:139`) that holds its apply through the
-pull's `ItemApplier`, its conflict requeue (`:145`) and, for a note or journal
-record it applied or merged, its body debt through the pull's `oweRecordBody`
-(`:147`), in the pull's order. A throw rolls the item back with its file ops
-and renderer events (`apps/desktop/src/main/sync/bulk-apply.ts:331`), and the
-frame goes on. The note file ops are journaled before COMMIT and landed
-synchronously in the same run (`apps/desktop/src/main/sync/bulk-apply.ts:483`,
-`apps/desktop/src/main/sync/engine/socket-apply.ts:179`). A failed write or
-unlink stays in the journal and keeps the applier waiting until the replay at
-the start of the next pull heals it, and the wake pull that follows every frame
-runs that replay. The `ItemApplier` keeps the pending-delete refusal, the
-sync-intent deferral and the tombstone clock record unchanged. Renderer events
-go out after COMMIT and only for rows the apply changed. Its dependencies can
-read the cursor and cannot write it. Latency samples are one per changed row
-under the pull's per-run cap, counted per minute
-(`apps/desktop/src/main/sync/engine/sync-latency-telemetry.ts:128`).
+The applier takes at most 50 items of a frame and leaves the rest to the pull
+(`crates/memry-core/src/sync/pull/socket_items.rs:15`, `:39-40`). It drops
+quarantined items, then decodes them and verifies their signatures with the
+pull's batch decode (`:42-50`), and applies them in §5.13's order (`:53`). One
+transaction holds the frame (`:63`), and each item gets a savepoint (`:67`)
+that holds its body debt (`:68-72`, `:101-105`), its conflict push-back and its
+apply through the pull's own page apply (`:75-83`), so every per-item rule of
+the pull's apply holds. An item that errors, or that the apply finds
+corrupt or refused, rolls back and is left to the pull, and no failure state is
+written (`:84-99`). The observers hear the changed rows after COMMIT (`:121`),
+and a merged row asks for the push that sends it back (`:117-120`). Nothing on
+this path writes the cursor. Three differences from the Electron applier are
+accepted (#6233): the 20 s wait outlasts a failing pull's retry ladder where
+Electron waits 5 s, the socket path records no latency sample, and an item with
+an undrained sync intent is not deferred, because the Rust apply has no sync
+intents.
 
-**Rust core.** It sends neither header, so its sockets receive hint-only
-frames.
+**Rust core.** It sends both headers only when the shell opts in
+(`crates/memry-core/src/sync/socket.rs:215-221`). Desktop does (above). The iOS
+socket does not (`crates/memry-core/src/api/sync/realtime.rs:63-70`), so it
+receives hint-only frames.

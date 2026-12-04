@@ -8,7 +8,7 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import { X } from '@/lib/icons'
 import { createLogger } from '@/lib/logger'
 import type { Project } from '@/data/tasks-data'
-import { onProjectUpdated, tasksService, type ProjectRef } from '@/services/tasks-service'
+import { onProjectChange, tasksService, type ProjectRef } from '@/services/tasks-service'
 
 const log = createLogger('EventProjectField')
 
@@ -128,7 +128,7 @@ export function EventProjectField({
     // per event card — subscribing there would buy a listener per idle card
     // whose callback can only ever no-op.
     if (!isEdit || !eventId) return undefined
-    return onProjectUpdated(() => {
+    return onProjectChange(['updated'], () => {
       // `linkItemToProject` / `unlinkItemFromProject` publish `projectUpdated`
       // *before* they resolve, so reloading on our own writes would fetch the
       // half-written state between the two calls of a swap — a visible "No

@@ -225,7 +225,9 @@ fn create_folders(root: &Path, config: &Map<String, Value>) -> CliResult {
         .into_iter()
         .filter_map(|key| config.get(key).and_then(Value::as_str));
     for folder in named.chain(["attachments", "attachments/images", "attachments/files"]) {
-        let Some(path) = inside(root, folder) else {
+        let Some(path) = inside(root, folder)
+            .map_err(|error| CliError(format!("{}: {error}", root.join(folder).display())))?
+        else {
             continue;
         };
         std::fs::create_dir_all(&path)
@@ -237,28 +239,34 @@ fn create_folders(root: &Path, config: &Map<String, Value>) -> CliResult {
 /// `path.join(root, folder)` while it stays in the vault: an absolute `folder` is joined inside
 /// it as Node joins it, and `None` when `..` climbs out, a drive prefix names another root, or the
 /// nearest existing folder on the way resolves outside the vault through a link (the app's
-/// `resolve_vault_file`).
-fn inside(root: &Path, folder: &str) -> Option<PathBuf> {
+/// `resolve_vault_file`). An error resolving the path (a file on it, a denied folder) is returned,
+/// as Node's `mkdir` throws it, never read as a folder to skip.
+fn inside(root: &Path, folder: &str) -> std::io::Result<Option<PathBuf>> {
     let mut parts: Vec<&str> = Vec::new();
     for part in Path::new(folder).components() {
         match part {
-            Component::Normal(name) => parts.push(name.to_str()?),
+            Component::Normal(name) => match name.to_str() {
+                Some(name) => parts.push(name),
+                None => return Ok(None),
+            },
             Component::CurDir | Component::RootDir => {}
             Component::ParentDir => {
-                parts.pop()?;
+                if parts.pop().is_none() {
+                    return Ok(None);
+                }
             }
-            Component::Prefix(_) => return None,
+            Component::Prefix(_) => return Ok(None),
         }
     }
     if parts.is_empty() {
-        return Some(root.to_path_buf());
+        return Ok(Some(root.to_path_buf()));
     }
     let rel = parts.join("/");
-    match resolve_vault_file(root, &rel) {
-        Ok(Resolution::Inside(path)) => Some(path),
-        Ok(Resolution::Missing) => Some(root.join(&rel)),
-        Ok(Resolution::Outside) | Err(_) => None,
-    }
+    Ok(match resolve_vault_file(root, &rel)? {
+        Resolution::Inside(path) => Some(path),
+        Resolution::Missing => Some(root.join(&rel)),
+        Resolution::Outside => None,
+    })
 }
 
 /// Fails as Node's recursive `mkdir` of `<vault>/.memry` fails (`MKDirpSync`/`MKDirpAsync` of

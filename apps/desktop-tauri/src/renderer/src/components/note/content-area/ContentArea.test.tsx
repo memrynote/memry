@@ -6,6 +6,7 @@ import { commands } from '../../../../../generated/bindings'
 import * as Y from 'yjs'
 import { getDefaultReactSlashMenuItems } from '@blocknote/react'
 import {
+  parseCriticMarkup,
   readCriticMarkupMarksFromYDoc,
   serializeCriticMarkup,
   writeCriticMarkupMarksToYDoc,
@@ -14,6 +15,7 @@ import {
 import { WIKI_LINK_EDIT_PLUGIN_KEY } from './wiki-link-edit-plugin'
 import type * as AttachmentPickerDialogModule from './attachment-picker-dialog'
 import type * as BlockSideMenuModule from './block-side-menu'
+import type { ReviewDocBinding } from './types'
 
 type NoteEventHandler = (event: { id: string }) => void
 const noteEvents = vi.hoisted(() => new Set<NoteEventHandler>())
@@ -30,6 +32,7 @@ const contentAreaMocks = vi.hoisted(() => ({
     | ((option: 'url' | 'mention' | 'embed' | 'bookmark', url: string) => void),
   handleChange: vi.fn(),
   flushPendingMarkdown: vi.fn(async (_deliver?: (markdown: string) => void) => {}),
+  readMarkdown: vi.fn(async () => ''),
   retryAI: vi.fn(),
   openSidebarItem: vi.fn(),
   analyzeTaskIntents: vi.fn(),
@@ -328,7 +331,7 @@ vi.mock('@/services/tasks-service', () => ({
   tasksService: contentAreaMocks.tasksService,
   // The task prefetch provider re-reads the note's project links whenever a
   // project changes, so the editor mounts a subscription here.
-  onProjectUpdated: () => vi.fn(),
+  onProjectChange: () => vi.fn(),
   // And it follows task parents, which set how deep a listed task shows.
   onTaskCreated: () => vi.fn(),
   onTaskUpdated: () => vi.fn(),
@@ -403,7 +406,8 @@ vi.mock('./hooks', () => ({
   useBlockNoteSetup: vi.fn(() => ({ aiReady: true })),
   useEditorSync: vi.fn(() => ({
     handleChange: contentAreaMocks.handleChange,
-    flushPendingMarkdown: contentAreaMocks.flushPendingMarkdown
+    flushPendingMarkdown: contentAreaMocks.flushPendingMarkdown,
+    readMarkdown: contentAreaMocks.readMarkdown
   })),
   useWikiLinkSuggestions: vi.fn(() => ({
     getWikiLinkItems: vi.fn(async () => [{ title: 'Wiki' }]),
@@ -1242,6 +1246,64 @@ describe('ContentArea', () => {
     // own (`useCriticMarkupReview.replaceMarksFromYjs`), so the echo of this
     // editor's write renders nothing.
     const replaceMarksFromYjs = vi.fn()
+    let binding: ReviewDocBinding | null = null
+    render(
+      <ContentArea
+        noteId="note-1"
+        review={{
+          plainMarkdown: '',
+          marks: [],
+          hoveredMarkId: null,
+          onReplaceMarksFromYjs: replaceMarksFromYjs,
+          onMarksDocBound: (bound) => {
+            binding = bound
+          }
+        }}
+      />
+    )
+    await waitFor(() => expect(binding).not.toBeNull())
+    // The body a comment is placed on is the editor's, read now, not the debounced copy.
+    expect(binding!.readBody).toBe(contentAreaMocks.readMarkdown)
+    const { writeMarks } = binding!
+
+    act(() => writeMarks({ upsert: [comment], remove: [] }))
+    expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-1'])
+    act(() => writeMarks({ upsert: [], remove: ['c-1'] }))
+    expect(marksArray.toArray()).toEqual([])
+    expect(replaceMarksFromYjs).toHaveBeenCalledTimes(1)
+
+    // Another device adds a comment: the doc hands the review its marks, and
+    // the deleted one is not among them.
+    act(() => doc.transact(() => marksArray.push([remoteComment]), 'remote'))
+    expect(replaceMarksFromYjs).toHaveBeenLastCalledWith([remoteComment])
+  })
+
+  // The review's marks reach the doc only through its writer, one action at a
+  // time. A render whose marks lag the doc (another device's comment arrived
+  // after the render committed) must not write that copy back: a rewrite of
+  // the array deleted the other device's comment, and the delete synced.
+  it("keeps another device's new comment when this window renders marks that lack it", async () => {
+    const doc = new Y.Doc()
+    contentAreaMocks.useSyncState = { status: 'idle' }
+    contentAreaMocks.yjsState = {
+      fragment: doc.getXmlFragment('blocks'),
+      doc,
+      provider: { doc, isSynced: true },
+      isReady: true,
+      readOnly: null,
+      isRemoteUpdateRef: { current: false }
+    }
+    const ours: CriticMarkupMark = {
+      id: 'c-here',
+      kind: 'comment',
+      visibleText: 'x',
+      start: 5,
+      end: 6,
+      body: 'b'
+    }
+    const theirs: CriticMarkupMark = { ...ours, id: 'c-there', start: 7, end: 8 }
+    const marksArray = doc.getArray<CriticMarkupMark>('criticMarkupMarks')
+    // The owner has not taken the doc's marks yet when this window renders.
     const renderMarks = (marks: CriticMarkupMark[]) => (
       <ContentArea
         noteId="note-1"
@@ -1249,21 +1311,19 @@ describe('ContentArea', () => {
           plainMarkdown: '',
           marks,
           hoveredMarkId: null,
-          onReplaceMarksFromYjs: replaceMarksFromYjs
+          onReplaceMarksFromYjs: vi.fn()
         }}
       />
     )
-    const { rerender } = render(renderMarks([]))
+    const { rerender } = render(renderMarks([ours]))
+    await waitFor(() => expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-here']))
 
-    rerender(renderMarks([comment]))
-    await waitFor(() => expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-1']))
-    rerender(renderMarks([]))
-    await waitFor(() => expect(marksArray.toArray()).toEqual([]))
+    act(() => doc.transact(() => marksArray.push([theirs]), 'remote'))
+    // Typing here moves this window's mark: a new marks array without theirs.
+    rerender(renderMarks([{ ...ours, start: 6, end: 7 }]))
+    await act(async () => {})
 
-    // Another device adds a comment: the doc hands the review its marks, and
-    // the deleted one is not among them.
-    act(() => doc.transact(() => marksArray.push([remoteComment]), 'remote'))
-    expect(replaceMarksFromYjs).toHaveBeenLastCalledWith([remoteComment])
+    expect(marksArray.toArray().map((mark) => mark.id)).toEqual(['c-here', 'c-there'])
   })
 
   // #4425: the window owns an open note's marks, and the host no longer rewrites
@@ -1273,6 +1333,9 @@ describe('ContentArea', () => {
   // device resolved came back, and two typing devices doubled every comment.
   function bindReviewWindow(doc: Y.Doc, markdown: string) {
     contentAreaMocks.useSyncState = { status: 'idle' }
+    // The editor's text now, which a comment is placed on (`readMarkdown`).
+    let editorText = parseCriticMarkup(markdown).plainText
+    contentAreaMocks.readMarkdown.mockImplementation(async () => editorText)
     contentAreaMocks.yjsState = {
       fragment: doc.getXmlFragment('blocks'),
       doc,
@@ -1312,8 +1375,10 @@ describe('ContentArea', () => {
     }
     render(<Window />)
     // What the editor's sync hears on each change of the live editor's text.
-    const liveText = (text: string, local: boolean) =>
+    const liveText = (text: string, local: boolean) => {
+      editorText = text
       act(() => vi.mocked(useEditorSync).mock.lastCall![0].onLiveMarkdownChange!(text, local))
+    }
     const windowMarks = () => shown.review!.marks.map(({ id, start, end }) => [id, start, end])
     const editorSaves = (text: string) =>
       act(() => vi.mocked(useEditorSync).mock.lastCall![0].onMarkdownChange!(text))
@@ -1512,6 +1577,40 @@ describe('ContentArea', () => {
       ])
       cleanup()
     }
+  })
+
+  // A comment's write to the doc waited for the render after it: another
+  // device's marks arriving first replaced the window's marks with the doc's,
+  // which lacked the new comment, so it was never written and was gone.
+  it('writes a new comment that another device changed the marks before it rendered', async () => {
+    const doc = new Y.Doc()
+    const plain = 'alpha and gamma.'
+    const theirs: CriticMarkupMark = {
+      id: 'c-there',
+      kind: 'comment',
+      visibleText: 'alpha',
+      start: 0,
+      end: 5,
+      body: 'from there'
+    }
+    const { shown, windowMarks } = bindReviewWindow(doc, plain)
+    act(() => shown.review!.openCommentComposer({ text: 'gamma', isEmpty: false }))
+
+    act(() => {
+      shown.review!.submitComment({
+        body: 'from here',
+        mentions: [],
+        attachments: [],
+        formatRanges: []
+      })
+      doc.transact(() => doc.getArray('criticMarkupMarks').push([theirs]), 'remote')
+    })
+
+    const here = (marks: Array<Array<string | number>>) =>
+      marks.filter(([id]) => id !== 'c-there').map(([, start, end]) => [start, end])
+    await waitFor(() => expect(here(docMarks(doc))).toEqual([[10, 15]]))
+    expect(docMarks(doc).map(([id]) => id)).toContain('c-there')
+    expect(here(windowMarks())).toEqual([[10, 15]])
   })
 
   // A save from another editor of the note (a canvas card, a project overview:

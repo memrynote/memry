@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { CanvasSummary } from '@memry/contracts/canvas-api'
 import { useT } from '@memry/i18n/renderer'
+import { toast } from 'sonner'
 import { Picker, usePickerContext, usePickerSearch } from '@/components/ui/picker'
 import { PenTool } from '@/lib/icons'
+import { createLogger } from '@/lib/logger'
 import { cn } from '@/lib/utils'
 import { canvasService } from '@/services/canvas-service'
+
+const log = createLogger('Component:AddToCanvasPicker')
 
 export interface CanvasOption {
   id: string
@@ -67,8 +71,11 @@ export function AddToCanvasPicker({
       .then((result) => {
         if (!cancelled) setCanvases(toOptions(result.canvases, tCommon('canvas.untitled')))
       })
-      .catch(() => {
-        if (!cancelled) setCanvases([])
+      .catch((error: unknown) => {
+        log.warn('Could not list canvases for the add-to-canvas picker', error)
+        if (cancelled) return
+        toast.error(tCommon('canvas.loadFailed'))
+        setCanvases([])
       })
     return () => {
       cancelled = true

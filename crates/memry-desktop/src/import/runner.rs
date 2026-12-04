@@ -28,7 +28,22 @@ const MIN_GAP_MS: u64 = 1000 / MAX_EVENTS_PER_SECOND;
 /// their own.
 pub type Clock = Arc<dyn Fn() -> u64 + Send + Sync>;
 
-type Active = Arc<Mutex<HashMap<String, CancellationToken>>>;
+type Active = Arc<Mutex<HashMap<String, Slot>>>;
+
+/// What a registration of an `importId` is. Only a run's cancel is recorded for
+/// [`ImportRunner::take_cancelled`]: nothing asks after a preview, so its id would stay in the
+/// set and a later run of that id would report canceled. Electron's per-call `AbortController`
+/// (`runner.ts:133`) kept the two apart the same way.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Run,
+    Preview,
+}
+
+struct Slot {
+    token: CancellationToken,
+    kind: Kind,
+}
 
 /// Where a run writes.
 pub struct RunTarget {
@@ -87,8 +102,11 @@ impl ImportRunner {
 
     /// `cancelImport`: the importer stops at its next check and the run returns what it did.
     pub fn cancel(&self, import_id: &str) {
-        if let Some(token) = lock(&self.active).get(import_id) {
-            token.cancel();
+        if let Some(slot) = lock(&self.active).get(import_id) {
+            slot.token.cancel();
+            if slot.kind == Kind::Preview {
+                return;
+            }
             self.cancelled
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -119,7 +137,7 @@ impl ImportRunner {
             .registry
             .get(&request.importer_id)
             .ok_or_else(|| ImportError::UnknownImporter(request.importer_id.clone()))?;
-        let (registered, token) = Registered::new(&self.active, &request.import_id)?;
+        let (registered, token) = Registered::new(&self.active, &request.import_id, Kind::Run)?;
 
         // Owned and moved into the blocking task with the registration: the vault stays held,
         // and a cancel keeps reaching the importer, until it is done, even when the caller stops
@@ -179,7 +197,7 @@ impl ImportRunner {
         if !importer.meta().supports_preview {
             return Err(ImportError::NoPreview(importer_id.to_owned()));
         }
-        let (registered, token) = Registered::new(&self.active, import_id)?;
+        let (registered, token) = Registered::new(&self.active, import_id, Kind::Preview)?;
         tokio::task::spawn_blocking(move || {
             let _registered = registered;
             importer.preview(&input, &token)
@@ -195,7 +213,7 @@ impl ImportRunner {
         &self,
         import_id: &str,
     ) -> Result<(Registered, CancellationToken), ImportError> {
-        Registered::new(&self.active, import_id)
+        Registered::new(&self.active, import_id, Kind::Preview)
     }
 
     fn vault_lock(&self, root: &Path) -> Arc<tokio::sync::Mutex<()>> {
@@ -204,7 +222,7 @@ impl ImportRunner {
     }
 }
 
-fn lock(active: &Active) -> std::sync::MutexGuard<'_, HashMap<String, CancellationToken>> {
+fn lock(active: &Active) -> std::sync::MutexGuard<'_, HashMap<String, Slot>> {
     active.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -217,11 +235,18 @@ pub struct Registered {
 }
 
 impl Registered {
-    fn new(active: &Active, import_id: &str) -> Result<(Self, CancellationToken), ImportError> {
+    fn new(
+        active: &Active,
+        import_id: &str,
+        kind: Kind,
+    ) -> Result<(Self, CancellationToken), ImportError> {
         let token = CancellationToken::new();
         match lock(active).entry(import_id.to_owned()) {
             Entry::Occupied(_) => return Err(ImportError::DuplicateImport(import_id.to_owned())),
-            Entry::Vacant(slot) => slot.insert(token.clone()),
+            Entry::Vacant(slot) => slot.insert(Slot {
+                token: token.clone(),
+                kind,
+            }),
         };
         let registered = Self {
             active: Arc::clone(active),

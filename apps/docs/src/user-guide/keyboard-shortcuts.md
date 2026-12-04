@@ -251,6 +251,8 @@ Editor formatting rows (Bold, Italic, Underline, Strikethrough, Inline code) are
 
 You can also set a **Global Capture** hotkey there to open quick capture from any app, and a **Sticky** hotkey (`Cmd`/`Ctrl` + `Shift` + `M` by default) to open the [Sticky](/user-guide/sticky). Both sit under **System-wide** and need no extra system permission.
 
+On **Linux with a Wayland session**, neither hotkey works, and neither does the built-in quick capture hotkey (`Cmd`/`Ctrl` + `Shift` + `Space`). Under Wayland the desktop, not the app, controls the keyboard, so apps cannot register system-wide hotkeys. A row with a hotkey set says it "can't be used as a global shortcut", and a new combination is not saved. Shortcuts inside the app work as usual. Under an X11 (Xorg) session both hotkeys work as on macOS and Windows. To check which session you have, run `echo $XDG_SESSION_TYPE`. See [Settings → Global Capture](/user-guide/settings#global-capture).
+
 ### New note in a folder
 
 To create notes straight in a folder you use often, give that folder its own shortcut. In [Settings → Keyboard Shortcuts](/user-guide/settings#keyboard-shortcuts), under **New note in folder**, click **Add folder**, pick the folder, and press the chord. Pressing the chord anywhere in the app creates a note in that folder, with the folder's default template, and opens it. The sidebar does not need to be open.

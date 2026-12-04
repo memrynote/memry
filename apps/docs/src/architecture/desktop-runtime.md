@@ -2,7 +2,7 @@
 description: How the Tauri desktop app runs. Its processes, the layers inside the app process, the IPC between the web view and Rust, where it stores data, and where sync runs.
 ---
 
-# Desktop Runtime (Tauri)
+# Desktop Runtime
 
 This page describes the desktop app built on Tauri v2, `apps/desktop-tauri`. The Electron app, `apps/desktop`, has its own architecture, and the pages that describe it say so.
 

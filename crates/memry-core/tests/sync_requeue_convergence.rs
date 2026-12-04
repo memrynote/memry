@@ -5,13 +5,13 @@
 //! | Test                                         | Rule                       |
 //! | -------------------------------------------- | -------------------------- |
 //! | a 3c tie beside a field this device won      | §6.5.1 3c, §6.5.2 P3       |
-//! | a 3d tie against an Electron peer's row      | §6.5.1 3d, §6.5.2 P3       |
+//! | a 3d tie against an Electron peer's row      | §6.5.1 3d, §6.5.2 P3, §6.6 |
 //! | both devices merge the same pair (mirrored)  | §6.6.2, P3 and P4, no ping-pong |
 //!
 //! Each fails with the requeue removed: the merging device then holds a value
 //! it never pushes.
 
-use crate::desktop_relay::{Device, NOW, Relay, failed};
+use crate::desktop_relay::{Device, NOW, Relay, Sent, failed};
 
 use memry_core::domain::tasks::{self, NewTask};
 use serde_json::{Value as Json, json};
@@ -109,8 +109,40 @@ async fn a_3c_tie_merged_beside_a_field_this_device_won_reaches_the_peer_and_the
     assert_eq!(on_server(&relay), expected, "on the server");
 }
 
+/// What `sent` pushed names `_offline` in no clock: the envelope's, the
+/// payload's `clock` or any of its `fieldClocks` (§6.6).
+fn assert_no_offline(sent: &[Sent]) {
+    for item in sent {
+        let payload: Json = serde_json::from_str(&item.payload).expect("json");
+        let mut clocks = vec![&payload["clock"]];
+        clocks.extend(
+            payload["fieldClocks"]
+                .as_object()
+                .into_iter()
+                .flat_map(|f| f.values()),
+        );
+        assert!(
+            clocks.iter().all(|clock| clock.get("_offline").is_none())
+                && item
+                    .clock
+                    .as_ref()
+                    .is_some_and(|clock| !clock.contains_key("_offline")),
+            "{} went out naming `_offline`: {payload}",
+            item.item_id
+        );
+    }
+}
+
 /// §6.5.1 3d: both `title` clocks carry `_offline` and tie at total 2. The
-/// other side is an Electron peer whose row only the server holds.
+/// other side is an Electron peer whose row only the server holds. A's edits
+/// are still queued when the peer's row lands, so A's `title` holds the
+/// peer's first `_offline` tick and its own: `{_offline:1,a:1}` against
+/// `{_offline:2}`, and the remote wins. A's push then moves the `_offline`
+/// ticks onto `a` in the row before it reads it (§6.6): nothing pushed names
+/// `_offline`, and the row keeps the clock it pushed. B still holds the peer's
+/// first row, `{_offline:1}`, which A's rebound row no longer dominates, so B
+/// merges, folds that tick onto `b` (§6.6.1) and pushes once more; A takes
+/// B's row on its next pull, and both go quiet.
 #[tokio::test]
 async fn a_3d_tie_against_an_electron_peer_converges_on_both_devices_and_the_server() {
     let (a, b, relay) = (Device::bare("a"), Device::bare("b"), Relay::default());
@@ -128,18 +160,32 @@ async fn a_3d_tie_against_an_electron_peer_converges_on_both_devices_and_the_ser
 
     retitle(&a, "From a", NOW + 1);
     reprioritise(&a, 3, NOW + 2);
-    relay.push(&a).await;
     relay.put("task", TASK, &peer("From the peer", 2));
 
     relay.pull(&a).await;
-    relay.sync(&a).await;
-    relay.sync(&b).await;
-
-    let expected = (
+    let merged = (
         json!("From the peer"),
         json!(3),
         json!({"_offline": 2, "a": 2}),
     );
+    assert_eq!(on(&a), merged, "the 3d tie on a, before its push");
+
+    let from_a = relay.push(&a).await;
+    assert_no_offline(&from_a);
+    assert_eq!(on(&a).2, json!({"a": 4}), "a keeps the clock it pushed");
+    relay.pull(&b).await;
+    let from_b = relay.push(&b).await;
+    assert_no_offline(&from_b);
+    assert_eq!(from_b.len(), 1, "b folds the peer's tick and pushes once");
+    relay.pull(&a).await;
+
+    for round in 0..2 {
+        relay.pull(&a).await;
+        relay.pull(&b).await;
+        assert!(relay.push(&a).await.is_empty(), "a is quiet, round {round}");
+        assert!(relay.push(&b).await.is_empty(), "b is quiet, round {round}");
+    }
+    let expected = (json!("From the peer"), json!(3), json!({"a": 4, "b": 1}));
     assert_eq!(on(&a), expected, "on a");
     assert_eq!(on(&b), expected, "on b");
     assert_eq!(on_server(&relay), expected, "on the server");
