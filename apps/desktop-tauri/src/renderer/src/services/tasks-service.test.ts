@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { tasksRpc } from '@memry/rpc/tasks'
 import {
   tasksService,
   tasksServiceLogger,
@@ -119,6 +120,22 @@ describe('tasks-service', () => {
       code: 'storage',
       message: 'disk full'
     })
+  })
+
+  it('serves every tasks client name with no window.api present', async () => {
+    const windowWithApi = window as Window & { api?: unknown }
+    const api = windowWithApi.api
+    windowWithApi.api = undefined
+    try {
+      commands.tasksCreate.mockResolvedValue({ success: true, task: view })
+      await expect(tasksService.create({ projectId: 'inbox', title: 'Write' })).resolves.toEqual({
+        success: true,
+        task: view
+      })
+      expect(Object.keys(tasksService).toSorted()).toEqual(Object.keys(tasksRpc.methods).toSorted())
+    } finally {
+      windowWithApi.api = api
+    }
   })
 
   it('names the next occurrence of a repeating completion by id and due date', async () => {
