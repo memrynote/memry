@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { tasksRpc } from '@memry/rpc/tasks'
 import {
+  deleteTaskKeepingSubtasks,
   tasksService,
   tasksServiceLogger,
   queueTaskReorder,
@@ -18,6 +19,8 @@ const commands = vi.hoisted(() => ({
   tasksCreate: vi.fn(),
   tasksGet: vi.fn(),
   tasksUpdate: vi.fn(),
+  tasksDelete: vi.fn(),
+  tasksBulkDelete: vi.fn(),
   tasksComplete: vi.fn(),
   tasksReorder: vi.fn(),
   tasksConvertToSubtask: vi.fn(),
@@ -120,6 +123,41 @@ describe('tasks-service', () => {
       code: 'storage',
       message: 'disk full'
     })
+  })
+
+  // REVIEW-6748B: a subtree delete naming a task whose "Keep subtasks" promote is in flight could
+  // commit first, since commands are not ordered, and take the kept subtasks (#6763).
+  it.each([
+    ['delete', () => tasksService.delete('parent'), commands.tasksDelete, 2],
+    ['bulkDelete', () => tasksService.bulkDelete(['other', 'parent']), commands.tasksBulkDelete, 1]
+  ] as const)(
+    'sends a %s of a task only after its in-flight promote is answered',
+    async (_name, remove, command, calls) => {
+      let answer: (ack: { success: boolean }) => void = () => {}
+      commands.tasksDelete.mockImplementationOnce(() => new Promise((done) => (answer = done)))
+      commands.tasksDelete.mockResolvedValue({ success: true })
+      commands.tasksBulkDelete.mockResolvedValue({ success: true, count: 1 })
+
+      const promote = deleteTaskKeepingSubtasks('parent')
+      const removal = remove()
+      await new Promise((done) => setTimeout(done, 0))
+      expect(commands.tasksDelete.mock.calls).toEqual([['parent', 'promote']])
+      expect(commands.tasksBulkDelete).not.toHaveBeenCalled()
+
+      answer({ success: true })
+      await expect(promote).resolves.toEqual({ success: true })
+      await expect(removal).resolves.toMatchObject({ success: true })
+      expect(command).toHaveBeenCalledTimes(calls)
+    }
+  )
+
+  it('joins a second promote of the same task instead of sending it', async () => {
+    commands.tasksDelete.mockResolvedValue({ success: true })
+
+    const first = deleteTaskKeepingSubtasks('solo')
+    expect(deleteTaskKeepingSubtasks('solo')).toBe(first)
+    await first
+    expect(commands.tasksDelete).toHaveBeenCalledTimes(1)
   })
 
   it('serves every tasks client name with no window.api present', async () => {

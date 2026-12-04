@@ -299,6 +299,15 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         });
     let heard = || std::mem::take(&mut *heard.lock().unwrap());
 
+    // As the pull leaves it: the record committed before the folder is mirrored
+    // (`folder_sync`), so the watcher finds the folder recorded and writes no record of its own.
+    let vault = f.app.state::<Session>().current().unwrap().vault;
+    vault
+        .db_handle()
+        .call_blocking(|conn| {
+            folders::create(conn, "Remote/Plans", Some("lucide:book"), "other-device", 1).map(drop)
+        })
+        .unwrap();
     tauri::async_runtime::block_on(folder_sync::remote_folder_applied(
         f.app.clone(),
         "Remote/Plans".to_owned(),
@@ -310,12 +319,10 @@ fn a_pulled_folder_reaches_the_vault_and_the_renderer_hears_of_it() {
         "---\nicon: 'lucide:book'\n---\n\n"
     );
 
-    // As the pull leaves it: the record applied, then its delete.
-    let vault = f.app.state::<Session>().current().unwrap().vault;
+    // Then its delete.
     vault
         .db_handle()
         .call_blocking(|conn| {
-            folders::create(conn, "Remote/Plans", Some("lucide:book"), "other-device", 1)?;
             folders::delete_tree(conn, "Remote/Plans", "other-device", 2).map(drop)
         })
         .unwrap();

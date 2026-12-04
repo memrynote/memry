@@ -360,7 +360,7 @@ describe('medium UI coverage surfaces', () => {
 
     const menu = screen.getByTestId('context-menu-content')
     await user.click(within(menu).getByText('phaseF.componentsFolderViewRowContextMenu.open'))
-    await user.click(within(menu).getByText('Open in New Tab'))
+    await user.click(within(menu).getByText('tree.actions.openInNewTab'))
     await user.click(
       within(menu).getByText('phaseF.componentsFolderViewRowContextMenu.openInExternalEditor')
     )
@@ -373,7 +373,7 @@ describe('medium UI coverage surfaces', () => {
         name: /phaseF\.componentsFolderViewRowContextMenu\.copyLink/
       })
     )
-    await user.click(within(menu).getByText('Move to Folder...'))
+    await user.click(within(menu).getByText('editor.toolbar.moveToFolder'))
     await user.click(within(menu).getByText('phaseF.componentsFolderViewRowContextMenu.delete2'))
 
     expect(onNoteOpen).toHaveBeenCalledWith('note-1')
@@ -396,10 +396,8 @@ describe('medium UI coverage surfaces', () => {
       </RowContextMenu>
     )
 
-    await user.click(screen.getByText(/Move 3 Notes/))
-    await user.click(
-      screen.getByRole('button', { name: /phaseF\.componentsFolderViewRowContextMenu\.delete3/ })
-    )
+    await user.click(screen.getByText('tree.actions.moveSelectedItems:3'))
+    await user.click(screen.getByRole('button', { name: 'tree.actions.deleteSelectedItems:3' }))
     expect(onMoveToFolder).toHaveBeenCalledWith(['note-1', 'note-2', 'note-3'])
     expect(onDelete).toHaveBeenCalledWith(['note-1', 'note-2', 'note-3'])
   })
