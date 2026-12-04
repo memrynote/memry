@@ -12,7 +12,8 @@ import { extractErrorMessage } from '@/lib/ipc-error'
 import type { PDFDocumentProxy as PdfDocumentProxy } from 'pdfjs-dist'
 import { createReactBlockSpec } from '@blocknote/react'
 import { fileBlockConfig } from '@memry/editor-schema/blocks'
-import { Document, Page, pdfjs } from 'react-pdf'
+import { Document, Page } from 'react-pdf'
+import '@/lib/pdfjs-worker'
 import 'react-pdf/dist/Page/AnnotationLayer.css'
 import 'react-pdf/dist/Page/TextLayer.css'
 import {
@@ -41,12 +42,6 @@ import { PdfLink } from './pdf-link'
 
 export { parseFileBlockMarker, serializeFileBlock } from './file-block-markers'
 export type { FileBlockProps } from './file-block-markers'
-
-// Configure PDF.js worker
-pdfjs.GlobalWorkerOptions.workerSrc = new URL(
-  'pdfjs-dist/build/pdf.worker.min.mjs',
-  import.meta.url
-).toString()
 
 // ============================================================================
 // Utility Functions
