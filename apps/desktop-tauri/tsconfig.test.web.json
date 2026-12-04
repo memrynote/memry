@@ -18,10 +18,9 @@
     // the electron declarations its preload pulls in; this program has none.
     "types": ["vitest/globals", "@testing-library/jest-dom", "node"]
   },
-  // Everything below is a BACKLOG, not a policy: 161 of the 1153 renderer test files
-  // fail to compile (recomputed 2026-12-03). The rest are covered from here on, as is every
-  // test file added after this. Nothing new belongs in this list: fix a file's errors,
-  // delete its line, and the ratchet tightens.
+  // The lint program. oxlint does not honour a tsconfig `exclude` for typing: a file excluded
+  // here is linted against an inferred program without `paths`. This list is the files that
+  // were already outside it; the typecheck backlog is tsconfig.test.web.typecheck.json.
   "exclude": [
     "src/renderer/src/App.test.tsx",
     "src/renderer/src/agent-chat/__tests__/agent-provider.test.tsx",
@@ -146,44 +145,6 @@
     "src/renderer/src/services/canvas-service.test.ts",
     "src/renderer/src/services/vault-service.test.ts",
     "src/renderer/src/services/window-api-forwarder.test.ts",
-    "src/renderer/src/sync/use-yjs-collaboration.test.tsx",
-    // Failing when this project joined `typecheck` (#3517); never compiled before.
-    "src/renderer/src/components/component-gap-surfaces.test.tsx",
-    "src/renderer/src/components/folder-view/property-cell.test.tsx",
-    "src/renderer/src/components/note/content-area/ContentArea.test.tsx",
-    "src/renderer/src/components/note/content-area/checklist-cancel.test.ts",
-    "src/renderer/src/components/note/content-area/file-block.test.tsx",
-    "src/renderer/src/components/note/content-area/move-block.test.ts",
-    "src/renderer/src/components/note/content-area/typing-hold-close.test.tsx",
-    "src/renderer/src/components/note/content-area/typing-hold-plugin.test.ts",
-    "src/renderer/src/components/note/content-area/typing-hold-replay.test.ts",
-    "src/renderer/src/components/note/fold/fold-surface.test.tsx",
-    "src/renderer/src/components/note/fold/use-note-fold.test.tsx",
-    "src/renderer/src/components/note/large-file-viewer.test.tsx",
-    "src/renderer/src/components/note/review/review-badge-layer.test.tsx",
-    "src/renderer/src/components/note/review/review-ui.test.tsx",
-    "src/renderer/src/components/onboarding/use-first-run-tour.test.tsx",
-    "src/renderer/src/components/quick-capture-parts.test.tsx",
-    "src/renderer/src/components/settings/apple-notes-folder-panel.test.tsx",
-    "src/renderer/src/components/settings/import-dialog.test.tsx",
-    "src/renderer/src/components/settings/readwise-import-panel.test.tsx",
-    "src/renderer/src/components/settings/tag-manager.test.tsx",
-    "src/renderer/src/hooks/use-app-updater.test.tsx",
-    "src/renderer/src/hooks/use-folder-note-shortcuts.test.tsx",
-    "src/renderer/src/hooks/use-folder-view.test.tsx",
-    "src/renderer/src/hooks/use-import-run.test.ts",
-    "src/renderer/src/hooks/use-journal-entry-outside-edit.test.tsx",
-    "src/renderer/src/hooks/use-journal-entry.test.tsx",
-    "src/renderer/src/lib/blocknote-shadcn-components.test.tsx",
-    "src/renderer/src/lib/external-link-guard.test.ts",
-    "src/renderer/src/lib/launch-restore.test.ts",
-    "src/renderer/src/lib/pcm-capture.test.ts",
-    "src/renderer/src/lib/startup-locale.test.ts",
-    "src/renderer/src/lib/startup/startup.test.ts",
-    "src/renderer/src/lib/url-metadata.test.ts",
-    "src/renderer/src/pages/note.test.tsx",
-    "src/renderer/src/pages/note/use-replaced-outside-edit.test.tsx",
-    "src/renderer/src/services/linking-service.test.ts",
-    "src/renderer/src/services/settings-service.test.ts"
+    "src/renderer/src/sync/use-yjs-collaboration.test.tsx"
   ]
 }
