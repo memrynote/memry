@@ -173,6 +173,9 @@ struct LensEndToEndTests {
         let blocks = try #require(try await world.reader.blocks(id: noteId))
         let file = try #require(blocks.first { $0.kind == "file" })
         #expect(file.props.first { $0.name == "mimeType" }?.value == "application/pdf")
+        #expect(file.props.first { $0.name == "name" }?.value == "Lens e2e paperwork.pdf")
+        let url = try #require(file.props.first { $0.name == "url" }?.value)
+        #expect(url.wholeMatch(of: /attachments\/[^\/]+\/[0-9a-z]{6}-Lens-e2e-paperwork\.pdf/) != nil)
         await world.index.settle()
         #expect(try await hits(world, "9472").notes.isEmpty)
 
@@ -276,7 +279,9 @@ struct LensEndToEndTests {
         let attachmentId = try await world.filler.uploadAttachment(
             noteId: noteId, filename: filename, mimeType: "image/png", bytes: png
         )
-        let block = AttachmentBlock.make(noteId: noteId, filename: filename, mimeType: "image/png", size: png.count)
+        let block = AttachmentBlock.make(
+            noteId: noteId, filename: filename, name: filename, mimeType: "image/png", size: png.count
+        )
         _ = try writer.editBlock(
             noteId: noteId, edit: .insertBlock(kind: block.kind, afterBlockId: "p1", text: "", newBlockId: "img")
         )

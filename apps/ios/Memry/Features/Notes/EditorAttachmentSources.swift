@@ -143,6 +143,20 @@ enum AttachmentFilename {
         return "\(prefix)-\(sanitized)\(ext)"
     }
 
+    /// What a block shows: the name as the user knows it, spaces and any
+    /// script kept, minus what would break the body's markers (`}` ends a
+    /// `<!-- file:{...} -->` early, `[` `]` an image's `![caption](url)`).
+    /// Nothing left: the stored name without its prefix, as desktop's
+    /// `displayNameForStoredFilename` reads it.
+    static func displayName(_ original: String, stored: String) -> String {
+        let shown = original
+            .replacingOccurrences(of: "[{}\\[\\]<>\\\\\\p{Cc}]", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        if !shown.isEmpty, !shown.hasPrefix(".") { return shown }
+        return stored.replacingOccurrences(of: "^[0-9a-z]{6}-", with: "", options: .regularExpression)
+    }
+
     /// Desktop's `customAlphabet('0-9a-z', 6)`.
     static func randomPrefix() -> String {
         String((0..<6).map { _ in alphabet.randomElement() ?? "0" })

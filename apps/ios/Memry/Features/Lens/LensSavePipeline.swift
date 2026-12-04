@@ -257,7 +257,8 @@ private extension LensSavePipeline {
             do {
                 let attachmentId = try await upload(noteId, filename, item.mimeType, item.bytes)
                 let block = AttachmentBlock.make(
-                    noteId: noteId, filename: filename, mimeType: item.mimeType, size: item.bytes.count
+                    noteId: noteId, filename: filename, name: item.filename,
+                    mimeType: item.mimeType, size: item.bytes.count
                 )
                 uploaded.append(LensUploadedAttachment(attachmentId: attachmentId, block: block))
             } catch {

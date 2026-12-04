@@ -263,6 +263,20 @@ enum LensCopy {
     }
 }
 
+extension LensDestination {
+    /// The scan PDF's name on its card (#6669): a new note's title, otherwise
+    /// `Scan <date> at <time>`. The stored file keeps its own sanitized,
+    /// prefixed name (`AttachmentFilename.unique`).
+    func scanFilename(at date: Date, timeZone: TimeZone = .current) -> String {
+        if case let .newNote(title, _) = self {
+            let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.lowercased().hasSuffix(".pdf") { return trimmed }
+            if !trimmed.isEmpty { return "\(trimmed).pdf" }
+        }
+        return AttachmentPayload.scanName(at: date, timeZone: timeZone)
+    }
+}
+
 extension ErrorMapping {
     static let lensEmptyPayload = UserFacingError(
         code: "lens.emptyPayload",

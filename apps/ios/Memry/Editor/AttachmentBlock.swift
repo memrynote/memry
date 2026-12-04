@@ -68,18 +68,22 @@ struct AttachmentBlock: Equatable {
 
     /// An image block `{url, caption, previewWidth}` for a picture desktop
     /// can draw, otherwise a file block `{url, name, size, mimeType}`.
-    static func make(noteId: String, filename: String, mimeType: String, size: Int) -> AttachmentBlock {
+    /// `filename` is the stored, prefixed file the url names; `name` is the one
+    /// before `AttachmentFilename.unique`, which the card shows, as desktop
+    /// writes `result.name || file.name` (`use-editor-file-upload.ts`).
+    static func make(noteId: String, filename: String, name: String, mimeType: String, size: Int) -> AttachmentBlock {
         let url = url(noteId: noteId, filename: filename)
+        let shown = AttachmentFilename.displayName(name, stored: filename)
         if isImage(filename: filename) {
             return AttachmentBlock(kind: "image", props: [
                 Prop(name: "url", value: url),
-                Prop(name: "caption", value: filename),
+                Prop(name: "caption", value: shown),
                 Prop(name: "previewWidth", value: String(defaultPreviewWidth)),
             ])
         }
         return AttachmentBlock(kind: "file", props: [
             Prop(name: "url", value: url),
-            Prop(name: "name", value: filename),
+            Prop(name: "name", value: shown),
             Prop(name: "size", value: String(size)),
             Prop(name: "mimeType", value: mimeType),
         ])
@@ -138,8 +142,17 @@ struct AttachmentPayload: Equatable {
         guard let data = SearchablePDFBuilder.build(pages: pages, ocrPages: ocrPages) else {
             return nil
         }
-        let name = NoteAttachmentComposer.capturedName("scan", at: date, extension: "pdf")
-        return AttachmentPayload(filename: name, mimeType: "application/pdf", bytes: data)
+        return AttachmentPayload(filename: scanName(at: date), mimeType: "application/pdf", bytes: data)
+    }
+
+    /// `Scan 2026-12-03 at 00.59.18.pdf` in local time, the way macOS names a
+    /// screenshot: what a scan's card shows when no note title names it.
+    static func scanName(at date: Date, timeZone: TimeZone = .current) -> String {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.timeZone = timeZone
+        format.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        return "Scan \(format.string(from: date)).pdf"
     }
 
     /// Scanned pages as a searchable PDF with precomputed Vision OCR results.
