@@ -21,6 +21,7 @@ use super::{
     FileSpec, ImportContext, ImportError, ImportInput, ImportPhase, ImportSink, ImportedNote,
     Importer, ImporterMeta, base_name, read_text_capped,
 };
+use crate::shell::file_open::is_reserved_device_name;
 
 const ROOT: &str = "Evernote";
 const ENEX_SCHEME: &str = "memry-enex:";
@@ -126,6 +127,24 @@ pub fn sanitize_filename(name: &str) -> String {
             units <= 200
         })
         .collect()
+}
+
+/// The vault folder of a notebook: `Evernote/<name>`, or `Evernote` for an empty name.
+/// `sanitizeFilename` keeps names Windows cannot create as given: it drops a trailing dot or
+/// space, so `Misc.` landed in `Misc` while the notes recorded `Misc.`, and it refuses a device
+/// name such as `Con`, which failed the whole notebook. A name left empty by the trim (`..`)
+/// stays at the root instead of escaping it.
+fn notebook_folder(notebook: &str) -> String {
+    let name = notebook.trim_end_matches([' ', '.']);
+    if name.is_empty() {
+        return ROOT.to_owned();
+    }
+    if is_reserved_device_name(name) {
+        // After the stem, the part Windows checks: `Con.x` becomes `Con_.x`.
+        let (stem, rest) = name.split_at(name.find('.').unwrap_or(name.len()));
+        return format!("{ROOT}/{stem}_{rest}");
+    }
+    format!("{ROOT}/{name}")
 }
 
 /// `Buffer.from(base64, 'base64')`: both alphabets, anything else skipped, stop at `=`.
@@ -247,11 +266,7 @@ impl Importer for EvernoteImporter {
                     continue;
                 }
             };
-            let folder = if notebook.is_empty() {
-                ROOT.to_owned()
-            } else {
-                format!("{ROOT}/{notebook}")
-            };
+            let folder = notebook_folder(&notebook);
             let total = notes.len();
             let mut done = 0;
             for note in notes {
@@ -336,4 +351,22 @@ fn import_note(
         modified: note.updated,
     })
     .map_err(|e| e.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn notebook_folder_is_creatable_on_windows() {
+        assert_eq!(notebook_folder("Misc."), "Evernote/Misc");
+        assert_eq!(notebook_folder("Misc . ."), "Evernote/Misc");
+        assert_eq!(notebook_folder("Con"), "Evernote/Con_");
+        assert_eq!(notebook_folder("nul"), "Evernote/nul_");
+        assert_eq!(notebook_folder("Com1.backup"), "Evernote/Com1_.backup");
+        assert_eq!(notebook_folder("Work"), "Evernote/Work");
+        assert_eq!(notebook_folder("v1.2 notes"), "Evernote/v1.2 notes");
+        assert_eq!(notebook_folder(""), "Evernote");
+        assert_eq!(notebook_folder(".."), "Evernote");
+    }
 }

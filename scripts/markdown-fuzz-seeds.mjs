@@ -6,8 +6,9 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const root = new URL('..', import.meta.url).pathname
+const root = fileURLToPath(new URL('..', import.meta.url))
 const vectors = join(root, 'packages/contracts/test-vectors/markdown-convert')
 const corpus = join(root, 'crates/memry-core/fuzz/corpus')
 const files = ['seed-doc.json', 'grammar-corpus.json', 'seed-corpus.json', 'memry-parse.json']

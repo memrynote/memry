@@ -10,6 +10,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use memry_core::api::errors::StorageError;
 use memry_core::domain::projects::{ProjectEdit, StatusInput, StatusType};
@@ -193,6 +194,22 @@ fn a_stranded_vault_is_offered_and_the_click_brings_its_notes_back_under_their_e
     // A second click (a notice shown before the re-import) changes nothing.
     s.reimport().unwrap();
     reimported(&mut s);
+}
+
+/// `Work` gets no folder record while the vault waits for the click, which would make the empty
+/// core hold a user row and withdraw the offer; the open after the re-import records it.
+#[test]
+fn a_stranded_vaults_folder_is_recorded_only_after_the_reimport() {
+    let mut s = stranded();
+    assert!(s.offered(), "the open raises the notice");
+    assert_eq!(s.count("folders"), 0, "no folder record before the click");
+    s.reimport().unwrap();
+    reimported(&mut s);
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while s.count("folders") == 0 {
+        assert!(Instant::now() < deadline, "Work never recorded");
+        std::thread::sleep(Duration::from_millis(20));
+    }
 }
 
 #[test]

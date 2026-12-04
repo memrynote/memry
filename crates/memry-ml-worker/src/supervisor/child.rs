@@ -1,15 +1,13 @@
-//! The threads of one child: its stdout reader, its stderr forwarder and its idle watch.
+//! The threads of one child: its stdout reader, its stderr forwarder and its idle watch, and the
+//! report of its exits.
 
 use std::io::{BufRead, BufReader, Read};
-use std::process::{ChildStderr, ChildStdout};
+use std::process::{ChildStderr, ChildStdout, ExitStatus};
 use std::sync::Weak;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use super::{
-    ExitPhase, Pending, Running, Shared, WorkerError, fail_all, lock, reap, record_crash,
-    report_exit,
-};
+use super::{ExitPhase, Pending, Running, Shared, WorkerError, fail_all, lock, reap, record_crash};
 use crate::frame::{read_frame, write_frame};
 use crate::op::{Request, Response};
 use crate::serve::READY_ID;
@@ -152,4 +150,24 @@ pub(super) fn watch_idle(shared: Weak<Shared>, generation: u64, tick: Duration) 
         report_exit(&shared, ExitPhase::IdleShutdown, status);
         return;
     }
+}
+
+pub(super) fn report_exit(shared: &Shared, phase: ExitPhase, status: Option<ExitStatus>) {
+    let Some(observer) = &shared.exits else {
+        return;
+    };
+    let code = status.and_then(|status| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::ExitStatusExt;
+            status
+                .code()
+                .or_else(|| status.signal().map(|signal| -signal))
+        }
+        #[cfg(not(unix))]
+        {
+            status.code()
+        }
+    });
+    observer(phase, code);
 }

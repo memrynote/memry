@@ -42,6 +42,7 @@ export type { FoundTab } from './helpers'
 
 // Reducer
 export { tabReducer } from './reducer'
+export { SavedSettingsTabProvider } from './saved-settings-provider'
 
 // Context and Hooks
 export {

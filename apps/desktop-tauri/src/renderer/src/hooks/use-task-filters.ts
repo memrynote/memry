@@ -1,5 +1,8 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { toast } from 'sonner'
+import { useT } from '@memry/i18n/renderer'
 import { createLogger } from '@/lib/logger'
+import { extractErrorMessage } from '@/lib/ipc-error'
 
 import type { Task } from '@/data/task-model'
 
@@ -16,6 +19,7 @@ import {
   type SavedFilterConfig,
   type SavedFilterUpdateInput
 } from '@/services/saved-filters-service'
+import { onSyncedRecords } from '@/services/sync-service'
 
 const log = createLogger('Hook:TaskFilters')
 
@@ -324,8 +328,10 @@ export const useFilteredAndSortedTasks = ({
 interface UseSavedFiltersReturn {
   savedFilters: SavedFilter[]
   isLoading: boolean
-  saveFilter: (name: string, filters: TaskFilters, sort?: TaskSort) => void
-  deleteFilter: (id: string) => void
+  /** Resolves true once the write lands; a failure has already been toasted. */
+  saveFilter: (name: string, filters: TaskFilters, sort?: TaskSort) => Promise<boolean>
+  /** Resolves true once the write lands; a failure has already been toasted. */
+  deleteFilter: (id: string) => Promise<boolean>
   updateFilter: (id: string, updates: Partial<SavedFilter>) => void
   toggleStar: (id: string) => void
 }
@@ -424,78 +430,107 @@ export function frontendToDbConfig(
  */
 export const useSavedFilters = (): UseSavedFiltersReturn => {
   const [savedFilters, setSavedFilters] = useState<SavedFilter[] | undefined>(undefined)
+  const { t } = useT('errors')
 
-  // Load saved filters from database on mount
+  // Local commands send the saved-filter events; a filter another device created, edited or
+  // deleted arrives only as a synced `filter` page, which names ids, so the list is read again.
   useEffect(() => {
     let isCancelled = false
+    let latestRead = 0
+    let readsInFlight = 0
 
     const loadFilters = async (): Promise<void> => {
+      const read = ++latestRead
+      readsInFlight += 1
       try {
         const response = await savedFiltersService.list()
-        if (!isCancelled) {
+        if (!isCancelled && read === latestRead) {
           setSavedFilters(response.savedFilters.map(dbToFrontendFilter))
         }
       } catch (error) {
         log.error('Failed to load saved filters from DB:', error)
-        // Fallback to localStorage for backwards compatibility
-        if (!isCancelled) {
-          setSavedFilters(loadSavedFilters())
+        // Fallback to localStorage for backwards compatibility, only before the first list.
+        if (!isCancelled && read === latestRead) {
+          setSavedFilters((prev) => prev ?? loadSavedFilters())
         }
+      } finally {
+        readsInFlight -= 1
       }
+    }
+
+    // A read started before a local change may miss it and would then drop it from the list.
+    const rereadIfStale = (): void => {
+      if (readsInFlight > 0) void loadFilters()
     }
 
     void loadFilters()
 
-    return () => {
-      isCancelled = true
-    }
-  }, [])
-
-  // Subscribe to saved filter events
-  useEffect(() => {
     const unsubCreated = onSavedFilterCreated((event) => {
       const frontendFilter = dbToFrontendFilter(event.savedFilter)
-      setSavedFilters((prev) => (prev ? [...prev, frontendFilter] : [frontendFilter]))
+      setSavedFilters((prev) => [
+        ...(prev ?? []).filter((f) => f.id !== frontendFilter.id),
+        frontendFilter
+      ])
+      rereadIfStale()
     })
 
     const unsubUpdated = onSavedFilterUpdated((event) => {
       const frontendFilter = dbToFrontendFilter(event.savedFilter)
       setSavedFilters((prev) => (prev ?? []).map((f) => (f.id === event.id ? frontendFilter : f)))
+      rereadIfStale()
     })
 
     const unsubDeleted = onSavedFilterDeleted((event) => {
       setSavedFilters((prev) => (prev ?? []).filter((f) => f.id !== event.id))
+      rereadIfStale()
     })
 
+    // A page sync sent before this listener went live names nobody, so it reads again then.
+    const unsubSynced = onSyncedRecords(
+      ['filter'],
+      () => void loadFilters(),
+      () => void loadFilters()
+    )
+
     return () => {
+      isCancelled = true
       unsubCreated()
       unsubUpdated()
       unsubDeleted()
+      unsubSynced()
     }
   }, [])
 
-  const saveFilter = useCallback((name: string, filters: TaskFilters, sort?: TaskSort): void => {
-    void (async () => {
+  const saveFilter = useCallback(
+    async (name: string, filters: TaskFilters, sort?: TaskSort): Promise<boolean> => {
       try {
         const config = frontendToDbConfig(filters, sort)
         await savedFiltersService.create({ name, config, expression: filters.expression ?? null })
         // Event subscription will update state
+        return true
       } catch (error) {
         log.error('Failed to save filter:', error)
+        toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
+        return false
       }
-    })()
-  }, [])
+    },
+    [t]
+  )
 
-  const deleteFilter = useCallback((id: string): void => {
-    void (async () => {
+  const deleteFilter = useCallback(
+    async (id: string): Promise<boolean> => {
       try {
         await savedFiltersService.delete(id)
         // Event subscription will update state
+        return true
       } catch (error) {
         log.error('Failed to delete filter:', error)
+        toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
+        return false
       }
-    })()
-  }, [])
+    },
+    [t]
+  )
 
   const updateFilter = useCallback(
     (id: string, updates: Partial<SavedFilter>): void => {
@@ -516,10 +551,11 @@ export const useSavedFilters = (): UseSavedFiltersReturn => {
           // Event subscription will update state
         } catch (error) {
           log.error('Failed to update filter:', error)
+          toast.error(extractErrorMessage(error, t('generic.somethingWentWrong')))
         }
       })()
     },
-    [savedFilters]
+    [savedFilters, t]
   )
 
   const toggleStar = useCallback(
