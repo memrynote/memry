@@ -569,6 +569,8 @@ mod task_writes;
 mod tasks_service;
 #[path = "telemetry_flush.rs"]
 mod telemetry_flush;
+#[path = "telemetry_queue_evict.rs"]
+mod telemetry_queue_evict;
 #[path = "telemetry_report_posts.rs"]
 mod telemetry_report_posts;
 #[path = "templates.rs"]
