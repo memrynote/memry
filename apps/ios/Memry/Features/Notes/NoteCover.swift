@@ -66,11 +66,14 @@ struct NoteCoverSection: View {
                 topBleed: topBleed,
                 reportTone: { tone = $0 }
             )
+            // The band's one geometry reader: everything that follows the
+            // band reads its frame through `follow(_:)`.
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                let bar = PresentingWindow.resolve()?.safeAreaInsets.top ?? 0
-                if bar != statusBarHeight { statusBarHeight = bar }
-                if frame.size != bandSize { bandSize = frame.size }
-                if (frame.maxY > bar) != underStatusBar { underStatusBar = frame.maxY > bar }
+                follow(NoteCoverBandFrame(
+                    size: frame.size,
+                    maxY: frame.maxY,
+                    statusBarHeight: PresentingWindow.resolve()?.safeAreaInsets.top ?? 0
+                ))
             }
             .toolbarColorScheme(statusBarScheme, for: .navigationBar)
             .overlay(alignment: .bottomLeading) { credit(for: cover) }
@@ -102,6 +105,14 @@ struct NoteCoverSection: View {
                 .frame(height: 0)
                 .sheet(isPresented: $picking) { picker(current: nil) }
         }
+    }
+
+    /// Takes the band's measured frame. State changes only when the band
+    /// resizes or crosses the bar, not on every scrolled point.
+    private func follow(_ band: NoteCoverBandFrame) {
+        if band.statusBarHeight != statusBarHeight { statusBarHeight = band.statusBarHeight }
+        if band.size != bandSize { bandSize = band.size }
+        if band.underStatusBar != underStatusBar { underStatusBar = band.underStatusBar }
     }
 
     /// The status bar that reads over the strip of the band under it.
@@ -150,6 +161,16 @@ struct NoteCoverSection: View {
             await reload()
         }
     }
+}
+
+/// The page's cover band as NoteCoverSection measures it, in global points.
+struct NoteCoverBandFrame: Equatable {
+    let size: CGSize
+    let maxY: CGFloat
+    /// The top safe-area inset of the band's window.
+    let statusBarHeight: CGFloat
+
+    var underStatusBar: Bool { maxY > statusBarHeight }
 }
 
 /// The band itself: a fixed-height strip, full width.
