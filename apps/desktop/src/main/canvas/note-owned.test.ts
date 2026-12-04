@@ -29,9 +29,14 @@ vi.mock('../database', () => ({
 vi.mock('@main/database/queries/notes', () => ({
   getNoteCacheById: (_db: unknown, id: string) => (ctx.liveNotes.has(id) ? { id } : undefined)
 }))
-vi.mock('./sync-bridge', () => ({ syncCanvasDelete: vi.fn(), syncCanvasCreate: vi.fn(() => true) }))
+vi.mock('./sync-bridge', () => ({
+  syncCanvasDelete: vi.fn(),
+  syncCanvasCreate: vi.fn(() => true),
+  syncCanvasUpdate: vi.fn(() => true)
+}))
 vi.mock('../lib/window-broadcast', () => ({ broadcastToAllWindows: vi.fn() }))
-vi.mock('../telemetry/diagnostics', () => ({ trackMainError: vi.fn() }))
+vi.mock('../telemetry/diagnostics', () => ({ trackMainError: vi.fn(), trackMainLog: vi.fn() }))
+vi.mock('../sync/local-mutations', () => ({ enqueueLocalSyncUpdate: vi.fn() }))
 
 import {
   pruneNoteCanvasStash,
@@ -39,10 +44,12 @@ import {
   restoreNoteCanvas,
   restoreNoteCanvasesInBody
 } from './note-owned'
-import { syncCanvasCreate, syncCanvasDelete } from './sync-bridge'
+import { syncCanvasCreate, syncCanvasDelete, syncCanvasUpdate } from './sync-bridge'
+import { reconcileCanvasFiles } from './reconcile'
 import { trackMainError } from '../telemetry/diagnostics'
 import { ASSET_RELEASE_GRACE_MS } from './assets/asset-store'
 import { createCanvas, deleteCanvas, getCanvas, readCanvasScene } from './store'
+import { removeCanvas } from './delete'
 
 const SCENE = JSON.stringify({ type: 'excalidraw', version: 2, elements: [{ id: 'ink' }] })
 const stashDir = (): string => path.join(ctx.vaultPath, '.memry', 'deleted-canvases')
@@ -161,6 +168,7 @@ describe('note-owned canvases', () => {
     const owned = liveOwnedBy('note-restored')
     expect(owned).toHaveLength(1)
     expect(asked!.id).toBe(owned[0].id)
+    expect(syncCanvasCreate).toHaveBeenCalledTimes(1)
     expect(body).toBe(`![whiteboard](memry://canvas/${owned[0].id})`)
     expect(fs.readdirSync(stashDir())).toEqual([])
   })
@@ -188,6 +196,53 @@ describe('note-owned canvases', () => {
     expect(asked?.id).toBe(owned[0].id)
     expect(pointed).toBe(`![whiteboard](memry://canvas/${owned[0].id})\n`)
     expect(sceneOf(owned[0].id).elements).toEqual([{ id: 'ink' }])
+  })
+
+  it('syncs no create after a board restored by the block is deleted during the write', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    const deletesBefore = vi.mocked(syncCanvasDelete).mock.calls.length
+
+    await restoreNoteCanvasesInBody(
+      'note-restored',
+      `![whiteboard](memry://canvas/${own.id})`,
+      async () => {
+        const asked = restoreNoteCanvas(own.id, 'note-restored')!
+        await removeCanvas(asked.id, async (file) => fs.rmSync(file))
+      }
+    )
+
+    expect(syncCanvasCreate).toHaveBeenCalledTimes(1)
+    const createOrder = vi.mocked(syncCanvasCreate).mock.invocationCallOrder[0]
+    const deleteOrder = vi.mocked(syncCanvasDelete).mock.invocationCallOrder[deletesBefore]
+    expect(createOrder).toBeLessThan(deleteOrder)
+    expect(liveOwnedBy('note-restored')).toHaveLength(0)
+  })
+
+  it('gives the note a board reconcile adopted from a restore cut short before its row', async () => {
+    const own = board('Plan whiteboard', 'note-1')
+    await removeNoteCanvases('note-1')
+    const first = restoreNoteCanvas(own.id, 'note-restored')!
+    // The crash: the document is on disk, the row and the stash's drop never happened.
+    const row = db().select().from(canvases).where(eq(canvases.id, first.id)).get()!
+    db().delete(canvases).where(eq(canvases.id, first.id)).run()
+    fs.mkdirSync(stashDir(), { recursive: true })
+    fs.writeFileSync(path.join(stashDir(), `${own.id}.excalidraw`), SCENE)
+    await reconcileCanvasFiles(db(), ctx.vaultPath, 'vault-1')
+    expect(db().select().from(canvases).where(eq(canvases.id, first.id)).get()).toMatchObject({
+      filePath: row.filePath,
+      ownerNoteId: null
+    })
+
+    expect(restoreNoteCanvas(own.id, 'note-restored')?.id).toBe(first.id)
+
+    expect(liveOwnedBy('note-restored').map((canvas) => canvas.id)).toEqual([first.id])
+    vi.mocked(syncCanvasUpdate).mockClear()
+    // A reuse after the restore finished syncs the owner it sets.
+    db().update(canvases).set({ ownerNoteId: null }).where(eq(canvases.id, first.id)).run()
+    restoreNoteCanvas(own.id, 'note-restored')
+    expect(syncCanvasUpdate).toHaveBeenCalledWith(first.id)
+    expect(liveOwnedBy('note-restored')).toHaveLength(1)
   })
 
   it('keeps the board live, never a local-only tombstone, when the write fails after a sync clocked it', async () => {

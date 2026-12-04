@@ -187,7 +187,8 @@ async function backfillOne(entry: IngestBackfillEntry): Promise<void> {
  * (#6668). They come back here, where main first reads its body, and the body
  * points at them before anything else reads it. The block's own restore in the
  * renderer stays as the fallback for a body this could not rewrite: a failed
- * write undoes the restore and keeps the stash for it.
+ * write leaves the restored canvas live and the stash in place, and the
+ * block's restore reuses that canvas.
  */
 async function restorePutBackCanvases(
   entry: IngestBackfillEntry,

@@ -44,6 +44,7 @@ import { removeCanvas } from './delete'
 import { errnoCode } from './errno'
 import { CANVAS_FILE_EXT, stripCanvasMeta } from './scene-file'
 import { createCanvas, getCanvas } from './store'
+import { syncCanvasUpdate } from './sync-bridge'
 import { getCanvasContext } from './vault-key'
 
 const log = createLogger('NoteCanvases')
@@ -179,6 +180,16 @@ function beginNoteCanvasRestore(canvasId: string, noteId: string, now: number): 
     if (prior.deletedAt !== null) return null
     canvas = getCanvas(db, vaultPath, id)
     if (!canvas) return null
+    if (canvas.ownerNoteId !== noteId) {
+      // A run cut short between the document and its row leaves a file that
+      // reconcile adopts as a free-standing canvas: it is this note's board.
+      db.update(canvases)
+        .set({ ownerNoteId: noteId, updatedAt: Date.now() })
+        .where(eq(canvases.id, id))
+        .run()
+      canvas = { ...canvas, ownerNoteId: noteId }
+      if (!unfinished) syncCanvasUpdate(id)
+    }
   } else {
     let content: string
     try {
@@ -223,11 +234,25 @@ function beginNoteCanvasRestore(canvasId: string, noteId: string, now: number): 
   return { canvas, unfinished }
 }
 
-/** Announces the restored canvas, then drops the stash: the restore is final. */
+/**
+ * Announces the restored canvas, then drops the stash: the restore is final.
+ * Only the run that still finds the stash announces. Another restore of the
+ * pair that finished meanwhile has announced it already, and a second create
+ * would outrank a delete the user made since.
+ */
 function finishRestore(oldId: string, restore: Restore): CanvasSummary {
-  const summary = announceCanvasCreated(restore.canvas)
+  const { db, vaultPath } = getCanvasContext()
+  const { scene: _scene, ...summary } = restore.canvas
+  const stashed = stashPath(vaultPath, oldId)
+  if (!existsSync(stashed)) return summary
+  const live = db
+    .select({ id: canvases.id })
+    .from(canvases)
+    .where(and(eq(canvases.id, restore.canvas.id), isNull(canvases.deletedAt)))
+    .get()
+  if (live) announceCanvasCreated(restore.canvas)
   try {
-    rmSync(stashPath(getCanvasContext().vaultPath, oldId), { force: true })
+    rmSync(stashed, { force: true })
   } catch (error) {
     // The canvas is live and reused by the next restore; the stash only lingers
     // until the grace period prunes it.
@@ -247,10 +272,7 @@ export function restoreNoteCanvas(
   now = Date.now()
 ): CanvasSummary | null {
   const restore = beginNoteCanvasRestore(canvasId, noteId, now)
-  if (!restore) return null
-  if (restore.unfinished) return finishRestore(canvasId, restore)
-  const { scene: _scene, ...summary } = restore.canvas
-  return summary
+  return restore ? finishRestore(canvasId, restore) : null
 }
 
 /** Where the id starts in a line `WHITEBOARD_LINE_REGEX` matches. */
@@ -299,7 +321,7 @@ export async function restoreNoteCanvasesInBody(
   restored += body.slice(copied)
   await write(restored)
   for (const [oldId, restore] of restores) {
-    if (restore?.unfinished) finishRestore(oldId, restore)
+    if (restore) finishRestore(oldId, restore)
   }
   return restored
 }
