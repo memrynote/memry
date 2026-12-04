@@ -4,7 +4,7 @@ How MemryNote ends a session without losing an edit, and what it leaves behind w
 
 ## The problem
 
-You type in a note and press Cmd+Q a moment later. The text sits in the editor, then in the main process's CRDT document, and only after a short delay in the Markdown file. Quitting at once must still push it through all three. A quit also has to end: if one step hangs, the app cannot stay open forever.
+You type in a note and press Cmd+Q a moment later. The text sits in the editor, then in the open vault's CRDT document (served by `memry_desktop::editor` for the vault `memry_desktop::session` holds), and only after a short delay in the Markdown file. Quitting at once must still push it through all three. A quit also has to end: if one step hangs, the app cannot stay open forever.
 
 ## One sequence, one budget
 
@@ -81,5 +81,5 @@ The Tauri shell (`apps/desktop-tauri/src-tauri/src/`) owns these OS hooks; the p
 - **Single instance (`instance.rs`).** The plugin is registered first. A second launch forwards its arguments to the deep-link plugin and shows the window. The e2e gate turns it off.
 - **Deep links (`deep_link/`).** `memry://` is parsed by `shell::deep_link`. A link that arrives before the first paint is queued and delivered after it. The telemetry event carries a coarse target, never the URL.
 - **Notifications (`notifications/`).** One path. The click handler is registered at boot; each shown notification has an id that maps to a route. The page may request only `Focus` or a registered handler.
-- **Badge (`badge.rs`).** Dock and launcher count; Windows has none, as in Electron.
+- **Badge (`badge.rs`).** Dock and launcher count; Windows has no badge.
 - **AppUserModelID.** A non-Velopack Windows layout sets `com.memrynote.memry` at process start.

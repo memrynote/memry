@@ -13,7 +13,7 @@ use memry_desktop::tasks::service::{TaskEvent, TaskWritten, TasksService};
 use memry_desktop::tasks::write_contract::{
     BulkIdsInput, BulkMoveInput, BulkMutation, ConvertToSubtaskInput, TaskAck,
     TaskActivityListInput, TaskActivityPageView, TaskCompleteInput, TaskCompletion,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 use memry_desktop::telemetry::task_events::{for_task_event, task_reopened};
 use memry_desktop::telemetry::{Service, TelemetryEvent};
@@ -77,8 +77,13 @@ pub async fn tasks_create<R: Runtime>(
 pub async fn tasks_delete<R: Runtime>(
     app: AppHandle<R>,
     id: String,
+    subtasks: Option<TaskSubtasks>,
 ) -> Result<TaskAck, CommandError> {
-    tracked(app, "tasks_delete", None, move |tasks| tasks.delete(&id)).await
+    let subtasks = subtasks.unwrap_or_default();
+    tracked(app, "tasks_delete", None, move |tasks| {
+        tasks.delete(&id, subtasks)
+    })
+    .await
 }
 
 #[tauri::command]

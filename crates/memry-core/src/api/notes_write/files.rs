@@ -307,6 +307,18 @@ impl NotesWriter {
         })
     }
 
+    /// [`Self::record_found_folder`] for each of `found`, as `(path, icon)`, in one transaction
+    /// ([`folders::create_all_unless_deleted`]): whether each was written, in order.
+    pub fn record_found_folders(
+        &self,
+        found: &[(String, Option<String>)],
+    ) -> Result<Vec<bool>, StorageError> {
+        let device_id = self.device_id.clone();
+        self.db.call_blocking(move |conn| {
+            folders::create_all_unless_deleted(conn, found, &device_id, now_ms())
+        })
+    }
+
     /// Deletes the records of a folder removed from disk, unless a live note is still in it
     /// ([`folders::delete_unless_held`]). `false` when kept.
     pub fn drop_gone_folder(&self, path: &str) -> Result<bool, StorageError> {
