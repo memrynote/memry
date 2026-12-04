@@ -24,7 +24,7 @@ extension KeyWindowSuites {
         private struct Host: View {
             let fillers: [ScriptedAttachmentFiller]
             let passes: Passes
-            let reader = ScriptedAttachments(
+            var reader = ScriptedAttachments(
                 blocks: [],
                 bindings: ["cover.jpg": .bound(attachment: cached(id: "att-cover", localPath: nil))]
             )
@@ -41,7 +41,6 @@ extension KeyWindowSuites {
                 .environment(\.vaultSyncPasses, passes.count)
             }
         }
-
 
         @Test(.timeLimit(.minutes(1)))
         func aWaitingCoverIsAskedAgainOnAPass() async throws {
@@ -62,12 +61,15 @@ extension KeyWindowSuites {
         @Test(.timeLimit(.minutes(1)))
         func aPassAsksAgainOnlyAfterAFailureWaitingFixes() async throws {
             let deferred = ScriptedAttachmentFiller(summary: pending)
-            let offline = ScriptedAttachmentFiller(summary: pending, failure: .Api(source: .Transport(source: .Offline)))
+            let offline = ScriptedAttachmentFiller(
+                summary: pending, failure: .Api(source: .Transport(source: .Offline))
+            )
             let corrupt = ScriptedAttachmentFiller(summary: pending, failure: .AttachmentCorrupt(what: "chunk"))
             let unverified = ScriptedAttachmentFiller(
                 summary: pending, failure: .AttachmentUnverified(deviceId: "device")
             )
-            #expect(ErrorMapping.userFacing(SyncError.Api(source: .Transport(source: .Offline))).recourse == .retryLater)
+            let offlineError = SyncError.Api(source: .Transport(source: .Offline))
+            #expect(ErrorMapping.userFacing(offlineError).recourse == .retryLater)
             #expect(ErrorMapping.userFacing(SyncError.AttachmentCorrupt(what: "chunk")).recourse == .retry)
             #expect(ErrorMapping.userFacing(SyncError.AttachmentUnverified(deviceId: "device")).recourse == .blocked)
             let all = [deferred, offline, corrupt, unverified]
@@ -83,6 +85,42 @@ extension KeyWindowSuites {
             #expect(offline.fetched.count == 2, "a failure waiting fixes was not asked again")
             #expect(corrupt.fetched.count == 1, "a corrupt cover downloaded again on a pass")
             #expect(unverified.fetched.count == 1, "an unverifiable cover went back to the server on a pass")
+        }
+
+        /// #6679: opened after the cover's ref arrived, the band reads the
+        /// note's manifests, as the page does for a block, and binds.
+        @Test(.timeLimit(.minutes(1)))
+        func anUnnamedCoverIsNamedOnOpen() async throws {
+            let reader = ScriptedAttachments(blocks: [], bindings: ["cover.jpg": .unknown])
+            let filler = ScriptedAttachmentFiller(summary: pending, onManifests: {
+                reader.rebind("cover.jpg", to: .bound(attachment: cached(id: "att-cover", localPath: nil)))
+                return 1
+            })
+            let window = show(Host(fillers: [filler], passes: Passes(), reader: reader))
+            defer { window.isHidden = true }
+            try await settle { filler.fetched.count == 1 }
+
+            #expect(filler.named == ["n1"], "the band did not read the note's manifests")
+            #expect(filler.fetched == ["att-cover"], "the named cover was not downloaded")
+        }
+
+        /// #6679: open while the cover's attachment has not reached this
+        /// device, the band asks again on the next pass and binds then.
+        @Test(.timeLimit(.minutes(1)))
+        func anUnboundCoverIsAskedAgainOnAPass() async throws {
+            let reader = ScriptedAttachments(blocks: [], bindings: ["cover.jpg": .unknown])
+            let filler = ScriptedAttachmentFiller(summary: pending)
+            let passes = Passes()
+            let window = show(Host(fillers: [filler], passes: passes, reader: reader))
+            defer { window.isHidden = true }
+            try await settle { filler.named.count == 1 }
+            #expect(filler.fetched.isEmpty, "a cover nothing answers to was fetched")
+
+            reader.rebind("cover.jpg", to: .bound(attachment: cached(id: "att-cover", localPath: nil)))
+            passes.count += 1
+            try await settle { filler.fetched.count == 1 }
+
+            #expect(filler.fetched == ["att-cover"], "the pass did not bind the cover that arrived")
         }
 
         private func show(_ host: Host) -> UIWindow {

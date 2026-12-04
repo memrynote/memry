@@ -5,8 +5,9 @@ import SwiftUI
 // photo, so a pane whose note has one draws it along the band's bottom edge
 // instead, where the cover meets the page (`DESIGN.md` › Tablet).
 //
-// **Follows the band.** The band reports its bottom edge on screen through the
-// pane's `NotesPaneCover`, and reports it again as the page scrolls, so the
+// **Follows the band.** `NoteCoverSection` reports the band's bottom edge on
+// screen through the pane's `NotesPaneCover` from its one measurement of the
+// band, and reports it again as the page scrolls, so the
 // accent rides the band's edge. It never rides up into the pane's header: once
 // the band's edge passes under the header, the accent stays along the header's
 // bottom, clear of Back and the page menu.
@@ -16,8 +17,8 @@ import SwiftUI
 // keeps reporting while it leaves. Each page reports under its note's id and
 // the accent reads only the edge of the note the pane shows, so no order of
 // appearing and disappearing moves it. A popped page's band stays where it
-// was and reports nothing new, so it places its last edge again as it
-// reappears.
+// was and reports nothing new, so the pane keeps a lifted edge and places it
+// again as the page reappears.
 
 /// What a pane's note page tells the pane about its cover.
 @MainActor
@@ -33,13 +34,20 @@ final class NotesPaneCover {
     /// Each note page's band on screen, by note id; none for a note without
     /// a cover.
     private(set) var edges: [String: Edge] = [:]
+    /// The edges of pages off screen, placed again when they reappear.
+    @ObservationIgnored private var lifted: [String: Edge] = [:]
 
     func place(_ bottom: CGFloat, header: CGFloat, for note: String) {
+        lifted[note] = nil
         edges[note] = Edge(bottom: bottom, header: header)
     }
 
     func lift(for note: String) {
-        edges[note] = nil
+        lifted[note] = edges.removeValue(forKey: note)
+    }
+
+    func restore(for note: String) {
+        if let edge = lifted.removeValue(forKey: note) { edges[note] = edge }
     }
 }
 
@@ -84,27 +92,20 @@ extension View {
         }
     }
 
-    /// Reports the band's bottom edge to the pane the page is drawn in.
-    /// `header` is the pane header's height over the page.
-    func reportsPaneCoverBottom(noteId: String, header: CGFloat) -> some View {
-        modifier(ReportsPaneCoverBottom(noteId: noteId, header: header))
+    /// Lifts the band's edge from the pane the page is drawn in while the
+    /// band is off screen, and places it again as the band reappears.
+    func tracksPaneCover(noteId: String) -> some View {
+        modifier(TracksPaneCover(noteId: noteId))
     }
 }
 
-private struct ReportsPaneCoverBottom: ViewModifier {
+private struct TracksPaneCover: ViewModifier {
     let noteId: String
-    let header: CGFloat
     @Environment(\.notesPaneCover) private var pane
-    /// The last edge measured, placed again on reappearing.
-    @State private var last: CGFloat?
 
     func body(content: Content) -> some View {
         content
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
-                last = $0
-                pane?.place($0, header: header, for: noteId)
-            }
-            .onAppear { if let last { pane?.place(last, header: header, for: noteId) } }
+            .onAppear { pane?.restore(for: noteId) }
             .onDisappear { pane?.lift(for: noteId) }
     }
 }

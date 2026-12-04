@@ -931,6 +931,44 @@ final class NotesSplitUITests: XCTestCase {
         deleteNotes([title])
     }
 
+    /// #6666: with the list hidden the page is wider than the reading
+    /// measure. Full width runs the text to the pane's gutters, and off
+    /// brings it back to the measure. Beside the list a 13" page is about
+    /// 718 pt inside its gutters, under the measure, so the toggle moves
+    /// nothing there.
+    func testFullWidthWidensTheTextBesideAHiddenList() throws {
+        // `Tokens.Size.reading` and `Tokens.Space.screenInline`.
+        let measure: CGFloat = 720
+        let gutter: CGFloat = 24
+        try openNotes()
+        let title = "[agent] \(run) column"
+        makeNote(title).typeText("Text that shows the column's width.\n")
+        toggleNotesSidebar()
+        let list = app.buttons["notes.addButton"].firstMatch
+        XCTAssertTrue(list.wait(for: \.isHittable, toEqual: false, timeout: 5), "the list did not hide")
+        let pane = app.scrollViews["note.read"].firstMatch
+        XCTAssertTrue(pane.waitForExistence(timeout: 5))
+        // The title sits in the reading column, as wide as the column.
+        let column = page(title)
+        XCTAssertGreaterThan(pane.frame.width - 2 * gutter, measure, "the page is narrow: \(pane.frame)")
+        attach("full-width-off")
+        XCTAssertEqual(column.frame.width, measure, accuracy: 1, "off: \(column.frame) in \(pane.frame)")
+
+        toggleFullWidth()
+        XCTAssertTrue(waitForWidth(of: column) { $0 > measure + 1 }, "Full width did not widen the column")
+        attach("full-width-on")
+        XCTAssertEqual(column.frame.width, pane.frame.width - 2 * gutter, accuracy: 1,
+                       "on: \(column.frame) in \(pane.frame)")
+        XCTAssertEqual(column.frame.minX, pane.frame.minX + gutter, accuracy: 1)
+
+        toggleFullWidth()
+        XCTAssertTrue(waitForWidth(of: column) { $0 < measure + 1 }, "turning Full width off did not narrow the column")
+        XCTAssertEqual(column.frame.width, measure, accuracy: 1, "off again: \(column.frame) in \(pane.frame)")
+        XCTAssertEqual(column.frame.midX, pane.frame.midX, accuracy: 1)
+        toggleNotesSidebar()
+        deleteNotes([title])
+    }
+
     // MARK: Helpers
 
     /// ⌘Z takes a dropped link back out of `block`.
@@ -1121,6 +1159,16 @@ final class NotesSplitUITests: XCTestCase {
             "\(control.identifier) at \(control.frame) is not over \(pane.identifier) at \(pane.frame)",
             line: line
         )
+    }
+
+    /// Waits up to 5 s for `element`'s width to pass `test`.
+    private func waitForWidth(of element: XCUIElement, _ test: (CGFloat) -> Bool) -> Bool {
+        let deadline = Date().addingTimeInterval(5)
+        repeat {
+            if test(element.frame.width) { return true }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < deadline
+        return false
     }
 
     private func matches(_ predicate: NSPredicate, _ element: XCUIElement) -> Bool {

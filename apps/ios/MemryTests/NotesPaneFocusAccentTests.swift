@@ -158,6 +158,9 @@ extension KeyWindowSuites {
             #expect(late.edges["note"] == shown)
             late.lift(for: "note")
             #expect(late.edges["note"] == nil)
+            // The page pushed over reappears where it was and reports nothing.
+            late.restore(for: "note")
+            #expect(late.edges["note"] == shown)
         }
     }
 }

@@ -49,6 +49,14 @@ struct NoteCoverSection: View {
     /// The reposition sheet, raised from the page menu.
     @Binding var repositioning: Bool
 
+    @Environment(\.colorScheme) private var colorScheme
+    /// The band's tone and size, which the status bar over it follows (#6676).
+    @State private var tone: NoteCoverToneSample?
+    @State private var bandSize: CGSize = .zero
+    @State private var statusBarHeight: CGFloat = 0
+    @State private var underStatusBar = true
+    @Environment(\.notesPaneCover) private var paneCover
+
     private var cover: NoteCoverValue? { NoteCoverValue.of(coverJson) }
 
     var body: some View {
@@ -59,9 +67,20 @@ struct NoteCoverSection: View {
                 reader: reader,
                 filler: filler,
                 reachability: reachability,
-                topBleed: topBleed
+                topBleed: topBleed,
+                reportTone: { tone = $0 }
             )
-            .reportsPaneCoverBottom(noteId: noteId, header: header)
+            // The band's one geometry reader: everything that follows the
+            // band reads its frame through `follow(_:)`.
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                follow(NoteCoverBandFrame(
+                    size: frame.size,
+                    maxY: frame.maxY,
+                    statusBarHeight: PresentingWindow.resolve()?.safeAreaInsets.top ?? 0
+                ))
+            }
+            .toolbarColorScheme(statusBarScheme, for: .navigationBar)
+            .tracksPaneCover(noteId: noteId)
             .overlay(alignment: .bottomLeading) { credit(for: cover) }
             .padding(.horizontal, -bleed)
             .padding(.top, -topBleed)
@@ -91,6 +110,23 @@ struct NoteCoverSection: View {
                 .frame(height: 0)
                 .sheet(isPresented: $picking) { picker(current: nil) }
         }
+    }
+
+    /// Takes the band's measured frame. State changes only when the band
+    /// resizes or crosses the bar, not on every scrolled point; the split
+    /// pane's focus accent rides every point of the bottom edge (#6682).
+    private func follow(_ band: NoteCoverBandFrame) {
+        paneCover?.place(band.maxY, header: header, for: noteId)
+        if band.statusBarHeight != statusBarHeight { statusBarHeight = band.statusBarHeight }
+        if band.size != bandSize { bandSize = band.size }
+        if band.underStatusBar != underStatusBar { underStatusBar = band.underStatusBar }
+    }
+
+    /// The status bar that reads over the strip of the band under it.
+    private var statusBarScheme: ColorScheme? {
+        guard bandSize != .zero else { return nil }
+        let luminance = tone.map { $0.tone.luminance(strip: statusBarHeight, band: bandSize, focus: $0.focus) }
+        return NoteCoverTone.statusBar(luminance: luminance, underStatusBar: underStatusBar, scheme: colorScheme)
     }
 
     @ViewBuilder
@@ -134,6 +170,16 @@ struct NoteCoverSection: View {
     }
 }
 
+/// The page's cover band as NoteCoverSection measures it, in global points.
+struct NoteCoverBandFrame: Equatable {
+    let size: CGSize
+    let maxY: CGFloat
+    /// The top safe-area inset of the band's window.
+    let statusBarHeight: CGFloat
+
+    var underStatusBar: Bool { maxY > statusBarHeight }
+}
+
 /// The band itself: a fixed-height strip, full width.
 struct NoteCoverBand: View {
     let cover: NoteCoverValue
@@ -147,9 +193,14 @@ struct NoteCoverBand: View {
     var topBleed: CGFloat = 0
     /// Replaces the band's height: a link card's thumbnail.
     var height: CGFloat?
+    /// Receives the tone under the band's top. Only the page passes it, so
+    /// link cards and the reposition sheet never read their pictures (#6676).
+    var reportTone: ((NoteCoverToneSample?) -> Void)?
 
     @State private var picture: NoteCoverPicture = .pending
     @Environment(\.vaultSyncPasses) private var syncPasses
+    /// The shown picture's tone, read once per picture.
+    @State private var pictureTone: NoteCoverTone?
 
     /// On the page the band already reaches under the navigation bar, so its
     /// own slot is half the token; the reposition sheet keeps the full band.
@@ -162,10 +213,17 @@ struct NoteCoverBand: View {
             switch (cover.kind, picture) {
             case (.image, .image(let image)):
                 NoteCoverImage(image: image, focus: focus ?? cover.focus)
+                    .task(id: image) { await sampleTone(size: image.size) { image } }
             case (.image, .remote(let url)):
                 AsyncImage(url: url) { phase in
                     if let image = phase.image {
                         image.resizable().scaledToFill()
+                            // Drawn at the tone's own 8×32, never full size.
+                            .task(id: url) {
+                                await sampleTone(size: nil) {
+                                    ImageRenderer(content: image.resizable().frame(width: 8, height: 32)).uiImage
+                                }
+                            }
                     } else {
                         seedWash
                     }
@@ -181,14 +239,35 @@ struct NoteCoverBand: View {
         .clipped()
         .accessibilityElement()
         .accessibilityLabel(accessibilityLabel)
-        .task(id: cover.ref) { await load() }
-        // Opened offline, a waiting cover downloads once a pass runs (#5644).
+        .task(id: cover.ref) {
+            // The last picture's tone does not outlive its ref.
+            pictureTone = nil
+            await load()
+        }
+        .onChange(of: toneSample, initial: true) { _, sample in reportTone?(sample) }
+        // Opened offline, a waiting cover downloads once a pass runs (#5644),
+        // and an unbound one binds once its attachment arrives (#6679).
         // `.pending` while it does, so the next pass does not ask twice.
         .onChange(of: syncPasses) {
-            guard picture == .waiting else { return }
+            guard picture == .waiting || picture == .unbound else { return }
             picture = .pending
             Task { await load() }
         }
+    }
+
+    private var toneSample: NoteCoverToneSample? {
+        guard reportTone != nil else { return nil }
+        return NoteCoverToneSample.of(
+            kind: cover.kind, picture: picture, pictureTone: pictureTone, focus: focus ?? cover.focus, noteId: noteId
+        )
+    }
+
+    /// Off the main thread: drawing a full photo down takes a moment. Nothing
+    /// is drawn for a band that reports no tone.
+    private func sampleTone(size: CGSize?, of draw: () -> UIImage?) async {
+        guard reportTone != nil, let image = draw() else { return }
+        let tone = await Task.detached(priority: .utility) { NoteCoverTone(image: image, size: size) }.value
+        pictureTone = tone
     }
 
     private var seedWash: some View {
@@ -199,7 +278,7 @@ struct NoteCoverBand: View {
         switch (cover.kind, picture) {
         case let (.wash(wash), _): "Cover, \(wash.name) wash"
         case (.image, .waiting): "Cover image, still downloading"
-        case (.image, .missing): "Cover image, not on this device"
+        case (.image, .missing), (.image, .unbound): "Cover image, not on this device"
         default: "Cover image"
         }
     }
@@ -218,7 +297,9 @@ struct NoteCoverBand: View {
         }
     }
 
-    private func resolve(owners: [String], url: String, fetching: Bool) async -> NoteCoverPicture {
+    private func resolve(
+        owners: [String], url: String, fetching: Bool, naming: Bool = true
+    ) async -> NoteCoverPicture {
         let binding: BlockAttachment
         do {
             binding = try await NoteCoverSource.binding(owners: owners, url: url, reader: reader)
@@ -226,7 +307,13 @@ struct NoteCoverBand: View {
             Log.storage.error("a cover could not be resolved", .code(ErrorMapping.userFacing(error).code))
             return .missing
         }
-        guard case let .bound(attachment) = binding else { return .missing }
+        guard case let .bound(attachment) = binding else {
+            guard case .unknown = binding else { return .missing }
+            // A peer's cover binds only once its manifest names it, as a
+            // block's does (#5675, #6679).
+            guard fetching, naming, let filler, await name(owners, with: filler) else { return .unbound }
+            return await resolve(owners: owners, url: url, fetching: true, naming: false)
+        }
         if let path = attachment.intactPath {
             let file = AttachmentPaths.url(for: path).path(percentEncoded: false)
             return UIImage(contentsOfFile: file).map(NoteCoverPicture.image) ?? .missing
@@ -251,6 +338,23 @@ struct NoteCoverBand: View {
         }
         return await resolve(owners: owners, url: url, fetching: false)
     }
+
+    /// Reads the owners' manifests, whatever the Download attachments
+    /// setting: the note is open. Whether any attachment was named.
+    private func name(_ owners: [String], with filler: any VaultFilling) async -> Bool {
+        let path = AttachmentDownload.openedPath(on: reachability?.current() ?? PathReachability.unknownPath)
+        guard path != .offline else { return false }
+        var named = false
+        for owner in owners {
+            do {
+                named = try await filler.fetchNoteManifests(noteId: owner) > 0 || named
+            } catch {
+                if Task.isCancelled { return false }
+                Log.sync.error("a cover could not be named", .code(ErrorMapping.userFacing(error).code))
+            }
+        }
+        return named
+    }
 }
 
 /// What the band has for an image cover.
@@ -262,6 +366,9 @@ enum NoteCoverPicture: Equatable {
     case waiting
     /// Nothing in the vault answers to the ref.
     case missing
+    /// Nothing answers to the ref yet: its attachment may still be on the
+    /// way, so a pass asks again.
+    case unbound
 }
 
 /// An image filling the band, cropped at a vertical focus the way CSS
