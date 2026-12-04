@@ -1,8 +1,18 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { commands } from '../../../generated/bindings'
 import { menuShortcutOf, useAltMenuToggle, watchAltMenu, type AltMenuHost } from './alt-menu'
+
+// The menu's Help > Documentation URL, which F1 on Windows must open too.
+const menuSpec = readFileSync(
+  join(process.cwd(), '../../crates/memry-desktop/src/shell/menu_spec.rs'),
+  'utf8'
+)
+const menuDocsUrl = /^pub const DOCS_URL: &str = "([^"]+)";$/m.exec(menuSpec)?.[1]
 
 function host() {
   const listeners = new Map<string, EventListener>()
@@ -157,9 +167,10 @@ describe('useAltMenuToggle', () => {
     unmount()
   }
 
-  it('opens the docs in the browser on F1 on Windows', () => {
+  it('opens the menu_spec.rs DOCS_URL in the browser on F1 on Windows', () => {
+    expect(menuDocsUrl).toMatch(/^https:\/\//)
     pressF1('win32')
-    expect(commands.shellOpenLink).toHaveBeenCalledWith('https://docs.memrynote.com')
+    expect(commands.shellOpenLink).toHaveBeenCalledWith(menuDocsUrl)
   })
 
   it('does not take F1 on Linux, where the menu is attached to the window', () => {
