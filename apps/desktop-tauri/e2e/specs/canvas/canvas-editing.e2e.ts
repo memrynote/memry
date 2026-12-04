@@ -343,7 +343,7 @@ test.describe('Spatial canvas — in-place editing (M6)', () => {
         const top = document.elementFromPoint(cx, cy)
         const topR = document.elementFromPoint(Math.round(cx), Math.round(cy))
         const desc = (el: Element | null) =>
-          el ? `${el.tagName}.${String(el.className).slice(0, 60)}` : 'null'
+          el ? `${el.tagName}.${(el.getAttribute('class') ?? '').slice(0, 60)}` : 'null'
         return {
           dpr: window.devicePixelRatio,
           inner: [window.innerWidth, window.innerHeight],
@@ -363,7 +363,7 @@ test.describe('Spatial canvas — in-place editing (M6)', () => {
           type,
           (e) =>
             w.__e2eClicks.push(
-              `${type}@${(e as MouseEvent).clientX},${(e as MouseEvent).clientY}>${(e.target as Element).tagName}.${String((e.target as Element).className).slice(0, 40)}`
+              `${type}@${(e as MouseEvent).clientX},${(e as MouseEvent).clientY}>${(e.target as Element).tagName}.${((e.target as Element).getAttribute('class') ?? '').slice(0, 40)}`
             ),
           true
         )

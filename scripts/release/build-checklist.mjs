@@ -115,7 +115,7 @@ function guideRows(guideDir) {
   return readdirSync(guideDir, { recursive: true })
     .filter((file) => file.endsWith('.md'))
     .map((file) => file.split(path.sep).join('/'))
-    .toSorted()
+    .toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((file) => {
       const heading = readFileSync(path.join(guideDir, file), 'utf8').match(/^# (.+)$/m)
       const title = heading ? heading[1].trim() : file
