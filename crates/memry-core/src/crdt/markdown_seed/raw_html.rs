@@ -36,7 +36,7 @@ use super::handled::{
     Scan, VOID, is_handled, names_handled_tag, opens_within_cap, reads_as_markup,
 };
 use super::html_nesting::HtmlNesting;
-use super::html_tag::{Closers, Line, Tag, is_blank, opens_construct, read_construct};
+use super::html_tag::{Closers, Line, Tag, is_blank, opens_construct, read, read_construct};
 use super::markers::FenceTracker;
 use super::mask_word::mask_word;
 use super::mentions;
@@ -111,10 +111,12 @@ fn code_span_end(chars: &[char], at: usize) -> usize {
             end += 1;
         }
         if end - tick == length {
+            read(end - at);
             return end;
         }
         from = end;
     }
+    read(chars.len() - at);
     run
 }
 
@@ -145,6 +147,7 @@ fn scan_line(
     let mut closers = Closers::new();
     let mut at = 0;
     while at < n {
+        read(1);
         let ch = chars[at];
         if ch == '<' {
             if opens_construct(&line, at) && address != Some(at) {

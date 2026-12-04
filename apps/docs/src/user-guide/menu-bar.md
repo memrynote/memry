@@ -11,9 +11,10 @@ item runs the same command as its keyboard shortcut and its palette row.
 
 - **App menu** (macOS only, named “memrynote”) — About, Check for Updates,
   Settings, Hide/Show, and Quit.
-- **File** — New Note, Open Quickly (search), Command Palette (<kbd>⌘</kbd>+<kbd>P</kbd>),
-  Export to PDF,
-  Close Tab, and Close Window. On Windows and Linux this menu also contains Settings and Quit.
+- **File** — New Note, Back, Forward, Open Quickly (search), Command Palette
+  (<kbd>⌘</kbd>+<kbd>P</kbd>), Export to PDF, Close Tab, and Close Window. On
+  Windows and Linux this menu also contains Settings, then **Exit** on Windows
+  or **Quit** on Linux.
 - **Edit** — Undo / Redo, Cut / Copy / Paste (including Paste and Match Style),
   Delete, Select All, and Find. On macOS the system adds Speech, Start
   Dictation, and Emoji & Symbols.
@@ -26,7 +27,8 @@ item runs the same command as its keyboard shortcut and its palette row.
   Developer Tools; the released app has none.
 - **Window** — standard window controls (minimize, zoom, front).
 - **Help** — on Windows and Linux, About and Check for Updates; on every
-  platform, Documentation (<kbd>F1</kbd>) and Keyboard Shortcuts.
+  platform, Documentation (<kbd>F1</kbd>), Keyboard Shortcuts, and links to the
+  memrynote community on Discord, X, and Reddit.
 
 ## Showing the menu on Windows and Linux
 
@@ -63,7 +65,7 @@ result as the editor's slash (`/`) menu and formatting toolbar.
 Most menu items do not display a keyboard shortcut, because the app handles the
 key itself and it keeps working whether or not you use the menu. These items show
 their current shortcut as a label, and show your own binding once you rebind one:
-Close Tab, Toggle Day Panel, Zoom In, Zoom Out, and Actual Size.
+Back, Forward, Close Tab, Toggle Day Panel, Zoom In, Zoom Out, and Actual Size.
 **Help → Documentation** shows <kbd>F1</kbd>, the fixed shortcut for opening the
 online docs at [docs.memrynote.com](https://docs.memrynote.com). Toggle Sidebar
 shows none, because <kbd>⌘</kbd>+<kbd>B</kbd> is Bold while the caret is in a

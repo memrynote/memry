@@ -12,6 +12,7 @@ import { foldTag } from '@memry/shared/tag-fold'
 import { useCallback, useMemo, useRef } from 'react'
 import { FileText } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { getActiveLocale } from '@/lib/active-locale'
 import { NoteIconDisplay } from '@/lib/render-note-icon'
 import { handleMiddleClick } from '@/lib/middle-click'
 import { useTabScrollRestore } from '@/hooks/use-tab-scroll-restore'
@@ -141,7 +142,7 @@ export function FolderListView({
             </div>
             <div className="flex-1" />
             <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground/70">
-              {`${note.wordCount.toLocaleString()}w`}
+              {`${note.wordCount.toLocaleString(getActiveLocale())}w`}
             </span>
             <span className="w-16 shrink-0 text-end text-[11px] tabular-nums text-muted-foreground/60">
               {formatRelative(note.modified)}

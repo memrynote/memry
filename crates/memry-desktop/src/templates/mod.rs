@@ -3,10 +3,10 @@
 //! (`memry_core::domain::template_store`).
 //!
 //! What this module adds to the core is Electron's shape of a template and its rules at the
-//! door: a name of 1 to 200 UTF-16 units, property objects of `TemplatePropertySchema`, task
-//! block suffixes stripped from every body written and read (`stripTaskBlockSuffixes`), and the
-//! built-ins' fixed timestamp. A duplicate is a create from the source as read, as Electron's.
-//! A create or rename to a name another template has is refused by the core
+//! door: property objects of `TemplatePropertySchema`, task block suffixes stripped from every
+//! body written and read (`stripTaskBlockSuffixes`), and the built-ins' fixed timestamp. A
+//! duplicate is a create from the source as read, as Electron's. The core owns the name rules:
+//! 1 to 200 UTF-16 units, and a create or rename to a name another template has is refused
 //! ([`TemplateWriteError::NameTaken`]); a duplicate and a preset's template take the next free
 //! name instead (`Name 2`), as Electron's `availableTemplateName`.
 //!
@@ -40,8 +40,6 @@ use crate::vault::layout::MEMRY_DIR;
 
 /// `BUILT_IN_TIMESTAMP`: built-ins never look modified.
 pub const BUILT_IN_TIMESTAMP: &str = "2025-01-01T00:00:00.000Z";
-/// `TemplateCreateSchema.name.max(200)`, counted in UTF-16 units as zod counts it.
-pub const NAME_MAX_UNITS: usize = 200;
 /// The pre-sync template files, `<id>.md` inside [`MEMRY_DIR`].
 pub const LEGACY_DIR: &str = "templates";
 
@@ -219,17 +217,6 @@ fn not_found(id: &str) -> StorageError {
     }
 }
 
-/// `z.string().min(1).max(200)`.
-fn check_name(name: &str) -> Result<(), StorageError> {
-    let units = name.encode_utf16().count();
-    if units == 0 || units > NAME_MAX_UNITS {
-        return Err(invalid(format!(
-            "a template name is 1 to {NAME_MAX_UNITS} characters"
-        )));
-    }
-    Ok(())
-}
-
 /// `TemplatePropertySchema.name.min(1)`; the rest of the schema is the type's.
 fn property_values(properties: &[TemplateProperty]) -> Result<Vec<Value>, StorageError> {
     properties
@@ -386,7 +373,6 @@ impl Templates {
         now_ms: i64,
         numbered: bool,
     ) -> Result<TemplateView, TemplateWriteError> {
-        check_name(&input.name)?;
         let fields = TemplateFields {
             name: input.name.clone(),
             description: input.description.clone(),
@@ -408,9 +394,6 @@ impl Templates {
         input: &TemplateUpdateInput,
         now_ms: i64,
     ) -> Result<TemplateView, TemplateWriteError> {
-        if let Some(name) = &input.name {
-            check_name(name)?;
-        }
         let edit = TemplateEdit {
             name: input.name.clone(),
             description: input.description.clone().map(Some),
@@ -435,17 +418,7 @@ impl Templates {
         name: &str,
         now_ms: i64,
     ) -> Result<TemplateView, TemplateWriteError> {
-        check_name(name)?;
-        let source = self.get(id)?.ok_or_else(|| not_found(id))?;
-        let fields = TemplateFields {
-            name: name.to_owned(),
-            description: source.description,
-            icon: source.icon,
-            tags: source.tags,
-            properties: source.properties,
-            content: source.content,
-        };
-        let copy = self.store.create_numbered(&fields, now_ms)?;
+        let copy = self.store.duplicate(id, name, now_ms)?;
         Ok(self.written(&copy)?)
     }
 

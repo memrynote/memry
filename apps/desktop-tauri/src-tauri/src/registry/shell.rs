@@ -3,6 +3,8 @@
 macro_rules! shell {
     (commands $($chain:tt)*) => {
         chain!(commands [
+            crate::commands::clipboard::clipboard_clear_sensitive,
+            crate::commands::clipboard::clipboard_write_sensitive,
             crate::commands::shell::shell_clipboard_read_text,
             crate::commands::shell::shell_first_paint,
             crate::commands::shell::shell_heartbeat,

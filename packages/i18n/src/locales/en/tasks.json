@@ -92,7 +92,14 @@
     },
     "groups": {
       "vaultRoot": "Vault root",
-      "noNote": "No note"
+      "noNote": "No note",
+      "thisWeek": "This Week",
+      "later": "Later",
+      "noDueDate": "No Due Date",
+      "noProject": "No Project",
+      "yesterday": "Yesterday",
+      "earlier": "Earlier",
+      "uncategorized": "Uncategorized"
     },
     "dueDate": {
       "any": "Any due date",
@@ -291,7 +298,8 @@
         "title": "Nothing scheduled",
         "subtitle": "Drag tasks here to reschedule"
       }
-    }
+    },
+    "columnRegion": "{title} column, {count, plural, one {# task} other {# tasks}}"
   },
   "toasts": {
     "projectUpdated": "Project updated",
@@ -452,7 +460,10 @@
       "removeDate": "Remove date",
       "clearTime": "Clear time",
       "addTime": "Add time",
-      "time": "Time"
+      "time": "Time",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "nextWeek": "Next week"
     },
     "componentsTasksDeleteProjectDialog": {
       "delete": "Delete \"",

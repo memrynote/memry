@@ -384,6 +384,8 @@ pnpm ipc:generate    # both apps: regenerate
 
 For the Electron app, `ipc:generate` rewrites the RPC bindings and the typed invoke map from `packages/contracts`. For the Tauri app, it rewrites `apps/desktop-tauri/src/generated/bindings.ts` from the Rust commands, the menu table and the OCR language data. `pnpm --filter <app> ipc:check` checks one app.
 
+The pre-commit hook runs only the parts a staged change can make stale (`scripts/check-staged-ipc.mjs`). The Tauri bindings check builds all of `memry-tauri`, so it runs only for a staged registry file, generated output, or Rust file under `crates/memry-desktop/src` or `apps/desktop-tauri/src-tauri/src` that mentions `specta`. A `packages/contracts` change runs the Electron check and the Tauri table check (`ipc:check:tables`) without cargo. CI runs the whole `ipc:check` in every typecheck.
+
 Run it when you:
 
 - touch a Zod schema in `packages/contracts`,

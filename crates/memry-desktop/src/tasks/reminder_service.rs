@@ -176,7 +176,16 @@ impl ReminderService {
 
     /// `dismissReminder`. A reminder already dismissed is dismissed again, as Electron's is.
     pub fn dismiss(&self, id: &str, now_ms: i64) -> Result<Written<ReminderView>, ReminderError> {
-        self.write(|conn, device| {
+        self.dismiss_as(&self.device()?, id, now_ms)
+    }
+
+    fn dismiss_as(
+        &self,
+        device: &str,
+        id: &str,
+        now_ms: i64,
+    ) -> Result<Written<ReminderView>, ReminderError> {
+        self.write_as(device, |conn, device| {
             reminders::dismiss(conn, id, device, now_ms)?.acknowledge();
             Ok(id.to_owned())
         })
@@ -197,7 +206,8 @@ impl ReminderService {
     }
 
     /// `bulkDismissReminders`: each id that names a live reminder is dismissed in its own
-    /// write; an id that names none is skipped, as Electron's update matches no row.
+    /// write under the device identity read once for the batch; an id that names none is
+    /// skipped, as Electron's update matches no row.
     pub fn bulk_dismiss(&self, ids: &[String], now_ms: i64) -> BulkDismissed {
         if ids.is_empty() || ids.iter().any(String::is_empty) {
             return BulkDismissed {
@@ -210,15 +220,20 @@ impl ReminderService {
         }
         let mut dismissed = Vec::new();
         let mut failure = None;
-        for id in ids {
-            match self.dismiss(id, now_ms) {
-                Ok(written) => dismissed.push(written.value),
-                Err(ReminderError::NotFound) => {}
-                Err(error) => {
-                    failure = Some(error);
-                    break;
+        match self.device() {
+            Ok(device) => {
+                for id in ids {
+                    match self.dismiss_as(&device, id, now_ms) {
+                        Ok(written) => dismissed.push(written.value),
+                        Err(ReminderError::NotFound) => {}
+                        Err(error) => {
+                            failure = Some(error);
+                            break;
+                        }
+                    }
                 }
             }
+            Err(error) => failure = Some(error),
         }
         let pending = match self.count_pending() {
             Ok(pending) => pending,
@@ -357,10 +372,17 @@ impl ReminderService {
     where
         F: FnOnce(&Connection, &str) -> Result<String, StorageError>,
     {
-        let device = self.device()?;
+        self.write_as(&self.device()?, write)
+    }
+
+    /// [`Self::write`] under a device identity the caller already read.
+    fn write_as<F>(&self, device: &str, write: F) -> Result<Written<ReminderView>, ReminderError>
+    where
+        F: FnOnce(&Connection, &str) -> Result<String, StorageError>,
+    {
         self.db
             .call_blocking(|conn| {
-                let id = match write(conn, &device) {
+                let id = match write(conn, device) {
                     Ok(id) => id,
                     Err(error) => return Ok(Err(ReminderError::from(error))),
                 };
