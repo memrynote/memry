@@ -162,13 +162,20 @@ impl NotesIdentity {
     }
 }
 
+/// Folders the open's backfill writes under one take of the rows' lane, in one core
+/// transaction: app operations go ahead between two takes.
+const BACKFILL_CHUNK: usize = 200;
+
 /// `backfillFolderConfigs`: each folder the tree lists that no record names gets one, with the
 /// icon of its `.folder.md`, by the found-folder rules above: a folder deleted in any form, here
 /// or pulled, gets none (Electron kept no tombstone and wrote it again), nor does a name no record
-/// can hold, nor any folder while an app folder move is unfinished. The disk is listed first; the
-/// records are read again and written under the rows' lane, where an app folder move or delete is
-/// over or not begun, so a folder it took away meanwhile gets no record. A second run writes
-/// nothing. Returns how many it wrote; `stopped` ends it between folders.
+/// can hold, nor any folder while an app folder move is unfinished. The disk and the icons are
+/// read first. Then each [`BACKFILL_CHUNK`] folders take the rows' lane, where an app folder move
+/// or delete is over or not begun: the records are read again, a folder named or gone meanwhile is
+/// left, and the rest go to the core in one transaction ([`NotesWriter::record_found_folders`]),
+/// so the pass is linear in the folders and records and holds the lane one chunk at a time. A
+/// second run writes nothing. Returns how many it wrote; `stopped` ends it between chunks, and a
+/// core failure ends it (the next open goes on).
 pub fn record_unrecorded_folders(
     open: &OpenVault,
     rows: &RowOwner,
@@ -177,53 +184,59 @@ pub fn record_unrecorded_folders(
 ) -> Result<usize, NotesError> {
     let root = open.path.as_path();
     let shown = tree_filter(root);
-    let folders: Vec<String> = (directories(root)?.into_iter())
-        .filter(|folder| listed(&shown, folder))
-        .collect();
     let recorded = Recorded::read(root, &open.vault)?;
-    if folders.iter().all(|folder| recorded.names(folder)) {
-        return Ok(0);
-    }
-    let session = rows.session_for(&open.vault)?;
-    let _lane = rows.lane_owed(session, "the folder records' backfill", stopped)?;
-    if !writer.pending_folder_moves()?.is_empty() {
-        tracing::info!(
+    let (missing, unholdable): (Vec<String>, Vec<String>) = (directories(root)?.into_iter())
+        .filter(|folder| listed(&shown, folder) && !recorded.names(folder))
+        .partition(|folder| valid_path(folder).is_ok());
+    if !unholdable.is_empty() {
+        tracing::warn!(
             scope = SCOPE,
-            "the folder records' backfill waits for an unfinished folder move"
+            count = unholdable.len(),
+            "folder names no record can hold stay on this device"
         );
+    }
+    if missing.is_empty() {
         return Ok(0);
     }
-    let recorded = Recorded::read(root, &open.vault)?;
-    let mut written = 0;
-    for folder in folders {
+    let found: Vec<(String, Option<String>)> = (missing.into_iter())
+        .map(|folder| {
+            let icon = file_icon(root, &folder);
+            (folder, icon)
+        })
+        .collect();
+    let session = rows.session_for(&open.vault)?;
+    let (mut written, mut deleted) = (0, 0);
+    for chunk in found.chunks(BACKFILL_CHUNK) {
         if stopped() {
             break;
         }
-        let on_disk = fs::symlink_metadata(on_disk(root, &folder)).is_ok_and(|meta| meta.is_dir());
-        if recorded.names(&folder) || !on_disk {
-            continue;
-        }
-        if valid_path(&folder).is_err() {
-            tracing::warn!(
+        let _lane = rows.lane_owed(session, "the folder records' backfill", stopped)?;
+        if !writer.pending_folder_moves()?.is_empty() {
+            tracing::info!(
                 scope = SCOPE,
-                "a folder name no record can hold stays on this device"
+                "the folder records' backfill waits for an unfinished folder move"
             );
-            continue;
+            break;
         }
-        let icon = file_icon(root, &folder);
-        // One folder the core refuses leaves the others their records; the next open tries it
-        // again.
-        match writer.record_found_folder(&folder, icon.as_deref()) {
-            Ok(true) => written += 1,
-            Ok(false) => tracing::info!(
-                scope = SCOPE,
-                "a folder on disk whose record was deleted gets no record"
-            ),
-            Err(error) => tracing::warn!(
-                scope = SCOPE,
-                "a folder on disk got no record, tried again at the next open: {error}"
-            ),
-        }
+        let recorded = Recorded::read(root, &open.vault)?;
+        let chunk: Vec<(String, Option<String>)> = (chunk.iter())
+            .filter(|(folder, _)| {
+                !recorded.names(folder)
+                    && fs::symlink_metadata(on_disk(root, folder)).is_ok_and(|meta| meta.is_dir())
+            })
+            .cloned()
+            .collect();
+        let answers = writer.record_found_folders(&chunk)?;
+        let created = answers.iter().filter(|created| **created).count();
+        written += created;
+        deleted += answers.len() - created;
+    }
+    if deleted > 0 {
+        tracing::info!(
+            scope = SCOPE,
+            count = deleted,
+            "folders on disk a record or a delete names get no record"
+        );
     }
     Ok(written)
 }
