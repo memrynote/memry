@@ -67,7 +67,8 @@ vi.mock('../../../generated/bindings', () => ({
       }
     },
     crdtProviderReadyEvent: { listen: async () => () => {} },
-    vaultLocksChangedEvent: { listen: async () => () => {} }
+    vaultLocksChangedEvent: { listen: async () => () => {} },
+    syncItemSyncedEvent: { listen: async () => () => {} }
   }
 }))
 

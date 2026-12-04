@@ -912,6 +912,8 @@
     "namePlaceholder": "Egenskapsnavn",
     "nameAria": "Egenskapsnavn",
     "typeSection": "Type",
+    "existingSection": "Eksisterende egenskaper",
+    "existingUsage": "{type} · på {count, plural, one {# notat} other {# notater}}",
     "empty": "Tom",
     "dragAria": "Dra for å omorganisere egenskapen",
     "editName": "Rediger egenskapsnavnet",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Kunne ikke opprette mal",
-      "saveFailed": "Kunne ikke lagre malen"
+      "saveFailed": "Kunne ikke lagre malen",
+      "duplicateFailed": "Kunne ikke duplisere malen",
+      "deleteFailed": "Kunne ikke slette malen"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "Avbryt",
       "namePlaceholder": "dager_til_forfall",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Bruker notat: «{title}»"
+      "usingNoteTitle": "Bruker notat: «{title}»",
+      "functionHelp": "Formelfunksjoner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Fjern gruppering",

@@ -2,12 +2,14 @@
 //! Electron's `downloadAttachment` (`apps/desktop/src/main/sync/attachments.ts:740-960`).
 //!
 //! The manifest's signature is checked before its key is unwrapped
-//! (`fetch_manifest`, §14.4.1). Each chunk is decrypted, checked against its
-//! plaintext hash, appended to the partial file and fsynced before the
-//! sidecar counts it ([`super::resume`]), so the file is never held in memory
-//! and an interrupted download resumes at its first missing chunk, across a
-//! restart. The destination appears only by renaming a partial whose whole-file
-//! checksum matched: a partial download never replaces a good local file.
+//! (`fetch_manifest`, §14.4.1), and a manifest naming another attachment is
+//! refused there before any chunk is requested (§14.7). Each chunk is
+//! decrypted, checked against its plaintext hash, appended to the partial file
+//! and fsynced before the sidecar counts it ([`super::resume`]), so the file
+//! is never held in memory and an interrupted download resumes at its first
+//! missing chunk, across a restart. The destination appears only by renaming a
+//! partial whose whole-file checksum matched: a partial download never
+//! replaces a good local file.
 //!
 //! A transport failure, a 429, a 5xx or a full disk keeps the partial; any
 //! other failure (a bad chunk, a 4xx) discards it so the next try starts clean.

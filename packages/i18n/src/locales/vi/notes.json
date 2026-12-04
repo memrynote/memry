@@ -912,6 +912,8 @@
     "namePlaceholder": "Tên thuộc tính",
     "nameAria": "Tên thuộc tính",
     "typeSection": "Loại",
+    "existingSection": "Thuộc tính hiện có",
+    "existingUsage": "{type} · trên {count, plural, other {# ghi chú}}",
     "empty": "Trống",
     "dragAria": "Kéo để sắp xếp lại thuộc tính",
     "editName": "Chỉnh sửa tên thuộc tính",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Không thể tạo mẫu",
-      "saveFailed": "Không thể lưu mẫu"
+      "saveFailed": "Không thể lưu mẫu",
+      "duplicateFailed": "Không thể nhân bản mẫu",
+      "deleteFailed": "Không thể xóa mẫu"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "Hủy",
       "namePlaceholder": "so_ngay_den_han",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Đang dùng ghi chú: “{title}”"
+      "usingNoteTitle": "Đang dùng ghi chú: “{title}”",
+      "functionHelp": "Hàm công thức"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Bỏ nhóm",

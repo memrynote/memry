@@ -94,11 +94,11 @@ impl Pass {
             case_only,
         };
         // The bytes at the new name are the app's: the watcher never takes them for a new note.
-        if let Some(hash) = &row.file_hash {
-            self.echo.will_write(&new, hash);
-        }
-        if let Err(error) = forward.run(&self.echo) {
-            self.echo.cancel_write(&new);
+        let moved = match &row.file_hash {
+            Some(hash) => (self.echo).writing(&new, hash, || forward.run(&self.echo)),
+            None => forward.run(&self.echo),
+        };
+        if let Err(error) = moved {
             return self.kept(note_id, format!("the file did not move: {error}"));
         }
         if let Err(error) = lane.rename(note_id, &new) {

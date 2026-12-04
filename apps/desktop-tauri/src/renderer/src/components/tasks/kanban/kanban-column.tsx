@@ -134,7 +134,7 @@ export const KanbanColumn = ({
   return (
     <section
       className="flex flex-col w-[272px] shrink-0 gap-1.5"
-      aria-label={`${column.title} column, ${tasks.length} tasks`}
+      aria-label={tPhaseF('kanban.columnRegion', { title: column.title, count: tasks.length })}
     >
       {/* Column header — outside the bordered card area */}
       <div className="flex items-center gap-2.5 py-1.5 px-2">
