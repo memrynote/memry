@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Impossibile creare il modello",
-      "saveFailed": "Impossibile salvare il modello"
+      "saveFailed": "Impossibile salvare il modello",
+      "duplicateFailed": "Impossibile duplicare il modello",
+      "deleteFailed": "Impossibile eliminare il modello"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Annulla",
       "namePlaceholder": "giorni_fino_alla_scadenza",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Nota utilizzata: “{title}”"
+      "usingNoteTitle": "Nota utilizzata: “{title}”",
+      "functionHelp": "Funzioni delle formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Rimuovi raggruppamento",

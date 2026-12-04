@@ -125,6 +125,7 @@ fn again(error: &StreamError) -> StreamError {
             AttachmentError::Api(_)
             | AttachmentError::Manifest(_)
             | AttachmentError::UnresolvableSigner { .. }
+            | AttachmentError::WrongManifest { .. }
             | AttachmentError::ChunkTooShort { .. }
             | AttachmentError::ChunkHashMismatch { .. }
             | AttachmentError::ChunkSizeMismatch { .. }

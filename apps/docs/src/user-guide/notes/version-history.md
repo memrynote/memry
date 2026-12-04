@@ -32,6 +32,10 @@ When an outside change arrives while you are typing, your typing wins and the ou
 as a version. A message then says **"An outside change was replaced by your typing. It's saved in
 version history."**, with a **Show versions** button that opens the list.
 
+When another program writes to a note's file at the moment Memry saves it, Memry's text stays in the
+file and the other program's text is kept as a version. This works for vaults on a local disk on
+macOS and Linux, not on Windows or network drives.
+
 ## Browsing Versions
 
 Select a version to preview it. The preview is read-only and the note does not change. **Hide
@@ -40,7 +44,7 @@ Preview** and **Show Preview** toggle the preview pane.
 ## Restoring
 
 Select a version and choose **Restore**, then confirm. The note's text is replaced with the
-version's text.
+version's text. The note's properties and tags in its frontmatter stay as they are.
 
 Restoring never loses your current text. Memry keeps it as the newest version first, so you can
 restore it again if you change your mind. If the note is open, the editor shows the restored text
@@ -57,6 +61,11 @@ and its other versions stay.
 
 Each note keeps up to 50 versions. When a new version would make 51, the oldest one is removed.
 
+A version kept because another program changed the note removes only the oldest version kept for a
+text change or an outside change, never one kept when you quit Memry. So a program that rewrites a
+note's file over and over cannot wipe out its history. When the note has no such version to
+remove, it keeps 51.
+
 ## Versions Stay on This Device
 
 Versions are stored in the vault's `.memry` folder on this device. They don't sync: another device
@@ -65,18 +74,3 @@ has its own version history for the same note.
 ## Privacy
 
 Version content lives in the data DB as plain text, like the notes themselves. The local databases are not encrypted, so use full-disk encryption (FileVault, BitLocker, or LUKS) to protect them.
-
-## In the Tauri Desktop App
-
-The desktop app built on Tauri, the replacement for the current Electron app, keeps versions by the
-same rules, with these differences:
-
-- **Restore changes only the text.** The note's properties and tags in its frontmatter stay as they
-  are. The Electron app also put back the version's frontmatter.
-- **Outside changes don't push out your own versions.** A version kept because another program
-  changed the note only replaces other versions kept for text changes, never the versions kept when
-  you quit Memry. A program that rewrites a note's file over and over cannot wipe out its history.
-- **Text written while Memry saves is kept.** If another program writes to a note's file at the
-  moment Memry saves it, Memry's text stays in the file and the other program's text is kept as a
-  version. This works for vaults on a local disk on macOS and Linux, not on Windows or network
-  drives.

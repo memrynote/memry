@@ -11,7 +11,7 @@ use memry_core::api::errors::StorageError;
 use serde::Deserialize;
 
 use super::{CAPTURE_SOURCES, CaptureResponse, InboxItems, invalid, units};
-use crate::services::capture::ingest::store_attachment;
+use crate::services::capture::ingest::{check_attachment, store_attachment};
 
 /// `CaptureVoiceSchema` without `data`, which arrives as the raw body.
 #[derive(Debug, Clone, Deserialize)]
@@ -65,6 +65,15 @@ pub fn check_capture_voice(meta: &CaptureVoiceMeta) -> Result<(), StorageError> 
     Ok(())
 }
 
+/// The checks `capture_voice` makes on the recording before it writes, on a length alone, so the
+/// shell refuses a body it has only borrowed before copying it.
+pub fn check_voice_audio(meta: &CaptureVoiceMeta, len: usize) -> Result<(), String> {
+    if len == 0 {
+        return Err("Empty audio data".to_owned());
+    }
+    check_attachment(mime(&meta.format), len)
+}
+
 /// `getAudioMimeType`.
 fn mime(format: &str) -> &'static str {
     match format {
@@ -94,8 +103,8 @@ impl InboxItems {
         audio: &[u8],
         ready: impl FnOnce() -> Result<(), String>,
     ) -> CaptureResponse {
-        if audio.is_empty() {
-            return refused("Empty audio data");
+        if let Err(error) = check_voice_audio(&meta, audio.len()) {
+            return refused(error);
         }
         let not_ready = meta.transcribe.then(ready).and_then(Result::err);
         let status = match (&not_ready, meta.transcribe) {
@@ -106,7 +115,6 @@ impl InboxItems {
         let id = self.inbox.new_id();
         let path = match store_attachment(
             &self.vault,
-            &self.inbox,
             &id,
             audio,
             &format!("voice-memo.{}", meta.format),

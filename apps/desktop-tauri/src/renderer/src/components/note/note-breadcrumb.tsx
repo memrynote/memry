@@ -76,7 +76,7 @@ export function NoteBreadcrumb({ notePath, noteTitle }: NoteBreadcrumbProps) {
         className="flex items-center justify-center shrink-0 text-muted-foreground hover:text-foreground transition-all duration-150 ease-out active:scale-90 bg-transparent border-none cursor-pointer p-0"
         aria-label={t('editor.breadcrumb.parentFolderAria')}
       >
-        <ChevronLeft className="h-3.5 w-3.5" />
+        <ChevronLeft className="h-3.5 w-3.5 rtl:rotate-180" />
       </button>
 
       {segments.map((segment, i) => (

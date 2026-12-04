@@ -410,7 +410,8 @@ async fn a_create_whose_answer_was_lost_is_recorded_not_created_again() {
         .app_settings(with_device_key())
         .unwrap()
         .get_local(PENDING_CREATES_KEY)
-        .unwrap();
+        .unwrap()
+        .value;
     assert_eq!(pending, Some(json!({})));
 }
 

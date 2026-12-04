@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { VersionHistory } from './version-history'
@@ -182,6 +182,59 @@ describe('VersionHistory', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  // #6757: the restore keeps the replaced text as the newest version, so a reopen within the
+  // app's 30 s staleTime lists it instead of the cached list read before the restore.
+  it('lists the version a restore kept when the sheet opens again', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30 * 1000 } }
+    })
+    const sheet = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <VersionHistory open={open} noteId="note-1" noteTitle="Roadmap" onOpenChange={vi.fn()} />
+      </QueryClientProvider>
+    )
+    const view = render(sheet(true))
+    fireEvent.click(await screen.findByText('Latest draft'))
+    fireEvent.click(screen.getByText('versionHistory.showPreview'))
+    await screen.findByText('# Draft')
+    mocks.getVersions.mockResolvedValue([
+      {
+        id: 'version-3',
+        title: 'Before restore',
+        reason: 'significant',
+        wordCount: 7,
+        createdAt: '2026-05-11T09:00:00Z'
+      }
+    ])
+
+    fireEvent.click(screen.getAllByText('versionHistory.restore')[0])
+    fireEvent.click(screen.getAllByText('versionHistory.restore')[1])
+    await waitFor(() => {
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('versionHistory.toast.restored')
+    })
+    view.rerender(sheet(false))
+    view.rerender(sheet(true))
+
+    expect(await screen.findByText('Before restore')).toBeInTheDocument()
+  })
+
+  // The preview's delete control is an icon; without a name, assistive tech announces "button".
+  it('names the preview delete button and deletes through it', async () => {
+    renderHistory()
+    fireEvent.click(await screen.findByText('Latest draft'))
+    fireEvent.click(screen.getByText('versionHistory.showPreview'))
+    await screen.findByText('# Draft')
+
+    fireEvent.click(screen.getByRole('button', { name: 'button.delete' }))
+    const dialog = screen.getByRole('alertdialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'button.delete' }))
+
+    await waitFor(() => {
+      expect(mocks.deleteVersion).toHaveBeenCalledWith('version-1')
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('versionHistory.toast.deleted')
+    })
   })
 
   it('reports preview, restore, and delete failures', async () => {

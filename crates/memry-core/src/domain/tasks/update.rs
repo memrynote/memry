@@ -43,7 +43,7 @@ use super::batch::{Batch, TaskWrite};
 use super::create::require_parent;
 use super::lifecycle::{NextOccurrence, series_of, spawn_next};
 use super::model::{
-    ProjectStatuses, StatusKind, find_live, status_by_id, status_kind, subtask_ids,
+    ProjectStatuses, StatusKind, StoredTask, find_live, status_by_id, status_kind, subtask_ids,
 };
 
 /// A change to a nullable field.
@@ -344,20 +344,26 @@ pub fn apply(
 ) -> Result<Result<TaskUpdate, UpdateRefusal>, StorageError> {
     patch.validate()?;
     let mut batch = Batch::open(conn, device_id, now_ms)?;
-    let Some(before) = find_live(batch.conn(), task_id)? else {
-        return Ok(Err(UpdateRefusal::NotFound));
-    };
+    let before = find_live(batch.conn(), task_id)?;
+    // `updateTask`'s order (`commands.ts:305-347`): the project, then the parent, then the
+    // task itself. A missing task with no new project has no project to check a parent in.
     if let Some(project_id) = &patch.project_id
         && projects::get(batch.conn(), project_id)?.is_none()
     {
         return Ok(Err(UpdateRefusal::ProjectMissing));
     }
-    if let Patch::Set(parent_id) = &patch.parent_id {
-        let project_id = patch.project_id.as_deref().unwrap_or(before.project_id());
-        if parent_refused(batch.conn(), task_id, parent_id, project_id, allow_nested)? {
-            return Ok(Err(UpdateRefusal::InvalidParent));
-        }
+    if let Patch::Set(parent_id) = &patch.parent_id
+        && let Some(project_id) = patch
+            .project_id
+            .as_deref()
+            .or(before.as_ref().map(StoredTask::project_id))
+        && parent_refused(batch.conn(), task_id, parent_id, project_id, allow_nested)?
+    {
+        return Ok(Err(UpdateRefusal::InvalidParent));
     }
+    let Some(before) = before else {
+        return Ok(Err(UpdateRefusal::NotFound));
+    };
 
     let mut changes: Vec<(&'static str, Value)> = Vec::new();
     let mut push = |key: &'static str, value: Option<Value>| {
