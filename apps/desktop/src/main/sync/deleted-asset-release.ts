@@ -261,6 +261,10 @@ async function releaseCanvas(
   if (isLive(db, canvasId)) return true
   const chunkHashes = owed.flatMap((row) => row.chunkHashes)
   if (chunkHashes.length > 0 && !(await deps.dereference(chunkHashes)).ok) return false
+  // A revive applied while the dereference was in flight owns the rows and the
+  // files now. No await follows until the file removals, and each of those
+  // first checks for a row of the image, which a revive records.
+  if (isLive(db, canvasId)) return true
 
   // A kept row whose hash no other canvas has a row for is the one local
   // hash-to-chunks link for chunks this device still holds a ref on. A canvas

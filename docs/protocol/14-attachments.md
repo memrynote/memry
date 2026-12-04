@@ -307,7 +307,7 @@ never given up on
 throws a plain `Error`, which `markDownloadFailed` classifies as transient
 (`packages/sync-client/src/attachment-download-state.ts:117-127`). The
 deleted-asset release keeps its record
-(`apps/desktop/src/main/sync/deleted-asset-release.ts:315-320`), and a revived
+(`apps/desktop/src/main/sync/deleted-asset-release.ts:413-417`), and a revived
 note stays pending (`apps/desktop/src/main/sync/note-attachment-revival.ts:59-63`).
 
 **`attachmentReferences` is `.nullable().optional()`, so absent means "this
@@ -422,7 +422,7 @@ and the manifest's `filename` is that path's last segment
   made the note its owner and the record is dropped
   (`crates/memry-core/src/domain/inbox/attachments.rs:29-31`, `:185-200`,
   `crates/memry-core/src/api/sync/inbox_attachments.rs:370-416`;
-  `apps/desktop/src/main/sync/deleted-asset-release.ts:71`). A delete pulled from
+  `apps/desktop/src/main/sync/deleted-asset-release.ts:90-99`). A delete pulled from
   a peer records nothing, so the device that raised it releases.
 - **Older builds.** A build without this section keeps `attachmentId` as an
   unmodelled key (chapter 13 §13.2 rule 3) and keeps a capture's file on the
@@ -576,13 +576,16 @@ be iOS, which frees nothing. So when desktop applies a canvas delete from a peer
 it records its own release (`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts:393`).
 Thirty days after the apply, it releases the canvas's holds and dereferences
 only the attachments whose manifest names this desktop as signer
-(`apps/desktop/src/main/sync/deleted-asset-release.ts:239`, `:315`;
-`apps/desktop/src/main/sync/attachments.ts:1388`), so each upload is
-dereferenced by its uploader (#6721). A peer's edit that revives the canvas
+(`apps/desktop/src/main/sync/deleted-asset-release.ts:239`, `:319`;
+`apps/desktop/src/main/sync/attachments.ts:1388`), so the uploader
+dereferences each upload of a canvas deleted on iOS (#6721). A canvas deleted on
+another desktop is also freed by that desktop, which dereferences every
+upload, peers' included. The zero floor above makes that second decrement free
+nothing more. A peer's edit that revives the canvas
 cancels the release when it applies
 (`apps/desktop/src/main/sync/item-handlers/canvas-handler.ts:331`), and a release
 that finds the canvas live again dereferences nothing
-(`apps/desktop/src/main/sync/deleted-asset-release.ts:261`). A revive that has
+(`apps/desktop/src/main/sync/deleted-asset-release.ts:261`, `:267`). A revive that has
 not reached this desktop yet can still lose the holds released here; the
 reviving device's next push holds the images again or uploads them again
 (§14.8.1).
@@ -672,7 +675,7 @@ pull land, and keeps the rows for its next save's dereference (#3035,
 `releaseHoldsNotInScene` in `apps/desktop/src/main/canvas/assets/asset-service.ts`).
 A peer that shows the image again holds it before its push. The 30-day
 release of a deleted canvas releases all of its pairs
-(`apps/desktop/src/main/sync/deleted-asset-release.ts:203`). Note attachments and
+(`apps/desktop/src/main/sync/deleted-asset-release.ts:254`). Note attachments and
 the iOS core hold nothing past the probe of §14.8.2.
 
 ### 14.8.2 Revived notes re-upload freed attachments (#3054)
@@ -680,7 +683,7 @@ the iOS core hold nothing past the probe of §14.8.2.
 **Client behaviour; no wire, D1 or format change.** On desktop, a note's
 attachments are freed by dereference 30 days after the delete, unless the note
 is live again on the deleting device by then
-(`apps/desktop/src/main/sync/deleted-asset-release.ts:276`). A device whose
+(`apps/desktop/src/main/sync/deleted-asset-release.ts:346`). A device whose
 local clock happens after a pulled note tombstone skips it, and its push revives
 the note (`apps/desktop/src/main/sync/item-handlers/note-handler.ts:731-735`).
 If that happens after the release, the note names chunks that are gone. The

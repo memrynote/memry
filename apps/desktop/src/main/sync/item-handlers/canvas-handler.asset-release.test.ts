@@ -32,7 +32,11 @@ vi.mock('../../database', async (importOriginal) => ({
 vi.mock('../../canvas/vault-path', () => ({ getCanvasVaultPath: () => vaultDir.current }))
 
 import { createCanvas, deleteCanvas, updateCanvas } from '../../canvas/store'
-import { uploadCanvasAsset, type AssetServiceContext } from '../../canvas/assets/asset-service'
+import {
+  canvasAssetDiskPath,
+  uploadCanvasAsset,
+  type AssetServiceContext
+} from '../../canvas/assets/asset-service'
 import { recordLocalItemDelete, releaseExpiredDeletedAssets } from '../deleted-asset-release'
 import { writeMemryAssets } from '../../canvas/assets/memry-assets'
 import { canvasHandler } from './canvas-handler'
@@ -49,6 +53,7 @@ let ownershipDown: boolean
 let dereferenced: string[][]
 let released: { canvasId: string; contentHashes: string[] }[]
 let onRelease: () => void
+let onDereference: () => void
 
 function assetCtx(): AssetServiceContext {
   return {
@@ -79,6 +84,7 @@ const release = () =>
     chunkHashesOf: async () => [],
     dereference: async (chunkHashes) => {
       dereferenced.push(chunkHashes)
+      onDereference()
       return { ok: true }
     },
     releaseHolds: async (canvasId, contentHashes) => {
@@ -130,6 +136,7 @@ beforeEach(() => {
   dereferenced = []
   released = []
   onRelease = () => {}
+  onDereference = () => {}
   appDb.current = db
 })
 
@@ -256,6 +263,27 @@ describe('a canvas delete applied from a peer', () => {
     expect(dereferenced).toEqual([])
     expect(assetRows(canvas.id)).toHaveLength(1)
     expect(releaseRows()).toEqual([])
+  })
+
+  it('keeps the rows and file of a canvas a peer revives while the dereference is in flight', async () => {
+    const canvas = await canvasWithImage('revived-mid-dereference', true)
+    canvasHandler.applyDelete(ctx, canvas.id, { ios: 1 })
+    advance(31)
+    onDereference = () => {
+      canvasHandler.applyUpsert(
+        ctx,
+        canvas.id,
+        { id: canvas.id, vaultId: VAULT_ID, scene: canvas.scene },
+        { ios: 1, mac: 1 }
+      )
+    }
+
+    expect(await release()).toBe(1)
+    expect(dereferenced).toEqual([['chunk-1']])
+    expect(assetRows(canvas.id)).toHaveLength(1)
+    expect(fs.existsSync(canvasAssetDiskPath(vaultDir.current, canvas.descriptor.filename))).toBe(
+      true
+    )
   })
 
   it('records nothing for a canvas without images', () => {
