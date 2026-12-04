@@ -1,15 +1,16 @@
 {
   // The `typecheck:test:web` program: tsconfig.test.web.json minus the compile backlog. The
-  // files under "never compiled before" stay in tsconfig.test.web.json, the program oxlint
-  // types them with, so their type-aware lint keeps resolving `@/` imports.
+  // entries under "never compiled before" and "Broke on" are excluded only here: they stay in
+  // the tsconfig.test.web.json program, which oxlint types them with, so their type-aware lint
+  // keeps resolving `@/` imports.
   "extends": "./tsconfig.test.web.json",
-  // Everything below is a BACKLOG, not a policy: 167 renderer test files fail to
+  // Everything below is a BACKLOG, not a policy: 163 renderer test files fail to
   // compile (recomputed 2026-12-04). The rest are covered from here on, as is every
   // test file added after this. Nothing new belongs in this list: fix a file's errors,
-  // delete its line here and in tsconfig.test.web.json, and the ratchet tightens.
+  // delete its line here (and from tsconfig.test.web.json's exclude, if it is listed there),
+  // and the ratchet tightens.
   "exclude": [
     "src/renderer/src/App.test.tsx",
-    "src/renderer/src/agent-chat/__tests__/agent-provider.test.tsx",
     "src/renderer/src/agent-chat/__tests__/message-stream.test.tsx",
     "src/renderer/src/agent-mcp/canvas-write-handler.test.tsx",
     "src/renderer/src/agent-mcp/current-note-handler.test.tsx",
@@ -88,8 +89,6 @@
     "src/renderer/src/hooks/use-calendar-preferences.test.ts",
     "src/renderer/src/hooks/use-chord-shortcuts.test.tsx",
     "src/renderer/src/hooks/use-drag-handlers.test.tsx",
-    "src/renderer/src/hooks/use-find-in-page.test.tsx",
-    "src/renderer/src/hooks/use-inbox-mutations.test.tsx",
     "src/renderer/src/hooks/use-inbox-queries.test.tsx",
     "src/renderer/src/hooks/use-inbox.test.tsx",
     "src/renderer/src/hooks/use-journal.test.tsx",
@@ -152,7 +151,6 @@
     "src/renderer/src/components/settings/apple-notes-folder-panel.test.tsx",
     "src/renderer/src/components/settings/import-dialog.test.tsx",
     "src/renderer/src/components/settings/readwise-import-panel.test.tsx",
-    "src/renderer/src/components/settings/tag-manager.test.tsx",
     "src/renderer/src/hooks/use-app-updater.test.tsx",
     "src/renderer/src/hooks/use-folder-note-shortcuts.test.tsx",
     "src/renderer/src/hooks/use-folder-view.test.tsx",

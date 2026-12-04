@@ -23,7 +23,6 @@
   // were already outside it; the typecheck backlog is tsconfig.test.web.typecheck.json.
   "exclude": [
     "src/renderer/src/App.test.tsx",
-    "src/renderer/src/agent-chat/__tests__/agent-provider.test.tsx",
     "src/renderer/src/agent-chat/__tests__/message-stream.test.tsx",
     "src/renderer/src/agent-mcp/canvas-write-handler.test.tsx",
     "src/renderer/src/agent-mcp/current-note-handler.test.tsx",
@@ -102,8 +101,6 @@
     "src/renderer/src/hooks/use-calendar-preferences.test.ts",
     "src/renderer/src/hooks/use-chord-shortcuts.test.tsx",
     "src/renderer/src/hooks/use-drag-handlers.test.tsx",
-    "src/renderer/src/hooks/use-find-in-page.test.tsx",
-    "src/renderer/src/hooks/use-inbox-mutations.test.tsx",
     "src/renderer/src/hooks/use-inbox-queries.test.tsx",
     "src/renderer/src/hooks/use-inbox.test.tsx",
     "src/renderer/src/hooks/use-journal.test.tsx",
