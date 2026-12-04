@@ -286,7 +286,7 @@ Click the file block menu to:
 
 ## Storage
 
-Attachments live in `<vault>/attachments/`. They are encrypted on sync — see [Cryptography](/architecture/cryptography).
+Attachments live in `<vault>/attachments/`. A file is stored as its 6-character prefix plus its name, with the name shortened to 150 bytes so long Chinese, Japanese, or emoji names still fit the file system's 255-byte limit. The block keeps showing the full original name. Attachments are encrypted on sync — see [Cryptography](/architecture/cryptography).
 
 Storage usage is visible in [Settings → Vault](/user-guide/settings#vault) with a stacked bar that breaks out:
 
