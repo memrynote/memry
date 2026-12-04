@@ -74,6 +74,19 @@ struct Transfer {
     touched: Instant,
 }
 
+impl Transfer {
+    /// Where a chunk of `len` bytes at `offset` ends, if it continues the file within its size.
+    fn chunk_end(&self, offset: u64, len: u64) -> Result<u64, StageError> {
+        if offset != self.written {
+            return Err(StageError::OutOfOrder);
+        }
+        offset
+            .checked_add(len)
+            .filter(|end| *end <= self.size)
+            .ok_or(StageError::Overrun)
+    }
+}
+
 /// The staging area under one root directory.
 pub struct DropStaging {
     root: PathBuf,
@@ -158,20 +171,18 @@ impl DropStaging {
         Ok(id)
     }
 
+    /// Whether a chunk of `len` bytes at `offset` would be taken by `write_chunk` now, so a caller
+    /// can refuse it before it copies the bytes. `write_chunk` checks again under its own lock.
+    pub fn check_chunk(&self, id: &str, offset: u64, len: u64) -> Result<(), StageError> {
+        let transfer = self.transfer(id)?;
+        lock(&transfer).chunk_end(offset, len).map(|_| ())
+    }
+
     /// Appends `bytes` at `offset`, which must be the number of bytes written so far.
     pub fn write_chunk(&self, id: &str, offset: u64, bytes: &[u8]) -> Result<(), StageError> {
-        let transfer = lock(&self.open)
-            .get(id)
-            .cloned()
-            .ok_or(StageError::UnknownId)?;
+        let transfer = self.transfer(id)?;
         let mut transfer = lock(&transfer);
-        if offset != transfer.written {
-            return Err(StageError::OutOfOrder);
-        }
-        let end = offset
-            .checked_add(bytes.len() as u64)
-            .filter(|end| *end <= transfer.size)
-            .ok_or(StageError::Overrun)?;
+        let end = transfer.chunk_end(offset, bytes.len() as u64)?;
         transfer.file.write_all(bytes)?;
         transfer.written = end;
         transfer.touched = Instant::now();
@@ -181,10 +192,7 @@ impl DropStaging {
     /// Closes the file once every declared byte arrived, and returns its absolute path. No fsync:
     /// the import reads the copy right away, and a copy a crash interrupts is swept anyway.
     pub fn finish(&self, id: &str) -> Result<PathBuf, StageError> {
-        let transfer = lock(&self.open)
-            .get(id)
-            .cloned()
-            .ok_or(StageError::UnknownId)?;
+        let transfer = self.transfer(id)?;
         let path = {
             let transfer = lock(&transfer);
             if transfer.written != transfer.size {
@@ -247,6 +255,13 @@ impl DropStaging {
 
     pub fn root(&self) -> &Path {
         &self.root
+    }
+
+    fn transfer(&self, id: &str) -> Result<Arc<Mutex<Transfer>>, StageError> {
+        lock(&self.open)
+            .get(id)
+            .cloned()
+            .ok_or(StageError::UnknownId)
     }
 
     fn remove_dir(&self, id: &str) -> io::Result<()> {

@@ -46,7 +46,8 @@ vi.mock('../../../generated/bindings', () => ({
         host.locksChanged.push(handler)
         return () => {}
       }
-    }
+    },
+    syncItemSyncedEvent: { listen: async () => () => {} }
   }
 }))
 

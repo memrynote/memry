@@ -777,3 +777,25 @@ fn a_deleted_day_whose_text_its_body_cannot_take_is_not_made_again() {
         "and the day is deleted again"
     );
 }
+
+/// A day whose file went while its row and record stayed (an earlier build's notes-path delete
+/// of a day, #3517) is deleted at the next open: the unlinked file held the text its row names.
+#[test]
+fn a_day_whose_file_went_with_its_row_left_is_deleted_at_the_next_open() {
+    let (mut e, notes, store) = opened();
+    let open = e.session.current().unwrap();
+    let id = notes.create_day(&open, new_day()).unwrap().id;
+    e.drain();
+    drop(open);
+    e.close();
+    std::fs::remove_file(e.vault.join(DAY_FILE)).unwrap();
+
+    e.open();
+    e.facts_until(indexed);
+
+    let open = e.session.current().unwrap();
+    let journal = open.vault.journal(store).unwrap();
+    assert_eq!(e.rows(), []);
+    assert_eq!(journal.stamp(DAY).unwrap(), None);
+    assert_eq!(queued(&e, &id), ["crdt-update", "delete"]);
+}

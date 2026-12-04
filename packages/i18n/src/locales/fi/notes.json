@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Pohjan luominen epäonnistui",
-      "saveFailed": "Pohjan tallentaminen epäonnistui"
+      "saveFailed": "Pohjan tallentaminen epäonnistui",
+      "duplicateFailed": "Pohjan monistaminen epäonnistui",
+      "deleteFailed": "Pohjan poistaminen epäonnistui"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Peruuta",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Käytetään muistiinpanoa: ”{title}”"
+      "usingNoteTitle": "Käytetään muistiinpanoa: ”{title}”",
+      "functionHelp": "Kaavafunktiot"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Poista ryhmittely",

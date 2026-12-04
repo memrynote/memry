@@ -27,7 +27,11 @@ export interface UseUndoableTaskActionsOptions {
   /** May resolve with the stored task id; `createTask` passes it through. */
   addTask: (task: Task) => void | Promise<string | null>
   updateTask: (taskId: string, updates: Partial<Task>) => void
-  deleteTask: (taskId: string) => void
+  /**
+   * `'promote'` moves the direct subtasks up into the task's place in the same write. Resolves
+   * false when the delete failed.
+   */
+  deleteTask: (taskId: string, subtasks?: 'promote') => void | Promise<boolean>
   registerUndo: (description: string, undoFn: () => void) => string
   removeUndoEntry: (id: string) => void
 }
@@ -71,7 +75,7 @@ export const useUndoableTaskActions = ({
     (task: Task): Promise<string | null> => {
       const created = addTask(task)
       registerUndo(`Create "${task.title}"`, () => {
-        deleteTask(task.id)
+        void deleteTask(task.id)
       })
       return created instanceof Promise ? created : Promise.resolve(null)
     },
@@ -97,16 +101,17 @@ export const useUndoableTaskActions = ({
               .filter((found): found is Task => found !== undefined)
           : []
 
-      if (subtasks === 'keep') {
-        // The direct subtasks take the deleted task's place, one level up.
-        for (const child of children) updateTask(child.id, { parentId: task.parentId })
-      } else {
-        for (const descendant of [...branch].toReversed()) deleteTask(descendant.id)
-      }
-      deleteTask(taskId)
+      for (const descendant of [...branch].toReversed()) void deleteTask(descendant.id)
+      // "Keep subtasks" is one write: the direct subtasks take the task's place, one level up,
+      // in the delete's own transaction, so no delete can take them (#6763).
+      const removed = Promise.resolve(
+        subtasks === 'keep' ? deleteTask(taskId, 'promote') : deleteTask(taskId)
+      ).then((ok) => ok !== false)
 
       // Recreating gives new ids, so children are re-pointed at the new parent.
       const undo = async (): Promise<void> => {
+        // A task still on disk, or whose delete is still in flight, is not recreated.
+        if (!(await removed)) return
         const newId = await addTask(snapshot)
         if (!newId) return
         if (subtasks === 'keep') {
@@ -123,7 +128,7 @@ export const useUndoableTaskActions = ({
 
       const undoId = registerUndo(`Delete "${task.title}"`, () => void undo())
 
-      toast.success(
+      const toastId = toast.success(
         children.length === 0
           ? t('toasts.deleted')
           : subtasks === 'keep'
@@ -141,6 +146,15 @@ export const useUndoableTaskActions = ({
           }
         }
       )
+
+      void removed.then((ok) => {
+        if (ok) return
+        // The task is still there: nothing to undo, and an undo would duplicate it.
+        log.error('Task delete failed', { taskId, subtasks })
+        removeUndoEntry(undoId)
+        toast.dismiss(toastId)
+        toast.error(t('toasts.deleteFailed'))
+      })
     },
     [findTask, tasks, deleteTask, addTask, updateTask, registerUndo, removeUndoEntry, t, tCommon]
   )
@@ -224,7 +238,7 @@ export const useUndoableTaskActions = ({
             subtaskSnapshots.forEach((snap) => {
               updateTask(snap.id, { statusId: snap.statusId, completedAt: snap.completedAt })
             })
-            if (nextOccurrenceId) deleteTask(nextOccurrenceId)
+            if (nextOccurrenceId) void deleteTask(nextOccurrenceId)
           })
         })
       } else {

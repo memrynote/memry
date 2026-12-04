@@ -209,7 +209,11 @@
     "daysOverdue": "{count, plural, one {# día de retraso} many {# días de retraso} other {# días de retraso}}",
     "daysLate": "{count, plural, one {#d de retraso} many {#d de retraso} other {#d de retraso}}",
     "inDays": "{count, plural, one {en # día} other {en # días}}",
-    "inWeeks": "{count, plural, one {en # semana} other {en # semanas}}"
+    "inWeeks": "{count, plural, one {en # semana} other {en # semanas}}",
+    "now": "ahora",
+    "minutesShort": "{count} min",
+    "hoursShort": "{count} h",
+    "daysShort": "{count} d"
   },
   "recurrence": {
     "everyNDays": "{count, plural, one {Todos los días} other {Cada # días}}",

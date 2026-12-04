@@ -2,9 +2,11 @@
 
 Global product design policy: [`DESIGN.md`](../DESIGN.md)
 
-Implementation source of truth: [`apps/desktop/src/renderer/src/assets/base.css`](../apps/desktop/src/renderer/src/assets/base.css)
+Implementation source of truth: [`apps/desktop-tauri/src/renderer/src/assets/base.css`](../apps/desktop-tauri/src/renderer/src/assets/base.css)
 
-Tailwind v4 `@theme inline` maps every CSS variable to a Tailwind utility class. Density config lives in [`hooks/use-display-density.ts`](../apps/desktop/src/renderer/src/hooks/use-display-density.ts).
+Tailwind v4 `@theme inline` maps every CSS variable to a Tailwind utility class. Density config lives in [`hooks/use-display-density.ts`](../apps/desktop-tauri/src/renderer/src/hooks/use-display-density.ts).
+
+WebView differences: `.drag-region` and `.no-drag` are plain marker classes that the shell's [`drag-region.js`](../apps/desktop-tauri/src-tauri/src/windows/scripts/drag-region.js) reads, because `-webkit-app-region` does not exist in WebView2, WKWebView or WebKitGTK. Body `text-wrap` is `wrap` on WebKit (macOS, Linux) and `pretty` only on Windows (`:root[data-platform='win32']`, WebView2).
 
 ## Philosophy
 

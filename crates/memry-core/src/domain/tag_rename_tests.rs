@@ -118,6 +118,29 @@ fn rename_keeps_a_child_suffix_whose_fold_changes_length() {
     assert_eq!(tags_of(&db, "note", "n3"), vec!["work/Plan", "Name"]);
 }
 
+/// A new name over 50 UTF-16 units, as Electron's `RenameTagSchema` counts it, is refused and
+/// rewrites nothing; exactly 50 units rename.
+#[test]
+fn rename_refuses_a_new_name_over_fifty_utf16_units() {
+    let (db, _d) = vault("tags-rename-bound");
+    let emoji = format!("{}a", "😀".repeat(25));
+    let sizes = |s: &str| (s.chars().count(), s.encode_utf16().count());
+    assert_eq!(sizes(&emoji), (26, 51));
+    for long in ["a".repeat(51), emoji] {
+        let refused = db.call_blocking(|c| rename(c, "job", &long, "phone", NOW + 1));
+        assert!(matches!(refused, Err(StorageError::Invalid { .. })));
+    }
+    assert_eq!(tags_of(&db, "note", "n1"), vec!["Job", "job/Lead", "ideas"]);
+    let writes = |id| upserts(&db, id);
+    assert_eq!(writes("n1") + writes("j1") + writes("t1"), 0);
+    let fifty = "😀".repeat(25);
+    let count = db
+        .call_blocking(|c| rename(c, "job", &fifty, "phone", NOW + 2))
+        .expect("rename");
+    assert_eq!(count, 3);
+    assert_eq!(tags_of(&db, "note", "n1")[0], fifty);
+}
+
 #[test]
 fn rename_rewrites_body_tags_whole_tags_only() {
     let (db, _d) = vault("tags-rename-body");

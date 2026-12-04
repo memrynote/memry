@@ -11,6 +11,11 @@ const searchService = vi.hoisted(() => ({
 
 vi.mock('@/services/search-service', () => ({ searchService }))
 
+const logger = vi.hoisted(() => ({ error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn() }))
+vi.mock('@/lib/logger', () => ({ createLogger: () => logger }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+
+import { toast } from 'sonner'
 import { useSearch } from './use-search'
 
 const mockReasons: SearchReason[] = [
@@ -83,6 +88,45 @@ describe('useSearch: reasons', () => {
     // #then
     expect(result.current.reasons).toEqual([])
     expect(searchService.clearReasons).toHaveBeenCalledOnce()
+  })
+
+  it('logs a failed load and keeps the reasons it had', async () => {
+    // #given
+    const failure = new Error('db locked')
+    searchService.getReasons.mockRejectedValue(failure)
+    const { result } = renderHookWithProviders(() => useSearch())
+
+    // #when
+    await act(async () => {
+      result.current.loadReasons()
+      await wait(0)
+    })
+
+    // #then
+    expect(result.current.reasons).toEqual([])
+    expect(logger.error).toHaveBeenCalledWith('Failed to load search reasons', failure)
+  })
+
+  it('logs and toasts a failed clear and keeps the reasons on screen', async () => {
+    // #given
+    const failure = new Error('db locked')
+    searchService.clearReasons.mockRejectedValue(failure)
+    const { result } = renderHookWithProviders(() => useSearch())
+    await act(async () => {
+      result.current.loadReasons()
+      await wait(0)
+    })
+
+    // #when
+    await act(async () => {
+      result.current.clearReasons()
+      await wait(0)
+    })
+
+    // #then
+    expect(result.current.reasons).toEqual(mockReasons)
+    expect(logger.error).toHaveBeenCalledWith('Failed to clear search reasons', failure)
+    expect(toast.error).toHaveBeenCalledWith('Action failed')
   })
 
   it('does not auto-save query strings as reasons', async () => {

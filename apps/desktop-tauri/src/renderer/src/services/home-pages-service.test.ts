@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { homePagesService } from './home-pages-service'
+import {
+  homePagesService,
+  onHomePageCreated,
+  onHomePageDeleted,
+  onHomePageUpdated
+} from './home-pages-service'
 
 const commands = vi.hoisted(() => ({
   homePagesUpdate: vi.fn(),
@@ -8,8 +13,21 @@ const commands = vi.hoisted(() => ({
   homePagesSetCoverFraming: vi.fn()
 }))
 const invokeBinary = vi.hoisted(() => vi.fn())
+const events = vi.hoisted(() => ({
+  homePageCreatedEvent: { listen: vi.fn() },
+  homePageUpdatedEvent: { listen: vi.fn() },
+  homePageDeletedEvent: { listen: vi.fn() },
+  syncItemSyncedEvent: {
+    listen: vi.fn(async (handler: (event: { payload: unknown }) => void) => {
+      pulled.add(handler)
+      return () => pulled.delete(handler)
+    })
+  }
+}))
+// Every live listener of pulled pages.
+const pulled = vi.hoisted(() => new Set<(event: { payload: unknown }) => void>())
 
-vi.mock('../../../generated/bindings', () => ({ commands, events: {} }))
+vi.mock('../../../generated/bindings', () => ({ commands, events }))
 vi.mock('../lib/ipc-binary', () => ({ invokeBinary }))
 
 const page = { id: 'b1', name: 'Work', position: 0, widgets: [] }
@@ -62,5 +80,42 @@ describe('homePagesService', () => {
     commands.homePagesDelete.mockResolvedValue(false)
 
     await expect(homePagesService.delete('gone')).resolves.toEqual({ success: false })
+  })
+
+  it('tells each board listener about the pulled boards of its operation', async () => {
+    for (const event of [
+      events.homePageCreatedEvent,
+      events.homePageUpdatedEvent,
+      events.homePageDeletedEvent
+    ]) {
+      event.listen.mockResolvedValue(() => undefined)
+    }
+    vi.useFakeTimers()
+    try {
+      const created = vi.fn()
+      const updated = vi.fn()
+      const deleted = vi.fn()
+      const stops = [
+        onHomePageCreated(created),
+        onHomePageUpdated(updated),
+        onHomePageDeleted(deleted)
+      ]
+      await vi.advanceTimersByTimeAsync(0)
+      const items = [
+        { itemId: 'b1', type: 'home_page', itemOperation: 'create' },
+        { itemId: 'b2', type: 'home_page', itemOperation: 'update' },
+        { itemId: 'b3', type: 'home_page', itemOperation: 'delete' },
+        { itemId: 'tpl-1', type: 'template', itemOperation: 'update' }
+      ]
+      for (const handler of pulled) handler({ payload: { operation: 'pull', items } })
+      await vi.advanceTimersByTimeAsync(150)
+
+      expect(created.mock.calls).toEqual([[{ id: 'b1' }]])
+      expect(updated.mock.calls).toEqual([[{ id: 'b2' }]])
+      expect(deleted.mock.calls).toEqual([[{ id: 'b3' }]])
+      for (const stop of stops) stop()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
