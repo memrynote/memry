@@ -60,6 +60,9 @@ impl Indexed {
             );
             std::thread::sleep(Duration::from_millis(100));
         }
+        // The task's links and search pass may still be owed once every note is indexed: a
+        // reindex returns after a pass that wrote them.
+        index.reindex(|_| {}).expect("reindex");
         Self { e, _index: index }
     }
 
@@ -113,6 +116,8 @@ fn nav_perf_graph_report() {
     let nodes = graph["nodes"].as_array().map_or(0, Vec::len);
     let edges = graph["edges"].as_array().map_or(0, Vec::len);
     assert!(nodes >= NOTES, "{nodes} nodes");
+    // Two wiki links a note (`written_note_text`).
+    assert!(edges >= 2 * NOTES, "{edges} edges");
     println!("graph of {nodes} nodes and {edges} edges");
     let samples = (0..SAMPLES)
         .map(|_| {
