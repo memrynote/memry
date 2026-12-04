@@ -166,7 +166,7 @@ describe('VoiceRecorder', () => {
       screen.getByText('Enable microphone access in your system settings, then try again.')
     ).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: '' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel recording' }))
     expect(onCancel).toHaveBeenCalled()
   })
 

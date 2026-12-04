@@ -608,16 +608,10 @@ fn a_notion_export_imports_its_pages_in_folders_with_their_attachments() {
     )
     .expect("the run");
 
-    // The long title (`stripTo200` keeps whole words, so 203 UTF-16 units) is refused by the
-    // notes service, whose 200-unit limit Electron's `createNote` did not apply to an import.
-    assert_eq!(summary["imported"], 10, "{summary}");
-    assert_eq!(
-        summary["failed"],
-        json!([{
-            "item": "Longwordnumber01 1234abcd1234abcd1234abcd1234abcd.html",
-            "error": "the title is empty or longer than 200 characters",
-        }])
-    );
+    // The long title (`stripTo200` keeps whole words, so 203 UTF-16 units) imports, as Electron's
+    // `createNote` applies no 200-unit limit to an import (#6294).
+    assert_eq!(summary["imported"], 11, "{summary}");
+    assert_eq!(summary["failed"], json!([]), "{summary}");
     assert_eq!(summary["attachments"], 6, "{summary}");
     let projects = f.vault_text("Notion/Projects.md").expect("the parent page");
     assert!(

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import type { InboxItem, InboxItemListItem } from '@/types'
+import { getI18n } from 'react-i18next'
 import { FALLBACK_LOCALE } from '@memry/i18n/shared'
 import { setActiveLocale } from './active-locale'
 import {
@@ -16,9 +17,10 @@ describe('inbox-utils', () => {
     vi.setSystemTime(new Date(2026, 0, 15, 14, 30)) // January 15, 2026 at 2:30 PM
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers()
     setActiveLocale(FALLBACK_LOCALE)
+    await getI18n().changeLanguage(FALLBACK_LOCALE)
   })
 
   describe('groupItemsByTimePeriod', () => {
@@ -288,6 +290,15 @@ describe('inbox-utils', () => {
     const minutesAgo = (n: number) => new Date(NOW_MS - n * 60_000)
     const hoursAgo = (n: number) => new Date(NOW_MS - n * 3_600_000)
     const daysAgo = (n: number) => new Date(NOW_MS - n * 86_400_000)
+
+    it('words recent times in the chosen language', async () => {
+      await getI18n().changeLanguage('tr')
+
+      expect(formatCompactRelativeTime(new Date(NOW_MS))).toBe('şimdi')
+      expect(formatCompactRelativeTime(minutesAgo(5))).toBe('5dk')
+      expect(formatCompactRelativeTime(hoursAgo(2))).toBe('2sa')
+      expect(formatCompactRelativeTime(daysAgo(3))).toBe('3g')
+    })
 
     describe('"now" — less than 1 minute', () => {
       it('should return "now" for 0 seconds ago', () => {

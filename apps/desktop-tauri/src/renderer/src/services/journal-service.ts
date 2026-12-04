@@ -226,13 +226,6 @@ export function onJournalEventsDropped(callback: () => void, onListening?: () =>
 // ============================================================================
 
 /**
- * Get today's date in YYYY-MM-DD format.
- */
-export function getTodayDate(): string {
-  return new Date().toISOString().split('T')[0]
-}
-
-/**
  * Format a date for display.
  * @param date - Date in YYYY-MM-DD format
  * @returns Formatted date string
@@ -245,28 +238,4 @@ export function formatJournalDate(date: string): string {
     month: 'long',
     day: 'numeric'
   })
-}
-
-/**
- * Check if a date is today.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isToday(date: string): boolean {
-  return date === getTodayDate()
-}
-
-/**
- * Check if a date is in the past.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isPastDate(date: string): boolean {
-  return date < getTodayDate()
-}
-
-/**
- * Check if a date is in the future.
- * @param date - Date in YYYY-MM-DD format
- */
-export function isFutureDate(date: string): boolean {
-  return date > getTodayDate()
 }

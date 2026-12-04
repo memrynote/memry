@@ -25,6 +25,7 @@ use memry_core::seams::secure_store::SecureStore;
 
 use super::error::{NotesError, SCOPE};
 use super::option_rename::{UnfinishedSink, Written};
+use super::properties::task_status::StatusQueue;
 use super::tag_template::Undos;
 use super::write_order::WriteOrder;
 use crate::session::OpenVault;
@@ -59,6 +60,9 @@ pub struct NotesService {
     /// Told of an option rename cleared with notes still holding the old option
     /// ([`Self::on_option_rename_unfinished`]).
     pub(crate) option_rename_unfinished: OnceLock<UnfinishedSink>,
+    /// The notes task writes reached, until their files take the header status
+    /// ([`Self::register_task_status`]).
+    pub(crate) task_status: StatusQueue,
     /// Test hook: runs once inside the next journal save, after the day's new file is written
     /// aside and before it lands ([`Self::before_next_day_file_lands`]).
     pub(crate) day_file_lands: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -118,6 +122,7 @@ impl NotesService {
             field_renaming: Mutex::new(()),
             option_renaming: Mutex::default(),
             option_rename_unfinished: OnceLock::new(),
+            task_status: StatusQueue::default(),
             day_file_lands: Mutex::new(None),
             #[cfg(feature = "test-hooks")]
             rename_lands: Mutex::new(None),

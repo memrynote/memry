@@ -38,6 +38,7 @@ function ProjectActions({
   onDelete?: (projectId: string) => void
 }): React.JSX.Element {
   const { t: tPhaseF } = useT('tasks')
+  const { t: tCommon } = useT('common')
   const { onOpenChange } = usePickerContext()
 
   return (
@@ -47,6 +48,7 @@ function ProjectActions({
           variant="ghost"
           size="icon"
           className="size-6 opacity-0 group-hover:opacity-100 transition-opacity"
+          aria-label={tCommon('phaseF.componentsNavProjects.more')}
           onClick={(e) => e.stopPropagation()}
         >
           <MoreHorizontal className="size-3.5" />
@@ -100,6 +102,7 @@ export const ProjectSelector = ({
   onProjectDelete,
   className
 }: ProjectSelectorProps): React.JSX.Element => {
+  const { t: tTasks } = useT('tasks')
   const activeProjects = useMemo(() => projects.filter((p) => !p.isArchived), [projects])
 
   const selectedProject = useMemo(
@@ -152,6 +155,7 @@ export const ProjectSelector = ({
           variant="ghost"
           size="icon"
           className="size-8"
+          aria-label={tTasks('phaseF.componentsTasksProjectsProjectSelector.editProject')}
           onClick={() => onProjectEdit?.(selectedProject)}
         >
           <Pencil className="size-3.5" />

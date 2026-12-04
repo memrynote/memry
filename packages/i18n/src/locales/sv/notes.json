@@ -1134,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Det gick inte att skapa mallen",
-      "saveFailed": "Det gick inte att spara mallen"
+      "saveFailed": "Det gick inte att spara mallen",
+      "duplicateFailed": "Det gick inte att duplicera mallen",
+      "deleteFailed": "Det gick inte att ta bort mallen"
     }
   },
   "reminders": {
@@ -1225,7 +1227,8 @@
       "cancel": "Avbryt",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Använder anteckning: ”{title}”"
+      "usingNoteTitle": "Använder anteckning: ”{title}”",
+      "functionHelp": "Formelfunktioner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Rensa gruppering",

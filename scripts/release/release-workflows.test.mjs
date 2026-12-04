@@ -1,0 +1,140 @@
+// The release-gate steps of the release, rehearsal and smoke workflows, read from the workflow
+// files. A step's shell runs under bash with stubs for the Apple tools, so the check itself is
+// what fails, not a string match on it.
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { describe, it } from 'node:test'
+
+const here = import.meta.dirname
+const repo = path.resolve(here, '../..')
+const workflow = (name) => readFileSync(path.join(repo, '.github/workflows', name), 'utf8')
+const manifest = JSON.parse(readFileSync(path.join(here, 'payload-manifest.json'), 'utf8'))
+const skip = process.platform === 'win32' && 'the steps run under bash with sh stubs'
+
+/** The lines of the block under `header` (a step or job line), up to the next line as shallow. */
+function block(text, header) {
+  const lines = text.split('\n')
+  const start = lines.findIndex((line) => line.trim() === header)
+  assert.notEqual(start, -1, `no "${header}"`)
+  const depth = lines[start].search(/\S/)
+  const end = lines.findIndex((line, i) => i > start && line.trim() && line.search(/\S/) <= depth)
+  return lines.slice(start + 1, end === -1 ? undefined : end)
+}
+
+/** The dedented `run: |` script of the step named `name`. */
+function stepRun(text, name) {
+  const lines = block(text, `- name: ${name}`)
+  const at = lines.findIndex((line) => line.trim() === 'run: |')
+  assert.notEqual(at, -1, `step "${name}" has no run block`)
+  const indent = lines[at + 1].search(/\S/)
+  const end = lines.findIndex((line, i) => i > at && line.trim() && line.search(/\S/) < indent)
+  return lines
+    .slice(at + 1, end === -1 ? undefined : end)
+    .map((line) => line.slice(indent))
+    .join('\n')
+}
+
+function bash(script, { env = {}, stubs = {} } = {}) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'release-workflow-'))
+  try {
+    const bin = path.join(dir, 'bin')
+    mkdirSync(bin)
+    for (const [name, body] of Object.entries(stubs)) {
+      writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`)
+      chmodSync(path.join(bin, name), 0o755)
+    }
+    return spawnSync('bash', ['-e', '-c', script], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: { ...process.env, ...env, RUNNER_TEMP: dir, PATH: `${bin}:${process.env.PATH}` }
+    })
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+// The sidecars sign-macos-bundle.sh signs with an entitlements file that grants nothing.
+const noGrantSidecars = (() => {
+  const table = readFileSync(path.join(here, 'sign-macos-bundle.sh'), 'utf8').match(
+    /^sidecars='([^']*)'$/m
+  )
+  assert.ok(table, 'sign-macos-bundle.sh has no sidecars table')
+  return table[1]
+    .split('\n')
+    .map((row) => row.split(' '))
+    .filter(([, file]) => !readFileSync(path.join(repo, file), 'utf8').includes('<key>'))
+    .map(([name]) => name)
+})()
+
+describe('the packed-bundle check', { skip }, () => {
+  const steps = [
+    ['publish-release.yml', 'Check the packed bundle'],
+    ['update-bridge-rehearsal.yml', 'Entitlements and Info.plist of the packed bundle']
+  ]
+  // `granted` is the one sidecar codesign reports an entitlement for.
+  const runStep = (file, name, granted) =>
+    bash(stepRun(workflow(file), name).replaceAll(/\$\{\{ matrix\.\w+ \}\}/g, 'arm64'), {
+      stubs: {
+        codesign: `case "$*" in *--xml*/${granted}) echo '<dict><key>com.apple.security.cs.allow-jit</key><true/></dict>' ;; *--xml*) echo '<dict></dict>' ;; esac`,
+        lipo: 'echo arm64',
+        spctl: "echo 'source=Notarized Developer ID'",
+        ...Object.fromEntries(['ditto', 'unzip', 'node', 'plutil', 'xcrun'].map((t) => [t, ':']))
+      }
+    })
+
+  it('signs the worker and the CLI with no entitlements', () => {
+    assert.deepEqual(noGrantSidecars.toSorted(), ['memry-ml-worker', 'memrynote-cli'])
+  })
+
+  for (const [file, name] of steps) {
+    it(`${file} passes a bundle whose sidecars carry no entitlements`, () => {
+      const result = runStep(file, name, 'none')
+      assert.equal(result.status, 0, result.stdout + result.stderr)
+    })
+
+    for (const sidecar of noGrantSidecars) {
+      it(`${file} fails when ${sidecar} carries entitlements`, () => {
+        const result = runStep(file, name, sidecar)
+        assert.notEqual(result.status, 0)
+        assert.match(result.stdout, new RegExp(`::error::the packed ${sidecar} has entitlements`))
+      })
+    }
+  }
+})
+
+it('the rehearsal checks every Windows executable for a VC++ redistributable import', () => {
+  const script = stepRun(
+    workflow('update-bridge-rehearsal.yml'),
+    'Check the exe needs no VC++ redistributable'
+  )
+  const checked = [...script.matchAll(/pe-imports\.mjs pack\/(\S+)/g)].map((match) => match[1])
+  assert.deepEqual(new Set(checked), new Set(manifest.platforms.windows.executables))
+})
+
+describe('velopack-smoke.yml', { skip }, () => {
+  const text = workflow('velopack-smoke.yml')
+  const guard = stepRun(text, 'from_version and to_version differ')
+
+  it('refuses a dispatch whose from_version equals to_version', () => {
+    const result = bash(guard, { env: { FROM_VERSION: '2026.1201.1', TO_VERSION: '2026.1201.1' } })
+    assert.notEqual(result.status, 0)
+    assert.match(result.stdout, /::error::from_version and to_version are both 2026\.1201\.1/)
+  })
+
+  it('passes a dispatch that updates to a newer version', () => {
+    const result = bash(guard, { env: { FROM_VERSION: '2026.1130.1', TO_VERSION: '2026.1201.1' } })
+    assert.equal(result.status, 0, result.stdout + result.stderr)
+  })
+
+  for (const job of ['smoke-windows', 'smoke-macos', 'smoke-linux']) {
+    it(`${job} waits for the version check`, () => {
+      assert.ok(
+        block(text, `${job}:`).some((line) => line.trim() === 'needs: versions'),
+        job
+      )
+    })
+  }
+})

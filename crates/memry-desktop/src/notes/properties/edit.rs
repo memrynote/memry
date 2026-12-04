@@ -10,6 +10,11 @@
 //!   whole record with the renderer's, which writes a stale panel over such an edit.
 //! - **Merge** (`properties:merge`, `patchPropertiesOnRoot`): the named keys are set, a `null`
 //!   one goes, and new keys take the place of the first that went, else the end.
+//! - **FillEmpty** (the header status fill after a set or a merge, `fillHeaderStatus`): the value
+//!   goes in place of a property the file holds empty (`null` or `""`). A property the file holds
+//!   a value of, or does not hold, is left and the file is not written, so a pick that landed
+//!   after the fill was decided stays. Electron decides on the index and merges without a check
+//!   (`header-status.ts:63-64,85`), which writes over such a pick.
 //! - **Rename** (`properties:rename`): the key goes, its file value comes back under the new
 //!   name at the end. Electron writes the index's copy of the value instead, which turns a YAML
 //!   date into a quoted string; this keeps the date.
@@ -39,6 +44,10 @@ pub enum PropertyEdit {
         base: Map<String, Value>,
     },
     Merge(Map<String, Value>),
+    FillEmpty {
+        name: String,
+        value: String,
+    },
     Rename {
         from: String,
         to: String,
@@ -89,6 +98,18 @@ pub fn edited(frontmatter: &YamlMap, edit: &PropertyEdit) -> Result<YamlMap, Not
             Ok(next)
         }
         PropertyEdit::Merge(patch) => Ok(merged(&next, patch)),
+        PropertyEdit::FillEmpty { name, value } => {
+            let empty = match user_properties(frontmatter).get(name) {
+                Some(YamlValue::Null) => true,
+                Some(YamlValue::String(held)) => held.is_empty(),
+                _ => false,
+            };
+            if !empty {
+                return Ok(frontmatter.clone());
+            }
+            next.insert(name.clone(), YamlValue::String(value.clone()));
+            Ok(next)
+        }
         PropertyEdit::Rename { from, to } => {
             let held = user_properties(frontmatter);
             let Some(value) = held.get(from).cloned() else {
@@ -284,6 +305,24 @@ mod tests {
         let patch = object(json!({ "z": "end", "missing": null }));
         let next = edited(&file, &PropertyEdit::Merge(patch)).unwrap();
         assert_eq!(keys(&next), ["a", "b", "c", "z"]);
+    }
+
+    #[test]
+    fn a_fill_takes_only_an_empty_value_in_its_place() {
+        let fill = PropertyEdit::FillEmpty {
+            name: "Status".into(),
+            value: "In Progress".into(),
+        };
+        for yaml in ["a: 1\nStatus: Done\nb: 2", "a: 1\nb: 2"] {
+            let file = map(yaml);
+            assert_eq!(edited(&file, &fill).unwrap(), file, "{yaml}");
+        }
+        for yaml in ["a: 1\nStatus:\nb: 2", "a: 1\nStatus: ''\nb: 2"] {
+            let next = edited(&map(yaml), &fill).unwrap();
+            assert_eq!(keys(&next), ["a", "Status", "b"], "{yaml}");
+            let filled = YamlValue::String("In Progress".into());
+            assert_eq!(next.get("Status"), Some(&filled), "{yaml}");
+        }
     }
 
     #[test]

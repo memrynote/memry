@@ -238,6 +238,12 @@ pub(crate) fn work_with(trash: Trash) -> Work {
     notes.create_folder(&open, "Work").unwrap();
     let plan = notes.create(&open, note("Plan", "Work")).unwrap().id;
     let deep = notes.create(&open, note("Deep", "Work/Sub")).unwrap().id;
+    // The folder the create made gets its record from the watcher (`handleDirAdd`).
+    until("the record of the folder the create made", || {
+        live_folder_records(&e)
+            .iter()
+            .any(|(path, _)| path == "Work/Sub")
+    });
     let icon = FolderConfigInput {
         icon: Some(Some("lucide:book".into())),
         template: None,
@@ -319,7 +325,10 @@ fn a_folder_rename_carries_its_notes_records_and_order() {
     assert_eq!(folders_of_notes(&e), expected_folders);
     assert_eq!(
         live_folder_records(&e),
-        [("Projects".to_owned(), Some("lucide:book".to_owned()))]
+        [
+            ("Projects".to_owned(), Some("lucide:book".to_owned())),
+            ("Projects/Sub".to_owned(), None)
+        ]
     );
     assert_eq!(
         slots(&e),
@@ -614,7 +623,10 @@ fn a_folder_move_a_crash_cut_short_finishes_on_the_next_open() {
     assert_eq!(rows(&e), expected_rows);
     assert_eq!(
         live_folder_records(&e),
-        [("Projects".to_owned(), Some("lucide:book".to_owned()))]
+        [
+            ("Projects".to_owned(), Some("lucide:book".to_owned())),
+            ("Projects/Sub".to_owned(), None)
+        ]
     );
     assert_eq!(
         slots(&e),
@@ -652,7 +664,10 @@ fn a_folder_move_a_crash_cut_short_before_the_disk_is_forgotten() {
     assert_eq!(rows(&e), before);
     assert_eq!(
         live_folder_records(&e),
-        [("Work".to_owned(), Some("lucide:book".to_owned()))]
+        [
+            ("Work".to_owned(), Some("lucide:book".to_owned())),
+            ("Work/Sub".to_owned(), None)
+        ]
     );
     assert_eq!(pending(&e, &store), 0);
     let writer = e.core().notes_writer(store.clone()).unwrap();
