@@ -314,7 +314,6 @@ export const ParentTaskRow = ({
               statuses={project.statuses}
               isCompleted={isCompleted}
               onStatusChange={(statusId) => onUpdateTask?.(task.id, { statusId })}
-              onToggleComplete={() => onToggleComplete(task.id)}
               disabled={isDragging}
             />
           )}

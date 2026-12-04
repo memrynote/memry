@@ -8,11 +8,14 @@
 //! it at the rename.
 
 use std::collections::BTreeSet;
+use std::fs::File;
+use std::io::{self, Read};
 use std::path::Path;
 
 use memry_core::api::notes_write::NotesWriter;
 use memry_core::domain::notes::identity::{Crossing, Moved, OwedPlace, Removed};
 use memry_core::markdown::frontmatter::split_frontmatter_block;
+use memry_core::markdown::shared::markdown_class::NOTE_MAX_BYTES;
 
 use super::identity::{NotesIdentity, electron_db_beside, is_large_file, place};
 use crate::journal::folder_follow::{
@@ -23,6 +26,7 @@ use crate::vault::consumer::identity::{
     Crossed, IdentityCtx, IdentityError, NoteIdentity, Settled,
 };
 use crate::vault::journal_format::JournalDays;
+use crate::vault::note_file::large_by_size;
 use crate::vault::notices::{LISTED, Listed, RenamedDay, VaultNotice, VaultNotices};
 
 const SCOPE: &str = "note_identity";
@@ -362,9 +366,20 @@ pub(super) fn cross(
     from: &str,
     to: &str,
 ) -> Result<Option<Removed>, IdentityError> {
-    let raw = match std::fs::read_to_string(ctx.root.join(to)) {
-        Ok(raw) if !is_large_file(u64::try_from(raw.len()).unwrap_or(u64::MAX), &raw) => raw,
-        _ => {
+    let raw = match read_unless_large(&ctx.root.join(to)) {
+        Ok(Some(raw)) if !is_large_file(u64::try_from(raw.len()).unwrap_or(u64::MAX), &raw) => raw,
+        Ok(_) => {
+            writer.owe_place(id, from)?;
+            return Ok(None);
+        }
+        Err(error) => {
+            tracing::warn!(
+                scope = SCOPE,
+                note_id = id,
+                from,
+                to,
+                "a crossed file was not read; its record is owed the move: {error}"
+            );
             writer.owe_place(id, from)?;
             return Ok(None);
         }
@@ -386,4 +401,67 @@ pub(super) fn cross(
         .file_crossed(id, crossing, Some(&converter), Some(&embeds))
         .map(Some)
         .map_err(|error| IdentityError::Other(error.to_string()))
+}
+
+/// The text of the file at `path`, or `None` when it is of the large-file class by its size:
+/// a file past the class ceiling is never read, and one that grew since its size was read is
+/// cut one byte past the ceiling, which makes it large too. Text that is not UTF-8 is an
+/// `InvalidData` error, as `read_to_string` returns it.
+fn read_unless_large(path: &Path) -> io::Result<Option<String>> {
+    let file = File::open(path)?;
+    if large_by_size(file.metadata()?.len()).is_some() {
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    file.take(NOTE_MAX_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > NOTE_MAX_BYTES {
+        return Ok(None);
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Unix only: NTFS allocates the clusters of a file `set_len` extends, 64 GiB of the runner's
+    // disk; ext4 and APFS leave it sparse.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_past_the_ceiling_by_its_size_is_large_unread() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("huge.md");
+        // 64 GiB on paper, no blocks on disk. Read whole, it would exhaust memory.
+        File::create(&path).unwrap().set_len(64 << 30).unwrap();
+        assert_eq!(read_unless_large(&path).unwrap(), None);
+    }
+
+    #[test]
+    fn a_file_one_byte_past_the_ceiling_is_large() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("big.md");
+        std::fs::write(&path, "a".repeat(NOTE_MAX_BYTES + 1)).unwrap();
+        assert_eq!(read_unless_large(&path).unwrap(), None);
+    }
+
+    #[test]
+    fn a_small_file_reads_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("note.md");
+        let text = "---\ntitle: Ünïcode\n---\nbody\n";
+        std::fs::write(&path, text).unwrap();
+        assert_eq!(read_unless_large(&path).unwrap().as_deref(), Some(text));
+    }
+
+    #[test]
+    fn text_that_is_not_utf8_is_invalid_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bad.md");
+        std::fs::write(&path, [b'a', 0xff, 0xfe]).unwrap();
+        let error = read_unless_large(&path).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    }
 }
