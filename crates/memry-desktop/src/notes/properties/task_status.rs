@@ -3,6 +3,14 @@
 //! `tasks/publisher.ts:45,58,70,85,97`), and the note's file, which the property panel reads and
 //! the record mirrors, takes it here through the property writer.
 //!
+//! Every task write reaches it, whoever made it: the vault's task store and external feed hand
+//! the notes to the follower [`NotesService::register_task_status`] installs on each open
+//! ([`memry_core::api::vault::Vault::follow_task_status`]), as Electron's publisher rides every
+//! `createDesktopTasksDomain` (the task commands, `agent/mcp/tools/handles-adapter.ts:107`, the
+//! imports' `import/_shared/imported-note.ts:128,207` and the outside edits'
+//! `tasks/reconcile-markdown-tasks.ts:44`). The follower runs on the vault's writer, so it only
+//! queues the notes; one thread at a time takes them, each note once per batch.
+//!
 //! The value is the record's, read in the note's turn. A pick the user made after the task write
 //! has landed in the file and the record by then, so it is the value and the file is left.
 //! Electron reads the stored value before its queued merge and writes the derived one over such a
@@ -16,15 +24,18 @@
 //! after the write-back's [`DEBOUNCE`], [`TRIES`] tries in all. A note whose file still does not
 //! take it is logged; the task write stands, as Electron's does.
 
-use std::thread::sleep;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::thread::{self, sleep};
 
+use memry_core::api::vault::Vault;
 use memry_core::domain::note_status::is_header_status_property;
 use serde_json::Map;
 
 use super::edit::PropertyEdit;
 use crate::notes::error::{NotesError, SCOPE, kept_is_retryable};
 use crate::notes::service::NotesService;
-use crate::session::OpenVault;
+use crate::session::{OpenStage, OpenVault, Session};
 use crate::vault::writeback::DEBOUNCE;
 
 /// The type a header status property declares (`note_status`'s rule).
@@ -34,10 +45,124 @@ const STATUS_TYPE: &str = "status";
 /// runs within two of them, with room for a slow pass under load.
 const TRIES: u32 = 10;
 
+/// The notes task writes reached that no thread has taken yet, and the open vault's view their
+/// files are written under.
+#[derive(Default)]
+pub(crate) struct StatusQueue {
+    queued: Mutex<Queued>,
+    open: Mutex<Option<OpenVault>>,
+}
+
+#[derive(Default)]
+struct Queued {
+    notes: Vec<(Weak<Vault>, BTreeSet<String>)>,
+    taking: bool,
+}
+
 impl NotesService {
+    /// On every open, before its watcher's walk, the vault's task writes start handing this
+    /// service the notes whose header status they refreshed; a close lets go of its view. The
+    /// follower holds the vault and the service weakly, so it keeps neither alive.
+    pub fn register_task_status(self: &Arc<Self>, session: &Session) {
+        let notes = Arc::downgrade(self);
+        session.on_open(
+            "task-status-follow",
+            OpenStage::LockGuard,
+            Arc::new(move |open| {
+                if let Some(service) = notes.upgrade() {
+                    *lock(&service.task_status.open) = Some(open.clone());
+                }
+                let (notes, vault) = (notes.clone(), Arc::downgrade(&open.vault));
+                open.vault
+                    .follow_task_status(Arc::new(move |note_ids| match notes.upgrade() {
+                        Some(notes) => notes.queue_status(&vault, note_ids),
+                        None => tracing::warn!(
+                            scope = SCOPE,
+                            notes = note_ids.len(),
+                            "no notes service: a task write's header status stays out of the files"
+                        ),
+                    }));
+                Ok(())
+            }),
+        );
+        let notes = Arc::downgrade(self);
+        session.on_close(
+            "task-status-follow",
+            Arc::new(move |view| {
+                let Some(service) = notes.upgrade() else {
+                    return;
+                };
+                let mut open = lock(&service.task_status.open);
+                if open
+                    .as_ref()
+                    .is_some_and(|open| Arc::ptr_eq(&open.vault, &view.vault))
+                {
+                    *open = None;
+                }
+            }),
+        );
+    }
+
+    /// Queues `note_ids` of `vault` and starts the thread that takes them unless one runs. Never
+    /// waits on the vault: it runs on its writer.
+    fn queue_status(self: &Arc<Self>, vault: &Weak<Vault>, note_ids: Vec<String>) {
+        let mut queued = lock(&self.task_status.queued);
+        match queued.notes.iter_mut().find(|(of, _)| of.ptr_eq(vault)) {
+            Some((_, notes)) => notes.extend(note_ids),
+            None => queued
+                .notes
+                .push((vault.clone(), note_ids.into_iter().collect())),
+        }
+        if queued.taking {
+            return;
+        }
+        let notes = Arc::clone(self);
+        match thread::Builder::new()
+            .name("task-status-follow".to_owned())
+            .spawn(move || notes.take_status())
+        {
+            Ok(_) => queued.taking = true,
+            Err(error) => tracing::warn!(
+                scope = SCOPE,
+                "the queued notes' header status waits for the next task write: {error}"
+            ),
+        }
+    }
+
+    /// Takes the queued notes until none is left, each batch into its vault's files while that
+    /// vault is open.
+    fn take_status(&self) {
+        loop {
+            let batch = {
+                let mut queued = lock(&self.task_status.queued);
+                if queued.notes.is_empty() {
+                    queued.taking = false;
+                    return;
+                }
+                std::mem::take(&mut queued.notes)
+            };
+            for (vault, note_ids) in batch {
+                let note_ids: Vec<String> = note_ids.into_iter().collect();
+                let open = lock(&self.task_status.open).clone().filter(|open| {
+                    vault
+                        .upgrade()
+                        .is_some_and(|vault| Arc::ptr_eq(&open.vault, &vault))
+                });
+                match open {
+                    Some(open) => self.follow_header_status(&open, &note_ids),
+                    None => tracing::warn!(
+                        scope = SCOPE,
+                        notes = note_ids.len(),
+                        "the vault closed before its notes' files took the header status their tasks set"
+                    ),
+                }
+            }
+        }
+    }
+
     /// After a landed task write: each note's file takes the header status the write refreshed
-    /// in its record ([`memry_core::api::task_store::TaskStore::take_status_notes`]).
-    pub fn follow_header_status(&self, open: &OpenVault, note_ids: &[String]) {
+    /// in its record.
+    fn follow_header_status(&self, open: &OpenVault, note_ids: &[String]) {
         for note_id in note_ids {
             self.tier.schedule(note_id);
         }
@@ -94,4 +219,8 @@ impl NotesService {
         });
         Ok(PropertyEdit::Merge(Map::from_iter(status)))
     }
+}
+
+fn lock<T>(slot: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    slot.lock().unwrap_or_else(PoisonError::into_inner)
 }

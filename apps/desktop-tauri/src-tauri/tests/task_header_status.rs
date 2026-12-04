@@ -4,10 +4,15 @@
 //! `syncHeaderStatusForTask` writes it through `mergeEntityProperties`
 //! (`tasks/publisher.ts:58,85`, `notes/header-status.ts:85`). On a mock app over a real vault,
 //! vault tier, write-back and note index.
+//!
+//! The same holds for a task write no task command makes (#6727): a checkbox ticked in the
+//! file (`reconcile-markdown-tasks.ts:44`) and an agent's checklist (`handles-adapter.ts:107`)
+//! move the status the file shows too. The import's case is in `import_start`.
 
 use std::fs;
 use std::sync::Arc;
 
+use crate::agent_tools::{chat, checklists_become_tasks, write};
 use crate::inbox::wait_until;
 use crate::support::{Mocked, WAIT};
 use memry_core::crypto::sodium;
@@ -151,4 +156,72 @@ fn completing_a_notes_tasks_moves_the_status_its_file_and_panel_show() {
         "{}",
         f.file()
     );
+}
+
+#[test]
+fn a_checkbox_ticked_in_the_file_moves_the_status_the_file_shows() {
+    let f = opened();
+    let project = f.landed("tasks_project_create", json!({ "name": "Work" }));
+    let project = project["project"]["id"].as_str().unwrap().to_owned();
+    let (a, b) = (f.task(&project, "A"), f.task(&project, "B"));
+    let open = f.mocked.session().current().unwrap();
+    let took = |text: &str| {
+        let text = text.to_owned();
+        let open = open.clone();
+        let id = f.id.clone();
+        wait_until("the note took the file", move || {
+            let row = open.vault.note_files().by_id(&id).unwrap().unwrap();
+            row.content_hash == Some(content_hash(&text))
+        });
+    };
+    let held =
+        format!("---\nStatus: Not started\n---\n- [ ] A {{task:{a}}}\n- [ ] B {{task:{b}}}\n");
+    fs::write(f.mocked.vault.join("Plan.md"), &held).unwrap();
+    took(&held);
+
+    let ticked =
+        format!("---\nStatus: Not started\n---\n- [x] A {{task:{a}}}\n- [ ] B {{task:{b}}}\n");
+    fs::write(f.mocked.vault.join("Plan.md"), &ticked).unwrap();
+    f.shows("In Progress");
+    assert!(f.file().contains("- [x] A"), "{}", f.file());
+}
+
+#[test]
+fn an_agents_checklist_moves_the_status_its_note_file_shows() {
+    let chat = chat();
+    checklists_become_tasks(&chat);
+    let open = chat.mocked.session().current().unwrap();
+    PropertyDefinitions::open(&open, chat.mocked.store.clone())
+        .unwrap()
+        .ensure("Status", EnsuredType::Status)
+        .unwrap();
+    let path = chat.mocked.vault.join("Plan.md");
+    fs::write(&path, "---\nStatus: Not started\n---\nThe body.\n").unwrap();
+    let mut id = None;
+    wait_until("a row for Plan.md", || {
+        id = open
+            .vault
+            .note_files()
+            .by_path("Plan.md")
+            .unwrap()
+            .map(|row| row.note_id);
+        id.is_some()
+    });
+    let conversation = chat.create();
+
+    let note = write(
+        &chat,
+        &conversation,
+        "vault_update_note",
+        json!({ "id": id, "mode": "append", "content_markdown": "- [x] A\n- [ ] B\n" }),
+    );
+    assert_eq!(
+        note["created_tasks"].as_array().map(Vec::len),
+        Some(2),
+        "{note}"
+    );
+    let file = || fs::read_to_string(&path).unwrap();
+    wait_until(&format!("the file says In Progress: {}", file()), || {
+        file().starts_with("---\nStatus: In Progress\n---\n")
+    });
 }

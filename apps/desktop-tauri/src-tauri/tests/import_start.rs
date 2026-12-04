@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use crate::inbox::counted_passes;
+use crate::inbox::{counted_passes, wait_until};
 use crate::support::{Mocked, invoke_on};
 use crate::task_push::one_push;
 use memry_core::crypto::sodium;
@@ -22,6 +22,7 @@ use memry_desktop::import::Registry;
 use memry_desktop::import::runner::ImportRunner;
 use memry_desktop::import::source_paths::{ImportGrants, MAX_RUN_GRANTS};
 use memry_desktop::import::task_writes::ImportTaskWrites;
+use memry_desktop::notes::property_definitions::{EnsuredType, PropertyDefinitions};
 use memry_desktop::notes::read;
 use memry_desktop::seams::secure_store::{DeviceIdentityStore, KeyringStore, Store, StoreFactory};
 use memry_desktop::seams::transport::NativeTransport;
@@ -212,6 +213,27 @@ fn ms(time: SystemTime) -> i64 {
 
 fn task_lines(text: &str) -> usize {
     text.lines().filter(|line| line.contains("{task:")).count()
+}
+
+/// The tasks an imported note's checklist lines become move the header status its file shows
+/// (#6727), as Electron's import rides the tasks publisher (`imported-note.ts:128,207`).
+#[test]
+fn an_imported_checklist_moves_the_status_its_note_file_shows() {
+    let f = opened(&[]);
+    PropertyDefinitions::open(&f.open(), f.mocked.store.clone())
+        .unwrap()
+        .ensure("Status", EnsuredType::Status)
+        .unwrap();
+    f.source_file(
+        "Plan.md",
+        "---\nStatus: Not started\n---\n- [x] A\n- [ ] B\n",
+    );
+
+    f.start().unwrap();
+    let file = || f.vault_text("Plan.md").unwrap_or_default();
+    wait_until(&format!("the file says In Progress: {}", file()), || {
+        file().starts_with("---\nStatus: In Progress\n---\n")
+    });
 }
 
 #[test]

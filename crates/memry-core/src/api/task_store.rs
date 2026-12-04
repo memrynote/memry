@@ -5,9 +5,10 @@
 //! Every write runs on the vault's writer in one transaction with its outbox
 //! rows, then the same after-commit bookkeeping as [`super::tasks::Tasks`]:
 //! activity rows, the source note's task line and header status
-//! ([`super::tasks_write::after`]).
+//! ([`super::tasks_write::after`]). The notes whose header status a write refreshed go to the
+//! shell's follower ([`StatusFollow`]).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use rusqlite::Connection;
@@ -36,26 +37,64 @@ pub use project_writes::{NoteNames, ProjectRefusal, StoredProject};
 pub use saved_filters::SavedFilterEdit;
 pub use writes::NewDesktopTask;
 
+/// What the shell does with the notes a landed task write refreshed the header status of
+/// ([`crate::domain::note_status::refresh`]): on desktop a note's file owns its property values,
+/// so the shell carries the status, and the checkbox flips core wrote into the note's document,
+/// into each one's file.
+pub type StatusFollower = Arc<dyn Fn(Vec<String>) + Send + Sync>;
+
+/// The vault's [`StatusFollower`], shared by every [`TaskStore`] and
+/// [`crate::api::external_feed::ExternalFeed`] it builds, so every task write that reaches
+/// `note_status::refresh` hands its notes over, whoever made it. None is installed on iOS, whose
+/// notes have no files.
+#[derive(Clone, Default)]
+pub(crate) struct StatusFollow(Arc<Mutex<Option<StatusFollower>>>);
+
+impl StatusFollow {
+    pub(crate) fn set(&self, follower: StatusFollower) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(follower);
+    }
+
+    /// Runs on the vault's writer, after the write committed, so the follower must not wait
+    /// for the writer.
+    pub(crate) fn reached(&self, notes: Vec<String>) {
+        if notes.is_empty() {
+            return;
+        }
+        let follower = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        if let Some(follower) = follower {
+            follower(notes);
+        }
+    }
+}
+
 /// Built by [`crate::api::vault::Vault::task_store`].
 pub struct TaskStore {
     db: Db,
     device_id: String,
-    /// The notes whose header status a write refreshed, until [`Self::take_status_notes`].
-    status_notes: Mutex<BTreeSet<String>>,
+    follow: StatusFollow,
 }
 
 impl TaskStore {
-    pub(crate) fn over(db: Db, store: &Arc<dyn SecureStore>) -> Result<Self, AuthError> {
+    pub(crate) fn over(
+        db: Db,
+        store: &Arc<dyn SecureStore>,
+        follow: StatusFollow,
+    ) -> Result<Self, AuthError> {
         let Tasks { db, device_id } = Tasks::over(db, store)?;
         Ok(Self {
             db,
             device_id,
-            status_notes: Mutex::default(),
+            follow,
         })
     }
 
     /// [`after`]'s bookkeeping for a write that committed. The notes whose header status it
-    /// refreshed in their records wait for [`Self::take_status_notes`].
+    /// refreshed in their records go to the vault's follower.
     fn bookkeep(
         &self,
         conn: &Connection,
@@ -65,21 +104,7 @@ impl TaskStore {
         now: i64,
     ) {
         let (_, notes) = after(conn, write, before, device_id, now);
-        self.status_notes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend(notes);
-    }
-
-    /// The notes whose header status the writes since the last call refreshed in their records
-    /// (`syncHeaderStatusForTask`), each once. On desktop a note's file owns its property
-    /// values, so the app carries the status into each one's file.
-    pub fn take_status_notes(&self) -> Vec<String> {
-        let mut notes = self
-            .status_notes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        std::mem::take(&mut *notes).into_iter().collect()
+        self.follow.reached(notes);
     }
 
     /// Desktop's `updateTask`: every field of `patch` in one transaction

@@ -174,6 +174,7 @@ fn register_vault_watcher(app: &AppHandle<Wry>, session: &Session) {
     app.manage(tier.activity());
     let notes = NotesService::new(tier.clone(), store.inner().clone());
     notes.register_resume(session);
+    notes.register_task_status(session);
     register_fold(app, session, &notes, &tier);
     let schemas_changed = app.clone();
     memry_desktop::tags::schema::rename::register_resume(
