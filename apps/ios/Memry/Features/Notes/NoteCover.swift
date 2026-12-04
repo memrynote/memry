@@ -133,7 +133,7 @@ struct NoteCoverSection: View {
 
     @ViewBuilder
     private func credit(for cover: NoteCoverValue) -> some View {
-        if let line = cover.creditLine, let url = cover.creditUrl {
+        if let line = cover.creditLine(), let url = cover.creditUrl {
             Link(destination: url) {
                 Text(line)
                     .font(Tokens.Typography.caption.font)
@@ -172,16 +172,6 @@ struct NoteCoverSection: View {
     }
 }
 
-/// The page's cover band as NoteCoverSection measures it, in global points.
-struct NoteCoverBandFrame: Equatable {
-    let size: CGSize
-    let maxY: CGFloat
-    /// The top safe-area inset of the band's window.
-    let statusBarHeight: CGFloat
-
-    var underStatusBar: Bool { maxY > statusBarHeight }
-}
-
 /// The band itself: a fixed-height strip, full width.
 struct NoteCoverBand: View {
     let cover: NoteCoverValue
@@ -200,6 +190,8 @@ struct NoteCoverBand: View {
     var reportTone: ((NoteCoverToneSample?) -> Void)?
 
     @State private var picture: NoteCoverPicture = .pending
+    /// The picture's binding while a pass may change it (#6703).
+    @State private var provisional: NoteCoverBinding?
     @Environment(\.vaultSyncPasses) private var syncPasses
     /// The shown picture's tone, read once per picture.
     @State private var pictureTone: NoteCoverTone?
@@ -249,16 +241,21 @@ struct NoteCoverBand: View {
         .task(id: cover.ref) {
             // The last picture's tone does not outlive its ref.
             pictureTone = nil
+            provisional = nil
             await load()
         }
         .onChange(of: toneSample, initial: true) { _, sample in reportTone?(sample) }
         // Opened offline, a waiting cover downloads once a pass runs (#5644),
         // and an unbound one binds once its attachment arrives (#6679).
-        // `.pending` while it does, so the next pass does not ask twice.
+        // `.pending` while it does, so the next pass does not ask twice. A
+        // provisional one re-binds once its owner note arrives (#6703).
         .onChange(of: syncPasses) {
-            guard picture == .waiting || picture == .unbound else { return }
-            picture = .pending
-            Task { await load() }
+            if picture == .waiting || picture == .unbound {
+                picture = .pending
+                Task { await load() }
+            } else if let provisional {
+                Task { await rebind(from: provisional) }
+            }
         }
     }
 
@@ -304,12 +301,24 @@ struct NoteCoverBand: View {
         }
     }
 
+    /// Loads again when a pass changed a provisional binding, keeping the
+    /// shown picture until the new one resolves.
+    private func rebind(from was: NoteCoverBinding) async {
+        guard case let .image(ref) = cover.kind,
+              case let .attachment(owners, url) = NoteCoverSource.of(ref, noteId: noteId),
+              await NoteCoverSource.rebinds(was, owners: owners, url: url, reader: reader)
+        else { return }
+        await load()
+    }
+
     private func resolve(
         owners: [String], url: String, fetching: Bool, naming: Bool = true
     ) async -> NoteCoverPicture {
         let binding: BlockAttachment
         do {
-            binding = try await NoteCoverSource.binding(owners: owners, url: url, reader: reader)
+            let bound = try await NoteCoverSource.binding(owners: owners, url: url, reader: reader)
+            binding = bound.attachment
+            provisional = bound.provisional ? bound : nil
         } catch {
             Log.storage.error("a cover could not be resolved", .code(ErrorMapping.userFacing(error).code))
             return .missing
