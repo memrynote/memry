@@ -361,6 +361,43 @@ export function getAttachmentRef(
 }
 
 /**
+ * File systems cap a name at 255 bytes, and `sanitizeFilename`'s 200 UTF-16
+ * units of CJK or emoji run to 600 and more. Same cap as iOS
+ * `AttachmentFilename.baseNameBytes`.
+ */
+const ATTACHMENT_BASE_NAME_BYTES = 150
+
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+/** The longest run of whole graphemes that fits in the byte cap. */
+function capUtf8Bytes(name: string): string {
+  let bytes = 0
+  let end = 0
+  for (const { segment } of graphemes.segment(name)) {
+    bytes += Buffer.byteLength(segment, 'utf8')
+    if (bytes > ATTACHMENT_BASE_NAME_BYTES) break
+    end += segment.length
+  }
+  return name.slice(0, end)
+}
+
+/**
+ * The stored middle segment of an attachment filename, for a new file and for
+ * a rename. Spaces and parens survive sanitizeFilename but break markdown image
+ * links (`![](a b.png)` / `![](a(1).png)` stop parsing at the space/paren and
+ * render as raw text). Percent-encoding the URL is not enough — the editor
+ * decodes it back on save — so keep them out of the filename itself. Braces go
+ * too: they would terminate the `<!-- file:{...} -->` block marker early. The
+ * result is never empty.
+ */
+export function sanitizeAttachmentName(baseName: string): string {
+  const dashed = sanitizeFilename(baseName)
+    .replace(/[\s(){}]+/g, '-')
+    .replace(/-{2,}/g, '-')
+  return capUtf8Bytes(dashed).replace(/^-|-$/g, '') || 'file'
+}
+
+/**
  * Generate a unique filename with prefix
  * Format: {6-char-prefix}-{sanitized-original-name}
  */
@@ -368,17 +405,7 @@ export function generateUniqueFilename(originalFilename: string): string {
   const prefix = generatePrefix()
   const ext = path.extname(originalFilename)
   const baseName = path.basename(originalFilename, ext)
-  // Spaces and parens survive sanitizeFilename but break markdown image links
-  // (`![](a b.png)` / `![](a(1).png)` stop parsing at the space/paren and render
-  // as raw text). Percent-encoding the URL is not enough — the editor decodes it
-  // back on save — so keep them out of the filename itself. Braces go too: they
-  // would terminate the `<!-- file:{...} -->` block marker early.
-  const sanitizedName =
-    sanitizeFilename(baseName)
-      .replace(/[\s(){}]+/g, '-')
-      .replace(/-{2,}/g, '-')
-      .replace(/^-|-$/g, '') || 'file'
-  return `${prefix}-${sanitizedName}${ext}`
+  return `${prefix}-${sanitizeAttachmentName(baseName)}${ext}`
 }
 
 // ============================================================================
