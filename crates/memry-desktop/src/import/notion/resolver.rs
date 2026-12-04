@@ -252,3 +252,60 @@ fn array_index(key: &str) -> Option<u32> {
         .filter(|value| *value < u64::from(u32::MAX))
         .map(|value| value as u32)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // resolver.test.ts:1-72
+    const ID_A: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const ID_B: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+
+    fn page(path: String, parent_ids: &[&str], title: &str) -> PageInfo {
+        PageInfo {
+            title: title.to_owned(),
+            parent_ids: parent_ids.iter().map(|id| (*id).to_owned()).collect(),
+            path,
+            created: None,
+            modified: None,
+        }
+    }
+
+    #[test]
+    fn builds_a_nested_folder_path_from_parent_ids() {
+        let mut info = Resolver::default();
+        info.insert_page(
+            ID_A.into(),
+            page(format!("Parent {ID_A}.html"), &[], "Parent"),
+        );
+        let child = page(format!("Parent {ID_A}/Child {ID_B}.html"), &[ID_A], "Child");
+        info.insert_page(ID_B.into(), child);
+        assert_eq!(info.path_for(info.page(ID_B).unwrap()), "Parent/");
+    }
+
+    #[test]
+    fn falls_back_to_folder_structure_with_stripped_ids_when_no_parent_ids() {
+        let info = Resolver::default();
+        let note = page(format!("Notes {ID_A}/Note {ID_B}.html"), &[], "Note");
+        assert_eq!(info.path_for(&note), "Notes/");
+    }
+
+    #[test]
+    fn returns_empty_path_for_a_root_level_page() {
+        let info = Resolver::default();
+        assert_eq!(
+            info.path_for(&page(format!("Root {ID_A}.html"), &[], "Root")),
+            ""
+        );
+    }
+
+    #[test]
+    fn de_duplicates_colliding_titles() {
+        let mut info = Resolver::default();
+        info.insert_page(ID_A.into(), page(format!("One {ID_A}.html"), &[], "Same"));
+        info.insert_page(ID_B.into(), page(format!("Two {ID_B}.html"), &[], "Same"));
+        info.clean_duplicates();
+        assert_eq!(info.page(ID_A).unwrap().title, "Same");
+        assert_eq!(info.page(ID_B).unwrap().title, "Same 2");
+    }
+}

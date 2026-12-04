@@ -75,6 +75,7 @@ mod body_cache;
 #[cfg(feature = "markdown")]
 mod embed_links;
 mod filter;
+pub(crate) mod fts_repair;
 mod fuzzy;
 pub mod grouped;
 pub mod inbox;

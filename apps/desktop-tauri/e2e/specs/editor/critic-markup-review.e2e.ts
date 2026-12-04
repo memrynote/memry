@@ -1,7 +1,8 @@
 // CriticMarkup review comments, ported from Electron's `critic-markup-review.e2e.ts` (Step 14z,
 // #3531): a comment needs an explicit action, resolve and delete keep the text and undo brings the
-// card back, a mark and its card light each other on hover, the rail collapses on a narrow window,
-// and the composer's format toolbar keeps the draft. The window starts at the harness's
+// card back, a mark and its card light each other on hover, a comment's mention and attachment
+// reach the note and day files, the rail collapses on a narrow window, and the composer's format
+// toolbar keeps the draft. The window starts at the harness's
 // 1440x900 (Electron set 1440x960), wide enough for the rail; the narrow layout resizes the window
 // through `e2e_set_window_rect`, as Electron's `setViewportSize` resized the page.
 import { existsSync, readFileSync } from 'node:fs'
@@ -9,10 +10,11 @@ import { join } from 'node:path'
 import { ensureDayPanelClosed, navigateTo, SHORTCUTS } from '../../harness/app-helpers'
 import { openNewNote, typeInEditor } from '../../harness/editor'
 import { invokeTest } from '../../harness/invoke-test'
-import { NOTE_EDITOR, vaultOpen } from '../../harness/notes'
+import { createNote, NOTE_EDITOR, vaultOpen, type NoteView } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
 import type { TauriApp } from '../../harness/tauri-lifecycle'
 import { test, expect } from '../../harness/test'
+import { invoke as invokeCommand } from '../../harness/vault-commands'
 import { pollUntil } from '../../harness/wait'
 
 type MarkKind = 'addition' | 'deletion' | 'substitution' | 'comment'
@@ -35,12 +37,13 @@ const setWindowWidth = (app: TauriApp, width: number, height: number) =>
   invokeTest(app, 'e2e_set_window_rect', { label: 'main', x: 0, y: 0, width, height })
 
 /** Opens a new note whose body is `lines`, one paragraph each, with the review rail's full width. */
-async function openReviewNote(page: Page, name: string, lines: string[]): Promise<void> {
+async function openReviewNote(page: Page, name: string, lines: string[]): Promise<NoteView> {
   await vaultOpen(page)
   // The day panel defaults open (#625) and would collapse the rail into the badge flyout.
   await ensureDayPanelClosed(page)
-  await openNewNote(page, label(name), lines.join('\n\n'))
+  const note = await openNewNote(page, label(name), lines.join('\n\n'))
   await expect(editor(page)).toContainText(lines[lines.length - 1])
+  return note
 }
 
 /**
@@ -185,6 +188,113 @@ async function submitComment(page: Page, body: string): Promise<void> {
   await send.click()
 }
 
+interface MentionTarget {
+  id: string
+  title: string
+}
+
+/** A note the composer's @-picker can find: the picker lists `search_query` results. */
+async function createMentionTarget(page: Page, name: string): Promise<MentionTarget> {
+  const title = label(name)
+  const note = await createNote(page, { title, content: `${title} body` })
+  await expect
+    .poll(
+      async () => {
+        const found = await invokeCommand<{ groups: { results: { title: string }[] }[] }>(
+          page,
+          'search_query',
+          { input: { text: title, limit: 20 } }
+        )
+        return found.groups.some((group) => group.results.some((item) => item.title === title))
+      },
+      { timeout: 20_000 }
+    )
+    .toBe(true)
+  return { id: note.id, title }
+}
+
+const localDate = (page: Page): Promise<string> =>
+  page.evaluate(() => {
+    const now = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  })
+
+/**
+ * Writes a comment that mentions `target` through the @-picker and attaches a text file named
+ * `fileName` through the composer's file input, as a pick in the system dialog sets it, then
+ * sends it.
+ */
+async function submitCommentWithMentionAndAttachment(
+  page: Page,
+  target: MentionTarget,
+  fileName: string
+): Promise<void> {
+  const draft = commentComposer(page)
+  await expect(draft).toBeVisible()
+  const input = draft.getByLabel('Add a comment...')
+  await expectComposerSettled(page)
+  await input.click()
+  await expect(input).toBeFocused()
+  await typeInEditor(page, `See @${target.title}`)
+
+  const option = page.locator('[role="option"]').filter({ hasText: target.title }).first()
+  await expect(option).toBeVisible({ timeout: 10_000 })
+  await expect(option).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Enter')
+  await expect(option).toBeHidden()
+
+  await expect(draft.getByRole('button', { name: 'Attach file' })).toBeEnabled()
+  await draft.locator('input[type="file"]').evaluate((element: HTMLInputElement, name: string) => {
+    const files = new DataTransfer()
+    files.items.add(new File([`${name} bytes`], name, { type: 'text/plain' }))
+    element.files = files.files
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  }, fileName)
+  await expect(draft).toContainText(fileName)
+
+  const send = draft.getByLabel('Send comment')
+  await expect(send).toBeEnabled()
+  await send.click()
+}
+
+async function expectRailShowsMentionAndAttachment(
+  page: Page,
+  target: MentionTarget,
+  fileName: string
+): Promise<void> {
+  const rail = reviewRail(page)
+  await expect(rail.getByRole('link', { name: `@${target.title}` })).toHaveAttribute(
+    'href',
+    `memry://note/${target.id}`
+  )
+  await expect(rail).toContainText(fileName)
+}
+
+/**
+ * Waits until the file's one comment carries `mentions=` naming `target` and `attachments=`
+ * naming `fileName`. Both fields hold URI-encoded JSON (`buildCommentMetadata` in
+ * `packages/shared/src/critic-markup/parser.ts`).
+ */
+async function expectFileCommentMetadata(
+  readFile: () => string,
+  target: MentionTarget,
+  fileName: string
+): Promise<void> {
+  const field = (key: 'mentions' | 'attachments'): unknown => {
+    const value = new RegExp(`\\{>>[^<]*;${key}=([^;|\\s]*)`).exec(readFile())?.[1]
+    return value === undefined ? null : JSON.parse(decodeURIComponent(value))
+  }
+  await expect
+    .poll(() => field('mentions'), { timeout: 20_000 })
+    .toMatchObject([{ kind: 'note', refId: target.id, label: target.title }])
+  await expect
+    .poll(() => field('attachments'), { timeout: 20_000 })
+    .toMatchObject([{ name: fileName }])
+  const [attachment] = field('attachments') as { path: string }[]
+  expect(attachment.path).toContain('attachments/')
+}
+
 const inlineBackground = (page: Page, kind: MarkKind): Promise<string> =>
   page.evaluate((markKind: string) => {
     const mark = document.querySelector(`[data-critic-mark-kind="${markKind}"]`)
@@ -279,10 +389,48 @@ test('note comments require explicit action and support resolve/delete with hove
   await expect(inlineMark(page, 'comment')).toBeVisible()
 })
 
-// Quarantined in Electron too (`test.fixme`, cd9864b8aa): the rail-hosted composer shows the
-// mention and the attachment but does not write `mentions=` or `attachments=` to the note file.
-test.skip('note comments persist mention and attachment metadata', () => {})
-test.skip('journal comments persist mention and attachment metadata', () => {})
+test('note comments persist mention and attachment metadata', async ({ page, testVaultPath }) => {
+  await vaultOpen(page)
+  const target = await createMentionTarget(page, 'Review Mention Target')
+  const host = await openReviewNote(page, 'Review Mention Host', ['mention comment target'])
+
+  await selectEditorText(page, 'mention comment target')
+  await commentButton(page).click()
+  await submitCommentWithMentionAndAttachment(page, target, 'note-comment-attachment.txt')
+
+  await expectRailShowsMentionAndAttachment(page, target, 'note-comment-attachment.txt')
+  await expectFileCommentMetadata(
+    () => readFileSync(join(testVaultPath, host.path), 'utf8'),
+    target,
+    'note-comment-attachment.txt'
+  )
+})
+
+test('journal comments persist mention and attachment metadata', async ({
+  page,
+  testVaultPath
+}) => {
+  await vaultOpen(page)
+  await ensureDayPanelClosed(page)
+  const target = await createMentionTarget(page, 'Journal Mention Target')
+  const date = await localDate(page)
+  const content = 'journal mention comment target'
+  await invokeCommand(page, 'journal_create_entry', { input: { date, content } })
+  await navigateTo(page, 'journal')
+  await expect(editor(page)).toContainText(content, { timeout: 10_000 })
+  const file = join(testVaultPath, 'journal', `${date}.md`)
+
+  await selectEditorText(page, content)
+  await commentButton(page).click()
+  await submitCommentWithMentionAndAttachment(page, target, 'journal-comment-attachment.txt')
+
+  await expectRailShowsMentionAndAttachment(page, target, 'journal-comment-attachment.txt')
+  await expectFileCommentMetadata(
+    () => (existsSync(file) ? readFileSync(file, 'utf8') : ''),
+    target,
+    'journal-comment-attachment.txt'
+  )
+})
 
 test('review rail collapses on narrow note and journal layouts', async ({ app, page }) => {
   await openReviewNote(page, 'Review Responsive', ['responsive note target'])

@@ -93,7 +93,9 @@ pub(crate) fn commands() -> tauri_specta::Builder<MockRuntime> {
             memry_tauri::commands::inbox_snooze::inbox_unsnooze::<MockRuntime>,
             memry_tauri::commands::inbox_suggest::inbox_get_suggestions::<MockRuntime>,
             memry_tauri::commands::inbox_suggest::inbox_track_suggestion::<MockRuntime>,
+            memry_tauri::commands::inbox_suggest::folder_view_get_folder_suggestions::<MockRuntime>,
             memry_tauri::commands::search::search_query::<MockRuntime>,
+            memry_tauri::commands::tasks::notes_get_carried_tasks::<MockRuntime>,
         ])
 }
 

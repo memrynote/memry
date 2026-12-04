@@ -49,10 +49,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
     'window.api.onMainInvoke': 'lane MCP-RB',
     'window.api.respondToMainInvoke': 'lane MCP-RB'
   },
-  'components/folder-view/move-to-folder-dialog.tsx': {
-    'folderViewService.getFolderSuggestions': '#6263'
-  },
-  'components/note/delete-note-tasks.tsx': { 'notesService.getCarriedTasks': '#6263' },
   'components/settings/calendar-default-target-row.tsx': {
     'calendarService.listProviderCalendars': '#6270',
     'calendarService.setDefaultProviderCalendar': '#6270'
@@ -69,7 +65,6 @@ const KNOWN_UNPORTED: Record<string, Record<string, string>> = {
   'components/settings/macos-calendar-provider-panel.tsx': {
     'calendarService.openOsCalendarSettings': 'lane calendar forwarder leftovers'
   },
-  'hooks/use-folder-suggestions.ts': { 'folderViewService.getFolderSuggestions': '#6263' },
   'hooks/use-writable-calendars.ts': {
     'window.api.calendar.listProviders': '#6270',
     'window.api.calendar.listProviderCalendars': '#6270'
