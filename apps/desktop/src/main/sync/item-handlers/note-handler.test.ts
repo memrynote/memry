@@ -843,6 +843,9 @@ describe('noteHandler.applyUpsert — embedded attachment references', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    // A create parses the file it writes; an earlier test's unconsumed
+    // throw-once must not reach it.
+    vi.mocked(parseNote).mockReset()
     ctx = makeCtx()
     downloadEvents = []
     mockGetNoteMetadataById.mockReturnValue(undefined)

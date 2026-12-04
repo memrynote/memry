@@ -36,9 +36,12 @@ no user keys has no YAML block at all.
 - **An outside header edit pushes the note record.** `note_cache.frontmatter_hash` holds the hash
   of the parsed frontmatter each row was built from. When the watcher takes an outside edit whose
   frontmatter hash differs from the row's (a cover, tag, alias or property changed on disk), it
-  enqueues a note push, since only the note record carries those fields to peers. A body-only edit
+  enqueues a note push, since only the note record carries those fields to peers. A journal day
+  is never pushed as a note: its header edit pushes the journal record instead. A body-only edit
   keeps the hash and syncs through the CRDT alone. A row with no hash yet (older index, unread
-  frontmatter) pushes on its first outside edit (`src/main/vault/watcher.ts`, #6675).
+  frontmatter) pushes on its first outside edit. The watcher also remembers the hash it last
+  pushed per note, so a header reverted before the row is rewritten still pushes
+  (`src/main/vault/outside-header-push.ts`, #6675).
 - **A vanished vault is not a deleted vault.** A vault on a removable or network drive that is
   away for a moment, or a vault folder renamed away, makes the watcher see every file removed at
   once. A removal becomes a delete only while `<vault>/.memry/data.db` is still a file

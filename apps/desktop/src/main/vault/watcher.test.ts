@@ -66,6 +66,7 @@ vi.mock('../inbox/suggestions', () => ({
 vi.mock('../journal/runtime-effects', () => ({
   enqueueJournalCreate: vi.fn(),
   enqueueJournalDelete: vi.fn(),
+  enqueueJournalUpdate: vi.fn(),
   initializeJournalCrdt: vi.fn()
 }))
 
@@ -156,6 +157,7 @@ import { getIndexDatabase, getDatabase, requireDatabase, updateFtsContent } from
 import {
   enqueueJournalCreate,
   enqueueJournalDelete,
+  enqueueJournalUpdate,
   initializeJournalCrdt
 } from '../journal/runtime-effects'
 import { setJournalConfig } from './journal-config'
@@ -167,6 +169,10 @@ import {
   unlinkTasksFromDeletedNote
 } from '../notes/runtime-effects'
 import { recordAppWrite } from './app-writes'
+import { createNote } from './notes'
+import * as databaseClient from '../database/client'
+import { noteHandler } from '../sync/item-handlers/note-handler'
+import type { ApplyContext, DrizzleDb } from '@memry/sync-client/item-handlers/types'
 import { updateNoteEmbedding } from '../inbox/suggestions'
 import { getConfig, getStatus } from './index'
 import { followJournalFolder } from './journal-folder-follow'
@@ -1349,6 +1355,91 @@ describe('vault watcher', () => {
       await editOnDisk(notePath, () => {}, 'Body edited outside')
       const row = indexDb.db.select().from(noteCache).where(eq(noteCache.id, id)).get()
       expect(row?.snippet).toContain('edited outside')
+      expect(syncNoteUpdate).not.toHaveBeenCalled()
+    })
+
+    it('pushes a journal header edit as the journal record, never as a note item', async () => {
+      const journalPath = path.join(vault.journalDir, '2026-05-11.md')
+      fs.writeFileSync(journalPath, '---\ntags:\n  - daily\n---\n\nBody', 'utf8')
+      const watcher = new VaultWatcher() as any
+      watcher.vaultPath = vault.path
+      await watcher.handleFileAdd(journalPath)
+      await drainIngestBackfill()
+      await flushProjectionEvents()
+      vi.mocked(syncNoteUpdate).mockClear()
+      vi.mocked(enqueueJournalUpdate).mockClear()
+
+      await editOnDisk(journalPath, (fm) => {
+        fm.tags = ['daily', 'travel']
+      })
+
+      expect(syncNoteUpdate).not.toHaveBeenCalled()
+      expect(enqueueJournalUpdate).toHaveBeenCalledWith('j2026-05-11', '2026-05-11')
+    })
+
+    it('pushes a header reverted before the index row caught up', async () => {
+      const { id, notePath } = await indexedNote('reverted')
+      const before = indexDb.db.select().from(noteCache).where(eq(noteCache.id, id)).get()
+      await editOnDisk(notePath, (fm) => {
+        fm.cover = 'https://example.com/a.jpg'
+      })
+      expect(syncNoteUpdate).toHaveBeenCalledWith(id)
+      // The row still holds the first header, as before its projection lands.
+      indexDb.db
+        .update(noteCache)
+        .set({ frontmatterHash: before!.frontmatterHash })
+        .where(eq(noteCache.id, id))
+        .run()
+
+      vi.mocked(syncNoteUpdate).mockClear()
+      await editOnDisk(notePath, (fm) => {
+        delete fm.cover
+      })
+      expect(syncNoteUpdate).toHaveBeenCalledWith(id)
+    })
+
+    it('pushes no note record for a body-only edit of a note created in the app', async () => {
+      vi.mocked(getStatus).mockReturnValue({ isOpen: true, path: vault.path } as never)
+      const note = await createNote({
+        title: 'made-here',
+        content: 'Body',
+        properties: { status: 'draft', due: '2026-05-11' }
+      })
+      await flushProjectionEvents()
+      vi.mocked(syncNoteUpdate).mockClear()
+
+      await editOnDisk(path.join(vault.path, note.path), () => {}, 'Body edited outside')
+
+      expect(syncNoteUpdate).not.toHaveBeenCalled()
+    })
+
+    it('pushes no note record for a body-only edit of a note created by a peer', async () => {
+      vi.mocked(getStatus).mockReturnValue({ isOpen: true, path: vault.path } as never)
+      vi.spyOn(databaseClient, 'getIndexDatabase').mockReturnValue(indexDb.db)
+      vi.spyOn(databaseClient, 'getDatabase').mockReturnValue(asClientDb(dataDb.db))
+      const ctx: ApplyContext = { db: dataDb.db as unknown as DrizzleDb, emit: vi.fn() }
+      const clock = { 'device-remote': 1 }
+      expect(
+        noteHandler.applyUpsert(
+          ctx,
+          'remote-made',
+          {
+            title: 'remote-made',
+            content: 'Body',
+            tags: ['alpha'],
+            properties: { status: 'draft', due: '2026-05-11' },
+            folderPath: 'notes',
+            clock
+          },
+          clock
+        )
+      ).toBe('applied')
+      await flushProjectionEvents()
+      const row = indexDb.db.select().from(noteCache).where(eq(noteCache.id, 'remote-made')).get()
+      vi.mocked(syncNoteUpdate).mockClear()
+
+      await editOnDisk(path.join(vault.path, row!.path), () => {}, 'Body edited outside')
+
       expect(syncNoteUpdate).not.toHaveBeenCalled()
     })
 
