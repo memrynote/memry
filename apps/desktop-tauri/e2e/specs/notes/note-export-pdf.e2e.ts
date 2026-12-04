@@ -168,7 +168,10 @@ async function startSite(): Promise<{ origin: string; hits: string[]; close(): P
   }
 }
 
-/** Raw HTML that would leave the page: a refresh, resource hints, a new-window link, a form, an image. */
+/**
+ * Raw HTML that would leave the page: a refresh, resource hints, a new-window link, a form, an
+ * image, and frames loading the site directly and from their own `srcdoc` document.
+ */
 const hostileNote = (origin: string): string =>
   [
     '# Hostile',
@@ -184,6 +187,10 @@ const hostileNote = (origin: string): string =>
     `<form action="${origin}/form"><input name="q" value="x"><button>go</button></form>`,
     '',
     `<img src="${origin}/remote.png" alt="remote">`,
+    '',
+    `<iframe src="${origin}/frame"></iframe>`,
+    '',
+    `<iframe srcdoc="<img src='${origin}/srcdoc.png'>"></iframe>`,
     '',
     'The body prints.'
   ].join('\n')
