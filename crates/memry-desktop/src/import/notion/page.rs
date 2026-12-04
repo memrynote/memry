@@ -353,3 +353,103 @@ fn chips(doc: &Document, cell: NodeId) -> Vec<String> {
         vec![text]
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::import::html_md::parse_html;
+
+    const ID: &str = "0123456789abcdef0123456789abcdef";
+    const PARENT: &str = "fedcba9876543210fedcba9876543210";
+
+    // notion-utils.test.ts:5-34
+    #[test]
+    fn extracts_the_32_hex_id_from_a_notion_name() {
+        assert_eq!(
+            get_notion_id(&format!("My Page {ID}.html")).as_deref(),
+            Some(ID)
+        );
+    }
+
+    #[test]
+    fn extracts_the_id_from_a_dashed_uuid_attribute() {
+        assert_eq!(
+            get_notion_id("01234567-89ab-cdef-0123-456789abcdef").as_deref(),
+            Some(ID)
+        );
+    }
+
+    #[test]
+    fn returns_none_when_there_is_no_id() {
+        assert_eq!(get_notion_id("index.html"), None);
+    }
+
+    #[test]
+    fn parses_parent_ids_from_a_nested_path() {
+        let path = format!("Parent {ID}/Child {PARENT}.html");
+        assert!(parse_parent_ids(&path).contains(&ID.to_owned()));
+    }
+
+    #[test]
+    fn strips_the_id_suffix_from_a_folder_or_file_name() {
+        assert_eq!(strip_notion_id(&format!("My Page {ID}")), "My Page");
+    }
+
+    #[test]
+    fn strips_the_id_but_keeps_the_extension() {
+        assert_eq!(strip_notion_id(&format!("cat {ID}.png")), "cat.png");
+    }
+
+    // parse-info.test.ts:5-48
+    fn page_html(id: &str, title: &str) -> String {
+        format!(
+            r#"<!DOCTYPE html><html><head><title>{title}</title></head>
+  <body><div id="{id}" class="page">
+    <table><tbody>
+      <tr class="property-row property-row-created_time"><td><time>@January 1, 2024 10:00 AM</time></td></tr>
+      <tr class="property-row property-row-last_edited_time"><td><time>@January 2, 2024 11:00 AM</time></td></tr>
+    </tbody></table>
+  </div></body></html>"#
+        )
+    }
+
+    fn parse(html: &str, path: &str) -> Result<(String, PageInfo), String> {
+        let mut doc = parse_html(html).expect("parse");
+        parse_page_info(&mut doc, path, &TimeZone::UTC)
+    }
+
+    #[test]
+    fn extracts_id_title_ctime_mtime() {
+        let (id, info) = parse(&page_html(ID, "My Page"), &format!("My Page {ID}.html")).unwrap();
+        assert_eq!(id, ID);
+        assert_eq!(info.title, "My Page");
+        assert_eq!(info.created.as_deref(), Some("2024-01-01T10:00:00.000Z"));
+        assert_eq!(info.modified.as_deref(), Some("2024-01-02T11:00:00.000Z"));
+    }
+
+    #[test]
+    fn records_parent_ids_from_the_filepath() {
+        let path = format!("Parent {PARENT}/Child {ID}.html");
+        let (_, info) = parse(&page_html(ID, "Child"), &path).unwrap();
+        assert_eq!(info.parent_ids, [PARENT]);
+        assert_eq!(info.path, path);
+    }
+
+    #[test]
+    fn falls_back_to_untitled_and_no_times_when_absent() {
+        let html = format!(r#"<html><head></head><body><div id="{ID}"></div></body></html>"#);
+        let (_, info) = parse(&html, &format!("x {ID}.html")).unwrap();
+        assert_eq!(info.title, "Untitled");
+        assert_eq!(info.created, None);
+        assert_eq!(info.modified, None);
+    }
+
+    #[test]
+    fn errs_when_no_notion_id_is_present() {
+        let html = "<html><head><title>x</title></head><body><div>no id</div></body></html>";
+        assert_eq!(
+            parse(html, "index.html").err().as_deref(),
+            Some("No Notion id found for: index.html")
+        );
+    }
+}

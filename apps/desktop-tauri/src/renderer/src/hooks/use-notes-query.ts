@@ -6,6 +6,8 @@
  */
 
 import { useEffect, useCallback, useMemo, useRef } from 'react'
+import { getI18n } from 'react-i18next'
+import { toast } from 'sonner'
 import {
   useQuery,
   useMutation,
@@ -43,6 +45,8 @@ import { subscribeToEvents } from '@/services/tauri-event'
 import { unwrapIpcResult } from '@/lib/ipc-error'
 import { onCanvasCreated, onCanvasDeleted, onCanvasUpdated } from '@/services/canvas-service'
 import { tagsService } from '@/services/tags-service'
+import { createLogger } from '@/lib/logger'
+import type { NoteEventSource } from '../../../generated/bindings'
 
 /**
  * Minimum spacing between notes-list refetches driven by background index-build
@@ -50,6 +54,187 @@ import { tagsService } from '@/services/tags-service'
  * often on a large vault would drown the renderer.
  */
 const INDEX_PROGRESS_INVALIDATE_MS = 2000
+
+/**
+ * The burst window: the shortest rest after a refetch, and the longest an urgent request waits
+ * after the last refetch settled. A folder rename or a sync pull sends one event per note.
+ */
+const REFETCH_BURST_MS = 250
+
+/**
+ * How long a query rests after a refetch, as a multiple of what that refetch took. A first sync
+ * writes back thousands of bodies a few hundred ms apart, and a refetch per write-back reran the
+ * whole list each time (Electron #5398). Resting by cost keeps refetches to about a tenth of the
+ * time however fast the events come.
+ */
+const REFETCH_REST_FACTOR = 10
+
+/** The longest rest: the cost includes IPC queueing, and a slow call must not hold edits back. */
+const REFETCH_REST_MAX_MS = 2500
+
+/**
+ * A refetch that has not settled by then is given up on: the next refetch cancels it, so one
+ * hung call cannot hold the query stale for good.
+ */
+const REFETCH_WATCHDOG_MS = 15_000
+
+const log = createLogger('NotesQuery')
+
+interface QueryRefresher {
+  holders: number
+  /** `urgent`: a user's or the app's own change, which rests at most the burst window. */
+  request: (urgent: boolean) => void
+  dispose: () => void
+}
+
+/**
+ * Subscribes `request` to the events that change one query's answer and returns the unsubscribe.
+ * It requests once more when its listeners go live (`subscribeToEvents`): a change between the
+ * query's first read and then sent its event to nobody (#3967, #4270).
+ */
+export type RefreshTriggers = (request: (urgent: boolean) => void) => () => void
+
+const queryRefreshers = new WeakMap<QueryClient, Map<string, QueryRefresher>>()
+
+/**
+ * The one event subscription per query client and query key that refetches that query, shared by
+ * every mounted hook: N mounted lists each re-read every list on every note event, and the
+ * folders were read once per note a first sync created. A request while idle refetches at once,
+ * so a single edit shows immediately. A request while a refetch runs or rests is folded into one
+ * refetch after the rest, which starts after the last event and so lands what an unbatched run
+ * would. Only sync write-backs earn the long rest: an urgent request refetches at most the burst
+ * window after the last refetch settled. Port of Electron's `createQueryRefresher`
+ * (`apps/desktop/src/renderer/src/hooks/use-notes-query.ts:108-184`); each refetch is a
+ * `rereadQueries`, so it never folds into a first read that began before the change.
+ */
+function createQueryRefresher(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  triggers: RefreshTriggers
+): QueryRefresher {
+  // The refetch in flight, 0 when none: one the watchdog gave up on settles under a stale id.
+  let inFlight = 0
+  let refetches = 0
+  let watchdog: ReturnType<typeof setTimeout> | null = null
+  let resting: ReturnType<typeof setTimeout> | null = null
+  let settledAt = 0
+  let pending = false
+  let urgentPending = false
+  let disposed = false
+
+  const rest = (ms: number): void => {
+    resting = setTimeout(() => {
+      resting = null
+      if (pending) refetch()
+    }, ms)
+  }
+  const refetch = (): void => {
+    pending = false
+    urgentPending = false
+    const id = ++refetches
+    inFlight = id
+    const startedAt = Date.now()
+    watchdog = setTimeout(() => {
+      watchdog = null
+      if (inFlight !== id) return
+      log.warn('refetch did not settle; refetching anew', {
+        queryKey,
+        afterMs: REFETCH_WATCHDOG_MS
+      })
+      inFlight = 0
+      if (pending) refetch()
+    }, REFETCH_WATCHDOG_MS)
+    void reread(queryClient, queryKey).finally(() => {
+      if (inFlight !== id || disposed) return
+      inFlight = 0
+      if (watchdog) clearTimeout(watchdog)
+      watchdog = null
+      settledAt = Date.now()
+      const earned = (settledAt - startedAt) * REFETCH_REST_FACTOR
+      rest(
+        urgentPending
+          ? REFETCH_BURST_MS
+          : Math.min(REFETCH_REST_MAX_MS, Math.max(REFETCH_BURST_MS, earned))
+      )
+    })
+  }
+  const request = (urgent: boolean): void => {
+    if (disposed) return
+    if (!inFlight && !resting) {
+      refetch()
+      return
+    }
+    pending = true
+    if (!urgent) return
+    urgentPending = true
+    if (resting) {
+      clearTimeout(resting)
+      rest(Math.max(0, settledAt + REFETCH_BURST_MS - Date.now()))
+    }
+  }
+  const unsubscribe = triggers(request)
+  return {
+    holders: 0,
+    request,
+    dispose: () => {
+      disposed = true
+      if (resting) clearTimeout(resting)
+      if (watchdog) clearTimeout(watchdog)
+      unsubscribe()
+    }
+  }
+}
+
+/**
+ * Holds the query client's refresher for `queryKey`, made on the first hold with `triggers`;
+ * `release` drops the hold and the last one disposes it.
+ */
+export function holdQueryRefresher(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  triggers: RefreshTriggers
+): { request: (urgent: boolean) => void; release: () => void } {
+  const key = JSON.stringify(queryKey)
+  let byKey = queryRefreshers.get(queryClient)
+  if (!byKey) {
+    byKey = new Map()
+    queryRefreshers.set(queryClient, byKey)
+  }
+  const refreshers = byKey
+  let held = refreshers.get(key)
+  if (!held) {
+    held = createQueryRefresher(queryClient, queryKey, triggers)
+    refreshers.set(key, held)
+  }
+  const refresher = held
+  refresher.holders++
+  return {
+    request: refresher.request,
+    release: () => {
+      if (--refresher.holders > 0) return
+      refresher.dispose()
+      refreshers.delete(key)
+    }
+  }
+}
+
+/** Only a sync write-back waits long. Renames, moves and dropped events carry no source. */
+export const bySource =
+  (request: (urgent: boolean) => void) =>
+  (event: { source: NoteEventSource }): void =>
+    request(event.source !== 'sync')
+
+const noteListTriggers: RefreshTriggers = (request) =>
+  subscribeToEvents(
+    [
+      (live) => onNoteCreated(bySource(request), live),
+      (live) => onNoteDeleted(bySource(request), live),
+      (live) => onNoteUpdated(bySource(request), live),
+      (live) => onNoteRenamed(() => request(true), live),
+      (live) => onNoteMoved(() => request(true), live)
+    ],
+    () => request(true)
+  )
 
 // =============================================================================
 // Query Keys
@@ -278,11 +463,16 @@ export function useNote(id: string | null, options: UseNoteOptions = {}): UseNot
  * the refetch anyway.
  */
 export function rereadQueries(queryClient: QueryClient, queryKey: QueryKey): void {
+  void reread(queryClient, queryKey)
+}
+
+/** `rereadQueries`, settling when the refetches it started have. */
+function reread(queryClient: QueryClient, queryKey: QueryKey): Promise<void> {
   void queryClient.cancelQueries(
     { queryKey, type: 'active', fetchStatus: 'fetching' },
     { silent: true, revert: false }
   )
-  void queryClient.invalidateQueries({ queryKey })
+  return queryClient.invalidateQueries({ queryKey })
 }
 
 /**
@@ -301,21 +491,12 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
     gcTime: NOTES_LIST_GC_TIME
   })
 
-  // Subscribe to note events for list invalidation
+  // One shared refresher re-reads every mounted list on note events (`noteListTriggers`).
   useEffect(() => {
-    const invalidateLists = () => rereadQueries(queryClient, notesKeys.lists())
-    // The listeners go live a round trip after this effect asks for them. A note made, renamed,
-    // moved or deleted after the list's first read and before then shows wrong until the next
-    // event (#3967, #4270): read again once they listen.
-    const unsubNotes = subscribeToEvents(
-      [
-        (live) => onNoteCreated(invalidateLists, live),
-        (live) => onNoteDeleted(invalidateLists, live),
-        (live) => onNoteUpdated(invalidateLists, live),
-        (live) => onNoteRenamed(invalidateLists, live),
-        (live) => onNoteMoved(invalidateLists, live)
-      ],
-      invalidateLists
+    const { request, release } = holdQueryRefresher(
+      queryClient,
+      notesKeys.lists(),
+      noteListTriggers
     )
 
     // The background index build (vault open on a not-yet-indexed vault) writes
@@ -332,12 +513,12 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
 
     // Dropped events may have been any note's: the lists and the tags may be stale.
     const unsubDropped = onNoteEventsDropped(() => {
-      invalidateLists()
+      request(true)
       void queryClient.invalidateQueries({ queryKey: notesKeys.tags() })
     })
 
     return () => {
-      unsubNotes()
+      release()
       unsubIndexProgress()
       unsubDropped()
     }
@@ -345,19 +526,29 @@ export function useNotesList(options: UseNotesListOptions = {}): UseNotesListRes
 
   // Journal entries are listed only on request (the sidebar, when the journal
   // folder is shown), and the Journal page's writes emit journal events, not
-  // note events.
+  // note events. They go through the same refresher; they carry no source, so
+  // they count as urgent and rest at most the burst window.
   const includeJournals = listOptions.includeJournals === true
   useEffect(() => {
     if (!includeJournals) return undefined
-    const invalidate = () => rereadQueries(queryClient, notesKeys.lists())
-    return subscribeToEvents(
-      [
-        (live) => onJournalEntryCreated(invalidate, live),
-        (live) => onJournalEntryUpdated(invalidate, live),
-        (live) => onJournalEntryDeleted(invalidate, live)
-      ],
-      invalidate
+    const { request, release } = holdQueryRefresher(
+      queryClient,
+      notesKeys.lists(),
+      noteListTriggers
     )
+    const refresh = (): void => request(true)
+    const unsubJournal = subscribeToEvents(
+      [
+        (live) => onJournalEntryCreated(refresh, live),
+        (live) => onJournalEntryUpdated(refresh, live),
+        (live) => onJournalEntryDeleted(refresh, live)
+      ],
+      refresh
+    )
+    return () => {
+      unsubJournal()
+      release()
+    }
   }, [includeJournals, queryClient])
 
   // Memoize data to avoid recreating object reference
@@ -464,14 +655,18 @@ export function useNoteFoldersQuery(options: { enabled?: boolean } = {}) {
     }
   })
 
+  // Every caller fires and forgets, so the owner tells the user when the icon did not change.
   const setFolderIcon = useCallback(
     async (folderPath: string, icon: string | null): Promise<boolean> => {
       try {
         const result = await setFolderIconMutation.mutateAsync({ folderPath, icon })
-        return result.success
-      } catch {
-        return false
+        if (result.success) return true
+        log.warn('Folder icon write refused', { folderPath, error: result.error })
+      } catch (err) {
+        log.error('Folder icon write failed', { folderPath, err })
       }
+      toast.error(getI18n().getFixedT(null, 'notes')('phaseI.toasts.failedToUpdateIcon'))
+      return false
     },
     [setFolderIconMutation]
   )

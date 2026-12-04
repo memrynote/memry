@@ -538,7 +538,7 @@ mod image;
 mod journal;
 mod link;
 mod link_file;
-mod queries;
+pub(crate) mod queries;
 mod snooze;
 mod suggest;
 #[cfg(test)]
@@ -547,7 +547,7 @@ mod voice;
 
 pub use batch::{
     BulkArchiveInput, BulkItemError, BulkResponse, BulkSnoozeInput, BulkTagInput, BulkWritten,
-    check_bulk_archive, check_bulk_tag,
+    bulk_archive_without_vault, bulk_snooze_without_vault, check_bulk_archive, check_bulk_tag,
 };
 pub use capture::{CaptureLinkInput, LinkPreviewView, check_capture_link, link_preview};
 pub use convert::{
@@ -557,7 +557,7 @@ pub use convert::{
 pub use crud::{InboxActionResponse, InboxUpdateInput, Written, Wrote};
 pub use filing::{
     BulkFileDestination, BulkFileInput, DestinationKind, FileResponse, FileTarget, STALE_FOLDER,
-    check_bulk_file, check_tags,
+    check_bulk_file, check_tags, register_filing_recovery,
 };
 pub use image::{CaptureImageMeta, check_capture_image};
 pub use link::{FilingTarget, ImageMode};
@@ -568,7 +568,8 @@ pub use queries::{
 };
 pub use snooze::{SnoozeInput, SnoozedItemView};
 pub use suggest::{
-    FilingSuggestionView, InboxSuggestionsResponse, SuggestedNoteView, SuggestionDestination,
+    FilingSuggestionView, FolderSuggestionView, FolderSuggestionsResponse,
+    InboxSuggestionsResponse, NoteToMove, SuggestedNoteView, SuggestionDestination,
     TrackSuggestionInput,
 };
-pub use voice::{CaptureVoiceMeta, check_capture_voice};
+pub use voice::{CaptureVoiceMeta, check_capture_voice, check_voice_audio};

@@ -1,13 +1,14 @@
 // A template applied from the note page's menu (Step 13l-4, #3530), ported from Electron's
 // `apply-template-note-menu.e2e.ts` (#2328): the open note takes the template's body, icon, tag
-// and property, and shows them. Electron's project property and the project hub's link to the
-// note wait for the tasks domain (Step 21); this spec applies a text property instead.
+// and property, and shows them. A text property is applied, and Electron's case: a `project`
+// property that the project hub then lists the note under (Step 21).
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { SELECTORS } from '../../harness/app-helpers'
 import { openFromSidebar } from '../../harness/notes'
 import type { Page } from '../../harness/pw-compat/page'
+import { createTaskProject } from '../../harness/tasks'
 import { test, expect } from '../../harness/test'
 import { invoke, vaultStatus } from '../../harness/vault-commands'
 import { pollUntil } from '../../harness/wait'
@@ -34,6 +35,26 @@ async function ready(page: Page): Promise<void> {
   )
 }
 
+async function applyFromNoteMenu(page: Page, templateName: string): Promise<void> {
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('option', { name: 'Apply Template', exact: true }).click()
+  await page.getByPlaceholder('Search templates...').fill(templateName)
+  await page
+    .getByRole('button', { name: new RegExp(templateName) })
+    .first()
+    .click()
+  await page.getByRole('button', { name: 'Apply Template', exact: true }).click()
+  await page.getByRole('button', { name: 'Replace content & add template details' }).click()
+  await expect(page.getByText('Template applied').first()).toBeVisible({ timeout: 10_000 })
+}
+
+async function linkedItemIds(page: Page, projectId: string): Promise<string[]> {
+  const links = await invoke<{ itemId: string }[]>(page, 'tasks_project_list_links', {
+    id: projectId
+  })
+  return Array.isArray(links) ? links.map((link) => link.itemId) : []
+}
+
 test('the note menu applies a template: its body, icon, tag and property', async ({
   page,
   testVaultPath
@@ -53,17 +74,7 @@ test('the note menu applies a template: its body, icon, tag and property', async
     input: { title: `Apply Template Target ${stamp()}`, content: 'Existing body', folder: 'notes' }
   })
   await openFromSidebar(page, target)
-
-  await page.getByRole('button', { name: 'More actions' }).click()
-  await page.getByRole('option', { name: 'Apply Template', exact: true }).click()
-  await page.getByPlaceholder('Search templates...').fill(templateName)
-  await page
-    .getByRole('button', { name: new RegExp(templateName) })
-    .first()
-    .click()
-  await page.getByRole('button', { name: 'Apply Template', exact: true }).click()
-  await page.getByRole('button', { name: 'Replace content & add template details' }).click()
-  await expect(page.getByText('Template applied').first()).toBeVisible({ timeout: 10_000 })
+  await applyFromNoteMenu(page, templateName)
 
   // The open editor takes the template's body, as it takes an outside edit.
   await expect(page.locator(SELECTORS.noteEditor).first()).toContainText('From the template')
@@ -82,4 +93,42 @@ test('the note menu applies a template: its body, icon, tag and property', async
   expect(readFileSync(join(testVaultPath, target.path), 'utf8')).toBe(
     `---\ntags:\n  - ${TAG}\nStage: Draft\n---\n## From the template\n`
   )
+})
+
+// Electron's case (`apps/desktop/tests/e2e/apply-template-note-menu.e2e.ts:44`): the template's
+// project property lands on the note, and the note's property write links it to the project.
+test('the note menu applies a template project: the project hub lists the note', async ({
+  page
+}) => {
+  await ready(page)
+  const projectName = `Apply Template Project ${stamp()}`
+  const projectId = await createTaskProject(page, projectName)
+  const templateName = `Apply From Menu ${stamp()}`
+  await invoke(page, 'templates_create', {
+    input: {
+      name: templateName,
+      icon: ICON,
+      tags: [TAG],
+      properties: [{ name: 'project', type: 'project', value: [projectName] }],
+      content: '## From the template'
+    }
+  })
+  const target = await invoke<NoteView>(page, 'notes_create', {
+    input: { title: `Apply Template Target ${stamp()}`, content: 'Existing body', folder: 'notes' }
+  })
+  await openFromSidebar(page, target)
+  await applyFromNoteMenu(page, templateName)
+
+  await expect(page.getByTestId('note-title-icon').first()).toContainText(ICON)
+  await expect(
+    page.getByRole('list', { name: 'Tags', exact: true }).first().getByRole('option', { name: TAG })
+  ).toBeVisible()
+
+  const applied = await invoke<NoteView>(page, 'notes_get', { id: target.id })
+  expect(applied.emoji).toBe(ICON)
+  expect(applied.headerTags).toContain(TAG)
+  expect(applied.properties.project).toEqual([projectName])
+
+  // The project hub lists the note.
+  await expect.poll(() => linkedItemIds(page, projectId), { timeout: 10_000 }).toContain(target.id)
 })

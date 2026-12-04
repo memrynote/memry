@@ -21,10 +21,13 @@ const VIEWPORT_FRACTION = 0.4
 const clamp = (value: number, minPx: number, maxPx: number): number =>
   Math.min(maxPx, Math.max(minPx, value))
 
+const viewportCap = (): number => window.innerWidth * VIEWPORT_FRACTION
+
 /**
- * Width state for a drag-resizable panel: persists to localStorage, skips writes
- * mid-drag, and clamps live width down when the window shrinks (responsive).
- * Mirrors the day-panel / sidebar resize pattern.
+ * Width state for a drag-resizable panel: persists the user's last drag to
+ * localStorage, skips writes mid-drag, and returns the width capped to the
+ * current window (responsive). The cap never reaches the stored width, so a
+ * temporary window shrink does not narrow the panel once the window grows back.
  */
 export function useResizablePanel({
   storageKey,
@@ -45,6 +48,7 @@ export function useResizablePanel({
   })
 
   const [isResizing, setIsResizing] = useState(false)
+  const [cap, setCap] = useState(viewportCap)
 
   // Persist width, but skip writes mid-drag to avoid thrashing localStorage.
   useEffect(() => {
@@ -59,13 +63,10 @@ export function useResizablePanel({
 
   // Responsive: never let the panel overflow a shrunk window.
   useEffect(() => {
-    const onResize = (): void => {
-      const cap = Math.min(maxPx, window.innerWidth * VIEWPORT_FRACTION)
-      setWidth((w) => (w > cap ? cap : w))
-    }
+    const onResize = (): void => setCap(viewportCap())
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
-  }, [maxPx])
+  }, [])
 
-  return { width, setWidth, isResizing, setIsResizing }
+  return { width: Math.min(width, cap), setWidth, isResizing, setIsResizing }
 }

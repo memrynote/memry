@@ -8,6 +8,7 @@
 //! | a remote update with no disk edit rewrites the document           | `canvas-handler.ts:300`        |
 //! | a remote update over a disk edit keeps that edit as a copy        | departure: Electron overwrites |
 //! | a remote move moves the document, and the watcher sees no delete  | `canvas-handler.ts:262-297`    |
+//! | a refused remote move keeps the record's folder, and moves later  | departure: Electron reverts    |
 //! | a remote tombstone trashes the document, and no open adopts it    | `canvas-handler.ts:390-400`    |
 //! | a remote tombstone over a disk edit keeps that edit as a copy     | departure: Electron unlinks    |
 //! | a save after a remote tombstone writes nothing                    | `delete.ts:82-85`              |
@@ -174,6 +175,45 @@ fn a_remote_move_moves_the_document_and_the_watcher_sees_no_delete() {
         .removed_outside("canvases/Plan.excalidraw", LATER)
         .unwrap();
     assert!(gone.is_empty(), "the mirror's own move is not a delete");
+    let read = w.canvases.get(ID).unwrap().unwrap();
+    assert_eq!(read.summary.folder.as_deref(), Some("Work"));
+}
+
+#[test]
+fn a_refused_remote_move_keeps_the_records_folder_and_moves_later() {
+    let w = world();
+    w.remote(1, "Plan", None, "ink");
+    // A plain file where the folder goes: the rename cannot create the directory.
+    let obstacle = w.vault.join("canvases/Work");
+    fs::write(&obstacle, "not a folder").unwrap();
+
+    w.remote(2, "Plan", Some("Work"), "ink");
+
+    assert!(w.file("canvases/Plan.excalidraw").contains("ink"));
+    let read = w.canvases.get(ID).unwrap().unwrap();
+    assert_eq!(read.summary.folder.as_deref(), Some("Work"));
+    let queued: i64 = rusqlite::Connection::open(w.vault.join(".memry/core/data.db"))
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM outbox WHERE item_type = 'canvas' AND item_id = ?1",
+            [ID],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(queued, 0, "nothing pushes the old folder back");
+
+    fs::remove_file(&obstacle).unwrap();
+    let replay = AppliedRecord {
+        item_type: ITEM_TYPE.to_owned(),
+        item_id: ID.to_owned(),
+        outcome: AppliedOutcome::Updated,
+        conflicts: Vec::new(),
+        title_before: None,
+    };
+    w.canvases.mirror_applied(&[replay], LATER);
+
+    assert!(!w.vault.join("canvases/Plan.excalidraw").exists());
+    assert!(w.file("canvases/Work/Plan.excalidraw").contains("ink"));
     let read = w.canvases.get(ID).unwrap().unwrap();
     assert_eq!(read.summary.folder.as_deref(), Some("Work"));
 }

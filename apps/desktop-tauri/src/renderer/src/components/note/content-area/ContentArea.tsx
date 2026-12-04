@@ -17,6 +17,7 @@ import { SuggestionMenu } from '@blocknote/core/extensions'
 import { insertOrUpdateBlockForSlashMenu, type BlockNoteEditor } from '@blocknote/core'
 import { withCollaborationIfLive } from './collaboration-options'
 import { withShortcutLabels } from './editor-shortcut-labels'
+import { removeFailedUploadBlock } from './failed-upload-block'
 import { MENTION_MENU_FLOATING_OPTIONS } from './mention-menu-placement'
 import { Paperclip } from '@/lib/icons'
 import { BlockNoteView } from '@blocknote/shadcn'
@@ -48,8 +49,8 @@ import {
   CRITIC_MARKUP_MARKS_ARRAY,
   readCriticMarkupMarksFromYDoc,
   serializeCriticMarkup,
-  writeCriticMarkupMarksToYDoc,
-  type CriticMarkupMark
+  updateCriticMarkupMarksInYDoc,
+  writeCriticMarkupMarksToYDoc
 } from '@memry/shared'
 import { cn } from '@/lib/utils'
 import { blockNoteShadCNComponents } from '@/lib/blocknote-shadcn-components'
@@ -402,14 +403,6 @@ const relinkTask = (taskId: string, change: { unlink?: string; link?: string }):
   )
 }
 
-function withoutOffsets({
-  start: _start,
-  end: _end,
-  ...mark
-}: CriticMarkupMark): Omit<CriticMarkupMark, 'start' | 'end'> {
-  return mark
-}
-
 const ContentAreaEditor = memo(function ContentAreaEditor({
   noteId,
   notePath,
@@ -518,14 +511,11 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   const firedDatePillAnchors = useFiredDatePillAnchors(noteId)
   useTriggeredDatePills(editorContainerRef, firedDatePillAnchors)
   const reviewMarksRef = useRef(review?.marks ?? [])
+  const reviewPlainMarkdownRef = useRef(review?.plainMarkdown ?? '')
   const reviewMarkdownToEditorOffsetRef = useRef(review?.getEditorOffsetForMarkdownSourceOffset)
   // This editor's writes of review marks to the Y.Doc. The observer skips their
   // echo by this origin; a sibling editor on the same doc still sees them.
   const criticMarkupYjsOriginRef = useRef({})
-  // The marks the write effect last saw. Only a new `review.marks` is a local
-  // change: a doc that arrives or rebinds alone leaves the marks to the
-  // observer, which lets the doc's marks win over this editor's stale ones.
-  const criticMarkupYjsSeenMarksRef = useRef(review?.marks)
   const isReviewEnabled = Boolean(review)
   const onReviewEditorReady = review?.onEditorReady
   const onReplaceMarksFromYjs = review?.onReplaceMarksFromYjs
@@ -624,6 +614,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
         // BlockNote's upload tab only shows a generic "upload failed" line, so
         // the real reason (too large, type not allowed) never reached the user.
         toast.error(extractErrorMessage(error, tRef.current('editor.upload.failed')))
+        removeFailedUploadBlock(editorRef.current, blockId)
         throw error
       }
     },
@@ -776,7 +767,7 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
   })
 
   // Hook #2: Content sync (initial load + debounced change handler)
-  const { handleChange, flushPendingMarkdown } = useEditorSync({
+  const { handleChange, flushPendingMarkdown, readMarkdown } = useEditorSync({
     editor,
     noteId,
     notePath,
@@ -822,12 +813,13 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
 
   useEffect(() => {
     reviewMarksRef.current = review?.marks ?? []
+    reviewPlainMarkdownRef.current = review?.plainMarkdown ?? ''
     reviewMarkdownToEditorOffsetRef.current = review?.getEditorOffsetForMarkdownSourceOffset
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- BlockNote types blocks against its custom schema generics; this helper takes the structural shape and the editor is any-typed at this seam
     const tiptap = (editor as any)._tiptapEditor
     if (!tiptap?.view?.dispatch) return
     tiptap.view.dispatch(tiptap.state.tr.setMeta('criticMarkupDecorations', true))
-  }, [editor, review?.getEditorOffsetForMarkdownSourceOffset, review?.marks])
+  }, [editor, review?.getEditorOffsetForMarkdownSourceOffset, review?.marks, review?.plainMarkdown])
 
   useEffect(() => {
     if (!isReviewEnabled || !yjsDoc) return undefined
@@ -849,42 +841,26 @@ const ContentAreaEditor = memo(function ContentAreaEditor({
     }
 
     array.observe(onArrayChange)
-    onMarksDocBound?.(true)
+    // A review action writes its change here at once: a remote change of the
+    // marks between the action and the render after it would otherwise replace
+    // the window's marks with the doc's, which lack the change.
+    onMarksDocBound?.({
+      writeMarks: (change) =>
+        yjsDoc.transact(() => updateCriticMarkupMarksInYDoc(yjsDoc, change), origin),
+      readBody: readMarkdown
+    })
     return () => {
       array.unobserve(onArrayChange)
-      onMarksDocBound?.(false)
+      onMarksDocBound?.(null)
     }
-  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, yjsDoc])
-
-  useEffect(() => {
-    const marks = review?.marks
-    const changed = marks !== criticMarkupYjsSeenMarksRef.current
-    criticMarkupYjsSeenMarksRef.current = marks
-    if (!changed || !isReviewEnabled || !yjsDoc) return
-    // Marks the observer handed over from the doc are already in it. Compared
-    // as read, so a mark field this build does not know is not stripped by a
-    // rewrite of the array. Offsets are left out: the window moves them with
-    // its typing and keeps them (#4425). Writing them made it a writer of the
-    // whole array on every keystroke, so another device's resolve or typing
-    // merged with it brought a mark back or doubled it.
-    const next = marks ?? []
-    if (
-      JSON.stringify(readCriticMarkupMarksFromYDoc(yjsDoc).map(withoutOffsets)) ===
-      JSON.stringify(next.map(withoutOffsets))
-    ) {
-      return
-    }
-    yjsDoc.transact(
-      () => writeCriticMarkupMarksToYDoc(yjsDoc, next),
-      criticMarkupYjsOriginRef.current
-    )
-  }, [isReviewEnabled, review?.marks, yjsDoc])
+  }, [isReviewEnabled, onMarksDocBound, onReplaceMarksFromYjs, readMarkdown, yjsDoc])
 
   useEffect(() => {
     if (!isReviewEnabled) return undefined
 
     const plugin = createCriticMarkupDecorationPlugin(
       () => reviewMarksRef.current,
+      () => reviewPlainMarkdownRef.current,
       (sourceOffset) => reviewMarkdownToEditorOffsetRef.current?.(sourceOffset) ?? null
     )
     return registerEditorPlugin(editor, plugin)

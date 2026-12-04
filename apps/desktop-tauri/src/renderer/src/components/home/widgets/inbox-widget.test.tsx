@@ -60,4 +60,26 @@ describe('InboxWidget', () => {
     expect(screen.queryByTestId('inbox-item')).not.toBeInTheDocument()
     expect(screen.getByText('No items yet')).toBeInTheDocument()
   })
+
+  it('loads a vault thumbnail through the https form on Windows, where WebView2 cannot load the scheme', () => {
+    mockItems = [
+      {
+        id: 'i5',
+        type: 'image',
+        title: 'Epsilon',
+        createdAt: new Date(),
+        thumbnailUrl: 'memry-file://local/C:/vault/attachments/inbox/i5/pic.png'
+      }
+    ]
+    document.documentElement.setAttribute('data-platform', 'win32')
+    try {
+      const { container } = render(<InboxWidget config={{}} size="M" />)
+
+      expect(container.querySelector('img')?.getAttribute('src')).toBe(
+        'https://memry-file.localhost/local/C:/vault/attachments/inbox/i5/pic.png'
+      )
+    } finally {
+      document.documentElement.removeAttribute('data-platform')
+    }
+  })
 })

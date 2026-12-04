@@ -5,7 +5,7 @@
 use memry_desktop::tasks::service::TaskEvent;
 use memry_desktop::tasks::write_contract::{
     BulkIdsInput, BulkMoveInput, ConvertToSubtaskInput, TaskActivityListInput, TaskCompleteInput,
-    TaskCreateInput, TaskMoveInput, TaskReorderInput,
+    TaskCompletion, TaskCreateInput, TaskMoveInput, TaskReorderInput, TaskSubtasks,
 };
 use memry_desktop::tasks::{MOVE_MANY_FAILED, REORDER_FAILED, TASK_NOT_FOUND};
 use serde_json::json;
@@ -219,6 +219,79 @@ fn tasks_complete_record_only_keeps_the_series_and_stamps_the_given_time() {
     assert!(f.service.complete(bad).is_err(), "z.iso.datetime()");
 }
 
+/// A daily series due on the fixture's Tuesday, 10 March 2026, with `extra` laid over it.
+fn daily_with(f: &Fixture, extra: serde_json::Value) -> String {
+    let mut fields = json!({
+        "dueDate": "2026-03-10",
+        "repeatConfig": {
+            "frequency": "daily", "interval": 1, "endType": "never",
+            "completedCount": 0, "createdAt": "2026-03-01T00:00:00.000Z"
+        }
+    });
+    fields
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let written = f.service.create(create(&f.project, fields)).unwrap();
+    written.mutation.task.unwrap().task.id
+}
+
+fn complete_at(f: &Fixture, id: &str, at: &str) -> TaskCompletion {
+    f.service
+        .complete(TaskCompleteInput {
+            id: id.to_owned(),
+            completed_at: Some(at.to_owned()),
+            record_only: None,
+        })
+        .unwrap()
+        .mutation
+}
+
+#[test]
+fn tasks_complete_rolls_a_completion_series_from_the_given_completed_at() {
+    let f = Fixture::new();
+    let id = daily_with(&f, json!({ "repeatFrom": "completion" }));
+
+    // The fixture's clock reads the 10th. `rollRepeatingSeries(.., completed.completedAt)`
+    // anchors on the device-local day of the instant: the 20th from UTC-12 to UTC+11, the
+    // 21st from UTC+12 to UTC+14. Either way the next occurrence is the day after it.
+    let at = "2026-03-20T12:00:00.000Z";
+    let local_day = chrono::DateTime::parse_from_rfc3339(at)
+        .unwrap()
+        .with_timezone(&chrono::Local)
+        .date_naive();
+
+    let done = complete_at(&f, &id, at);
+
+    let next = done.next_occurrence.expect("the next occurrence").task;
+    let expected = local_day.succ_opt().unwrap().format("%Y-%m-%d").to_string();
+    assert_eq!(next.due_date.as_deref(), Some(expected.as_str()));
+}
+
+#[test]
+fn tasks_complete_stamps_and_rolls_a_done_task_without_a_completed_at() {
+    let f = Fixture::new();
+    let done_status = f.status(&f.project, true);
+    let id = daily_with(&f, json!({ "statusId": done_status }));
+    assert_eq!(f.view(&id).completed_at, None, "filed done, never stamped");
+    let at = "2026-03-10T18:00:00.000Z";
+
+    let done = complete_at(&f, &id, at);
+
+    assert!(done.success);
+    let task = f.view(&id);
+    assert_eq!(
+        task.completed_at.as_deref(),
+        Some(at),
+        "completeTask stamps"
+    );
+    assert_eq!(task.status_id, Some(done_status));
+    let next = done
+        .next_occurrence
+        .expect("rollRepeatingSeries reads only completedAt");
+    assert_eq!(next.task.due_date.as_deref(), Some("2026-03-11"));
+}
+
 #[test]
 fn uncomplete_archive_and_unarchive_announce_an_update_or_refuse_a_missing_task() {
     let f = Fixture::new();
@@ -262,7 +335,7 @@ fn tasks_delete_takes_the_subtasks_and_announces_each_deepest_first() {
     let child = f.subtask(&parent);
     f.pushed();
 
-    let written = f.service.delete(&parent).unwrap();
+    let written = f.service.delete(&parent, TaskSubtasks::Delete).unwrap();
 
     assert!(written.mutation.success);
     assert_eq!(
@@ -278,12 +351,80 @@ fn tasks_delete_takes_the_subtasks_and_announces_each_deepest_first() {
         (1, 1),
         "a tombstone each"
     );
-    let gone = f.service.delete("missing").unwrap();
+    let gone = f.service.delete("missing", TaskSubtasks::Delete).unwrap();
     assert!(
         gone.mutation.success,
         "Electron's deleteTask succeeds on a missing id"
     );
     assert_eq!(gone.events, [TaskEvent::Deleted("missing".to_owned())]);
+}
+
+/// "Keep subtasks" as one write (#6763): the direct subtasks take the deleted task's place, as
+/// Electron's keep path re-points them at `task.parentId` before deleting the parent
+/// (`apps/desktop/src/renderer/src/hooks/use-undoable-task-actions.ts:100-106`). A grandchild
+/// stays under its parent, which moved up with it. One transaction: no moment where the parent
+/// is gone with a subtask still under it, or a delete of the parent can take the kept subtasks.
+#[test]
+fn tasks_delete_promote_moves_every_direct_subtask_up_and_deletes_only_the_task() {
+    let f = Fixture::new();
+    f.nested_subtasks(true);
+    let top = f.task("Top", None, &[]);
+    let parent = f.subtask(&top);
+    let first = f.subtask(&parent);
+    let second = f.subtask(&parent);
+    let grandchild = f.subtask(&first);
+    let positions = [&first, &second].map(|id| f.view(id).position);
+    f.pushed();
+
+    let written = f.service.delete(&parent, TaskSubtasks::Promote).unwrap();
+
+    assert!(written.mutation.success);
+    assert_eq!(
+        written.events,
+        [
+            TaskEvent::Updated(first.clone()),
+            TaskEvent::Updated(second.clone()),
+            TaskEvent::Deleted(parent.clone())
+        ]
+    );
+    assert!(f.service.get(&parent).unwrap().is_none());
+    for (id, position) in [&first, &second].into_iter().zip(positions) {
+        let kept = f.view(id);
+        assert_eq!(
+            kept.parent_id.as_deref(),
+            Some(top.as_str()),
+            "{id} moved up"
+        );
+        assert_eq!(kept.position, position, "{id} keeps its position");
+    }
+    assert_eq!(
+        f.view(&grandchild).parent_id.as_deref(),
+        Some(first.as_str())
+    );
+    assert_eq!(
+        [&parent, &first, &second, &grandchild].map(|id| f.outbox(id)),
+        [1, 1, 1, 0],
+        "a tombstone for the task, an update each for the promoted subtasks"
+    );
+
+    // A second delete of the task, the default disposal, finds nothing to take.
+    let again = f.service.delete(&parent, TaskSubtasks::Delete).unwrap();
+    assert!(again.mutation.success);
+    assert!(f.service.get(&first).unwrap().is_some());
+    assert!(f.service.get(&grandchild).unwrap().is_some());
+}
+
+/// A top-level task's subtasks become top-level tasks.
+#[test]
+fn tasks_delete_promote_makes_a_top_level_tasks_subtasks_top_level() {
+    let f = Fixture::new();
+    let parent = f.task("Parent", None, &[]);
+    let child = f.subtask(&parent);
+
+    f.service.delete(&parent, TaskSubtasks::Promote).unwrap();
+
+    assert!(f.service.get(&parent).unwrap().is_none());
+    assert_eq!(f.view(&child).parent_id, None);
 }
 
 #[test]
