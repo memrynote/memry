@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use memry_core::api::auth::AuthSession;
 use memry_core::api::errors::SyncError;
 use memry_core::api::vault::Vault;
+use memry_core::protocol::types::Declaration;
 use memry_core::seams::reachability::Reachability;
 use memry_core::seams::secure_store::{SecureStore, SecureStoreKey};
 use memry_core::sync::delete_keep::OwnWrites;
@@ -379,7 +380,16 @@ impl SyncBackend for VaultSyncBackend {
         match driver.attachment_transfer(&self.session, sanitize_filename) {
             Ok(transfer) => match self.session.local_device_id() {
                 Ok(device_id) => {
-                    attachments.start(transfer, &device_id, Arc::clone(&self.session));
+                    // The Inbox pass reads and lands capture files under the vault folder (#4188).
+                    let inbox = self.vault_root.clone().map(|root| {
+                        self.vault
+                            .sync_with_declaration(
+                                Arc::clone(&self.session),
+                                Declaration::desktop(),
+                            )
+                            .with_vault_root(root)
+                    });
+                    attachments.start(transfer, &device_id, Arc::clone(&self.session), inbox);
                 }
                 Err(error) => attachments.not_started(&format!("no device id: {error}")),
             },

@@ -43,6 +43,19 @@ fn refused<R: Runtime>(app: &AppHandle<R>, kind: ErrorKind, code: &str, key: &st
     CommandError::new(kind, code, i18n::t(locale, key, &Args::new()))
 }
 
+/// Electron's zod refusal of a bookmark id list (`BookmarkReorderSchema`,
+/// `BookmarkBulkDeleteSchema`): every id is a non-empty string.
+fn non_empty_ids(ids: &[String]) -> Result<(), CommandError> {
+    if ids.iter().any(String::is_empty) {
+        return Err(CommandError::new(
+            ErrorKind::Invalid,
+            "invalid",
+            "a bookmark id must not be empty",
+        ));
+    }
+    Ok(())
+}
+
 fn created<R: Runtime>(app: &AppHandle<R>, bookmark: BookmarkView) {
     broadcast(app, BookmarkCreatedEvent { bookmark });
 }
@@ -215,6 +228,7 @@ pub async fn bookmarks_reorder<R: Runtime>(
     bookmark_ids: Vec<String>,
 ) -> Result<(), CommandError> {
     blocking("bookmarks_reorder", move || {
+        non_empty_ids(&bookmark_ids)?;
         writes(&app)?
             .reorder(bookmark_ids.clone())
             .map_err(|error| CommandError::from_core(&error))?;
@@ -244,7 +258,8 @@ pub async fn bookmarks_bulk_create<R: Runtime>(
     .await
 }
 
-/// Removes each bookmark of `bookmark_ids` and answers how many it removed.
+/// Removes each bookmark of `bookmark_ids` and answers how many it removed; an empty list is
+/// refused, as Electron's `.min(1)` does.
 #[tauri::command]
 #[specta::specta]
 pub async fn bookmarks_bulk_delete<R: Runtime>(
@@ -252,6 +267,14 @@ pub async fn bookmarks_bulk_delete<R: Runtime>(
     bookmark_ids: Vec<String>,
 ) -> Result<u32, CommandError> {
     blocking("bookmarks_bulk_delete", move || {
+        if bookmark_ids.is_empty() {
+            return Err(CommandError::new(
+                ErrorKind::Invalid,
+                "invalid",
+                "bulk delete names at least one bookmark",
+            ));
+        }
+        non_empty_ids(&bookmark_ids)?;
         let rows = writes(&app)?
             .bulk_delete(bookmark_ids)
             .map_err(|error| CommandError::from_core(&error))?;

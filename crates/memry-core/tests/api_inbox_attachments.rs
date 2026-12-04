@@ -16,6 +16,7 @@
 //! | a metered path defers the download                          | FR-045                                   |
 //! | a path outside the capture's folder is never written        | receiver path rule                       |
 //! | a deleted capture's chunks are dereferenced after 30 days   | §14.8                                    |
+//! | a release keeps its record on another attachment's manifest | §14.7 id = manifest id                   |
 //! | a file a note references is not dereferenced                | filing reuse                             |
 //! | filing reuses a cached upload and answers its manifest name | §14.7.2 filing                           |
 //! | filing an unsynced capture uploads it into the note         | §14.7.2 filing                           |
@@ -659,6 +660,54 @@ async fn a_release_without_a_cached_manifest_fetches_it_first() {
     assert_eq!(body_json(&call)["chunkHashes"], json!(wanted));
 }
 
+/// §14.7: the server answers another id with this attachment's manifest.
+#[tokio::test]
+async fn a_release_keeps_its_record_on_another_attachments_manifest() {
+    const OTHER: &str = "fedcba9876543210fedcba9876543210";
+    let fx = fixture();
+    let env = env(vec![
+        response(200, &fx.devices_body),
+        response(200, &fx.manifest_body),
+    ]);
+    let seed = |conn: &rusqlite::Connection| {
+        conn.execute(
+            "INSERT INTO inbox_attachment_releases (item_id, attachment_id, deleted_at)
+             VALUES ('gone', ?1, 0)",
+            [OTHER],
+        )
+        .map_err(|error| memry_core::api::errors::StorageError::Failed {
+            what: error.to_string(),
+        })
+    };
+    env.vault
+        .db_handle()
+        .call_blocking(move |conn| seed(conn).map(drop))
+        .expect("seed");
+
+    let summary = env
+        .sync
+        .sync_inbox_attachments(Reachable::Wifi)
+        .await
+        .expect("pass");
+
+    assert_eq!((summary.released, summary.failed), (0, 1));
+    assert!(env.transport.calls_to("/dereference").is_empty());
+    let left: i64 = env
+        .vault
+        .db_handle()
+        .call_blocking(|conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT count(*) FROM inbox_attachment_releases",
+                    [],
+                    |row| row.get(0),
+                )
+                .expect("count"))
+        })
+        .expect("count");
+    assert_eq!(left, 1, "the record waits for the next pass");
+}
+
 #[tokio::test]
 async fn a_file_a_note_references_is_not_dereferenced() {
     let env = env(upload_script());
@@ -781,4 +830,59 @@ async fn filing_an_unsynced_capture_uploads_it_into_the_note() {
         "the capture does not upload again"
     );
     assert_eq!(env.attachment_id(&id), None);
+}
+
+/// Desktop's sync over its vault folder (#4188): the capture's file is read from there and no
+/// copy is kept under `images/`.
+#[tokio::test]
+async fn a_desktop_vault_root_uploads_from_it_and_keeps_no_core_copy() {
+    let env = env(upload_script());
+    let root = support::scratch_dir("api-inbox-attachments-root");
+    let id = env.capture("a.png", &[1, 2, 3]);
+    let rel = format!("attachments/inbox/{id}/a.png");
+    std::fs::create_dir_all(root.path().join(format!("attachments/inbox/{id}"))).expect("dir");
+    std::fs::rename(env.dir.join(&rel), root.path().join(&rel)).expect("move to the root");
+    let sync = env.sync.with_vault_root(root.path().to_path_buf());
+
+    let summary = sync
+        .sync_inbox_attachments(Reachable::Wifi)
+        .await
+        .expect("pass");
+
+    assert_eq!((summary.uploaded, summary.failed), (1, 0));
+    let attachment_id = env.attachment_id(&id).expect("the id is recorded");
+    assert!(!env.dir.join("images").join(attachment_id).exists());
+    assert_eq!(
+        std::fs::read(root.path().join(&rel)).expect("kept"),
+        [1, 2, 3]
+    );
+}
+
+/// Desktop lands a peer's capture file under its vault folder and keeps no copy under `images/`.
+#[tokio::test]
+async fn a_desktop_vault_root_lands_a_peers_file_there_and_keeps_no_core_copy() {
+    let fx = fixture();
+    let env = env(download_script(&fx));
+    let root = support::scratch_dir("api-inbox-attachments-root");
+    env.peer_capture("attachments/inbox/inbox-1/a.png", ATTACHMENT, 1);
+    let sync = env.sync.with_vault_root(root.path().to_path_buf());
+
+    let summary = sync
+        .sync_inbox_attachments(Reachable::Wifi)
+        .await
+        .expect("pass");
+
+    assert_eq!((summary.downloaded, summary.failed), (1, 0));
+    assert_eq!(
+        std::fs::read(root.path().join("attachments/inbox/inbox-1/a.png")).expect("the file"),
+        fx.plaintext
+    );
+    assert!(
+        !env.dir.join("attachments").exists(),
+        "nothing under the core directory"
+    );
+    assert!(
+        !env.dir.join("images").join(ATTACHMENT).exists(),
+        "no core copy"
+    );
 }

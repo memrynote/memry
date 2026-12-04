@@ -25,6 +25,7 @@ export function createReleaseState({ draftCreatedAt = null, draftTag }) {
 
   return {
     appVersion: null,
+    canary: false,
     completed: [],
     draftCreatedAt,
     draftTag,
@@ -66,6 +67,7 @@ export function parseReleaseState(raw, { draftCreatedAt = null, draftTag }) {
 
   return {
     appVersion: toStringOrNull(raw.appVersion),
+    canary: raw.canary === true,
     completed: releaseStepOrder.filter((step) => raw.completed.includes(step)),
     draftCreatedAt: draftCreatedAt ?? toStringOrNull(raw.draftCreatedAt),
     draftTag,

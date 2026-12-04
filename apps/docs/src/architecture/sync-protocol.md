@@ -2,6 +2,14 @@
 
 Encrypted payloads move between devices through a Cloudflare Workers API backed by D1 and R2.
 
+The server behaviour and the wire format on this page hold for every client. Where a section names a
+client file or function, it is the Electron app's (`apps/desktop`) unless the section says
+otherwise. The Tauri app (`apps/desktop-tauri`) and the iPhone app run the client side in the Rust
+core (`crates/memry-core/src/sync/`), and `docs/protocol/` is the contract both clients follow.
+[Desktop Runtime (Tauri)](/architecture/desktop-runtime#where-sync-runs) names the Tauri app's sync
+owners, and [Sync Item Handlers](/architecture/sync-handlers#tauri-app) maps each apply rule to its
+Rust file.
+
 ## Storage Split
 
 | Storage | Holds                                                                                |
@@ -1252,7 +1260,8 @@ across devices:
   (`sync.attachmentAutoDownload === false`), the pull and the re-drive ask for
   no file, so opening a note or a file asks instead: the note, journal and file
   pages call `sync:download-note-files` with the note id
-  (`apps/desktop/src/main/ipc/sync-attachment-handlers.ts`). Main lists what
+  (`apps/desktop/src/main/ipc/sync-attachment-handlers.ts`; the Tauri app's attachment sync is
+  `crates/memry-desktop/src/sync/attachments/` over core's `crates/memry-core/src/sync/attachments/`). Main lists what
   this device lacks from local state only (`owed-note-downloads.ts`): a binary
   note's own file when it is not on disk, and each referenced attachment with
   no recorded file on disk. A note from before the attachment record (#2651)
@@ -1475,11 +1484,14 @@ Sign-out keeps every vault on disk. Before bindings, the next account to sign in
 synced those vaults into its own account, and sign-in with a non-empty vault open silently adopted
 the account's largest vault. Each vault now records the account it syncs with, and
 `startSyncRuntime` checks it before any sync service is built
-(`apps/desktop/src/main/sync/vault-account-binding.ts`).
+(`apps/desktop/src/main/sync/vault-account-binding.ts`). In the Tauri app the rule is `decide` in
+`crates/memry-desktop/src/account/binding.rs`, and the binding is stored by
+`crates/memry-core/src/sync/account_binding.rs`.
 
 The binding is a `settings` row in the vault's data DB, `sync.account-binding.v1` =
 `{ userId, mode: 'sync' | 'local' }`, so it travels with the folder. Older app versions ignore the
-key. The store's vault entry mirrors it as `accountBinding` for vaults that are not open.
+key. The Tauri app keeps the same JSON under the same name as a key of the core's `meta` table
+instead of a settings row. The store's vault entry mirrors it as `accountBinding` for vaults that are not open.
 
 The gate decides in this order, with `userId` taken from the session token's `sub`:
 

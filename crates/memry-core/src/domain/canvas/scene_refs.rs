@@ -66,7 +66,7 @@ pub struct CanvasSceneSummary {
 
 /// `CanvasElementView` (`packages/contracts/src/canvas-draw.ts`). It serializes
 /// as Electron's object does: its keys in Electron's order, an absent field
-/// left out and each number as `JSON.stringify` prints it.
+/// left out and an integral number as an integer.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CanvasElementView {
@@ -107,12 +107,16 @@ pub struct CanvasElementView {
     pub name: Option<String>,
 }
 
-/// A number as `JSON.stringify` prints it: an integral value without a
-/// fraction (`1`, where serde prints `1.0`) and `-0` as `0`. A value read from
-/// JSON is always finite.
+/// An integral number as an integer (`1`, where serde prints `1.0`) and `-0`
+/// as `0`, as `JSON.stringify` prints them. Every other value stays a float,
+/// which the agent's reply text prints as JS does (`json_text` in
+/// memry-desktop's `agent/mcp/reply_cap.rs`). A value read from JSON is always
+/// finite.
 fn js_number<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
-    // Below 2^63 an integral f64 is exactly an i64, and JS prints it in full.
-    if value.fract() == 0.0 && value.abs() < 9_223_372_036_854_775_808.0 {
+    // Below 2^53 JS prints an integral number digit for digit. Above it JS
+    // prints the shortest digits padded with zeros (`2^60` as
+    // `1152921504606847000`), which only the float path reproduces.
+    if value.fract() == 0.0 && value.abs() < 9_007_199_254_740_992.0 {
         serializer.serialize_i64(*value as i64)
     } else {
         serializer.serialize_f64(*value)

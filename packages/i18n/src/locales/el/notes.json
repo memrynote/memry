@@ -912,6 +912,8 @@
     "namePlaceholder": "Όνομα ιδιότητας",
     "nameAria": "Όνομα ιδιότητας",
     "typeSection": "Τύπος",
+    "existingSection": "Υπάρχουσες ιδιότητες",
+    "existingUsage": "{type} · σε {count, plural, one {# σημείωση} other {# σημειώσεις}}",
     "empty": "Άδειο",
     "dragAria": "Σύρετε για αναδιάταξη ιδιότητας",
     "editName": "Επεξεργασία ονόματος ιδιότητας",
@@ -1132,7 +1134,9 @@
     },
     "toast": {
       "createFailed": "Αποτυχία δημιουργίας προτύπου",
-      "saveFailed": "Αποτυχία αποθήκευσης προτύπου"
+      "saveFailed": "Αποτυχία αποθήκευσης προτύπου",
+      "duplicateFailed": "Αποτυχία αντιγραφής προτύπου",
+      "deleteFailed": "Αποτυχία διαγραφής προτύπου"
     }
   },
   "reminders": {
@@ -1223,7 +1227,8 @@
       "cancel": "Ακύρωση",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Χρήση σημείωσης: «{title}»"
+      "usingNoteTitle": "Χρήση σημείωσης: «{title}»",
+      "functionHelp": "Συναρτήσεις τύπων"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Κατάργηση ομαδοποίησης",

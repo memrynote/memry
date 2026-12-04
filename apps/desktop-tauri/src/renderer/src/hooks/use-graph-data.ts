@@ -7,7 +7,7 @@ import {
   onNoteDeleted,
   onNoteLinksChanged
 } from '@/services/notes-service'
-import { onTaskCreated, onTaskUpdated, onTaskDeleted } from '@/services/tasks-service'
+import { onTaskChange } from '@/services/tasks-service'
 import { onCanvasCreated, onCanvasDeleted, onCanvasUpdated } from '@/services/canvas-service'
 import { graphService } from '@/services/graph-service'
 import { subscribeToEvents } from '@/services/tauri-event'
@@ -70,9 +70,7 @@ export function useGraphReactivity(): void {
         ],
         invalidateAll
       ),
-      onTaskCreated(invalidateAll),
-      onTaskUpdated(invalidateAll),
-      onTaskDeleted(invalidateAll),
+      onTaskChange(['created', 'updated', 'deleted'], invalidateAll),
       // Canvas arrows between cards are graph edges.
       onCanvasCreated(invalidateAll),
       onCanvasUpdated(invalidateAll),

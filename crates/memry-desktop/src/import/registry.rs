@@ -28,6 +28,7 @@ impl Registry {
             Arc::new(super::csv::CsvImporter),
             Arc::new(super::google_keep::GoogleKeepImporter),
             Arc::new(super::noteplan::NotePlanImporter),
+            Arc::new(super::notion::NotionImporter::default()),
             Arc::new(super::raindrop::RaindropImporter::default()),
             Arc::new(super::roam::RoamImporter),
             Arc::new(super::ticktick::TickTickImporter::default()),
@@ -113,8 +114,8 @@ mod tests {
     }
 
     /// Electron's `listImporterMeta()` on this OS (`register-builtins.ts` and each importer's
-    /// fields), less the importers this build has not ported: Notion, Apple Notes (macOS) and
-    /// OneNote (a build with a OneNote client id).
+    /// fields), less the importers this build has not ported: Apple Notes (macOS) and OneNote (a
+    /// build with a OneNote client id).
     #[test]
     fn the_catalog_is_electrons_list_of_the_ported_importers() {
         let mut noteplan = json!({
@@ -179,6 +180,13 @@ mod tests {
             ),
             row("markdown", "Markdown", markdown, false, false),
             row("noteplan", "NotePlan", noteplan, false, false),
+            row(
+                "notion",
+                "Notion",
+                files("Notion HTML export", &["zip"]),
+                false,
+                false
+            ),
             row(
                 "raindrop",
                 "Raindrop",

@@ -18,6 +18,7 @@ use crate::crdt::blocks::Block;
 use crate::domain::journal_rules::is_js_whitespace;
 use crate::domain::notes::failed;
 use crate::domain::tags;
+use crate::storage::nested_tx;
 
 /// `note_tags` and `note_body_tags` as one `(note_id, tag)` relation. `UNION`
 /// compares with the columns' `NOCASE`, which folds ASCII only, so one note can
@@ -196,28 +197,16 @@ pub fn clear(data: &Connection, doc_id: &str) -> Result<(), StorageError> {
 /// Runs `rewrite`, which replaces a document's cached body tags, as one commit. The tag readers
 /// (`used_tags`, `tag_counts`, `tags::gone`) run on their own connections and see the last
 /// commit, so a [`clear`] and a [`write`] in autocommit show a body that carries no tags between
-/// them. A savepoint, so it also nests in the caller's transaction.
+/// them. A [`nested_tx`], so it nests in the caller's transaction, and a failed rewrite or a
+/// failed commit rolls back instead of leaving the shared writer inside the transaction.
 pub(crate) fn replaced_as_one<T>(
     data: &Connection,
     rewrite: impl FnOnce() -> Result<T, StorageError>,
 ) -> Result<T, StorageError> {
-    data.execute_batch("SAVEPOINT body_tags_rewrite")
-        .map_err(failed)?;
-    match rewrite() {
-        Ok(value) => {
-            data.execute_batch("RELEASE body_tags_rewrite")
-                .map_err(failed)?;
-            Ok(value)
-        }
-        Err(error) => match data
-            .execute_batch("ROLLBACK TO body_tags_rewrite; RELEASE body_tags_rewrite")
-        {
-            Ok(()) => Err(error),
-            Err(rollback) => Err(StorageError::Failed {
-                what: format!("{error}; the body tags it wrote were not rolled back: {rollback}"),
-            }),
-        },
-    }
+    let transaction = nested_tx::begin(data).map_err(failed)?;
+    let value = rewrite()?;
+    transaction.commit().map_err(failed)?;
+    Ok(value)
 }
 
 /// `(item_type, item_id, tag)` for each body tag on a live note or journal.
@@ -303,5 +292,45 @@ mod tests {
                 "2024년"
             ]
         );
+    }
+
+    fn carried(data: &Connection) -> Vec<String> {
+        let mut statement = data
+            .prepare("SELECT tag FROM note_body_tags WHERE note_id = 'n-plan' ORDER BY tag")
+            .expect("prepare");
+        let rows = statement.query_map([], |row| row.get(0)).expect("query");
+        rows.collect::<Result<_, _>>().expect("rows")
+    }
+
+    #[test]
+    fn a_rewrite_whose_commit_fails_leaves_the_writer_outside_a_transaction() {
+        let mut data = Connection::open_in_memory().expect("data.db");
+        crate::storage::migrations::run(&mut data, crate::storage::migrations::DATA_MIGRATIONS)
+            .expect("data migrations");
+        write(&data, "n-plan", &["job".to_owned()]).expect("seed");
+        // A deferred foreign key is checked when the transaction commits, so it fails the commit
+        // and SQLite keeps the transaction open, as a full disk or an I/O error can.
+        data.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             CREATE TABLE parent (id TEXT PRIMARY KEY);
+             CREATE TABLE child (parent_id TEXT REFERENCES parent (id)
+                 DEFERRABLE INITIALLY DEFERRED);",
+        )
+        .expect("deferred key");
+
+        let rewritten = replaced_as_one(&data, || {
+            write(&data, "n-plan", &["job".to_owned(), "work".to_owned()])?;
+            data.execute("INSERT INTO child (parent_id) VALUES ('gone')", [])
+                .map_err(failed)
+        });
+
+        assert!(rewritten.is_err(), "the commit failed: {rewritten:?}");
+        assert!(
+            data.is_autocommit(),
+            "the shared writer was left inside the rewrite's transaction"
+        );
+        assert_eq!(carried(&data), ["job"]);
+        write(&data, "n-plan", &["plan".to_owned()]).expect("the next write");
+        assert_eq!(carried(&data), ["plan"]);
     }
 }

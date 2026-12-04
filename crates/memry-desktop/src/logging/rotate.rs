@@ -5,6 +5,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
+use super::localtime;
+
 pub const MAX_BYTES: u64 = 5 * 1024 * 1024;
 pub const FILES_KEPT: usize = 5;
 
@@ -16,6 +18,13 @@ pub struct RotatingFile {
     /// `None` only between a failed rotation and the next write's reopen.
     file: Option<File>,
     size: u64,
+    /// The size past which the next rotation runs: `max_bytes`, or after a failed
+    /// rotation another `max_bytes` past where it failed. Each attempt first removes the
+    /// oldest archive, so retrying on every line would delete the archives one by one.
+    rotate_at: u64,
+    /// Set by a failed rotation and cleared by the next good one, so a run of failures
+    /// writes one warning line.
+    rotate_failed: bool,
 }
 
 impl RotatingFile {
@@ -32,6 +41,8 @@ impl RotatingFile {
             max_bytes,
             file: None,
             size: 0,
+            rotate_at: max_bytes,
+            rotate_failed: false,
         };
         this.reopen()?;
         Ok(this)
@@ -73,6 +84,26 @@ impl RotatingFile {
         self.reopen()?;
         shifted
     }
+
+    fn note_failed_rotation(&mut self, error: &io::Error) {
+        eprintln!("MemryNote could not rotate its log: {error}");
+        if !self.rotate_failed
+            && let Some(file) = self.file.as_mut()
+        {
+            self.rotate_failed = true;
+            let line = format!(
+                "{} [warn] [rotate] could not rotate {}{}: {error}; retrying after another {} bytes\n",
+                localtime::now().render(),
+                self.stem,
+                self.ext,
+                self.max_bytes
+            );
+            if file.write_all(line.as_bytes()).is_ok() {
+                self.size += line.len() as u64;
+            }
+        }
+        self.rotate_at = self.size + self.max_bytes;
+    }
 }
 
 impl Write for RotatingFile {
@@ -80,11 +111,14 @@ impl Write for RotatingFile {
         if self.file.is_none() {
             self.reopen()?;
         }
-        if self.size > 0
-            && self.size + buf.len() as u64 > self.max_bytes
-            && let Err(error) = self.rotate()
-        {
-            eprintln!("MemryNote could not rotate its log: {error}");
+        if self.size > 0 && self.size + buf.len() as u64 > self.rotate_at {
+            match self.rotate() {
+                Ok(()) => {
+                    self.rotate_at = self.max_bytes;
+                    self.rotate_failed = false;
+                }
+                Err(error) => self.note_failed_rotation(&error),
+            }
         }
         let file = self
             .file
@@ -153,6 +187,81 @@ mod tests {
             fs::read_to_string(dir.path().join("main.log")).expect("read"),
             "old\nnew\n"
         );
+    }
+
+    /// `main.1.log` is a non-empty directory and `main.2.log` a dangling symlink, which
+    /// `exists()` reports absent, so the shift removes `main.4.log`, moves `main.3.log` up
+    /// and then fails to rename the directory onto the symlink, as a locked file fails on
+    /// Windows.
+    #[cfg(unix)]
+    fn blocked_shift(dir: &Path) {
+        fs::create_dir(dir.join("main.1.log")).expect("dir");
+        fs::write(dir.join("main.1.log").join("inside"), "x").expect("inside");
+        std::os::unix::fs::symlink(dir.join("gone"), dir.join("main.2.log")).expect("link");
+        fs::write(dir.join("main.3.log"), "old-3").expect("seed 3");
+        fs::write(dir.join("main.4.log"), "old-4").expect("seed 4");
+    }
+
+    #[cfg(unix)]
+    fn write_lines(log: &mut RotatingFile, lines: std::ops::Range<usize>) {
+        for n in lines {
+            log.write_all(format!("line-{n:04}\n").as_bytes())
+                .expect("write");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_rotation_waits_another_max_bytes_and_keeps_the_archives() {
+        let dir = tempfile::tempdir().expect("tmp");
+        blocked_shift(dir.path());
+        let mut log = RotatingFile::open(dir.path(), "main.log", 1000).expect("open");
+        // 1500 bytes: the rotation at 1000 fails, and the next one is due past 2000.
+        write_lines(&mut log, 0..150);
+        let read = |name: &str| fs::read_to_string(dir.path().join(name)).expect(name);
+        assert_eq!(read("main.4.log"), "old-3");
+        let live = read("main.log");
+        let written: Vec<&str> = live.lines().filter(|l| l.starts_with("line-")).collect();
+        let expected: Vec<String> = (0..150).map(|n| format!("line-{n:04}")).collect();
+        assert_eq!(written, expected);
+        assert_eq!(
+            live.matches("[warn] [rotate] could not rotate main.log")
+                .count(),
+            1
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_of_failed_rotations_warns_once() {
+        let dir = tempfile::tempdir().expect("tmp");
+        blocked_shift(dir.path());
+        let mut log = RotatingFile::open(dir.path(), "main.log", 1000).expect("open");
+        // Failed rotations at 1000 bytes and twice more, each another 1000 bytes on.
+        write_lines(&mut log, 0..400);
+        let live = fs::read_to_string(dir.path().join("main.log")).expect("live");
+        assert_eq!(
+            live.matches("[warn] [rotate] could not rotate main.log")
+                .count(),
+            1
+        );
+        assert_eq!(live.lines().filter(|l| l.starts_with("line-")).count(), 400);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rotation_resumes_once_the_cause_is_gone() {
+        let dir = tempfile::tempdir().expect("tmp");
+        blocked_shift(dir.path());
+        let mut log = RotatingFile::open(dir.path(), "main.log", 1000).expect("open");
+        write_lines(&mut log, 0..150);
+        fs::remove_file(dir.path().join("main.2.log")).expect("unlink");
+        write_lines(&mut log, 150..300);
+        let read = |name: &str| fs::read_to_string(dir.path().join(name)).expect(name);
+        assert!(read("main.1.log").starts_with("line-0000\n"));
+        assert!(dir.path().join("main.2.log").join("inside").exists());
+        let live = read("main.log");
+        assert!(live.starts_with("line-0200\n") && live.ends_with("line-0299\n"));
     }
 
     fn names(dir: &Path) -> Vec<String> {
