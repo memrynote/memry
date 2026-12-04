@@ -1,4 +1,6 @@
+import Foundation
 import MemryCore
+import Network
 import SwiftUI
 import Synchronization
 import Testing
@@ -7,103 +9,109 @@ import UIKit
 @testable import Memry
 
 // #6758. A note whose cover ref is an http(s) URL draws its picture with a
-// fill-aspect `AsyncImage`. Its proposed fill width widened the band and the
-// page's VStack past the screen, so the title, the body and the credit chip
-// started left of the leading edge. The frames are read from a real hosted
-// page: the band and a body line on an iPhone 17 window, after the picture
-// has loaded.
+// fill-aspect `AsyncImage`, whose fill width widened the page past the
+// screen: the title, the body and the credit chip started left of the
+// leading edge. This opens the real note page over the real core on an
+// iPhone 17 window and reads where the body's first row lands once the
+// picture has loaded. The picture comes from an HTTP server on 127.0.0.1,
+// because `AsyncImage` does not consult a registered `URLProtocol`.
 
 extension KeyWindowSuites {
     @MainActor
     @Suite("Remote cover width")
     struct NoteCoverRemoteWidthTests {
-        private let window = CGSize(width: 402, height: 874)
+        @Test(.timeLimit(.minutes(1)))
+        func a_remote_cover_lays_the_page_out_at_the_screen_width() async throws {
+            let server = try CoverImageServer()
+            defer { server.stop() }
+            let vault = try TasksTestVault()
+            let writer = try vault.vault.notesWriter(store: TaskTestKeychain())
+            let noteId = try writer.create(title: "Wide cover", folderPath: nil)
+            let blockId = UUID().uuidString.lowercased()
+            _ = try writer.editBlock(
+                noteId: noteId,
+                edit: .insertBlock(kind: "paragraph", afterBlockId: nil, text: "Paragraph 1", newBlockId: blockId)
+            )
+            try writer.setCover(id: noteId, url: "http://127.0.0.1:\(server.port)/wide.png", offsetY: 0.5)
 
-        @Test func a_remote_cover_lays_the_page_out_at_the_screen_width() async throws {
-            let json = #"{"ref":"https://cover-6758.test/wide.png"}"#
-            let cover = try #require(NoteCoverValue.of(json))
-            let frames = Mutex<Frames>(Frames())
-            CoverImageServer.reset()
-            URLProtocol.registerClass(CoverImageServer.self)
-            defer { URLProtocol.unregisterClass(CoverImageServer.self) }
-
+            let reader = CoreNotesReader(vault: vault.vault, executor: .shared)
+            let editor = CoreBlockEditor(vault: vault.vault, store: TaskTestKeychain(), executor: .shared)
+            let model = NoteReadViewModel(route: NoteRoute(id: noteId), reader: reader)
             let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-            let host = UIWindow(windowScene: scene)
-            host.frame = CGRect(origin: .zero, size: window)
-            let page = VStack(alignment: .leading, spacing: 0) {
-                NoteCoverBand(
-                    cover: cover,
-                    noteId: "n1",
-                    reader: ScriptedAttachments(blocks: [], bindings: [:]),
-                    filler: nil,
-                    reachability: nil
-                )
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rect in
-                    frames.withLock { $0.band = rect }
+            let window = UIWindow(windowScene: scene)
+            window.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+            window.rootViewController = UIHostingController(
+                // In a navigation stack, as the app opens a note: the band
+                // then reaches under the bar, and the page widened (#6758).
+                rootView: NavigationStack { NoteReadView(model: model, editor: editor) }
+            )
+            window.makeKeyAndVisible()
+            defer { window.isHidden = true }
+            func row() -> BlockTextView? {
+                func all(_ view: UIView) -> [BlockTextView] {
+                    ((view as? BlockTextView).map { [$0] } ?? []) + view.subviews.flatMap(all)
                 }
-                Text("Paragraph 1")
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rect in
-                        frames.withLock { $0.body = rect }
-                    }
+                return all(window).first { $0.accessibilityIdentifier == "note.block.\(blockId)" }
             }
-            let controller = UIHostingController(rootView: page)
-            controller.safeAreaRegions = []
-            host.rootViewController = controller
-            host.makeKeyAndVisible()
-            defer { host.isHidden = true }
 
             // Wait for the picture to be served, then for it to be laid out.
-            for _ in 0 ..< 120 where !CoverImageServer.served { try await Task.sleep(for: .milliseconds(25)) }
-            try #require(CoverImageServer.served)
+            for _ in 0 ..< 400 where !(server.served && row() != nil) {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            try #require(server.served, "the cover was never fetched")
             try await Task.sleep(for: .milliseconds(500))
+            window.layoutIfNeeded()
 
-            let seen = frames.withLock { $0 }
-            #expect(seen.band.minX == 0)
-            #expect(seen.band.width == window.width)
-            #expect(seen.body.minX == 0)
-            #expect(seen.body.maxX <= window.width)
-        }
-
-        private struct Frames {
-            var band = CGRect.zero
-            var body = CGRect.zero
+            let view = try #require(row(), "the body has no row")
+            let frame = view.convert(view.bounds, to: window)
+            // The body keeps the page's gutters, as it does under no cover.
+            let gutter = Tokens.Space.screenInline
+            #expect(frame.minX == gutter, "the body starts at \(frame.minX)")
+            #expect(frame.maxX == window.bounds.width - gutter, "the body ends at \(frame.maxX)")
         }
     }
 }
 
-/// Answers every request to `cover-6758.test` with a 1200 x 600 picture.
-private final class CoverImageServer: URLProtocol, @unchecked Sendable {
-    private static let state = Mutex(false)
+/// An HTTP server on loopback that answers every request with a 1200 x 600
+/// picture.
+private final class CoverImageServer: @unchecked Sendable {
+    private let listener: NWListener
+    private let sent = Mutex(false)
+    private(set) var port: UInt16 = 0
 
-    static var served: Bool { state.withLock { $0 } }
-    static func reset() { state.withLock { $0 = false } }
+    var served: Bool { sent.withLock { $0 } }
 
-    // swiftlint:disable static_over_final_class
-    override class func canInit(with request: URLRequest) -> Bool {
-        request.url?.host == "cover-6758.test"
-    }
-
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    // swiftlint:enable static_over_final_class
-
-    override func startLoading() {
+    init() throws {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let data = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 600), format: format).pngData { context in
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 600), format: format).pngData { context in
             UIColor.systemTeal.setFill()
             context.fill(CGRect(x: 0, y: 0, width: 1200, height: 600))
         }
-        let response = HTTPURLResponse(
-            url: request.url ?? URL(fileURLWithPath: "/"),
-            statusCode: 200,
-            httpVersion: nil,
-            headerFields: ["Content-Type": "image/png"]
-        )
-        if let response { client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed) }
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
-        Self.state.withLock { $0 = true }
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\n"
+            + "Content-Length: \(png.count)\r\nConnection: close\r\n\r\n"
+        let response = Data(head.utf8) + png
+
+        listener = try NWListener(using: .tcp, on: .any)
+        let ready = DispatchSemaphore(value: 0)
+        listener.stateUpdateHandler = { state in
+            if case .ready = state { ready.signal() }
+        }
+        listener.newConnectionHandler = { [weak self] connection in
+            connection.start(queue: .global())
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+                connection.send(content: response, completion: .contentProcessed { _ in
+                    self?.sent.withLock { $0 = true }
+                    connection.cancel()
+                })
+            }
+        }
+        listener.start(queue: .global())
+        guard ready.wait(timeout: .now() + 20) == .success, let bound = listener.port else {
+            throw CocoaError(.featureUnsupported)
+        }
+        port = bound.rawValue
     }
 
-    override func stopLoading() {}
+    func stop() { listener.cancel() }
 }
