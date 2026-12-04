@@ -1227,7 +1227,8 @@
       "cancel": "Annuler",
       "namePlaceholder": "jours_avant_echeance",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Note utilisée : « {title} »"
+      "usingNoteTitle": "Note utilisée : « {title} »",
+      "functionHelp": "Fonctions de formule"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Retirer le regroupement",

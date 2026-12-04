@@ -1227,7 +1227,8 @@
       "cancel": "Zrušiť",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Použitá poznámka: „{title}“"
+      "usingNoteTitle": "Použitá poznámka: „{title}“",
+      "functionHelp": "Funkcie vzorcov"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Zrušiť zoskupenie",

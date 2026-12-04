@@ -1227,7 +1227,8 @@
       "cancel": "Anuluj",
       "namePlaceholder": "dni_do_terminu",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Na przykładzie notatki: „{title}”"
+      "usingNoteTitle": "Na przykładzie notatki: „{title}”",
+      "functionHelp": "Funkcje formuł"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Wyczyść grupowanie",

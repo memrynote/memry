@@ -1227,7 +1227,8 @@
       "cancel": "Cancelar",
       "namePlaceholder": "dias_ate_prazo",
       "expressionPlaceholder": "dateDiff(prazo, today(), \"days\")",
-      "usingNoteTitle": "Usando nota: “{title}”"
+      "usingNoteTitle": "Usando nota: “{title}”",
+      "functionHelp": "Funções de fórmula"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Limpar agrupamento",

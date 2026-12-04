@@ -1227,7 +1227,8 @@
       "cancel": "キャンセル",
       "namePlaceholder": "days_until_due",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "使用するノート：「{title}」"
+      "usingNoteTitle": "使用するノート：「{title}」",
+      "functionHelp": "数式の関数"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "グループ化を解除",

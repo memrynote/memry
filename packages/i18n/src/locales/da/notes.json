@@ -1227,7 +1227,8 @@
       "cancel": "Annullér",
       "namePlaceholder": "dage_til_forfald",
       "expressionPlaceholder": "dateDiff(due_date, today(), \"days\")",
-      "usingNoteTitle": "Bruger noten: »{title}«"
+      "usingNoteTitle": "Bruger noten: »{title}«",
+      "functionHelp": "Formelfunktioner"
     },
     "componentsFolderViewGroupBySelector": {
       "clearGrouping": "Ryd gruppering",
