@@ -58,7 +58,7 @@ extension NoteAttachmentComposer {
         case .success:
             return await .success(session.insertAttachment(
                 AttachmentBlock.make(
-                    noteId: noteId, filename: filename, name: payload.filename,
+                    noteId: noteId, filename: filename, name: payload.name,
                     mimeType: payload.mimeType, size: payload.bytes.count
                 ),
                 after: blockId

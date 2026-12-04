@@ -265,8 +265,7 @@ private extension LensViewModel {
                 saveState = .failed(ErrorMapping.lensPDFBuildFailed)
                 return nil
             }
-            let filename = target.scanFilename(at: now)
-            return [AttachmentPayload(filename: filename, mimeType: "application/pdf", bytes: pdfData)]
+            return [target.scanPayload(pdfData, at: now)]
         case .images:
             saveState = .saving
             let encoded = await imageEncoder(images, now)

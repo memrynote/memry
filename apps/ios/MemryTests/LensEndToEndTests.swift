@@ -175,7 +175,7 @@ struct LensEndToEndTests {
         #expect(file.props.first { $0.name == "mimeType" }?.value == "application/pdf")
         #expect(file.props.first { $0.name == "name" }?.value == "Lens e2e paperwork.pdf")
         let url = try #require(file.props.first { $0.name == "url" }?.value)
-        #expect(url.wholeMatch(of: /attachments\/[^\/]+\/[0-9a-z]{6}-Lens-e2e-paperwork\.pdf/) != nil)
+        #expect(url.wholeMatch(of: /attachments\/[^\/]+\/[0-9a-z]{6}-scan-\d{8}T\d{6}\.pdf/) != nil)
         await world.index.settle()
         #expect(try await hits(world, "9472").notes.isEmpty)
 

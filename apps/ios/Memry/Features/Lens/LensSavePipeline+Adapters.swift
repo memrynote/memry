@@ -38,7 +38,7 @@ final class LensLiveEditorAdapter: LensNoteAttaching {
         let filename = AttachmentFilename.unique(payload.filename)
         return await composer.send(filename: filename, mimeType: payload.mimeType, bytes: payload.bytes).map { id in
             let block = AttachmentBlock.make(
-                noteId: composer.noteId, filename: filename, name: payload.filename,
+                noteId: composer.noteId, filename: filename, name: payload.name,
                 mimeType: payload.mimeType, size: payload.bytes.count
             )
             return LensUploadedAttachment(attachmentId: id, block: block)

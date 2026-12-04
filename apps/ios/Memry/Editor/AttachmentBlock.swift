@@ -92,9 +92,20 @@ struct AttachmentBlock: Equatable {
 
 /// Bytes ready to upload, named and typed.
 struct AttachmentPayload: Equatable {
+    /// The base of the stored file, before `AttachmentFilename.unique`.
     let filename: String
     let mimeType: String
     let bytes: Data
+    /// What the block shows: `filename` unless the bytes have a better name
+    /// than the one stored, as a Lens scan named for its note does (#6669).
+    let name: String
+
+    init(filename: String, mimeType: String, bytes: Data, name: String? = nil) {
+        self.filename = filename
+        self.mimeType = mimeType
+        self.bytes = bytes
+        self.name = name ?? filename
+    }
 
     /// A video from the photo library, named as a capture is. It becomes a
     /// file block, which desktop plays in place for a `video/*` type.
@@ -142,7 +153,8 @@ struct AttachmentPayload: Equatable {
         guard let data = SearchablePDFBuilder.build(pages: pages, ocrPages: ocrPages) else {
             return nil
         }
-        return AttachmentPayload(filename: scanName(at: date), mimeType: "application/pdf", bytes: data)
+        let filename = NoteAttachmentComposer.capturedName("scan", at: date, extension: "pdf")
+        return AttachmentPayload(filename: filename, mimeType: "application/pdf", bytes: data, name: scanName(at: date))
     }
 
     /// `Scan 2026-12-03 at 00.59.18.pdf` in local time, the way macOS names a
