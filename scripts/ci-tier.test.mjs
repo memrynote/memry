@@ -237,10 +237,24 @@ describe('ci tier for a PR into feat/tauri-v2', () => {
     })
   })
 
-  it('marks e2e_only only when every changed file lives under apps/desktop-tauri/e2e/', () => {
+  it('marks e2e_only only when every changed file lives under an e2e suite', () => {
     assert.equal(
       tier({ files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'], patches: {} }).e2e_only,
       true
+    )
+    assert.equal(
+      tier({
+        files: ['apps/desktop-tauri/e2e/PARITY.md', 'apps/desktop/tests/e2e/tasks.e2e.ts'],
+        patches: {}
+      }).e2e_only,
+      true
+    )
+    assert.equal(
+      tier({
+        files: ['apps/desktop/tests/e2e/tasks.e2e.ts', 'apps/desktop/src/main/index.ts'],
+        patches: {}
+      }).e2e_only,
+      false
     )
     assert.equal(
       tier({
@@ -438,15 +452,26 @@ describe('ci tier e2e model leg', () => {
     'apps/docs/src/contribute/testing.md'
   ]
 
-  it('runs on a PR and in the merge queue only for a diff that can change search, embeddings or voice', () => {
+  it('runs in the merge queue only for a diff that can change search, embeddings or voice', () => {
     for (const file of touching) {
-      assert.equal(tier({ files: [file], patches: {} }).e2e_models, true, file)
       assert.equal(tier({ event: 'merge_group', base: '', files: [file] }).e2e_models, true, file)
     }
     for (const file of unrelated) {
       assert.equal(tier({ files: [file], patches: {} }).e2e_models, false, file)
       assert.equal(tier({ event: 'merge_group', base: '', files: [file] }).e2e_models, false, file)
     }
+  })
+
+  // A fast-tier PR runs no e2e leg unless its diff is e2e-only (#3517): the queue runs the rest.
+  it('runs on a fast-tier PR only for an e2e-only diff that can change what its specs read', () => {
+    for (const file of touching) {
+      const e2eOnly = file.startsWith('apps/desktop-tauri/e2e/')
+      assert.equal(tier({ files: [file], patches: {} }).e2e_models, e2eOnly, file)
+    }
+    const spec = 'apps/desktop-tauri/e2e/specs/notes/semantic-search.e2e.ts'
+    const code = 'crates/memry-desktop/src/search/mod.rs'
+    assert.equal(tier({ files: [spec, code], patches: {} }).e2e_models, false)
+    assert.equal(tier({ files: [code], patches: {}, labels: 'full-ci' }).e2e_models, true)
   })
 
   it('runs with full-ci, for an unreadable list and on the schedule, never on a covered run', () => {
@@ -890,6 +915,9 @@ function tauriMatrix(out, queue = false) {
       'post_merge',
       String(out.post_merge),
       '--arg',
+      'e2e_only',
+      String(out.e2e_only),
+      '--arg',
       'win',
       out.tauri_windows,
       '--arg',
@@ -993,7 +1021,7 @@ describe('ci matrices', () => {
   it('builds Linux only for a fast-tier PR without OS changes', () => {
     const out = pr('+    let b = 2;')
     assert.deepEqual(rustLegs(out), linuxRust)
-    assert.deepEqual(tauriBuilds(out), linuxTauri)
+    assert.deepEqual(tauriBuilds(out), ['linux-x64 debug'])
   })
 
   it('adds the Windows and Apple Silicon checks and debug builds for an OS cfg', () => {
@@ -1004,7 +1032,11 @@ describe('ci matrices', () => {
       'windows-2022 seams',
       'macos-15 checks'
     ])
-    assert.deepEqual(tauriBuilds(out), ['macos-arm64 debug', 'windows-x64 debug', ...linuxTauri])
+    assert.deepEqual(tauriBuilds(out), [
+      'macos-arm64 debug',
+      'windows-x64 debug',
+      'linux-x64 debug'
+    ])
   })
 
   it('adds the whole Windows and Apple Silicon legs for OS-specific tests', () => {
@@ -1012,10 +1044,55 @@ describe('ci matrices', () => {
     assert.deepEqual(rustLegs(out), [...linuxRust, ...windowsRust, ...macRust])
     assert.deepEqual(tauriBuilds(out), [
       'macos-arm64 debug',
+      'windows-x64 debug',
+      'linux-x64 debug'
+    ])
+  })
+
+  // The merge queue runs the e2e matrix on every group, so a fast-tier PR repeated it while runners
+  // queued (#3517). A PR that changes only e2e files still runs them: its new spec must not reach the
+  // queue untried.
+  it('runs no e2e leg on a fast-tier PR unless its diff is e2e-only', () => {
+    const e2eLegs = (out, queue = false) => {
+      const split = tauriSplit(tauriMatrix(out, queue))
+      return [split.e2e_linux_any, split.e2e_windows_any, split.e2e_macos_any]
+    }
+    for (const out of [pr('+    let b = 2;'), pr('+#[cfg(windows)]', '+#[test]')]) {
+      assert.deepEqual(e2eLegs(out), [false, false, false])
+      assert.ok(tauriBuilds(out).every((b) => b.endsWith(' debug')))
+    }
+    for (const files of [
+      ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts'],
+      ['apps/desktop-tauri/e2e/harness/app-helpers.ts', 'apps/desktop/tests/e2e/tasks.e2e.ts']
+    ]) {
+      const out = tier({ files, patches: {} })
+      assert.equal(out.full, false)
+      assert.deepEqual(tauriBuilds(out), linuxTauri)
+      assert.deepEqual(e2eLegs(out), [true, false, false])
+    }
+    const osTests = pr('+#[cfg(windows)]', '+#[test]')
+    assert.deepEqual(tauriBuilds({ ...osTests, e2e_only: true }), [
+      'macos-arm64 debug',
       ...macE2e,
       'windows-x64 debug',
       ...e2eShards('windows-x64'),
       ...linuxTauri
+    ])
+    // Mixed with app code, a spec waits for the queue; `full-ci` and the queue run every e2e leg.
+    const mixed = tier({
+      files: ['apps/desktop-tauri/e2e/specs/tasks/tasks.e2e.ts', shell],
+      patches: {}
+    })
+    assert.deepEqual(e2eLegs(mixed), [false, false, false])
+    assert.deepEqual(e2eLegs(tier({ labels: 'full-ci', files: [shell], patches: {} })), [
+      true,
+      true,
+      true
+    ])
+    assert.deepEqual(e2eLegs(tier({ event: 'merge_group', base: '', files: [shell] }), true), [
+      true,
+      true,
+      false
     ])
   })
 
