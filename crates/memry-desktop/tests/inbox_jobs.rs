@@ -287,15 +287,24 @@ fn a_links_preview_and_article_land_on_the_capture_and_in_the_outbox() {
                 thumbnail_path: Some(thumbnail.clone()),
                 ..ItemChanges::default()
             },
+            calendar: true,
         }
     );
     assert!(matches!(
         w.next(),
         InboxJobNotice::MetadataComplete { title: Some(ref t), .. } if t == "Linear Method"
     ));
-    let InboxJobNotice::Updated { changes, .. } = w.next() else {
+    // `ingest.ts:72`: the article's enrichment emits `inbox:updated` only, no `syncInboxUpdate`.
+    let InboxJobNotice::Updated {
+        changes, calendar, ..
+    } = w.next()
+    else {
         panic!("the article's update");
     };
+    assert!(
+        !calendar,
+        "the article's enrichment has no calendar effects"
+    );
     assert!(
         changes
             .content
@@ -349,10 +358,18 @@ fn a_failing_page_is_retried_then_marks_the_link_failed() {
     w.jobs
         .enqueue(&open, &id, InboxJobType::MetadataScrape)
         .expect("enqueue");
-    let InboxJobNotice::Updated { changes, .. } = w.next() else {
+    // The retried attempt sends nothing; the last one is `syncInboxUpdate` (`jobs.ts:309`).
+    let InboxJobNotice::Updated {
+        changes, calendar, ..
+    } = w.next()
+    else {
         panic!("the failure's update");
     };
     assert_eq!(changes.processing_status.as_deref(), Some("failed"));
+    assert!(
+        calendar,
+        "the last failure has syncInboxUpdate's calendar effects"
+    );
     assert_eq!(
         w.next(),
         InboxJobNotice::ProcessingError {

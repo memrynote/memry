@@ -327,13 +327,15 @@ pub fn mask_html_comments(markdown: &str, legacy: LegacyReading) -> String {
     kept.push_str(&markdown[last..]);
 
     let open_token = encode_html_comment_token("<!--");
+    // A comment left open above a kept link-card line runs through it, so the
+    // keep word goes back to `<!--` before the hex hides it from the last replace.
     replace_markdown_comments(
         &kept,
         &mut |source, whole_line, _| {
             if is_memry_marker(source, whole_line) {
                 source.to_owned()
             } else {
-                encode_html_comment_token(source)
+                encode_html_comment_token(&source.replace(&link_card_keep, "<!--"))
             }
         },
         "<!--",
@@ -358,5 +360,14 @@ mod tests {
     fn a_token_round_trips_through_its_hex() {
         let token = encode_html_comment_token("<!-- \u{65e5} -->");
         assert_eq!(decode_html_comment_tokens(&token), "<!-- \u{65e5} -->");
+    }
+
+    #[test]
+    fn a_link_card_line_swallowed_by_an_unclosed_comment_keeps_its_bytes() {
+        let markdown = "<!-- align:center -*->\n<!-- link-card:{\"preview\":true} -->\n[[Dune]]";
+        let unmasked =
+            decode_html_comment_tokens(&mask_html_comments(markdown, LegacyReading::default()));
+        assert!(!unmasked.contains("MEMRYLINKCARD"), "{unmasked}");
+        assert_eq!(unmasked, markdown);
     }
 }

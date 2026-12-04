@@ -68,6 +68,42 @@ fn a_chunk_past_the_declared_size_is_refused() {
     ));
 }
 
+/// `drop_stage_chunk` asks this on the borrowed IPC body before it copies the bytes.
+#[test]
+fn check_chunk_answers_as_write_chunk_would_and_writes_nothing() {
+    let (_dir, staging) = staging();
+    assert!(matches!(
+        staging.check_chunk("nope", 0, 1),
+        Err(StageError::UnknownId)
+    ));
+    let id = staging.begin("a.txt", 8).expect("begin");
+    staging.write_chunk(&id, 0, b"abcd").expect("first");
+    for offset in [0, 2, 8] {
+        assert!(matches!(
+            staging.check_chunk(&id, offset, 1),
+            Err(StageError::OutOfOrder)
+        ));
+    }
+    for len in [5, u64::MAX] {
+        assert!(matches!(
+            staging.check_chunk(&id, 4, len),
+            Err(StageError::Overrun)
+        ));
+    }
+    staging.check_chunk(&id, 4, 4).expect("the exact remainder");
+    staging.check_chunk(&id, 4, 0).expect("an empty chunk");
+    // A check moves nothing: the remainder still goes at offset 4.
+    staging.write_chunk(&id, 4, b"efgh").expect("second");
+    assert_eq!(
+        fs::read(staging.finish(&id).expect("finish")).expect("read"),
+        b"abcdefgh"
+    );
+    assert!(matches!(
+        staging.check_chunk(&id, 8, 0),
+        Err(StageError::UnknownId)
+    ));
+}
+
 #[test]
 fn an_incomplete_file_does_not_finish() {
     let (_dir, staging) = staging();

@@ -8,8 +8,9 @@
 // embedding models download on demand); when a file exceeds the manifest's size cap; when the main
 // binary or a sidecar links one of those libraries or, on Windows, the Visual C++
 // redistributable; when the binary dir holds an executable the manifest does not list (Tauri
-// bundles every [[bin]] of the package, dev tools included); or when the manifest lists other files
-// than the release config bundles.
+// bundles every [[bin]] of the package, dev tools included); when the manifest lists other files
+// than the release config bundles; or when the macOS Info.plist lacks a usage string or the
+// `memry` URL scheme.
 import { execFileSync } from 'node:child_process'
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
 import path from 'node:path'
@@ -36,6 +37,18 @@ const BINARY_MAGIC = new Set([
 ])
 // A listing without the system C library is empty or failed and would pass every check below.
 const SYSTEM_LIBRARY = /libSystem|libc\.so|kernel32\.dll/i
+// Without a calendar usage string tccd refuses the EventKit prompt without a dialog and "This Mac"
+// hangs on Connecting (apps/desktop/scripts/prune-packaged-app.mjs:218-258); without the microphone
+// string TCC kills the app when voice recording asks for the microphone.
+const MAC_USAGE_KEYS = [
+  'NSCalendarsFullAccessUsageDescription',
+  'NSCalendarsUsageDescription',
+  'NSMicrophoneUsageDescription'
+]
+// tauri-cli writes CFBundleURLTypes from plugins.deep-link in tauri.conf.json; without it macOS
+// never routes memry:// links to the app.
+const MAC_URL_SCHEME = 'memry'
+const MAC_INFO_PLIST = 'Contents/Info.plist'
 
 const join = (...parts) => path.posix.join(...parts.filter(Boolean))
 const exeSuffix = (platform) => (platform === 'windows' ? '.exe' : '')
@@ -98,8 +111,31 @@ export function listLinks(platform, file) {
   return execFileSync(command, [...args, file], { encoding: 'utf8' })
 }
 
+/** Info.plist as JSON. Mac payloads are checked on macOS, the only host with `plutil`. */
+export function readPlist(file) {
+  return JSON.parse(
+    execFileSync('plutil', ['-convert', 'json', '-o', '-', file], { encoding: 'utf8' })
+  )
+}
+
+/** The usage strings and URL scheme the macOS Info.plist `plist` lacks. */
+export function macPlistErrors(plist) {
+  const errors = MAC_USAGE_KEYS.filter(
+    (key) => typeof plist[key] !== 'string' || plist[key].trim().length === 0
+  ).map((key) => `${MAC_INFO_PLIST} has no top-level ${key}`)
+  const urlTypes = Array.isArray(plist.CFBundleURLTypes) ? plist.CFBundleURLTypes : []
+  const registered = urlTypes.some(
+    (type) =>
+      Array.isArray(type?.CFBundleURLSchemes) && type.CFBundleURLSchemes.includes(MAC_URL_SCHEME)
+  )
+  if (!registered) {
+    errors.push(`${MAC_INFO_PLIST} registers no CFBundleURLTypes scheme ${MAC_URL_SCHEME}`)
+  }
+  return errors
+}
+
 /** The payload's problems, and the link listing of each executable. */
-export function checkPayload({ platform, root, manifest = MANIFEST, config, links }) {
+export function checkPayload({ platform, root, manifest = MANIFEST, config, links, plist }) {
   const entry = manifest.platforms[platform]
   const errors = manifestDrift(platform, manifest, config)
   const files = listFiles(root)
@@ -146,6 +182,14 @@ export function checkPayload({ platform, root, manifest = MANIFEST, config, link
       if (redist.length > 0) errors.push(`${rel} needs the VC++ redistributable: ${redist}`)
     }
   }
+
+  if (platform === 'macos') {
+    try {
+      errors.push(...macPlistErrors(plist(path.join(root, MAC_INFO_PLIST))))
+    } catch (error) {
+      errors.push(`${MAC_INFO_PLIST} is unreadable: ${error.message}`)
+    }
+  }
   return { errors, listings }
 }
 
@@ -159,7 +203,8 @@ if (isMain(import.meta)) {
     platform,
     root: path.resolve(root),
     config: readReleaseConfig(platform),
-    links: listLinks
+    links: listLinks,
+    plist: readPlist
   })
   for (const [rel, listing] of Object.entries(listings)) {
     console.log(`== linked libraries of ${rel}\n${listing.trim()}`)

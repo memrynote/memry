@@ -17,10 +17,13 @@
 //!
 //! Every step finds what an earlier run did and leaves it, so a run stopped anywhere (a quit, a
 //! crash) is run again with `resuming` by the next open ([`register_resume`]) and comes to the
-//! same end. A note the seam keeps for an edit its file or its document has not caught up with
-//! is tried once more after the write-back ran; one still kept is answered in `kept` and holds
-//! the job for the next open. A locked note is left as it is and counted in `skipped_locked`,
-//! and it holds the job too, until an unlock ([`crate::locks`]) or the next open resumes it.
+//! same end. A note the seam keeps for an edit its file or its document has not caught up with,
+//! or whose write fails for now ([`passing`]: another program holds the vault's rows, the
+//! database fails), is tried once more after the write-back ran; one still kept or failing is
+//! answered in `kept` and holds the job for the next open. Electron logs such a note and clears
+//! the job anyway (`field-rename.ts:126,173`), which leaves the field split across the vault. A
+//! locked note is left as it is and counted in `skipped_locked`, and it holds the job too, until
+//! an unlock ([`crate::locks`]) or the next open resumes it.
 //! Step 5 finds its notes in the note index, so the open's resume waits for the open's index
 //! build ([`NoteIndex::wait_built`]): a note the index has not read yet is not found, so it
 //! neither takes the rename nor holds the job.
@@ -33,6 +36,7 @@ use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::time::{Duration, Instant};
 
 use memry_core::api::errors::StorageError;
+use memry_core::crdt::errors::CrdtError;
 pub use memry_core::domain::tag_schema::rename::FieldRenameJob;
 use memry_core::domain::tag_schema::rename::RecordedRename;
 use memry_core::domain::tasks::FieldRenamed;
@@ -75,7 +79,8 @@ pub type Progress<'a> = &'a mut dyn FnMut(&str, usize, usize);
 /// One note's rename.
 enum InNote {
     Done(FieldInNote),
-    /// Kept by an edit its file or its document has and the other has not yet.
+    /// Kept by an edit its file or its document has and the other has not yet, or its write
+    /// failed for now ([`passing`]).
     Again,
     /// Locked (`isNoteLocked`): left as it is, and the job stays for the unlock.
     Locked,
@@ -236,8 +241,10 @@ impl Schemas {
             tick(progress);
         }
         if !again.is_empty() {
-            // A refused edit wrote nothing, so one more try is safe; the flush writes a document
-            // that is ahead of its file out first.
+            // One more try is safe: a refused edit wrote nothing. A failed one may have written
+            // the file but not the record's property row (`mirror_properties`); the retry reads
+            // the file as renamed, so that row stays on `from`. The flush writes a document that
+            // is ahead of its file out first.
             stopped()?;
             self.notes.tier.flush(SETTLE);
         }
@@ -268,6 +275,16 @@ impl Schemas {
         Ok(view)
     }
 
+    /// The field rename run by these schemas fails on `note_id` with `error` on every try.
+    #[cfg(feature = "test-hooks")]
+    #[doc(hidden)]
+    pub fn fail_in_field_rename(&self, note_id: &str, error: fn() -> NotesError) {
+        *self
+            .field_rename_fails
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some((note_id.to_owned(), error));
+    }
+
     fn rename_in_note(&self, id: &str, from: &str, to: &str) -> Result<InNote, SchemaError> {
         #[cfg(feature = "test-hooks")]
         if self
@@ -280,11 +297,35 @@ impl Schemas {
         {
             return Ok(InNote::Again);
         }
-        match self.notes.rename_field_in_note(&self.open, id, from, to) {
+        #[cfg(feature = "test-hooks")]
+        let failing = self
+            .field_rename_fails
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .filter(|(note, _)| note == id)
+            .map(|(_, error)| error());
+        #[cfg(not(feature = "test-hooks"))]
+        let failing = None::<NotesError>;
+        let written = match failing {
+            Some(error) => Err(error),
+            None => self.notes.rename_field_in_note(&self.open, id, from, to),
+        };
+        match written {
             Ok(done) => Ok(InNote::Done(done)),
             Err(NotesError::EditKept(kept)) if kept_is_retryable(&kept) => Ok(InNote::Again),
-            Err(NotesError::EditKept(Kept::Locked)) => Ok(InNote::Locked),
+            Err(
+                NotesError::EditKept(Kept::Locked) | NotesError::Crdt(CrdtError::Locked { .. }),
+            ) => Ok(InNote::Locked),
             Err(NotesError::Closed) => Err(SchemaError::Stopped),
+            Err(error) if passing(&error) => {
+                tracing::warn!(
+                    scope = SCOPE,
+                    note_id = id,
+                    "a field rename could not write a note for now; it is tried again: {error}"
+                );
+                Ok(InNote::Again)
+            }
             Err(error) => {
                 tracing::warn!(
                     scope = SCOPE,
@@ -295,6 +336,31 @@ impl Schemas {
             }
         }
     }
+}
+
+/// A note write a later try can pass: another program holding the vault's rows, a day being
+/// saved, a vault on a drive that does not lock files yet, a note's document in another
+/// transaction, or the database failing for now ([`storage_passing`]). Nothing else is: a broken
+/// frontmatter, a gone file, a refused write or undecodable bytes fail the same way every time,
+/// and holding the job for them would refuse every other field rename for good.
+fn passing(error: &NotesError) -> bool {
+    match error {
+        NotesError::Busy | NotesError::DayBusy | NotesError::Unlockable => true,
+        NotesError::Crdt(CrdtError::DocumentBusy { .. }) => true,
+        NotesError::Storage(error) | NotesError::Crdt(CrdtError::Storage { source: error }) => {
+            storage_passing(error)
+        }
+        _ => false,
+    }
+}
+
+/// A database failure a later try can pass: closed for now, out of space, or `Failed`, which is
+/// what SQLite's busy, locked and I/O errors become.
+fn storage_passing(error: &StorageError) -> bool {
+    matches!(
+        error,
+        StorageError::Failed { .. } | StorageError::NotOpen | StorageError::OutOfSpace { .. }
+    )
 }
 
 fn count(view: &mut FieldRenameView, done: FieldInNote) {

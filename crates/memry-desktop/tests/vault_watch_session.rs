@@ -19,7 +19,7 @@ use memry_desktop::vault::consumer::VaultTier;
 use memry_desktop::vault::hash::content_hash;
 use memry_desktop::vault::watch::reconcile::Reconciler;
 use memry_desktop::vault::watch::{
-    EchoGuard, EventSink, NewFiles, Tuning, VaultEvent, VaultWatcher,
+    EchoGuard, EventSink, NewFiles, Sighting, Tuning, VaultEvent, VaultWatcher,
 };
 
 type Log = Arc<Mutex<Vec<VaultEvent>>>;
@@ -55,7 +55,7 @@ fn the_own_write_record_does_not_outlive_the_vault_session() {
         "a delete in vault B swallowed by vault A's record"
     );
     assert!(
-        !echo.absorbs_write("note.md", &content_hash("")),
+        echo.sighting("note.md", &content_hash(""), echo.reading()) != Sighting::Own,
         "an empty file in vault B absorbed by vault A's record"
     );
     drop(opened);

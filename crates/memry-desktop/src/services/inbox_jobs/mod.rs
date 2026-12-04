@@ -52,10 +52,14 @@ pub const PARSE_TIMED_OUT: &str = "The page parse timed out";
 /// What a job changed, for the shell's renderer events (`inbox:*` channels of `jobs.ts`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InboxJobNotice {
-    /// `inbox:updated`: the fields of the capture the job wrote.
+    /// `inbox:updated`: the fields of the capture the job wrote. `calendar` marks a write that
+    /// went through `syncInboxUpdate` (the metadata job's preview and its last failure,
+    /// `jobs.ts:268,309`): the shell also sends its calendar effects. The article's enrichment
+    /// has none (`ingest.ts:72`).
     Updated {
         item_id: String,
         changes: ItemChanges,
+        calendar: bool,
     },
     /// `inbox:metadata-complete`, after the link preview is stored.
     MetadataComplete {

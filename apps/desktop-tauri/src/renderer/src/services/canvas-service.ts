@@ -23,9 +23,9 @@ import { subscribeToEvent } from './tauri-event'
 export type { CanvasSummary }
 
 /**
- * A canvas with the sha256 of the document bytes this reader got (`null`: none). Each reader
- * keeps its own and sends it back as `expectedSha256`, so a save over bytes it never saw keeps
- * them as a conflict copy instead of overwriting them.
+ * A canvas with the sha256 of the document scene this reader got (`null`: none). Each reader
+ * keeps its own and sends it back as `expectedSha256`, so a save over a scene it never saw keeps
+ * it as a conflict copy instead of overwriting it. A rename or move leaves the token.
  */
 export type Canvas = ElectronCanvas & { sha256: string | null }
 export type CanvasUpdateInput = ElectronCanvasUpdateInput & { expectedSha256?: string | null }

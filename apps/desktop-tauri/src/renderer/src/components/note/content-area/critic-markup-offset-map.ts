@@ -1,3 +1,5 @@
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+
 interface OffsetMap {
   sourceToEditor: Array<number | null>
   editorToSource: Array<number | null>
@@ -6,7 +8,12 @@ interface OffsetMap {
 interface ProseMirrorDocLike {
   content?: { size?: number }
   nodeSize?: number
-  textBetween?(from: number, to: number, blockSeparator?: string): string
+  textBetween?(
+    from: number,
+    to: number,
+    blockSeparator?: string,
+    leafText?: (leafNode: ProseMirrorNode) => string
+  ): string
 }
 
 export function markdownSourceOffsetToEditorOffset(
@@ -15,6 +22,49 @@ export function markdownSourceOffsetToEditorOffset(
 ): number | null {
   if (sourceOffset < 0 || sourceOffset > markdown.length) return null
   return buildOffsetMap(markdown).sourceToEditor[sourceOffset] ?? null
+}
+
+/** The editor text `markdown[start, end)` renders as: `**bold** x` gives `bold x`. */
+export function markdownSourceRangeEditorText(
+  markdown: string,
+  start: number,
+  end: number
+): string | null {
+  if (start < 0 || end < start || end > markdown.length) return null
+  return editorTextBetween(markdown, buildOffsetMap(markdown), start, end)
+}
+
+/**
+ * The editor text a slice of markdown shows when the text around it is not at
+ * hand: `start **bold` shows `start bold`. Of a link or code span the slice
+ * cuts through, only the words show.
+ */
+export function markdownSliceEditorText(slice: string): string {
+  const shown = editorTextBetween(slice, computeOffsetMap(slice), 0, slice.length) ?? slice
+  return shown
+    .replace(/^([^[\]]*)\]\([^)\s]*\)/, '$1')
+    .replace(/^([^[\]]*)\]\]/, '$1')
+    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)$/, '$1')
+    .replace(/!?\[([^\]]*)$/, '$1')
+    .replaceAll('`', '')
+}
+
+function editorTextBetween(
+  markdown: string,
+  map: OffsetMap,
+  start: number,
+  end: number
+): string | null {
+  const from = map.sourceToEditor[start]
+  const to = map.sourceToEditor[end]
+  if (from === null || to === null) return null
+  let text = ''
+  for (let offset = from; offset < to; offset++) {
+    const source = map.editorToSource[offset]
+    if (source === null || source === undefined) return null
+    text += markdown[source]
+  }
+  return text
 }
 
 export function editorOffsetToMarkdownSourceOffset(
@@ -73,7 +123,18 @@ export function proseMirrorVisibleText(doc: ProseMirrorDocLike): string {
   return proseMirrorTextBetween(doc, 0, proseMirrorDocContentSize(doc))
 }
 
+// The decorations map every mark through the same text on every editor
+// transaction, and the text changes far less often than that.
+let lastOffsetMap: { markdown: string; map: OffsetMap } | null = null
+
 function buildOffsetMap(markdown: string): OffsetMap {
+  if (lastOffsetMap?.markdown !== markdown) {
+    lastOffsetMap = { markdown, map: computeOffsetMap(markdown) }
+  }
+  return lastOffsetMap.map
+}
+
+function computeOffsetMap(markdown: string): OffsetMap {
   const sourceToEditor: Array<number | null> = Array(markdown.length + 1).fill(null)
   const editorToSource: Array<number | null> = []
 
@@ -293,5 +354,21 @@ function proseMirrorDocContentSize(doc: ProseMirrorDocLike): number {
 }
 
 function proseMirrorTextBetween(doc: ProseMirrorDocLike, from: number, to: number): string {
-  return doc?.textBetween?.(from, to, '\n') ?? ''
+  return doc?.textBetween?.(from, to, '\n', atomText) ?? ''
+}
+
+/**
+ * The text buildOffsetMap counts for a leaf node. A wiki link and a tag are
+ * atoms with no spec.leafText, so a bare textBetween emits nothing for them
+ * while the map counts their label, and every offset after them would shift.
+ */
+function atomText(node: ProseMirrorNode): string {
+  const { leafText } = node.type.spec
+  if (leafText) return leafText(node)
+  if (node.type.name === 'wikiLink') {
+    const { alias, target } = node.attrs as { alias?: string; target?: string }
+    return alias || target || ''
+  }
+  if (node.type.name === 'hashTag') return `#${(node.attrs as { tag?: string }).tag ?? ''}`
+  return ''
 }
